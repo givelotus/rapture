@@ -6,6 +6,7 @@
 // carries the BLAKE3 keyhash of an x-only key and expands to the keyhash
 // program. Types 2-31 are rejected.
 
+import { regtestProfile } from '../chain/lotus-v2-regtest.generated.js'
 import { polymod40 } from '../cashaddr.js'
 import type { LotusV2ChainDescriptor, NetworkKind } from '../chain/types.js'
 import { lotusV2BranchLeaf } from './hash.js'
@@ -34,9 +35,9 @@ export const LOTUS_V2_ADDRESS_PREFIXES: Readonly<
     network: 'testnet' as const,
     checksumConstant: 0xadda0f1635n,
   }),
-  rxpi: Object.freeze({
-    network: 'regtest' as const,
-    checksumConstant: 0x8172b45d63n,
+  [regtestProfile.hrp]: Object.freeze({
+    network: regtestProfile.network,
+    checksumConstant: regtestProfile.checksumConstant,
   }),
 })
 

@@ -1,3 +1,4 @@
+import { regtestProfile } from './lotus-v2-regtest.generated.js'
 import type { LotusV2ChainDescriptor } from './types.js'
 
 // Lotus v2 descriptors. Only regtest is defined: mainnet and testnet have no
@@ -26,9 +27,9 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
       capability: 'chronik' as const,
     }),
   ]),
-  network: 'regtest' as const,
-  chainId: '00'.repeat(32),
-  transactionVersion: 7 as const,
+  network: regtestProfile.network,
+  chainId: regtestProfile.chainId,
+  transactionVersion: regtestProfile.transactionVersion,
   hash: Object.freeze({
     kind: 'blake3-tagged' as const,
     tagPrefix: 'Lotus/v2/' as const,
@@ -39,8 +40,8 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   }),
   address: Object.freeze({
     kind: 'lotus-v2-typed' as const,
-    hrp: 'rxpi',
-    checksumConstant: 0x8172b45d63n,
+    hrp: regtestProfile.hrp,
+    checksumConstant: regtestProfile.checksumConstant,
     types: Object.freeze([0 as const, 1 as const]),
   }),
   signature: Object.freeze({
