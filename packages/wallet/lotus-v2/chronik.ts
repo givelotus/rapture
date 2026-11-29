@@ -13,6 +13,7 @@
  * Chronik. Nothing here parses a transaction.
  */
 import { ChronikClient } from "chronik-client";
+import { LOTUS_V2_MAX_MONEY } from "@frank/nakamoto/lotus-v2";
 
 import { legacyChronikTxid } from "./network";
 
@@ -64,15 +65,46 @@ interface V2Record {
 }
 
 const ZERO_TOKEN = "00".repeat(32);
+const nativeApi = "/v2/explorer/v1";
+const hash = /^[0-9a-f]{64}$/;
+const decimal = /^(0|[1-9][0-9]*)$/;
+
+interface NativeReadProfile {
+  readonly chainId: string;
+  readonly genesis: string;
+  readonly indexProfile: string;
+  readonly rpcOrder: "native" | "reverse-native";
+}
+
+interface NativeView {
+  chain_id: string;
+  genesis: string;
+  profile_id: string;
+  tip: string;
+  height: string;
+  service_epoch: string;
+  generation: string;
+}
+
+function decimalString(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 20 && decimal.test(value);
+}
+
+function validHeight(value: unknown): boolean {
+  return decimalString(value) && Number.isSafeInteger(Number(value));
+}
 
 export function chronikLotusV2Indexer(params: {
   /** Chronik base URL, without a trailing slash. */
   readonly url: string;
   readonly fetch?: typeof fetch;
+  /** Pin native read routes when the selected deployment provides them. */
+  readonly nativeRead?: NativeReadProfile;
 }): LotusV2Indexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
   const chronik = new ChronikClient([base]);
+  const profile = params.nativeRead && { ...params.nativeRead };
   const read = async (path: string, body?: unknown): Promise<unknown> => {
     const request = () =>
       body === undefined
@@ -100,6 +132,87 @@ export function chronikLotusV2Indexer(params: {
       cursor: string | null;
       outputs: { record: V2Record }[];
     };
+  const bound = (view?: Pick<NativeView, "chain_id" | "genesis" | "profile_id">) =>
+    view?.chain_id === profile?.chainId && view?.genesis === profile?.genesis
+      && view?.profile_id === profile?.indexProfile;
+  const nativeData = async <T>(path: string, body?: unknown, token?: string) => {
+    const query = token ? "?" + new URLSearchParams({ snapshot_token: token }) : "";
+    const envelope = (await read(nativeApi + path + query, body)) as {
+      api_version: string;
+      snapshot_token: string;
+      snapshot: NativeView;
+      coverage: { complete: boolean; scope: string; from_height: string; through_height: string };
+      data: T;
+    };
+    const { snapshot: view, coverage, snapshot_token: observed } = envelope;
+    if (envelope.api_version !== "1" || typeof observed !== "string" || !observed || observed.length > 2048
+        || (token && observed !== token) || !bound(view) || !hash.test(view.tip) || !validHeight(view.height)
+        || typeof view.service_epoch !== "string" || !view.service_epoch
+        || !decimalString(view.generation) || coverage?.complete !== true
+        || coverage.scope !== "canonical_confirmed" || coverage.from_height !== "0"
+        || coverage.through_height !== view.height)
+      throw new Error("Lotus Chronik returned an unbound native snapshot");
+    return { view, token: observed, data: envelope.data };
+  };
+  type NativeRecord = Omit<V2Record, "out_idx" | "flags" | "paths" | "creation"> & {
+    out_idx: string;
+    flags: string;
+    paths: string[][];
+    creation: { height: string; tx_index: string };
+    has_token: boolean;
+    has_state: boolean;
+    is_burn: boolean;
+  };
+  const nativeBranch = (route: string, root: string, pageSize: string, cursor?: string, token?: string) =>
+    nativeData<{ items: { record: NativeRecord }[]; next_cursor: string | null; exhausted: boolean }>(route, {
+      any_branch: [root], page_size: pageSize, ...(cursor && { cursor }),
+    }, token);
+  const nativePages = async function* (route: string, root: string, size: string) {
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+    let token: string | undefined;
+    let view: NativeView | undefined;
+    for (let page = 0; page < 100; page++) {
+      const result = await nativeBranch(route, root, size, cursor, token);
+      if (view && (result.view.tip !== view.tip || result.view.height !== view.height
+          || result.view.service_epoch !== view.service_epoch || result.view.generation !== view.generation))
+        throw new Error("Lotus Chronik changed the pinned wallet snapshot");
+      view ??= result.view;
+      token ??= result.token;
+      const { items, exhausted, next_cursor: next } = result.data;
+      if (!Array.isArray(items) || (exhausted === true ? next !== null
+          : exhausted !== false || typeof next !== "string" || !next || next.length > 2048 || cursors.has(next)))
+        throw new Error("Lotus Chronik returned an invalid wallet page");
+      yield result;
+      if (next === null) return;
+      cursors.add(next);
+      cursor = next;
+    }
+    throw new Error("Lotus Chronik returned too many pages of outputs for one address");
+  };
+  const listNative = async (route: string, root: string, unspentOnly: boolean) => {
+    const coins: LotusV2IndexedCoin[] = [];
+    const outpoints = new Set<string>();
+    for await (const result of nativePages(route, root, "100")) {
+      for (const { record } of result.data.items) {
+        if ((unspentOnly && record.spend !== null) || record.flags !== "0" || record.token_id !== ZERO_TOKEN
+            || record.has_token !== false || record.has_state !== false || record.is_burn !== false
+            || record.branches.length !== 1 || record.branches[0] !== root
+            || record.paths.length !== 1 || record.paths[0].length !== 1 || record.paths[0][0] !== "0") continue;
+        const key = record.txid + ":" + record.out_idx;
+        if (!hash.test(record.txid) || !decimalString(record.out_idx) || Number(record.out_idx) > 0xffff_ffff
+            || !decimalString(record.value) || BigInt(record.value) > LOTUS_V2_MAX_MONEY
+            || !validHeight(record.creation.height)
+            || Number(record.creation.height) > Number(result.view.height)
+            || !decimalString(record.creation.tx_index) || outpoints.has(key))
+          throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
+        outpoints.add(key);
+        coins.push({ txid: record.txid, outIdx: Number(record.out_idx), value: BigInt(record.value),
+          height: Number(record.creation.height), coinbase: record.creation.tx_index === "0" });
+      }
+    }
+    return coins;
+  };
   const matches = (root: string, record: V2Record) =>
     record.flags === 0 &&
     record.token_id === ZERO_TOKEN &&
@@ -132,9 +245,15 @@ export function chronikLotusV2Indexer(params: {
     throw new Error("Lotus Chronik returned too many pages of outputs for one address");
   };
   return {
-    listUnspent: (root) => list("/v2/branches/utxos", root, true),
-    listOutputs: (root) => list("/v2/branches/outputs", root, false),
+    listUnspent: (root) => profile ? listNative("/branches/utxos", root, true) : list("/v2/branches/utxos", root, true),
+    listOutputs: (root) => profile ? listNative("/branches/outputs", root, false) : list("/v2/branches/outputs", root, false),
     async hasHistory(root) {
+      if (profile) {
+        for await (const page of nativePages("/branches/outputs", root, "1")) {
+          if (page.data.items.length) return true;
+        }
+        return false;
+      }
       const result = await post("/v2/branches/outputs", { any_branch: [root], page_size: 1 });
       return result.outputs.length > 0;
     },
@@ -159,9 +278,31 @@ export function chronikLotusV2Indexer(params: {
       }
     },
     async blockHash(height) {
+      if (profile) {
+        const { data } = await nativeData<{ height: string; block_id: string; status: string }>(
+          "/blocks/by-height/" + height);
+        if (data.height !== String(height) || !hash.test(data.block_id) || data.status !== "confirmed")
+          throw new Error("Lotus Chronik returned the wrong checkpoint block");
+        return profile.rpcOrder === "reverse-native" ? legacyChronikTxid(data.block_id) : data.block_id;
+      }
       return (await chronik.block(height)).blockInfo.hash;
     },
     async tipHeight() {
+      if (profile) {
+        const status = (await read(nativeApi + "/status")) as {
+          ready: boolean;
+          api_version: string;
+          binding: Pick<NativeView, "chain_id" | "genesis" | "profile_id">;
+          indexed_anchor: { height: string; block_id: string };
+          authoritative_anchor: { height: string; block_id: string };
+        };
+        const { indexed_anchor: anchor, authoritative_anchor: tip } = status;
+        if (status.api_version !== "1" || status.ready !== true || !bound(status.binding)
+            || !anchor || !validHeight(anchor.height) || !hash.test(anchor.block_id)
+            || tip?.height !== anchor.height || tip.block_id !== anchor.block_id)
+          throw new Error("Lotus Chronik native index is not ready");
+        return Number(anchor.height);
+      }
       const status = (await read("/v2/status")) as { ready?: boolean; snapshot?: { height?: string } };
       const height = Number(status.snapshot?.height);
       if (!status.ready || !Number.isSafeInteger(height))

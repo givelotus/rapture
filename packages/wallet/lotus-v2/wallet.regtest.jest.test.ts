@@ -6,6 +6,7 @@
  * reports itself as NOT RUN, or fails under FRANK_REQUIRE_NODES=1.
  */
 import { randomBytes } from "crypto";
+import { LOTUS_V2_REGTEST_PROFILE } from "@frank/nakamoto/lotus-v2";
 
 import {
   NativeFeeExceededError,
@@ -16,7 +17,7 @@ import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusV2Chain } from "./chain";
 import { chronikLotusV2Indexer, LotusV2BroadcastRefused, type LotusV2Indexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
-import { keyhashPaymentSize } from "./network";
+import { keyhashPaymentSize, lotusV2AddressRoot } from "./network";
 import {
   browserLotusV2WalletStore,
   LotusV2FeeChangedError,
@@ -65,6 +66,54 @@ suite("Lotus v2 wallet on a real regtest node", () => {
       })
     ).rejects.toThrow(/not on the checkpoint chain/);
   }, 30_000);
+
+  it("reads wallet coins and their history through the pinned native Chronik API", async () => {
+    const status = await fetch(node.chronikUrl + "/v2/explorer/v1/status").then(response => response.json());
+    const nativeRead = {
+      chainId: LOTUS_V2_REGTEST_PROFILE.chainId,
+      genesis: LOTUS_V2_REGTEST_PROFILE.genesisChronikHex,
+      indexProfile: status.binding.profile_id,
+      rpcOrder: "reverse-native" as const,
+    };
+    const native = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead });
+    const wallet = await open(Uint8Array.from(randomBytes(32)), memoryLotusV2WalletStore(), native);
+    const recipient = await wallet.getReceiveAddress();
+    const amount = 2n * XPI;
+    await node.fund(recipient.raw, amount);
+    expect(await wallet.getBalance()).toBe(amount);
+    expect(await wallet.getNativeTransfers()).toEqual([
+      expect.objectContaining({ direction: "received", value: amount, state: "confirmed" }),
+    ]);
+    const root = lotusV2AddressRoot("regtest", recipient.raw);
+    await node.fund(recipient.raw, amount);
+    const observed: URL[] = [];
+    const forwarded: typeof fetch = async (input, options) => {
+      const url = new URL(String(input));
+      observed.push(url);
+      const body = JSON.parse(String(options?.body));
+      return fetch(input, { ...options, body: JSON.stringify({ ...body, page_size: "1" }) });
+    };
+    const paged = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead, fetch: forwarded });
+    expect(await paged.listUnspent(root)).toHaveLength(2);
+    expect(observed[1]?.searchParams.has("snapshot_token")).toBe(true);
+    observed.length = 0;
+    expect(await paged.hasHistory(root)).toBe(true);
+    expect(observed).toHaveLength(1);
+    for (const field of ["value", "tx_index"]) {
+      const malformed = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead, fetch: async (input, options) => {
+        const response = await fetch(input, options);
+        if (!response.ok) return response;
+        const page = await response.json();
+        const output = page.data.items[0].record;
+        if (field === "value") output.value = 9_007_199_254_740_992;
+        else output.creation.tx_index = 0;
+        return Response.json(page);
+      } });
+      await expect(malformed.listUnspent(root)).rejects.toThrow(/invalid or duplicate wallet output/);
+    }
+    const wrong = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead: { ...nativeRead, indexProfile: "a1".repeat(32) } });
+    await expect(wrong.tipHeight()).rejects.toThrow(/native index is not ready/);
+  }, 120_000);
 
   it("receives: a mined payment shows in the balance and the receive address moves on", async () => {
     const { wallet } = await fresh();
