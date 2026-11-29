@@ -67,6 +67,21 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     ).rejects.toThrow(/not on the checkpoint chain/);
   }, 30_000);
 
+  it("refuses a real regtest Chronik when opening a testnet wallet", async () => {
+    const storeFor = jest.fn(memoryLotusV2WalletStore);
+    await expect(LotusV2Wallet.createForTestnet({
+      profileId: "lotus-v2-testnet-fixture",
+      chainId: "01".repeat(32),
+      genesis: "02".repeat(32),
+      indexProfile: "03".repeat(32),
+      blockOne: node.checkpoint.hash,
+      chronikUrl: node.chronikUrl,
+      seed: Uint8Array.from(randomBytes(32)),
+      storeFor,
+    })).rejects.toThrow(/unbound native snapshot/);
+    expect(storeFor).not.toHaveBeenCalled();
+  });
+
   it("reads wallet coins and their history through the pinned native Chronik API", async () => {
     const status = await fetch(node.chronikUrl + "/v2/explorer/v1/status").then(response => response.json());
     const nativeRead = {

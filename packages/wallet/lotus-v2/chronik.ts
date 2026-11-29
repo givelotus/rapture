@@ -289,8 +289,10 @@ export function chronikLotusV2Indexer(params: {
   const nativeBlock = async (height: number) => {
     const result = await nativeData<{ height: string; block_id: string; status: string }>(
       "/blocks/by-height/" + height);
-    const { data } = result;
-    if (data.height !== String(height) || !hash.test(data.block_id) || data.status !== "confirmed")
+    const { data, view } = result;
+    const tipHeight = Number(view.height);
+    if (data.height !== String(height) || !hash.test(data.block_id) || data.status !== "confirmed"
+        || tipHeight < height || (tipHeight === height && view.tip !== data.block_id))
       throw new Error("Lotus Chronik returned the wrong checkpoint block");
     return result;
   };

@@ -1,10 +1,9 @@
 import { regtestProfile } from './lotus-v2-regtest.generated.js'
+import { LOTUS_V2_ADDRESS_PREFIXES } from '../lotus-v2/address.js'
 import type { LotusV2ChainDescriptor } from './types.js'
 
-// Lotus v2 descriptors. Only regtest is defined: mainnet and testnet have no
-// launch genesis or frozen constants yet (lotusd refuses to start on them), so
-// nakamoto has no descriptor for either. The address codec still recognises
-// their prefixes, to report such a string as `network-not-defined`.
+// Regtest is the only built-in profile. A host with a qualified testnet can
+// bind the common v7 rules to the identity it selected from its registry.
 
 const SPEC =
   'Lotus repository docs/lotus-v2/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
@@ -54,6 +53,25 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
     'Checksum constant K["rxpi"] = 0x8172b45d63: addresses.md "Checksum"',
   ]),
 })
+
+/** Construct the payment codec's descriptor after the host has admitted a testnet profile. */
+export function lotusV2TestnetDescriptor(id: string, chainId: string): LotusV2ChainDescriptor {
+  if (typeof id !== 'string' || !/^lotus-v2-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)
+      || id === LOTUS_V2_REGTEST.protocolId
+      || typeof chainId !== 'string' || !/^[0-9a-f]{64}$/.test(chainId) || chainId === regtestProfile.chainId) {
+    throw new Error('Select a distinct Lotus V2 testnet signing identity')
+  }
+  const hrp = 'txpi'
+  const { network, checksumConstant } = LOTUS_V2_ADDRESS_PREFIXES[hrp]
+  return Object.freeze({
+    ...LOTUS_V2_REGTEST,
+    protocolId: id,
+    network,
+    chainId,
+    address: Object.freeze({ ...LOTUS_V2_REGTEST.address, hrp, checksumConstant }),
+    sources: Object.freeze([SPEC, 'Host-selected Lotus V2 testnet profile']),
+  })
+}
 
 export const LOTUS_V2_CHAINS: readonly LotusV2ChainDescriptor[] = Object.freeze(
   [LOTUS_V2_REGTEST],

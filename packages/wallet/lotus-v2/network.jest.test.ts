@@ -140,6 +140,78 @@ describe("Lotus v2 is regtest-only (owner rule 2026-11-19)", () => {
   });
 });
 
+describe("explicit Lotus V2 testnet wallet", () => {
+  const pins = {
+    profileId: "lotus-v2-testnet-fixture",
+    chainId: "01".repeat(32),
+    genesis: "02".repeat(32),
+    indexProfile: "03".repeat(32),
+    blockOne: "04".repeat(32),
+    chronikUrl: "https://wallet.example.test/chronik",
+    seed: new Uint8Array(32).fill(9),
+  };
+
+  function observe(patch: { block?: string; domain?: string; tip?: string; height?: string } = {}) {
+    const height = patch.height ?? "1";
+    return jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const block = String(url).includes("/blocks/by-height/1");
+      const data = block ? { height: "1", block_id: patch.block ?? pins.blockOne, status: "confirmed" }
+        : { items: [], next_cursor: null, exhausted: true };
+      return new Response(JSON.stringify({
+        api_version: "1",
+        snapshot_token: "b".repeat(64),
+        snapshot: {
+          chain_id: patch.domain ?? pins.chainId, genesis: pins.genesis, profile_id: pins.indexProfile,
+          tip: patch.tip ?? pins.blockOne, height, service_epoch: "fixture", generation: "1",
+        },
+        coverage: { complete: true, scope: "canonical_confirmed", from_height: "0", through_height: height },
+        data,
+      }));
+    });
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("requires native checkpoint evidence before opening a store", async () => {
+    const storeFor = jest.fn(memoryLotusV2WalletStore);
+    const fetch = observe({ block: "05".repeat(32), height: "2" });
+    await expect(LotusV2Wallet.createForTestnet({ ...pins, storeFor })).rejects.toThrow(/checkpoint chain/);
+    expect(storeFor).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      pins.chronikUrl + "/v2/explorer/v1/blocks/by-height/1",
+    ]);
+    fetch.mockRestore();
+    observe({ domain: "00".repeat(32) });
+    await expect(LotusV2Wallet.createForTestnet({ ...pins, storeFor })).rejects.toThrow(/unbound native snapshot/);
+    expect(storeFor).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { height: "0" },
+    { tip: "05".repeat(32) },
+  ])("rejects contradictory checkpoint and tip evidence (%j)", async (patch) => {
+    observe(patch);
+    const storeFor = jest.fn(memoryLotusV2WalletStore);
+    await expect(LotusV2Wallet.createForTestnet({ ...pins, storeFor }))
+      .rejects.toThrow(/wrong checkpoint block/);
+    expect(storeFor).not.toHaveBeenCalled();
+  });
+
+  it("uses one testnet recipient and store identity with no legacy checkpoint fallback", async () => {
+    const fetch = observe();
+    const storeFor = jest.fn(memoryLotusV2WalletStore);
+    await expect(LotusV2Wallet.createForTestnet({ ...pins, chainId: "00".repeat(32), storeFor }))
+      .rejects.toThrow(/distinct Lotus V2 testnet/);
+    expect(fetch).not.toHaveBeenCalled();
+    const wallet = await LotusV2Wallet.createForTestnet({ ...pins, storeFor });
+    expect(wallet.chainIdentifier).toBe(pins.profileId);
+    expect(wallet.network).toBe("testnet");
+    expect(wallet.identity.address.raw).toMatch(/^txpi1p/);
+    expect(storeFor).toHaveBeenCalledWith(wallet.identity.address.raw, { height: 1, hash: pins.blockOne });
+    expect(fetch.mock.calls.every(([url]) => String(url).startsWith(pins.chronikUrl + "/v2/explorer/v1/"))).toBe(true);
+  });
+});
+
 describe("planLotusV2Send", () => {
   const coin = (value: bigint, n: number, state: "unspent" | "pending" = "unspent"): LotusV2Coin => ({
     txid: n.toString(16).padStart(64, "0"),

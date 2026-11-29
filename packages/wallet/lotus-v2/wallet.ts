@@ -1,6 +1,6 @@
 /**
  * The Lotus v2 wallet: a keyring plus a flat coin list, spending with native v7 transactions.
- * A peer of the eCash (`EcashWallet`) and Electrum (`UtxoWallet`) adapters; regtest only.
+ * A peer of the eCash (`EcashWallet`) and Electrum (`UtxoWallet`) adapters.
  *
  * Who owns which fact:
  * - The chain owns which outputs are unspent; the coin list is rebuilt from Chronik `/v2` on
@@ -16,9 +16,8 @@
  * broadcast whose outcome is unknown keeps its record and claim; the same bytes are sent again
  * by the next send, balance read or wallet open, never a new payment. A refusal frees the coins.
  *
- * Owner rule (2026-11-19): native v7 transactions are rejected outside regtest. The wallet
- * opens only for a registry row of kind `lotus` on network `regtest`; any other identifier is
- * refused with {@link LotusV2UnsupportedNetworkError} before a key is derived.
+ * The built-in registry opens only regtest. A host with a qualified testnet can
+ * provide its pinned identity through the explicit native Chronik entry point.
  */
 import {
   deriveHdPath,
@@ -26,6 +25,7 @@ import {
   hdPrivateFromSeed,
   type HdPrivateNode,
 } from "@frank/nakamoto";
+import { lotusV2TestnetDescriptor, type LotusV2ChainDescriptor } from "@frank/nakamoto/lotus-v2";
 
 import {
   type ChainAddress,
@@ -40,10 +40,11 @@ import {
 } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import { recordWalletFailure } from "../wallet-failure";
-import { LotusV2BroadcastRefused, type LotusV2CoinReader, type LotusV2Indexer } from "./chronik";
+import { chronikLotusV2Indexer, LotusV2BroadcastRefused, type LotusV2CoinReader, type LotusV2Indexer } from "./chronik";
 import {
   keyhashPaymentSize,
-  lotusV2PaymentCodec,
+  bindLotusV2PaymentCodec,
+  lotusV2Chain,
   LotusV2UnsupportedNetworkError,
   type LotusV2Network,
   lotusV2XOnlyKey,
@@ -283,6 +284,20 @@ export function planLotusV2Send(coins: readonly LotusV2Coin[], value: bigint): L
   });
 }
 
+interface LotusV2WalletAccess {
+  /** The caller retains ownership of its wallet-domain root or BIP39 seed. */
+  readonly seed: Uint8Array;
+  readonly storeFor: (
+    firstAddress: string,
+    checkpoint: { readonly height: number; readonly hash: string }
+  ) => LotusV2WalletStore;
+}
+
+interface LotusV2WalletNode {
+  readonly indexer: LotusV2Indexer;
+  readonly checkpoint: { readonly height: number; readonly hash: string };
+}
+
 export class LotusV2Wallet implements NativeWalletHandle {
   readonly family = "bitcoin" as const;
   readonly chainIdentifier: string;
@@ -293,40 +308,54 @@ export class LotusV2Wallet implements NativeWalletHandle {
   private readonly inFlight = new Set<string>();
   private discovered = false;
   private state: StoredState;
-  private readonly paymentCodec: ReturnType<typeof lotusV2PaymentCodec>;
+  private readonly paymentCodec: ReturnType<typeof bindLotusV2PaymentCodec>;
+  readonly network: LotusV2Network | "testnet";
 
   private constructor(
-    readonly network: LotusV2Network,
-    chainIdentifier: string,
+    chain: LotusV2ChainDescriptor,
     private readonly account: HdPrivateNode,
     private readonly indexer: LotusV2Indexer,
     private store: LotusV2WalletStore,
     private readonly checkpoint: { readonly height: number; readonly hash: string }
   ) {
-    this.chainIdentifier = chainIdentifier;
-    this.networkId = chainIdentifier;
-    this.paymentCodec = lotusV2PaymentCodec(network);
-    this.state = parseState(undefined, chainIdentifier, checkpoint);
+    this.chainIdentifier = chain.protocolId;
+    this.networkId = chain.protocolId;
+    this.network = chain.network === "testnet" ? "testnet" : "regtest";
+    this.paymentCodec = bindLotusV2PaymentCodec(chain);
+    this.state = parseState(undefined, chain.protocolId, checkpoint);
   }
 
-  /**
-   * `seed` is the wallet domain root32 (`ecash-bch-wallet`, the Bitcoin-family root) or the
-   * original BIP39 seed64, used as the BIP32 seed. The caller keeps ownership of it.
-   */
-  static async create(params: {
-    chainIdentifier: string;
-    seed: Uint8Array;
-    indexer: LotusV2Indexer;
-    /** Durable storage for this wallet, named by its first receive address (and the run's
-     * checkpoint, which the record also carries: a record of another run is refused). */
-    storeFor: (
-      firstAddress: string,
-      checkpoint: { readonly height: number; readonly hash: string }
-    ) => LotusV2WalletStore;
-    /** The operator checkpoint of this regtest run; the node must have this block. */
-    checkpoint: { readonly height: number; readonly hash: string };
+  static async create(params: LotusV2WalletAccess & LotusV2WalletNode & {
+    readonly chainIdentifier: string;
   }): Promise<LotusV2Wallet> {
-    const network = lotusV2NetworkOf(params.chainIdentifier);
+    return this.open(lotusV2Chain(lotusV2NetworkOf(params.chainIdentifier)), params);
+  }
+
+  /** The host must select these pins from its qualified, approved registry. */
+  static async createForTestnet(params: LotusV2WalletAccess & {
+    readonly profileId: string;
+    readonly chainId: string;
+    readonly genesis: string;
+    readonly indexProfile: string;
+    readonly blockOne: string;
+    readonly chronikUrl: string;
+  }): Promise<LotusV2Wallet> {
+    const chain = lotusV2TestnetDescriptor(params.profileId, params.chainId);
+    const { genesis, indexProfile, blockOne } = params;
+    if (![genesis, indexProfile, blockOne].every(hash => typeof hash === "string"
+        && /^[0-9a-f]{64}$/.test(hash) && hash !== "0".repeat(64))) {
+      throw new Error("Select the pinned genesis, index profile and block one for Lotus V2 testnet");
+    }
+    const indexer = chronikLotusV2Indexer({ url: params.chronikUrl, nativeRead: {
+      chainId: chain.chainId, genesis, indexProfile, rpcOrder: "native",
+    } });
+    return this.open(chain, { seed: params.seed, storeFor: params.storeFor, indexer,
+      checkpoint: { height: 1, hash: blockOne } });
+  }
+
+  private static async open(
+    chain: LotusV2ChainDescriptor, params: LotusV2WalletAccess & LotusV2WalletNode
+  ): Promise<LotusV2Wallet> {
     const checkpoint = Object.freeze({ ...params.checkpoint });
     const reader = await params.indexer.readSnapshot?.(checkpoint);
     if (!reader) {
@@ -341,8 +370,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
     const account = deriveHdPath(master.value, LOTUS_V2_ACCOUNT_PATH);
     if (!account.ok) throw new Error("Invalid account path");
     const wallet = new LotusV2Wallet(
-      network,
-      params.chainIdentifier,
+      chain,
       account.value,
       params.indexer,
       memoryLotusV2WalletStore(),

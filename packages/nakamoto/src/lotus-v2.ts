@@ -3,7 +3,7 @@
 // grammar and identities, P02 commitments, and BIP340 signature messages.
 
 export { regtestProfile as LOTUS_V2_REGTEST_PROFILE } from './chain/lotus-v2-regtest.generated.js'
-export { LOTUS_V2_CHAINS, LOTUS_V2_REGTEST } from './chain/lotus-v2.js'
+export { LOTUS_V2_CHAINS, LOTUS_V2_REGTEST, lotusV2TestnetDescriptor } from './chain/lotus-v2.js'
 export type {
   AnyChainDescriptor,
   ChainFormat,

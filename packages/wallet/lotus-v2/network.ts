@@ -5,10 +5,9 @@
  * BIP340 signing. This module adds only what is the wallet's: the regtest-only rule, hex at the
  * storage and indexer boundaries, and the node's JSON-RPC id order.
  *
- * Owner rule (2026-11-19): native v7 transactions are rejected outside regtest. There is
- * deliberately no mainnet or testnet value here, so no wallet code can build, sign or address
- * one; {@link requireLotusV2Network} turns any other input into an explicit unsupported error.
- * (Nakamoto has no Lotus v2 mainnet or testnet descriptor either: they are not yet defined.)
+ * The built-in wallet registry admits only regtest. There is
+ * no testnet default; {@link requireLotusV2Network} protects the built-in registry lookup.
+ * An application with a qualified testnet binds an explicit descriptor separately.
  *
  * Hex conventions: a transaction id here is the BLAKE3 output in wire order, as the node's
  * Chronik `/v2/*` routes print it. The node's JSON-RPC prints ids byte-reversed (Bitcoin
@@ -175,7 +174,10 @@ export function signKeyhashPayment(params: KeyhashPayment & { readonly network: 
 
 /** Select one admitted descriptor for the lifetime of a wallet or chain adapter. */
 export function lotusV2PaymentCodec(network: LotusV2Network) {
-  const chain = lotusV2Chain(network);
+  return bindLotusV2PaymentCodec(lotusV2Chain(network));
+}
+
+export function bindLotusV2PaymentCodec(chain: LotusV2ChainDescriptor) {
   return {
     addressRoot: (address: string) => addressRoot(chain, address),
     keyhashDestination: (publicKey: Uint8Array) => keyhashDestination(chain, publicKey),
