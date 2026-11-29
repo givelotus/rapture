@@ -35,6 +35,14 @@ export class LotusV2BroadcastRefused extends Error {
   }
 }
 
+/** A confirmed read must restart from a new index snapshot. */
+export class LotusV2SnapshotExpired extends Error {
+  constructor() {
+    super("The confirmed index snapshot expired");
+    this.name = "LotusV2SnapshotExpired";
+  }
+}
+
 export interface LotusV2CoinReader {
   /** Confirmed unspent native coins locked to exactly `root` (one branch, path `[[0]]`). */
   listUnspent(root: string): Promise<readonly LotusV2IndexedCoin[]>;
@@ -110,11 +118,12 @@ export function chronikLotusV2Indexer(params: {
   const doFetch = params.fetch ?? fetch;
   const chronik = new ChronikClient([base]);
   const profile = params.nativeRead && { ...params.nativeRead };
-  const read = async (path: string, body?: unknown): Promise<unknown> => {
+  const read = async (path: string, body?: unknown, snapshotToken?: string): Promise<unknown> => {
+    const url = base + path + (snapshotToken ? "?" + new URLSearchParams({ snapshot_token: snapshotToken }) : "");
     const request = () =>
       body === undefined
-        ? doFetch(`${base}${path}`)
-        : doFetch(`${base}${path}`, {
+        ? doFetch(url)
+        : doFetch(url, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
@@ -127,8 +136,8 @@ export function chronikLotusV2Indexer(params: {
       await new Promise((resolve) => setTimeout(resolve, 25 * attempt));
       response = await request();
     }
-    if (!response.ok)
-      throw new Error(`Lotus Chronik ${path.split("?")[0]}: HTTP ${response.status}`);
+    if (snapshotToken && response.status === 409) throw new LotusV2SnapshotExpired();
+    if (!response.ok) throw new Error(`Lotus Chronik ${path}: HTTP ${response.status}`);
     return response.json();
   };
   const post = async (path: string, body: unknown) =>
@@ -141,8 +150,7 @@ export function chronikLotusV2Indexer(params: {
     view?.chain_id === profile?.chainId && view?.genesis === profile?.genesis
       && view?.profile_id === profile?.indexProfile;
   const nativeData = async <T>(path: string, body?: unknown, token?: string) => {
-    const query = token ? "?" + new URLSearchParams({ snapshot_token: token }) : "";
-    const envelope = (await read(nativeApi + path + query, body)) as {
+    const envelope = (await read(nativeApi + path, body, token)) as {
       api_version: string;
       snapshot_token: string;
       snapshot: NativeView;

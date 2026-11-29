@@ -15,7 +15,7 @@ import {
 } from "../chain/chain-wallet";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusV2Chain } from "./chain";
-import { chronikLotusV2Indexer, LotusV2BroadcastRefused, type LotusV2Indexer } from "./chronik";
+import { chronikLotusV2Indexer, LotusV2BroadcastRefused, LotusV2SnapshotExpired, type LotusV2Indexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { keyhashPaymentSize, lotusV2AddressRoot } from "./network";
 import {
@@ -129,7 +129,7 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     await node.fund((await payer.getReceiveAddress()).raw, amount);
     const onSigned = jest.fn();
     advanceDuringScan = true;
-    await expect(payer.sendNative({ recipient, value: XPI, onSigned })).rejects.toThrow(/HTTP 409/);
+    await expect(payer.sendNative({ recipient, value: XPI, onSigned })).rejects.toBeInstanceOf(LotusV2SnapshotExpired);
     advanceDuringScan = false;
     expect(onSigned).not.toHaveBeenCalled();
     expect(scans).toHaveLength(2);
