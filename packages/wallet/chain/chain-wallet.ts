@@ -253,8 +253,10 @@ export interface NativeTransferRecord {
   readonly direction: "sent" | "received";
   /** The transaction id as the wallet's indexer names it. */
   readonly txid: string;
-  /** Base units paid to the recipient (sent) or to this wallet's addresses (received). */
+  /** Base units transferred, or the net wallet debit for a reconstructed send. */
   readonly value: bigint;
+  /** The amount includes any wallet-paid fee and excludes returned value. */
+  readonly valueKind?: "net-wallet-debit";
   /** The network fee this wallet paid. Sent only. */
   readonly fee?: bigint;
   /** The address paid. Sent only. */

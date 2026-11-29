@@ -426,6 +426,54 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     expect((await alice.wallet.getNativeTransfers()).filter((row) => row.direction === "received")).toHaveLength(1);
   }, 60_000);
 
+  it("recovers confirmed wallet debits with change, without change and after self-payment", async () => {
+    const { binding } = await fetch(node.chronikUrl + "/v2/explorer/v1/status").then(reply => reply.json());
+    const native = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead: {
+      chainId: binding.chain_id, genesis: binding.genesis, indexProfile: binding.profile_id, rpcOrder: "reverse-native",
+    } });
+    const external = await fresh();
+    const recipient = await external.wallet.getReceiveAddress();
+    const funded = 6n * XPI;
+    const cases = [
+      { value: XPI, change: true, self: false },
+      { value: funded - BigInt(keyhashPaymentSize(1, 1)), change: false, self: false },
+      { value: XPI, change: true, self: true },
+    ];
+    for (const { value, change, self } of cases) {
+      const seed = Uint8Array.from(randomBytes(32));
+      const payer = await open(seed, memoryLotusV2WalletStore(), native);
+      await node.fund((await payer.getReceiveAddress()).raw, funded);
+      const observer = await open(seed, memoryLotusV2WalletStore(), native);
+      const historyObserver = await open(seed, memoryLotusV2WalletStore(), native);
+      expect(await observer.getBalance()).toBe(funded);
+      const to = self ? await payer.getReceiveAddress() : recipient;
+      const { txHash } = await payer.sendNative({ recipient: to, value });
+      await node.mine(1);
+      const restored = await open(seed, memoryLotusV2WalletStore(), native);
+      const fee = BigInt(keyhashPaymentSize(1, change ? 2 : 1));
+      const debit = self ? fee : value + fee;
+      const history = () => restored.getNativeTransfers({ recoverConfirmedSends: true });
+      const rows = (await history()).filter(row => row.txid === txHash);
+      expect(rows).toEqual([{
+        direction: "sent", txid: txHash, state: "confirmed",
+        value: debit, valueKind: "net-wallet-debit", height: expect.any(Number),
+      }]);
+      expect(await restored.getBalance()).toBe(funded - debit);
+      expect(await observer.getBalance()).toBe(funded - debit);
+      expect((await historyObserver.getNativeTransfers({ recoverConfirmedSends: true })).filter(row => row.txid === txHash))
+        .toEqual(rows);
+      expect((await payer.getNativeTransfers({ recoverConfirmedSends: true })).filter(row => row.txid === txHash))
+        .toEqual([expect.objectContaining({ direction: "sent", txid: txHash, value, fee, recipient: to.raw })]);
+      const block = await node.rpc<string>("getbestblockhash");
+      await node.rpc("invalidateblock", [block]);
+      try {
+        expect((await history()).filter(row => row.txid === txHash)).toEqual([]);
+      } finally {
+        await node.rpc("reconsiderblock", [block]);
+      }
+    }
+  }, 90_000);
+
   it("recorded bytes another party mined before the wallet's own broadcast settle the send; nothing is paid twice", async () => {
     const alice = await fresh();
     const bob = await fresh();

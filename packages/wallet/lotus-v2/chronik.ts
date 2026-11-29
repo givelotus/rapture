@@ -25,6 +25,8 @@ export interface LotusV2IndexedCoin {
   readonly height: number;
   /** A coinbase output (the block's first transaction): spendable only once mature. */
   readonly coinbase: boolean;
+  /** Confirmed spending transaction in this snapshot, when native read routes are used. */
+  readonly spentBy?: { readonly txid: string; readonly height: number };
 }
 
 /** The node answered and refused the transaction; it was not accepted by this call. */
@@ -44,6 +46,8 @@ export class LotusV2SnapshotExpired extends Error {
 }
 
 export interface LotusV2CoinReader {
+  /** Opaque identity of the confirmed view shared by this reader's queries. */
+  readonly snapshotIdentity?: string;
   /** Confirmed unspent native coins locked to exactly `root` (one branch, path `[[0]]`). */
   listUnspent(root: string): Promise<readonly LotusV2IndexedCoin[]>;
   /** True once a confirmed output was ever locked to `root`. */
@@ -239,8 +243,19 @@ export function chronikLotusV2Indexer(params: {
             || !decimalString(record.creation.tx_index) || outpoints.has(key))
           throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
         outpoints.add(key);
+        let spentBy: LotusV2IndexedCoin["spentBy"];
+        if (record.spend !== null) {
+          const spend = record.spend as { transaction?: { txid?: string; height?: unknown } } | undefined;
+          const spending = spend?.transaction;
+          if (typeof spending?.txid !== "string" || !hash.test(spending.txid)
+              || !validHeight(spending.height) || Number(spending.height) < Number(record.creation.height)
+              || Number(spending.height) > Number(result.view.height))
+            throw new Error("Lotus Chronik returned an invalid wallet spend");
+          spentBy = { txid: spending.txid, height: Number(spending.height) };
+        }
         coins.push({ txid: record.txid, outIdx: Number(record.out_idx), value: BigInt(record.value),
-          height: Number(record.creation.height), coinbase: record.creation.tx_index === "0" });
+          height: Number(record.creation.height), coinbase: record.creation.tx_index === "0",
+          ...(spentBy && { spentBy }) });
       }
     }
     return coins;
@@ -347,6 +362,7 @@ export function chronikLotusV2Indexer(params: {
           throw new Error(`The Lotus node is not on the checkpoint chain (block ${checkpoint.height} is ${hash})`);
         return {
           ...nativeCoins(snapshot),
+          snapshotIdentity: snapshot.token,
           tipHeight: async () => Number(snapshot.view.height),
           async transactionState(txid) {
             if (await nativeConfirmed(txid, snapshot)) return "confirmed";
