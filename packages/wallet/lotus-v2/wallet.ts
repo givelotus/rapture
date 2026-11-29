@@ -464,8 +464,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
     transaction: ChainTransaction
   ): Promise<"confirmed" | "failed" | "pending" | "unknown"> {
     try {
-      await this.indexer.readSnapshot?.(this.checkpoint);
-      return await this.indexer.transactionState(transaction.txHash);
+      return await this.transactionState(transaction.txHash);
     } catch {
       return "unknown";
     }
@@ -549,7 +548,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
       // As in finishPending, free the coins only when the node does not have the transaction.
       let state: "confirmed" | "pending" | "unknown";
       try {
-        state = await this.indexer.transactionState(signed.txid);
+        state = await this.transactionState(signed.txid);
       } catch (lookup) {
         this.unresolved = new NativeTransactionSubmissionError({ transaction, reason: lookup });
         throw this.unresolved;
@@ -575,11 +574,10 @@ export class LotusV2Wallet implements NativeWalletHandle {
   private async finishPending(): Promise<void> {
     let unresolved: NativeTransactionSubmissionError | undefined;
     const pending = await this.exclusive(async () => this.state.pending);
-    if (pending.length) await this.indexer.readSnapshot?.(this.checkpoint);
     for (const send of pending) {
       if (this.inFlight.has(send.txid)) continue;
       try {
-        const state = await this.indexer.transactionState(send.txid);
+        const state = await this.transactionState(send.txid);
         if (state === "confirmed") {
           await this.exclusive(async () => this.dropPending(send.txid, true));
           continue;
@@ -591,7 +589,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
           if (!(reason instanceof LotusV2BroadcastRefused)) throw reason;
           // The node lacks it and refuses it: one of its coins was spent elsewhere (or it can
           // never be valid). Re-read before releasing, in case it was mined meanwhile.
-          if ((await this.indexer.transactionState(send.txid)) === "unknown")
+          if ((await this.transactionState(send.txid)) === "unknown")
             await this.exclusive(async () => this.dropPending(send.txid, false));
         }
       } catch (reason) {
@@ -602,6 +600,11 @@ export class LotusV2Wallet implements NativeWalletHandle {
       }
     }
     this.unresolved = unresolved;
+  }
+
+  private async transactionState(txid: string) {
+    const reader = await this.indexer.readSnapshot?.(this.checkpoint);
+    return (reader ?? this.indexer).transactionState(txid);
   }
 
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {

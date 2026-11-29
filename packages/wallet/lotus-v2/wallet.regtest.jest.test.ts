@@ -152,19 +152,37 @@ suite("Lotus v2 wallet on a real regtest node", () => {
       expect((await status(other)).binding).toEqual(first);
       expect(other.checkpoint.hash).not.toBe(node.checkpoint.hash);
       let serving = node.chronikUrl;
+      let switchReceipt = false;
+      const receiptStatuses: number[] = [];
       const indexer = chronikLotusV2Indexer({
         url: node.chronikUrl,
         nativeRead: { chainId: first.chain_id, genesis: first.genesis, indexProfile: first.profile_id, rpcOrder: "reverse-native" },
-        fetch: (input, options) => {
+        fetch: async (input, options) => {
           const original = new URL(String(input));
-          return fetch(serving + original.pathname + original.search, options);
+          const receipt = original.pathname.includes("/transactions/by-id/");
+          const response = await fetch((receipt && switchReceipt ? other.chronikUrl : serving)
+            + original.pathname + original.search, options);
+          if (receipt) {
+            expect(original.searchParams.get("snapshot_token")).toBeTruthy();
+            receiptStatuses.push(response.status);
+          }
+          return response;
         },
       });
       const wallet = await open(Uint8Array.from(randomBytes(32)), memoryLotusV2WalletStore(), indexer);
       await node.fund((await wallet.getReceiveAddress()).raw, 3n * XPI);
       const recipient = await (await fresh()).wallet.getReceiveAddress();
       const previous = await wallet.sendNative({ recipient, value: XPI });
+      expect(await wallet.getNativeTransactionStatus(previous)).toBe("pending");
+      expect(receiptStatuses.splice(0)).toEqual([404, 404]);
       await node.mine(1);
+      switchReceipt = true;
+      expect(await wallet.getNativeTransactionStatus(previous)).toBe("unknown");
+      expect(receiptStatuses.splice(0)).toEqual([409]);
+      await wallet.getBalance();
+      expect(receiptStatuses.splice(0)).toEqual([409]);
+      expect(wallet.pendingSends()).toEqual([expect.objectContaining({ txid: previous.txHash })]);
+      switchReceipt = false;
       serving = other.chronikUrl;
       const onSigned = jest.fn();
       await expect(wallet.getBalance()).rejects.toThrow(/not on the checkpoint chain/);
@@ -176,6 +194,7 @@ suite("Lotus v2 wallet on a real regtest node", () => {
 
       serving = node.chronikUrl;
       expect(await wallet.getNativeTransactionStatus(previous)).toBe("confirmed");
+      expect(receiptStatuses.splice(0)).toEqual([200]);
       expect(await wallet.getBalance()).toBeGreaterThan(XPI);
       expect(wallet.pendingSends()).toEqual([]);
     } finally {
