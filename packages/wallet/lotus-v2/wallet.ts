@@ -40,7 +40,7 @@ import {
 } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import { recordWalletFailure } from "../wallet-failure";
-import { LotusV2BroadcastRefused, type LotusV2Indexer } from "./chronik";
+import { LotusV2BroadcastRefused, type LotusV2CoinReader, type LotusV2Indexer } from "./chronik";
 import {
   keyhashPaymentSize,
   lotusV2AddressRoot,
@@ -383,18 +383,19 @@ export class LotusV2Wallet implements NativeWalletHandle {
   async getNativeTransfers(): Promise<readonly NativeTransferRecord[]> {
     // Settle what the node has mined first, so a mined send is not shown as pending.
     await this.finishPending().catch(() => undefined);
-    await this.ensureDiscovered();
+    const reader = await (this.indexer.readSnapshot?.() ?? this.indexer);
+    await this.ensureDiscovered(reader);
     const { sends, pending, receiveIndex, changeIndex } = await this.exclusive(async () => this.state);
     const unmined = new Set(pending.map((send) => send.txid));
     const own = new Set(sends.map((send) => send.txid));
     // A mined send's block, from its change output (a send without change has none to read).
     const sentHeight = new Map<string, number>();
     for (let index = 0; index < changeIndex; index++)
-      for (const output of await this.indexer.listOutputs(this.rootAt(1, index)))
+      for (const output of await reader.listOutputs(this.rootAt(1, index)))
         if (own.has(output.txid)) sentHeight.set(output.txid, output.height);
     const received = new Map<string, { value: bigint; height: number }>();
     for (let index = 0; index <= receiveIndex; index++)
-      for (const output of await this.indexer.listOutputs(this.rootAt(0, index))) {
+      for (const output of await reader.listOutputs(this.rootAt(0, index))) {
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
         received.set(output.txid, {
@@ -689,12 +690,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
     }
   }
 
-  private async ensureDiscovered(): Promise<void> {
+  private async ensureDiscovered(reader?: LotusV2CoinReader): Promise<void> {
     if (this.discovered) return;
+    const snapshot = reader ?? await (this.indexer.readSnapshot?.() ?? this.indexer);
     const next = async (chain: 0 | 1, from: number) => {
       let used = from - 1;
       for (let index = from; index <= used + ADDRESS_GAP; index++)
-        if (await this.indexer.hasHistory(this.rootAt(chain, index))) used = index;
+        if (await snapshot.hasHistory(this.rootAt(chain, index))) used = index;
       return used + 1;
     };
     const receiveIndex = await next(0, this.state.receiveIndex);
@@ -712,13 +714,14 @@ export class LotusV2Wallet implements NativeWalletHandle {
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
   private async sync(): Promise<void> {
-    await this.ensureDiscovered();
-    const tip = await this.indexer.tipHeight();
+    const reader = await (this.indexer.readSnapshot?.() ?? this.indexer);
+    await this.ensureDiscovered(reader);
+    const tip = await reader.tipHeight();
     const coins: LotusV2Coin[] = [];
     let receiveIndex = this.state.receiveIndex;
     const changeIndex = this.state.changeIndex;
     const read = async (chain: 0 | 1, index: number) => {
-      const found = await this.indexer.listUnspent(this.rootAt(chain, index));
+      const found = await reader.listUnspent(this.rootAt(chain, index));
       if (found.length === 0) return false;
       const secret = this.secretAt(chain, index);
       for (const coin of found) {

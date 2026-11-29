@@ -113,6 +113,34 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     }
     const wrong = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead: { ...nativeRead, indexProfile: "a1".repeat(32) } });
     await expect(wrong.tipHeight()).rejects.toThrow(/native index is not ready/);
+
+    const scans: { root: string; token: string | null; status: number }[] = [];
+    let advanceDuringScan = false;
+    const moving = chronikLotusV2Indexer({ url: node.chronikUrl, nativeRead, fetch: async (input, options) => {
+      const url = new URL(String(input));
+      if (!advanceDuringScan || !url.pathname.endsWith("/branches/utxos")) return fetch(input, options);
+      const { any_branch: [root] } = JSON.parse(String(options?.body));
+      if (scans.length === 1) await node.mine(1);
+      const response = await fetch(input, options);
+      scans.push({ root, token: url.searchParams.get("snapshot_token"), status: response.status });
+      return response;
+    } });
+    const payer = await open(Uint8Array.from(randomBytes(32)), memoryLotusV2WalletStore(), moving);
+    await node.fund((await payer.getReceiveAddress()).raw, amount);
+    const onSigned = jest.fn();
+    advanceDuringScan = true;
+    await expect(payer.sendNative({ recipient, value: XPI, onSigned })).rejects.toThrow(/HTTP 409/);
+    advanceDuringScan = false;
+    expect(onSigned).not.toHaveBeenCalled();
+    expect(scans).toHaveLength(2);
+    expect(scans[0].root).not.toBe(scans[1].root);
+    expect(scans[0].token).toBeTruthy();
+    expect(scans[1].token).toBe(scans[0].token);
+    expect(scans.map((scan) => scan.status)).toEqual([200, 409]);
+    expect(await payer.getBalance()).toBe(amount);
+    expect(await payer.getNativeTransfers()).toEqual([
+      expect.objectContaining({ direction: "received", value: amount, state: "confirmed" }),
+    ]);
   }, 120_000);
 
   it("receives: a mined payment shows in the balance and the receive address moves on", async () => {
