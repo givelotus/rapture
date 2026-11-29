@@ -7,7 +7,7 @@
  *   routes `GET /tx/:id` and `POST /broadcast-tx`, which the Lotus v2 node serves for native v7
  *   transactions too. Those routes print ids byte-reversed; this file converts, so everything
  *   above it uses wire-order ids.
- * - The checkpoint check uses legacy `GET /block/:height`.
+ * - A native snapshot starts at the wallet's checkpoint. Legacy callers use `GET /block/:height`.
  *
  * The base URL is a relay's `/chain-rpc/<chain>/chronik` proxy or, in tests, the node's own
  * Chronik. Nothing here parses a transaction.
@@ -56,7 +56,7 @@ export interface LotusV2CoinReader {
 
 export interface LotusV2Indexer extends LotusV2CoinReader {
   /** Bind independent confirmed-coin queries to the same native index view. */
-  readSnapshot?(): Promise<LotusV2CoinReader>;
+  readSnapshot?(checkpoint: { readonly height: number; readonly hash: string }): Promise<LotusV2CoinReader>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
   /** Throws {@link LotusV2BroadcastRefused} when the node says no; any other error is unknown. */
@@ -275,6 +275,7 @@ export function chronikLotusV2Indexer(params: {
       throw new Error("Lotus Chronik returned the wrong checkpoint block");
     return result;
   };
+  const rpcBlockHash = (id: string) => profile?.rpcOrder === "reverse-native" ? legacyChronikTxid(id) : id;
   const legacyCoins: Omit<LotusV2CoinReader, "tipHeight"> = {
     listUnspent: (root) => list("/v2/branches/utxos", root, true),
     listOutputs: (root) => list("/v2/branches/outputs", root, false),
@@ -286,11 +287,11 @@ export function chronikLotusV2Indexer(params: {
   return {
     ...(profile ? nativeCoins() : legacyCoins),
     ...(profile && {
-      async readSnapshot(): Promise<LotusV2CoinReader> {
-        // Reading the immutable genesis block acquires a token for the current index tip.
-        const snapshot = await nativeBlock(0);
-        if (snapshot.data.block_id !== snapshot.view.genesis)
-          throw new Error("Lotus Chronik returned the wrong genesis block");
+      async readSnapshot(checkpoint): Promise<LotusV2CoinReader> {
+        const snapshot = await nativeBlock(checkpoint.height);
+        const hash = rpcBlockHash(snapshot.data.block_id);
+        if (hash !== checkpoint.hash)
+          throw new Error(`The Lotus node is not on the checkpoint chain (block ${checkpoint.height} is ${hash})`);
         return {
           ...nativeCoins(snapshot),
           tipHeight: async () => Number(snapshot.view.height),
@@ -320,7 +321,7 @@ export function chronikLotusV2Indexer(params: {
     async blockHash(height) {
       if (profile) {
         const { data } = await nativeBlock(height);
-        return profile.rpcOrder === "reverse-native" ? legacyChronikTxid(data.block_id) : data.block_id;
+        return rpcBlockHash(data.block_id);
       }
       return (await chronik.block(height)).blockInfo.hash;
     },

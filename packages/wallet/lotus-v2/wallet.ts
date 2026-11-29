@@ -327,11 +327,15 @@ export class LotusV2Wallet implements NativeWalletHandle {
     checkpoint: { readonly height: number; readonly hash: string };
   }): Promise<LotusV2Wallet> {
     const network = lotusV2NetworkOf(params.chainIdentifier);
-    const hash = await params.indexer.blockHash(params.checkpoint.height);
-    if (hash !== params.checkpoint.hash)
-      throw new Error(
-        `The Lotus node is not on the checkpoint chain (block ${params.checkpoint.height} is ${hash})`
-      );
+    const checkpoint = Object.freeze({ ...params.checkpoint });
+    const reader = await params.indexer.readSnapshot?.(checkpoint);
+    if (!reader) {
+      const hash = await params.indexer.blockHash(checkpoint.height);
+      if (hash !== checkpoint.hash)
+        throw new Error(
+          `The Lotus node is not on the checkpoint chain (block ${checkpoint.height} is ${hash})`
+        );
+    }
     const master = hdPrivateFromSeed(params.seed);
     if (!master.ok) throw new Error("Invalid wallet seed");
     const account = deriveHdPath(master.value, LOTUS_V2_ACCOUNT_PATH);
@@ -342,13 +346,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
       account.value,
       params.indexer,
       memoryLotusV2WalletStore(),
-      params.checkpoint
+      checkpoint
     );
-    wallet.store = params.storeFor(wallet.addressAt(0, 0), params.checkpoint);
+    wallet.store = params.storeFor(wallet.addressAt(0, 0), checkpoint);
     wallet.reload();
     // A restart finishes what it interrupted: the same recorded bytes, never a new payment.
     // An unreachable indexer must not refuse the wallet; the next send tries again first.
-    await wallet.ensureDiscovered().catch(() => undefined);
+    await wallet.ensureDiscovered(reader).catch(() => undefined);
     await wallet.finishPending().catch(() => undefined);
     return wallet;
   }
@@ -383,7 +387,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
   async getNativeTransfers(): Promise<readonly NativeTransferRecord[]> {
     // Settle what the node has mined first, so a mined send is not shown as pending.
     await this.finishPending().catch(() => undefined);
-    const reader = await (this.indexer.readSnapshot?.() ?? this.indexer);
+    const reader = await this.coinReader();
     await this.ensureDiscovered(reader);
     const { sends, pending, receiveIndex, changeIndex } = await this.exclusive(async () => this.state);
     const unmined = new Set(pending.map((send) => send.txid));
@@ -460,6 +464,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
     transaction: ChainTransaction
   ): Promise<"confirmed" | "failed" | "pending" | "unknown"> {
     try {
+      await this.indexer.readSnapshot?.(this.checkpoint);
       return await this.indexer.transactionState(transaction.txHash);
     } catch {
       return "unknown";
@@ -570,6 +575,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
   private async finishPending(): Promise<void> {
     let unresolved: NativeTransactionSubmissionError | undefined;
     const pending = await this.exclusive(async () => this.state.pending);
+    if (pending.length) await this.indexer.readSnapshot?.(this.checkpoint);
     for (const send of pending) {
       if (this.inFlight.has(send.txid)) continue;
       try {
@@ -689,9 +695,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
     }
   }
 
+  private async coinReader(): Promise<LotusV2CoinReader> {
+    return this.indexer.readSnapshot?.(this.checkpoint) ?? this.indexer;
+  }
+
   private async ensureDiscovered(reader?: LotusV2CoinReader): Promise<void> {
     if (this.discovered) return;
-    const snapshot = reader ?? await (this.indexer.readSnapshot?.() ?? this.indexer);
+    const snapshot = reader ?? await this.coinReader();
     const next = async (chain: 0 | 1, from: number) => {
       let used = from - 1;
       for (let index = from; index <= used + ADDRESS_GAP; index++)
@@ -713,7 +723,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
   private async sync(): Promise<void> {
-    const reader = await (this.indexer.readSnapshot?.() ?? this.indexer);
+    const reader = await this.coinReader();
     await this.ensureDiscovered(reader);
     const tip = await reader.tipHeight();
     const coins: LotusV2Coin[] = [];

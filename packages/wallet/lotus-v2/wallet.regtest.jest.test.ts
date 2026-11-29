@@ -143,6 +143,46 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     ]);
   }, 120_000);
 
+  it("rejects another instance of regtest after the wallet has opened", async () => {
+    const status = async (instance: LotusRegtest) =>
+      fetch(instance.chronikUrl + "/v2/explorer/v1/status").then(response => response.json());
+    const first = (await status(node)).binding;
+    const other = await startLotusRegtest(lotusd!, 8);
+    try {
+      expect((await status(other)).binding).toEqual(first);
+      expect(other.checkpoint.hash).not.toBe(node.checkpoint.hash);
+      let serving = node.chronikUrl;
+      const indexer = chronikLotusV2Indexer({
+        url: node.chronikUrl,
+        nativeRead: { chainId: first.chain_id, genesis: first.genesis, indexProfile: first.profile_id, rpcOrder: "reverse-native" },
+        fetch: (input, options) => {
+          const original = new URL(String(input));
+          return fetch(serving + original.pathname + original.search, options);
+        },
+      });
+      const wallet = await open(Uint8Array.from(randomBytes(32)), memoryLotusV2WalletStore(), indexer);
+      await node.fund((await wallet.getReceiveAddress()).raw, 3n * XPI);
+      const recipient = await (await fresh()).wallet.getReceiveAddress();
+      const previous = await wallet.sendNative({ recipient, value: XPI });
+      await node.mine(1);
+      serving = other.chronikUrl;
+      const onSigned = jest.fn();
+      await expect(wallet.getBalance()).rejects.toThrow(/not on the checkpoint chain/);
+      await expect(wallet.getNativeTransfers()).rejects.toThrow(/not on the checkpoint chain/);
+      await expect(wallet.sendNative({ recipient, value: XPI, onSigned })).rejects.toThrow(/not on the checkpoint chain/);
+      expect(await wallet.getNativeTransactionStatus(previous)).toBe("unknown");
+      expect(onSigned).not.toHaveBeenCalled();
+      expect(wallet.pendingSends()).toEqual([expect.objectContaining({ txid: previous.txHash })]);
+
+      serving = node.chronikUrl;
+      expect(await wallet.getNativeTransactionStatus(previous)).toBe("confirmed");
+      expect(await wallet.getBalance()).toBeGreaterThan(XPI);
+      expect(wallet.pendingSends()).toEqual([]);
+    } finally {
+      await other.stop();
+    }
+  }, 120_000);
+
   it("receives: a mined payment shows in the balance and the receive address moves on", async () => {
     const { wallet } = await fresh();
     const first = await wallet.getReceiveAddress();

@@ -64,7 +64,7 @@ export interface LotusRegtest {
   stop(): Promise<void>;
 }
 
-export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
+export async function startLotusRegtest(lotusd: string, faucetScalar = 7): Promise<LotusRegtest> {
   const dir = mkdtempSync(join(tmpdir(), "frank-lotus-regtest-"));
   const [rpcPort, chronikPort, p2pPort] = [await freePort(), await freePort(), await freePort()];
   const child: ChildProcess = spawn(
@@ -128,9 +128,9 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       }
     }
     const chronikUrl = `http://127.0.0.1:${chronikPort}`;
-    // Faucet: public test scalar 7. Its coinbases are the only funds on this chain.
+    // A public disposable test key. Its coinbases are the only funds on this chain.
     const faucetSecret = new Uint8Array(32);
-    faucetSecret[31] = 7;
+    faucetSecret[31] = faucetScalar;
     const { address: faucetAddress, root: faucetRoot } = lotusV2KeyhashDestination(
       "regtest",
       lotusV2XOnlyKey(faucetSecret)
