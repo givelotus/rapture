@@ -19,6 +19,7 @@ import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "
 import { keyhashPaymentSize } from "./network";
 import {
   browserLotusV2WalletStore,
+  LotusV2FeeChangedError,
   LotusV2Wallet,
   memoryLotusV2WalletStore,
   type LotusV2WalletStore,
@@ -346,6 +347,36 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
     expect(await bob.wallet.getBalance()).toBe((5n * XPI) / 2n);
     expect(await alice.wallet.getBalance()).toBe(3n * XPI - (5n * XPI) / 2n - fee);
+  }, 120_000);
+
+  it("requires a fresh approval before signing, recording or broadcasting the repriced payment", async () => {
+    const alice = await fresh();
+    const bob = await fresh();
+    const fundingAddress = (await alice.wallet.getReceiveAddress()).raw;
+    await node.fund(fundingAddress, XPI);
+    await node.fund(fundingAddress, XPI);
+    const recipient = await bob.wallet.getReceiveAddress();
+    const payment = { recipient, value: (3n * XPI) / 2n };
+    const reviewed = await alice.wallet.estimateFee(payment);
+    expect(reviewed).toBe(BigInt(keyhashPaymentSize(2, 2)));
+    await node.fund(fundingAddress, 3n * XPI);
+    await alice.wallet.getBalance();
+    const saved = alice.store.load();
+    const signed = jest.fn();
+    const rejected = alice.wallet.sendNative({ ...payment, expectedFee: reviewed, onSigned: signed });
+    await expect(rejected).rejects.toBeInstanceOf(LotusV2FeeChangedError);
+    const newFee = BigInt(keyhashPaymentSize(1, 2));
+    await expect(rejected).rejects.toMatchObject({ actualFee: newFee });
+    expect(signed).not.toHaveBeenCalled();
+    expect(alice.wallet.pendingSends()).toEqual([]);
+    expect(alice.store.load()).toBe(saved);
+
+    const sent = await alice.wallet.sendNative({ ...payment, expectedFee: newFee, onSigned: signed });
+    expect(signed).toHaveBeenCalledTimes(1);
+    expect(await indexer.transactionState(sent.txHash)).toBe("pending");
+    await node.mine(1);
+    expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
+    expect(await bob.wallet.getBalance()).toBe(payment.value);
   }, 120_000);
 
   it("the chain adapter (what openRelayUtxoChain hands the app) reads, sends and reports status", async () => {

@@ -255,6 +255,13 @@ export interface LotusV2SendPlan {
   readonly change?: bigint;
 }
 
+export class LotusV2FeeChangedError extends Error {
+  constructor(readonly actualFee: bigint) {
+    super("The network fee changed before signing");
+    this.name = "LotusV2FeeChangedError";
+  }
+}
+
 /** Largest coins first until value and fee are covered. Only `unspent` coins are considered. */
 export function planLotusV2Send(coins: readonly LotusV2Coin[], value: bigint): LotusV2SendPlan {
   if (value < LOTUS_V2_DUST_ATOMS)
@@ -459,13 +466,16 @@ export class LotusV2Wallet implements NativeWalletHandle {
   }
 
   /**
-   * One payment. `maxFee` is the fee the user reviewed: the send may pay less, never more.
+   * One payment. `maxFee` allows a lower fee. `expectedFee` requires an exact
+   * match against the final locked plan before signing or recording this
+   * payment. Earlier pending sends still follow normal recovery.
    * `onSigned` runs after the bytes are durably recorded and before they are broadcast.
    */
   async sendNative(params: {
     recipient: ChainAddress;
     value: bigint;
     maxFee?: bigint;
+    expectedFee?: bigint;
     minimumRemainingBalance?: bigint;
     onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<ChainTransaction> {
@@ -478,6 +488,8 @@ export class LotusV2Wallet implements NativeWalletHandle {
     await this.sync();
     const signed = await this.exclusive(async () => {
       const plan = planLotusV2Send(this.coinList, params.value);
+      if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
+        throw new LotusV2FeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
       const changeIndex = this.state.changeIndex;
