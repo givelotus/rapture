@@ -7,7 +7,7 @@ import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
 import type { ChainTransaction, NativeWalletHandle } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import type { LotusV2Indexer } from "./chronik";
-import { lotusV2AddressRoot } from "./network";
+import { lotusV2PaymentCodec } from "./network";
 import { LotusV2Wallet, lotusV2NetworkOf, type LotusV2WalletStore } from "./wallet";
 
 export interface LotusV2ChainConfig {
@@ -34,14 +34,15 @@ function requireLotusWallet(wallet: NativeWalletHandle, chainIdentifier: string)
 
 export function createLotusV2Chain(config: LotusV2ChainConfig): LotusV2Chain {
   const network = lotusV2NetworkOf(config.chainIdentifier);
+  const paymentCodec = lotusV2PaymentCodec(network);
   const entry = getChainRegistryEntry(config.chainIdentifier)!;
   const decimals = entry.nativeDecimals ?? 6;
   const { chainIdentifier } = config;
   const parse = (input: string) => {
     try {
-      const text = input.trim().toLowerCase();
-      lotusV2AddressRoot(network, text);
-      return { raw: text };
+      const text = input.trim();
+      paymentCodec.addressRoot(text);
+      return { raw: text.toLowerCase() };
     } catch {
       return undefined;
     }
@@ -52,7 +53,7 @@ export function createLotusV2Chain(config: LotusV2ChainConfig): LotusV2Chain {
     name: entry.name,
     unit: entry.unit,
     networkId: chainIdentifier,
-    network: "regtest",
+    network,
     isTestnet: true,
     capabilities: { profiles: false, directMessages: false, topics: false, stealthPayments: false },
     toDisplayAmount: (raw) => formatBaseUnit(raw, decimals),

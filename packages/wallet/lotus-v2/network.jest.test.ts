@@ -108,26 +108,34 @@ describe("Lotus v2 is regtest-only (owner rule 2026-11-19)", () => {
 
   it("the wallet opens only for the Lotus v2 regtest registry row", async () => {
     expect(lotusV2NetworkOf("lotus-v2-regtest")).toBe("regtest");
-    for (const chainIdentifier of ["xpi-mainnet", "xpi-testnet", "xpi-regtest", "xec-regtest", "monad-regtest", "lotus-v2-mainnet", "evm"]) {
+    const unapproved = [
+      "xpi-mainnet", "xpi-testnet", "xpi-regtest", "xec-regtest", "monad-regtest", "lotus-v2-mainnet",
+      "lotus-v2-testnet", "lotus-v2-public-testnet-1", "evm",
+    ];
+    for (const chainIdentifier of unapproved) {
       expect(() => lotusV2NetworkOf(chainIdentifier)).toThrow(LotusV2UnsupportedNetworkError);
       const indexer = {
         listUnspent: jest.fn(),
         hasHistory: jest.fn(),
+        listOutputs: jest.fn(),
+        tipHeight: jest.fn(),
         transactionState: jest.fn(),
         broadcast: jest.fn(),
         blockHash: jest.fn(),
       };
+      const storeFor = jest.fn(memoryLotusV2WalletStore);
       await expect(
         LotusV2Wallet.create({
           chainIdentifier,
           seed: new Uint8Array(32).fill(9),
           indexer,
-          storeFor: () => memoryLotusV2WalletStore(),
+          storeFor,
           checkpoint: { height: 1, hash: "00".repeat(32) },
         })
       ).rejects.toThrow(LotusV2UnsupportedNetworkError);
       // Refused before anything was read or derived.
       expect(indexer.blockHash).not.toHaveBeenCalled();
+      expect(storeFor).not.toHaveBeenCalled();
     }
   });
 });

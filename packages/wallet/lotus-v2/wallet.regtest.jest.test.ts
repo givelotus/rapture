@@ -467,7 +467,10 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     const bob = await fresh();
     await node.fund((await wallet.getReceiveAddress()).raw, chain.fromDisplayAmount("3"));
     expect(chain.toDisplayAmount(await chain.nativeTransfers.getBalance({ wallet }))).toBe("3");
-    const recipient = chain.parseAddress((await bob.wallet.getReceiveAddress()).raw)!;
+    const address = (await bob.wallet.getReceiveAddress()).raw;
+    expect(chain.parseAddress(address.slice(0, 4).toUpperCase() + address.slice(4))).toBeUndefined();
+    const recipient = chain.parseAddress(address.toUpperCase())!;
+    expect(recipient.raw).toBe(address);
     const quote = await chain.nativeTransfers.estimateLegacyFee!({ wallet, recipient, value: XPI });
     const sent = await chain.nativeTransfers.send({ wallet, recipient, value: XPI, maxFee: quote.totalFee });
     expect(await chain.nativeTransfers.getTransactionStatus({ wallet, transaction: sent })).toBe("pending");

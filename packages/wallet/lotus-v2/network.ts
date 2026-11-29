@@ -92,7 +92,11 @@ export function rpcTxid(txid: string): string {
  * {@link LotusV2UnsupportedNetworkError} for a well-formed address of another network.
  */
 export function lotusV2AddressRoot(network: LotusV2Network, address: string): string {
-  const decoded = decodeLotusV2Address(lotusV2Chain(network), address);
+  return addressRoot(lotusV2Chain(network), address);
+}
+
+function addressRoot(chain: LotusV2ChainDescriptor, address: string): string {
+  const decoded = decodeLotusV2Address(chain, address);
   if (decoded.ok) return toHex(decoded.value.root);
   const { code, network: other } = decoded.error;
   if ((code === "network-not-defined" || code === "wrong-network") && other)
@@ -112,7 +116,10 @@ export function lotusV2XOnlyKey(secret: Uint8Array): Uint8Array {
 
 /** The type-1 keyhash address, branch root and spend template of an x-only key. */
 export function lotusV2KeyhashDestination(network: LotusV2Network, xOnlyPublicKey: Uint8Array) {
-  const chain = lotusV2Chain(network);
+  return keyhashDestination(lotusV2Chain(network), xOnlyPublicKey);
+}
+
+function keyhashDestination(chain: LotusV2ChainDescriptor, xOnlyPublicKey: Uint8Array) {
   const template = lotusV2KeyhashTemplate(xOnlyPublicKey);
   return {
     address: encodeLotusV2KeyhashAddress(chain, lotusV2Keyhash(xOnlyPublicKey)),
@@ -156,17 +163,27 @@ const oneBranch = (value: bigint, root: string): LotusV2Output => ({
   paths: [[0]],
 });
 
-/**
- * Build and sign one ordinary payment through nakamoto: every input a type-1 keyhash coin,
- * every output native spendable, FULL signatures. The fee is the input total minus the output
- * total.
- */
-export function signKeyhashPayment(params: {
-  readonly network: LotusV2Network;
+interface KeyhashPayment {
   readonly inputs: readonly KeyhashSpend[];
   readonly outputs: readonly NativeOutput[];
-}): SignedNativeTransaction {
-  const chain = lotusV2Chain(params.network);
+}
+
+/** Sign a native keyhash payment with FULL signatures. The fee is inputs minus outputs. */
+export function signKeyhashPayment(params: KeyhashPayment & { readonly network: LotusV2Network }): SignedNativeTransaction {
+  return signPayment(lotusV2Chain(params.network), params);
+}
+
+/** Select one admitted descriptor for the lifetime of a wallet or chain adapter. */
+export function lotusV2PaymentCodec(network: LotusV2Network) {
+  const chain = lotusV2Chain(network);
+  return {
+    addressRoot: (address: string) => addressRoot(chain, address),
+    keyhashDestination: (publicKey: Uint8Array) => keyhashDestination(chain, publicKey),
+    signPayment: (payment: KeyhashPayment) => signPayment(chain, payment),
+  };
+}
+
+function signPayment(chain: LotusV2ChainDescriptor, params: KeyhashPayment): SignedNativeTransaction {
   if (params.inputs.length === 0 || params.outputs.length === 0)
     throw new Error("A transaction needs an input and an output");
   const totalIn = params.inputs.reduce((sum, input) => sum + input.value, 0n);
@@ -181,7 +198,7 @@ export function signKeyhashPayment(params: {
       const signer = signingKey("schnorr", { key: key.value, aux });
       key.value.bytes.fill(0);
       if (!signer.ok) throw new Error(`Invalid Lotus key: ${signer.error.code}`);
-      const destination = lotusV2KeyhashDestination(params.network, signer.value.publicKey);
+      const destination = keyhashDestination(chain, signer.value.publicKey);
       return {
         prevTxid: fromHex(spend.txid, 32),
         prevIndex: spend.outIdx,

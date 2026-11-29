@@ -43,12 +43,10 @@ import { recordWalletFailure } from "../wallet-failure";
 import { LotusV2BroadcastRefused, type LotusV2CoinReader, type LotusV2Indexer } from "./chronik";
 import {
   keyhashPaymentSize,
-  lotusV2AddressRoot,
-  lotusV2KeyhashDestination,
+  lotusV2PaymentCodec,
   LotusV2UnsupportedNetworkError,
   type LotusV2Network,
   lotusV2XOnlyKey,
-  signKeyhashPayment,
 } from "./network";
 
 /** BIP44 account under the Bitcoin-family domain root: SLIP-44 coin type 10605 (Lotus). */
@@ -295,6 +293,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
   private readonly inFlight = new Set<string>();
   private discovered = false;
   private state: StoredState;
+  private readonly paymentCodec: ReturnType<typeof lotusV2PaymentCodec>;
 
   private constructor(
     readonly network: LotusV2Network,
@@ -306,6 +305,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
   ) {
     this.chainIdentifier = chainIdentifier;
     this.networkId = chainIdentifier;
+    this.paymentCodec = lotusV2PaymentCodec(network);
     this.state = parseState(undefined, chainIdentifier, checkpoint);
   }
 
@@ -497,8 +497,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
       const outputs = [{ value: params.value, root: recipientRoot }];
       if (plan.change !== undefined)
         outputs.push({ value: plan.change, root: this.rootAt(1, changeIndex) });
-      const tx = signKeyhashPayment({
-        network: this.network,
+      const tx = this.paymentCodec.signPayment({
         inputs: plan.inputs.map((coin) => ({
           txid: coin.txid,
           outIdx: coin.outIdx,
@@ -667,7 +666,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
   }
 
   private destinationAt(chain: 0 | 1, index: number) {
-    return lotusV2KeyhashDestination(this.network, lotusV2XOnlyKey(this.secretAt(chain, index)));
+    return this.paymentCodec.keyhashDestination(lotusV2XOnlyKey(this.secretAt(chain, index)));
   }
 
   private rootAt(chain: 0 | 1, index: number): string {
@@ -681,7 +680,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
   /** The branch root to pay; any address of another network is refused. */
   private recipientRoot(input: string): string {
     try {
-      return lotusV2AddressRoot(this.network, input.trim());
+      return this.paymentCodec.addressRoot(input.trim());
     } catch (error) {
       if (error instanceof LotusV2UnsupportedNetworkError) throw error;
       throw new Error(
