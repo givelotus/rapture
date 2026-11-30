@@ -131,7 +131,7 @@ the HTLC swap runner above, which reads `usableAcceptance` from the journal.
 The package's declared runtime dependency check can be run with:
 
 ```sh
-node packages/nakamoto/scripts/check-deps.mjs --root packages/swap-protocol
+node scripts/check-runtime-deps.mjs --root packages/swap-protocol
 ```
 
 The separate `src/message-plugin.ts` entry provides the inert `swap-negotiation-v1` application
@@ -228,7 +228,7 @@ Verification from the repository root:
 
 ```sh
 node_modules/.bin/jest --config packages/swap-protocol/jest.config.cjs --runInBand
-node packages/nakamoto/scripts/check-deps.mjs --root packages/swap-protocol
+node scripts/check-runtime-deps.mjs --root packages/swap-protocol
 node_modules/.bin/prettier --single-quote --no-semi --trailing-comma all --check packages/swap-protocol/src/negotiation-journal.ts packages/swap-protocol/src/negotiation-journal.jest.test.ts
 yarn typecheck:fast
 ```
@@ -315,7 +315,7 @@ From the repository root, qualification commands are:
 ```sh
 yarn --cwd packages/swap-protocol test --runInBand
 yarn --cwd packages/swap-protocol test:storage-browser
-node packages/nakamoto/scripts/check-deps.mjs --root packages/swap-protocol
+node scripts/check-runtime-deps.mjs --root packages/swap-protocol
 yarn typecheck:fast
 ```
 

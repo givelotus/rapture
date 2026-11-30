@@ -1,10 +1,6 @@
 import assert from 'assert'
 import { hmacSha256 } from '@frank/crypto-box'
-import {
-  compressPoint,
-  pointFromPublicKey,
-  uncompressPoint,
-} from '../../nakamoto/src/secp256k1'
+import { isSec1PublicKey } from '@frank/nakamoto/keys'
 
 import type { ReceivedMessageWrapper } from '../types/user-interface'
 import { relayCipherPayloadDigest } from './cipher-payload-digest'
@@ -19,19 +15,12 @@ type KeyBytes = { toBuffer(): Uint8Array }
 
 /** SEC1 message key. 33-byte inputs stay compressed and 65-byte inputs
  * stay uncompressed. Other lengths, hybrid prefixes, and off-curve
- * points throw. toBuffer returns a copy of the re-encoded point. */
+ * points throw. toBuffer returns a copy of the validated point. */
 function messagePublicKey(bytes: Uint8Array): KeyBytes {
-  const copy = Uint8Array.from(bytes)
-  const point = pointFromPublicKey(copy)
-  if (point === null) {
+  const stored = Uint8Array.from(bytes)
+  if (!isSec1PublicKey(stored)) {
     throw new TypeError('Invalid DER format public key')
   }
-  const encoded =
-    copy.length === 33 ? compressPoint(point) : uncompressPoint(point)
-  if (encoded === null) {
-    throw new TypeError('Invalid DER format public key')
-  }
-  const stored = Uint8Array.from(encoded)
   return {
     toBuffer() {
       return Uint8Array.from(stored)

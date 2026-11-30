@@ -4,7 +4,6 @@ module.exports = {
   testMatch: ['<rootDir>/**/*.jest.(spec|test).+(ts|js)'],
   moduleFileExtensions: ['js', 'json', 'ts'],
   moduleNameMapper: {
-    '^@frank/nakamoto/keys$': '<rootDir>/../nakamoto/src/keys.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   transform: {

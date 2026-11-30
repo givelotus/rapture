@@ -146,8 +146,6 @@ const Module=require('module'),resolve=Module._resolveFilename;
 Module._resolveFilename=function(name,parent,...args){
  if(name==='@frank/crypto-box')name=repo+'/packages/crypto-box/src/index.ts';
  else if(name==='@frank/codec')name=repo+'/packages/frank-codec/src/index.ts';
- else if(name==='@frank/nakamoto')name=repo+'/packages/nakamoto/src/index.ts';
- else if(name.startsWith('@frank/nakamoto/'))name=repo+'/packages/nakamoto/src/'+name.slice('@frank/nakamoto/'.length);
  else if(name==='@frank/directory-admission')name=repo+'/packages/directory-admission/src/index.ts';
  else if(name.startsWith('@frank/cashweb/'))name=repo+'/packages/cashweb/'+name.slice('@frank/cashweb/'.length);
  return resolve.call(this,name,parent,...args);

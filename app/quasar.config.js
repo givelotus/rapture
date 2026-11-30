@@ -546,10 +546,6 @@ export default configure(ctx => {
             __dirname,
             '../packages/frank-codec/src',
           ),
-          '@frank/nakamoto': path.resolve(
-            __dirname,
-            '../packages/nakamoto/dist',
-          ),
           // Mirrors tsconfig.json's `paths` (see that file's own comment): Vite doesn't read
           // tsconfig `paths` for its own module resolution the way @quasar/app-webpack's internal
           // chain did, so these need restating here or every `import ... from 'src/...'` (130

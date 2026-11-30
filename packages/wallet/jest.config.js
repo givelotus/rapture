@@ -11,9 +11,6 @@ module.exports = {
   // resolve the real file normally, unaffected by this (Jest-only) config.
   moduleNameMapper: {
     '^@frank/group-messaging/(.*)$': '<rootDir>/../group-messaging/$1',
-    '^@frank/nakamoto/keys$': '<rootDir>/../nakamoto/src/keys.ts',
-    '^@frank/nakamoto/(.*)$': '<rootDir>/../nakamoto/src/$1',
-    '^@frank/nakamoto$': '<rootDir>/../nakamoto/src/index.ts',
     '^@frank/adaptor-signatures$':
       '<rootDir>/../adaptor-signatures/src/index.ts',
     '^@frank/adaptor-signatures/src/(.*)\\.js$':

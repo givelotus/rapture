@@ -62,7 +62,7 @@ The Frank repository currently contains 80+ documentation, CDDL, and specificati
 - `packages/crypto-box`: Pure AEAD and KEM cryptographic suite (XChaCha20-Poly1305, DHKEM secp256k1, HKDF-SHA256).
 - `packages/contracts`: Solidity smart contracts for Monad (Directory Registry, Escrow, State Channel Settlement).
 - `packages/codex32`: BIP-93 Codex32 Shamir secret sharing implementation in TypeScript.
-- `packages/nakamoto`: Pure TypeScript Bitcoin/Nakamoto script engine and transaction builder.
+- [Lotus Nakamoto SDK](https://github.com/givelotus/lotus/tree/main/sdk/typescript/nakamoto): Pure TypeScript Bitcoin-family chain objects and transaction builder.
 - `packages/bitcore-lib-xpi`: Complete Bitcore library for Lotus/BCH UTXO chains with 15 dedicated markdown subdocs.
 - `packages/adaptor-signatures`: 2-of-2 ECDSA and Schnorr adaptor signatures for atomic swaps.
 - `packages/threshold-ecdsa` & `joint-signer`: Distributed threshold key generation and signing.

@@ -28,13 +28,13 @@ for (const input of inputs) {
   assert.ok(
     input.startsWith('src/') ||
       input.startsWith('../domain-roots/src/') ||
-      input.startsWith('../nakamoto/dist/') ||
+      input.startsWith('../../node_modules/@frank/nakamoto/dist/') ||
       /\/node_modules\/@noble\/(hashes|curves)\//.test(input),
     `Unexpected production browser input: ${input}`,
   )
 }
 assert.ok(
-  inputs.includes('../nakamoto/dist/hd.js'),
+  inputs.includes('../../node_modules/@frank/nakamoto/dist/hd.js'),
   'Must bundle the built public HD API',
 )
 for (const output of Object.values(result.metafile.outputs))

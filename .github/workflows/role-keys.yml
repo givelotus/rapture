@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "packages/role-keys/**"
-      - "packages/nakamoto/**"
       - "packages/domain-roots/**"
       - "packages/account-recovery/**"
       # Source files whose hashes the derivation vectors pin: the check must run when they change.
@@ -23,7 +22,6 @@ on:
   pull_request:
     paths:
       - "packages/role-keys/**"
-      - "packages/nakamoto/**"
       - "packages/domain-roots/**"
       - "packages/account-recovery/**"
       # Source files whose hashes the derivation vectors pin: the check must run when they change.
@@ -74,8 +72,6 @@ jobs:
           cache-on-failure: false
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: yarn install --frozen-lockfile
-      - name: Build existing public HD dependency
-        run: yarn --cwd packages/nakamoto tsc -p tsconfig.json
       - name: Pure facade, ownership and exact vectors
         run: |
           yarn workspace @frank/role-keys typecheck
@@ -84,7 +80,6 @@ jobs:
           yarn workspace @frank/role-keys check:boundary
       - name: Preserve existing roots, addresses and exact-index primitive behavior
         run: |
-          yarn workspace @frank/nakamoto test --runInBand test/hd.jest.test.ts test/hd-zero-tweak.jest.test.ts
           yarn workspace @frank/domain-roots test --runInBand
           yarn workspace @frank/domain-roots check:vectors
           yarn workspace @frank/account-recovery check:vectors

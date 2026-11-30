@@ -11,8 +11,6 @@
     "target": "es2020",
     "types": [],
     "paths": {
-      "@frank/nakamoto/bech32": ["../nakamoto/src/bech32.ts"],
-      "@frank/nakamoto/convert-bits": ["../nakamoto/src/convert-bits.ts"]
     }
   },
   "include": ["src/**/*"],

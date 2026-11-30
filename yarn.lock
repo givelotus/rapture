@@ -1596,6 +1596,13 @@
     "@foundry-rs/anvil-linux-arm64" "1.7.1"
     "@foundry-rs/anvil-win32-amd64" "1.7.1"
 
+"@frank/nakamoto@https://github.com/givelotus/lotus/releases/download/nakamoto-v0.0.1/frank-nakamoto-0.0.1.tgz":
+  version "0.0.1"
+  resolved "https://github.com/givelotus/lotus/releases/download/nakamoto-v0.0.1/frank-nakamoto-0.0.1.tgz#fb34726fd866a9767510059e983845c43429da59"
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
 "@hapi/address@^5.1.1":
   version "5.1.1"
   resolved "https://registry.yarnpkg.com/@hapi/address/-/address-5.1.1.tgz#e9925fc1b65f5cc3fbea821f2b980e4652e84cb6"

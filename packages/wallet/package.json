@@ -14,7 +14,7 @@
     "@frank/cashweb": "*",
     "@frank/codec": "*",
     "@frank/contracts": "*",
-    "@frank/nakamoto": "*",
+    "@frank/nakamoto": "https://github.com/givelotus/lotus/releases/download/nakamoto-v0.0.1/frank-nakamoto-0.0.1.tgz",
     "@frank/price-feeds": "*",
     "@noble/curves": "1.9.1",
     "@noble/hashes": "1.8.0",

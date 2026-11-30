@@ -16,7 +16,7 @@
   "dependencies": {
     "@frank/codex32": "*",
     "@frank/domain-roots": "*",
-    "@frank/nakamoto": "*",
+    "@frank/nakamoto": "https://github.com/givelotus/lotus/releases/download/nakamoto-v0.0.1/frank-nakamoto-0.0.1.tgz",
     "@noble/hashes": "1.8.0"
   },
   "devDependencies": {

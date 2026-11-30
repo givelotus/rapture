@@ -11,7 +11,7 @@ import { readStampTransaction } from './stamp-tx'
 
 // Bitcoin Core BIP143 unsigned transaction. Input 0 prevout is the
 // internal hash below and vout 4c1d0000. Output 0 is value 1 and an
-// empty script. Same bytes as packages/nakamoto/test/transaction.jest.test.ts.
+// empty script. Same bytes as Lotus SDK test/transaction.jest.test.ts.
 const BIP143_UNSIGNED =
   '010000000169c12106097dc2e0526493ef67f21269fe888ef05c7a3a5dacab38e1ac8387f14c1d000000ffffffff0101000000000000000000000000'
 

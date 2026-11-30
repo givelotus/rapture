@@ -12,7 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@frank/nakamoto": "0.0.1",
+    "@frank/nakamoto": "https://github.com/givelotus/lotus/releases/download/nakamoto-v0.0.1/frank-nakamoto-0.0.1.tgz",
     "@noble/curves": "1.9.1",
     "@noble/hashes": "1.8.0"
   },

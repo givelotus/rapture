@@ -30,15 +30,13 @@ COPY packages/crypto-box/package.json packages/crypto-box/package.json
 COPY packages/directory-admission/package.json packages/directory-admission/package.json
 COPY packages/domain-roots/package.json packages/domain-roots/package.json
 COPY packages/frank-codec/package.json packages/frank-codec/package.json
-COPY packages/nakamoto/package.json packages/nakamoto/package.json
 COPY packages/role-keys/package.json packages/role-keys/package.json
 COPY packages/swap-protocol/package.json packages/swap-protocol/package.json
 COPY packages/wallet/package.json packages/wallet/package.json
 RUN yarn install --frozen-lockfile
 
 COPY . .
-RUN yarn --cwd packages/nakamoto tsc -p tsconfig.json --pretty false \
-    && yarn --cwd packages/crypto-box tsc -p tsconfig.json --pretty false
+RUN yarn --cwd packages/crypto-box tsc -p tsconfig.json --pretty false
 
 # Ticket #54: Quasar's own `QCLI_`-prefixed env var convention (confirmed live -- see that
 # ticket's commit) is what actually reaches `import.meta.env` in the built bundle. The SPA gets

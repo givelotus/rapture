@@ -28,7 +28,6 @@ jobs:
         run: yarn install --frozen-lockfile || yarn install
       - name: Build prerequisite package declarations
         run: |
-          yarn --cwd packages/nakamoto tsc -p tsconfig.json --pretty false
           yarn --cwd packages/crypto-box tsc -p tsconfig.json --pretty false
       # Every Frank-CBOR vector corpus is the output of `yarn vectors:generate`
       # (docs/protocol/cbor/vectors/README.md); a hand edit or a stale corpus fails here.

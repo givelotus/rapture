@@ -19,12 +19,6 @@ const alias = Object.fromEntries(
     join(root, 'packages', name, 'src/index.ts'),
   ]),
 )
-for (const leaf of ['bech32', 'convert-bits'])
-  alias[`@frank/nakamoto/${leaf}`] = join(
-    root,
-    'packages/nakamoto/src',
-    `${leaf}.ts`,
-  )
 const bundle = await build({
   absWorkingDir: root,
   entryPoints: ['app/src/accounts/custody/test/suite.ts'],

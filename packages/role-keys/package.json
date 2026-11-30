@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@frank/domain-roots": "*",
-    "@frank/nakamoto": "*"
+    "@frank/nakamoto": "https://github.com/givelotus/lotus/releases/download/nakamoto-v0.0.1/frank-nakamoto-0.0.1.tgz"
   },
   "devDependencies": {
     "@types/jest": "^29",

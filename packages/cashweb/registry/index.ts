@@ -22,7 +22,7 @@ import { registryWrapperDigest } from './wrapper-digest'
 import { registryBurnOutput } from './burn-output'
 import { registryIdentityPublicKey } from './identity-pubkey'
 import { cryptoBackend, signingKey } from '@frank/nakamoto'
-import { pointFromPublicKey } from '../../nakamoto/src/secp256k1'
+import { isSec1PublicKey } from '@frank/nakamoto/keys'
 import { Wallet } from '../legacy-wallet'
 import { Utxo } from '../types/utxo'
 import { calcUtxoId } from '../legacy-wallet/helpers'
@@ -471,7 +471,7 @@ export class RegistryHandler {
     const message = BroadcastMessage.deserializeBinary(payload)
     const pubKey = Buffer.from(wrapper.getPublicKey())
     const pointBytes = Uint8Array.from(pubKey)
-    if (pointFromPublicKey(pointBytes) === null) {
+    if (!isSec1PublicKey(pointBytes)) {
       throw new Error('registry-public-key')
     }
     const address = lotusFromPublicKey(

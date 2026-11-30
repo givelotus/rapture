@@ -61,7 +61,7 @@ their prefixes and checksum constants only to report a well-formed `xpi1`/`txpi1
 `network-not-defined` instead of malformed. Frank's wallet still opens only on regtest (owner
 ruling above); that refusal stays in the wallet, not in nakamoto.
 
-### What nakamoto implements (`packages/nakamoto/src/lotus-v2/`, entry `@frank/nakamoto/lotus-v2`)
+### What nakamoto implements ([Lotus SDK source](https://github.com/givelotus/lotus/tree/main/sdk/typescript/nakamoto/src/lotus-v2), entry `@frank/nakamoto/lotus-v2`)
 
 - Addresses: type 0 (explicit branch root) and type 1 (x-only keyhash template) encode/decode
   with checksum and the spec's ordered rejection reasons; types 2-31 rejected.

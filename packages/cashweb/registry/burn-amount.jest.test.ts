@@ -4,7 +4,7 @@ import { pondBurnOutputSatoshis, pondBurnScript } from './burn-script'
 
 // Bitcoin Core BIP143 unsigned transaction. Output 0 is value 1
 // (01 00 00 00 00 00 00 00) and an empty script. Same bytes as
-// packages/nakamoto/test/transaction.jest.test.ts. bitcoinsuite-core
+// Lotus SDK test/transaction.jest.test.ts. bitcoinsuite-core
 // TxOutput.value is that little-endian integer (i64 in tx.rs).
 const BIP143_UNSIGNED =
   '010000000169c12106097dc2e0526493ef67f21269fe888ef05c7a3a5dacab38e1ac8387f14c1d000000ffffffff0101000000000000000000000000'

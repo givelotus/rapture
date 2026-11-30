@@ -1,8 +1,8 @@
 // Contact and message profile keys (decision #586). SEC1 bytes only.
 // Compressed is 33 bytes, prefix 02 or 03. Uncompressed is 65 bytes, prefix 04.
-// pointFromPublicKey rejects other lengths, other prefixes, and non-points.
+// The SDK rejects other lengths, other prefixes, and non-points.
 // toBuffer returns a copy. The caller's buffer is not wiped. No address string.
-import { pointFromPublicKey } from '../../../packages/nakamoto/src/secp256k1'
+import { isSec1PublicKey } from '@frank/nakamoto/keys'
 
 export class ProfilePubKeyError extends Error {
   readonly code = 'profile-public-key-invalid' as const
@@ -32,7 +32,7 @@ export function profilePubKeyFromBytes(bytes: Uint8Array): ProfilePubKey {
     throw new ProfilePubKeyError()
   }
   const stored = new Uint8Array(bytes)
-  if (pointFromPublicKey(stored) === null) {
+  if (!isSec1PublicKey(stored)) {
     throw new ProfilePubKeyError()
   }
   return {

@@ -7,8 +7,6 @@ module.exports = {
       '<rootDir>/../adaptor-signatures/src/index.ts',
     '^@frank/adaptor-signatures/src/(.*)\\.js$':
       '<rootDir>/../adaptor-signatures/src/$1',
-    '^@frank/nakamoto/(.*)$': '<rootDir>/../nakamoto/src/$1',
-    '^@frank/nakamoto$': '<rootDir>/../nakamoto/src/index.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   transformIgnorePatterns: ['/node_modules/(?!@noble/)'],

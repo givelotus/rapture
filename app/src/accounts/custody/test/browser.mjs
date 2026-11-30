@@ -20,12 +20,6 @@ const alias = Object.fromEntries(
     join(root, 'packages', name, 'src/index.ts'),
   ]),
 )
-for (const leaf of ['bech32', 'convert-bits'])
-  alias[`@frank/nakamoto/${leaf}`] = join(
-    root,
-    'packages/nakamoto/src',
-    `${leaf}.ts`,
-  )
 const bundle = await build({
   absWorkingDir: root,
   entryPoints: ['app/src/accounts/custody/test/suite.ts'],
@@ -44,7 +38,7 @@ for (const input of Object.keys(bundle.metafile.inputs)) {
       packages.some(name =>
         absolute.startsWith(join(root, 'packages', name, 'src/')),
       ) ||
-      /^packages\/nakamoto\/src\/(bech32|base32|convert-bits|encoding-error|integer|bytes|secp256k1|backend|backend\/types|backend\/noble|point-tables|base58|base58check|constructors|keys|hd)\.ts$/.test(
+      /^node_modules\/@frank\/nakamoto\/dist\/(bech32|base32|convert-bits|encoding-error|integer|bytes|secp256k1|backend|backend\/types|backend\/noble|point-tables|base58|base58check|constructors|keys|hd)\.js$/.test(
         input,
       ) ||
       /\/node_modules\/@noble\/(hashes|curves)\//.test(absolute),
