@@ -11,7 +11,7 @@
     "superjson": "^2.2.2",
     "@noble/hashes": "1.8.0",
     "@frank/crypto-box": "*",
-    "@frank/nakamoto": "*",
+    "@frank/nakamoto": "https://raw.githubusercontent.com/givelotus/lotus/634024ab809625df225062b760d361defa7f3eb1/frank-nakamoto-0.0.1.tgz",
     "atob": "^2.1.2",
     "axios": "^0.24.0",
     "bluebird": "^3.7.2",

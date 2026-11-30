@@ -218,10 +218,6 @@ describe('encryption suites', () => {
       join(__dirname, '../../frank-codec/README.md'),
       'utf8',
     )
-    const nakamotoReadme = readFileSync(
-      join(__dirname, '../../nakamoto/README.md'),
-      'utf8',
-    )
     const rustReadme = readFileSync(
       join(__dirname, '../../../backend/cashweb/frank-cbor/README.md'),
       'utf8',
@@ -232,7 +228,7 @@ describe('encryption suites', () => {
       expect(boundary.toLowerCase()).toContain('suite 1')
       expect(boundary).toMatch(/not\s+(?:a\s+)?Frank-CBOR/)
     }
-    for (const boundary of [codecReadme, nakamotoReadme, rustReadme]) {
+    for (const boundary of [codecReadme, rustReadme]) {
       const prose = boundary.replace(/\s+/g, ' ')
       expect(prose).toContain('does not parse Frank/CashWeb CBOR')
       expect(prose).toContain(

@@ -76,7 +76,6 @@ jobs:
       run: |
         npm install --global yarn@1.22.22
         yarn install --frozen-lockfile --ignore-scripts
-        node node_modules/typescript/bin/tsc -p packages/nakamoto/tsconfig.json
         node node_modules/typescript/bin/tsc -p packages/crypto-box/tsconfig.json
 
     - name: Install gcc-12 (see the job-level CC/CXX comment above)

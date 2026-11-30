@@ -508,8 +508,6 @@ const Module=require('module'),resolve=Module._resolveFilename;
 Module._resolveFilename=function(name,parent,...args){
  if(name==='@frank/crypto-box')name=repo+'/packages/crypto-box/dist/index.js';
  if(name==='@frank/codec')name=repo+'/packages/frank-codec/src/index.ts';
- if(name==='@frank/nakamoto')name=repo+'/packages/nakamoto/dist/index.js';
- else if(name.startsWith('@frank/nakamoto/'))name=repo+'/packages/nakamoto/dist/'+name.slice('@frank/nakamoto/'.length)+'.js';
  return resolve.call(this,name,parent,...args);
 };
 

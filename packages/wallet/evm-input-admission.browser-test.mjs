@@ -381,9 +381,6 @@ const bundle = await build({
   metafile: true,
   alias: {
     path: 'path-browserify',
-    '@frank/nakamoto/curve': './packages/nakamoto/src/curve.ts',
-    '@frank/nakamoto/constructors': './packages/nakamoto/src/constructors.ts',
-    '@frank/nakamoto': './packages/nakamoto/src/index.ts',
     '@frank/crypto-box': './packages/crypto-box/src/index.ts',
     '@frank/codec': './packages/frank-codec/src/index.ts',
   },

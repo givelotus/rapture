@@ -7,6 +7,5 @@ module.exports = {
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@frank/domain-roots$': '<rootDir>/../domain-roots/src/index.ts',
-    '^@frank/nakamoto/(hd|keys|curve)$': '<rootDir>/../nakamoto/src/$1.ts',
   },
 }

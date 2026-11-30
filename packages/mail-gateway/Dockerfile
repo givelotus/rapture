@@ -24,7 +24,6 @@ COPY packages/crypto-box/package.json packages/crypto-box/package.json
 COPY packages/directory-admission/package.json packages/directory-admission/package.json
 COPY packages/domain-roots/package.json packages/domain-roots/package.json
 COPY packages/frank-codec/package.json packages/frank-codec/package.json
-COPY packages/nakamoto/package.json packages/nakamoto/package.json
 COPY packages/role-keys/package.json packages/role-keys/package.json
 COPY packages/swap-protocol/package.json packages/swap-protocol/package.json
 COPY packages/wallet/package.json packages/wallet/package.json

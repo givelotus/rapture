@@ -6,7 +6,5 @@ module.exports = {
   },
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
-    '^@frank/nakamoto/(bech32|convert-bits)$':
-      '<rootDir>/../nakamoto/src/$1.ts',
   },
 }

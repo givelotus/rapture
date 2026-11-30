@@ -10,7 +10,7 @@ import {
 } from './lotus-identity'
 
 // BIP173 example key. HASH160 is the witness program in
-// bitcoin/bips bip-0173.mediawiki and packages/nakamoto/test/fixtures/bip341-keypath.json.
+// bitcoin/bips bip-0173.mediawiki and Lotus SDK test/fixtures/bip341-keypath.json.
 const GENERATOR = Buffer.from(
   '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
   'hex',

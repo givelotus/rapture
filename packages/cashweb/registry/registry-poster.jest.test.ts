@@ -1,4 +1,4 @@
-import { pointFromPublicKey } from '../../nakamoto/src/secp256k1'
+import { isSec1PublicKey } from '@frank/nakamoto/keys'
 
 import { lotusFromPublicKey } from '../legacy-wallet/lotus-address'
 import { pointKey, secretKey } from '../nakamoto-oracle'
@@ -43,7 +43,7 @@ it('keeps the Lotus poster string of a canonical point', () => {
     for (const compressed of [true, false]) {
       const key = secretKey(secret, compressed)
       const pubKey = key.toPublicKey().toBuffer()
-      expect(pointFromPublicKey(Uint8Array.from(pubKey))).not.toBeNull()
+      expect(isSec1PublicKey(Uint8Array.from(pubKey))).toBe(true)
       for (const networkName of ['livenet', 'testnet', 'regtest']) {
         expect(poster(networkName, pubKey)).toBe(
           lotusFromPublicKey(pointKey(pubKey), networkName),
@@ -68,7 +68,7 @@ it('throws on a point the curve rejects before a Lotus string', () => {
     ),
   ]
   for (const pubKey of bad) {
-    expect(pointFromPublicKey(pubKey)).toBeNull()
+    expect(isSec1PublicKey(pubKey)).toBe(false)
     expect(() => poster('livenet', pubKey)).toThrow('registry-public-key')
   }
 })

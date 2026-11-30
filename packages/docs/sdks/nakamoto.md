@@ -1,7 +1,7 @@
 # @frank/nakamoto
 
 **Typed Multi-Chain Cryptographic & UTXO Library**  
-**Package Path**: `packages/nakamoto`  
+**Source**: [Lotus Nakamoto SDK](https://github.com/givelotus/lotus/tree/main/sdk/typescript/nakamoto)
 **License**: MIT  
 **Dependencies**: `@noble/curves`, `@noble/hashes` (Zero Node.js built-in dependencies; browser-safe)
 

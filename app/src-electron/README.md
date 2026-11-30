@@ -24,7 +24,6 @@ yarn --cwd app build
 the companion PWA packaging change. Without that change, explicitly run:
 
 ```sh
-yarn tsc -p packages/nakamoto/tsconfig.json
 yarn tsc -p packages/crypto-box/tsconfig.json
 ```
 

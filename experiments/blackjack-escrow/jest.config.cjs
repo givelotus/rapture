@@ -11,7 +11,6 @@ module.exports = {
       '<rootDir>/../../packages/adaptor-signatures/src/index.ts',
     '^@frank/adaptor-signatures/(.*)$':
       '<rootDir>/../../packages/adaptor-signatures/src/$1',
-    '^@frank/nakamoto/keys$': '<rootDir>/../../packages/nakamoto/src/keys.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   transform: {
