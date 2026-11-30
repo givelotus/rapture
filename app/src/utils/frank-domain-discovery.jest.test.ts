@@ -15,6 +15,7 @@ const word = (value: number): number[] => [value >> 8, value & 255]
 function answer(
   options: {
     code?: number
+    service?: 'cashweb' | 'frank'
     port?: number
     target?: string
     ttl?: number
@@ -42,7 +43,7 @@ function answer(
     0,
     0,
     0,
-    ...name('_frank._tcp.example.com'),
+    ...name(`_${options.service ?? 'cashweb'}._tcp.example.com`),
     0,
     33,
     0,
@@ -104,6 +105,34 @@ describe('browser Frank SRV discovery', () => {
     await discover('example.com')
     expect(request).toHaveBeenCalledTimes(2)
   })
+  it('queries legacy Frank SRV only after an empty CashWeb response', async () => {
+    const request = jest.fn()
+      .mockResolvedValueOnce(response(answer({ code: 3 })))
+      .mockResolvedValueOnce(response(answer({ service: 'frank', target: 'legacy.example.com' })))
+    const discover = createFrankDomainDiscovery({ fetch: request })
+    expect(await discover('example.com')).toEqual([
+      { endpoint: 'https://legacy.example.com', priority: 10, weight: 0 },
+    ])
+    const questions = request.mock.calls.map(([url]) =>
+      Buffer.from(new URL(url).searchParams.get('dns')!, 'base64url').toString(),
+    )
+    expect(questions.map(question => question.match(/_(cashweb|frank)/)?.[0]))
+      .toEqual(['_cashweb', '_frank'])
+  })
+  it('does not query Frank SRV after a failed CashWeb query', async () => {
+    const request = jest.fn()
+      .mockResolvedValueOnce(response(answer({ code: 2 })))
+      .mockImplementation(async () => new Response('', { status: 404 }))
+    const discover = createFrankDomainDiscovery({
+      fetch: request,
+      endpoints: ['https://cloudflare-dns.com/dns-query'],
+    })
+    await expect(discover('example.com')).rejects.toThrow('Domain discovery failed')
+    expect(request.mock.calls.slice(1).map(([url]) => url)).toEqual([
+      'https://example.com/.well-known/cashweb.json',
+      'https://example.com/.well-known/frank-relay',
+    ])
+  })
   it('falls back to Google on transport failure', async () => {
     const request = jest
       .fn()
@@ -120,12 +149,16 @@ describe('browser Frank SRV discovery', () => {
         .mockImplementation(async (url: string) =>
           url.includes('/.well-known/')
             ? new Response('', { status: 404 })
-            : response(answer({ code })),
+            : response(answer({
+                code,
+                service: Buffer.from(new URL(url).searchParams.get('dns')!, 'base64url')
+                  .includes('_frank') ? 'frank' : 'cashweb',
+              })),
         )
       const discover = createFrankDomainDiscovery({ fetch: request })
       expect(await discover('example.com')).toEqual([])
       await discover('example.com')
-      expect(request).toHaveBeenCalledTimes(4)
+      expect(request).toHaveBeenCalledTimes(8)
     },
   )
   it.each([

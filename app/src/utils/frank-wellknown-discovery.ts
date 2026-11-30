@@ -12,12 +12,21 @@ export async function discoverWellKnown(
   domain: string,
   request: typeof fetch = globalThis.fetch,
 ): Promise<{ relays: DiscoveredRelay[]; ttl: number } | null> {
+  const canonical = await fetchWellKnown(domain, request, 'cashweb.json')
+  return canonical ?? fetchWellKnown(domain, request, 'frank-relay')
+}
+
+async function fetchWellKnown(
+  domain: string,
+  request: typeof fetch,
+  path: 'cashweb.json' | 'frank-relay',
+): Promise<{ relays: DiscoveredRelay[]; ttl: number } | null> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), 5000)
   let advertised = false
   try {
     const response = await request(
-      `https://${domain}/.well-known/frank-relay`,
+      `https://${domain}/.well-known/${path}`,
       {
         headers: { Accept: 'application/json' },
         signal: abort.signal,
@@ -51,16 +60,19 @@ export async function discoverWellKnown(
     const document: unknown = JSON.parse(text + decoder.decode())
     if (!document || typeof document !== 'object')
       throw new Error('Invalid discovery document')
-    const value = document as { version?: unknown; relays?: unknown }
+    const value = document as { version?: unknown; relay?: unknown; relays?: unknown }
+    const entries = path === 'cashweb.json'
+      ? [{ endpoint: value.relay, priority: 10 }]
+      : value.relays
     if (
       value.version !== 1 ||
-      !Array.isArray(value.relays) ||
-      !value.relays.length ||
-      value.relays.length > 8
+      !Array.isArray(entries) ||
+      !entries.length ||
+      entries.length > 8
     )
       throw new Error('Invalid discovery document')
     const seen = new Set<string>()
-    const relays = value.relays.map((item: unknown): DiscoveredRelay => {
+    const relays = entries.map((item: unknown): DiscoveredRelay => {
       if (!item || typeof item !== 'object') throw new Error('Invalid relay')
       const relay = item as { endpoint?: unknown; priority?: unknown }
       if (

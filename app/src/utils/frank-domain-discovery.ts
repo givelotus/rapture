@@ -15,7 +15,7 @@ export interface DiscoveredRelay {
   priority: number
   weight: number
 }
-type Answer = { relays: DiscoveredRelay[]; ttl: number }
+type Answer = { relays: DiscoveredRelay[]; ttl: number; unavailable?: boolean }
 const MAX_BYTES = 16_384
 const MAX_RECORDS = 64
 
@@ -165,7 +165,7 @@ function decode(bytes: Uint8Array, question: string): Answer {
     (unavailable && relays.length)
   )
     throw new Error('Inconsistent DNS response')
-  return { relays, ttl: relays.length || unavailable ? ttl : 0 }
+  return { relays, ttl: relays.length || unavailable ? ttl : 0, unavailable }
 }
 
 /** Configure trusted resolvers at composition time, never from recipient input. */
@@ -187,70 +187,75 @@ export function createFrankDomainDiscovery(
   }
   const cache = new Map<string, { answer: Answer; until: number }>()
   const now = options.now ?? Date.now
+  async function querySrv(question: string): Promise<Answer | undefined> {
+    if (question.length > 253)
+      throw new Error('Domain name is too long for service discovery')
+    const wire = query(question)
+    const encoded = btoa(String.fromCharCode(...wire))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+    for (const endpoint of endpoints) {
+      const abort = new AbortController()
+      const timeout = setTimeout(() => abort.abort(), 5000)
+      try {
+        const url = new URL(endpoint)
+        url.searchParams.set('dns', encoded)
+        const response = await (options.fetch ?? globalThis.fetch)(
+          url.toString(),
+          {
+            headers: { Accept: 'application/dns-message' },
+            signal: abort.signal,
+            credentials: 'omit',
+            redirect: 'error',
+          },
+        )
+        if (
+          !response.ok ||
+          response.headers.get('content-type')?.split(';')[0] !==
+            'application/dns-message'
+        )
+          throw new Error('DoH request failed')
+        const reader = response.body?.getReader()
+        if (!reader) throw new Error('Missing DNS response')
+        const chunks: Uint8Array[] = []
+        let length = 0
+        try {
+          for (;;) {
+            const next = await reader.read()
+            if (next.done) break
+            length += next.value.length
+            if (length > MAX_BYTES) throw new Error('DNS response too large')
+            chunks.push(next.value)
+          }
+        } finally {
+          await reader.cancel()
+        }
+        const body = new Uint8Array(length)
+        let offset = 0
+        for (const chunk of chunks) {
+          body.set(chunk, offset)
+          offset += chunk.length
+        }
+        return decode(body, question)
+      } catch {
+        /* Try the next configured resolver; never turn failure into absence. */
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+    return undefined
+  }
+
   return async (domain: string): Promise<DiscoveredRelay[]> => {
     const canonical = hostname(domain)
     const existing = cache.get(canonical)
     let answer =
       existing && existing.until > now() ? existing.answer : undefined
     if (!answer) {
-      const question = `_frank._tcp.${canonical}`
-      if (question.length > 253)
-        throw new Error('Domain name is too long for service discovery')
-      const wire = query(question)
-      const encoded = btoa(String.fromCharCode(...wire))
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '')
-      for (const endpoint of endpoints) {
-        const abort = new AbortController()
-        const timeout = setTimeout(() => abort.abort(), 5000)
-        try {
-          const url = new URL(endpoint)
-          url.searchParams.set('dns', encoded)
-          const response = await (options.fetch ?? globalThis.fetch)(
-            url.toString(),
-            {
-              headers: { Accept: 'application/dns-message' },
-              signal: abort.signal,
-              credentials: 'omit',
-              redirect: 'error',
-            },
-          )
-          if (
-            !response.ok ||
-            response.headers.get('content-type')?.split(';')[0] !==
-              'application/dns-message'
-          )
-            throw new Error('DoH request failed')
-          const reader = response.body?.getReader()
-          if (!reader) throw new Error('Missing DNS response')
-          const chunks: Uint8Array[] = []
-          let length = 0
-          try {
-            for (;;) {
-              const next = await reader.read()
-              if (next.done) break
-              length += next.value.length
-              if (length > MAX_BYTES) throw new Error('DNS response too large')
-              chunks.push(next.value)
-            }
-          } finally {
-            await reader.cancel()
-          }
-          const body = new Uint8Array(length)
-          let offset = 0
-          for (const chunk of chunks) {
-            body.set(chunk, offset)
-            offset += chunk.length
-          }
-          answer = decode(body, question)
-          break
-        } catch {
-          /* Try the next configured resolver; never turn failure into absence. */
-        } finally {
-          clearTimeout(timeout)
-        }
-      }
+      answer = await querySrv(`_cashweb._tcp.${canonical}`)
+      if (answer && !answer.relays.length && !answer.unavailable)
+        answer = await querySrv(`_frank._tcp.${canonical}`)
       if (!answer?.relays.length) {
         const srvAbsent = answer !== undefined
         try {
