@@ -11,7 +11,7 @@ describe('crypto-box runtime', () => {
     expect(pkg.sideEffects).toBe(false)
     expect(pkg.dependencies).toEqual({
       '@frank/nakamoto': expect.stringMatching(
-        /^https:\/\/github\.com\/givelotus\/lotus\/releases\/download\/nakamoto-v(\d+\.\d+\.\d+)\/frank-nakamoto-\1\.tgz$/,
+        /^https:\/\/raw\.githubusercontent\.com\/givelotus\/lotus\/[a-f0-9]{40}\/frank-nakamoto-\d+\.\d+\.\d+\.tgz$/,
       ),
       '@noble/ciphers': '1.3.0',
       '@noble/hashes': '1.8.0',
