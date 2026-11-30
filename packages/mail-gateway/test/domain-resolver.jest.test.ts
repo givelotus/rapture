@@ -46,7 +46,8 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
 
       const res: FrankDomainResolution = await resolveFrankDomain('EXAMPLE.COM');
 
-      expect(srvSpy).toHaveBeenCalledWith('_frank._tcp.example.com');
+      expect(srvSpy).toHaveBeenCalledTimes(1);
+      expect(srvSpy).toHaveBeenCalledWith('_cashweb._tcp.example.com');
       expect(mxSpy).toHaveBeenCalledWith('example.com');
 
       expect(res.domain).toBe('example.com');
@@ -67,6 +68,32 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
         { exchange: 'mail1.example.com', priority: 10 },
         { exchange: 'mail2.example.com', priority: 20 },
       ]);
+    });
+
+    it('queries legacy Frank SRV only after CashWeb SRV is absent', async () => {
+      const absent = Object.assign(new Error('querySrv ENODATA'), { code: 'ENODATA' });
+      const legacy = { name: 'legacy.example.com', port: 443, priority: 10, weight: 0 };
+      const resolveSrv = jest.fn().mockRejectedValueOnce(absent).mockResolvedValueOnce([legacy]);
+      const result = await resolveFrankDomain('example.com', {
+        resolveSrv,
+        resolveMx: async () => [],
+      });
+      expect(resolveSrv.mock.calls).toEqual([
+        ['_cashweb._tcp.example.com'],
+        ['_frank._tcp.example.com'],
+      ]);
+      expect(result.srvRelay).toEqual(legacy);
+    });
+
+    it('does not query legacy Frank SRV when CashWeb resolution fails', async () => {
+      const resolveSrv = jest.fn().mockRejectedValue(new Error('Network timeout'));
+      const result = await resolveFrankDomain('example.com', {
+        resolveSrv,
+        resolveMx: async () => [],
+        disableFallback: true,
+      });
+      expect(resolveSrv.mock.calls).toEqual([['_cashweb._tcp.example.com']]);
+      expect(result.srvRelay).toBeUndefined();
     });
 
     it('falls back to relay.<domain>:443 when SRV lookup fails with ENODATA', async () => {
@@ -186,7 +213,7 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
         resolveMx: customResolveMx,
       });
 
-      expect(customResolveSrv).toHaveBeenCalledWith('_frank._tcp.internal.corp');
+      expect(customResolveSrv).toHaveBeenCalledWith('_cashweb._tcp.internal.corp');
       expect(customResolveMx).toHaveBeenCalledWith('internal.corp');
       expect(res.srvRelay).toEqual({
         name: 'custom-relay.internal',

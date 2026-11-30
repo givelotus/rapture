@@ -7,7 +7,9 @@ import { createFrankDomainDiscovery } from './frank-domain-discovery'
 
 const document = {
   version: 1,
-  relays: [{ endpoint: 'https://relay.example.com', priority: 10 }],
+  relay: 'https://relay.example.com',
+  mail_gateway: 'example.com',
+  network: 'monad-testnet',
 }
 const json = (value: unknown, cache = 'public, max-age=60') =>
   new Response(JSON.stringify(value), {
@@ -33,14 +35,40 @@ it('accepts bounded version-one documents over HTTPS with no credentials or redi
     ttl: 60,
   })
   expect(request).toHaveBeenCalledWith(
-    'https://example.com/.well-known/frank-relay',
+    'https://example.com/.well-known/cashweb.json',
     expect.objectContaining({ credentials: 'omit', redirect: 'error' }),
   )
 })
+it('tries the legacy document after the canonical endpoint returns 404', async () => {
+  const request = jest.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(json({
+      version: 1,
+      relays: [{ endpoint: document.relay, priority: 1 }],
+    }))
+  expect(await discoverWellKnown('example.com', request)).toEqual({
+    relays: [{ endpoint: document.relay, priority: 1, weight: 0 }],
+    ttl: 60,
+  })
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    'https://example.com/.well-known/cashweb.json',
+    'https://example.com/.well-known/frank-relay',
+  ])
+})
+it('keeps the legacy document relay count bounded', async () => {
+  const request = jest.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(json({
+      version: 1,
+      relays: Array(9).fill({ endpoint: document.relay, priority: 1 }),
+    }))
+  await expect(discoverWellKnown('example.com', request)).rejects.toMatchObject({
+    advertised: true,
+  })
+})
 it.each([
-  { version: 2, relays: document.relays },
-  { version: 1, relays: [] },
-  { version: 1, relays: Array(9).fill(document.relays[0]) },
+  { ...document, version: 2 },
+  { version: 1 },
   ...[
     'http://relay.example.com',
     'https://relay.example.com/path',
@@ -48,7 +76,7 @@ it.each([
     'https://user:pw@relay.example.com',
     'https://127.0.0.1',
     'javascript:alert(1)',
-  ].map(endpoint => ({ version: 1, relays: [{ endpoint, priority: 0 }] })),
+  ].map(relay => ({ version: 1, relay })),
 ])('rejects malformed or unsafe positive advertisements: %j', async value => {
   try {
     await discoverWellKnown(
@@ -107,8 +135,8 @@ it('honors no-store and caps cache age', async () => {
   ).toBe(0)
 })
 it('recovers failed DNS through authenticated well-known and caches the successful document', async () => {
-  const request = jest.fn(async (url: string) => {
-    if (!url.includes('/.well-known/')) throw new Error('SRV unusable')
+  const request = jest.fn(async (input: Parameters<typeof fetch>[0]) => {
+    if (!String(input).includes('/.well-known/')) throw new Error('SRV unusable')
     return json(document)
   })
   const discover = createFrankDomainDiscovery({ fetch: request })
@@ -119,8 +147,8 @@ it('recovers failed DNS through authenticated well-known and caches the successf
   expect(request).toHaveBeenCalledTimes(3)
 })
 it('prefers valid well-known native discovery over an absent SRV email suggestion', async () => {
-  const request = jest.fn(async (url: string) =>
-    url.includes('/.well-known/') ? json(document) : absentDns(url),
+  const request = jest.fn(async (input: Parameters<typeof fetch>[0]) =>
+    String(input).includes('/.well-known/') ? json(document) : absentDns(String(input)),
   )
   expect(
     await createFrankDomainDiscovery({ fetch: request })('example.com'),
@@ -129,30 +157,30 @@ it('prefers valid well-known native discovery over an absent SRV email suggestio
   ])
 })
 it('retains the explicit email option for ordinary email domains with absent SRV and unavailable CORS', async () => {
-  const request = jest.fn(async (url: string) => {
-    if (url.includes('/.well-known/')) throw new Error('CORS unavailable')
-    return absentDns(url)
+  const request = jest.fn(async (input: Parameters<typeof fetch>[0]) => {
+    if (String(input).includes('/.well-known/')) throw new Error('CORS unavailable')
+    return absentDns(String(input))
   })
   expect(
     await createFrankDomainDiscovery({ fetch: request })('example.com'),
   ).toEqual([])
 })
 it('never offers email after positive malformed well-known, even when SRV is absent', async () => {
-  const request = jest.fn(async (url: string) =>
-    url.includes('/.well-known/')
+  const request = jest.fn(async (input: Parameters<typeof fetch>[0]) =>
+    String(input).includes('/.well-known/')
       ? json({
           version: 1,
-          relays: [{ endpoint: 'http://insecure.example', priority: 0 }],
+          relay: 'http://insecure.example',
         })
-      : absentDns(url),
+      : absentDns(String(input)),
   )
   await expect(
     createFrankDomainDiscovery({ fetch: request })('example.com'),
   ).rejects.toMatchObject({ advertised: true })
 })
 it('never offers email when DNS failed and well-known is absent', async () => {
-  const request = jest.fn(async (url: string) => {
-    if (url.includes('/.well-known/')) return new Response('', { status: 404 })
+  const request = jest.fn(async (input: Parameters<typeof fetch>[0]) => {
+    if (String(input).includes('/.well-known/')) return new Response('', { status: 404 })
     throw new Error('DNS timeout')
   })
   await expect(
