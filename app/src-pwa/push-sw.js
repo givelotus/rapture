@@ -1,5 +1,5 @@
 /*
- * Frank PWA Blind WebPush Wakeup & Smart Notification Deduplication Worker (#384, #1574).
+ * PWA Blind WebPush Wakeup & Smart Notification Deduplication Worker (#384, #1574).
  *
  * Imported by the generated Workbox Service Worker (`sw.js`) via `importScripts('push-sw.js')`.
  *
@@ -7,7 +7,7 @@
  * 1. Content-free wakeup: Only `{ "type": "sync" }` (or empty payload) is processed; no sender,
  *    subject, or payment metadata ever travels over OS push infrastructure.
  * 2. Smart foreground/background deduplication:
- *    - If any Frank client window is focused or visible, it is woken via `postMessage` to pull
+ *    - If any client window is focused or visible, it is woken via `postMessage` to pull
  *      and decrypt new inbox messages over E2EE HTTP/WS, and the generic OS push notification
  *      is suppressed.
  *    - If client windows exist only in the background, `postMessage` wakes them and waits a short
@@ -15,18 +15,18 @@
  *      notification (using the same tag `'frank-blind-wakeup-sync'`) or acknowledge via
  *      `FRANK_BLIND_WAKEUP_HANDLED`, preventing duplicate notifications.
  *    - If no client window is open (or backgrounded tabs are frozen by the mobile OS), displays
- *      the privacy-preserving notification: "New encrypted activity — open Frank to sync your inbox."
+ *      the privacy-preserving notification using the configured product name.
  */
-;(function (sw) {
+;(function (sw, productName) {
   if (!sw || typeof sw.addEventListener !== 'function') {
     return
   }
 
   var BLIND_WAKEUP_MESSAGE_TYPE = 'FRANK_BLIND_WAKEUP_SYNC'
   var BLIND_WAKEUP_HANDLED_TYPE = 'FRANK_BLIND_WAKEUP_HANDLED'
-  var BLIND_WAKEUP_NOTIFICATION_TITLE = 'Frank'
+  var BLIND_WAKEUP_NOTIFICATION_TITLE = productName
   var BLIND_WAKEUP_NOTIFICATION_BODY =
-    'New encrypted activity — open Frank to sync your inbox.'
+    'New encrypted activity — open ' + productName + ' to sync your inbox.'
   var BLIND_WAKEUP_NOTIFICATION_TAG = 'frank-blind-wakeup-sync'
   var BACKGROUND_DEDUP_GRACE_MS = 650
 
@@ -194,4 +194,4 @@
       event.waitUntil(focusOrOpen)
     }
   })
-})(typeof self !== 'undefined' ? self : globalThis)
+})(typeof self !== 'undefined' ? self : globalThis, appProductName)

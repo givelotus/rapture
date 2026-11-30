@@ -244,5 +244,71 @@
       "icons/icon-384x384.png": "brand-concepts-round-3/04-plainspoken-exchange-seal-experiment.png",
       "icons/icon-512x512.png": "brand-concepts-round-3/04-plainspoken-exchange-seal-experiment.png"
     }
+  },
+  "rapture": {
+    "id": "rapture",
+    "productName": "Rapture",
+    "shortName": "Rapture",
+    "description": "Encrypted messaging and a multichain wallet",
+    "appId": "im.rapture",
+    "themeColor": "#0B0F17",
+    "backgroundColor": "#F6F0E5",
+    "heroLogo": "brand-rapture/icon-512.png",
+    "sidebarLogo": "brand-rapture/icon-512.png",
+    "wordmark": "brand-rapture/wordmark.png",
+    "pwaId": "/",
+    "publicIcons": {
+      "favicon.ico": "brand-rapture/favicon.ico",
+      "icons/favicon.ico": "brand-rapture/favicon.ico",
+      "icons/favicon-16x16.png": "brand-rapture/icon-16.png",
+      "icons/favicon-32x32.png": "brand-rapture/icon-32.png",
+      "icons/favicon-96x96.png": "brand-rapture/icon-96.png",
+      "icons/favicon-128x128.png": "brand-rapture/icon-128.png",
+      "icons/icon-128x128.png": "brand-rapture/icon-128.png",
+      "icons/icon-192x192.png": "brand-rapture/icon-192.png",
+      "icons/icon-256x256.png": "brand-rapture/icon-256.png",
+      "icons/icon-384x384.png": "brand-rapture/icon-384.png",
+      "icons/icon-512x512.png": "brand-rapture/icon-512.png",
+      "icons/apple-icon-120x120.png": "brand-rapture/icon-120.png",
+      "icons/apple-icon-152x152.png": "brand-rapture/icon-152.png",
+      "icons/apple-icon-167x167.png": "brand-rapture/icon-167.png",
+      "icons/apple-icon-180x180.png": "brand-rapture/icon-180.png"
+    },
+    "palette": {
+      "label": "Rapture",
+      "tagline": "Midnight, ivory, and warm gold",
+      "stoneColor": "#D4A551",
+      "primary": "#805612",
+      "header": "#0B0F17",
+      "headerText": "#F6F0E5",
+      "secondary": "#505663",
+      "accent": "#D4A551",
+      "light": {
+        "background": "#F6F0E5",
+        "surface": "#FFFBF3",
+        "text": "#201C15",
+        "bgActive": "#EBDCC0",
+        "messageSent": "#805612",
+        "messageReceived": "#FFFBF3",
+        "messageMetaSent": "#FFF7E9",
+        "chatBg1": "rgba(128, 86, 18, 0.10)",
+        "chatBg2": "rgba(212, 165, 81, 0.08)",
+        "accentText": "#805612"
+      },
+      "dark": {
+        "background": "#0B0F17",
+        "surface": "#151922",
+        "text": "#F6F0E5",
+        "bgActive": "#2B251C",
+        "messageSent": "#805612",
+        "messageReceived": "#1C2029",
+        "messageMetaSent": "#FFF7E9",
+        "chatBg1": "rgba(212, 165, 81, 0.13)",
+        "chatBg2": "rgba(212, 165, 81, 0.06)",
+        "primaryText": "#E8BC70",
+        "secondaryText": "#B6B4B6",
+        "accentText": "#E8BC70"
+      }
+    }
   }
 }

@@ -1,4 +1,5 @@
 import { Dark, setCssVar } from 'quasar'
+import { getActiveBrand } from '../config/brand'
 
 export type SignetStone =
   | 'carnelian'
@@ -8,8 +9,14 @@ export type SignetStone =
   | 'sardonyx'
   | 'classic'
 
+export type ThemeChoice = SignetStone | 'brand'
+
 export interface ThemeColors {
   background: string
+  surface?: string
+  primaryText?: string
+  secondaryText?: string
+  accentText?: string
   text: string
   bgActive: string
   messageSent: string
@@ -19,21 +26,26 @@ export interface ThemeColors {
   chatBg2: string
 }
 
-export interface SignetThemeDefinition {
-  id: SignetStone
+export interface ThemePalette {
   label: string
   tagline: string
   stoneColor: string
   primary: string
   secondary: string
   accent: string
+  header?: string
+  headerText?: string
   dark: ThemeColors
   light: ThemeColors
 }
 
+export interface ThemeDefinition extends ThemePalette {
+  id: ThemeChoice
+}
+
 export const DEFAULT_SIGNET_THEME: SignetStone = 'carnelian'
 
-export const SIGNET_THEMES: Record<SignetStone, SignetThemeDefinition> = {
+export const SIGNET_THEMES: Record<SignetStone, ThemeDefinition> = {
   carnelian: {
     id: 'carnelian',
     label: 'Carnelian',
@@ -210,11 +222,36 @@ export const SIGNET_THEMES: Record<SignetStone, SignetThemeDefinition> = {
   },
 }
 
+export function getDefaultTheme(
+  palette = getActiveBrand().palette,
+): ThemeChoice {
+  return palette ? 'brand' : DEFAULT_SIGNET_THEME
+}
+
+export function getThemeOptions(
+  palette = getActiveBrand().palette,
+): ThemeDefinition[] {
+  const themes = Object.values(SIGNET_THEMES)
+  return palette ? [{ ...palette, id: 'brand' }, ...themes] : themes
+}
+
+export function getThemeDefinition(
+  theme: ThemeChoice = getDefaultTheme(),
+  palette = getActiveBrand().palette,
+): ThemeDefinition {
+  if (theme === 'brand' && palette) return { ...palette, id: 'brand' }
+  if (theme !== 'brand' && Object.hasOwn(SIGNET_THEMES, theme))
+    return SIGNET_THEMES[theme]
+  return palette
+    ? { ...palette, id: 'brand' }
+    : SIGNET_THEMES[DEFAULT_SIGNET_THEME]
+}
+
 export function applyTheme(
-  themeName: SignetStone = DEFAULT_SIGNET_THEME,
+  themeName: ThemeChoice = getDefaultTheme(),
   isDark = false,
 ): void {
-  const def = SIGNET_THEMES[themeName] || SIGNET_THEMES[DEFAULT_SIGNET_THEME]
+  const def = getThemeDefinition(themeName)
   const darkActive = Boolean(isDark)
   if (typeof document === 'undefined') return
 
@@ -237,7 +274,8 @@ export function applyTheme(
   }
 
   const mode = darkActive ? def.dark : def.light
-  const surfaceBg = darkActive ? mode.messageReceived : '#ffffff'
+  const surfaceBg =
+    mode.surface ?? (darkActive ? mode.messageReceived : '#ffffff')
   const body = document.body
   const root = document.documentElement
   if (body) {
@@ -248,6 +286,20 @@ export function applyTheme(
     body.style.setProperty('--q-primary', def.primary)
     body.style.setProperty('--q-secondary', def.secondary)
     body.style.setProperty('--q-accent', def.accent)
+    body.style.setProperty('--q-theme-header', def.header ?? def.primary)
+    body.style.setProperty('--q-theme-header-text', def.headerText ?? '')
+    body.style.setProperty(
+      '--q-theme-primary-text',
+      mode.primaryText ?? def.primary,
+    )
+    body.style.setProperty(
+      '--q-theme-secondary-text',
+      mode.secondaryText ?? def.secondary,
+    )
+    body.style.setProperty(
+      '--q-theme-accent-text',
+      mode.accentText ?? def.accent,
+    )
     body.style.setProperty('--q-color-background', mode.background)
     body.style.setProperty('--q-color-bg-surface', surfaceBg)
     body.style.setProperty('--q-color-text', mode.text)

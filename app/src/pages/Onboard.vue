@@ -216,6 +216,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getActiveBrand } from 'src/config/brand'
 import { useTranslate } from '../composables/useTranslate'
 import { accountSession, accountStatus as account } from '../accounts/session'
 import {
@@ -353,6 +354,8 @@ function firstQueryString(val: unknown): string {
   return ''
 }
 
+const defaultDisplayName = `${getActiveBrand().productName} User`
+
 function deriveDefaultDisplayName(
   nameQuery: string,
   emailQuery: string,
@@ -365,7 +368,7 @@ function deriveDefaultDisplayName(
     ).trim()
     if (localPart) return localPart
   }
-  return 'Frank User'
+  return defaultDisplayName
 }
 
 const peerParam = computed(() => firstQueryString(route.query.peer))
@@ -387,7 +390,7 @@ const displayName = ref(
 )
 
 watch([nameParam, emailParam], ([newName, newEmail]) => {
-  if (!displayName.value || displayName.value === 'Frank User') {
+  if (!displayName.value || displayName.value === defaultDisplayName) {
     displayName.value = deriveDefaultDisplayName(newName, newEmail)
   }
 })
@@ -668,7 +671,7 @@ async function runOnboardAction(action: () => Promise<void>) {
 
 function createDirectAndOpenChat() {
   return runOnboardAction(async () => {
-    const name = displayName.value.trim() || 'Frank User'
+    const name = displayName.value.trim() || defaultDisplayName
     const outcome = await ceremony.createDirect(name)
     if (!alive) return
     await activateStagedAndMigrate(outcome)

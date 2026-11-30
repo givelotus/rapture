@@ -1,4 +1,5 @@
 /// <reference lib="esnext.disposable" />
+import { getActiveBrand } from 'src/config/brand'
 import type { WebAuthnClient } from '@category-labs/mera'
 
 export type MeraAccountAction = 'create' | 'login'
@@ -33,6 +34,8 @@ export async function getMeraAccountRoot(
   if (!supportsMeraPasskeys() || !globalThis.location?.hostname)
     throw new MeraAccountError('unsupported')
   const rpId = globalThis.location.hostname
+  const productName = getActiveBrand().productName
+  const accountName = `${productName} account`
   const prfSalt = new Uint8Array(
     await crypto.subtle.digest(
       'SHA-256',
@@ -44,8 +47,8 @@ export async function getMeraAccountRoot(
     const result =
       action === 'create'
         ? await mera.createPasskeyWithPrfOutput({
-            rp: { id: rpId, name: 'Frank' },
-            user: { name: 'Frank account', displayName: 'Frank account' },
+            rp: { id: rpId, name: productName },
+            user: { name: accountName, displayName: accountName },
             prfSalt,
             webAuthnClient,
           })

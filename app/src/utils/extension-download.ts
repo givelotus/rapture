@@ -1,3 +1,4 @@
+import { readViteEnv } from '@frank/wallet/chain/vite-env'
 import { extensionDownloadBuild } from './extension-download-env'
 
 // Keep artifact names fixed while giving each deployed build its own CDN/browser cache key.
@@ -60,7 +61,11 @@ export const EXTENSION_DOWNLOAD_TARGETS: Record<
  * Whether this browser can install a desktop extension .zip at all. Phones and tablets cannot,
  * so the download is not offered there.
  */
+export const hasBundledExtensionDownloads =
+  readViteEnv('QCLI_BUNDLED_EXTENSION_DOWNLOADS') !== 'false'
+
 export function canInstallDesktopExtension(userAgent?: string): boolean {
+  if (!hasBundledExtensionDownloads) return false
   const ua =
     typeof userAgent === 'string'
       ? userAgent

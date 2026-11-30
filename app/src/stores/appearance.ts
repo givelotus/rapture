@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { LevelDB } from 'level'
 
 import { defaultLocale } from 'src/i18n'
-import { DEFAULT_SIGNET_THEME, SignetStone } from 'src/utils/theme'
+import { getDefaultTheme, type ThemeChoice } from 'src/utils/theme'
 import {
   isColorScheme,
   schemeIsDark,
@@ -23,8 +23,8 @@ export interface State {
   /** The committed (Saved) UI locale -- ticket #156. Never written directly from a Settings
    * draft in progress; only `save()` in `Settings.vue` commits a new value here. */
   locale: string
-  /** The committed UI color theme (Signet stone). Defaults to 'carnelian'. */
-  theme: SignetStone
+  /** The committed UI palette. A new store starts with the active brand’s default. */
+  theme: ThemeChoice
   /** The committed UI display scale ('auto' | 85 | 100 | 115 | 130 | 150). */
   uiScale: UiScaleSetting
 }
@@ -62,7 +62,7 @@ export const useAppearanceStore = defineStore('appearance', {
     colorScheme: 'system',
     lastDismissed: 0,
     locale: defaultLocale,
-    theme: DEFAULT_SIGNET_THEME,
+    theme: getDefaultTheme(),
     uiScale: getSavedUiScaleSetting() || DEFAULT_UI_SCALE,
   }),
   getters: {
@@ -73,7 +73,7 @@ export const useAppearanceStore = defineStore('appearance', {
     setColorScheme(scheme: ColorScheme) {
       if (isColorScheme(scheme)) this.colorScheme = scheme
     },
-    setTheme(theme: SignetStone) {
+    setTheme(theme: ThemeChoice) {
       this.theme = theme
     },
     setUiScale(uiScale: UiScaleSetting) {

@@ -76,9 +76,9 @@
           <q-icon name="warning" color="warning" size="18px" />
         </template>
         <span>
-          ⚠️ Direct Peer Email Frame: This message was sent directly by Frank
-          user {{ peerFrankAddress }} (not an Email Gateway). External email
-          recipients will not receive replies.
+          ⚠️ Direct Peer Email Frame: This message was sent directly by
+          {{ productName }} user {{ peerFrankAddress }} (not an Email Gateway).
+          External email recipients will not receive replies.
         </span>
       </q-banner>
 
@@ -537,8 +537,9 @@
         />
         <span class="col">
           <b>P2P Direct Reply:</b> Replies in this thread are delivered directly
-          to Frank peer <code>{{ peerFrankAddress }}</code> only. External email
-          recipients in To/Cc will not receive replies via MX.
+          to the {{ productName }} peer
+          <code>{{ peerFrankAddress }}</code> only. External email recipients in
+          To/Cc will not receive replies via MX.
         </span>
       </div>
 
@@ -568,8 +569,8 @@
         <div class="text-caption text-grey-7 ellipsis col text-right">
           {{
             replyRouting === 'peer'
-              ? 'Delivered to Frank peer only (no external MX dispatch)'
-              : 'Routed via Frank Email Gateway to external email addresses'
+              ? `Delivered to ${productName} peer only (no external MX dispatch)`
+              : `Routed via ${productName} Email Gateway to external email addresses`
           }}
         </div>
       </div>
@@ -1210,6 +1211,7 @@
 </template>
 
 <script lang="ts">
+import { getActiveBrand } from 'src/config/brand'
 import { defineComponent, type PropType } from 'vue'
 import {
   useChatStore,
@@ -1337,6 +1339,7 @@ export default defineComponent({
   },
   data() {
     return {
+      productName: getActiveBrand().productName,
       ownAddress: useReactiveOwnCanonicalAddress(),
       composerActive: true,
       composerInitialized: false,
@@ -1420,13 +1423,11 @@ export default defineComponent({
     sendButtonTooltip(): string {
       let tip = ''
       if (this.isVerifiedGateway) {
-        tip = 'Send via Frank Email Gateway (Ctrl+Enter)'
+        tip = `Send via ${this.productName} Email Gateway (Ctrl+Enter)`
       } else if (this.replyRouting === 'gateway') {
-        tip =
-          'Route through Frank Email Gateway to dispatch to external recipients (Ctrl+Enter)'
+        tip = `Route through ${this.productName} Email Gateway to dispatch to external recipients (Ctrl+Enter)`
       } else {
-        tip =
-          'Reply will only be delivered as a Frank direct message to the peer, not dispatched to external email addresses via MX (Ctrl+Enter)'
+        tip = `Reply will only be delivered as a ${this.productName} direct message to the peer, not dispatched to external email addresses via MX (Ctrl+Enter)`
       }
       const fee = this.stampPillText
       return fee ? `${tip} [Fee: ${fee}]` : tip

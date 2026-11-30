@@ -13,8 +13,8 @@ body {
 }
 
 .q-header {
-  background-color: var(--q-primary);
-  color: var(--q-on-primary-color-text);
+  background-color: var(--q-theme-header, var(--q-primary));
+  color: var(--q-theme-header-text, var(--q-on-primary-color-text));
 }
 
 .q-footer {

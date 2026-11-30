@@ -226,6 +226,25 @@ function serveDocsPlugin() {
   }
 }
 
+function brandPushWorkerPlugin(brand) {
+  const pushWorker = fs.readFileSync(
+    path.resolve(__dirname, 'src-pwa/push-sw.js'),
+    'utf8',
+  )
+  return {
+    name: 'app:brand-push-worker',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'push-sw.js',
+        source: `var appProductName = ${JSON.stringify(
+          brand.productName,
+        )};\n${pushWorker}`,
+      })
+    },
+  }
+}
+
 function brandPublicIconsPlugin(brand) {
   const assetsDir = path.resolve(__dirname, 'src/assets')
   const iconEntries = Object.entries(brand.publicIcons || {})
@@ -367,6 +386,8 @@ export default configure(ctx => {
       // showed "unknown" and the extension downloads carried `?v=undefined`. Define it here.
       defineEnv: {
         QCLI_GIT_COMMIT_HASH: process.env.QCLI_GIT_COMMIT_HASH,
+        QCLI_APP_BRAND: activeBrand.id,
+        QCLI_APP_BRAND_NAME: activeBrand.productName,
       },
       target: {
         browser: ['es2020'],
@@ -409,6 +430,7 @@ export default configure(ctx => {
         protobufCjsInterop(),
         serveDocsPlugin(),
         brandPublicIconsPlugin(activeBrand),
+        ...(ctx.mode.pwa ? [brandPushWorkerPlugin(activeBrand)] : []),
         {
           name: 'frank:strip-dangling-sourcemaps',
           transform(code) {
@@ -490,6 +512,11 @@ export default configure(ctx => {
         viteConf.resolve.alias = {
           ...viteConf.resolve.alias,
           ...stdLibBrowserAliases,
+          '@brand-wordmark': path.resolve(
+            __dirname,
+            'src/assets',
+            activeBrand.wordmark ?? activeBrand.heroLogo,
+          ),
           '@brand-hero-logo': path.resolve(
             __dirname,
             'src/assets',
@@ -689,6 +716,7 @@ export default configure(ctx => {
       // floating toolbar tint/overlay mode and shifts fixed headers behind browser chrome.
       injectPWAMetaTags: false,
       extendPWAManifestJson(manifest) {
+        if (activeBrand.pwaId) manifest.id = activeBrand.pwaId
         manifest.name = activeBrand.productName
         manifest.short_name = activeBrand.shortName
         manifest.description = activeBrand.description

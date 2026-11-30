@@ -330,6 +330,7 @@
 </template>
 
 <script lang="ts">
+import { getActiveBrand } from 'src/config/brand'
 import { defineComponent, markRaw, onBeforeUnmount, ref } from 'vue'
 import { QInput } from 'quasar'
 
@@ -445,7 +446,9 @@ export default defineComponent({
       return this.address.trim()
     },
     emailAffordanceLabel(): string {
-      return `Start Email Thread to ${this.emailAddress} (via Frank Email Gateway)`
+      return `Start Email Thread to ${this.emailAddress} (via ${
+        getActiveBrand().productName
+      } Email Gateway)`
     },
     inputPlaceholder(): string {
       return this.$t('newContactDialog.enterAddressOrEmail')

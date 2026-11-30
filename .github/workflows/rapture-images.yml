@@ -1,0 +1,50 @@
+name: Rapture image checks
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "packages/**"
+      - "docs/protocol/chains/**"
+      - "package.json"
+      - "yarn.lock"
+      - ".dockerignore"
+      - ".github/workflows/rapture-images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Rapture PWA image
+        run: |
+          docker build --target pwa -f app/Dockerfile \
+            --build-arg APP_BRAND=rapture \
+            --build-arg QCLI_GIT_COMMIT_HASH="$GITHUB_SHA" \
+            --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet \
+            --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im \
+            -t rapture-pwa:ci .
+      - name: Check served PWA
+        run: |
+          docker run --detach --name rapture-pwa-ci \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            -p 127.0.0.1:8080:8080 rapture-pwa:ci
+          curl --fail --silent --show-error --retry 8 --retry-connrefused \
+            http://127.0.0.1:8080/manifest.json |
+            jq -e '.name == "Rapture" and .id == "/" and .display == "standalone"'
+          curl --fail --silent --show-error -o /dev/null http://127.0.0.1:8080/sw.js
+
+  mail-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build gateway image
+        run: docker build -f packages/mail-gateway/Dockerfile -t rapture-mail:ci .
+      - name: Check gateway runtime and data directory
+        run: |
+          docker run --rm --cap-drop=ALL --security-opt=no-new-privileges \
+            rapture-mail:ci sh -ec 'test "$(id -u)" = 1000; test -w /data; yarn tsx --version'

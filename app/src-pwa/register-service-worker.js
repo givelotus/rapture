@@ -1,5 +1,6 @@
 import { Notify } from 'quasar'
 import { register } from 'register-service-worker'
+import { getActiveBrand } from '../src/config/brand'
 
 let updateNotice
 let deferredWorker
@@ -34,7 +35,7 @@ export function offerUpdate(registration) {
   }
 
   updateNotice = Notify.create({
-    message: 'A new version of Frank is ready.',
+    message: `A new version of ${getActiveBrand().productName} is ready.`,
     color: 'dark',
     timeout: 0,
     actions: [

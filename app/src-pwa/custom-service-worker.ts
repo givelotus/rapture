@@ -4,15 +4,16 @@
  * quasar.conf > pwa > workboxPluginMode is set to "InjectManifest"
  */
 
+import { getActiveBrand } from '../src/config/brand'
+
 import {
   BLIND_WAKEUP_HANDLED_TYPE,
   BLIND_WAKEUP_MESSAGE_TYPE,
 } from './blind-wakeup-messages'
 
 export { BLIND_WAKEUP_HANDLED_TYPE, BLIND_WAKEUP_MESSAGE_TYPE }
-export const BLIND_WAKEUP_NOTIFICATION_TITLE = 'Frank'
-export const BLIND_WAKEUP_NOTIFICATION_BODY =
-  'New encrypted activity — open Frank to sync your inbox.'
+export const BLIND_WAKEUP_NOTIFICATION_TITLE = getActiveBrand().productName
+export const BLIND_WAKEUP_NOTIFICATION_BODY = `New encrypted activity — open ${BLIND_WAKEUP_NOTIFICATION_TITLE} to sync your inbox.`
 export const BLIND_WAKEUP_NOTIFICATION_TAG = 'frank-blind-wakeup-sync'
 export const DEFAULT_BACKGROUND_DEDUP_GRACE_MS = 650
 
