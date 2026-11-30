@@ -6,11 +6,13 @@ import runtime from '../runtime-deps.json'
 const root = join(__dirname, '..')
 
 describe('crypto-box runtime', () => {
-  test('the package is ESM and pins the section 11 cipher and hash builds', () => {
+  test('the package is ESM and pins its verified runtime builds', () => {
     expect(pkg.type).toBe('module')
     expect(pkg.sideEffects).toBe(false)
     expect(pkg.dependencies).toEqual({
-      '@frank/nakamoto': '0.0.1',
+      '@frank/nakamoto': expect.stringMatching(
+        /^https:\/\/github\.com\/givelotus\/lotus\/releases\/download\/nakamoto-v(\d+\.\d+\.\d+)\/frank-nakamoto-\1\.tgz$/,
+      ),
       '@noble/ciphers': '1.3.0',
       '@noble/hashes': '1.8.0',
     })
