@@ -33,7 +33,7 @@ jobs:
           docker run --detach --name rapture-pwa-ci \
             --cap-drop=ALL --security-opt=no-new-privileges \
             -p 127.0.0.1:8080:8080 rapture-pwa:ci
-          curl --fail --silent --show-error --retry 8 --retry-connrefused \
+          curl --fail --silent --show-error --retry 8 --retry-all-errors \
             http://127.0.0.1:8080/manifest.json |
             jq -e '.name == "Rapture" and .id == "/" and .display == "standalone"'
           curl --fail --silent --show-error -o /dev/null http://127.0.0.1:8080/sw.js
