@@ -288,3 +288,18 @@ body[data-signet-theme]:not([data-signet-theme='classic'])
   .chat-message-inline-meta--sent {
   color: var(--q-message-meta-sent, rgba(255, 255, 255, 0.85));
 }
+
+// A brand's text colors can differ from filled controls on the same surface.
+body[data-signet-theme='brand'] {
+  .text-primary {
+    color: var(--q-theme-primary-text) !important;
+  }
+
+  .text-secondary {
+    color: var(--q-theme-secondary-text) !important;
+  }
+
+  .text-accent {
+    color: var(--q-theme-accent-text) !important;
+  }
+}

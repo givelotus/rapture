@@ -7,7 +7,7 @@ import { createFrankDomainDiscovery } from './frank-domain-discovery'
 
 const document = {
   version: 1,
-  relays: [{ endpoint: 'https://relay.example.com', priority: 10 }],
+  relay: 'https://relay.example.com',
 }
 const json = (value: unknown, cache = 'public, max-age=60') =>
   new Response(JSON.stringify(value), {
@@ -33,14 +33,32 @@ it('accepts bounded version-one documents over HTTPS with no credentials or redi
     ttl: 60,
   })
   expect(request).toHaveBeenCalledWith(
-    'https://example.com/.well-known/frank-relay',
+    'https://example.com/.well-known/cashweb.json',
     expect.objectContaining({ credentials: 'omit', redirect: 'error' }),
   )
 })
+it('accepts the legacy descriptor when the CashWeb document is absent', async () => {
+  const request = jest
+    .fn()
+    .mockResolvedValueOnce(new Response('', { status: 404 }))
+    .mockResolvedValueOnce(
+      json({
+        version: 1,
+        relays: [{ endpoint: document.relay, priority: 10 }],
+      }),
+    )
+  expect(
+    (await discoverWellKnown('example.com', request))?.relays[0]?.endpoint,
+  ).toBe(document.relay)
+  expect(request.mock.calls[1][0]).toBe(
+    'https://example.com/.well-known/frank-relay',
+  )
+})
+
 it.each([
-  { version: 2, relays: document.relays },
-  { version: 1, relays: [] },
-  { version: 1, relays: Array(9).fill(document.relays[0]) },
+  { version: 2, relay: document.relay },
+  { version: 1, relay: [] },
+  { version: 1 },
   ...[
     'http://relay.example.com',
     'https://relay.example.com/path',
@@ -48,7 +66,7 @@ it.each([
     'https://user:pw@relay.example.com',
     'https://127.0.0.1',
     'javascript:alert(1)',
-  ].map(endpoint => ({ version: 1, relays: [{ endpoint, priority: 0 }] })),
+  ].map(relay => ({ version: 1, relay })),
 ])('rejects malformed or unsafe positive advertisements: %j', async value => {
   try {
     await discoverWellKnown(

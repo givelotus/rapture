@@ -21,7 +21,7 @@
 
     <!-- Install Browser Extension Card (shown in Standalone PWA) -->
     <q-card
-      v-if="!isExtensionRuntime"
+      v-if="!isExtensionRuntime && hasBundledExtensionDownloads"
       flat
       bordered
       data-testid="dapp-extension-download-card"
@@ -483,6 +483,7 @@
 
 <script lang="ts">
 /* global globalThis */
+import { getActiveBrand } from 'src/config/brand'
 import {
   computed,
   defineComponent,
@@ -531,6 +532,7 @@ import {
   type ExtensionTargetBrowser,
   FA_PLUG_CIRCLE_PLUS_ICON,
   getExtensionDownloadInfo,
+  hasBundledExtensionDownloads,
 } from 'src/utils/extension-download'
 
 export interface DappApprovalItem {
@@ -757,6 +759,7 @@ export default defineComponent({
     'update-announce-mode',
   ],
   setup(props, { emit }) {
+    const productName = getActiveBrand().productName
     const { total: liveWalletBalanceWei } = useBalance()
     const ownCanonicalAddress = useReactiveOwnCanonicalAddress()
     // Persona keys stay in custody: this capability yields addresses and signatures only.
@@ -990,14 +993,13 @@ export default defineComponent({
     })
 
     const ui = Object.freeze({
-      panelAriaLabel: 'Frank dApp Bridge Companion Panel',
+      panelAriaLabel: `${productName} dApp Bridge Companion Panel`,
       headerTitle: 'dApp Bridge & Persona Companion',
-      installExtensionTitle: 'Install Frank Browser Extension',
-      installExtensionSubtitle:
-        'Connect Frank to Ethereum, Solana, Bitcoin, eCash, and Lotus v2 web apps with per-site anti-supercookie personas.',
+      installExtensionTitle: `Install ${productName} Browser Extension`,
+      installExtensionSubtitle: `Connect ${productName} to Ethereum, Solana, Bitcoin, eCash, and Lotus v2 web apps with per-site anti-supercookie personas.`,
       selectPersonaAriaLabel: 'Select active dApp persona',
       personaBalanceLabel: 'Persona Balance',
-      poolBalanceLabel: 'Frank Pool Balance',
+      poolBalanceLabel: `${productName} Pool Balance`,
       createBurnerBtn: 'Create Burner Persona',
       topUpFromPoolBtn: 'Top Up from Pool',
       sweepBackToPoolBtn: 'Sweep Back to Pool',
@@ -1149,8 +1151,8 @@ export default defineComponent({
 
     const dappRequestsWaitingText = computed(() =>
       dappRequestsWaiting.value === 1
-        ? '1 dApp request is waiting in the Frank approval window.'
-        : `${dappRequestsWaiting.value} dApp requests are waiting in the Frank approval window.`,
+        ? `1 dApp request is waiting in the ${productName} approval window.`
+        : `${dappRequestsWaiting.value} dApp requests are waiting in the ${productName} approval window.`,
     )
 
     const connectAddressSharedCaption = computed(() => {
@@ -1702,6 +1704,7 @@ export default defineComponent({
       announceModeBadgeColor,
       connectedSiteItems,
       isExtensionRuntime,
+      hasBundledExtensionDownloads,
       runtimeBadgeLabel,
       activeDerivationPath,
       activePersonaAddress,

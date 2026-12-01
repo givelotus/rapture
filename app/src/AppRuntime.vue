@@ -61,6 +61,7 @@ import { useRouter } from 'vue-router'
 import { fetchCuratedDefaultContacts } from '@frank/wallet/evm-identity'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
+import { getActiveBrand } from 'src/config/brand'
 import { applyLocale } from 'src/utils/apply-locale'
 import { useRelayClientStore } from 'src/stores/relay-client'
 import { useAppearanceStore } from 'src/stores/appearance'
@@ -323,7 +324,12 @@ export default defineComponent({
             if (accountStatus.status !== 'ready') {
               return {
                 ok: false,
-                error: { code: 4900, message: 'Unlock Frank before signing.' },
+                error: {
+                  code: 4900,
+                  message: `Unlock ${
+                    getActiveBrand().productName
+                  } before signing.`,
+                },
               }
             }
             return executeApprovedDappRequest(request, accountSession)
@@ -355,7 +361,9 @@ export default defineComponent({
                 ok: false,
                 error: {
                   code: 4900,
-                  message: 'Unlock Frank before funding this address.',
+                  message: `Unlock ${
+                    getActiveBrand().productName
+                  } before funding this address.`,
                 },
               }
             return (async () => {
@@ -416,7 +424,9 @@ export default defineComponent({
                 ok: false,
                 error: {
                   code: 4900,
-                  message: 'Unlock Frank to read this chain.',
+                  message: `Unlock ${
+                    getActiveBrand().productName
+                  } to read this chain.`,
                 },
               }
             return (async () => {

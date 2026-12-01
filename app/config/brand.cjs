@@ -63,6 +63,9 @@ function resolveAppBrand(env = process.env) {
     heroLogo,
     sidebarLogo,
     publicIcons: base.publicIcons || {},
+    ...(base.palette ? { palette: base.palette } : {}),
+    ...(base.wordmark ? { wordmark: base.wordmark } : {}),
+    ...(base.pwaId ? { pwaId: base.pwaId } : {}),
   }
 }
 

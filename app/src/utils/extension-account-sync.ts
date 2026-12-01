@@ -1,3 +1,4 @@
+import { getActiveBrand } from 'src/config/brand'
 import { accountSession, accountStatus } from '../accounts/session'
 import { createAccountCeremony } from '../accounts/ceremony'
 import { usePersistentStorageStore } from '../stores/persistent-storage'
@@ -354,8 +355,8 @@ export async function restoreAccountFromExtensionBundle(
         (
           options?.preferredDisplayName ||
           (typeof bundle?.displayName === 'string' ? bundle.displayName : '') ||
-          'Frank User'
-        ).trim() || 'Frank User'
+          `${getActiveBrand().productName} User`
+        ).trim() || `${getActiveBrand().productName} User`
 
       // Never cancel a signup another tab may have started meanwhile.
       await (ceremony as any).beginRestore(undefined, { keepPending: true })

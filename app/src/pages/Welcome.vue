@@ -27,12 +27,20 @@
           class="column items-center q-mb-xl text-center welcome-hero"
           data-test="welcome-hero"
         >
-          <q-avatar size="96px" class="q-mb-md shadow-3">
-            <img src="@brand-hero-logo" :alt="$t('about.appName')" />
-          </q-avatar>
-          <div class="text-h3 text-weight-bolder tracking-tight">
-            {{ $t('about.appName') }}
-          </div>
+          <img
+            v-if="showBrandWordmark"
+            src="@brand-wordmark"
+            class="brand-wordmark q-mb-md"
+            :alt="$t('about.appName')"
+          />
+          <template v-else>
+            <q-avatar size="96px" class="q-mb-md shadow-3">
+              <img src="@brand-hero-logo" :alt="$t('about.appName')" />
+            </q-avatar>
+            <div class="text-h3 text-weight-bolder tracking-tight">
+              {{ $t('about.appName') }}
+            </div>
+          </template>
           <div
             class="text-h6 text-primary text-weight-bold q-mt-xs"
             data-test="welcome-tagline"
@@ -69,7 +77,7 @@
               color="primary"
               unelevated
               no-caps
-              class="welcome-action"
+              class="welcome-action welcome-action--create"
               icon="login"
               :label="$t('welcome.createAccount')"
               to="/setup"
@@ -266,6 +274,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
+import { getActiveBrand } from '../config/brand'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { isBrowserExtensionRuntime } from '../../src-bex/runtime-adapter'
 import {
@@ -303,6 +312,7 @@ export default defineComponent({
     ]
 
     return {
+      showBrandWordmark: Boolean(getActiveBrand().wordmark),
       myDrawerOpen: useMyDrawerOpen(),
       offerExtensionDownload,
       selectedExtensionTarget,
@@ -324,6 +334,18 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.brand-wordmark {
+  display: block;
+  width: min(100%, 420px);
+  height: auto;
+  border-radius: 12px;
+}
+
+:global(body[data-signet-theme='brand'] .welcome-action--create) {
+  background-color: var(--q-accent) !important;
+  color: var(--q-theme-header) !important;
+}
+
 .welcome-container {
   height: 100%;
   min-height: 0;

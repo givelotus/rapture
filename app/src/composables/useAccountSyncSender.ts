@@ -1,3 +1,4 @@
+import { getActiveBrand } from 'src/config/brand'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { accountSession, accountStatus } from '../accounts/session'
 import { useProfileStore } from '../stores/my-profile'
@@ -197,7 +198,8 @@ export function useAccountSyncSender() {
         version: 1,
         exportedAtMs: Date.now(),
         accountAddress: address ?? '',
-        displayName: profile.profile?.name || 'Frank User',
+        displayName:
+          profile.profile?.name || `${getActiveBrand().productName} User`,
         backupShares: exported.slice(0, 2),
       }
       if (!extension) {

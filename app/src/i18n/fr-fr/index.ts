@@ -1664,6 +1664,11 @@ export const rawFrFR = {
       'Rédiger et envoyer un e-mail sortant via la passerelle Frank',
   },
   emailThread: {
+    unverifiedPeerWarning:
+      '⚠️ E-mail P2P direct : ce message provient directement de l’utilisateur Frank {address}, sans passerelle e-mail. Les destinataires externes ne recevront pas les réponses.',
+    peerReplyHeading: 'Réponse P2P directe :',
+    peerReplyWarning:
+      'Les réponses sont envoyées directement au contact Frank {address}. Les destinataires externes dans À ou Cc ne les recevront pas par e-mail.',
     resetFeeToDefault: 'Rétablir les frais par défaut',
     gatewayBadge: '✉️ Passerelle e-mail (via Passerelle Frank)',
     unverifiedBadge: '⚠️ E-mail P2P direct (non vérifié)',

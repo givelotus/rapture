@@ -46,7 +46,7 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
 
       const res: FrankDomainResolution = await resolveFrankDomain('EXAMPLE.COM');
 
-      expect(srvSpy).toHaveBeenCalledWith('_frank._tcp.example.com');
+      expect(srvSpy).toHaveBeenCalledWith('_cashweb._tcp.example.com');
       expect(mxSpy).toHaveBeenCalledWith('example.com');
 
       expect(res.domain).toBe('example.com');
@@ -186,7 +186,7 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
         resolveMx: customResolveMx,
       });
 
-      expect(customResolveSrv).toHaveBeenCalledWith('_frank._tcp.internal.corp');
+      expect(customResolveSrv).toHaveBeenCalledWith('_cashweb._tcp.internal.corp');
       expect(customResolveMx).toHaveBeenCalledWith('internal.corp');
       expect(res.srvRelay).toEqual({
         name: 'custom-relay.internal',

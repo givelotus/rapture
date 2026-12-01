@@ -1,7 +1,7 @@
-# Frank
+# Rapture
 
 <p align="center">
-  <img src="app/src/assets/stamp-icon.png" alt="Frank" width="112" />
+  <img src="app/src/assets/brand-rapture/wordmark.png" alt="Rapture" width="360" />
 </p>
 
 <p align="center">
@@ -9,18 +9,38 @@
   Paid direct messages carry real payments to their recipients. Public topic posts and votes burn value.
 </p>
 
-Frank is a Monad port and continuation of Stamp, a cryptomessenger built around a simple rule: **free speech is not free**. Paid direct messages carry signed on-chain stamp transactions, and the relay independently validates their payment evidence. Relay delivery and chain settlement are tracked separately.
+Rapture, formerly Frank, is a Monad port and continuation of Stamp, a cryptomessenger built around a simple rule: **free speech is not free**. Paid direct messages carry signed on-chain stamp transactions, and the relay independently validates their payment evidence. Relay delivery and chain settlement are tracked separately.
 
-That economic primitive makes Frank more than chat. It is a candidate transport for any Ethereum-family protocol that needs private, asynchronous negotiation before on-chain settlement: agent coordination, swaps, payment channels, threshold signing, credentials, escrow, games, and other multi-round protocols.
+That economic primitive makes Rapture more than chat. It is a candidate transport for any Ethereum-family protocol that needs private, asynchronous negotiation before on-chain settlement: agent coordination, swaps, payment channels, threshold signing, credentials, escrow, games, and other multi-round protocols.
 
 > [!WARNING]
-> Frank is an early testnet prototype. It uses real cryptography and real Monad testnet transactions, but its protocol and wire formats are still changing. Do not use it with valuable keys or mainnet funds.
+> Rapture is an early testnet prototype. It uses real cryptography and real Monad testnet transactions, but its protocol and wire formats are still changing. Do not use it with valuable keys or mainnet funds.
 
-## Why Frank
+## White-label builds
+
+Rapture, Frank, and Signet are independently selectable profiles in
+[`app/config/brands.json`](app/config/brands.json). The local default is Frank.
+The public Rapture site is planned for `rapture.im`, with the installed web app at
+`app.rapture.im`, the CashWeb relay at `relay.rapture.im`, and the gateway at
+`mail.rapture.im`.
+
+```sh
+docker build --target pwa -f app/Dockerfile \
+  --build-arg APP_BRAND=rapture \
+  --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet \
+  --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im \
+  -t rapture-pwa .
+docker build -f packages/mail-gateway/Dockerfile -t rapture-mail-gateway .
+```
+
+The PWA container serves port 8080. It checks the manifest and service worker
+during the build and ships web assets only.
+
+## Why Rapture
 
 Most encrypted messengers still require an account from one operator. Most blockchain applications can settle a transaction but have no private, authenticated, spam-resistant channel for the negotiation that comes first.
 
-Frank combines:
+Rapture combines:
 
 - **Permissionless accounts:** generate a secp256k1 identity locally without a phone number, email address, legal name, or central account issuer.
 - **Paid delivery:** recipient stamp payments give unsolicited direct messages an economic cost; delivery and payment confirmation remain distinct states.
@@ -29,7 +49,7 @@ Frank combines:
 - **End-to-end encrypted content:** relays route and validate delivery without receiving the plaintext.
 - **User-run infrastructure:** Stamp's architecture lets users choose or run mailbox relays; restoring per-profile relay discovery and migration on Monad is an active design gap.
 - **Parallel nonce lanes:** a pool of funding accounts lets unrelated outgoing stamps use separate EVM nonce sequences. Funding-account reuse is permitted; automatic balance diversification is unfinished.
-- **Wallet and agent primitives:** the protocol client is separated from Vue/Pinia, and the repository includes a headless Qwen bot with its own Frank identity.
+- **Wallet and agent primitives:** the protocol client is separated from Vue/Pinia, and the repository includes a headless Qwen bot with its own Rapture identity.
 
 The distinction between payments and burns is fundamental:
 
@@ -40,14 +60,14 @@ topic broadcast ── burn ───────────▶ unspendable add
 
 ## Why this belongs in the Ethereum ecosystem
 
-Frank is an implementation-driven exploration of themes that have repeatedly appeared in Ethereum research:
+Rapture is an implementation-driven exploration of themes that have repeatedly appeared in Ethereum research:
 
 - Vitalik's [guide to stealth addresses](https://vitalik.eth.limo/general/2023/01/20/stealth.html) describes recipient-controlled one-time destinations that a sender can derive without another interaction.
 - [The Three Transitions](https://vitalik.eth.limo/general/2023/06/09/three_transitions.html) argues that an address must evolve into richer instructions containing payment addresses, encryption keys, and multichain information—and explicitly considers direct sender-recipient communication as part of that future.
 - [What I would love to see in a wallet](https://vitalik.eth.limo/general/2024/12/03/wallets.html) emphasizes that wallets must preserve the privacy and decentralization properties users expect from Ethereum itself.
 - [Make Ethereum Cypherpunk Again](https://vitalik.eth.limo/general/2023/12/28/cypherpunk.html) calls for permissionless, censorship-resistant, auditable tools instead of new centralized empires.
 
-These links are context, not endorsements. Frank's contribution is to combine identity, encrypted messaging, economic spam resistance, recipient payments, and federated mailbox infrastructure in a working system.
+These links are context, not endorsements. Rapture's contribution is to combine identity, encrypted messaging, economic spam resistance, recipient payments, and federated mailbox infrastructure in a working system.
 
 ## What works today
 
@@ -65,7 +85,7 @@ The same stack also supports Monad-native topic posts, burn-weighted votes, a br
 
 ```text
 ┌─────────────────────────────────────┐
-│ Frank client                        │
+│ Rapture client                      │
 │ Local keys + funding account pool   │
 └──────────────────┬──────────────────┘
                    │ encrypted envelope
@@ -87,22 +107,22 @@ The client also reconciles and can rebroadcast retained payment transactions. A 
 
 ### Honest status
 
-Frank is a port of a deeper protocol, not a finished security product. This table separates the working hackathon path from the privacy work still being restored:
+Rapture is a port of a deeper protocol, not a finished security product. This table separates the working hackathon path from the privacy work still being restored:
 
-| Capability                                                       | Monad status                                                                                               |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Local account creation without required PII                      | Working                                                                                                    |
-| Signed Monad-native profile registration                         | Working                                                                                                    |
-| Encrypted direct-message content                                 | Authenticated XChaCha20-Poly1305; no recipient-key forward secrecy or ratchet                              |
-| Direct-message stamp pays the recipient                          | Working; paid to one-time stamp-child destinations rather than the recipient's known EOA                   |
-| Topic posts and votes burn MON                                   | Working                                                                                                    |
-| Relay-side transaction broadcast, confirmation, and verification | Working                                                                                                    |
-| Multiple sender funding accounts and nonce tracking              | Implemented; account reuse is allowed and automatic diversification remains unfinished                     |
-| Recipient one-time stamp-child destinations                      | Working; restored on Monad in [#60](https://github.com/schancel/frank/issues/60)                           |
-| Split multi-transaction stamp construction                       | Working; restored on Monad in [#60](https://github.com/schancel/frank/issues/60); one payment is permitted |
-| Single-record domain discovery (`/.well-known/cashweb.json`)     | Working ([#1578](https://github.com/schancel/frank/pull/1578))                                             |
-| Cross-device join-semilattice journal, outbox, and checkpoints   | Working ([#1570](https://github.com/schancel/frank/pull/1570))                                             |
-| Cross-chain atomic settlement                                    | Not available in the demo                                                                                  |
+| Capability                                                       | Monad status                                                                                                  |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Local account creation without required PII                      | Working                                                                                                       |
+| Signed Monad-native profile registration                         | Working                                                                                                       |
+| Encrypted direct-message content                                 | Authenticated XChaCha20-Poly1305; no recipient-key forward secrecy or ratchet                                 |
+| Direct-message stamp pays the recipient                          | Working; paid to one-time stamp-child destinations rather than the recipient's known EOA                      |
+| Topic posts and votes burn MON                                   | Working                                                                                                       |
+| Relay-side transaction broadcast, confirmation, and verification | Working                                                                                                       |
+| Multiple sender funding accounts and nonce tracking              | Implemented; account reuse is allowed and automatic diversification remains unfinished                        |
+| Recipient one-time stamp-child destinations                      | Working; restored on Monad in [#60](https://github.com/givelotus/rapture/issues/60)                           |
+| Split multi-transaction stamp construction                       | Working; restored on Monad in [#60](https://github.com/givelotus/rapture/issues/60); one payment is permitted |
+| Single-record domain discovery (`/.well-known/cashweb.json`)     | Working ([#1578](https://github.com/givelotus/rapture/pull/1578))                                             |
+| Cross-device join-semilattice journal, outbox, and checkpoints   | Working ([#1570](https://github.com/givelotus/rapture/pull/1570))                                             |
+| Cross-chain atomic settlement                                    | Not available in the demo                                                                                     |
 
 ## The original Stamp privacy construction
 
@@ -118,7 +138,7 @@ The recipient reconstructs the matching private key:
 stamp private key = H(payload digest) + recipient private key  (mod n)
 ```
 
-Original Stamp then derives child destinations and splits value across funding sources. Frank retains recipient-controlled derived destinations and supports multi-transaction stamps, including payments gathered from several accounts. A single sufficient funding account is also permitted. The current canonical implementation is in [`monad-canonical-dm.ts`](packages/wallet/chain/monad-canonical-dm.ts) and [`canonical-dm-stamp.ts`](packages/cashweb/relay/canonical-dm-stamp.ts); the equations above describe the original construction, not the current wire format. Splitting payments does not by itself unlink funding accounts or prevent address reuse.
+Original Stamp then derives child destinations and splits value across funding sources. Rapture retains recipient-controlled derived destinations and supports multi-transaction stamps, including payments gathered from several accounts. A single sufficient funding account is also permitted. The current canonical implementation is in [`monad-canonical-dm.ts`](packages/wallet/chain/monad-canonical-dm.ts) and [`canonical-dm-stamp.ts`](packages/cashweb/relay/canonical-dm-stamp.ts); the equations above describe the original construction, not the current wire format. Splitting payments does not by itself unlink funding accounts or prevent address reuse.
 
 For EVM, a derived secp256k1 public key becomes an address through:
 
@@ -177,8 +197,8 @@ variable it reads is documented in the table in [`packages/bot/README.md`](packa
 Install JavaScript dependencies and create local configuration:
 
 ```bash
-git clone https://github.com/schancel/frank.git
-cd frank
+git clone https://github.com/givelotus/rapture.git
+cd rapture
 yarn install --frozen-lockfile
 cp .env.example .env
 ```
@@ -268,7 +288,7 @@ Smart contracts are excellent at deterministic settlement, but many useful proto
 
 Stamp was also designed to avoid making a general-purpose blockchain indexer part of the messaging path. A message carries the transaction needed to justify its delivery; the receiver or relay can validate that supplied transaction and query only the relevant chain state. On Monad, multiple funding accounts create independent nonce lanes, allowing unrelated stamp payments to progress without sharing one account's ordered transaction queue.
 
-Frank offers a reusable channel with four unusual properties:
+Rapture offers a reusable channel with four unusual properties:
 
 1. It is addressed by cryptographic identities rather than mandatory PII.
 2. Content is encrypted end to end.
@@ -289,11 +309,11 @@ The immediate goal is correctness, not expansive claims:
 - Make deletion, checkpoints, wallet effects, accounts, and nonces safe across devices.
 - Complete and verify conversation threading, group mailboxes, and cross-device recovery.
 
-See the [open issues](https://github.com/schancel/frank/issues) and [PLAN.md](PLAN.md) for implementation history and current constraints.
+See the [open issues](https://github.com/givelotus/rapture/issues) and [PLAN.md](PLAN.md) for implementation history and current constraints.
 
 ## Origins and licensing
 
-Frank is derived from Stamp and CashWeb. The application and extracted protocol packages retain their respective upstream licensing boundaries; consult the package-level documentation and source headers before redistribution.
+Rapture is derived from Stamp and CashWeb. The application and extracted protocol packages retain their respective upstream licensing boundaries; consult the package-level documentation and source headers before redistribution.
 
 ### Explicit directory Stage A
 

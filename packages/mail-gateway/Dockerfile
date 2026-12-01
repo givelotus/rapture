@@ -8,34 +8,16 @@ RUN apt-get update \
 
 WORKDIR /build
 
-# Copy root workspace manifests
-COPY package.json yarn.lock tsconfig.base.json ./
-
-# Copy package manifests for workspace linking
-COPY packages/account-recovery/package.json packages/account-recovery/package.json
-COPY packages/account-vault/package.json packages/account-vault/package.json
-COPY packages/adaptor-signatures/package.json packages/adaptor-signatures/package.json
-COPY packages/bitcore-lib-xpi/package.json packages/bitcore-lib-xpi/package.json
-COPY packages/bn.js/package.json packages/bn.js/package.json
-COPY packages/bot/package.json packages/bot/package.json
-COPY packages/cashweb/package.json packages/cashweb/package.json
-COPY packages/codex32/package.json packages/codex32/package.json
-COPY packages/crypto-box/package.json packages/crypto-box/package.json
-COPY packages/directory-admission/package.json packages/directory-admission/package.json
-COPY packages/domain-roots/package.json packages/domain-roots/package.json
-COPY packages/frank-codec/package.json packages/frank-codec/package.json
-COPY packages/role-keys/package.json packages/role-keys/package.json
-COPY packages/swap-protocol/package.json packages/swap-protocol/package.json
-COPY packages/wallet/package.json packages/wallet/package.json
-COPY packages/mail-gateway/package.json packages/mail-gateway/package.json
-
-RUN yarn install --frozen-lockfile
-
-# Copy source tree
 COPY . .
+RUN yarn install --frozen-lockfile \
+    && yarn --cwd packages/crypto-box tsc -p tsconfig.json
 
 WORKDIR /build/packages/mail-gateway
 
+# Preserve ownership for existing gateway volumes. Rapture builds use UID 1000.
+ARG GATEWAY_UID=0
+RUN install -d -o "$GATEWAY_UID" -g "$GATEWAY_UID" -m 0700 /data
+USER ${GATEWAY_UID}:${GATEWAY_UID}
 VOLUME ["/data"]
 
 EXPOSE 2525 8082

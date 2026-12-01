@@ -41,7 +41,7 @@ const BASELINE: Record<string, number> = {
   'pages/CreatePost.vue': 10,
   'pages/Settings.vue': 0,
   'components/topic/GameAnnouncementCard.vue': 4,
-  'components/chat/email/EmailThreadView.vue': 7,
+  'components/chat/email/EmailThreadView.vue': 2,
   'components/panels/ContactsPanel.vue': 1,
   'components/wallet/TempoPathUsdPanel.vue': 31,
 }

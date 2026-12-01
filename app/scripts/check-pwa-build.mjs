@@ -19,6 +19,7 @@ const manifest = JSON.parse(
 )
 assert.equal(manifest.name, activeBrand.productName)
 assert.equal(manifest.short_name, activeBrand.shortName)
+if (activeBrand.pwaId) assert.equal(manifest.id, activeBrand.pwaId)
 assert.equal(manifest.display, 'standalone')
 assert(
   !Array.isArray(manifest.display_override) ||
@@ -102,10 +103,33 @@ assert(
   importedScripts.includes('push-sw.js'),
   'The generated service worker must import push-sw.js for blind WebPush wakeups',
 )
-assert(
-  existsSync(new URL('push-sw.js', output)),
-  'Missing push-sw.js in dist/pwa/',
-)
+const pushListeners = new Map()
+const notifications = []
+vm.runInNewContext(readFileSync(new URL('push-sw.js', output), 'utf8'), {
+  self: {
+    addEventListener(type, listener) {
+      pushListeners.set(type, listener)
+    },
+    registration: {
+      showNotification(title, { body }) {
+        notifications.push({ title, body })
+      },
+    },
+  },
+})
+let pushTask
+pushListeners.get('push')({
+  waitUntil(task) {
+    pushTask = task
+  },
+})
+await pushTask
+assert.deepEqual(notifications, [
+  {
+    title: activeBrand.productName,
+    body: `New encrypted activity — open ${activeBrand.productName} to sync your inbox.`,
+  },
+])
 assert.equal(routes.length, 1)
 assert(
   routes[0] instanceof NavigationRoute,

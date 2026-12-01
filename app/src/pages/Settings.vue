@@ -741,9 +741,10 @@ import { viewportPageStyle, isNarrowWidth } from 'src/utils/layout'
 import { localeOptions } from 'src/i18n'
 import { applyLocale } from 'src/utils/apply-locale'
 import {
-  DEFAULT_SIGNET_THEME,
-  SIGNET_THEMES,
-  SignetStone,
+  getThemeDefinition,
+  getThemeOptions,
+  type ThemeChoice,
+  type ThemeDefinition,
 } from 'src/utils/theme'
 import {
   DEFAULT_UI_SCALE,
@@ -753,6 +754,7 @@ import {
 } from 'src/utils/mobile-viewport-scale'
 
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
+import { getActiveBrand } from 'src/config/brand'
 
 import { useAppearanceStore } from 'src/stores/appearance'
 import { useContactStore } from 'src/stores/contacts'
@@ -813,19 +815,18 @@ const UI_SCALE_OPTIONS: readonly {
   { value: 150, labelKey: 'settings.uiScale150' },
 ]
 
+const productName = getActiveBrand().productName
+
 const EXT_VIEW_LABELS = Object.freeze({
   sectionTitle: 'Extension Toolbar Click Behavior',
-  sectionSubtitle:
-    'Choose how Frank opens when you click its icon in the browser toolbar.',
+  sectionSubtitle: `Choose how ${productName} opens when you click its icon in the browser toolbar.`,
   popupMode: 'Popup (400×600)',
   sidepanelMode: 'Side Panel',
   windowMode: 'Pop Out Window',
   openFullTabBtn: 'Open in Full Browser Tab',
-  descPopup: 'Clicking the Frank toolbar icon opens the compact 400×600 popup.',
-  descSidepanel:
-    'Clicking the Frank toolbar icon opens the persistent browser Side Panel.',
-  descWindow:
-    'Opens Frank in a standalone 440×740 pop-out window that stays open when clicking away.',
+  descPopup: `Clicking the ${productName} toolbar icon opens the compact 400×600 popup.`,
+  descSidepanel: `Clicking the ${productName} toolbar icon opens the persistent browser Side Panel.`,
+  descWindow: `Opens ${productName} in a standalone 440×740 pop-out window that stays open when clicking away.`,
 })
 
 function detectExtensionEnvironment(): boolean {
@@ -884,14 +885,12 @@ export default defineComponent({
       set: value => appearanceStore.setColorScheme(value),
     })
     const darkMode = computed<boolean>(() => Boolean(appearanceStore.darkMode))
-    const theme = computed<SignetStone>(
-      () => appearanceStore.theme || DEFAULT_SIGNET_THEME,
-    )
+    const theme = computed(() => getThemeDefinition(appearanceStore.theme).id)
     const uiScale = computed<UiScaleSetting>(
       () =>
         appearanceStore.uiScale || getSavedUiScaleSetting() || DEFAULT_UI_SCALE,
     )
-    const themeOptions = Object.values(SIGNET_THEMES)
+    const themeOptions = getThemeOptions()
     const isExtensionMode = ref(detectExtensionEnvironment())
     const supportsSidePanel = computed(
       () => getExtensionRuntime().kind !== 'safari-extension',
@@ -946,8 +945,7 @@ export default defineComponent({
           res?.error?.message ? `: ${res.error.message}` : ''
         }`
       } else if (res.result.openError) {
-        extLaunchModeNote.value =
-          'Saved. Click the Frank toolbar icon to open it this way.'
+        extLaunchModeNote.value = `Saved. Click the ${productName} toolbar icon to open it this way.`
       }
     }
 
@@ -1395,8 +1393,7 @@ export default defineComponent({
       },
     },
     selectedThemeDescription(): string {
-      const selected = SIGNET_THEMES[this.theme]
-      return selected ? selected.tagline : ''
+      return getThemeDefinition(this.theme).tagline
     },
     wide(): boolean {
       const raw =
@@ -1444,7 +1441,7 @@ export default defineComponent({
   },
   methods: {
     pageStyle: viewportPageStyle,
-    stoneSwatchStyle(stone: (typeof SIGNET_THEMES)[SignetStone]) {
+    stoneSwatchStyle(stone: ThemeDefinition) {
       const modeBg = this.darkMode
         ? stone.dark.background
         : stone.light.background
@@ -1453,7 +1450,7 @@ export default defineComponent({
         border: '1px solid rgba(128, 128, 128, 0.35)',
       }
     },
-    selectTheme(stoneId: SignetStone) {
+    selectTheme(stoneId: ThemeChoice) {
       this.appearanceStore.setTheme(stoneId)
     },
     selectUiScale(scaleVal: UiScaleSetting) {

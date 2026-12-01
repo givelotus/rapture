@@ -4,6 +4,8 @@
 import {
   applyTheme,
   DEFAULT_SIGNET_THEME,
+  getDefaultTheme,
+  getThemeOptions,
   SIGNET_THEMES,
   SignetStone,
 } from './theme'
@@ -34,6 +36,38 @@ describe('Signet Stone Themes', () => {
       expect(SIGNET_THEMES[key].primary).toBeTruthy()
       expect(SIGNET_THEMES[key].dark.background).toBeTruthy()
       expect(SIGNET_THEMES[key].light.background).toBeTruthy()
+    }
+  })
+
+  it('applies a brand palette in both modes and respects a selected theme', () => {
+    const savedBrand = process.env.APP_BRAND
+    process.env.APP_BRAND = 'rapture'
+    try {
+      expect(getDefaultTheme()).toBe('brand')
+      expect(getThemeOptions().map(option => option.id)).toContain('carnelian')
+      applyTheme()
+      expect(document.body.dataset.signetTheme).toBe('brand')
+      expect(document.body.style.getPropertyValue('--q-color-background')).toBe(
+        '#F6F0E5',
+      )
+      expect(document.body.style.getPropertyValue('--q-primary')).toBe(
+        '#805612',
+      )
+      applyTheme('brand', true)
+      expect(document.body.style.getPropertyValue('--q-color-background')).toBe(
+        '#0B0F17',
+      )
+      expect(
+        document.body.style.getPropertyValue('--q-theme-primary-text'),
+      ).toBe('#E8BC70')
+      applyTheme('carnelian', true)
+      expect(document.body.dataset.signetTheme).toBe('carnelian')
+      expect(document.body.style.getPropertyValue('--q-primary')).toBe(
+        '#c8431e',
+      )
+    } finally {
+      if (savedBrand === undefined) delete process.env.APP_BRAND
+      else process.env.APP_BRAND = savedBrand
     }
   })
 
