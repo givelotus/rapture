@@ -1,4 +1,7 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url":"https://signet.mx/"}
+ */
 
 import { mount } from '@vue/test-utils'
 import Welcome from './Welcome.vue'

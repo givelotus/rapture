@@ -1,6 +1,7 @@
 {
   "frank": {
     "id": "frank",
+    "accountSyncOrigin": "https://signet.mx",
     "productName": "Frank",
     "shortName": "Frank",
     "description": "Encrypted messaging and a multichain wallet",
@@ -100,6 +101,7 @@
   },
   "signet": {
     "id": "signet",
+    "accountSyncOrigin": "https://signet.mx",
     "productName": "Signet",
     "shortName": "Signet",
     "description": "Encrypted messaging and a multichain wallet",
@@ -247,6 +249,7 @@
   },
   "rapture": {
     "id": "rapture",
+    "accountSyncOrigin": "https://app.rapture.im",
     "productName": "Rapture",
     "shortName": "Rapture",
     "description": "Encrypted messaging and a multichain wallet",

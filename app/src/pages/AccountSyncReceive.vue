@@ -38,11 +38,14 @@
             {{ navigationNotice }}
           </p>
           <SyncPinEntry
-            v-if="canReceive"
+            v-if="canReceive && accountSyncAvailable"
             :busy="restoring"
             @received="restore"
           />
-          <p v-else role="alert">{{ $t('accountSync.hasAccount') }}</p>
+          <p v-else-if="!canReceive" role="alert">
+            {{ $t('accountSync.hasAccount') }}
+          </p>
+          <p v-else role="status">{{ $t('accountSync.unavailableHere') }}</p>
           <p
             v-if="restoreFailed"
             role="alert"
@@ -86,7 +89,10 @@ import {
   requestWebAccountSyncSender,
   restoreAccountFromExtensionBundle,
 } from '../utils/extension-account-sync'
-import { isBrowserExtensionRuntime } from '../../src-bex/runtime-adapter'
+import {
+  isAccountSyncAvailable,
+  isBrowserExtensionRuntime,
+} from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { viewportPageStyle } from '../utils/layout'
 const t = useTranslate()
@@ -106,13 +112,19 @@ const canReceive = computed(() => {
   void accountStatus.status
   return canReceiveSyncedAccount()
 })
+const accountSyncAvailable = isAccountSyncAvailable()
 const complete = ref(false)
 const restoring = ref(false)
 const restoreFailed = ref(false)
 const navigationNotice = ref('')
 let disposed = false
 onMounted(async () => {
-  if (!isBrowserExtensionRuntime() || !canReceive.value) return
+  if (
+    !accountSyncAvailable ||
+    !isBrowserExtensionRuntime() ||
+    !canReceive.value
+  )
+    return
   const opened = await requestWebAccountSyncSender()
   if (!disposed)
     navigationNotice.value = t(

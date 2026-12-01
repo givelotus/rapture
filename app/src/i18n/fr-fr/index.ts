@@ -2638,16 +2638,18 @@ export const rawFrFR = {
     saveVcf: 'Enregistrer la vCard (.vcf)',
   },
   accountSync: {
+    unavailableHere:
+      'L’association par code PIN est indisponible ici. Vous pouvez restaurer une sauvegarde.',
     title: 'Synchronisation du compte',
     browserHelp:
-      'Pour copier votre compte entre l’extension de ce navigateur et {origin}, ouvrez Profil dans la fenêtre contenant votre compte, puis choisissez Synchroniser ce compte et Afficher le code PIN. Dans l’autre fenêtre, choisissez Synchroniser un compte existant sur l’écran d’accueil et saisissez le code PIN. La fenêtre de destination ne doit pas déjà contenir de compte.',
+      'Pour copier votre compte entre l’extension de ce navigateur et {origin}, ouvrez Profil dans la fenêtre contenant votre compte, puis choisissez Synchroniser ce compte et Afficher le code PIN. Dans l’autre fenêtre, choisissez Copier le compte avec un code PIN sur l’écran d’accueil et saisissez le code PIN. La fenêtre de destination ne doit pas déjà contenir de compte.',
     walletConnectTitle: 'WalletConnect',
     walletConnectUnsupported:
       'L’association par URI WalletConnect n’est pas encore prise en charge. Elle ne synchronise pas votre compte avec l’extension du navigateur.',
 
     send: 'Synchroniser ce compte',
     sendHint:
-      'Copiez ce compte vers votre extension ou application web. Dans l’autre fenêtre, choisissez Synchroniser un compte existant, puis saisissez le code affiché ici.',
+      'Copiez ce compte vers votre extension ou application web. Dans l’autre fenêtre, choisissez Copier le compte avec un code PIN, puis saisissez le code affiché ici.',
     receive: 'Synchroniser un compte existant',
     sourceStep:
       'Dans la fenêtre qui contient déjà votre compte, ouvrez Profil, choisissez Synchroniser ce compte, puis Afficher le code PIN.',
@@ -2665,7 +2667,7 @@ export const rawFrFR = {
     promotionFailed:
       'Impossible d’ouvrir un onglet Frank. Réessayez ou ouvrez Frank dans un onglet complet avant de synchroniser. Aucun code PIN n’a été créé.',
     senderIntro:
-      'Un code PIN apparaît ici automatiquement. Dans l’autre fenêtre Frank, choisissez Synchroniser un compte existant et saisissez ce code. Gardez cette page ouverte jusqu’à l’envoi du compte.',
+      'Un code PIN apparaît ici automatiquement. Dans l’autre fenêtre Frank, choisissez Copier le compte avec un code PIN et saisissez ce code. Gardez cette page ouverte jusqu’à l’envoi du compte.',
     preparingPin: 'Préparation de votre code PIN…',
     pinPrivate:
       'Ce code PIN expire après deux minutes. Partagez-le uniquement avec la fenêtre Frank à synchroniser.',

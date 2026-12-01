@@ -11,7 +11,7 @@ import {
 } from '../utils/extension-account-sync'
 import {
   FRANK_PWA_EXTENSION_SYNC_CHANNEL,
-  FRANK_WEB_APP_ORIGIN,
+  ACCOUNT_SYNC_WEB_ORIGIN,
   getRawExtensionApi,
   closeExtensionView,
   isBrowserExtensionRuntime,
@@ -179,9 +179,13 @@ export function useAccountSyncSender() {
       return
     }
     // Reject an unsupported origin before touching custody.
+    if (!ACCOUNT_SYNC_WEB_ORIGIN) {
+      error.value = t('accountSync.unavailableHere')
+      return
+    }
     if (!extension && !isFrankWebAppOrigin(window.location.origin)) {
       error.value = t('accountSync.unsupported', {
-        origin: FRANK_WEB_APP_ORIGIN,
+        origin: ACCOUNT_SYNC_WEB_ORIGIN,
       })
       return
     }

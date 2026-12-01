@@ -397,6 +397,7 @@ export default configure(ctx => {
         QCLI_GIT_COMMIT_HASH: process.env.QCLI_GIT_COMMIT_HASH,
         QCLI_APP_BRAND: activeBrand.id,
         QCLI_APP_BRAND_NAME: activeBrand.productName,
+        QCLI_ACCOUNT_SYNC_ORIGIN: activeBrand.accountSyncOrigin ?? '',
       },
       target: {
         browser: ['es2020'],

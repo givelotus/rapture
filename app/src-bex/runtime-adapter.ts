@@ -1,3 +1,5 @@
+import { readViteEnv } from '@frank/wallet/chain/vite-env'
+
 export const FRANK_DAPP_BRIDGE_CHANNEL = 'frank-dapp-bridge-v1'
 export const FRANK_PWA_EXTENSION_SYNC_CHANNEL = 'frank-pwa-extension-sync-v1'
 export const FRANK_SYNC_NAVIGATION_TIMEOUT_MS = 5_000
@@ -35,12 +37,17 @@ export interface SyncSenderNavigationResult {
   reason?: 'no-tab' | 'not-ready' | 'timeout' | 'unavailable'
 }
 /**
- * The one web origin that may take part in extension <-> web app account sync.
+ * The selected build's one web peer for extension account sync.
  * The extension relays pairing messages only to and from pages whose origin
  * equals this exactly. The extension build has no dev mode, so localhost pages
  * are never a sync peer.
  */
-export const FRANK_WEB_APP_ORIGIN = 'https://signet.mx'
+export const ACCOUNT_SYNC_WEB_ORIGIN =
+  readViteEnv('QCLI_ACCOUNT_SYNC_ORIGIN') ??
+  (typeof process === 'undefined'
+    ? undefined
+    : process.env.QCLI_ACCOUNT_SYNC_ORIGIN) ??
+  ''
 /**
  * Sync message types a Frank web page may send through the content script:
  * offer its account to the extension (no secret is sent) or withdraw that
@@ -55,7 +62,15 @@ export const FRANK_SYNC_PAGE_MESSAGE_TYPES: ReadonlySet<string> = new Set([
 ])
 
 export function isFrankWebAppOrigin(origin: unknown): boolean {
-  return origin === FRANK_WEB_APP_ORIGIN
+  return Boolean(ACCOUNT_SYNC_WEB_ORIGIN) && origin === ACCOUNT_SYNC_WEB_ORIGIN
+}
+
+export function isAccountSyncAvailable(): boolean {
+  return (
+    Boolean(ACCOUNT_SYNC_WEB_ORIGIN) &&
+    (isBrowserExtensionRuntime() ||
+      isFrankWebAppOrigin(globalThis.location?.origin))
+  )
 }
 /**
  * Sent by the background to open extension pages (popup, side panel, window)

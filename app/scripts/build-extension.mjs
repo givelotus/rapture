@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
 import { buildSync } from 'esbuild'
 import ts from 'typescript'
+import brandConfig from '../config/brand.cjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appDir = path.resolve(__dirname, '..')
@@ -86,57 +87,8 @@ function loadBuildExtensionManifest() {
   return mod.exports.buildExtensionManifest
 }
 
-function bundleBexEntry(entryFilename) {
-  const visited = new Set()
-  const chunks = []
-
-  function visit(relFile) {
-    const normalized = relFile.endsWith('.ts') ? relFile : `${relFile}.ts`
-    const fullPath = path.join(srcBexDir, normalized)
-    if (visited.has(fullPath)) return
-    visited.add(fullPath)
-
-    const rawTs = fs.readFileSync(fullPath, 'utf8')
-    const importRegex =
-      /import\s+(?:type\s+)?(?:[\s\S]*?)\s+from\s+['"]\.\/([^'"]+)['"]\s*;?/g
-    let match
-    while ((match = importRegex.exec(rawTs)) !== null) {
-      visit(match[1])
-    }
-
-    const strippedImports = rawTs
-      .replace(importRegex, '')
-      .replace(/export\s+type\s+\{[^}]*\}\s*;?/g, '')
-
-    const transpiled = ts.transpileModule(strippedImports, {
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ES2020,
-        removeComments: false,
-      },
-    }).outputText
-
-    const withoutExports = transpiled
-      .replace(
-        /^export\s+(const|let|var|function|class|async\s+function)\s+/gm,
-        '$1 ',
-      )
-      .replace(/^export\s+\{[^}]*\}\s*;?\s*$/gm, '')
-
-    chunks.push(`// --- ${normalized} ---\n${withoutExports.trim()}`)
-  }
-
-  visit(entryFilename)
-  return `(() => {\n  "use strict";\n${chunks.join('\n\n')}\n})();\n`
-}
-
-/**
- * Bundles a src-bex entry with its package dependencies. background.ts runs the
- * extension's side of account-sync PIN pairing (src/utils/sync-pairing.ts),
- * which needs @noble/*. inpage.ts decodes Solana signatures with a package codec.
- * Neither entry can use the concatenating bundler above.
- */
-function bundleBexEntryWithDependencies(entryFilename) {
+/** Bundles a standalone extension entry with the selected brand's public configuration. */
+function bundleBexEntryWithDependencies(entryFilename, accountSyncOrigin) {
   const result = buildSync({
     entryPoints: [path.join(srcBexDir, entryFilename)],
     bundle: true,
@@ -148,6 +100,7 @@ function bundleBexEntryWithDependencies(entryFilename) {
     // Standalone extension entries share the app's public primary-network composition.
     define: {
       'import.meta.env': JSON.stringify({
+        QCLI_ACCOUNT_SYNC_ORIGIN: accountSyncOrigin,
         QCLI_MONAD_RPC_CHAIN:
           process.env.QCLI_MONAD_RPC_CHAIN ?? process.env.MONAD_RPC_CHAIN,
       }),
@@ -676,11 +629,14 @@ export function buildExtensions(argv = process.argv.slice(2)) {
   const version = pkgJson.version || '0.3.0'
   const buildExtensionManifest = loadBuildExtensionManifest()
 
-  const inpageBundle = bundleBexEntryWithDependencies('inpage.ts')
-  const contentBundle = bundleBexEntry('content.ts')
-  const backgroundBundle = bundleBexEntryWithDependencies('background.ts')
-  const approvalBundle = bundleBexEntryWithDependencies('approval.ts')
-  const popupBundle = bundleBexEntryWithDependencies('popup-shell.ts')
+  const { accountSyncOrigin } = brandConfig.resolveAppBrand()
+  const bundleEntry = entry =>
+    bundleBexEntryWithDependencies(entry, accountSyncOrigin ?? '')
+  const inpageBundle = bundleEntry('inpage.ts')
+  const contentBundle = bundleEntry('content.ts')
+  const backgroundBundle = bundleEntry('background.ts')
+  const approvalBundle = bundleEntry('approval.ts')
+  const popupBundle = bundleEntry('popup-shell.ts')
 
   const pwaDist = process.env.APP_DIST_DIR
     ? path.resolve(appDir, process.env.APP_DIST_DIR)

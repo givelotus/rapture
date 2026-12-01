@@ -452,12 +452,14 @@
           {{ $t('accountSync.title') }}
         </div>
         <p
+          v-if="accountSyncWebOrigin"
           class="text-body2 q-mt-sm q-mb-none"
           data-testid="dapp-account-sync-help"
         >
-          {{ $t('accountSync.browserHelp', { origin: frankWebAppOrigin }) }}
+          {{ $t('accountSync.browserHelp', { origin: accountSyncWebOrigin }) }}
         </p>
         <q-btn
+          v-if="accountSyncWebOrigin"
           unelevated
           no-caps
           color="primary"
@@ -509,7 +511,7 @@ import {
   type DappPersonaSigner,
 } from 'src/accounts/session'
 import {
-  FRANK_WEB_APP_ORIGIN,
+  ACCOUNT_SYNC_WEB_ORIGIN,
   getExtensionRuntime,
   onRuntimeMessage,
   RuntimeEnvironmentKind,
@@ -1689,7 +1691,7 @@ export default defineComponent({
     }
 
     return {
-      frankWebAppOrigin: FRANK_WEB_APP_ORIGIN,
+      accountSyncWebOrigin: ACCOUNT_SYNC_WEB_ORIGIN,
       ui,
       plugIcon,
       selectedExtensionTarget,

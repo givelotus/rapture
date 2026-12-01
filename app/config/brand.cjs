@@ -70,6 +70,9 @@ function resolveAppBrand(env = process.env) {
       : {}),
     ...(base.lightArtwork ? { lightArtwork: base.lightArtwork } : {}),
     ...(base.pwaId ? { pwaId: base.pwaId } : {}),
+    ...(base.accountSyncOrigin
+      ? { accountSyncOrigin: base.accountSyncOrigin }
+      : {}),
   }
 }
 

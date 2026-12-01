@@ -498,3 +498,72 @@ test.each(['missing-content-listener', 'closed-tab'] as const)(
     expect(h.tabs.update).not.toHaveBeenCalled()
   },
 )
+
+test.each([
+  ['frank', 'https://signet.mx', 'https://app.rapture.im'],
+  ['signet', 'https://signet.mx', 'https://app.rapture.im'],
+  ['rapture', 'https://app.rapture.im', 'https://signet.mx'],
+  ['custom-without-peer', '', 'https://signet.mx'],
+])(
+  '%s uses only its configured web peer for navigation and pairing',
+  async (brand, peer, otherBrand) => {
+    const { resolveAppBrand } = require('../config/brand.cjs')
+    const buildOrigin =
+      resolveAppBrand({ APP_BRAND: brand }).accountSyncOrigin ?? ''
+    expect(buildOrigin).toBe(peer)
+
+    const originalOrigin = process.env.QCLI_ACCOUNT_SYNC_ORIGIN
+    process.env.QCLI_ACCOUNT_SYNC_ORIGIN = buildOrigin
+    let runtime!: typeof import('./runtime-adapter')
+    let background!: typeof import('./background')
+    try {
+      jest.isolateModules(() => {
+        runtime = require('./runtime-adapter')
+        background = require('./background')
+      })
+    } finally {
+      process.env.QCLI_ACCOUNT_SYNC_ORIGIN = originalOrigin
+    }
+
+    expect(runtime.isFrankWebAppOrigin(peer)).toBe(Boolean(peer))
+    expect(runtime.isFrankWebAppOrigin(otherBrand)).toBe(false)
+    expect(runtime.isFrankWebAppOrigin(`${peer}:8443`)).toBe(false)
+    expect(runtime.isFrankWebAppOrigin('https://rapture.im')).toBe(false)
+
+    const query = jest.fn(async () => [])
+    const scope = {
+      chrome: {
+        runtime: {
+          id: 'frank-test-ext',
+          getURL: (path: string) => 'chrome-extension://frank-test-ext/' + path,
+        },
+        tabs: { query, get: jest.fn(), sendMessage: jest.fn() },
+      },
+    }
+    const state = background.createBackgroundBridgeState()
+    await background.handleBackgroundMessage(
+      { channel, type: 'request-sync-sender' },
+      extensionSender,
+      state,
+      scope,
+    )
+    if (peer) expect(query).toHaveBeenCalledWith({ url: `${peer}/*` })
+    else expect(query).not.toHaveBeenCalled()
+
+    const offer = (origin: string, frameId: number) =>
+      background.handleBackgroundMessage(
+        { channel, type: 'pwa-sync-offer' },
+        { origin, frameId, tab: { id: 17 } },
+        state,
+        scope,
+      )
+    expect(await offer(otherBrand, 0)).toMatchObject({ ok: false })
+    if (peer) {
+      expect(await offer(peer, 1)).toMatchObject({ ok: false })
+      expect(await offer(peer, 0)).toMatchObject({
+        ok: true,
+        result: { ok: true },
+      })
+    }
+  },
+)

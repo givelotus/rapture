@@ -104,7 +104,7 @@
               data-test="btn-restore-backup"
             />
             <q-btn
-              v-if="!signedIn"
+              v-if="!signedIn && accountSyncAvailable"
               color="secondary"
               outline
               no-caps
@@ -310,6 +310,7 @@ import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import {
   isBrowserExtensionRuntime,
+  isAccountSyncAvailable,
   openExtensionTab,
 } from '../../src-bex/runtime-adapter'
 import {
@@ -355,6 +356,7 @@ export default defineComponent({
       myDrawerOpen: useMyDrawerOpen(),
       offerExtensionDownload,
       openFullTabAvailable,
+      accountSyncAvailable: isAccountSyncAvailable(),
       openFullTab: () => openExtensionTab(),
       selectedExtensionTarget,
       selectedExtensionInfo,

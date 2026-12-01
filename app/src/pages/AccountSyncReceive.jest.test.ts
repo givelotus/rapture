@@ -1,4 +1,7 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url":"https://signet.mx/"}
+ */
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import enUS from '../i18n/en-us'

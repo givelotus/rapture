@@ -2560,16 +2560,18 @@ export const rawEnUS = {
     saveVcf: 'Save vCard (.vcf)',
   },
   accountSync: {
+    unavailableHere:
+      'PIN pairing is unavailable here. You can restore from a backup.',
     title: 'Account sync',
     browserHelp:
-      'To copy your account between this browser’s extension and {origin}, open Profile in the window with your account and choose Sync this account, then Show PIN. In the other window, choose Sync existing account on the welcome screen and enter the PIN. The receiving window must not already have an account.',
+      'To copy your account between this browser’s extension and {origin}, open Profile in the window with your account and choose Sync this account, then Show PIN. In the other window, choose Copy account with a PIN on the welcome screen and enter the PIN. The receiving window must not already have an account.',
     walletConnectTitle: 'WalletConnect',
     walletConnectUnsupported:
       'WalletConnect URI pairing is not supported yet. It does not sync your account with the browser extension.',
 
     send: 'Sync this account',
     sendHint:
-      'Copy this account to your browser extension or web app. In the other window, choose Sync existing account, then enter the PIN shown here.',
+      'Copy this account to your browser extension or web app. In the other window, choose Copy account with a PIN, then enter the PIN shown here.',
     receive: 'Sync existing account',
     sourceStep:
       'In the window that already has your account, open Profile, choose Sync this account, then Show PIN.',
@@ -2586,7 +2588,7 @@ export const rawEnUS = {
     promotionFailed:
       'Could not open a Frank tab. Try again, or open Frank in a full tab before syncing. No PIN has been created.',
     senderIntro:
-      'A PIN appears here automatically. In the other Frank window, choose Sync existing account and enter this PIN. Keep this page open until the account is sent.',
+      'A PIN appears here automatically. In the other Frank window, choose Copy account with a PIN and enter this PIN. Keep this page open until the account is sent.',
     preparingPin: 'Preparing your pairing PIN…',
     pinPrivate:
       'This PIN expires in two minutes. Share it only with the Frank window you are syncing.',
