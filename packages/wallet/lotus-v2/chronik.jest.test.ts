@@ -6,7 +6,8 @@ import {
 } from "chronik-client/dist/proto/chronik";
 
 import { chronikLotusV2Indexer, LotusV2BroadcastRefused } from "./chronik";
-import { fromHex, legacyChronikTxid } from "./network";
+import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
+import { LotusV2Wallet } from "./wallet";
 
 const txid = "0123456789abcdef".repeat(4);
 const base = "https://relay.example/chain-rpc/lotus-v2-testnet/chronik";
@@ -65,17 +66,62 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
   await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
 });
 
-test("acknowledges an already-known broadcast despite a lagging lookup", async () => {
-  const fetch = jest
-    .fn()
-    .mockResolvedValueOnce(
-      protobuf(ChronikError.encode({ msg: "400: Transaction already in block chain" }).finish(), 400)
-    )
-    .mockResolvedValueOnce(
-      protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
-    );
-  const indexer = chronikLotusV2Indexer({ url: base, fetch });
+test("a restart keeps the original input claimed when the node already knows the payment", async () => {
+  const chainIdentifier = "lotus-v2-testnet";
+  const checkpoint = {
+    height: 1,
+    hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8",
+  };
+  const input = { txid: "ab".repeat(32), outIdx: 0 };
+  const secret = new Uint8Array(32);
+  secret[31] = 1;
+  const signed = signKeyhashPayment({
+    network: "testnet",
+    inputs: [{ ...input, value: 1000n, secret }],
+    outputs: [{ value: 700n, root: "cd".repeat(32) }],
+  });
+  const pending = { txid: signed.txid, raw: signed.raw, inputs: [input] };
+  const initial = {
+    version: 2,
+    chainIdentifier,
+    checkpoint,
+    receiveIndex: 0,
+    changeIndex: 0,
+    pending: [pending],
+    consumedInputs: [],
+    sends: [{ txid: signed.txid, recipient: "test-recipient", value: "700", fee: "300", recordedAt: 1 }],
+  };
+  let record = JSON.stringify(initial);
+  const fetch = jest.fn(async (_url: string, init?: RequestInit) =>
+    init?.method === "POST"
+      ? protobuf(
+          ChronikError.encode({ msg: "400: Transaction already in block chain" }).finish(),
+          400
+        )
+      : protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
+  );
+  const wallet = await LotusV2Wallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(32).fill(9),
+    indexer: {
+      ...chronikLotusV2Indexer({ url: base, fetch }),
+      blockHash: async () => checkpoint.hash,
+      hasHistory: async () => false,
+    },
+    storeFor: () => ({
+      load: () => record,
+      save: (value) => { record = value; },
+    }),
+  });
 
-  await expect(indexer.broadcast("0123")).resolves.toBeUndefined();
-  await expect(indexer.transactionState(txid)).resolves.toBe("unknown");
+  expect(wallet.pendingSends()).toEqual([pending]);
+  expect(JSON.parse(record)).toEqual(initial);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    `${base}/tx/${legacyChronikTxid(signed.txid)}`,
+    `${base}/broadcast-tx`,
+  ]);
+  expect(BroadcastTxRequest.decode(fetch.mock.calls[1]![1]!.body as Uint8Array).rawTx).toEqual(
+    fromHex(signed.raw)
+  );
 });
