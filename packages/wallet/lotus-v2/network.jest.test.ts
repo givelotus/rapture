@@ -74,9 +74,9 @@ describe("Lotus v2 wallet boundary over @frank/nakamoto", () => {
   });
 });
 
-describe("Lotus v2 is regtest-only (owner rule 2026-11-19)", () => {
+describe("Supported Lotus v2 networks", () => {
   it("the codec refuses any other network explicitly", () => {
-    for (const network of ["mainnet", "testnet", "devnet", ""]) {
+    for (const network of ["mainnet", "devnet", ""]) {
       expect(() => requireLotusV2Network(network)).toThrow(LotusV2UnsupportedNetworkError);
       expect(() =>
         signKeyhashPayment({
@@ -106,8 +106,9 @@ describe("Lotus v2 is regtest-only (owner rule 2026-11-19)", () => {
     );
   });
 
-  it("the wallet opens only for the Lotus v2 regtest registry row", async () => {
+  it("the wallet recognizes the commissioned Lotus v2 testnet and regtest registry rows", async () => {
     expect(lotusV2NetworkOf("lotus-v2-regtest")).toBe("regtest");
+    expect(lotusV2NetworkOf("lotus-v2-testnet")).toBe("testnet");
     for (const chainIdentifier of ["xpi-mainnet", "xpi-testnet", "xpi-regtest", "xec-regtest", "monad-regtest", "lotus-v2-mainnet", "evm"]) {
       expect(() => lotusV2NetworkOf(chainIdentifier)).toThrow(LotusV2UnsupportedNetworkError);
       const indexer = {
@@ -130,6 +131,38 @@ describe("Lotus v2 is regtest-only (owner rule 2026-11-19)", () => {
       expect(indexer.blockHash).not.toHaveBeenCalled();
     }
   });
+  it("refuses a Lotus testnet relabel or wrong Chronik node before opening custody", async () => {
+    const blockHash = jest.fn().mockResolvedValue("00".repeat(32));
+    const storeFor = jest.fn();
+    const params = {
+      chainIdentifier: "lotus-v2-testnet",
+      seed: new Uint8Array(32).fill(9),
+      indexer: {
+        listUnspent: jest.fn(),
+        hasHistory: jest.fn(),
+        transactionState: jest.fn(),
+        broadcast: jest.fn(),
+        blockHash,
+      },
+      storeFor,
+    };
+    await expect(LotusV2Wallet.create({
+      ...params,
+      checkpoint: { height: 1, hash: "00".repeat(32) },
+    })).rejects.toThrow("must match the registry");
+    expect(blockHash).not.toHaveBeenCalled();
+
+    await expect(LotusV2Wallet.create({
+      ...params,
+      checkpoint: {
+        height: 1,
+        hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8",
+      },
+    })).rejects.toThrow("not on the checkpoint chain");
+    expect(blockHash).toHaveBeenCalledWith(1);
+    expect(storeFor).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("planLotusV2Send", () => {

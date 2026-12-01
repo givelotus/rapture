@@ -13,7 +13,10 @@ import {
 } from '@frank/wallet/chain'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { xecHtlcKeysOf, type XecHtlcKeys } from '@frank/wallet/ecash-wallet'
-import { requireRelayOperatorCheckpoint } from './relay-wallet-route'
+import {
+  requireRelayOperatorCheckpoint,
+  requireRelayWalletRoute,
+} from './relay-wallet-route'
 import { accountSession } from './session'
 
 export interface OpenUtxoWallet {
@@ -50,11 +53,14 @@ export function openUtxoWallet(
   const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl
   let relayChain: RelayUtxoChain | undefined
   const opening = (async () => {
-    // A Lotus v2 (regtest-only) wallet is bound to the block the relay checked its node against.
-    const lotus = getChainRegistryEntry(chainIdentifier)?.kind === 'lotus'
-    const checkpoint = lotus
-      ? await requireRelayOperatorCheckpoint(relayBaseUrl, chainIdentifier)
-      : undefined
+    const chain = getChainRegistryEntry(chainIdentifier)
+    if (chain?.kind === 'lotus' && chain.network === 'testnet') {
+      await requireRelayWalletRoute(relayBaseUrl, chainIdentifier)
+    }
+    const checkpoint =
+      chain?.kind === 'lotus' && chain.network === 'regtest'
+        ? await requireRelayOperatorCheckpoint(relayBaseUrl, chainIdentifier)
+        : undefined
     if (sessionScope() !== scope) throw new Error('Account changed')
     relayChain = openRelayUtxoChain({
       chainIdentifier,
