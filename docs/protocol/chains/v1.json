@@ -231,6 +231,22 @@
       ]
     },
     {
+      "id": "lotus-v2-testnet",
+      "family": "bitcoin",
+      "network": "testnet",
+      "caip2": "bip122:73385671f9a3af0b0f7d2d31b8756ab5",
+      "native_chain_id": null,
+      "allowed_proxy_capabilities": ["chronik"],
+      "identity_probes": [
+        {
+          "kind": "block-hash",
+          "capability": "chronik",
+          "height": 1,
+          "expected": "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+        }
+      ]
+    },
+    {
       "id": "solana-mainnet",
       "family": "solana",
       "network": "mainnet",

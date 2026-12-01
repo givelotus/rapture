@@ -2,16 +2,12 @@
  * The wallet's boundary to the Lotus v2 chain objects in `@frank/nakamoto/lotus-v2`.
  *
  * Nakamoto owns every Lotus v2 byte: addresses, the keyhash template, v7 framing, TxID and
- * BIP340 signing. This module adds only what is the wallet's: the regtest-only rule, hex at the
- * storage and indexer boundaries, and the node's JSON-RPC id order.
- *
- * Owner rule (2026-11-19): native v7 transactions are rejected outside regtest. There is
- * deliberately no mainnet or testnet value here, so no wallet code can build, sign or address
- * one; {@link requireLotusV2Network} turns any other input into an explicit unsupported error.
- * (Nakamoto has no Lotus v2 mainnet or testnet descriptor either: they are not yet defined.)
+ * BIP340 signing. This module adds only what is the wallet's: hex at the
+ * storage and indexer boundaries, the supported-network boundary, and the node's JSON-RPC
+ * id order. The commissioned testnet has a distinct signing identity from regtest.
  *
  * Hex conventions: a transaction id here is the BLAKE3 output in wire order, as the node's
- * Chronik `/v2/*` routes print it. The node's JSON-RPC prints ids byte-reversed (Bitcoin
+ * Chronik `/v2/*` routes print it. The older regtest node's JSON-RPC prints ids byte-reversed (Bitcoin
  * display order; a node bug, see {@link LOTUS_V2_RPC_REVERSES_HASHES}) and so do the legacy
  * Chronik routes; convert with {@link rpcTxid} and {@link legacyChronikTxid} only at those
  * boundaries.
@@ -21,6 +17,7 @@ import {
   decodeLotusV2Address,
   encodeLotusV2KeyhashAddress,
   LOTUS_V2_REGTEST,
+  LOTUS_V2_TESTNET,
   lotusV2BranchLeaf,
   lotusV2Keyhash,
   lotusV2KeyhashTemplate,
@@ -31,12 +28,12 @@ import {
 } from "@frank/nakamoto/lotus-v2";
 import { randomBytes } from "@noble/hashes/utils";
 
-export type LotusV2Network = "regtest";
+export type LotusV2Network = "regtest" | "testnet";
 
 export class LotusV2UnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
     super(
-      `Lotus v2 native transactions are supported only on regtest, not on ${JSON.stringify(requested)}`
+      `Lotus v2 native transactions are unavailable on ${JSON.stringify(requested)}`
     );
     this.name = "LotusV2UnsupportedNetworkError";
   }
@@ -44,14 +41,14 @@ export class LotusV2UnsupportedNetworkError extends Error {
 
 /** Boundary check for any network value that reaches the wallet from outside it. */
 export function requireLotusV2Network(network: string): LotusV2Network {
-  if (network !== "regtest") throw new LotusV2UnsupportedNetworkError(network);
+  if (network !== "regtest" && network !== "testnet") throw new LotusV2UnsupportedNetworkError(network);
   return network;
 }
 
 /** The nakamoto descriptor of a network the wallet supports. */
 export function lotusV2Chain(network: LotusV2Network): LotusV2ChainDescriptor {
   requireLotusV2Network(network);
-  return LOTUS_V2_REGTEST;
+  return network === "testnet" ? LOTUS_V2_TESTNET : LOTUS_V2_REGTEST;
 }
 
 export function toHex(bytes: Uint8Array): string {

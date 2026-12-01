@@ -2696,7 +2696,7 @@ continuity_file = "/var/lib/frank/continuity"
     fn protocol_registry_is_unique_and_family_validation_fails_closed() {
         let registry = protocol_chain_registry();
         assert_eq!(registry.schema_version, 1);
-        assert_eq!(registry.chains.len(), 38);
+        assert_eq!(registry.chains.len(), 39);
         assert_eq!(
             super::protocol_chain_by_caip2("eip155:10143")
                 .unwrap()
@@ -2836,13 +2836,22 @@ continuity_file = "/var/lib/frank/continuity"
         );
         bitcoin.max_concurrency = 64;
         assert_eq!(bitcoin.validate(), Ok(()));
-        assert!(registry
+        let lotus_testnet = registry
             .chains
             .iter()
-            .filter(|chain| chain.family == ProtocolChainFamily::Bitcoin)
-            .all(|chain| chain
-                .allowed_proxy_capabilities
-                .contains(&ProtocolProxyCapability::JsonRpc)));
+            .find(|chain| chain.id == "lotus-v2-testnet")
+            .expect("commissioned Lotus testnet");
+        assert_eq!(
+            lotus_testnet.allowed_proxy_capabilities,
+            [ProtocolProxyCapability::Chronik]
+        );
+        assert_eq!(
+            lotus_testnet.pinned_block_checkpoint(ProtocolProxyCapability::Chronik),
+            Some((
+                1,
+                "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+            ))
+        );
 
         let mut solana = SolanaProxyConf {
             enabled: true,

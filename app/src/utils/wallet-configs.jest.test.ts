@@ -2,7 +2,7 @@ import { PROTOCOL_CHAINS } from '@frank/wallet/chain/chains-registry'
 import { MAIN_WALLET_ID, WALLET_CONFIGS } from './wallet-configs'
 import { walletNetworkMetadata } from './wallet-support'
 
-it('preserves established wallet row order and covers each registry kind once', () => {
+it('preserves established wallet row order and covers each network setting kind once', () => {
   const ids = WALLET_CONFIGS.map(row => row.id)
   expect(ids).toEqual([
     'monad',
@@ -21,11 +21,11 @@ it('preserves established wallet row order and covers each registry kind once', 
     'arbitrum',
   ])
   expect(new Set(ids).size).toBe(ids.length)
-  // Every kind the testnet/mainnet setting can select; a regtest-only kind (lotus) has no row.
+  // Lotus v2 is selected separately as the deployment’s base network.
   expect(new Set(ids)).toEqual(
     new Set(
       Object.values(PROTOCOL_CHAINS)
-        .filter(entry => entry.network !== 'regtest')
+        .filter(entry => entry.network !== 'regtest' && entry.kind !== 'lotus')
         .map(entry => entry.kind),
     ),
   )

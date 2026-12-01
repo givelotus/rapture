@@ -44,6 +44,7 @@ import { LotusV2BroadcastRefused, type LotusV2Indexer } from "./chronik";
 import {
   keyhashPaymentSize,
   lotusV2AddressRoot,
+  requireLotusV2Network,
   lotusV2KeyhashDestination,
   LotusV2UnsupportedNetworkError,
   type LotusV2Network,
@@ -67,11 +68,10 @@ export function lotusV2NetworkOf(chainIdentifier: string): LotusV2Network {
   if (
     !entry ||
     entry.family !== "bitcoin" ||
-    entry.kind !== "lotus" ||
-    entry.network !== "regtest"
+    entry.kind !== "lotus"
   )
     throw new LotusV2UnsupportedNetworkError(chainIdentifier);
-  return "regtest";
+  return requireLotusV2Network(entry.network);
 }
 
 export interface LotusV2WalletStore {
@@ -316,10 +316,16 @@ export class LotusV2Wallet implements NativeWalletHandle {
       firstAddress: string,
       checkpoint: { readonly height: number; readonly hash: string }
     ) => LotusV2WalletStore;
-    /** The operator checkpoint of this regtest run; the node must have this block. */
+    /** The checkpoint identifying the chain; the node must have this block. */
     checkpoint: { readonly height: number; readonly hash: string };
   }): Promise<LotusV2Wallet> {
     const network = lotusV2NetworkOf(params.chainIdentifier);
+    const pinned = getChainRegistryEntry(params.chainIdentifier)?.identityProbes.find(
+      probe => probe.kind === "block-hash" && probe.capability === "chronik"
+    );
+    if (pinned?.kind === "block-hash" &&
+        (params.checkpoint.height !== pinned.height || params.checkpoint.hash !== pinned.expected))
+      throw new Error(`The Lotus checkpoint must match the registry for ${params.chainIdentifier}`);
     const hash = await params.indexer.blockHash(params.checkpoint.height);
     if (hash !== params.checkpoint.hash)
       throw new Error(
