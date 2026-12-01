@@ -690,7 +690,7 @@ async fn proxy_rpc_inner(
         }
         runtime
             .customer_quota
-            .charge(customer, cost.units, unix_seconds())
+            .charge_for_chain(chain.descriptor(), customer, cost.units, unix_seconds())
             .await
             .map_err(|denial| quota_error("rpc_hourly_quota", cost.broadcast, denial))?;
     } else {
@@ -704,7 +704,7 @@ async fn proxy_rpc_inner(
             peer_ip(peer).map_err(|error| preflight_broadcast_error(error, cost.broadcast))?;
         runtime
             .anonymous_quota
-            .charge(peer_ip, cost.units, unix_seconds())
+            .charge_for_chain(chain.descriptor(), peer_ip, cost.units, unix_seconds())
             .await
             .map_err(|denial| quota_error("rpc_hourly_quota", cost.broadcast, denial))?;
     }
@@ -1256,12 +1256,13 @@ mod tests {
         let b = SolanaProxyRuntime::new(&conf, chains, &session, backend)
             .unwrap()
             .unwrap();
+        let chain = cashweb_config::protocol_chain("solana-devnet").unwrap();
         let customer = Address([6; 20]);
         // Redis expiry uses real UTC time, so this bucket must still be live.
         let now = unix_seconds();
         assert_eq!(
             a.customer_quota
-                .charge(customer, 2, now)
+                .charge_for_chain(chain, customer, 2, now)
                 .await
                 .unwrap()
                 .snapshot()
@@ -1269,12 +1270,19 @@ mod tests {
                 .remaining,
             0
         );
-        assert!(b.customer_quota.charge(customer, 1, now).await.is_err());
+        assert!(b
+            .customer_quota
+            .charge_for_chain(chain, customer, 1, now)
+            .await
+            .is_err());
         let ip: IpAddr = "192.0.2.1".parse().unwrap();
-        a.anonymous_quota.charge(ip, 1, now).await.unwrap();
+        a.anonymous_quota
+            .charge_for_chain(chain, ip, 1, now)
+            .await
+            .unwrap();
         assert_eq!(
             b.anonymous_quota
-                .charge(ip, 1, now)
+                .charge_for_chain(chain, ip, 1, now)
                 .await
                 .unwrap()
                 .snapshot()

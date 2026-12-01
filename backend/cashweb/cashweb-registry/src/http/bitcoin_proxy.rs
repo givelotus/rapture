@@ -203,7 +203,7 @@ impl BitcoinProxyRuntime {
             .map(|chain| {
                 let (checkpoint_height, checkpoint_hash) = chain.checkpoint();
                 ElectrumChain {
-                    id: chain.id().to_string(),
+                    descriptor: chain.descriptor(),
                     urls: chain.electrum_urls().to_vec(),
                     checkpoint_height,
                     checkpoint_hash: checkpoint_hash.to_string(),
@@ -236,6 +236,7 @@ impl BitcoinProxyRuntime {
     /// public Chronik reads use), per customer with a capability. Broadcasts are not rationed.
     pub(crate) async fn charge_electrum(
         &self,
+        chain: &'static cashweb_config::ProtocolChainDescriptor,
         payer: ElectrumPayer,
         units: u32,
         broadcast: bool,
@@ -245,10 +246,14 @@ impl BitcoinProxyRuntime {
         }
         let now = unix_seconds();
         match payer {
-            ElectrumPayer::Anonymous(ip) => self.chronik_quota.charge(ip, units, now).await.is_ok(),
+            ElectrumPayer::Anonymous(ip) => self
+                .chronik_quota
+                .charge_for_chain(chain, ip, units, now)
+                .await
+                .is_ok(),
             ElectrumPayer::Customer(customer) => self
                 .customer_quota
-                .charge(customer, units, now)
+                .charge_for_chain(chain, customer, units, now)
                 .await
                 .is_ok(),
         }
@@ -1318,7 +1323,7 @@ async fn proxy_chronik_inner(
     if let Some((false, ip, units)) = anonymous_charge {
         runtime
             .chronik_quota
-            .charge(ip, units, unix_seconds())
+            .charge_for_chain(chain.descriptor(), ip, units, unix_seconds())
             .await
             .map_err(|denial| quota_error("rpc_hourly_quota", false, denial))?;
     }
@@ -2569,54 +2574,131 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires explicitly approved FRANK_QUOTA_TEST_REDIS_URL"]
     async fn shared_quota_constructor_preserves_chronik_electrum_sharing_and_broadcast_exemption() {
-        let backend = super::super::hourly_quota::tests::redis_backend("monad-testnet");
+        let [backend_a, backend_b] =
+            super::super::hourly_quota::tests::redis_replicas("monad-testnet");
         let session = crate::evm_mailbox::SessionSecret::random();
 
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let upstream = format!("http://{}", listener.local_addr().unwrap());
+        serve(
+            listener,
+            Router::new()
+                .route(
+                    "/v2/status",
+                    routing::get(|| async { Json(json!({"ready": true})) }),
+                )
+                .route("/block/:id", routing::get(|| async { "block" })),
+        );
+        let lotus = "lotus-v2-testnet";
+        let ecash = "xec-regtest";
+        let lotus_chain =
+            BitcoinChainAdapter::assume_verified(lotus, vec![], vec![upstream.parse().unwrap()]);
+        let ecash_chain =
+            BitcoinChainAdapter::assume_verified(ecash, vec![], vec![upstream.parse().unwrap()]);
+        let lotus_descriptor = lotus_chain.descriptor();
+        let ecash_descriptor = ecash_chain.descriptor();
+        let (height, hash) = lotus_descriptor
+            .identity_probes
+            .iter()
+            .find_map(|probe| match probe {
+                cashweb_config::ProtocolIdentityProbe::BlockHash {
+                    capability: cashweb_config::ProtocolProxyCapability::Chronik,
+                    height,
+                    expected,
+                } => Some((*height, expected.clone())),
+                _ => None,
+            })
+            .expect("Lotus testnet Chronik checkpoint");
+        let lotus_config = BitcoinProxyChainConf {
+            checkpoint_height: height,
+            checkpoint_hash: hash,
+            ..chronik_chain(lotus, "TEST_LOTUS", [0; 32])
+        };
         let conf = BitcoinProxyConf {
             enabled: true,
-            anonymous_chronik_requests_per_hour: 2,
-            chains: vec![cashweb_config::BitcoinProxyChainConf {
-                id: "xec-regtest".into(),
-                rpc_upstream_env: None,
-                rpc_upstream_envs: vec![],
-                chronik_upstream_env: Some("TEST_CHRONIK".into()),
-                chronik_upstream_envs: vec![],
-                electrum_upstream_env: None,
-                electrum_upstream_envs: vec![],
-                checkpoint_height: 42,
-                checkpoint_hash: "00".repeat(32),
-            }],
+            anonymous_chronik_requests_per_hour: 1,
+            chains: vec![lotus_config, chronik_chain(ecash, "TEST_ECASH", [0; 32])],
             ..Default::default()
         };
-        let chains = Arc::new(RelayChains::for_test("monad-testnet"));
-        let a = BitcoinProxyRuntime::new(&conf, chains.clone(), &session, backend.clone())
+        let chains = Arc::new(
+            RelayChains::for_test("monad-testnet")
+                .with_bitcoin(lotus_chain)
+                .with_bitcoin(ecash_chain),
+        );
+        let a = BitcoinProxyRuntime::new(&conf, chains.clone(), &session, backend_a)
             .unwrap()
             .unwrap();
-        let b = BitcoinProxyRuntime::new(&conf, chains, &session, backend)
+        let b = BitcoinProxyRuntime::new(&conf, chains, &session, backend_b)
             .unwrap()
             .unwrap();
+        let (router_a, _keep_a) = relay_with(Arc::clone(&a));
+        let (router_b, _keep_b) = relay_with(Arc::clone(&b));
         let ip: IpAddr = "192.0.2.1".parse().unwrap();
+        let read = |chain: &str, path: &str| {
+            Request::get(format!("/chain-rpc/{chain}/chronik/{path}"))
+                .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                .body(Body::empty())
+                .unwrap()
+        };
+        assert_eq!(
+            router_a
+                .clone()
+                .oneshot(read(lotus, "v2/status"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            router_b
+                .clone()
+                .oneshot(read(lotus, "v2/status"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            router_b
+                .oneshot(read(ecash, "block/42"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            router_a
+                .oneshot(read(ecash, "block/42"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
         let now = unix_seconds();
-        a.chronik_quota.charge(ip, 2, now).await.unwrap();
         assert!(
-            !b.charge_electrum(ElectrumPayer::Anonymous(ip), 1, false)
+            !b.charge_electrum(ecash_descriptor, ElectrumPayer::Anonymous(ip), 1, false)
                 .await
         );
         assert!(
-            b.charge_electrum(ElectrumPayer::Anonymous(ip), 1, true)
+            b.charge_electrum(ecash_descriptor, ElectrumPayer::Anonymous(ip), 1, true)
                 .await
         );
         let customer = Address([5; 20]);
         a.customer_quota
-            .charge(customer, 1_000_000, now)
+            .charge_for_chain(ecash_descriptor, customer, 1_000_000, now)
             .await
             .unwrap();
         assert!(
-            !b.charge_electrum(ElectrumPayer::Customer(customer), 1, false)
-                .await
+            !b.charge_electrum(
+                ecash_descriptor,
+                ElectrumPayer::Customer(customer),
+                1,
+                false
+            )
+            .await
         );
         assert!(
-            b.charge_electrum(ElectrumPayer::Customer(customer), 1, true)
+            b.charge_electrum(ecash_descriptor, ElectrumPayer::Customer(customer), 1, true)
                 .await
         );
     }

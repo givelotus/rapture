@@ -95,6 +95,7 @@ async fn quota_wait(boundary: Boundary) {
             relay_client,
             upstream,
             &runtime,
+            cashweb_config::protocol_chain("xec-regtest").unwrap(),
             ElectrumPayer::Anonymous("192.0.2.1".parse().unwrap()),
             request_timeout,
             session_deadline,

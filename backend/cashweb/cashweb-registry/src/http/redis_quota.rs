@@ -69,7 +69,7 @@ struct ConnectionState {
 pub(super) struct RedisQuota {
     client: redis::Client,
     prefix: String,
-    network: String,
+    network: &'static str,
     timeout: Duration,
     max_in_flight: usize,
     permits: Arc<Semaphore>,
@@ -93,9 +93,10 @@ impl RedisQuota {
         timeout_ms: u64,
         max_in_flight: usize,
     ) -> Result<Self, &'static str> {
-        if cashweb_config::protocol_chain(network).is_none() {
-            return Err("unknown canonical quota network");
-        }
+        let network = cashweb_config::protocol_chain(network)
+            .ok_or("unknown canonical quota network")?
+            .id
+            .as_str();
         let parsed = url::Url::parse(url).map_err(|_| "invalid Redis quota URL")?;
         if parsed.scheme() != "redis" || parsed.host_str().is_none() || parsed.port() == Some(0) {
             return Err("Redis quotas require a valid redis:// URL");
@@ -104,7 +105,7 @@ impl RedisQuota {
         Ok(Self {
             client,
             prefix,
-            network: network.into(),
+            network,
             timeout: Duration::from_millis(timeout_ms),
             max_in_flight,
             permits: Arc::new(Semaphore::new(max_in_flight)),
@@ -117,13 +118,13 @@ impl RedisQuota {
             next_warning: Mutex::new(Instant::now()),
         })
     }
-    fn degraded(&self, reason: RedisFailure) -> QuotaDecision {
+    fn degraded(&self, chain: &'static str, reason: RedisFailure) -> QuotaDecision {
         // One fixed-field warning per backend per 30 seconds, including saturation/cooldown.
         // No URL, payer, key, request body, capability or Redis error text is retained/logged.
         if let Ok(mut next) = self.next_warning.lock() {
             if Instant::now() >= *next {
                 *next = Instant::now() + Duration::from_secs(30);
-                tracing::warn!(target:"frank::quota", chainIdentifier=self.network.as_str(), error_class=reason.label(), decision="fail_open", "Hourly Redis allowance unavailable");
+                tracing::warn!(target:"frank::quota", chainIdentifier=chain, error_class=reason.label(), decision="fail_open", "Hourly Redis allowance unavailable");
             }
         }
         QuotaDecision::Degraded(reason)
@@ -177,7 +178,8 @@ impl RedisQuota {
         state.connection = Some(connection.clone());
         Ok((connection, state.generation))
     }
-    pub(super) async fn charge(
+    #[cfg(test)]
+    async fn charge(
         self: &Arc<Self>,
         domain: QuotaDomain,
         payer: Vec<u8>,
@@ -185,9 +187,28 @@ impl RedisQuota {
         limit: u32,
         hour: u64,
     ) -> Result<QuotaDecision, QuotaDenial> {
+        self.charge_scoped(None, domain, payer, units, limit, hour)
+            .await
+    }
+
+    pub(super) async fn charge_scoped(
+        self: &Arc<Self>,
+        chain: Option<&'static str>,
+        domain: QuotaDomain,
+        payer: Vec<u8>,
+        units: u32,
+        limit: u32,
+        hour: u64,
+    ) -> Result<QuotaDecision, QuotaDenial> {
+        // Legacy RPC counters mixed unrelated chains. Start the canonical RPC buckets
+        // fresh and leave the relay-scoped directory key format intact.
+        let (version, chain) = match chain {
+            Some(chain) => ("v2", chain),
+            None => ("v1", self.network),
+        };
         let deadline = tokio::time::Instant::now() + self.timeout;
         let Ok(permit) = self.permits.clone().try_acquire_owned() else {
-            return Ok(self.degraded(RedisFailure::Busy));
+            return Ok(self.degraded(chain, RedisFailure::Busy));
         };
         let backend = self.clone();
         // Admission bounds the task count BEFORE spawning. Caller/WS cancellation detaches
@@ -195,20 +216,27 @@ impl RedisQuota {
         let worker = tokio::spawn(async move {
             let _permit = permit;
             backend
-                .execute(domain, payer, units, limit, hour, deadline)
+                .execute(
+                    (version, chain, domain),
+                    payer,
+                    units,
+                    limit,
+                    hour,
+                    deadline,
+                )
                 .await
         });
         match worker.await {
             Ok(result) => result,
             Err(_) => {
                 self.retire(0);
-                Ok(self.degraded(RedisFailure::Protocol))
+                Ok(self.degraded(chain, RedisFailure::Protocol))
             }
         }
     }
     async fn execute(
         &self,
-        domain: QuotaDomain,
+        (version, chain, domain): (&'static str, &'static str, QuotaDomain),
         payer: Vec<u8>,
         units: u32,
         limit: u32,
@@ -226,10 +254,7 @@ impl RedisQuota {
                 .checked_add(2)
                 .and_then(|h| h.checked_mul(3600))
                 .ok_or(RedisFailure::Protocol)?;
-            let key = format!(
-                "{}v1:{}:{}:{}",
-                self.prefix, self.network, domain as u8, hour
-            );
+            let key = format!("{}{version}:{chain}:{}:{hour}", self.prefix, domain as u8);
             redis::cmd("EVAL")
                 .arg(CHARGE)
                 .arg(1)
@@ -262,12 +287,12 @@ impl RedisQuota {
                 reset_unix_seconds: (hour + 1) * 3600,
             }),
             Ok((-2, _)) => Err(QuotaDenial::Capacity),
-            Ok(_) => Ok(self.degraded(RedisFailure::Protocol)),
+            Ok(_) => Ok(self.degraded(chain, RedisFailure::Protocol)),
             Err(reason) => {
                 if !matches!(reason, RedisFailure::Busy | RedisFailure::Cooldown) {
                     self.retire(generation);
                 }
-                Ok(self.degraded(reason))
+                Ok(self.degraded(chain, reason))
             }
         }
     }

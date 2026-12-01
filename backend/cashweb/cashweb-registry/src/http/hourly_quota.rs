@@ -1,6 +1,7 @@
 //! Hourly allowance owner. Local standalone behavior is explicit; Redis shared allowances
 //! degrade open on backend failures without changing durable business or request authentication.
 use super::redis_quota::{RedisFailure, RedisQuota};
+use cashweb_config::ProtocolChainDescriptor;
 use std::{
     collections::HashMap,
     hash::Hash,
@@ -132,7 +133,7 @@ pub(crate) struct FixedHourQuota<K> {
 #[derive(Debug)]
 struct QuotaState<K> {
     hour: Option<u64>,
-    usage: HashMap<K, Usage>,
+    usage: HashMap<Option<&'static str>, HashMap<K, Usage>>,
 }
 impl<K: QuotaIdentity> FixedHourQuota<K> {
     #[cfg(test)]
@@ -150,8 +151,30 @@ impl<K: QuotaIdentity> FixedHourQuota<K> {
             }),
         }
     }
+    /// Charge a relay-scoped operation such as directory enrollment.
     pub(crate) async fn charge(
         &self,
+        key: K,
+        units: u32,
+        now_seconds: u64,
+    ) -> Result<QuotaDecision, QuotaDenial> {
+        self.charge_scoped(None, key, units, now_seconds).await
+    }
+
+    pub(crate) async fn charge_for_chain(
+        &self,
+        chain: &'static ProtocolChainDescriptor,
+        key: K,
+        units: u32,
+        now_seconds: u64,
+    ) -> Result<QuotaDecision, QuotaDenial> {
+        self.charge_scoped(Some(chain.id.as_str()), key, units, now_seconds)
+            .await
+    }
+
+    async fn charge_scoped(
+        &self,
+        chain: Option<&'static str>,
         key: K,
         units: u32,
         now_seconds: u64,
@@ -171,10 +194,11 @@ impl<K: QuotaIdentity> FixedHourQuota<K> {
             }
             let active = state.hour.expect("initialized above");
             if matches!(self.backend.kind, Backend::Local) {
-                if state.usage.len() >= MAX_QUOTA_KEYS && !state.usage.contains_key(&key) {
+                let usage = state.usage.entry(chain).or_default();
+                if usage.len() >= MAX_QUOTA_KEYS && !usage.contains_key(&key) {
                     return Err(QuotaDenial::Capacity);
                 }
-                let entry = state.usage.entry(key).or_insert(Usage { units: 0 });
+                let entry = usage.entry(key).or_insert(Usage { units: 0 });
                 let next = entry
                     .units
                     .checked_add(units)
@@ -197,7 +221,14 @@ impl<K: QuotaIdentity> FixedHourQuota<K> {
             Backend::Local => unreachable!(),
             Backend::Redis(redis) => {
                 redis
-                    .charge(self.domain, key.quota_bytes(), units, self.limit, active)
+                    .charge_scoped(
+                        chain,
+                        self.domain,
+                        key.quota_bytes(),
+                        units,
+                        self.limit,
+                        active,
+                    )
                     .await
             }
             #[cfg(test)]
@@ -225,7 +256,7 @@ pub(crate) fn normalize_quota_ip(ip: IpAddr) -> IpAddr {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    pub(crate) fn redis_backend(network: &str) -> QuotaBackend {
+    fn redis_config() -> (String, cashweb_config::HourlyQuotasConf) {
         let url = std::env::var("FRANK_QUOTA_TEST_REDIS_URL")
             .expect("explicit approved Redis test URL required");
         let conf = cashweb_config::HourlyQuotasConf {
@@ -233,7 +264,19 @@ pub(crate) mod tests {
             key_prefix: Some(format!("frank-quota-test/{}/", uuid::Uuid::new_v4())),
             ..Default::default()
         };
+        (url, conf)
+    }
+
+    pub(crate) fn redis_backend(network: &str) -> QuotaBackend {
+        let (url, conf) = redis_config();
         QuotaBackend::configured(network, &conf, |_| Some(url.clone())).unwrap()
+    }
+
+    pub(crate) fn redis_replicas(network: &str) -> [QuotaBackend; 2] {
+        let (url, conf) = redis_config();
+        std::array::from_fn(|_| {
+            QuotaBackend::configured(network, &conf, |_| Some(url.clone())).unwrap()
+        })
     }
 
     #[derive(Debug)]
@@ -365,6 +408,22 @@ pub(crate) mod tests {
             normalize_quota_ip("2001:db8:1:2::1234".parse().unwrap()),
             "2001:db8:1:2::".parse::<IpAddr>().unwrap()
         );
+    }
+    #[tokio::test]
+    async fn local_quota_key_includes_the_resolved_chain() {
+        let quota = FixedHourQuota::new(1);
+        let lotus = cashweb_config::protocol_chain("lotus-v2-testnet").unwrap();
+        let ecash = cashweb_config::protocol_chain("xec-regtest").unwrap();
+        quota.charge_for_chain(lotus, "payer", 1, 0).await.unwrap();
+        assert!(matches!(
+            quota.charge_for_chain(lotus, "payer", 1, 0).await,
+            Err(QuotaDenial::Exhausted { .. })
+        ));
+        quota.charge_for_chain(ecash, "payer", 1, 0).await.unwrap();
+        quota
+            .charge_for_chain(lotus, "payer", 1, 3600)
+            .await
+            .unwrap();
     }
     #[test]
     fn malformed_static_redis_config_is_not_an_outage_or_a_default_network() {
