@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+# Build once with each release as ACTIVE_IMAGE before changing Gateway traffic.
+# Both inputs must be digest-pinned builds of the same brand and public origin.
+ARG ACTIVE_IMAGE=scratch
+ARG COMPATIBLE_IMAGE=scratch
+
+FROM ${COMPATIBLE_IMAGE} AS compatible
+FROM ${ACTIVE_IMAGE} AS merge
+USER 0
+WORKDIR /usr/share/nginx/html
+RUN --mount=from=compatible,source=/usr/share/nginx/html,target=/compatible \
+    set -eu; \
+    test -d /compatible/assets; \
+    mkdir /rollout; \
+    cp -a assets /rollout/; \
+    find /compatible/assets -type f -exec sh -ec '\
+      for file do \
+        relative=${file#/compatible/}; \
+        target=/rollout/"$relative"; \
+        if [ -e "$target" ]; then \
+          cmp -s "$target" "$file" || { printf "Incompatible asset: %s\\n" "$relative" >&2; exit 1; }; \
+        else \
+          mkdir -p "${target%/*}"; \
+          cp "$file" "$target"; \
+        fi; \
+      done' sh {} +; \
+    for file in workbox-*.js /compatible/workbox-*.js; do \
+      [ -f "$file" ] || continue; \
+      name=${file##*/}; \
+      target=/rollout/"$name"; \
+      if [ -e "$target" ]; then \
+        cmp -s "$target" "$file" || { printf 'Incompatible Workbox runtime: %s\n' "$name" >&2; exit 1; }; \
+      else \
+        cp "$file" "$target"; \
+      fi; \
+    done
+
+FROM ${ACTIVE_IMAGE}
+COPY --from=merge /rollout/ /usr/share/nginx/html/
