@@ -10,6 +10,12 @@ import {
 } from '@frank/account-recovery'
 import type { DomainRoot } from '@frank/domain-roots'
 import {
+  assertSignInCurrent,
+  CashWebSignInError,
+  parseCashWebSignInRequest,
+} from '@frank/codec'
+import { signCashWebSiteRequest } from './cashweb-sign-in'
+import {
   capture,
   captureBip39,
   expected,
@@ -57,6 +63,7 @@ export {
 export type {
   AccountCustody,
   ActiveCustody,
+  CashWebSignInApproval,
   CustodyErrorCode,
   CustodySnapshot,
   ExpectedActive,
@@ -112,6 +119,12 @@ export async function openAccountCustody(options: {
     vault?.close()
     throw normalized(error)
   }
+}
+
+export const ACCOUNT_CHANGED_CHANNEL = 'frank-account-changed-v1'
+
+export function openLocalAccountCustody(): Promise<AccountCustody> {
+  return openAccountCustody({ namespace: 'local-account-v1' })
 }
 
 function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
@@ -402,6 +415,69 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
           throw error
         }
       }),
+    async prepareCashWebSignIn(input) {
+      const request = parseCashWebSignInRequest(input)
+      const checkTime = () =>
+        assertSignInCurrent(request, Math.floor(Date.now() / 1000))
+      checkTime()
+      const state = await read().catch(error => {
+        throw normalized(error)
+      })
+      const account = state.active
+      if (!account) throw new CashWebSignInError('unavailable')
+      check()
+      checkTime()
+
+      const checkAccount = async () => {
+        const latest = await read()
+        if (latest.revision !== state.revision || !same(latest.active, account))
+          throw new CashWebSignInError('cancelled')
+        check()
+      }
+      let used = false
+      return Object.freeze({
+        request,
+        async approve(assertLive: () => void) {
+          if (used) throw new CashWebSignInError('cancelled')
+          used = true
+          let bytes: Uint8Array | null = null
+          try {
+            assertLive()
+            checkTime()
+            await checkAccount()
+            const format = historical(account) ? 'bip39' : 'root32'
+            if (format === 'bip39') {
+              bytes = await openBip39Seed(account)
+            } else {
+              bytes = await vault.openAccountRoot(account.receipt)
+              if (!bytes) throw new CashWebSignInError('unsupported')
+              if (
+                !isAccountRootOf(
+                  bytes,
+                  decodeRecoveryDescriptor(account.descriptor),
+                )
+              )
+                throw new CustodyError('conflict')
+            }
+            await checkAccount()
+            assertLive()
+            checkTime()
+            const assertion = signCashWebSiteRequest(request, { format, bytes })
+            await checkAccount()
+            assertLive()
+            checkTime()
+            return assertion
+          } catch (error) {
+            if (error instanceof CashWebSignInError) throw error
+            if (error instanceof CustodyError && error.code === 'closed')
+              throw new CashWebSignInError('cancelled')
+            throw new CashWebSignInError('unavailable')
+          } finally {
+            bytes?.fill(0)
+          }
+        },
+      })
+    },
     async openPending(attemptId) {
       let roots: readonly DomainRoot[] | undefined
       try {

@@ -49,6 +49,7 @@ const coreRegistry = Object.freeze({
   }),
 } as const)
 
+export const CASHWEB_SIGN_IN_DOMAIN_PURPOSE = 'cashweb-sign-in' as const
 export const NOSTR_DOMAIN_PURPOSE = 'nostr' as const
 export const OPENPGP_DOMAIN_PURPOSE = 'openpgp' as const
 export const OPENPGP_INFO_LABEL = 'frank.openpgp.v1' as const
@@ -66,6 +67,11 @@ const registry = Object.freeze({
     code: 6,
     label: OPENPGP_INFO_LABEL,
     interpretation: 'openpgp-ed25519-x25519-master-seed',
+  }),
+  [CASHWEB_SIGN_IN_DOMAIN_PURPOSE]: Object.freeze({
+    code: 7,
+    label: 'frank/domain-root/v1/cashweb-sign-in',
+    interpretation: 'cashweb-sign-in-site-seed-root',
   }),
   [NOSTR_DOMAIN_PURPOSE]: Object.freeze({
     code: 8,
