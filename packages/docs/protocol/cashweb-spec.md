@@ -3,6 +3,8 @@
 **Status**: Normative Human Semantics and Protocol Index  
 **Primary Specification**: [CashWeb protocol specification](/protocol/cashweb-full-spec)
 
+The proposed [CashWeb Sign-In v1](/protocol/cashweb-full-spec#cashweb-sign-in-v1) lets sites verify a pairwise identity through a wallet extension or an HTTPS handoff.
+
 ---
 
 ## 1. Status Vocabulary & Hierarchy

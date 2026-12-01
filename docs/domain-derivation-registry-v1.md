@@ -48,6 +48,16 @@ may be appended under unused codes and distinct labels only after their exact
 interpretation and vectors are frozen. Existing accounts may derive such a
 purpose only when the account's recorded registry version contains it.
 
+### Optional purposes
+
+The implemented `openpgp` extension occupies code `6` with label
+`frank.openpgp.v1`. The proposed sign-in extension reserves code `7`, purpose
+`cashweb-sign-in`, exact label `frank/domain-root/v1/cashweb-sign-in`, and
+32-byte output `D` for the origin-specific Ed25519 schedule in
+[CashWeb Sign-In v1](CASHWEB-PROTOCOL-SPEC.md#34-cashweb-sign-in-v1).
+These optional purposes sit outside the required list serialized in a vault.
+Code `7` requires the sign-in implementation and conformance checks before use.
+
 ## Ownership and cleanup
 
 The derivation API snapshots `R`, wipes that snapshot and the HKDF pseudorandom
