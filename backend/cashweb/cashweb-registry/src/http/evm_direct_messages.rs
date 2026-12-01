@@ -7,6 +7,10 @@ use crate::{
     evm_dm_payment::{broadcast_payments, precheck_payments, REBROADCAST_INTERVAL},
     evm_mailbox::{CanonicalError, Result},
     evm_rpc::Address,
+    store::notification_policy::{
+        dispatch_blind_webpush_wakeup, observe_web_push, should_trigger_wakeup,
+        MailboxNotificationPolicy, WebPushOutcome,
+    },
 };
 use axum::{
     extract::RawBody,
@@ -123,7 +127,10 @@ pub(crate) async fn handle_put(
             owner.get_notification_policy(recipient)
         })
         .await
-        .unwrap_or_default();
+        .unwrap_or_else(|_| {
+            observe_web_push(WebPushOutcome::PolicyReadFailed);
+            MailboxNotificationPolicy::default()
+        });
         let stamp_value_wei = crate::evm_dm_payment::submitted_stamp_value_wei(&claim);
         let stamp_value_avu_micros = headers
             .get("x-cashweb-stamp-avu-micros")
@@ -135,7 +142,7 @@ pub(crate) async fn handle_put(
             .or_else(|| headers.get("x-cashweb-wakeup-token"))
             .and_then(|v| v.to_str().ok())
             .map(str::as_bytes);
-        if crate::store::notification_policy::should_trigger_wakeup(
+        if should_trigger_wakeup(
             &policy,
             stamp_value_wei,
             stamp_value_avu_micros,
@@ -143,17 +150,20 @@ pub(crate) async fn handle_put(
         ) {
             if let Some(wakeup_event) = owner.record_wakeup(recipient, &policy, claim.delivered_at)
             {
+                if wakeup_event.subscriptions.is_empty() {
+                    observe_web_push(WebPushOutcome::NoSubscriptions);
+                }
                 for subscription in wakeup_event.subscriptions {
                     let vapid = runtime.vapid().clone();
                     tokio::spawn(async move {
-                        let _ = crate::store::notification_policy::dispatch_blind_webpush_wakeup(
-                            &subscription,
-                            &vapid,
-                        )
-                        .await;
+                        let _ = dispatch_blind_webpush_wakeup(&subscription, &vapid).await;
                     });
                 }
+            } else {
+                observe_web_push(WebPushOutcome::Coalesced);
             }
+        } else {
+            observe_web_push(WebPushOutcome::Ineligible);
         }
     }
     // Payments are handed to the node only once the message is known to be stored.
