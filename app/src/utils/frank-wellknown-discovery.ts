@@ -22,10 +22,16 @@ export async function discoverWellKnown(
       credentials: 'omit',
       redirect: 'error',
     }
-    let response = await request(`https://${domain}/.well-known/cashweb.json`, init)
+    let response = await request(
+      `https://${domain}/.well-known/cashweb.json`,
+      init,
+    )
     const legacy = response.status === 404 || response.status === 410
     if (legacy) {
-      response = await request(`https://${domain}/.well-known/frank-relay`, init)
+      response = await request(
+        `https://${domain}/.well-known/frank-relay`,
+        init,
+      )
       if (response.status === 404 || response.status === 410) return null
     }
     advertised = response.status === 200
@@ -53,8 +59,14 @@ export async function discoverWellKnown(
     const document: unknown = JSON.parse(text + decoder.decode())
     if (!document || typeof document !== 'object')
       throw new Error('Invalid discovery document')
-    const value = document as { version?: unknown; relay?: unknown; relays?: unknown }
-    const records = legacy ? value.relays : [{ endpoint: value.relay, priority: 10 }]
+    const value = document as {
+      version?: unknown
+      relay?: unknown
+      relays?: unknown
+    }
+    const records = legacy
+      ? value.relays
+      : [{ endpoint: value.relay, priority: 10 }]
     if (
       value.version !== 1 ||
       !Array.isArray(records) ||

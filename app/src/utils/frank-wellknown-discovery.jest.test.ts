@@ -38,15 +38,21 @@ it('accepts bounded version-one documents over HTTPS with no credentials or redi
   )
 })
 it('accepts the legacy descriptor when the CashWeb document is absent', async () => {
-  const request = jest.fn()
+  const request = jest
+    .fn()
     .mockResolvedValueOnce(new Response('', { status: 404 }))
-    .mockResolvedValueOnce(json({
-      version: 1,
-      relays: [{ endpoint: document.relay, priority: 10 }],
-    }))
-  expect((await discoverWellKnown('example.com', request))?.relays[0]?.endpoint)
-    .toBe(document.relay)
-  expect(request.mock.calls[1][0]).toBe('https://example.com/.well-known/frank-relay')
+    .mockResolvedValueOnce(
+      json({
+        version: 1,
+        relays: [{ endpoint: document.relay, priority: 10 }],
+      }),
+    )
+  expect(
+    (await discoverWellKnown('example.com', request))?.relays[0]?.endpoint,
+  ).toBe(document.relay)
+  expect(request.mock.calls[1][0]).toBe(
+    'https://example.com/.well-known/frank-relay',
+  )
 })
 
 it.each([

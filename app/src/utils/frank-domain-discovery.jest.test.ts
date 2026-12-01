@@ -43,7 +43,9 @@ function answer(
     0,
     0,
     0,
-    ...name(options.legacy ? '_frank._tcp.example.com' : '_cashweb._tcp.example.com'),
+    ...name(
+      options.legacy ? '_frank._tcp.example.com' : '_cashweb._tcp.example.com',
+    ),
     0,
     33,
     0,
@@ -93,7 +95,12 @@ describe('browser Frank SRV discovery', () => {
         'base64url',
       ).readUInt16BE(4),
     ).toBe(1)
-    expect(Buffer.from(new URL(url).searchParams.get('dns')!, 'base64url').toString()).toContain('\x08_cashweb')
+    expect(
+      Buffer.from(
+        new URL(url).searchParams.get('dns')!,
+        'base64url',
+      ).toString(),
+    ).toContain('\x08_cashweb')
     expect(init).toMatchObject({
       headers: { Accept: 'application/dns-message' },
       credentials: 'omit',
@@ -115,10 +122,13 @@ describe('browser Frank SRV discovery', () => {
     expect(new URL(request.mock.calls[1][0]).origin).toBe('https://dns.google')
   })
   it('uses legacy SRV only when the canonical label has no service record', async () => {
-    const request = jest.fn()
+    const request = jest
+      .fn()
       .mockResolvedValueOnce(response(answer({ code: 3 })))
       .mockResolvedValueOnce(response(answer({ legacy: true })))
-    expect(await createFrankDomainDiscovery({ fetch: request })('example.com')).toEqual([
+    expect(
+      await createFrankDomainDiscovery({ fetch: request })('example.com'),
+    ).toEqual([
       { endpoint: 'https://relay.example.com', priority: 10, weight: 0 },
     ])
     expect(request).toHaveBeenCalledTimes(2)
@@ -126,17 +136,21 @@ describe('browser Frank SRV discovery', () => {
   it.each([0, 3])(
     'accepts explicit empty DNS answers (rcode %s) without negative caching guesses',
     async code => {
-      const request = jest
-        .fn()
-        .mockImplementation(async (url: string) =>
-          url.includes('/.well-known/')
-            ? new Response('', { status: 404 })
-            : response(answer({
+      const request = jest.fn().mockImplementation(async (url: string) =>
+        url.includes('/.well-known/')
+          ? new Response('', { status: 404 })
+          : response(
+              answer({
                 code,
-                legacy: Buffer.from(new URL(url).searchParams.get('dns')!, 'base64url')
-                  .toString().includes('_frank'),
-              })),
-        )
+                legacy: Buffer.from(
+                  new URL(url).searchParams.get('dns')!,
+                  'base64url',
+                )
+                  .toString()
+                  .includes('_frank'),
+              }),
+            ),
+      )
       const discover = createFrankDomainDiscovery({ fetch: request })
       expect(await discover('example.com')).toEqual([])
       await discover('example.com')
