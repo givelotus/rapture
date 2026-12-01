@@ -19,6 +19,7 @@ const manifest = JSON.parse(
 )
 assert.equal(manifest.name, activeBrand.productName)
 assert.equal(manifest.short_name, activeBrand.shortName)
+assert.equal(manifest.background_color, activeBrand.backgroundColor)
 if (activeBrand.pwaId) assert.equal(manifest.id, activeBrand.pwaId)
 assert.equal(manifest.display, 'standalone')
 assert(
@@ -36,6 +37,23 @@ for (const size of ['192x192', '512x512']) {
   assert(icon && existsSync(new URL(icon.src, output)), `Missing ${size} icon`)
 }
 const indexHtml = readFileSync(new URL('index.html', output), 'utf8')
+if (activeBrand.defaultColorScheme === 'dark') {
+  const startupStyle = indexHtml.match(/#q-app:empty\s*\{([^}]*)\}/i)?.[1]
+  assert(startupStyle, 'Built index.html must style the startup screen')
+  assert.match(startupStyle, /color-scheme:\s*dark/i)
+  assert.equal(
+    startupStyle.match(/background-color:\s*(#[a-f\d]+)/i)?.[1].toLowerCase(),
+    activeBrand.backgroundColor.toLowerCase(),
+  )
+}
+if (activeBrand.lightArtwork) {
+  const { icon, wordmark } = activeBrand.lightArtwork
+  assert(indexHtml.includes(`data-light-href="${icon}"`))
+  for (const asset of [icon, wordmark]) {
+    const png = readFileSync(new URL(asset, output))
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  }
+}
 assert(
   indexHtml.includes('rel="manifest"') && indexHtml.includes('manifest.json'),
   'Built index.html must link manifest.json',
