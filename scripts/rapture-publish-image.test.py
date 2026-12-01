@@ -74,7 +74,8 @@ print("build log line")
         chains = [{"id": "lotus-v2-testnet"}] if registered else []
         self.registry_file.write_text(json.dumps({"chains": chains}))
 
-    def publish(self, component, network=None, revision=None, metadata=None, fail=False):
+    def publish(self, component, network=None, revision=None, metadata=None, fail=False,
+                cdpath=None):
         self.call.unlink(missing_ok=True)
         env = {
             **os.environ,
@@ -85,10 +86,16 @@ print("build log line")
             ),
             "RAPTURE_TEST_BUILD_FAIL": "1" if fail else "",
         }
-        args = [str(self.script), component, revision or self.revision, REGISTRY, TAG]
+        cwd = self.root
+        script = self.script
+        if cdpath is not None:
+            cwd = self.checkout
+            script = script.relative_to(cwd)
+            env["CDPATH"] = cdpath
+        args = [str(script), component, revision or self.revision, REGISTRY, TAG]
         if network is not None:
             args.append(network)
-        return subprocess.run(args, capture_output=True, text=True, cwd=self.root, env=env)
+        return subprocess.run(args, capture_output=True, text=True, cwd=cwd, env=env)
 
     def assert_build(self, component, flags, network=None):
         completed = self.publish(component, network)
@@ -182,6 +189,28 @@ print("build log line")
         completed = self.publish("marketing")
         self.assertEqual(completed.returncode, 64, completed.stderr)
         self.assertIn("requires a pristine checkout", completed.stderr)
+        self.assertEqual(completed.stdout, "")
+        self.assertFalse(self.call.exists())
+
+    def test_cdpath_does_not_pollute_the_image_reference(self):
+        completed = self.publish("marketing", cdpath=str(self.checkout))
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout, f"{REGISTRY}/marketing@{DIGEST}\n")
+
+    def test_sparse_checkout_and_hidden_index_entries_stop_before_docker(self):
+        self.git("config", "core.sparseCheckout", "true")
+        self.assert_checkout_incomplete()
+        self.git("config", "--unset", "core.sparseCheckout")
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.git("update-index", f"--{flag}", str(self.registry_file))
+                self.assert_checkout_incomplete()
+                self.git("update-index", f"--no-{flag}", str(self.registry_file))
+
+    def assert_checkout_incomplete(self):
+        completed = self.publish("marketing")
+        self.assertEqual(completed.returncode, 64, completed.stderr)
+        self.assertIn("requires a full checkout", completed.stderr)
         self.assertEqual(completed.stdout, "")
         self.assertFalse(self.call.exists())
 

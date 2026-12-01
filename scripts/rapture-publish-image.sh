@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build one release image from a fresh checkout. The caller authenticates Docker
-# to the destination registry and any private base-image registry first.
+# Build one release image from a fresh, full checkout used exclusively by the
+# release job. The caller authenticates Docker to the destination registry and
+# any private base-image registry first.
 # On success stdout contains one registry/image@sha256 reference.
 if [[ $# -lt 4 || $# -gt 5 ]]; then
   printf 'Usage: %s COMPONENT REVISION REGISTRY RELEASE_TAG [WALLET_NETWORK]\n' "$0" >&2
@@ -22,15 +23,25 @@ if [[ ! "$revision" =~ ^[a-f0-9]{40}$ ||
   exit 64
 fi
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+unset CDPATH
+cd -- "$(dirname "${BASH_SOURCE[0]}")/.."
 if [[ "$(git rev-parse HEAD)" != "$revision" ]]; then
   printf 'The requested revision does not match the checked-out HEAD.\n' >&2
   exit 64
 fi
 
+sparse_checkout="$(git config --type=bool --default=false --get core.sparseCheckout)"
+# git ls-files -v uses S for skip-worktree and lower-case tags for
+# assume-unchanged. Scan the whole stream so pipefail sees Git errors.
+hidden_entries="$(git ls-files -v | awk '/^[a-zS] / { hidden = 1 } END { print hidden + 0 }')"
+if [[ "$sparse_checkout" == true || "$hidden_entries" == 1 ]]; then
+  printf 'The release build requires a full checkout without hidden Git index entries.\n' >&2
+  exit 64
+fi
+
 # Docker and Git use different ignore rules. Reject ignored files too so a
 # fresh checkout, with runner files stored elsewhere, defines the build context.
-checkout_status="$(git status --porcelain=v1 --untracked-files=normal --ignored=matching --ignore-submodules=none)"
+checkout_status="$(git -c core.fsmonitor=false status --porcelain=v1 --untracked-files=normal --ignored=matching --ignore-submodules=none)"
 if [[ -n "$checkout_status" ]]; then
   printf 'The release build requires a pristine checkout.\n' >&2
   exit 64
