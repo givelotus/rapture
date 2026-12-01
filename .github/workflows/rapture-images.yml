@@ -13,6 +13,7 @@ on:
       - ".dockerignore"
       - ".github/workflows/rapture-images.yml"
       - "scripts/rapture-publish-image*"
+      - "scripts/rapture-check-image.sh"
   workflow_dispatch:
     inputs:
       component:
@@ -43,67 +44,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Rapture PWA image
-        run: |
-          docker build --target pwa -f app/Dockerfile \
-            --build-arg APP_BRAND=rapture \
-            --build-arg QCLI_GIT_COMMIT_HASH="$GITHUB_SHA" \
-            --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet \
-            --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im \
-            -t rapture-pwa:ci .
-      - name: Check served PWA
-        run: |
-          docker run --detach --name rapture-pwa-ci \
-            --cap-drop=ALL --security-opt=no-new-privileges \
-            -p 127.0.0.1:8080:8080 rapture-pwa:ci
-          curl --fail --silent --show-error --retry 8 --retry-all-errors \
-            http://127.0.0.1:8080/manifest.json |
-            jq -e '.name == "Rapture" and .id == "/" and .display == "standalone"'
-          curl --fail --silent --show-error --compressed \
-            -H 'Via: 1.1 google' -H 'Accept-Encoding: gzip' \
-            --dump-header "$RUNNER_TEMP/rapture-sw.headers" \
-            -o "$RUNNER_TEMP/rapture-sw.gz-decoded.js" http://127.0.0.1:8080/sw.js
-          grep -i '^Content-Encoding: gzip[[:space:]]*$' "$RUNNER_TEMP/rapture-sw.headers"
-          grep -i '^Vary: Accept-Encoding[[:space:]]*$' "$RUNNER_TEMP/rapture-sw.headers"
-          curl --fail --silent --show-error \
-            -H 'Via: 1.1 google' -H 'Accept-Encoding: identity' \
-            -o "$RUNNER_TEMP/rapture-sw.identity.js" http://127.0.0.1:8080/sw.js
-          cmp "$RUNNER_TEMP/rapture-sw.gz-decoded.js" "$RUNNER_TEMP/rapture-sw.identity.js"
-      - name: Check existing PWA documentation URLs
-        run: |
-          curl --fail --silent --show-error http://127.0.0.1:8080/docs/ \
-            -o "$RUNNER_TEMP/pwa-docs-index.html"
-          grep -Fq 'High-Assurance Protocol Documentation' "$RUNNER_TEMP/pwa-docs-index.html"
-          curl --fail --silent --show-error http://127.0.0.1:8080/docs/protocol/cashweb-spec.html \
-            -o "$RUNNER_TEMP/pwa-protocol-spec.html"
-          grep -Fq 'Cashweb Protocol Specification Overview' "$RUNNER_TEMP/pwa-protocol-spec.html"
+      - run: scripts/rapture-check-image.sh pwa "$GITHUB_SHA"
 
   marketing:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f marketing/Dockerfile -t rapture-marketing:ci .
-      - name: Check crawler access, share card, public docs, and CashWeb discovery
-        run: |
-          docker run --detach --name rapture-marketing-ci \
-            --cap-drop=ALL --security-opt=no-new-privileges \
-            -p 127.0.0.1:8080:8080 rapture-marketing:ci
-          curl --fail --silent --show-error --retry 8 --retry-all-errors \
-            http://127.0.0.1:8080/ -o /dev/null
-          python3 marketing/check-public-site.py http://127.0.0.1:8080
+      - run: scripts/rapture-check-image.sh marketing "$GITHUB_SHA"
 
   mail-gateway:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build gateway image
-        run: docker build -f packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000 -t rapture-mail:ci .
-      - name: Check gateway runtime and data directory
-        run: |
-          docker run --rm --cap-drop=ALL --security-opt=no-new-privileges \
-            rapture-mail:ci sh -ec 'test "$(id -u)" = 1000; test -w /data; yarn tsx --version'
+      - run: scripts/rapture-check-image.sh gateway "$GITHUB_SHA"
 
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.component != 'checks'
