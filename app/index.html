@@ -124,31 +124,33 @@
     </script>
     <style>
       #q-app:empty {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        min-height: 100vh;
-        width: 100%;
-        box-sizing: border-box;
-        background-color: var(--q-color-background, #faf6f3);
-        background-image: linear-gradient(
-          to bottom,
-          #c8431e 0px,
-          #c8431e 48px,
-          transparent 48px
-        );
+        --startup-accent: <%= startupLightAccent %>;
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color-scheme: light;
+        background-color: <%= startupLightBackground %>;
       }
-      body.body--dark #q-app:empty {
-        background-color: var(--q-color-background, #121212);
+      @media (prefers-color-scheme: dark) {
+        #q-app:empty {
+          --startup-accent: <%= startupDarkAccent %>;
+          color-scheme: dark;
+          background-color: <%= startupDarkBackground %>;
+        }
       }
       #q-app:empty::before {
         content: '';
         width: 32px;
         height: 32px;
         border-radius: 50%;
-        border: 2.5px solid rgba(200, 67, 30, 0.2);
-        border-top-color: #c8431e;
+        border: 2.5px solid transparent;
+        border-color: color-mix(
+          in srgb,
+          var(--startup-accent) 20%,
+          transparent
+        );
+        border-top-color: var(--startup-accent);
         animation: frank-boot-spin 0.75s linear infinite;
       }
       @keyframes frank-boot-spin {
