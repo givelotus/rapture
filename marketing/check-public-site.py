@@ -7,7 +7,7 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -28,17 +28,20 @@ class Page(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         href = attrs.get('href')
+        rel = (attrs.get('rel') or '').lower().split()
         if tag == 'meta' and ('property' in attrs or 'name' in attrs):
             self.meta[attrs.get('property') or attrs['name']] = attrs.get('content')
-        if tag == 'link' and attrs.get('rel') == 'canonical':
+        if tag == 'link' and 'canonical' in rel:
             self.canonical.append(href)
-        if tag == 'link' and attrs.get('rel') == 'stylesheet':
+        if tag == 'link' and 'stylesheet' in rel and href:
             self.stylesheets.append(href)
         if tag == 'a' and href:
             self.links.add(href)
 
 
 def check(base_url):
+    base_site = urlsplit(base_url)
+
     def get(path, content_type):
         url = base_url + path
         with urlopen(Request(url, headers=OPTIONS), timeout=15) as response:
@@ -105,8 +108,16 @@ def check(base_url):
         if path == '/docs/':
             assert '/docs/protocol/dns-routing' in page.links
             assert '/docs/sdks/frank-codec' in page.links
-            stylesheet = next(href for href in page.stylesheets if href.startswith('/docs/assets/'))
-            get(stylesheet, 'text/css')
+            assets = [urlsplit(urljoin(base_url + path, href)) for href in page.stylesheets]
+            local_docs_css = [
+                asset for asset in assets
+                if (asset.scheme, asset.netloc) == (base_site.scheme, base_site.netloc)
+                and asset.path.startswith('/docs/assets/')
+            ]
+            assert local_docs_css, f'No local docs stylesheet in {page.stylesheets}'
+            for asset in local_docs_css:
+                request_path = asset._replace(scheme='', netloc='', fragment='').geturl()
+                assert get(request_path, 'text/css'), f'Empty stylesheet {request_path}'
         if path == '/docs/protocol/cashweb-spec':
             assert '/docs/protocol/cashweb-full-spec' in page.links
         if path == '/docs/protocol/cashweb-full-spec':
