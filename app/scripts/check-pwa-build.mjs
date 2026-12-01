@@ -48,7 +48,21 @@ if (activeBrand.defaultColorScheme === 'dark') {
 }
 if (activeBrand.lightArtwork) {
   const { icon, wordmark } = activeBrand.lightArtwork
-  assert(indexHtml.includes(`data-light-href="${icon}"`))
+  const favicon = indexHtml
+    .match(/<link\b[^>]*>/g)
+    ?.find(tag =>
+      /\sid=(?:"brand-mode-favicon"|'brand-mode-favicon'|brand-mode-favicon)(?=\s|\/?>)/.test(
+        tag,
+      ),
+    )
+  assert(favicon, 'Built index.html must contain the themed favicon link')
+  const [, doubleQuoted, singleQuoted, unquoted] =
+    favicon.match(/\sdata-light-href=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/) ?? []
+  assert.equal(
+    doubleQuoted ?? singleQuoted ?? unquoted,
+    icon,
+    'The themed favicon link must point to the light crest',
+  )
   for (const asset of [icon, wordmark]) {
     const png = readFileSync(new URL(asset, output))
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
