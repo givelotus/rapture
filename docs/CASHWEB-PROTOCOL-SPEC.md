@@ -143,8 +143,10 @@ and UI MUST state these limits and MUST NOT claim forward secrecy.
 
 Every CashWeb-defined signature, content hash, encryption operation, payment commitment, provider
 receipt and journal identity MUST use a distinct versioned ASCII domain. Its transcript MUST
-length-delimit variable inputs and bind the exact network tag and operation context. Target DM
-authenticated data MUST additionally bind both parties' exact `M` keys, both exact sender and
+length-delimit variable inputs and bind the authority scope and context specified for that operation.
+Every network-scoped operation MUST bind its exact network tag. CashWeb Sign-In v1 is explicitly
+web-origin-scoped: its transcript binds the exact HTTPS RP origin and the challenge defined in §3.4.
+A caller cannot omit or select the scope. Target DM authenticated data MUST additionally bind both parties' exact `M` keys, both exact sender and
 recipient directory-statement hashes, and every relevant origin/destination provider-binding and
 descriptor-revision hash. The delivery frame and payment identity cover that same context. A valid
 object from another network, directory revision, provider binding, record family, or operation is
@@ -196,9 +198,13 @@ two distinct `type` literals select this fixed suite. Unknown versions fail clos
   32-byte Ed25519 public key and `signature` the raw 64-byte signature. All three use canonical
   unpadded [base64url](https://www.rfc-editor.org/rfc/rfc4648#section-5). Decode, check length and
   require byte-for-byte equality with the re-encoding.
-- Times are nonnegative JSON safe integers in Unix seconds. Require `issuedAt <= now < expiresAt`
-  and `1 <= expiresAt - issuedAt <= 180` at approval and at RP acceptance. The RP uses its own
-  clock. A clock error or expired request requires a fresh attempt.
+- Times are Unix seconds in the inclusive range `0..9007199254740991`. In JSON each raw number token
+  MUST match the entire ASCII pattern `(?:0|[1-9][0-9]{0,15})` and satisfy that bound by exact
+  value. Check the token before any lossy numeric conversion. Reject `-0`, `1.0`, `1e0`, quoted
+  digits and any out-of-range value. For a structured browser invocation, require a nonnegative
+  safe-integer Number and reject negative zero. Require `issuedAt <= now < expiresAt` and
+  `1 <= expiresAt - issuedAt <= 180` at approval and at RP acceptance. The RP uses its own clock.
+  A clock error or expired request requires a fresh attempt.
 
 `||` concatenates bytes, `ASCII` uses exact case, `u16` and `u64` are fixed-width unsigned
 big-endian. `L(x) = u16(byteLength(x)) || x`. Sign the following bytes directly with pure Ed25519
@@ -293,14 +299,18 @@ no opener, custom scheme, cross-site cookie or Rapture verifier dependency.
    redirects rejected, cache disabled and no referrer. Require 200, a bounded JSON body with exactly
    `{request,binding}`, the wallet's own stored binding and the exact origin and nonce in a valid
    request. The RP exposes this read only for an unexpired bound web request, with
-   `Access-Control-Allow-Origin` for its configured wallet origin. Missing state or session
-   continuity after a bind cannot authorize signing. An attacker forwarding another browser's
-   challenge cannot complete that browser's RP bind. A text field, referrer, query, bare redirect or
-   possession of the nonce alone never authenticates the RP to the wallet.
+   `Access-Control-Allow-Origin` for its configured wallet origin. A matching binding establishes
+   that this wallet tab's value was accepted in the original RP session at step 2. The GET omits
+   cookies. Only the first-party finalize POST can confirm that the issuing browser still presents
+   the same live session. Missing wallet tab state fails closed. A text field, referrer, query,
+   bare redirect or possession of the nonce alone never authenticates the RP to the wallet.
 4. Display approval and sign only after step 3. On success, discard the tab state and replace the
    current location with exactly `rp + /cashweb/sign-in/v1/return` and a single `assertion` fragment
-   field containing base64url of the UTF-8 assertion JSON. On denial/cancellation after
-   authenticating the destination, the fixed return path may instead receive `nonce,error` with an
+   field containing canonical unpadded base64url of the UTF-8 assertion JSON. The RP MUST reject
+   padding, whitespace, nonalphabet bytes and nonzero trailing pad bits by requiring exact equality
+   of the parsed field value and the unpadded re-encoding of its decoded bytes. Enforce the JSON
+   byte limit and decode strict UTF-8 before parsing. On denial/cancellation after authenticating
+   the destination, the fixed return path may instead receive `nonce,error` with an
    extension failure code. Errors cannot create sessions. Otherwise discard state and show a local
    failure. Erase stale state on timeout and forbid cached/back-forward pages from repeating
    approval or releasing a result.
@@ -313,6 +323,12 @@ no opener, custom scheme, cross-site cookie or Rapture verifier dependency.
    absolute-path reference beginning with one `/`. Reject backslashes, network-path references and
    open redirectors. Resolve against the configured origin, verify exact origin equality and save it
    server-side at issuance.
+
+For both bind and return, POST `application/json` using `fetch` to the fixed same-origin HTTPS URL,
+with `mode: 'cors'`, `credentials: 'same-origin'` and `redirect: 'error'`. The CORS mode preserves
+the browser-generated `Origin` header on these POSTs under `Referrer-Policy: no-referrer`.
+Reject missing, `null` and mismatched `Origin` at the RP. See the
+[Fetch origin-header algorithm](https://fetch.spec.whatwg.org/#append-a-request-origin-header).
 
 The wallet, bind and return pages must serve directly without HTTP redirects that could forward
 fragments, network logging of protocol bodies, or third-party script/analytics. Require
@@ -329,7 +345,7 @@ necessarily exposes the short-lived nonce to that RP's request handling. Redact 
 expected `Origin` and a CSRF control on state-changing requests. Pin the RP origin from trusted
 server configuration. Store the request, selected method (`extension` or `web`), optional validated
 site-relative continuation, and association to an unguessable server-side pre-authentication
-session. Use a host-only secure HttpOnly first-party cookie (e.g. `__Host-`, `Path=/`,
+session and its live generation. Use a host-only secure HttpOnly first-party cookie (e.g. `__Host-`, `Path=/`,
 `SameSite=Lax`). The nonce never substitutes for that cookie. Bound pending-state count, rates and
 TTL. A failed web bind or forged proof never yields a session.
 
@@ -338,13 +354,17 @@ browser session, enforce origin, pending status, method (including the completed
 time. Reconstruct the signed bytes from that stored request plus the submitted public key. Verify
 the signature locally. The RP's principal is the tuple
 `(cashweb.sign-in.v1, configured origin, publicKey)` with no conversion to a chain or directory
-address. Do not implicitly merge with an existing username or email. After verification, atomically
-consume the nonce once, rechecking expiry and session preconditions, resolve/create the unique
-principal, and issue a rotated authenticated session. Concurrent duplicate proofs yield at most one
-successful login. Fail closed if consumption or session creation cannot commit. An RP using multiple
-instances needs a shared atomic store. A restart may invalidate pending requests or recover them
-with their original binding, expiry and consumed status. Never resurrect used challenges or grant on
-cached success.
+address. Do not implicitly merge with an existing username or email. After signature verification,
+commit one atomic transition: recheck expiry and binding to the live pre-authentication generation
+presented by the request cookie, consume the pending nonce, invalidate that generation and all its
+outstanding challenges, resolve/create the unique principal, and create one fresh authenticated
+session with a new identifier. Send the authenticated cookie only after commit. A failed commit or
+losing request MUST NOT issue, replace or clear the winner's cookie. Concurrent valid finalizations
+for the same nonce **or two different nonces** issued in the same generation can produce at most
+one authenticated session. The old pre-authentication cookie cannot authorize a later login. An RP
+using multiple instances needs a shared atomic store. A restart may invalidate pending requests or
+recover them with their original binding, expiry, generation and consumption status. Never resurrect
+used challenges or grant on cached success.
 
 #### Conformance examples
 
@@ -364,8 +384,11 @@ For the same root32 and `https://shop.example:8443`, expect public key
 signatures once with their issuing sessions, reject changing any signed field or public key, and
 reject replay, expired/future times, invalid encodings, identity/small-order/mixed-order points,
 response substitution across browser sessions, opener/iframe injection, stale document approval and
-unsigned fallback. Release evidence must include the full web handoff through a clean browser visit
-to `/sign-in` and recovery of the same public key in the extension from the same account.
+unsigned fallback. Conformance includes a lost cookie between bind and finalize, two distinct
+nonces racing under one pre-authentication generation, invalid timestamp spellings, noncanonical
+outer base64url and the exact browser `Origin` on both no-referrer JSON POSTs. Release evidence
+must include the full web handoff through a clean browser visit to `/sign-in` and recovery of the
+same public key in the extension from the same account.
 
 
 ## 4. Namespaces and allocations
