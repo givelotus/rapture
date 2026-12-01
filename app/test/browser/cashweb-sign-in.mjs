@@ -23,7 +23,9 @@ const fixturePage =
 const resources = []
 const returnPath = '/cashweb/sign-in/v1/return'
 const fixtureRoot = new URL('cashweb-sign-in-fixture.ts', import.meta.url)
-const extensionRoot = new URL('../../dist/extensions/chrome/', import.meta.url)
+const extensionRoot =
+  process.env.CASHWEB_EXTENSION_DIR ??
+  new URL('../../dist/extensions/chrome/', import.meta.url)
 const certPath = join(temporary, 'cert.pem')
 const keyPath = join(temporary, 'key.pem')
 

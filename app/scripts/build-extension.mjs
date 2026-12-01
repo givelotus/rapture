@@ -12,7 +12,9 @@ const { resolveAppBrand } = brandConfig
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appDir = path.resolve(__dirname, '..')
 const srcBexDir = path.join(appDir, 'src-bex')
-const distExtensionsDir = path.join(appDir, 'dist', 'extensions')
+const distExtensionsDir = process.env.APP_EXTENSIONS_DIST_DIR
+  ? path.resolve(appDir, process.env.APP_EXTENSIONS_DIST_DIR)
+  : path.join(appDir, 'dist', 'extensions')
 
 const VALID_TARGETS = ['chrome', 'firefox', 'safari']
 
