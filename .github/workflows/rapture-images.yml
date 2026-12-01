@@ -103,7 +103,12 @@ jobs:
               base_chain=""
               case "$WALLET_NETWORK" in
                 default) ;;
-                lotus-v2-testnet) base_chain="$WALLET_NETWORK" ;;
+                lotus-v2-testnet)
+                  jq -e --arg network "$WALLET_NETWORK" \
+                    'any(.chains[]; .id == $network)' docs/protocol/chains/v1.json >/dev/null ||
+                    { printf 'Wallet network is unavailable in this source revision.\n' >&2; exit 64; }
+                  base_chain="$WALLET_NETWORK"
+                  ;;
                 *) exit 64 ;;
               esac
               build=(--file app/Dockerfile --target pwa
