@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("rapture-publish-image.sh").resolve()
+REGISTRY = "us-central1-docker.pkg.dev/staging-project/rapture-staging"
+TAG = "parity-123-1"
+DIGEST = "sha256:" + "a" * 64
+FDB_IMAGE = (
+    "us-central1-docker.pkg.dev/chancellor-platform/rapture/foundationdb-build-base"
+    "@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a"
+)
+
+
+class ReleaseContract(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.checkout = self.root / "checkout"
+        self.checkout.mkdir()
+        scripts = self.checkout / "scripts"
+        scripts.mkdir()
+        self.script = scripts / SCRIPT.name
+        shutil.copy2(SCRIPT, self.script)
+
+        self.registry_file = self.checkout / "docs/protocol/chains/v1.json"
+        self.registry_file.parent.mkdir(parents=True)
+        self.register_network(True)
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.checkout, text=True).strip()
+
+        git("init", "--quiet", "--template=")
+        git(
+            "-c", "user.name=Fixture",
+            "-c", "user.email=fixture@example.test",
+            "-c", "commit.gpgsign=false",
+            "commit", "--quiet", "--allow-empty", "-m", "Fixture",
+        )
+        self.revision = git("rev-parse", "HEAD")
+
+        self.call = self.root / "call"
+        fake_docker = self.root / "docker"
+        fake_docker.write_text("""#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+Path(os.environ["RAPTURE_TEST_BUILD_CALL"]).write_text(json.dumps(args))
+if os.environ.get("RAPTURE_TEST_BUILD_FAIL"):
+    sys.exit(9)
+metadata = Path(args[args.index("--metadata-file") + 1])
+metadata.write_text(os.environ["RAPTURE_TEST_BUILD_METADATA"])
+print("build log line")
+""")
+        fake_docker.chmod(0o755)
+
+    def register_network(self, registered):
+        chains = [{"id": "lotus-v2-testnet"}] if registered else []
+        self.registry_file.write_text(json.dumps({"chains": chains}))
+
+    def publish(self, component, network=None, revision=None, metadata=None, fail=False):
+        self.call.unlink(missing_ok=True)
+        env = {
+            **os.environ,
+            "PATH": f"{self.root}{os.pathsep}{os.environ['PATH']}",
+            "RAPTURE_TEST_BUILD_CALL": str(self.call),
+            "RAPTURE_TEST_BUILD_METADATA": (
+                json.dumps({"containerimage.digest": DIGEST}) if metadata is None else metadata
+            ),
+            "RAPTURE_TEST_BUILD_FAIL": "1" if fail else "",
+        }
+        args = [str(self.script), component, revision or self.revision, REGISTRY, TAG]
+        if network is not None:
+            args.append(network)
+        return subprocess.run(args, capture_output=True, text=True, cwd=self.root, env=env)
+
+    def assert_build(self, component, flags, network=None):
+        completed = self.publish(component, network)
+        image = f"{REGISTRY}/{component}"
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout, f"{image}@{DIGEST}\n")
+        self.assertIn("build log line", completed.stderr)
+        args = json.loads(self.call.read_text())
+        metadata = args[args.index("--metadata-file") + 1]
+        self.assertFalse(Path(metadata).parent.exists())
+        self.assertEqual(
+            args,
+            [
+                "buildx", "build", "--platform", "linux/amd64", "--push",
+                "--metadata-file", metadata,
+                "--label", f"org.opencontainers.image.revision={self.revision}",
+                "--tag", f"{image}:{TAG}",
+                *flags, ".",
+            ],
+        )
+
+    def test_component_build_arguments(self):
+        for component, flags in (
+            ("marketing", ["--file", "marketing/Dockerfile"]),
+            (
+                "relay",
+                [
+                    "--file", "backend/labs/Dockerfile.cluster", "--target", "relay",
+                    "--build-arg", "CARGO_BUILD_JOBS=2", "--build-arg", f"FDB_CLIENT_IMAGE={FDB_IMAGE}",
+                ],
+            ),
+            (
+                "gateway",
+                ["--file", "packages/mail-gateway/Dockerfile", "--build-arg", "GATEWAY_UID=1000"],
+            ),
+        ):
+            with self.subTest(component=component):
+                self.assert_build(component, flags)
+
+    def test_pwa_wallet_profiles(self):
+        for network, base_chain in ((None, ""), ("lotus-v2-testnet", "lotus-v2-testnet")):
+            with self.subTest(network=network):
+                self.assert_build(
+                    "pwa",
+                    [
+                        "--file", "app/Dockerfile", "--target", "pwa",
+                        "--build-arg", "APP_BRAND=rapture",
+                        "--build-arg", f"QCLI_GIT_COMMIT_HASH={self.revision}",
+                        "--build-arg", "QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im",
+                        "--build-arg", "QCLI_MONAD_RPC_CHAIN=monad-testnet",
+                        "--build-arg", f"QCLI_FRANK_BASE_CHAIN={base_chain}",
+                        "--build-arg", "QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD",
+                    ],
+                    network,
+                )
+
+    def test_unregistered_network_and_wrong_revision_stop_before_docker(self):
+        self.register_network(False)
+        for inputs in (
+            {"component": "pwa", "network": "lotus-v2-testnet"},
+            {"component": "pwa", "network": "unknown"},
+            {"component": "pwa", "network": ""},
+            {"component": "marketing", "revision": "0" * 40},
+            {"component": "unknown"},
+        ):
+            with self.subTest(inputs=inputs):
+                completed = self.publish(**inputs)
+                self.assertEqual(completed.returncode, 64, completed.stderr)
+                self.assertEqual(completed.stdout, "")
+                self.assertFalse(self.call.exists())
+
+    def test_failed_build_or_bad_metadata_does_not_emit_an_image_reference(self):
+        valid_json = json.dumps({"containerimage.digest": DIGEST})
+        for inputs in (
+            {"fail": True},
+            {"metadata": "{}"},
+            {"metadata": json.dumps({"containerimage.digest": DIGEST + "\n"})},
+            {"metadata": f"{valid_json}\n{valid_json}"},
+        ):
+            with self.subTest(inputs=inputs):
+                completed = self.publish("marketing", **inputs)
+                self.assertNotEqual(completed.returncode, 0)
+                self.assertEqual(completed.stdout, "")
+                args = json.loads(self.call.read_text())
+                metadata = args[args.index("--metadata-file") + 1]
+                self.assertFalse(Path(metadata).parent.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
