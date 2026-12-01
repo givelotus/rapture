@@ -12,6 +12,16 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
 
+    <% if (lightBrandIcon) { %>
+    <link
+      id="brand-mode-favicon"
+      rel="icon"
+      type="image/png"
+      href="icons/favicon-32x32.png"
+      data-dark-href="icons/favicon-32x32.png"
+      data-light-href="<%= lightBrandIcon %>"
+    />
+    <% } else { %>
     <link
       rel="icon"
       type="image/png"
@@ -37,6 +47,7 @@
       href="icons/favicon-16x16.png"
     />
     <link rel="icon" type="image/ico" href="favicon.ico" />
+    <% } %>
     <link rel="manifest" href="manifest.json" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -124,14 +135,15 @@
     </script>
     <style>
       #q-app:empty {
-        --startup-accent: <%= startupLightAccent %>;
+        --startup-accent: <%= startupColorScheme === 'dark' ? startupDarkAccent : startupLightAccent %>;
         position: fixed;
         inset: 0;
         display: grid;
         place-items: center;
-        color-scheme: light;
-        background-color: <%= startupLightBackground %>;
+        color-scheme: <%= startupColorScheme === 'dark' ? 'dark' : 'light' %>;
+        background-color: <%= startupColorScheme === 'dark' ? startupDarkBackground : startupLightBackground %>;
       }
+      <% if (startupColorScheme === 'system') { %>
       @media (prefers-color-scheme: dark) {
         #q-app:empty {
           --startup-accent: <%= startupDarkAccent %>;
@@ -139,6 +151,18 @@
           background-color: <%= startupDarkBackground %>;
         }
       }
+      <% } else { %>
+      body[data-theme-mode] #q-app:empty {
+        --startup-accent: var(--q-theme-accent-text);
+        background-color: var(--q-color-background);
+      }
+      body[data-theme-mode='light'] #q-app:empty {
+        color-scheme: light;
+      }
+      body[data-theme-mode='dark'] #q-app:empty {
+        color-scheme: dark;
+      }
+      <% } %>
       #q-app:empty::before {
         content: '';
         width: 32px;

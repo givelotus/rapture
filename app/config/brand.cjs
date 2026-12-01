@@ -65,6 +65,10 @@ function resolveAppBrand(env = process.env) {
     publicIcons: base.publicIcons || {},
     ...(base.palette ? { palette: base.palette } : {}),
     ...(base.wordmark ? { wordmark: base.wordmark } : {}),
+    ...(base.defaultColorScheme
+      ? { defaultColorScheme: base.defaultColorScheme }
+      : {}),
+    ...(base.lightArtwork ? { lightArtwork: base.lightArtwork } : {}),
     ...(base.pwaId ? { pwaId: base.pwaId } : {}),
   }
 }

@@ -369,6 +369,8 @@ export default configure(ctx => {
       productName: activeBrand.productName,
       productDescription: activeBrand.description,
       brandId: activeBrand.id,
+      startupColorScheme: activeBrand.defaultColorScheme ?? 'system',
+      lightBrandIcon: activeBrand.lightArtwork?.icon,
       startupLightBackground:
         activeBrand.palette?.light.background ?? activeBrand.backgroundColor,
       startupLightAccent:

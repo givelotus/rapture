@@ -1,5 +1,6 @@
 import { readViteEnv } from '@frank/wallet/chain/vite-env'
 import rawBrands from '../../config/brands.json'
+import type { ColorScheme } from '../utils/color-scheme'
 import type { ThemePalette } from '../utils/theme'
 
 export interface AppBrandProfile {
@@ -13,6 +14,11 @@ export interface AppBrandProfile {
   readonly heroLogo: string
   readonly sidebarLogo: string
   readonly wordmark?: string
+  readonly defaultColorScheme?: ColorScheme
+  readonly lightArtwork?: {
+    readonly icon: string
+    readonly wordmark: string
+  }
   readonly pwaId?: string
   readonly palette?: ThemePalette
   readonly publicIcons: Readonly<Record<string, string>>
@@ -113,6 +119,10 @@ export function resolveAppBrand(
     publicIcons: base.publicIcons ?? {},
     ...(base.palette ? { palette: base.palette } : {}),
     ...(base.wordmark ? { wordmark: base.wordmark } : {}),
+    ...(base.defaultColorScheme
+      ? { defaultColorScheme: base.defaultColorScheme }
+      : {}),
+    ...(base.lightArtwork ? { lightArtwork: base.lightArtwork } : {}),
     ...(base.pwaId ? { pwaId: base.pwaId } : {}),
   }
 }

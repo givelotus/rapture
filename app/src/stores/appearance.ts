@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { LevelDB } from 'level'
 
+import { getActiveBrand } from 'src/config/brand'
 import { defaultLocale } from 'src/i18n'
 import { getDefaultTheme, type ThemeChoice } from 'src/utils/theme'
 import {
@@ -17,7 +18,7 @@ import {
 } from 'src/utils/mobile-viewport-scale'
 
 export interface State {
-  /** Follow the system (the default), or always light, or always dark. */
+  /** Follow the system, or always show light or dark. */
   colorScheme: ColorScheme
   lastDismissed: number
   /** The committed (Saved) UI locale -- ticket #156. Never written directly from a Settings
@@ -59,7 +60,7 @@ export async function restoreAppearance(
 
 export const useAppearanceStore = defineStore('appearance', {
   state: (): State => ({
-    colorScheme: 'system',
+    colorScheme: getActiveBrand().defaultColorScheme ?? 'system',
     lastDismissed: 0,
     locale: defaultLocale,
     theme: getDefaultTheme(),

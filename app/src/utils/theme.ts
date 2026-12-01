@@ -258,6 +258,11 @@ export function applyTheme(
   const darkActive = Boolean(isDark)
   if (typeof document === 'undefined') return
 
+  const favicon = document.querySelector<HTMLLinkElement>('#brand-mode-favicon')
+  const icon = darkActive ? favicon?.dataset.darkHref : favicon?.dataset.lightHref
+  if (favicon && icon && favicon.getAttribute('href') !== icon)
+    favicon.setAttribute('href', icon)
+
   try {
     if (Dark && typeof Dark.set === 'function') {
       Dark.set(darkActive)
