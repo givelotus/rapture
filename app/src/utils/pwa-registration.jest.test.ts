@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import vm from 'node:vm'
 
 // Execute the shipped registration entry, including its visibility callback.
-// Only Quasar's notice and the registration library are replaced at this boundary.
+// Stub the dependencies of the registration entry at this boundary.
 function registrationHarness(initialController: object | null = null) {
   const source = readFileSync(
     join(__dirname, '../../src-pwa/register-service-worker.js'),
@@ -20,8 +20,11 @@ function registrationHarness(initialController: object | null = null) {
   const warning = jest.fn()
   const reload = jest.fn()
   const notice = jest.fn(
-    (_options: { actions: { handler: () => void }[]; onDismiss: () => void }) =>
-      jest.fn(),
+    (_options: {
+      message?: string
+      actions: { handler: () => void }[]
+      onDismiss: () => void
+    }) => jest.fn(),
   )
   const window: Record<string, unknown> = { location: { reload } }
   const serviceWorker = {
@@ -44,6 +47,7 @@ function registrationHarness(initialController: object | null = null) {
     },
     Date: { now: () => now },
     Notify: { create: notice },
+    getActiveBrand: () => ({ productName: 'Rapture' }),
     console: { warn: warning },
     register: (_url: string, hooks: typeof callbacks) => {
       callbacks = hooks
@@ -111,6 +115,9 @@ it('offers an update when a different worker replaces the controller of an open 
   expect(harness.notice).not.toHaveBeenCalled()
   harness.controlledBy({ scriptURL: '/sw.js' })
   expect(harness.notice).toHaveBeenCalledTimes(1)
+  expect(harness.notice).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'A new version of Rapture is ready.' }),
+  )
 })
 
 it('reloads once after accepting a waiting update, without offering it again during activation', async () => {

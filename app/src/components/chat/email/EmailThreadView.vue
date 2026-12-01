@@ -76,9 +76,11 @@
           <q-icon name="warning" color="warning" size="18px" />
         </template>
         <span>
-          ⚠️ Direct Peer Email Frame: This message was sent directly by
-          {{ productName }} user {{ peerFrankAddress }} (not an Email Gateway).
-          External email recipients will not receive replies.
+          {{
+            $t('emailThread.unverifiedPeerWarning', {
+              address: peerFrankAddress,
+            })
+          }}
         </span>
       </q-banner>
 
@@ -536,10 +538,10 @@
           class="q-mr-xs text-warning col-auto"
         />
         <span class="col">
-          <b>P2P Direct Reply:</b> Replies in this thread are delivered directly
-          to the {{ productName }} peer
-          <code>{{ peerFrankAddress }}</code> only. External email recipients in
-          To/Cc will not receive replies via MX.
+          <b>{{ $t('emailThread.peerReplyHeading') }}</b>
+          {{
+            $t('emailThread.peerReplyWarning', { address: peerFrankAddress })
+          }}
         </span>
       </div>
 

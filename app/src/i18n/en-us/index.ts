@@ -1619,6 +1619,11 @@ export const rawEnUS = {
       'Compose and send outbound email via Frank Email Gateway',
   },
   emailThread: {
+    unverifiedPeerWarning:
+      '⚠️ Direct Peer Email Frame: This message was sent directly by Frank user {address} (not an Email Gateway). External email recipients will not receive replies.',
+    peerReplyHeading: 'P2P Direct Reply:',
+    peerReplyWarning:
+      'Replies in this thread are delivered directly to Frank peer {address} only. External email recipients in To/Cc will not receive replies via MX.',
     resetFeeToDefault: 'Reset fee to default',
     gatewayBadge: '✉️ Email Bridge (via Frank Gateway)',
     unverifiedBadge: '⚠️ Direct P2P Email (Unverified)',
