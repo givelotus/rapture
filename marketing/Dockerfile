@@ -1,4 +1,5 @@
-FROM nginx:1.27-alpine
+ARG NGINX_IMAGE=nginx:1.27-alpine
+FROM ${NGINX_IMAGE}
 COPY app/nginx-pwa.conf /etc/nginx/nginx.conf
 COPY marketing/index.html marketing/site.css /usr/share/nginx/html/
 COPY app/src/assets/brand-rapture/icon-512.png /usr/share/nginx/html/mark.png
