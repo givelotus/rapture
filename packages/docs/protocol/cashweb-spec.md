@@ -1,7 +1,7 @@
 # Cashweb Protocol Specification Overview
 
 **Status**: Normative Human Semantics and Protocol Index  
-**Primary Specification**: `docs/CASHWEB-PROTOCOL-SPEC.md`
+**Primary Specification**: [CashWeb protocol specification](/protocol/cashweb-full-spec)
 
 ---
 

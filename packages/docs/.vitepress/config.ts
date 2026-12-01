@@ -5,16 +5,39 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 import { markdownItKatex } from './theme/markdown-katex'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const base = process.env.DOCS_BASE || '/docs/'
+const marketingOrigin = process.env.DOCS_MARKETING_ORIGIN
+const marketingDocsUrl = marketingOrigin ? new URL(base, marketingOrigin) : undefined
+const cashwebSpecPage = 'protocol/cashweb-full-spec.md'
+const cashwebSpecSource = new URL('https://github.com/givelotus/rapture/blob/main/docs/CASHWEB-PROTOCOL-SPEC.md')
 
 export default withMermaid(
   defineConfig({
     title: 'Frank & Cashweb',
     description:
       'Protocol Specifications, High-Assurance Architecture, and Developer Documentation',
-    base: process.env.DOCS_BASE || '/docs/',
+    base,
     outDir: path.resolve(__dirname, '../../../app/public/docs'),
     cleanUrls: true,
     lastUpdated: true,
+
+    sitemap: marketingDocsUrl
+      ? {
+          hostname: marketingDocsUrl.href,
+          transformItems(items) {
+            return [
+              { url: new URL('/', marketingDocsUrl).href },
+              ...items.map(item => ({ ...item, url: new URL(item.url, marketingDocsUrl).href })),
+            ]
+          },
+        }
+      : undefined,
+    transformHead({ page }) {
+      if (!marketingDocsUrl || page === '404.md') return []
+
+      const route = page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+      return [['link', { rel: 'canonical', href: new URL(route, marketingDocsUrl).href }]]
+    },
 
     head: [
       [
@@ -35,6 +58,24 @@ export default withMermaid(
       lineNumbers: true,
       config: md => {
         md.use(markdownItKatex)
+        // The included spec's links refer to the repository files beside its source.
+        md.core.ruler.after('inline', 'cashweb-spec-source-links', state => {
+          if (state.env.relativePath !== cashwebSpecPage) return
+
+          for (const block of state.tokens) {
+            for (const token of block.children ?? []) {
+              if (token.type !== 'link_open') continue
+              const href = token.attrGet('href')
+              if (!href || /^(#|\/|[a-z][a-z0-9+.-]*:)/i.test(href)) continue
+
+              const sourceUrl = new URL(href, cashwebSpecSource)
+              if (sourceUrl.pathname.endsWith('/')) {
+                sourceUrl.pathname = sourceUrl.pathname.replace('/blob/main/', '/tree/main/')
+              }
+              token.attrSet('href', sourceUrl.href)
+            }
+          }
+        })
       },
     },
 
@@ -102,6 +143,10 @@ export default withMermaid(
             {
               text: 'Cashweb Protocol Overview',
               link: '/protocol/cashweb-spec',
+            },
+            {
+              text: 'CashWeb Protocol Specification',
+              link: '/protocol/cashweb-full-spec',
             },
             {
               text: 'DKSAP Stamp Derivation & DLEQ',

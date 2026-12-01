@@ -6,6 +6,7 @@ on:
       - "app/**"
       - "marketing/**"
       - "packages/**"
+      - "docs/CASHWEB-PROTOCOL-SPEC.md"
       - "docs/protocol/chains/**"
       - "package.json"
       - "yarn.lock"
@@ -60,6 +61,14 @@ jobs:
             -H 'Via: 1.1 google' -H 'Accept-Encoding: identity' \
             -o "$RUNNER_TEMP/rapture-sw.identity.js" http://127.0.0.1:8080/sw.js
           cmp "$RUNNER_TEMP/rapture-sw.gz-decoded.js" "$RUNNER_TEMP/rapture-sw.identity.js"
+      - name: Check existing PWA documentation URLs
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/docs/ \
+            -o "$RUNNER_TEMP/pwa-docs-index.html"
+          grep -Fq 'High-Assurance Protocol Documentation' "$RUNNER_TEMP/pwa-docs-index.html"
+          curl --fail --silent --show-error http://127.0.0.1:8080/docs/protocol/cashweb-spec.html \
+            -o "$RUNNER_TEMP/pwa-protocol-spec.html"
+          grep -Fq 'Cashweb Protocol Specification Overview' "$RUNNER_TEMP/pwa-protocol-spec.html"
 
   marketing:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
@@ -67,17 +76,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f marketing/Dockerfile -t rapture-marketing:ci .
-      - name: Check the Open Rapture link and public discovery document
+      - name: Check crawler access, share card, public docs, and CashWeb discovery
         run: |
           docker run --detach --name rapture-marketing-ci \
             --cap-drop=ALL --security-opt=no-new-privileges \
             -p 127.0.0.1:8080:8080 rapture-marketing:ci
           curl --fail --silent --show-error --retry 8 --retry-all-errors \
-            http://127.0.0.1:8080/ -o "$RUNNER_TEMP/rapture-index.html"
-          grep -F 'href="https://app.rapture.im/"' "$RUNNER_TEMP/rapture-index.html"
-          curl --fail --silent --show-error \
-            http://127.0.0.1:8080/.well-known/cashweb.json |
-            jq -e '.version == 1 and .relay == "https://relay.rapture.im"'
+            http://127.0.0.1:8080/ -o /dev/null
+          python3 marketing/check-public-site.py http://127.0.0.1:8080
 
   mail-gateway:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
