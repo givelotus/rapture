@@ -24,12 +24,13 @@
 import { computed, defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { getActiveBrand } from '../../config/brand'
+import lightIcon from '@brand-light-icon.png'
 
 export default defineComponent({
   setup(props) {
     const router = useRouter()
     return {
-      lightIcon: getActiveBrand().lightArtwork?.icon,
+      lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       isActive: computed(() => {
         return router.currentRoute.value.path === props.route
       }),

@@ -286,6 +286,7 @@
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
 import { getActiveBrand } from '../config/brand'
+import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { isBrowserExtensionRuntime } from '../../src-bex/runtime-adapter'
 import {
@@ -325,7 +326,7 @@ export default defineComponent({
     const brand = getActiveBrand()
     return {
       showBrandWordmark: Boolean(brand.wordmark),
-      lightWordmark: brand.lightArtwork?.wordmark,
+      lightWordmark: brand.lightArtwork ? lightWordmark : undefined,
       myDrawerOpen: useMyDrawerOpen(),
       offerExtensionDownload,
       selectedExtensionTarget,

@@ -9,6 +9,7 @@ import {
   SIGNET_THEMES,
   SignetStone,
 } from './theme'
+import lightIcon from '@brand-light-icon.png'
 
 describe('Signet Stone Themes', () => {
   beforeEach(() => {
@@ -27,13 +28,12 @@ describe('Signet Stone Themes', () => {
     favicon.id = 'brand-mode-favicon'
     favicon.rel = 'icon'
     favicon.dataset.darkHref = 'icons/favicon-32x32.png'
-    favicon.dataset.lightHref = 'icons/rapture-crest-light.png'
     document.head.append(favicon)
     try {
       applyTheme('carnelian', true)
       expect(favicon.getAttribute('href')).toBe(favicon.dataset.darkHref)
       applyTheme('carnelian', false)
-      expect(favicon.getAttribute('href')).toBe(favicon.dataset.lightHref)
+      expect(favicon.getAttribute('href')).toBe(lightIcon)
     } finally {
       favicon.remove()
     }

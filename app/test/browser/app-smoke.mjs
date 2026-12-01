@@ -205,9 +205,10 @@ try {
         const isRapture = document.title === ${JSON.stringify(
           rapture.productName,
         )};
-        const palette = ${JSON.stringify(rapture.palette[scheme])};
+        const palette = ${JSON.stringify(rapture.palette.dark)};
         const { top, right, bottom, left } = root.getBoundingClientRect();
         return {
+          isRapture,
           backgroundImage: style.backgroundImage,
           backgroundColor: style.backgroundColor,
           accent: spinner.borderTopColor,
@@ -242,18 +243,25 @@ try {
     )
     assert.ok(
       state.paletteMatches,
-      `Expected the Rapture ${scheme} startup palette, got ${state.backgroundColor} and ${state.accent}`,
+      `Expected Rapture's night startup palette under OS ${scheme}, got ${state.backgroundColor} and ${state.accent}`,
     )
     firstPaint[scheme] = state
   }
-  assert.notEqual(
-    firstPaint.light.backgroundColor,
-    firstPaint.dark.backgroundColor,
-  )
+  if (firstPaint.light.isRapture) {
+    assert.equal(
+      firstPaint.light.backgroundColor,
+      firstPaint.dark.backgroundColor,
+    )
+  } else {
+    assert.notEqual(
+      firstPaint.light.backgroundColor,
+      firstPaint.dark.backgroundColor,
+    )
+  }
   assert.notEqual(firstPaint.light.animation, 'none')
   assert.equal(firstPaint.dark.animation, 'none')
   console.log(
-    '[browser-smoke] Static startup paint follows the system scheme and motion preferences',
+    '[browser-smoke] Static startup paint uses the brand default and follows motion preferences',
     firstPaint,
   )
   await send('Emulation.setEmulatedMedia', { features: [] })
@@ -315,6 +323,7 @@ try {
               rect: root.getBoundingClientRect().toJSON(),
               childCount: root.children.length,
               title: document.title,
+              mode: document.body.dataset.themeMode,
             };
           }
           await new Promise(r => setTimeout(r, 100));
@@ -337,6 +346,14 @@ try {
   console.log(
     `[browser-smoke] 1/4 App mounted cleanly (${bootCheck.result.value.rect.width}x${bootCheck.result.value.rect.height}), 0 uncaught exceptions`,
   )
+
+  if (firstPaint.light.isRapture) {
+    assert.equal(
+      bootCheck.result.value.mode,
+      'dark',
+      'Rapture opens dark with no saved choice',
+    )
+  }
 
   // 2. Real CSS & Computed Contrast Audit across Light Mode & Dark Mode + Card Surfaces
   const contrastAudit = await send('Runtime.evaluate', {
@@ -425,13 +442,29 @@ try {
           }
           if (performance.now() >= deadline) throw Error(mode + ' theme settle deadline exceeded');
         }
+        async function readArtwork() {
+          const wordmark = document.querySelector('.brand-wordmark');
+          const favicon = document.getElementById('brand-mode-favicon');
+          if (!wordmark || !favicon) throw Error('Rapture artwork unavailable');
+          await wordmark.decode();
+          const response = await fetch(favicon.href);
+          return {
+            wordmark: new URL(wordmark.currentSrc).pathname,
+            favicon: new URL(favicon.href).pathname,
+            faviconStatus: response.status,
+            faviconType: response.headers.get('content-type'),
+          };
+        }
+        const isRapture = ${firstPaint.light.isRapture};
         await applyColorScheme('light');
         const lightIssues = auditVisibleText(false);
+        const lightArtwork = isRapture ? await readArtwork() : null;
 
         await applyColorScheme('dark');
         const darkIssues = auditVisibleText(true);
+        const darkArtwork = isRapture ? await readArtwork() : null;
 
-        return { lightIssues, darkIssues };
+        return { lightIssues, darkIssues, lightArtwork, darkArtwork };
       })()
     `,
   })
@@ -453,6 +486,21 @@ try {
   console.log(
     '[browser-smoke] 2/4 Computed contrast audit passed in both Light Mode and Dark Mode',
   )
+
+  if (firstPaint.light.isRapture) {
+    const { lightArtwork, darkArtwork } = contrastAudit.result.value
+    assert.match(
+      lightArtwork.wordmark,
+      /^\/assets\/wordmark-light-[\w-]+\.png$/,
+    )
+    assert.match(lightArtwork.favicon, /^\/assets\/crest-light-[\w-]+\.png$/)
+    assert.match(darkArtwork.wordmark, /^\/assets\/wordmark-[\w-]+\.png$/)
+    assert.equal(darkArtwork.favicon, '/icons/favicon-32x32.png')
+    for (const artwork of [lightArtwork, darkArtwork]) {
+      assert.equal(artwork.faviconStatus, 200)
+      assert.match(artwork.faviconType, /^image\/png/)
+    }
+  }
 
   // 3. Verify Dialog & Header Layout Stability (Zero Vertical Jump / Zero CLS on status bar toggle)
   const layoutStability = await send('Runtime.evaluate', {

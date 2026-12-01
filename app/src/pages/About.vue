@@ -204,6 +204,7 @@ import { Dialog, Notify } from 'quasar'
 import { version as appVersion } from '../../package.json'
 
 import { getActiveBrand } from '../config/brand'
+import lightIcon from '@brand-light-icon.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
 import { translateMessage } from 'src/i18n'
@@ -323,7 +324,7 @@ export default defineComponent({
     }
 
     return {
-      lightIcon: getActiveBrand().lightArtwork?.icon,
+      lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       pageStyle: viewportPageStyle,
       appVersion,
       commitHash,

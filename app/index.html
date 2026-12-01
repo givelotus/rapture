@@ -12,14 +12,13 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
 
-    <% if (lightBrandIcon) { %>
+    <% if (hasLightBrandArtwork) { %>
     <link
       id="brand-mode-favicon"
       rel="icon"
       type="image/png"
       href="icons/favicon-32x32.png"
       data-dark-href="icons/favicon-32x32.png"
-      data-light-href="<%= lightBrandIcon %>"
     />
     <% } else { %>
     <link

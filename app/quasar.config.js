@@ -370,7 +370,7 @@ export default configure(ctx => {
       productDescription: activeBrand.description,
       brandId: activeBrand.id,
       startupColorScheme: activeBrand.defaultColorScheme ?? 'system',
-      lightBrandIcon: activeBrand.lightArtwork?.icon,
+      hasLightBrandArtwork: Boolean(activeBrand.lightArtwork),
       startupLightBackground:
         activeBrand.palette?.light.background ?? activeBrand.backgroundColor,
       startupLightAccent:
@@ -525,6 +525,18 @@ export default configure(ctx => {
             __dirname,
             'src/assets',
             activeBrand.wordmark ?? activeBrand.heroLogo,
+          ),
+          '@brand-light-wordmark.png': path.resolve(
+            __dirname,
+            'src/assets',
+            activeBrand.lightArtwork?.wordmark ??
+              activeBrand.wordmark ??
+              activeBrand.heroLogo,
+          ),
+          '@brand-light-icon.png': path.resolve(
+            __dirname,
+            'src/assets',
+            activeBrand.lightArtwork?.icon ?? activeBrand.heroLogo,
           ),
           '@brand-hero-logo': path.resolve(
             __dirname,
