@@ -136,13 +136,12 @@ test.each(['settings', 'wallet'] as const)(
 )
 
 test.each([
-  { path: '/forum', width: 390, closes: true, method: 'push' },
-  { path: '/forum', width: 1024, closes: false, method: 'push' },
-  // Already there: the same push is a no-op (a page is never replaced by a path-prefix rule).
-  { path: '/settings', width: 390, closes: false, method: 'push' },
+  { path: '/forum', width: 390 },
+  { path: '/forum', width: 1024 },
+  { path: '/settings', width: 390 },
 ])(
-  'settings preserves drawer and $method navigation from $path at $width',
-  async ({ path, width, closes, method }) => {
+  'settings requests navigation without dismissing the drawer from $path at $width',
+  async ({ path, width }) => {
     mockWidth = width
     const router = await realRouter(path)
     const push = jest.spyOn(router, 'push'),
@@ -155,10 +154,11 @@ test.each([
       if (!button) throw new Error('Settings navigation button missing')
       await button.trigger('click')
       await flushPromises()
-      expect(method === 'push' ? push : replace).toHaveBeenCalledWith(
-        '/settings',
-      )
-      expect(view.emitted('closeDrawer')?.length ?? 0).toBe(closes ? 1 : 0)
+      expect(push).toHaveBeenCalledTimes(1)
+      expect(push).toHaveBeenCalledWith('/settings')
+      expect(replace).not.toHaveBeenCalled()
+      // MainLayout owns dismissal after successful navigation.
+      expect(view.emitted('closeDrawer')).toBeUndefined()
       expect(router.currentRoute.value.path).toBe('/settings')
     } finally {
       view.unmount()
