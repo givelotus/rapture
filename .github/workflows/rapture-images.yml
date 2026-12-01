@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build gateway image
-        run: docker build -f packages/mail-gateway/Dockerfile -t rapture-mail:ci .
+        run: docker build -f packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000 -t rapture-mail:ci .
       - name: Check gateway runtime and data directory
         run: |
           docker run --rm --cap-drop=ALL --security-opt=no-new-privileges \
@@ -118,7 +118,7 @@ jobs:
               build=(--file backend/labs/Dockerfile.cluster --target relay --build-arg CARGO_BUILD_JOBS=2
                 --build-arg "FDB_CLIENT_IMAGE=$REGISTRY/foundationdb-build-base@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a")
               ;;
-            gateway) build=(--file packages/mail-gateway/Dockerfile) ;;
+            gateway) build=(--file packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000) ;;
             *) exit 64 ;;
           esac
 
