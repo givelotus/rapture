@@ -11,6 +11,10 @@
 
 use bitcoinsuite_core::{Hashed, Sha256};
 use serde::{Deserialize, Serialize};
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use crate::evm_rpc::Address;
 
@@ -789,6 +793,83 @@ impl VapidKeyPair {
     }
 }
 
+/// Fixed labels for per-process, rate-limited push diagnostics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WebPushOutcome {
+    PolicyReadFailed,
+    Ineligible,
+    Coalesced,
+    NoSubscriptions,
+    Attempted,
+    VapidSetupFailed,
+    ClientSetupFailed,
+    TransportTimeout,
+    TransportConnect,
+    TransportFailed,
+    ProviderAccepted,
+    ProviderAuthRejected,
+    ProviderSubscriptionGone,
+    ProviderRateLimited,
+    ProviderRedirect,
+    ProviderClientError,
+    ProviderServerError,
+    ProviderUnexpectedStatus,
+}
+
+impl WebPushOutcome {
+    fn from_status(status: reqwest::StatusCode) -> Self {
+        match status.as_u16() {
+            200..=299 => Self::ProviderAccepted,
+            300..=399 => Self::ProviderRedirect,
+            401 | 403 => Self::ProviderAuthRejected,
+            404 | 410 => Self::ProviderSubscriptionGone,
+            429 => Self::ProviderRateLimited,
+            400..=499 => Self::ProviderClientError,
+            500..=599 => Self::ProviderServerError,
+            _ => Self::ProviderUnexpectedStatus,
+        }
+    }
+}
+
+const WEB_PUSH_LOG_INTERVAL: Duration = Duration::from_secs(60);
+const WEB_PUSH_OUTCOME_COUNT: usize = WebPushOutcome::ProviderUnexpectedStatus as usize + 1;
+static LAST_WEB_PUSH_LOG: Mutex<[Option<Instant>; WEB_PUSH_OUTCOME_COUNT]> =
+    Mutex::new([None; WEB_PUSH_OUTCOME_COUNT]);
+
+fn allow_web_push_log(
+    last: &mut [Option<Instant>; WEB_PUSH_OUTCOME_COUNT],
+    outcome: WebPushOutcome,
+    now: Instant,
+) -> bool {
+    let entry = &mut last[outcome as usize];
+    if entry.is_some_and(|last| now.saturating_duration_since(last) < WEB_PUSH_LOG_INTERVAL) {
+        return false;
+    }
+    *entry = Some(now);
+    true
+}
+
+/// Record the first occurrence of each outcome, then at most one per minute
+/// per process. Never include endpoint, request, mailbox or error text.
+pub(crate) fn observe_web_push(outcome: WebPushOutcome) {
+    observe_web_push_result(outcome, None);
+}
+
+fn observe_web_push_result(outcome: WebPushOutcome, status: Option<reqwest::StatusCode>) {
+    if !tracing::enabled!(target: "frank::webpush", tracing::Level::INFO) {
+        return;
+    }
+    let Ok(mut last) = LAST_WEB_PUSH_LOG.try_lock() else {
+        return;
+    };
+    if !allow_web_push_log(&mut last, outcome, Instant::now()) {
+        return;
+    }
+    drop(last);
+    tracing::info!(target: "frank::webpush", ?outcome, http_status = status.map(|s| s.as_u16()),
+        "Blind Web Push outcome");
+}
+
 /// Dispatch an RFC 8030 + RFC 8292 content-free WebPush wakeup (`Content-Length: 0`, `TTL: 86400`,
 /// `Urgency: high`, `Authorization: vapid t=..., k=...`) to a registered push subscription endpoint.
 pub async fn dispatch_blind_webpush_wakeup(
@@ -804,15 +885,20 @@ pub async fn dispatch_blind_webpush_wakeup(
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "mailto:postmaster@signet.mx".to_string());
-    let auth_header =
-        vapid.build_vapid_authorization_header(&subscription.endpoint, exp_sec, &subject)?;
+    let auth_header = vapid
+        .build_vapid_authorization_header(&subscription.endpoint, exp_sec, &subject)
+        .inspect_err(|_| observe_web_push(WebPushOutcome::VapidSetupFailed))?;
     let crypto_key = format!("p256ecdsa={}", vapid.public_key_base64url());
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()
-        .map_err(|e| format!("failed to build reqwest client: {e}"))?;
+        .map_err(|e| {
+            observe_web_push(WebPushOutcome::ClientSetupFailed);
+            format!("failed to build reqwest client: {e}")
+        })?;
 
+    observe_web_push(WebPushOutcome::Attempted);
     let response = client
         .post(&subscription.endpoint)
         .header("Authorization", auth_header)
@@ -823,14 +909,72 @@ pub async fn dispatch_blind_webpush_wakeup(
         .body(Vec::<u8>::new())
         .send()
         .await
-        .map_err(|e| format!("WebPush POST failed: {e}"))?;
+        .map_err(|e| {
+            let outcome = if e.is_timeout() {
+                WebPushOutcome::TransportTimeout
+            } else if e.is_connect() {
+                WebPushOutcome::TransportConnect
+            } else {
+                WebPushOutcome::TransportFailed
+            };
+            observe_web_push(outcome);
+            format!("WebPush POST failed: {e}")
+        })?;
 
-    Ok(response.status().as_u16())
+    let status = response.status();
+    observe_web_push_result(WebPushOutcome::from_status(status), Some(status));
+    Ok(status.as_u16())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_push_diagnostics_rate_limit_each_fixed_outcome_independently() {
+        let mut last = [None; WEB_PUSH_OUTCOME_COUNT];
+        let now = Instant::now();
+        assert!(allow_web_push_log(
+            &mut last,
+            WebPushOutcome::Ineligible,
+            now
+        ));
+        assert!(!allow_web_push_log(
+            &mut last,
+            WebPushOutcome::Ineligible,
+            now + Duration::from_secs(1),
+        ));
+        assert!(allow_web_push_log(
+            &mut last,
+            WebPushOutcome::Attempted,
+            now
+        ));
+        assert!(allow_web_push_log(
+            &mut last,
+            WebPushOutcome::Ineligible,
+            now + WEB_PUSH_LOG_INTERVAL,
+        ));
+    }
+
+    #[test]
+    fn web_push_diagnostics_classify_provider_response_without_inspecting_body() {
+        for (status, outcome) in [
+            (201, WebPushOutcome::ProviderAccepted),
+            (302, WebPushOutcome::ProviderRedirect),
+            (401, WebPushOutcome::ProviderAuthRejected),
+            (403, WebPushOutcome::ProviderAuthRejected),
+            (404, WebPushOutcome::ProviderSubscriptionGone),
+            (410, WebPushOutcome::ProviderSubscriptionGone),
+            (429, WebPushOutcome::ProviderRateLimited),
+            (400, WebPushOutcome::ProviderClientError),
+            (503, WebPushOutcome::ProviderServerError),
+        ] {
+            assert_eq!(
+                WebPushOutcome::from_status(reqwest::StatusCode::from_u16(status).unwrap()),
+                outcome
+            );
+        }
+    }
 
     #[test]
     fn unpaid_or_under_threshold_stranger_messages_do_not_trigger_wakeup() {
