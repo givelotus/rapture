@@ -378,7 +378,7 @@ export function createCashWebSignInRp(options: {
         issuedAt: mutationTime,
         expiresAt,
       } as const
-      const pending = { request: challenge, method, continuation }
+      const pending: Pending = { request: challenge, method, continuation }
       session.pending.set(nonce, pending)
       session.issued.push(mutationTime)
       issued.push(mutationTime)

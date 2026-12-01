@@ -52,10 +52,11 @@ function fixture() {
     getURL: (path: string) => walletOrigin + '/' + path,
     onConnect: event<[SignInPort]>(),
   }
+  const windowRemoved = event<[number]>()
   const windows = {
-    onRemoved: event<[number]>(),
+    onRemoved: windowRemoved,
     create: jest.fn(async () => ({ id: 71 })),
-    remove: jest.fn(async (id: number) => windows.onRemoved.fire(id)),
+    remove: jest.fn(async (id: number) => windowRemoved.fire(id)),
     update: jest.fn(async () => undefined),
   }
   const dispose = installCashWebSignInBackground({

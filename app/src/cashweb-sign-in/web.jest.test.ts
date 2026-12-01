@@ -37,7 +37,12 @@ const root = {} as HTMLElement
 
 function page(
   values = new Map<string, string>(),
-  options: { hash?: string; opener?: object; framed?: boolean } = {},
+  options: {
+    hash?: string
+    opener?: object
+    framed?: boolean
+    installed?: boolean
+  } = {},
 ) {
   const location = {
     hash: options.hash ?? hint,
@@ -62,6 +67,7 @@ function page(
     fetch,
     history,
     location,
+    navigator: { standalone: options.installed },
     opener: options.opener,
     sessionStorage,
     setTimeout,
@@ -185,7 +191,11 @@ it('fails on foreign, conflicting, missing or redirected return state before sho
 })
 
 it('refuses framed or opener-backed documents and fails closed after navigation', async () => {
-  for (const options of [{ framed: true }, { opener: {} }]) {
+  for (const options of [
+    { framed: true },
+    { opener: {} },
+    { installed: true },
+  ]) {
     const embedded = page(new Map(), options)
     await runWebSignIn(root, embedded.win)
     expect(embedded.location.replace).not.toHaveBeenCalled()

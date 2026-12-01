@@ -151,6 +151,15 @@ export async function runWebSignIn(
     )
       throw new CashWebSignInError('invalid_request')
     parseSignInOrigin(location.origin)
+    const navigator = win.navigator as Navigator & {
+      readonly standalone?: boolean
+    }
+    if (
+      navigator?.standalone ||
+      win.matchMedia?.('(display-mode: standalone), (display-mode: minimal-ui)')
+        .matches
+    )
+      throw new CashWebSignInError('cancelled')
     if (!fragment) {
       win.sessionStorage.removeItem(storageKey)
       throw new CashWebSignInError('cancelled')

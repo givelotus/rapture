@@ -20,7 +20,7 @@ if (!nginxOrigin)
 const temporary = await mkdtemp(join(tmpdir(), 'cashweb-sign-in-'))
 const fixturePage =
   '<!doctype html><script src="/cashweb-sign-in-test-fixture.js"></script>'
-const resources: Array<() => Promise<unknown>> = []
+const resources = []
 const returnPath = '/cashweb/sign-in/v1/return'
 const fixtureRoot = new URL('cashweb-sign-in-fixture.ts', import.meta.url)
 const extensionRoot = new URL('../../dist/extensions/chrome/', import.meta.url)
@@ -73,7 +73,7 @@ try {
     fixtureBundle,
   )
 
-  async function https(listener?: Parameters<typeof createServer>[1]) {
+  async function https(listener) {
     const server = createServer(options, listener)
     server.listen(0)
     await once(server, 'listening')
@@ -151,7 +151,7 @@ try {
   const probe = await webContext.newPage()
   const walletResponse = await probe.goto(walletEndpoint)
   assert.equal(walletResponse?.status(), 200)
-  const headers = await walletResponse!.allHeaders()
+  const headers = await walletResponse.allHeaders()
   assert.equal(headers['cache-control'], 'no-store')
   assert.equal(headers['referrer-policy'], 'no-referrer')
   assert.equal(headers['cross-origin-opener-policy'], 'same-origin')
@@ -159,17 +159,12 @@ try {
   assert.equal(new URL(probe.url()).pathname, '/sign-in')
   await probe.close()
 
-  async function seed(
-    context: typeof webContext,
-    base: string,
-    format: 'root32' | 'bip39',
-  ) {
+  async function seed(context, base, format) {
     const fixture = await context.newPage()
     try {
       await fixture.goto(base + '/cashweb-sign-in-test-fixture.html')
       await fixture.evaluate(
-        (format: string) =>
-          Reflect.get(window, 'seedCashWebSignInTestAccount')(format),
+        format => Reflect.get(window, 'seedCashWebSignInTestAccount')(format),
         format,
       )
     } finally {
@@ -177,12 +172,7 @@ try {
     }
   }
 
-  async function signIn(
-    context: typeof webContext,
-    method: 'extension' | 'web',
-    site = origin,
-    independent = false,
-  ) {
+  async function signIn(context, method, site = origin, independent = false) {
     const initial = await context.newPage()
     await initial.goto(site)
     let page = initial
@@ -252,8 +242,8 @@ try {
     return proof.publicKey
   }
 
-  let restoredRoot32: string | undefined
-  for (const format of ['root32', 'bip39'] as const) {
+  let restoredRoot32
+  for (const format of ['root32', 'bip39']) {
     await seed(extensionContext, extensionUrl, format)
     await seed(webContext, walletOrigin, format)
     const extensionKey = await signIn(extensionContext, 'extension')
