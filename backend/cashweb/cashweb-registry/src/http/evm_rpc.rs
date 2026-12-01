@@ -1839,7 +1839,7 @@ async fn proxy_ws_connection<S>(
                         let charged = tokio::select! {
                             biased;
                             _ = tokio::time::sleep_until(quota_deadline) => continue,
-                            result = quota.charge(customer, cost.units, now_seconds()) => result,
+                            result = quota.charge_for_chain(chain.descriptor(), customer, cost.units, now_seconds()) => result,
                         };
                         if tokio::time::Instant::now() >= quota_deadline { continue; }
                         if charged.is_err() {
@@ -1935,7 +1935,7 @@ async fn proxy_ws_connection<S>(
                                     if tokio::time::Instant::now() >= deadline.min(expiry_deadline) { continue; }
                                     break;
                                 },
-                                result = quota.charge(customer, 1, now_seconds()) => result,
+                                result = quota.charge_for_chain(chain.descriptor(), customer, 1, now_seconds()) => result,
                             };
                             if tokio::time::Instant::now() >= delivery_deadline {
                                 if tokio::time::Instant::now() >= deadline.min(expiry_deadline) { continue; }
@@ -2095,7 +2095,7 @@ async fn proxy_rpc_inner(
         }
         runtime
             .customer_quota
-            .charge(customer, cost.units, now_seconds())
+            .charge_for_chain(chain.descriptor(), customer, cost.units, now_seconds())
             .await
             .map_err(|denial| quota_error("rpc_hourly_quota", cost.broadcast, denial))?;
     } else {
@@ -2110,7 +2110,12 @@ async fn proxy_rpc_inner(
             .map_err(|error| preflight_broadcast_error(error, cost.broadcast))?;
         runtime
             .anonymous_quota
-            .charge(quota_ip(peer.0), cost.units, now_seconds())
+            .charge_for_chain(
+                chain.descriptor(),
+                quota_ip(peer.0),
+                cost.units,
+                now_seconds(),
+            )
             .await
             .map_err(|denial| quota_error("rpc_hourly_quota", cost.broadcast, denial))?;
     }
@@ -5321,9 +5326,11 @@ mod tests {
         let b = EvmRpcRuntime::new(&conf, chains, &session, backend)
             .unwrap()
             .unwrap();
+        let chain = a.chain("monad-testnet").unwrap().descriptor();
         let customer = customer_address();
         // Redis expiry uses real UTC time, so this bucket must still be live.
         let now = now_seconds();
+        // Leave a full pre-cutover counter under the primary chain.
         assert_eq!(
             a.customer_quota
                 .charge(customer, 2, now)
@@ -5334,17 +5341,30 @@ mod tests {
                 .remaining,
             0
         );
+        assert_eq!(
+            a.customer_quota
+                .charge_for_chain(chain, customer, 2, now)
+                .await
+                .unwrap()
+                .snapshot()
+                .unwrap()
+                .remaining,
+            0
+        );
         // This is the same handle passed to the WebSocket request/notification loop.
         let ws_quota = b.customer_quota.clone();
         assert!(matches!(
-            ws_quota.charge(customer, 1, now).await,
+            ws_quota.charge_for_chain(chain, customer, 1, now).await,
             Err(QuotaDenial::Exhausted { .. })
         ));
         let ip: IpAddr = "192.0.2.1".parse().unwrap();
-        a.anonymous_quota.charge(ip, 1, now).await.unwrap();
+        a.anonymous_quota
+            .charge_for_chain(chain, ip, 1, now)
+            .await
+            .unwrap();
         assert_eq!(
             b.anonymous_quota
-                .charge(ip, 1, now)
+                .charge_for_chain(chain, ip, 1, now)
                 .await
                 .unwrap()
                 .snapshot()
@@ -5353,7 +5373,7 @@ mod tests {
             0
         );
         assert!(matches!(
-            a.anonymous_quota.charge(ip, 1, now).await,
+            a.anonymous_quota.charge_for_chain(chain, ip, 1, now).await,
             Err(QuotaDenial::Exhausted { .. })
         ));
     }

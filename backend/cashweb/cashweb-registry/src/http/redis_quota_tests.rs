@@ -119,7 +119,7 @@ async fn cancelled_callers_cannot_accumulate_unanswered_redis_commands() {
                     } else {
                         let _caller_permit = node.permits.clone().try_acquire_owned().unwrap();
                         node.execute(
-                            QuotaDomain::EvmCustomer,
+                            ("v1", "monad-regtest", QuotaDomain::EvmCustomer),
                             b"payer".to_vec(),
                             1,
                             7,

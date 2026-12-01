@@ -79,7 +79,7 @@ pub(crate) enum ElectrumPayer {
 /// One chain's Electrum upstreams and the block that identifies the chain.
 #[derive(Clone, Debug)]
 pub(crate) struct ElectrumChain {
-    pub(crate) id: String,
+    pub(crate) descriptor: &'static cashweb_config::ProtocolChainDescriptor,
     pub(crate) urls: Vec<Url>,
     pub(crate) checkpoint_height: u64,
     pub(crate) checkpoint_hash: String,
@@ -383,7 +383,7 @@ async fn connect_verified(
                 false => {
                     // The URL may hold credentials; only the chain is named.
                     tracing::warn!(
-                        chain = %chain.id,
+                        chain = %chain.descriptor.id,
                         "Electrum upstream did not return the configured checkpoint block"
                     );
                     None
@@ -496,7 +496,16 @@ pub(crate) fn upgrade(
                 let _ = socket.send(ClientWsMessage::Close(None)).await;
                 return;
             };
-            forward(socket, upstream, &runtime, payer, timeout, deadline).await;
+            forward(
+                socket,
+                upstream,
+                &runtime,
+                chain.descriptor,
+                payer,
+                timeout,
+                deadline,
+            )
+            .await;
         })
         .into_response())
 }
@@ -505,6 +514,7 @@ async fn forward(
     socket: WebSocket,
     mut upstream: Upstream,
     runtime: &BitcoinProxyRuntime,
+    chain: &'static cashweb_config::ProtocolChainDescriptor,
     payer: ElectrumPayer,
     request_timeout: Duration,
     session_deadline: tokio::time::Instant,
@@ -598,7 +608,7 @@ async fn forward(
                 let charged = tokio::select! {
                     biased;
                     _ = tokio::time::sleep_until(quota_deadline) => continue,
-                    result = runtime.charge_electrum(payer, cost, broadcast) => result,
+                    result = runtime.charge_electrum(chain, payer, cost, broadcast) => result,
                 };
                 // Returning to the biased outer loop preserves existing close handling.
                 // The blocking transaction retains its worker permit until real completion.
