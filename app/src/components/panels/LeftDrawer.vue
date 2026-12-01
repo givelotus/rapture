@@ -35,13 +35,13 @@
     >
       <!-- WAI-ARIA tabs pattern (ticket #214): each rail item selects which list the column beside
       it shows (settings panel / chat list / forum topics -- the role="tabpanel" blocks below), and
-      the contacts/forum items additionally navigate the main pane. Selecting a view is what makes
-      them tabs; Settings does not navigate at all, so a nav-landmark-with-links model would be
-      wrong for it. Quasar's q-tabs/q-tab supply role=tablist/tab, aria-selected and the vertical
-      orientation; this file adds the tablist name and the tab <-> tabpanel wiring. -->
+      route-backed tabs can also navigate the main pane. Quasar supplies the tab roles, selection
+      and vertical keyboard navigation. This file names the tablist and associates each tab with
+      its panel. -->
       <q-tabs
-        v-model="tab"
+        :model-value="tab"
         vertical
+        @update:model-value="selectRailTab"
         class="col full-width"
         content-class="settings-pin-content"
         :aria-label="$t('leftDrawer.railLabel')"
@@ -514,7 +514,8 @@ export default defineComponent({
       return switchTab(router, '/forum', railStep)
     }
     function openSettingsTab() {
-      if (isNarrow.value) emit('closeDrawer')
+      // A committed navigation closes the overlay; tapping the current page has no commit.
+      if (isNarrow.value && route.path === '/settings') emit('closeDrawer')
       return switchTab(router, '/settings')
     }
     function openWalletTab() {
@@ -591,20 +592,16 @@ export default defineComponent({
       },
     )
 
-    // Drives the left rail's active-tab highlight (`q-tabs v-model="tab"`). A plain, freely
-    // settable ref -- NOT a computed getter/setter (an earlier version of this fix tried that,
-    // and broke tab-clicking entirely: a getter re-derives on every *read*, so as long as
-    // route.path still started with /forum -- true for basically the whole time you're using the
-    // app, since / redirects there -- it unconditionally overrode any click to 'settings' or
-    // 'contacts' right back to 'forum' before Quasar could even render the change). What's
-    // actually wanted is a one-time *side effect* on route *change*, not a permanent override on
-    // every read -- that's a `watch`, not a `computed`. `useRoute()`'s reactive `route` is the
-    // Composition API's own, more direct seam onto routing state (vs. the Options API
-    // string-path watcher an earlier attempt used, which didn't reliably fire in at least one
-    // real session).
+    // Local selections survive until the next route change.
     const tab = ref<
       'chats' | 'contacts' | 'wallet' | 'dapp-bridge' | 'settings' | 'forum'
     >('chats')
+    function selectRailTab(next: typeof tab.value) {
+      // QTab emits its selection before the click starts navigation. Keep the current drawer
+      // until the route watcher sees Settings commit, even when its page loads slowly.
+      if (next === 'settings' && route.path !== '/settings') return
+      tab.value = next
+    }
     // These pages own their list/detail navigation. Other rail selections (notably
     // Contacts without a route change) still need their secondary drawer panel.
     const pageOwnsNavigation = computed(
@@ -748,6 +745,7 @@ export default defineComponent({
       openChatsTab,
       openForumTab,
       openSettingsTab,
+      selectRailTab,
       openWalletTab,
       openDappBridgeTab,
       openDappBridgeMainPage,

@@ -111,14 +111,15 @@ describe('SettingsPanel wallet-action split (#399)', () => {
     wrapper.unmount()
   })
 
-  it('emits closeDrawer on narrow screen when navigating', async () => {
+  it('lets the layout close the narrow drawer after Settings navigation commits', async () => {
     mockWidth = 390
     const { wrapper } = mountPanel()
     const settingsBtn = wrapper
       .findAll('button')
       .find(b => b.text() === 'SettingPanel.settings')
     await settingsBtn!.trigger('click')
-    expect(wrapper.emitted('closeDrawer')).toHaveLength(1)
+    expect(mockRouterPush).toHaveBeenCalledWith('/settings')
+    expect(wrapper.emitted('closeDrawer')).toBeUndefined()
     wrapper.unmount()
   })
 

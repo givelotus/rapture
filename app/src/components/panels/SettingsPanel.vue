@@ -147,11 +147,7 @@ export default defineComponent({
     }
 
     function openSettings() {
-      const r = getRouter()
-      maybeCloseDrawer('/settings')
-      if (r) {
-        return r.push('/settings')
-      }
+      return getRouter()?.push('/settings')
     }
 
     function openBackup() {

@@ -3,6 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import enUS from 'src/i18n/en-us'
 import MainLayout from './MainLayout.vue'
@@ -29,10 +30,21 @@ jest.mock('src/stores/contacts', () => ({
   }),
 }))
 const mockRouterRef: { current: any } = { current: undefined }
-jest.mock('vue-router', () => ({
-  useRoute: () => mockRouterRef.current.currentRoute.value,
-  useRouter: () => mockRouterRef.current,
-}))
+jest.mock('vue-router', () => {
+  const actual = jest.requireActual('vue-router')
+  return {
+    ...actual,
+    useRoute: () =>
+      mockRouterRef.current?.currentRoute.value ?? actual.useRoute(),
+    useRouter: () => mockRouterRef.current ?? actual.useRouter(),
+  }
+})
+jest.mock(
+  require.resolve('@vue/devtools-api', {
+    paths: [require.resolve('vue-router')],
+  }),
+  () => ({ setupDevtoolsPlugin: () => undefined }),
+)
 const mockUnread = { value: 3 }
 jest.mock('src/stores/chats', () => ({
   useChatStore: () =>
@@ -141,7 +153,7 @@ function loadQuasar(): any {
   return g.Quasar
 }
 
-async function mountReal(width: number) {
+async function mountReal(width: number, realRouter?: Router) {
   Object.defineProperty(window, 'innerWidth', {
     configurable: true,
     value: width,
@@ -151,17 +163,17 @@ async function mountReal(width: number) {
   // the way a real resize does (Quasar debounces the listener).
   window.dispatchEvent(new Event('resize'))
   await new Promise(resolve => setTimeout(resolve, 120))
-  const router = createFakeRouter()
-  mockRouterRef.current = router
+  const router = realRouter ?? createFakeRouter()
+  mockRouterRef.current = realRouter ? undefined : router
   const host = document.createElement('div')
   document.body.appendChild(host)
   const wrapper = mount(MainLayout, {
     attachTo: host,
     global: {
-      plugins: [quasarUmd],
+      plugins: realRouter ? [quasarUmd, realRouter] : [quasarUmd],
       stubs: { RouterView: true },
       mocks: {
-        $router: router,
+        ...(realRouter ? {} : { $router: router }),
         $t: translate,
         $status: { setup: true },
         $relay: { connected: true },
@@ -326,6 +338,155 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
     expect(drawerIsOverlayOpen()).toBe(true)
     wrapper.unmount()
   })
+
+  it.each([1024, 390])(
+    'keeps the Forum drawer in place until the Settings route commits at %s px',
+    async width => {
+      const page = { template: '<div />' }
+      let resolveSettings!: (component: typeof page) => void
+      const settings = new Promise<typeof page>(resolve => {
+        resolveSettings = resolve
+      })
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/forum', component: page },
+          { path: '/settings', component: () => settings },
+        ],
+      })
+      await router.push('/forum')
+      const { wrapper } = await mountReal(width, router)
+      try {
+        if (width === 390) {
+          ;(wrapper.vm as any).toggleMyDrawerOpen()
+          await flushPromises()
+        }
+        const settingsTab = document.getElementById('rail-tab-settings')!
+        const forumTab = document.getElementById('rail-tab-forum')!
+        const forumPanel = document.getElementById('rail-panel-forum')!
+        forumTab.focus()
+        forumTab.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'End',
+            keyCode: 35,
+            bubbles: true,
+          }),
+        )
+        expect(document.activeElement).toBe(settingsTab)
+        expect(forumTab.getAttribute('aria-selected')).toBe('true')
+        settingsTab.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            keyCode: 13,
+            bubbles: true,
+          }),
+        )
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/forum')
+        expect(forumTab.getAttribute('aria-selected')).toBe('true')
+        expect(forumPanel.style.display).not.toBe('none')
+        expect(settingsTab.getAttribute('aria-selected')).toBe('false')
+        if (width === 390) expect(drawerIsOverlayOpen()).toBe(true)
+        else
+          expect(
+            wrapper.get('.list-column').attributes('style') ?? '',
+          ).not.toContain('display: none')
+
+        resolveSettings(page)
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings')
+        expect(settingsTab.getAttribute('aria-selected')).toBe('true')
+        if (width === 390) expect(drawerIsOverlayOpen()).toBe(false)
+        else
+          expect(wrapper.get('.list-column').attributes('style')).toContain(
+            'display: none',
+          )
+      } finally {
+        resolveSettings(page)
+        await flushPromises()
+        wrapper.unmount()
+      }
+    },
+  )
+
+  it.each([
+    ['/forum', 'forum'],
+    ['/docs', 'settings'],
+  ])(
+    'keeps selection and overlay when Settings navigation from %s is blocked',
+    async (from, selectedTab) => {
+      const page = { template: '<div />' }
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: from, component: page },
+          { path: '/settings', component: page },
+        ],
+      })
+      await router.push(from)
+      const { wrapper } = await mountReal(390, router)
+      const openOverlay = async () => {
+        ;(wrapper.vm as any).toggleMyDrawerOpen()
+        await flushPromises()
+        expect(drawerIsOverlayOpen()).toBe(true)
+      }
+      const settingsTab = document.getElementById('rail-tab-settings')!
+      const activateSettingsRow = () => {
+        const row = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '#rail-panel-settings .q-item',
+          ),
+        ).find(
+          el =>
+            el.querySelector('.q-item__section--main')?.textContent?.trim() ===
+            'Settings',
+        )!
+        row.focus()
+        expect(document.activeElement).toBe(row)
+        row.dispatchEvent(
+          new KeyboardEvent('keyup', {
+            key: 'Enter',
+            keyCode: 13,
+            bubbles: true,
+          }),
+        )
+      }
+      const activateSettings =
+        from === '/forum' ? () => settingsTab.click() : activateSettingsRow
+      try {
+        await openOverlay()
+        const removeGuard = router.beforeEach(to => to.path !== '/settings')
+        activateSettings()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe(from)
+        expect(
+          document
+            .getElementById(`rail-tab-${selectedTab}`)
+            ?.getAttribute('aria-selected'),
+        ).toBe('true')
+        expect(drawerIsOverlayOpen()).toBe(true)
+        removeGuard()
+
+        activateSettings()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings')
+        expect(drawerIsOverlayOpen()).toBe(false)
+
+        await openOverlay()
+        activateSettingsRow()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings')
+        expect(drawerIsOverlayOpen()).toBe(true)
+
+        settingsTab.click()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings')
+        expect(drawerIsOverlayOpen()).toBe(false)
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
 
   it('closes the real overlay after picking a destination and focuses the main region', async () => {
     const { wrapper } = await mountReal(390)
