@@ -17,7 +17,12 @@ on:
         type: choice
         required: true
         default: checks
-        options: [checks, pwa, marketing, relay, gateway]
+        options: [checks, pwa, relay, gateway]
+      wallet_network:
+        description: Optional base wallet network for the Rapture PWA image
+        type: choice
+        default: default
+        options: [default, lotus-v2-testnet]
 
 permissions:
   contents: read
@@ -68,6 +73,7 @@ jobs:
     env:
       REGISTRY: us-central1-docker.pkg.dev/chancellor-platform/rapture
       COMPONENT: ${{ inputs.component }}
+      WALLET_NETWORK: ${{ inputs.wallet_network }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -80,7 +86,7 @@ jobs:
           service_account: rapture-github-builder@chancellor-platform.iam.gserviceaccount.com
           create_credentials_file: false
           token_format: access_token
-      - name: Build and publish immutable revision
+      - name: Build and publish a digest-pinned release candidate
         shell: bash
         env:
           REGISTRY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
@@ -94,14 +100,20 @@ jobs:
 
           case "$COMPONENT" in
             pwa)
+              base_chain=""
+              case "$WALLET_NETWORK" in
+                default) ;;
+                lotus-v2-testnet) base_chain="$WALLET_NETWORK" ;;
+                *) exit 64 ;;
+              esac
               build=(--file app/Dockerfile --target pwa
                 --build-arg APP_BRAND=rapture
                 --build-arg "QCLI_GIT_COMMIT_HASH=$GITHUB_SHA"
                 --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im
                 --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet
+                --build-arg "QCLI_FRANK_BASE_CHAIN=$base_chain"
                 --build-arg QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD)
               ;;
-            marketing) build=(--file marketing/Dockerfile) ;;
             relay)
               build=(--file backend/labs/Dockerfile.cluster --target relay --build-arg CARGO_BUILD_JOBS=2
                 --build-arg "FDB_CLIENT_IMAGE=$REGISTRY/foundationdb-build-base@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a")
@@ -111,8 +123,9 @@ jobs:
           esac
 
           metadata="$RUNNER_TEMP/rapture-image-metadata.json"
+          release_tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           docker buildx build --platform linux/amd64 --push --metadata-file "$metadata" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$REGISTRY/$COMPONENT:$GITHUB_SHA" "${build[@]}" .
+            --tag "$REGISTRY/$COMPONENT:$release_tag" "${build[@]}" .
           digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")"
           printf '%s@%s\n' "$REGISTRY/$COMPONENT" "$digest" >> "$GITHUB_STEP_SUMMARY"
