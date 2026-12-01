@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
-import type { CashWebSignInRequest } from '../../src/index.ts'
+import type { CashWebSignInRequest } from '../../src/cashweb-sign-in.ts'
 import {
   createCashWebSignInRp,
   ISSUE_PATH,
@@ -13,8 +13,8 @@ import {
 } from './rp.mts'
 
 const codec = createRequire(import.meta.url)(
-  '../../src/index.ts',
-) as typeof import('../../src/index.ts')
+  '../../src/cashweb-sign-in.ts',
+) as typeof import('../../src/cashweb-sign-in.ts')
 const {
   CASHWEB_SIGN_IN_ASSERTION,
   CASHWEB_SIGN_IN_PATHS,

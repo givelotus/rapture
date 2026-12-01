@@ -4,7 +4,7 @@ import {
   type CashWebSignInAssertion,
   type CashWebSignInFailureCode,
   type CashWebSignInRequest,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import {
   ACCOUNT_CHANGED_CHANNEL,
   openLocalAccountCustody,

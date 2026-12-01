@@ -5,7 +5,7 @@ import {
   parseCashWebSignInAssertion,
   parseCashWebSignInRequest,
   parseSignInOrigin,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import {
   isSignInCallId,
   SIGN_IN_DOCUMENT_PORT,

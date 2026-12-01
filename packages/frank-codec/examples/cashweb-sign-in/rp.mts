@@ -6,11 +6,11 @@ import type {
   ServerResponse,
 } from 'node:http'
 import { createRequire } from 'node:module'
-import type { CashWebSignInRequest } from '../../src/index.ts'
+import type { CashWebSignInRequest } from '../../src/cashweb-sign-in.ts'
 
 const codec = createRequire(import.meta.url)(
-  '../../src/index.ts',
-) as typeof import('../../src/index.ts')
+  '../../src/cashweb-sign-in.ts',
+) as typeof import('../../src/cashweb-sign-in.ts')
 const {
   CASHWEB_SIGN_IN_PATHS,
   CASHWEB_SIGN_IN_REQUEST,

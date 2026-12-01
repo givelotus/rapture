@@ -6,7 +6,7 @@ import {
   parseCashWebSignInRequest,
   parseSignInOrigin,
   type CashWebSignInRequest,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { createApprovalWindow } from './approval-window'
 import {
   isSignInCallId,

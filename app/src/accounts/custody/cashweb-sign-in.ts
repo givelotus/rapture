@@ -5,7 +5,7 @@ import {
   signInOriginBytes,
   type CashWebSignInAssertion,
   type CashWebSignInRequest,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import {
   CASHWEB_SIGN_IN_DOMAIN_PURPOSE,
   deriveDomainRoot,

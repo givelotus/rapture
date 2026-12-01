@@ -13,7 +13,7 @@ import {
   assertSignInCurrent,
   CashWebSignInError,
   parseCashWebSignInRequest,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { signCashWebSiteRequest } from './cashweb-sign-in'
 import {
   capture,

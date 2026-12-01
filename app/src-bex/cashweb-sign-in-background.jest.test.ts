@@ -2,7 +2,7 @@
 import {
   CASHWEB_SIGN_IN_ASSERTION,
   CASHWEB_SIGN_IN_REQUEST,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { installCashWebSignInBackground } from './cashweb-sign-in-background'
 import {
   SIGN_IN_APPROVAL_PAGE,

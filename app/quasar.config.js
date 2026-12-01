@@ -591,6 +591,10 @@ export default configure(ctx => {
             __dirname,
             '../packages/crypto-box/dist/index.js',
           ),
+          '@frank/codec/cashweb-sign-in': path.resolve(
+            __dirname,
+            '../packages/frank-codec/src/cashweb-sign-in.ts',
+          ),
           '@frank/codec': path.resolve(
             __dirname,
             '../packages/frank-codec/src',

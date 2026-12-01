@@ -7,7 +7,7 @@ import {
   parseSignInOrigin,
   type CashWebSignInAssertion,
   type CashWebSignInRequest,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { SIGN_IN_PAGE_MESSAGE } from './cashweb-sign-in-channel'
 
 export interface CashWebSignInProvider {

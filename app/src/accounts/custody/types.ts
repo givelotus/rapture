@@ -1,7 +1,10 @@
 import type { RecoveryPublicMetadata } from '@frank/account-recovery'
 import type { VaultReceipt, VaultWriteIntent } from '@frank/account-vault'
 import type { DomainRoot } from '@frank/domain-roots'
-import type { CashWebSignInAssertion, CashWebSignInRequest } from '@frank/codec'
+import type {
+  CashWebSignInAssertion,
+  CashWebSignInRequest,
+} from '@frank/codec/cashweb-sign-in'
 import type {
   NostrKeyScope,
   SignedNostrEvent,

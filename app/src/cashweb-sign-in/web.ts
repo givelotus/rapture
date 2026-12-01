@@ -11,7 +11,7 @@ import {
   SIGN_IN_FRAGMENT_LIMIT,
   SIGN_IN_JSON_LIMIT,
   SIGN_IN_LIFETIME_SECONDS,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { approveSignIn, renderSignInError, signInErrorCode } from './approval'
 
 const walletPath = '/sign-in'

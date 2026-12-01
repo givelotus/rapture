@@ -8,6 +8,11 @@ import {
 } from '@frank/account-recovery'
 import { createVaultWriteIntent, openPreviewVault } from '@frank/account-vault'
 import { aad } from '../../../../../packages/account-vault/src/encoding'
+import {
+  CASHWEB_SIGN_IN_REQUEST,
+  CashWebSignInError,
+  encodeSignInBase64url,
+} from '@frank/codec/cashweb-sign-in'
 import { DOMAIN_PURPOSES, type DomainRoot } from '@frank/domain-roots'
 import {
   openAccountCustody,
@@ -600,6 +605,25 @@ async function regressions() {
     )
     roots.forEach(root => root.bytes.fill(0))
     capability.close()
+    const now = Math.floor(Date.now() / 1000)
+    const signIn = await later.prepareCashWebSignIn({
+      type: CASHWEB_SIGN_IN_REQUEST,
+      origin: 'https://shop.example',
+      nonce: encodeSignInBase64url(new Uint8Array(32)),
+      issuedAt: now,
+      expiresAt: now + 180,
+    })
+    let signInUnavailable = false
+    try {
+      await signIn.approve(() => undefined)
+    } catch (error) {
+      signInUnavailable =
+        error instanceof CashWebSignInError && error.code === 'unsupported'
+    }
+    assert(
+      signInUnavailable,
+      'stored purpose roots cannot substitute for a sign-in root',
+    )
     equal(await record(), before, 'opening an older account rewrites nothing')
   })
 

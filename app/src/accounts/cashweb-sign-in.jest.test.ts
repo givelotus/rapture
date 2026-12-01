@@ -8,7 +8,7 @@ import {
   CashWebSignInError,
   verifyCashWebSignInAssertion,
   type CashWebSignInRequest,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { DOMAIN_PURPOSES, registryEntry } from '@frank/domain-roots'
 import {
   openAccountCustody,

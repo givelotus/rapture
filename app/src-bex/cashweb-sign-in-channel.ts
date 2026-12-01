@@ -1,7 +1,7 @@
 import type {
   CashWebSignInAssertion,
   CashWebSignInFailureCode,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 
 export const SIGN_IN_PAGE_MESSAGE = 'cashweb-sign-in:v1'
 export const SIGN_IN_DOCUMENT_PORT = 'cashweb-sign-in:document:v1'

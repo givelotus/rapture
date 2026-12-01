@@ -5,7 +5,7 @@ import {
   CASHWEB_SIGN_IN_PATHS,
   CASHWEB_SIGN_IN_REQUEST,
   encodeSignInBase64url,
-} from '@frank/codec'
+} from '@frank/codec/cashweb-sign-in'
 import { approveSignIn, renderSignInError } from './approval'
 import { runWebSignIn } from './web'
 

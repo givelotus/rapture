@@ -1,4 +1,4 @@
-import type { CashWebSignInFailureCode } from '@frank/codec'
+import type { CashWebSignInFailureCode } from '@frank/codec/cashweb-sign-in'
 
 export const en = {
   title: 'Sign in with Rapture',
