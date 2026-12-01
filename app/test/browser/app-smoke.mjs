@@ -14,6 +14,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createPwaPreviewServer } from '../../scripts/serve-pwa.mjs'
+import brandConfig from '../../config/brand.cjs'
+
+const { rapture } = brandConfig.BUILTIN_BRANDS
 
 const distDir = fileURLToPath(new URL('../../dist/pwa/', import.meta.url))
 if (!existsSync(join(distDir, 'index.html'))) {
@@ -145,6 +148,116 @@ try {
 
   await send('Runtime.enable')
   await send('Page.enable')
+
+  // Hold the application bundles back to inspect just the first paint of the served HTML.
+  await send('Network.enable')
+  await send('Network.setBlockedURLs', { urls: ['*.js*', '*.css*'] })
+  const startupLoadTimeout = AbortSignal.timeout(10_000)
+  const startupLoaded = new Promise((resolve, reject) => {
+    function onMessage(event) {
+      if (JSON.parse(String(event.data)).method !== 'Page.loadEventFired')
+        return
+      socket.removeEventListener('message', onMessage)
+      resolve()
+    }
+    socket.addEventListener('message', onMessage, {
+      signal: startupLoadTimeout,
+    })
+    startupLoadTimeout.addEventListener(
+      'abort',
+      () => {
+        reject(new Error('Timed out loading the static startup screen'))
+      },
+      { once: true },
+    )
+  })
+  await Promise.all([
+    startupLoaded,
+    send('Page.navigate', { url: `${origin}/?first-paint=1#/settings` }),
+  ])
+
+  const firstPaint = {}
+  for (const scheme of ['light', 'dark']) {
+    await send('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'prefers-color-scheme', value: scheme },
+        {
+          name: 'prefers-reduced-motion',
+          value: scheme === 'dark' ? 'reduce' : 'no-preference',
+        },
+      ],
+    })
+    const paint = await send('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => {
+        const root = document.querySelector('#q-app:empty');
+        if (!root) return null;
+        const style = getComputedStyle(root);
+        const spinner = getComputedStyle(root, '::before');
+        const canvas = document.createElement('canvas').getContext('2d');
+        function colorPixel(color) {
+          canvas.clearRect(0, 0, 1, 1);
+          canvas.fillStyle = color;
+          canvas.fillRect(0, 0, 1, 1);
+          return Array.from(canvas.getImageData(0, 0, 1, 1).data);
+        }
+        const accentPixel = colorPixel(spinner.borderTopColor);
+        const isRapture = document.title === ${JSON.stringify(
+          rapture.productName,
+        )};
+        const palette = ${JSON.stringify(rapture.palette[scheme])};
+        const { top, right, bottom, left } = root.getBoundingClientRect();
+        return {
+          backgroundImage: style.backgroundImage,
+          backgroundColor: style.backgroundColor,
+          accent: spinner.borderTopColor,
+          spinnerVisible: spinner.content !== 'none' &&
+            !['none', 'hidden'].includes(spinner.borderTopStyle) &&
+            parseFloat(spinner.borderTopWidth) > 0 &&
+            accentPixel[3] > 0 &&
+            spinner.borderTopColor !== style.backgroundColor,
+          paletteMatches: !isRapture || (
+            String(colorPixel(style.backgroundColor)) === String(colorPixel(palette.background)) &&
+            String(accentPixel) === String(colorPixel(palette.accentText))
+          ),
+          animation: spinner.animationName,
+          fillsViewport: top === 0 && left === 0 && right === innerWidth && bottom === innerHeight,
+        };
+      })()`,
+    })
+    const state = paint.result.value
+    assert.ok(state, 'Expected a static startup screen before the app mounts')
+    assert.equal(
+      state.backgroundImage,
+      'none',
+      'Startup must not paint a synthetic toolbar',
+    )
+    assert.ok(
+      state.fillsViewport,
+      'Startup background must cover the whole viewport',
+    )
+    assert.ok(
+      state.spinnerVisible,
+      'Startup must indicate that the app is loading',
+    )
+    assert.ok(
+      state.paletteMatches,
+      `Expected the Rapture ${scheme} startup palette, got ${state.backgroundColor} and ${state.accent}`,
+    )
+    firstPaint[scheme] = state
+  }
+  assert.notEqual(
+    firstPaint.light.backgroundColor,
+    firstPaint.dark.backgroundColor,
+  )
+  assert.notEqual(firstPaint.light.animation, 'none')
+  assert.equal(firstPaint.dark.animation, 'none')
+  console.log(
+    '[browser-smoke] Static startup paint follows the system scheme and motion preferences',
+    firstPaint,
+  )
+  await send('Emulation.setEmulatedMedia', { features: [] })
+  await send('Network.setBlockedURLs', { urls: [] })
 
   // Stub external network fetches so the browser smoke test is 100% deterministic & offline
   await send('Page.addScriptToEvaluateOnNewDocument', {

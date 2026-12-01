@@ -369,6 +369,13 @@ export default configure(ctx => {
       productName: activeBrand.productName,
       productDescription: activeBrand.description,
       brandId: activeBrand.id,
+      startupLightBackground:
+        activeBrand.palette?.light.background ?? activeBrand.backgroundColor,
+      startupLightAccent:
+        activeBrand.palette?.light.accentText ?? activeBrand.themeColor,
+      // Older iOS WebKit can resolve system colors to the light palette in dark mode.
+      startupDarkBackground: activeBrand.palette?.dark.background ?? '#121212',
+      startupDarkAccent: activeBrand.palette?.dark.accentText ?? '#fff',
     },
 
     // Full list of options: https://quasar.dev/quasar-cli/quasar-conf-js#Property%3A-build
