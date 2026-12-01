@@ -1,5 +1,10 @@
 import { PROTOCOL_CHAINS } from '@frank/wallet/chain/chains-registry'
-import { MAIN_WALLET_ID, WALLET_CONFIGS } from './wallet-configs'
+import {
+  buildWalletConfigs,
+  getWalletNetworkLabel,
+  MAIN_WALLET_ID,
+  WALLET_CONFIGS,
+} from './wallet-configs'
 import { walletNetworkMetadata } from './wallet-support'
 
 it('preserves established wallet row order and covers each network setting kind once', () => {
@@ -48,3 +53,23 @@ it('retains real metadata consumers across EVM, Solana and UTXO wallet rows', ()
     expect(metadata[index]?.kind).toBe(row.id)
   }
 })
+
+it('shows the canonical Lotus testnet name for its deployed base-wallet row', () => {
+  const [row] = buildWalletConfigs(PROTOCOL_CHAINS['lotus-v2-testnet'])
+  expect(row.id).toBe('lotus-v2-testnet')
+  expect(getWalletNetworkLabel(row, true, key => key)).toBe('Lotus Testnet')
+})
+
+it.each([
+  ['bitcoin', false, 'walletPanel.bitcoin'],
+  ['bitcoin', true, 'walletPanel.bitcoinTestnet'],
+  ['ethereum', true, 'walletPanel.ethereumTestnet'],
+  ['solana', true, 'Solana Devnet'],
+] as const)(
+  'retains the %s caption with testnet mode %s',
+  (id, testnet, caption) => {
+    const row = buildWalletConfigs().find(wallet => wallet.id === id)
+    if (!row) throw new Error(`Missing wallet row: ${id}`)
+    expect(getWalletNetworkLabel(row, testnet, key => key)).toBe(caption)
+  },
+)
