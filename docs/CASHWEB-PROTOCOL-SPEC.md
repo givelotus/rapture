@@ -165,6 +165,209 @@ Its numeric value, chain-adapter/transaction-family registry, applicable route a
 exact calldata bytes and known-answer/hostile vectors are **UNALLOCATED** until reviewed. No target
 transaction is admitted under the legacy tag and no legacy transaction is reinterpreted as T4.
 
+<a id="cashweb-sign-in-v1"></a>
+
+### 3.4 CashWeb Sign-In v1
+
+**PROPOSED.** A website (the relying party, RP) can offer **Continue with Rapture**. After a person
+approves in their wallet, the RP learns a stable public key specific to its HTTPS origin. It
+verifies possession itself and issues its own session. A restored account produces the same subject
+on the extension and the web. Different origins receive independent keys. The protocol discloses no
+CashWeb handle, wallet address, balance, messaging key or global account identifier. Authorization
+to share a handle would permit cross-site correlation and requires a separate protocol and consent.
+
+#### Request, assertion and signed bytes
+
+**PROPOSED.** A request is an object with exactly `type` = `cashweb.sign-in.request/v1`, `origin`,
+`nonce`, `issuedAt` and `expiresAt`. An assertion has exactly `type` =
+`cashweb.sign-in.assertion/v1`, `nonce`, `publicKey` and `signature`. Members other than the two
+timestamps are strings. For HTTP use UTF-8 `application/json`. Reject duplicate or unknown members,
+invalid types and objects larger than 4096 encoded bytes. JSON member order has no significance. The
+two distinct `type` literals select this fixed suite. Unknown versions fail closed.
+
+- `origin` is the exact ASCII serialization of a non-opaque HTTPS origin under the
+  [URL Standard](https://url.spec.whatwg.org/#origin). Parse a wire value as an absolute URL and
+  require `protocol === 'https:'` and `input === url.origin`. Paths (including `/`), credentials,
+  explicit default ports, query, fragment and noncanonical spellings therefore fail. Use at most 512
+  ASCII bytes. Subdomains and nondefault ports are separate principals. Trusted browser metadata is
+  serialized to an origin before comparison. Render the complete ASCII host and port, including IDNA
+  A-labels.
+- `nonce` is a server-generated 32-byte CSPRNG value, unique per attempt. `publicKey` is the raw
+  32-byte Ed25519 public key and `signature` the raw 64-byte signature. All three use canonical
+  unpadded [base64url](https://www.rfc-editor.org/rfc/rfc4648#section-5). Decode, check length and
+  require byte-for-byte equality with the re-encoding.
+- Times are nonnegative JSON safe integers in Unix seconds. Require `issuedAt <= now < expiresAt`
+  and `1 <= expiresAt - issuedAt <= 180` at approval and at RP acceptance. The RP uses its own
+  clock. A clock error or expired request requires a fresh attempt.
+
+`||` concatenates bytes, `ASCII` uses exact case, `u16` and `u64` are fixed-width unsigned
+big-endian. `L(x) = u16(byteLength(x)) || x`. Sign the following bytes directly with pure Ed25519
+(RFC 8032), with no prehash, external context or JSON serialization. For this web-only operation the
+origin is the authority scope in §3.3. There is no chain or CashWeb network selector.
+
+```text
+ASCII("cashweb/sign-in/assertion/v1") || 0x00 || L(ASCII(origin)) ||
+nonce[32] || u64(issuedAt) || u64(expiresAt) || publicKey[32]
+```
+
+The verifier checks canonical point encodings for public key `A` and signature point `R`, rejects
+the identity and points outside the prime-order subgroup for either, checks `0 <= S < L_order`, and
+checks the Ed25519 verification equation. Implement these checks with a vetted library configured
+for this profile. See [RFC 8032, §5.1.7](https://www.rfc-editor.org/rfc/rfc8032#section-5.1.7).
+
+#### Rapture account derivation and approval
+
+**PROPOSED.** Rapture custody owns a dedicated sign-in root `D`. The persisted account's recovery
+format selects one of two inputs. Both extension and PWA use the same custody operation.
+
+| Account format | Derive the 32-byte `D` |
+| --- | --- |
+| `codex32-master-v1`/`frank-domain-roots-v1`, including a supported root32 passkey account | Use the [domain registry v1](domain-derivation-registry-v1.md) derivation from the validated account root with extension purpose code `7`, label `frank/domain-root/v1/cashweb-sign-in`, output length `32`. This optional purpose is derived on demand and does not enter the persisted required family-root set. |
+| `bip39-pbkdf2-seed-v1`/`frank-bip39-bip32-v1` | From the original 64-byte seed use the [BIP-32](https://bips.dev/32/) secp256k1 master and the Rapture sign-in branch `m/1786'/0'`. `D` is the 32-byte big-endian private scalar at that exact path, left padded with zeros. Reject an invalid master or child at either exact index. |
+
+Derive
+`seed = HKDF-SHA256(IKM=D, salt=ASCII("cashweb/sign-in/site-seed/v1"), info=L(ASCII(origin)), L=32)`
+using [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869). This is an RFC 8032 Ed25519 seed. No
+address, shared persona slot, chain selection or local counter participates. Other custody
+implementations can interoperate by returning conforming, stable, origin-specific assertions.
+Wallets MUST keep independent credentials for signing in, spending and messaging. Unavailable
+custody material is an explicit unsupported account. It must never trigger key conversion or account
+replacement.
+
+The only website-facing operation is `signIn(request)`. Bind approval to one immutable validated
+request, authenticated RP origin, account/session generation, and the live return channel. Show the
+full origin and the action “Sign in”, explain that a site-specific identifier will be shared, and
+offer approve and cancel. Require explicit approval on each invocation, including reconnects. No key
+or assertion is returned on discovery, unlocking, refusal, timeout, account replacement, restore
+failure or stale completion. Check session validity immediately before signing and before release.
+Only public assertion fields leave custody after consent. Roots, derived seeds and private keys stay
+out of page, extension bridge, logs and durable sign-in state. Wipe temporary secret buffers on
+exit. The RP owns its user account and session. A signature proves possession of the site key and
+makes no claim about a legal identity or which wallet UI produced it. V1 grants no transaction,
+arbitrary-message or directory capability.
+
+#### Extension delivery
+
+**PROPOSED.** A top-level HTTPS RP document can invoke `window.cashweb.signIn(request)` after a user
+action. Return a promise of the assertion. A failure rejects with a code from `invalid_request`,
+`unsupported`, `unavailable`, `denied`, `expired` or `cancelled`. Never silently switch surfaces
+after a denial. Any retry uses a new challenge. A generic capability advertisement may reveal
+protocol support only.
+
+The isolated content script accepts only its own top-level window and same-origin page messages. The
+background establishes the requester from browser-supplied extension runtime sender, tab, top-level
+frame and live document identity. Reject opaque origins, subframes, origin mismatches and missing
+sender/channel evidence. Tie the invocation to a per-document connection and unique request ID.
+Disconnect/navigation, window closure, extension restart and replacement cancel pending approval. A
+reused tab/frame number alone cannot receive the result. Use the extension-owned approval surface.
+Return the assertion once to the same live document connection and request. An existing dApp
+connection grant, EVM persona selection or `personal_sign` grant cannot approve this operation.
+
+#### HTTPS handoff without an extension
+
+**PROPOSED.** The RP configures its wallet's HTTPS sign-in endpoint. Rapture's endpoint is
+`https://app.rapture.im/sign-in`. All navigation below happens in one top-level tab, optionally
+opened with `noopener` on a click. It works in a regular browser. An installed app handling the URL
+must preserve the protocol's browser/session checks or direct the person to restart in the browser.
+The flow uses first-party RP cookies, a temporary wallet `sessionStorage` binding and HTTPS. It has
+no opener, custom scheme, cross-site cookie or Rapture verifier dependency.
+
+1. On an explicit sign-in action, the RP issues the pending request described below. Navigate to the
+   configured endpoint with fragment fields `rp=<origin>&nonce=<nonce>`. Fragment fields throughout
+   use `URLSearchParams` encoding and exactly the named fields once. The wallet treats these two
+   values only as routing hints. Require a top-level wallet-owned HTTPS document. Refuse other
+   paths, embedded UI and unknown or oversize inputs. Limit fragments to 8192 bytes before decoding.
+2. The wallet generates a fresh 32-byte random `binding` encoded like `nonce`. Keep
+   `(rp, nonce, binding, creation time)` only in this tab's wallet-origin session storage, expiring
+   within 180 seconds. Navigate to the exact URL `rp + /cashweb/sign-in/v1/bind` with fragment
+   fields `nonce,binding`. This first-party RP page strips its fragment and performs a same-origin
+   JSON POST to that same path with exactly `{nonce,binding}`. The RP checks the **original issuance
+   session**, exact HTTP `Origin`, CSRF protection, pending web method and expiry. Atomically bind
+   the pending nonce once to this value. Identical retries may succeed in the same session. Any
+   differing value fails. An unknown nonce MUST NOT initialize or replace a pending request. On
+   success the page returns to the **configured** wallet endpoint and the original `rp,nonce`
+   fragment. An RP must never take the wallet return URL or eventual application continuation from
+   these fragment fields.
+3. On return with matching tab state, the wallet fetches
+   `rp + /cashweb/sign-in/v1/requests/ + nonce` via HTTPS GET, with CORS, credentials omitted,
+   redirects rejected, cache disabled and no referrer. Require 200, a bounded JSON body with exactly
+   `{request,binding}`, the wallet's own stored binding and the exact origin and nonce in a valid
+   request. The RP exposes this read only for an unexpired bound web request, with
+   `Access-Control-Allow-Origin` for its configured wallet origin. Missing state or session
+   continuity after a bind cannot authorize signing. An attacker forwarding another browser's
+   challenge cannot complete that browser's RP bind. A text field, referrer, query, bare redirect or
+   possession of the nonce alone never authenticates the RP to the wallet.
+4. Display approval and sign only after step 3. On success, discard the tab state and replace the
+   current location with exactly `rp + /cashweb/sign-in/v1/return` and a single `assertion` fragment
+   field containing base64url of the UTF-8 assertion JSON. On denial/cancellation after
+   authenticating the destination, the fixed return path may instead receive `nonce,error` with an
+   extension failure code. Errors cannot create sessions. Otherwise discard state and show a local
+   failure. Erase stale state on timeout and forbid cached/back-forward pages from repeating
+   approval or releasing a result.
+5. The RP return page serves a direct 200 and strips the fragment with `history.replaceState`
+   **before** loading other resources. From this same-origin page POST the assertion JSON to the
+   same return path with the initiating browser's cookie and CSRF protection. Run the common RP
+   checks below. Reject a cross-site POST, a proof for a different session and any response that
+   fails verification against the stored request. The return page never posts an assertion to an
+   opener or calls an arbitrary callback. If the RP accepts a continuation, accept only an
+   absolute-path reference beginning with one `/`. Reject backslashes, network-path references and
+   open redirectors. Resolve against the configured origin, verify exact origin equality and save it
+   server-side at issuance.
+
+The wallet, bind and return pages must serve directly without HTTP redirects that could forward
+fragments, network logging of protocol bodies, or third-party script/analytics. Require
+`Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
+`Content-Security-Policy: frame-ancestors 'none'` and policies isolating the approval document from
+opener access. Service workers must exclude ceremony state and requests from caches. Never place
+assertions, session secrets or bindings in query strings, referrers, durable browser history, global
+broadcasts or remote telemetry. Use fragment-stripping on all handoff landing pages. The RP GET
+necessarily exposes the short-lived nonce to that RP's request handling. Redact it in access logs.
+
+#### RP issuance and acceptance
+
+**PROPOSED.** Only a protected, user-initiated same-origin POST can issue a challenge. Require the
+expected `Origin` and a CSRF control on state-changing requests. Pin the RP origin from trusted
+server configuration. Store the request, selected method (`extension` or `web`), optional validated
+site-relative continuation, and association to an unguessable server-side pre-authentication
+session. Use a host-only secure HttpOnly first-party cookie (e.g. `__Host-`, `Path=/`,
+`SameSite=Lax`). The nonce never substitutes for that cookie. Bound pending-state count, rates and
+TTL. A failed web bind or forged proof never yields a session.
+
+On finalize, strictly parse the assertion. Look up the stored request by nonce under the initiating
+browser session, enforce origin, pending status, method (including the completed bind for `web`) and
+time. Reconstruct the signed bytes from that stored request plus the submitted public key. Verify
+the signature locally. The RP's principal is the tuple
+`(cashweb.sign-in.v1, configured origin, publicKey)` with no conversion to a chain or directory
+address. Do not implicitly merge with an existing username or email. After verification, atomically
+consume the nonce once, rechecking expiry and session preconditions, resolve/create the unique
+principal, and issue a rotated authenticated session. Concurrent duplicate proofs yield at most one
+successful login. Fail closed if consumption or session creation cannot commit. An RP using multiple
+instances needs a shared atomic store. A restart may invalidate pending requests or recover them
+with their original binding, expiry and consumed status. Never resurrect used challenges or grant on
+cached success.
+
+#### Conformance examples
+
+**PROPOSED.** At `now = 1800000010`, `issuedAt = 1800000000`, `expiresAt = 1800000180`, nonce bytes
+`00..1f` (wire `AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8`) and `origin = https://shop.example`,
+both Rapture surfaces must reproduce these assertions. The synthetic root32 is `00..1f` and the
+synthetic historical **seed bytes** are `00..3f`, both ascending inclusive. The digest is an
+encoding check only.
+
+| Input | Public key | SHA-256 of signed bytes (hex) | Signature |
+| --- | --- | --- | --- |
+| root32 | `jcy1GKko8H63y3RM1uVjshAD0G8M_SGI81DWeayHLRs` | `5b8e645c95d7b4fb1078d86e63ee609606b495d21af366f8412589d4cb3ffa34` | `pYUsd1f7htQP-1VLlnh7YnmbduRVmq4ryYH9gvJ_rMTqM6SWRu0HSlmQDNwtpn32AavzHBgPtogP-e9SlzOqBw` |
+| BIP39 | `B6i3JxeTs8kRdDAcK_z0JcNoOjwoUcHrPz2821vXSqA` | `317470b52e0cb81b671807cd4392cd2ce60c80115079a01941fd0b941cd725e3` | `I3tLuru3Z4rC9xbXRnEHi2WHDFbWNWPZBpMLHXbEQ3nG4s9TTaIlN91yJdcwpJAQgNI9qOWjGpzEeTCDSd_JDA` |
+
+For the same root32 and `https://shop.example:8443`, expect public key
+`o2m5Lj-wIFa2JyeS0N8ZCdNabffnc1oPHbC2r81TayE`. Independent RP verification must accept both original
+signatures once with their issuing sessions, reject changing any signed field or public key, and
+reject replay, expired/future times, invalid encodings, identity/small-order/mixed-order points,
+response substitution across browser sessions, opener/iframe injection, stale document approval and
+unsigned fallback. Release evidence must include the full web handoff through a clean browser visit
+to `/sign-in` and recovery of the same public key in the extension from the same account.
+
+
 ## 4. Namespaces and allocations
 
 Identifiers are scoped; equal integers in different columns have no relationship.
@@ -1067,6 +1270,7 @@ Across every family:
 | Relay / `cashwebd` | Protobuf DM/raw-payment outbox, authenticated bounded inbox; POP/BIP70; legacy/opt-in CBOR topics; explicit CBOR registration | SHIPPED | Destination-sealed FRNK DM, recovery-capacity admission, unified mailbox capability, exact replay/restart/fork/reset/deletion and bounded fenced cutover |
 | Wallet | App composition wires durable attempt/payment journals; deniable v2 envelope; explicit CBOR registration and opt-in topics | SHIPPED | Disjoint hardened `P`/`M`/`P'`, destination-sealed exact order, recovery import/ack, atomic replay and fenced cutover |
 | App | Uses `ActiveChain`, recipient-scoped polling, protobuf presentation/read models | SHIPPED | Reachability UX, fork/expiry/status surfacing, scoped reset/deletion, target CBOR read models |
+| CashWeb Sign-In v1 (§3.4) | Specification and synthetic root32/BIP39 examples | PROPOSED | Independent signature verification, session-bound single use, origin isolation and extension/web recovery parity |
 | Cross-language vectors | Shared TS/Rust/Python/browser codec corpora; account-registration and topic commitments | IMPLEMENTED-NOT-WIRED | Full DM crypto/payment observations, provider/mailbox/status/reset cases, hostile unknown-field retention |
 | Legacy directory/broadcast federation | Legacy protobuf directory catch-up and broadcast forwarding paths are reachable | SHIPPED | Preserve only as historical migration evidence; do not treat their wire as target FRNK |
 | Legacy public-store capability boundary | `PublicFederationStore` exposes only the legacy public address-directory operations; peers do not receive the generic database, profile store or mailbox store | SHIPPED | Retain the capability boundary during deletion/migration; this is not a claim or hypothesis that private mailbox data leaked |
