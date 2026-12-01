@@ -1,6 +1,6 @@
 /**
  * The Lotus v2 wallet: a keyring plus a flat coin list, spending with native v7 transactions.
- * A peer of the eCash (`EcashWallet`) and Electrum (`UtxoWallet`) adapters; regtest only.
+ * A peer of the eCash (`EcashWallet`) and Electrum (`UtxoWallet`) adapters for commissioned testnet and local regtest.
  *
  * Who owns which fact:
  * - The chain owns which outputs are unspent; the coin list is rebuilt from Chronik `/v2` on
@@ -16,9 +16,8 @@
  * broadcast whose outcome is unknown keeps its record and claim; the same bytes are sent again
  * by the next send, balance read or wallet open, never a new payment. A refusal frees the coins.
  *
- * Owner rule (2026-11-19): native v7 transactions are rejected outside regtest. The wallet
- * opens only for a registry row of kind `lotus` on network `regtest`; any other identifier is
- * refused with {@link LotusV2UnsupportedNetworkError} before a key is derived.
+ * The wallet opens only for an admitted Lotus v2 network with a verified checkpoint.
+ * An unsupported identifier or upstream is refused before a chain key is derived.
  */
 import {
   deriveHdPath,
@@ -533,9 +532,8 @@ export class LotusV2Wallet implements NativeWalletHandle {
         this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
         throw this.unresolved;
       }
-      // A refusal is not proof that nothing landed: the recorded bytes were exposed (onSigned,
-      // another tab) and may already be in the mempool or a block ("already in block chain").
-      // As in finishPending, free the coins only when the node does not have the transaction.
+      // The recorded bytes were exposed (onSigned or another tab) before this node's refusal.
+      // As in finishPending, reread their state before releasing the claim.
       let state: "confirmed" | "pending" | "unknown";
       try {
         state = await this.indexer.transactionState(signed.txid);

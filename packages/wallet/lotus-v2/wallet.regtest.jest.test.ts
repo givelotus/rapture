@@ -14,7 +14,7 @@ import {
 } from "../chain/chain-wallet";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusV2Chain } from "./chain";
-import { chronikLotusV2Indexer, LotusV2BroadcastRefused, type LotusV2Indexer } from "./chronik";
+import { chronikLotusV2Indexer, type LotusV2Indexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { keyhashPaymentSize } from "./network";
 import {
@@ -284,7 +284,7 @@ suite("Lotus v2 wallet on a real regtest node", () => {
       recipient,
       value: XPI,
       // Another tab (or a relay) holding the recorded bytes broadcasts them and a block mines
-      // them before this wallet's broadcast: the node then refuses that broadcast.
+      // them before this wallet's broadcast: the node already knows the transaction.
       onSigned: async (signed) => {
         exposed = signed.rawTransactions![0]!;
         await node.rpc("sendrawtransaction", [exposed]);
@@ -293,12 +293,12 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     });
     expect(exposed).toBeDefined();
     expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
-    // What the wallet's own broadcast met: a refusal, not an acceptance.
-    await expect(indexer.broadcast(exposed!)).rejects.toBeInstanceOf(LotusV2BroadcastRefused);
-    // Settled as mined: the claim is not released, so its coin is never offered again.
-    expect(alice.wallet.pendingSends()).toEqual([]);
+    // Rebroadcasting the same bytes is an idempotent acknowledgment of the known payment.
+    await expect(indexer.broadcast(exposed!)).resolves.toBeUndefined();
     const fee = BigInt(keyhashPaymentSize(1, 2));
     expect(await alice.wallet.getBalance()).toBe(4n * XPI - XPI - fee);
+    // The confirmation clears the journal and permanently consumes its input.
+    expect(alice.wallet.pendingSends()).toEqual([]);
     // The remaining coin pays a second send; nothing spends the first coin again.
     await alice.wallet.sendNative({ recipient, value: XPI });
     await node.mine(1);

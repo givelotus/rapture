@@ -64,3 +64,18 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
   await expect(indexer.broadcast("0123")).rejects.toBeInstanceOf(LotusV2BroadcastRefused);
   await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
 });
+
+test("acknowledges an already-known broadcast despite a lagging lookup", async () => {
+  const fetch = jest
+    .fn()
+    .mockResolvedValueOnce(
+      protobuf(ChronikError.encode({ msg: "400: Transaction already in block chain" }).finish(), 400)
+    )
+    .mockResolvedValueOnce(
+      protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
+    );
+  const indexer = chronikLotusV2Indexer({ url: base, fetch });
+
+  await expect(indexer.broadcast("0123")).resolves.toBeUndefined();
+  await expect(indexer.transactionState(txid)).resolves.toBe("unknown");
+});
