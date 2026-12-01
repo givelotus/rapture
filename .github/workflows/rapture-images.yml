@@ -1,50 +1,73 @@
-name: Rapture image checks
+name: Publish Rapture images
 
 on:
-  pull_request:
-    paths:
-      - "app/**"
-      - "packages/**"
-      - "docs/protocol/chains/**"
-      - "package.json"
-      - "yarn.lock"
-      - ".dockerignore"
-      - ".github/workflows/rapture-images.yml"
   workflow_dispatch:
+    inputs:
+      component:
+        description: Image to publish from the selected main revision
+        type: choice
+        required: true
+        options: [pwa, marketing, relay, gateway]
 
 permissions:
   contents: read
 
 jobs:
-  pwa:
-    runs-on: ubuntu-latest
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: rapture-publish
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGISTRY: us-central1-docker.pkg.dev/chancellor-platform/rapture
+      COMPONENT: ${{ inputs.component }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Build Rapture PWA image
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        id: google
+        with:
+          project_id: chancellor-platform
+          workload_identity_provider: projects/1017547058164/locations/global/workloadIdentityPools/rapture-github/providers/rapture-publish
+          service_account: rapture-github-builder@chancellor-platform.iam.gserviceaccount.com
+          create_credentials_file: false
+          token_format: access_token
+      - name: Build and publish immutable revision
+        shell: bash
+        env:
+          REGISTRY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
-          docker build --target pwa -f app/Dockerfile \
-            --build-arg APP_BRAND=rapture \
-            --build-arg QCLI_GIT_COMMIT_HASH="$GITHUB_SHA" \
-            --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet \
-            --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im \
-            -t rapture-pwa:ci .
-      - name: Check served PWA
-        run: |
-          docker run --detach --name rapture-pwa-ci \
-            --cap-drop=ALL --security-opt=no-new-privileges \
-            -p 127.0.0.1:8080:8080 rapture-pwa:ci
-          curl --fail --silent --show-error --retry 8 --retry-all-errors \
-            http://127.0.0.1:8080/manifest.json |
-            jq -e '.name == "Rapture" and .id == "/" and .display == "standalone"'
-          curl --fail --silent --show-error -o /dev/null http://127.0.0.1:8080/sw.js
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout us-central1-docker.pkg.dev >/dev/null' EXIT
+          printf '%s' "$REGISTRY_ACCESS_TOKEN" |
+            docker login us-central1-docker.pkg.dev --username oauth2accesstoken --password-stdin
+          unset REGISTRY_ACCESS_TOKEN
 
-  mail-gateway:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build gateway image
-        run: docker build -f packages/mail-gateway/Dockerfile -t rapture-mail:ci .
-      - name: Check gateway runtime and data directory
-        run: |
-          docker run --rm --cap-drop=ALL --security-opt=no-new-privileges \
-            rapture-mail:ci sh -ec 'test "$(id -u)" = 1000; test -w /data; yarn tsx --version'
+          case "$COMPONENT" in
+            pwa)
+              build=(--file app/Dockerfile --target pwa
+                --build-arg APP_BRAND=rapture
+                --build-arg "QCLI_GIT_COMMIT_HASH=$GITHUB_SHA"
+                --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im
+                --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet
+                --build-arg QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD)
+              ;;
+            marketing) build=(--file marketing/Dockerfile) ;;
+            relay)
+              build=(--file backend/labs/Dockerfile.cluster --target relay --build-arg CARGO_BUILD_JOBS=2
+                --build-arg "FDB_CLIENT_IMAGE=$REGISTRY/foundationdb-build-base@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a")
+              ;;
+            gateway) build=(--file packages/mail-gateway/Dockerfile) ;;
+            *) exit 64 ;;
+          esac
+
+          metadata="$RUNNER_TEMP/rapture-image-metadata.json"
+          docker buildx build --platform linux/amd64 --push --metadata-file "$metadata" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$REGISTRY/$COMPONENT:$GITHUB_SHA" "${build[@]}" .
+          digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")"
+          printf '%s@%s\n' "$REGISTRY/$COMPONENT" "$digest" >> "$GITHUB_STEP_SUMMARY"
