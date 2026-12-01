@@ -559,6 +559,25 @@ test.each([
       )
     expect(await offer(otherBrand, 0)).toMatchObject({ ok: false })
     if (peer) {
+      for (const type of ['pwa-sync-offer', 'pair-hello', 'pair-confirm']) {
+        const msg = { channel, type }
+        expect(
+          await background.handleBackgroundMessage(
+            msg,
+            { origin: peer, frameId: 0 },
+            state,
+            scope,
+          ),
+        ).toMatchObject({ ok: false })
+        expect(
+          await background.handleBackgroundMessage(
+            msg,
+            { origin: peer, tab: { id: 17 } },
+            state,
+            scope,
+          ),
+        ).toMatchObject({ ok: false })
+      }
       expect(await offer(peer, 1)).toMatchObject({ ok: false })
       expect(await offer(peer, 0)).toMatchObject({
         ok: true,

@@ -1251,7 +1251,9 @@ async function handleAccountSyncMessage(
   const fromExtensionPage = isExtensionPageSender(sender, extApi)
   const fromFrankTab =
     !fromExtensionPage &&
-    (sender?.frameId === undefined || sender.frameId === 0) &&
+    sender?.frameId === 0 &&
+    Number.isInteger(sender?.tab?.id) &&
+    sender.tab.id >= 0 &&
     isFrankWebAppOrigin(senderWebOrigin(sender))
   const rejected = (reason: string) => ({
     ok: false,
