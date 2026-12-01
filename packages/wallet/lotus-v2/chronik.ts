@@ -174,7 +174,10 @@ export function chronikLotusV2Indexer(params: {
       }
       // Only a protobuf rejection on HTTP 400 establishes that the node refused the write.
       if (response.status === 400 && isProtobuf(response)) {
-        const reason = ChronikError.decode(bytes).msg.replace(/^400:\s*/, "").trim();
+        const reason = ChronikError.decode(bytes).msg
+          .replace(/^400:\s*/i, "")
+          .replace(/^broadcast failed:\s*/i, "")
+          .trim();
         // A node that already knows these exact bytes has accepted the same payment.
         // Keep its journal until confirmation, even if another indexer does not see it yet.
         if (/^(?:transaction already in (?:the )?block ?chain|txn-already-(?:known|in-mempool))\b/i.test(reason))

@@ -95,7 +95,7 @@ test("a restart keeps the original input claimed when the node already knows the
   const fetch = jest.fn(async (_url: string, init?: RequestInit) =>
     init?.method === "POST"
       ? protobuf(
-          ChronikError.encode({ msg: "400: Transaction already in block chain" }).finish(),
+          ChronikError.encode({ msg: "400: Broadcast failed: Transaction already in block chain" }).finish(),
           400
         )
       : protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
