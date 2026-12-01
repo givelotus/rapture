@@ -4,7 +4,7 @@ import type { DiscoveredRelay } from './frank-domain-discovery'
  * Do not turn that failure into an email suggestion after an empty SRV lookup. */
 export class WellKnownDiscoveryError extends Error {
   constructor(readonly advertised: boolean) {
-    super('The domain’s Frank discovery document could not be verified.')
+    super('The domain’s CashWeb discovery document could not be verified.')
   }
 }
 
@@ -16,16 +16,18 @@ export async function discoverWellKnown(
   const timer = setTimeout(() => abort.abort(), 5000)
   let advertised = false
   try {
-    const response = await request(
-      `https://${domain}/.well-known/frank-relay`,
-      {
-        headers: { Accept: 'application/json' },
-        signal: abort.signal,
-        credentials: 'omit',
-        redirect: 'error',
-      },
-    )
-    if (response.status === 404 || response.status === 410) return null
+    const init: RequestInit = {
+      headers: { Accept: 'application/json' },
+      signal: abort.signal,
+      credentials: 'omit',
+      redirect: 'error',
+    }
+    let response = await request(`https://${domain}/.well-known/cashweb.json`, init)
+    const legacy = response.status === 404 || response.status === 410
+    if (legacy) {
+      response = await request(`https://${domain}/.well-known/frank-relay`, init)
+      if (response.status === 404 || response.status === 410) return null
+    }
     advertised = response.status === 200
     if (
       !advertised ||
@@ -51,16 +53,17 @@ export async function discoverWellKnown(
     const document: unknown = JSON.parse(text + decoder.decode())
     if (!document || typeof document !== 'object')
       throw new Error('Invalid discovery document')
-    const value = document as { version?: unknown; relays?: unknown }
+    const value = document as { version?: unknown; relay?: unknown; relays?: unknown }
+    const records = legacy ? value.relays : [{ endpoint: value.relay, priority: 10 }]
     if (
       value.version !== 1 ||
-      !Array.isArray(value.relays) ||
-      !value.relays.length ||
-      value.relays.length > 8
+      !Array.isArray(records) ||
+      !records.length ||
+      records.length > 8
     )
       throw new Error('Invalid discovery document')
     const seen = new Set<string>()
-    const relays = value.relays.map((item: unknown): DiscoveredRelay => {
+    const relays = records.map((item: unknown): DiscoveredRelay => {
       if (!item || typeof item !== 'object') throw new Error('Invalid relay')
       const relay = item as { endpoint?: unknown; priority?: unknown }
       if (

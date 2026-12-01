@@ -46,8 +46,8 @@ export function normalizeDomain(domain: string): string {
 
 /**
  * Resolves dual-protocol Frank domain routing information:
- * 1. Resolves DNS SRV `_frank._tcp.<domain>` for native Frank federated Cashweb relays.
- *    If absent or resolution fails, provides fallback heuristic `relay.<domain>:443`.
+ * 1. Resolves DNS SRV `_cashweb._tcp.<domain>` for native Frank federated Cashweb relays.
+ *    Checks the legacy label if the canonical label is absent. If resolution yields no relay, provides fallback heuristic `relay.<domain>:443`.
  * 2. Resolves DNS MX `<domain>` for standard Internet email delivery to the Frank Email Gateway.
  */
 export async function resolveFrankDomain(
@@ -55,14 +55,23 @@ export async function resolveFrankDomain(
   options?: ResolveFrankDomainOptions,
 ): Promise<FrankDomainResolution> {
   const normalizedDomain = normalizeDomain(domain);
-  const srvName = `_frank._tcp.${normalizedDomain}`;
 
   const resolveSrvFn = options?.resolveSrv ?? dns.promises.resolveSrv;
   const resolveMxFn = options?.resolveMx ?? dns.promises.resolveMx;
 
   // Resolve SRV and MX concurrently with individual error handling
   const [srvResult, mxResult] = await Promise.allSettled([
-    resolveSrvFn(srvName),
+    (async () => {
+      let records: dns.SrvRecord[];
+      try {
+        records = await resolveSrvFn(`_cashweb._tcp.${normalizedDomain}`);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== 'ENODATA' && code !== 'ENOTFOUND') throw error;
+        records = [];
+      }
+      return records.length ? records : resolveSrvFn(`_frank._tcp.${normalizedDomain}`);
+    })(),
     resolveMxFn(normalizedDomain),
   ]);
 
