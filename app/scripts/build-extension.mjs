@@ -621,72 +621,85 @@ export function createZipArchiveFromDirectory(sourceDir, outputZipPath) {
   return outputZipPath
 }
 
+function readAppBuild(directory) {
+  const indexPath = path.join(directory, 'index.html')
+  if (!fs.existsSync(indexPath)) return null
+  const html = fs.readFileSync(indexPath, 'utf8')
+  // The HTML minifier may omit quotes around the resolved brand ID.
+  const htmlStart = html.match(/<html\b[^>]*>/i)?.[0]
+  const marker = htmlStart?.match(
+    /\sdata-app-brand\s*=\s*(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|([a-z0-9-]+)(?=\s|>))/,
+  )
+  return {
+    directory,
+    mtime: fs.statSync(indexPath).mtimeMs,
+    brandId: marker?.[1] ?? marker?.[2] ?? marker?.[3],
+  }
+}
+
 export function buildExtensions(argv = process.argv.slice(2)) {
   const targets = parseTargetArg(argv)
   const pkgJson = JSON.parse(
     fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'),
   )
   const version = pkgJson.version || '0.3.0'
-  const buildExtensionManifest = loadBuildExtensionManifest()
+  const brand = brandConfig.resolveAppBrand()
+  const customDist = process.env.APP_DIST_DIR
+  const pwaDist = path.resolve(appDir, customDist || 'dist/pwa')
+  const pwaBuild = readAppBuild(pwaDist)
+  const spaBuild = customDist
+    ? null
+    : readAppBuild(path.join(appDir, 'dist', 'spa'))
+  let appBuild =
+    spaBuild && (!pwaBuild || spaBuild.mtime > pwaBuild.mtime)
+      ? spaBuild
+      : pwaBuild
 
-  const { accountSyncOrigin } = brandConfig.resolveAppBrand()
+  const needsBuild =
+    !appBuild ||
+    appBuild.brandId !== brand.id ||
+    getNewestMtimeMs(path.join(appDir, 'src')) > appBuild.mtime
+  if (
+    needsBuild &&
+    !argv.includes('--skip-pwa-build') &&
+    !process.env.JEST_WORKER_ID
+  ) {
+    console.log(
+      `[build:extension] Building current "${brand.id}" PWA assets to package...`,
+    )
+    const result = spawnSync('yarn', ['build:pwa', '--skip-extensions'], {
+      cwd: appDir,
+      stdio: 'inherit',
+    })
+    if (result.error) throw result.error
+    if (result.status !== 0) process.exit(result.status ?? 1)
+    appBuild = readAppBuild(pwaDist)
+  }
+
+  // Only the no-assets packaging fixtures may run without a selected app.
+  if (
+    appBuild?.brandId !== brand.id &&
+    (appBuild || !process.env.JEST_WORKER_ID)
+  ) {
+    const found = appBuild
+      ? `found brand "${appBuild.brandId ?? 'unmarked'}" in ${
+          appBuild.directory
+        }`
+      : `no app build at ${pwaDist}`
+    throw new Error(
+      `[build:extension] Expected "${brand.id}" app assets, but ${found}. Build the matching PWA first or drop --skip-pwa-build.`,
+    )
+  }
+  const staticSourceDir = appBuild?.directory ?? null
+
+  const buildExtensionManifest = loadBuildExtensionManifest()
   const bundleEntry = entry =>
-    bundleBexEntryWithDependencies(entry, accountSyncOrigin ?? '')
+    bundleBexEntryWithDependencies(entry, brand.accountSyncOrigin ?? '')
   const inpageBundle = bundleEntry('inpage.ts')
   const contentBundle = bundleEntry('content.ts')
   const backgroundBundle = bundleEntry('background.ts')
   const approvalBundle = bundleEntry('approval.ts')
   const popupBundle = bundleEntry('popup-shell.ts')
-
-  const pwaDist = process.env.APP_DIST_DIR
-    ? path.resolve(appDir, process.env.APP_DIST_DIR)
-    : path.join(appDir, 'dist', 'pwa')
-  const spaDist = path.join(appDir, 'dist', 'spa')
-  let pwaMtime = fs.existsSync(path.join(pwaDist, 'index.html'))
-    ? fs.statSync(path.join(pwaDist, 'index.html')).mtimeMs
-    : -1
-  const spaMtime = fs.existsSync(path.join(spaDist, 'index.html'))
-    ? fs.statSync(path.join(spaDist, 'index.html')).mtimeMs
-    : -1
-
-  const newestSrcMtime = getNewestMtimeMs(path.join(appDir, 'src'))
-  const appBuildMissing = pwaMtime <= 0 && spaMtime <= 0
-  if (
-    !argv.includes('--skip-pwa-build') &&
-    !process.env.JEST_WORKER_ID &&
-    (appBuildMissing || (pwaMtime > 0 && newestSrcMtime > pwaMtime))
-  ) {
-    console.log(
-      appBuildMissing
-        ? '[build:extension] No dist/pwa or dist/spa yet; building dist/pwa first...'
-        : '[build:extension] Detected source changes newer than dist/pwa; rebuilding dist/pwa first...',
-    )
-    const res = spawnSync('yarn', ['build:pwa', '--skip-extensions'], {
-      cwd: appDir,
-      stdio: 'inherit',
-    })
-    if ((res.status ?? 0) !== 0) {
-      process.exit(res.status ?? 1)
-    }
-    pwaMtime = fs.existsSync(path.join(pwaDist, 'index.html'))
-      ? fs.statSync(path.join(pwaDist, 'index.html')).mtimeMs
-      : pwaMtime
-  }
-
-  const staticSourceDir =
-    pwaMtime >= spaMtime && pwaMtime > 0
-      ? pwaDist
-      : spaMtime > 0
-      ? spaDist
-      : null
-
-  if (!staticSourceDir && !process.env.JEST_WORKER_ID) {
-    // Without the app build the popup is an empty page: never package that as an extension.
-    console.error(
-      '[build:extension] No app build to package (dist/pwa or dist/spa). Run `yarn build:pwa` first, or drop --skip-pwa-build.',
-    )
-    process.exit(1)
-  }
 
   const pwaDownloadsDir =
     staticSourceDir && !process.env.JEST_WORKER_ID
