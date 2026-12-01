@@ -494,7 +494,7 @@ try {
       /^\/assets\/wordmark-light-[\w-]+\.png$/,
     )
     assert.match(lightArtwork.favicon, /^\/assets\/crest-light-[\w-]+\.png$/)
-    assert.match(darkArtwork.wordmark, /^\/assets\/wordmark-[\w-]+\.png$/)
+    assert.match(darkArtwork.wordmark, /^\/assets\/wordmark-dark-[\w-]+\.png$/)
     assert.equal(darkArtwork.favicon, '/icons/favicon-32x32.png')
     for (const artwork of [lightArtwork, darkArtwork]) {
       assert.equal(artwork.faviconStatus, 200)

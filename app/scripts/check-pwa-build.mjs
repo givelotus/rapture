@@ -48,6 +48,8 @@ if (activeBrand.defaultColorScheme === 'dark') {
 }
 if (activeBrand.lightArtwork) {
   const { icon, wordmark } = activeBrand.lightArtwork
+  const darkWordmark = activeBrand.wordmark
+  assert(darkWordmark, 'The themed brand must configure a dark wordmark')
   const favicon = indexHtml
     .match(/<link\b[^>]*>/g)
     ?.find(tag =>
@@ -58,7 +60,7 @@ if (activeBrand.lightArtwork) {
   assert(favicon, 'Built index.html must contain the themed favicon link')
   const assets = new URL('assets/', output)
   const emitted = readdirSync(assets)
-  for (const asset of [icon, wordmark]) {
+  for (const asset of [icon, wordmark, darkWordmark]) {
     const base = path.basename(asset, '.png')
     const file = emitted.find(
       name => name.startsWith(`${base}-`) && name.endsWith('.png'),
@@ -66,6 +68,12 @@ if (activeBrand.lightArtwork) {
     assert(file, `Missing fingerprinted artwork in assets/: ${asset}`)
     const png = readFileSync(new URL(file, assets))
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    if (asset === darkWordmark)
+      assert.equal(
+        png[25],
+        6,
+        'The dark wordmark must carry an RGBA alpha channel',
+      )
   }
 }
 assert(

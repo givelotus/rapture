@@ -38,9 +38,7 @@
               v-else
               src="@brand-wordmark"
               class="brand-wordmark q-mb-md"
-              :class="{
-                'brand-wordmark--themed brand-wordmark--night': lightWordmark,
-              }"
+              :class="{ 'brand-wordmark--themed': lightWordmark }"
               :alt="$t('about.appName')"
             />
           </template>
@@ -358,11 +356,6 @@ export default defineComponent({
 .brand-wordmark--themed {
   aspect-ratio: 3 / 1;
   object-fit: contain;
-}
-
-.brand-wordmark--night {
-  // Screen removes the black matte while preserving the original gold and ivory artwork.
-  mix-blend-mode: screen;
 }
 
 :global(body[data-signet-theme='brand'] .welcome-action--create) {
