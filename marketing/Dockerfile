@@ -6,6 +6,7 @@ COPY package.json yarn.lock ./
 COPY packages/docs/package.json packages/docs/package.json
 RUN yarn install --frozen-lockfile --production
 COPY packages/docs/ packages/docs/
+COPY docs/CASHWEB-PROTOCOL-SPEC.md docs/CASHWEB-PROTOCOL-SPEC.md
 RUN DOCS_MARKETING_ORIGIN=https://rapture.im yarn docs:dist \
     && mv app/public/docs/sitemap.xml /build/sitemap.xml
 

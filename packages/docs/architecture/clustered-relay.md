@@ -254,7 +254,7 @@ pub struct NodeClusterAttestation {
   each transaction carries a 15 s timeout across its retries).
 - Today only `GroupStore` and the unused blob store use the contract. Which owners move onto it,
   and in what order, is the PR sequence in
-  [relay-ha-cluster.md](../../../docs/plans/relay-ha-cluster.md); there is no snapshot
+  [relay-ha-cluster.md](https://github.com/givelotus/rapture/blob/main/docs/plans/relay-ha-cluster.md); there is no snapshot
   export/import or migration path (signet starts from empty state at cutover).
 
 ---

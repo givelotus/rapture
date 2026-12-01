@@ -6,6 +6,7 @@ on:
       - "app/**"
       - "marketing/**"
       - "packages/**"
+      - "docs/CASHWEB-PROTOCOL-SPEC.md"
       - "docs/protocol/chains/**"
       - "package.json"
       - "yarn.lock"

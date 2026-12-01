@@ -11,7 +11,7 @@ hero:
       link: /guide/introduction
     - theme: alt
       text: Protocol Specifications
-      link: /protocol/stamp-derivation
+      link: /protocol/cashweb-full-spec
     - theme: alt
       text: State Channels & Swaps
       link: /protocol/atomic-swaps

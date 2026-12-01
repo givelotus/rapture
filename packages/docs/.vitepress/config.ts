@@ -8,6 +8,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const base = process.env.DOCS_BASE || '/docs/'
 const marketingOrigin = process.env.DOCS_MARKETING_ORIGIN
 const marketingDocsUrl = marketingOrigin ? new URL(base, marketingOrigin) : undefined
+const cashwebSpecPage = 'protocol/cashweb-full-spec.md'
+const cashwebSpecSource = new URL('https://github.com/givelotus/rapture/blob/main/docs/CASHWEB-PROTOCOL-SPEC.md')
 
 export default withMermaid(
   defineConfig({
@@ -56,6 +58,24 @@ export default withMermaid(
       lineNumbers: true,
       config: md => {
         md.use(markdownItKatex)
+        // The included spec's links refer to the repository files beside its source.
+        md.core.ruler.after('inline', 'cashweb-spec-source-links', state => {
+          if (state.env.relativePath !== cashwebSpecPage) return
+
+          for (const block of state.tokens) {
+            for (const token of block.children ?? []) {
+              if (token.type !== 'link_open') continue
+              const href = token.attrGet('href')
+              if (!href || /^(#|\/|[a-z][a-z0-9+.-]*:)/i.test(href)) continue
+
+              const sourceUrl = new URL(href, cashwebSpecSource)
+              if (sourceUrl.pathname.endsWith('/')) {
+                sourceUrl.pathname = sourceUrl.pathname.replace('/blob/main/', '/tree/main/')
+              }
+              token.attrSet('href', sourceUrl.href)
+            }
+          }
+        })
       },
     },
 
@@ -123,6 +143,10 @@ export default withMermaid(
             {
               text: 'Cashweb Protocol Overview',
               link: '/protocol/cashweb-spec',
+            },
+            {
+              text: 'CashWeb Protocol Specification',
+              link: '/protocol/cashweb-full-spec',
             },
             {
               text: 'DKSAP Stamp Derivation & DLEQ',

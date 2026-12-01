@@ -74,10 +74,10 @@ def check(base_url):
     sitemap = ElementTree.fromstring(get('/sitemap.xml', 'text/xml'))
     ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
     urls = [location.text for location in sitemap.findall('sm:url/sm:loc', ns)]
-    source = Path(__file__).resolve().parents[1] / 'packages/docs'
+    docs_source = Path(__file__).resolve().parents[1] / 'packages/docs'
     docs = set()
-    for page in source.rglob('*.md'):
-        relative = page.relative_to(source)
+    for page in docs_source.rglob('*.md'):
+        relative = page.relative_to(docs_source)
         if relative.parts[0] not in ('.vitepress', 'public', 'node_modules'):
             route = relative.with_suffix('').as_posix()
             if page.name == 'index.md':
@@ -90,6 +90,7 @@ def check(base_url):
         '/docs/': b'High-Assurance Protocol Documentation',
         '/docs/guide/introduction': b'Frank &amp; Cashweb Developer Guide',
         '/docs/protocol/cashweb-spec': b'Cashweb Protocol Specification Overview',
+        '/docs/protocol/cashweb-full-spec': b'All path components below the seed separation point MUST be hardened.',
         '/docs/cbor/spec': b'Deterministic CBOR',
         '/docs/sdks/cashweb': b'Client SDK for Relays, Direct Messaging, and Directory Registry',
     }
@@ -106,6 +107,12 @@ def check(base_url):
             assert '/docs/sdks/frank-codec' in page.links
             stylesheet = next(href for href in page.stylesheets if href.startswith('/docs/assets/'))
             get(stylesheet, 'text/css')
+        if path == '/docs/protocol/cashweb-spec':
+            assert '/docs/protocol/cashweb-full-spec' in page.links
+        if path == '/docs/protocol/cashweb-full-spec':
+            repo = 'https://github.com/givelotus/rapture'
+            assert f'{repo}/blob/main/docs/protocol/cbor/README.md#9-validation-order' in page.links
+            assert f'{repo}/tree/main/docs/protocol/cbor/' in page.links
     print(f'Robots and sitemap verified. All {len(docs)} VitePress pages return direct 200 with canonical URLs')
 
     try:
