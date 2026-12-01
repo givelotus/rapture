@@ -234,14 +234,24 @@ kind and a testnet-or-mainnet setting, and has no setting that supplies a checkp
 
 `lotus-v2-regtest` is a local `lotusd -regtest` from the Lotus repository's v2 series, with
 Chronik. Bitcoin family, client kind `lotus`, unit `rXPI`, 6 decimals, address prefix `rxpi`,
-network tag `XP2R`. Lotus v2 native transactions are accepted only on regtest, so Frank has no
-other Lotus v2 row, and its wallet (`packages/wallet/lotus-v2/`) refuses any other network. Its
+network tag `XP2R`. Its
 identity probe is an operator block checkpoint, as above; the relay advertises it in
 `GET /chains` (`operator_checkpoint`, for Bitcoin-family regtest rows) and the app's wallet opens
 at it. The relay's Chronik proxy also serves the confirmed-only `/v2` routes that wallet reads.
 The plan and its gaps are in `docs/plans/lotus-v2-base/README.md`; the real-node suites are
 `packages/wallet/lotus-v2/*.regtest.jest.test.ts` (`LOTUSD_BIN`, and `CASHWEBD_BIN` for the relay
 one). The Lotus v1 rows `xpi-*` remain protocol-only.
+
+### Commissioned Lotus v2 testnet
+
+`lotus-v2-testnet` serves the temporary native v7 testnet using the
+`lotus-v2-commissioned-testnet-digest-v1` profile, address prefix `txpi`,
+and 6 decimal places. Its CashWeb network tag is `XP2T`. The registry anchors
+the private Chronik upstream to
+block one in the legacy block API's display order. The wallet rechecks the
+same block before opening custody. Native signing uses the testnet ChainID
+from Nakamoto. The relay advertises Chronik only and keeps daemon RPC private.
+Monad testnet remains the messaging and email-postage network.
 
 ### Monad regtest
 

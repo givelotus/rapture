@@ -1,6 +1,6 @@
 /**
  * The Lotus v2 network as a `NativeAssetChain`: amounts, addresses and native transfers over a
- * {@link LotusV2Wallet}. Regtest only; any other registry row is refused when the chain is made.
+ * {@link LotusV2Wallet} using the Lotus v2 network selected by the protocol registry.
  */
 import type { NativeAssetChain } from "../chain/active-chain";
 import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
@@ -13,7 +13,7 @@ import { LotusV2Wallet, lotusV2NetworkOf, type LotusV2WalletStore } from "./wall
 export interface LotusV2ChainConfig {
   readonly chainIdentifier: string;
   readonly indexer: LotusV2Indexer;
-  /** The node's operator checkpoint block for this regtest run. */
+  /** The block that identifies the network in the configured indexer. */
   readonly checkpoint: { readonly height: number; readonly hash: string };
   readonly storeFor: (
     firstAddress: string,
@@ -52,7 +52,7 @@ export function createLotusV2Chain(config: LotusV2ChainConfig): LotusV2Chain {
     name: entry.name,
     unit: entry.unit,
     networkId: chainIdentifier,
-    network: "regtest",
+    network,
     isTestnet: true,
     capabilities: { profiles: false, directMessages: false, topics: false, stealthPayments: false },
     toDisplayAmount: (raw) => formatBaseUnit(raw, decimals),

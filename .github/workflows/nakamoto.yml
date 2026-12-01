@@ -64,4 +64,4 @@ jobs:
       - name: CashWeb integration against the published SDK
         run: yarn --cwd packages/cashweb jest --watchman=false --runInBand
       - name: Wallet integration against the published SDK
-        run: yarn --cwd packages/wallet jest --watchman=false --runInBand 'evm-identity|sdk-registry'
+        run: yarn --cwd packages/wallet jest --watchman=false --runInBand 'evm-identity|sdk-registry|lotus-v2/(network|chronik)'

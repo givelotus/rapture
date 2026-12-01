@@ -2,7 +2,7 @@
  * One way to open any Bitcoin-family wallet the registry says the app has, through a relay.
  *
  * The registry picks the adapter: a Chronik row of kind `ecash` is the eCash SDK wallet, of kind
- * `lotus` the Lotus v2 native wallet (regtest only), and Electrum is `UtxoWallet`. Nothing is
+ * `lotus` the Lotus v2 native wallet, and Electrum is `UtxoWallet`. Nothing is
  * inferred from names or prefixes, and a chain without a wallet row is refused.
  */
 import { BIP39_DERIVATION } from "../../domain-roots/src";
@@ -93,11 +93,16 @@ export function openRelayUtxoChain(params: {
   }
   const relay = params.relayBaseUrl.replace(/\/+$/, "");
   // A Chronik row names its adapter by registry kind: `lotus` is the Lotus v2 native wallet
-  // (regtest only), `ecash` the eCash SDK wallet. Nothing is inferred from the identifier.
+  // and `ecash` is the eCash SDK wallet.
   if (entry.wallet.indexer === "chronik" && entry.kind === "lotus") {
-    if (!params.checkpoint)
-      throw new Error(`${chainIdentifier} needs the operator checkpoint of its regtest node`);
-    const checkpoint = params.checkpoint;
+    const pinned = entry.identityProbes.find(
+      probe => probe.kind === "block-hash" && probe.capability === "chronik"
+    );
+    const checkpoint = pinned?.kind === "block-hash"
+      ? { height: pinned.height, hash: pinned.expected }
+      : params.checkpoint;
+    if (!checkpoint)
+      throw new Error(`${chainIdentifier} needs the operator checkpoint of its node`);
     let closed = false;
     const requireOpen = () => {
       if (closed) throw new Error("UTXO wallet is closed");

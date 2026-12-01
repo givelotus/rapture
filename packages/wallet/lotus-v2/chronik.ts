@@ -12,9 +12,15 @@
  * The base URL is a relay's `/chain-rpc/<chain>/chronik` proxy or, in tests, the node's own
  * Chronik. Nothing here parses a transaction.
  */
-import { ChronikClient } from "chronik-client";
+import {
+  Block,
+  BroadcastTxRequest,
+  BroadcastTxResponse,
+  Error as ChronikError,
+  Tx,
+} from "chronik-client/dist/proto/chronik";
 
-import { legacyChronikTxid } from "./network";
+import { fromHex, legacyChronikTxid, toHex } from "./network";
 
 export interface LotusV2IndexedCoin {
   /** Wire-order txid. */
@@ -72,7 +78,8 @@ export function chronikLotusV2Indexer(params: {
 }): LotusV2Indexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
-  const chronik = new ChronikClient([base]);
+  const isProtobuf = (response: Response) =>
+    response.headers.get("content-type")?.split(";")[0] === "application/x-protobuf";
   const read = async (path: string, body?: unknown): Promise<unknown> => {
     const request = () =>
       body === undefined
@@ -139,27 +146,53 @@ export function chronikLotusV2Indexer(params: {
       return result.outputs.length > 0;
     },
     async transactionState(txid) {
-      try {
-        const tx = await chronik.tx(legacyChronikTxid(txid));
-        return tx.block === undefined ? "pending" : "confirmed";
-      } catch (error) {
-        if (error instanceof Error && /: 404: /.test(error.message)) return "unknown";
-        throw error;
-      }
+      const path = `/tx/${legacyChronikTxid(txid)}`;
+      const response = await doFetch(base + path);
+      // The relay redacts upstream error text but preserves the HTTP status.
+      if (response.status === 404 && isProtobuf(response)) return "unknown";
+      if (!response.ok) throw new Error(`Lotus Chronik ${path}: HTTP ${response.status}`);
+      const tx = Tx.decode(new Uint8Array(await response.arrayBuffer()));
+      if (toHex(tx.txid) !== txid) throw new Error("Lotus Chronik returned a different transaction");
+      return tx.block === undefined ? "pending" : "confirmed";
     },
     async broadcast(rawHex) {
-      try {
-        await chronik.broadcastTx(rawHex);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        // Chronik answers 400 when the node's mempool rejected the transaction.
-        const refused = /: 400: (.*)$/s.exec(message);
-        if (refused) throw new LotusV2BroadcastRefused(refused[1]);
-        throw error;
+      const request = BroadcastTxRequest.encode({
+        rawTx: fromHex(rawHex),
+        skipTokenChecks: false,
+        finalizationTimeoutSecs: 0n,
+      }).finish();
+      const response = await doFetch(base + "/broadcast-tx", {
+        method: "POST",
+        headers: { "content-type": "application/x-protobuf" },
+        body: Uint8Array.from(request),
+      });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (response.ok) {
+        if (BroadcastTxResponse.decode(bytes).txid.length !== 32)
+          throw new Error("Lotus Chronik returned an invalid broadcast response");
+        return;
       }
+      // Only a protobuf rejection on HTTP 400 establishes that the node refused the write.
+      if (response.status === 400 && isProtobuf(response)) {
+        const reason = ChronikError.decode(bytes).msg
+          .replace(/^400:\s*/i, "")
+          .replace(/^broadcast failed:\s*/i, "")
+          .trim();
+        // A node that already knows these exact bytes has accepted the same payment.
+        // Keep its journal until confirmation, even if another indexer does not see it yet.
+        if (/^(?:transaction already in (?:the )?block ?chain|txn-already-(?:known|in-mempool))\b/i.test(reason))
+          return;
+        if (reason && reason !== "upstream Chronik error") throw new LotusV2BroadcastRefused(reason);
+      }
+      throw new Error(`Lotus Chronik /broadcast-tx: HTTP ${response.status}`);
     },
     async blockHash(height) {
-      return (await chronik.block(height)).blockInfo.hash;
+      const path = `/block/${height}`;
+      const response = await doFetch(base + path);
+      if (!response.ok) throw new Error(`Lotus Chronik ${path}: HTTP ${response.status}`);
+      const hash = Block.decode(new Uint8Array(await response.arrayBuffer())).blockInfo?.hash;
+      if (hash?.length !== 32) throw new Error("Lotus Chronik returned an invalid block hash");
+      return toHex(hash.slice().reverse());
     },
     async tipHeight() {
       const status = (await read("/v2/status")) as { ready?: boolean; snapshot?: { height?: string } };

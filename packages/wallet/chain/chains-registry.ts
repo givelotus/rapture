@@ -294,6 +294,17 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       addressPrefix: "rxpi",
       networkTag: "XP2R",
     }),
+    "lotus-v2-testnet": Object.freeze({
+      wallet: Object.freeze({ indexer: "chronik" }),
+      kind: "lotus",
+      curve: "secp256k1",
+      keyType: 1,
+      name: "Lotus Testnet",
+      unit: "tXPI",
+      nativeDecimals: 6,
+      addressPrefix: "txpi",
+      networkTag: "XP2T",
+    }),
     "solana-devnet": Object.freeze({
       wallet: JSON_RPC_WALLET,
       kind: "solana",
