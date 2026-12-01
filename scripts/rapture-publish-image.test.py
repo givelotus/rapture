@@ -35,17 +35,9 @@ class ReleaseContract(unittest.TestCase):
         self.registry_file.parent.mkdir(parents=True)
         self.register_network(True)
 
-        def git(*args):
-            return subprocess.check_output(["git", *args], cwd=self.checkout, text=True).strip()
-
-        git("init", "--quiet", "--template=")
-        git(
-            "-c", "user.name=Fixture",
-            "-c", "user.email=fixture@example.test",
-            "-c", "commit.gpgsign=false",
-            "commit", "--quiet", "--allow-empty", "-m", "Fixture",
-        )
-        self.revision = git("rev-parse", "HEAD")
+        (self.checkout / ".gitignore").write_text("local-build-settings/\n")
+        self.git("init", "--quiet", "--template=")
+        self.commit_fixture()
 
         self.call = self.root / "call"
         fake_docker = self.root / "docker"
@@ -64,6 +56,19 @@ metadata.write_text(os.environ["RAPTURE_TEST_BUILD_METADATA"])
 print("build log line")
 """)
         fake_docker.chmod(0o755)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.checkout, text=True).strip()
+
+    def commit_fixture(self):
+        self.git("add", ".")
+        self.git(
+            "-c", "user.name=Fixture",
+            "-c", "user.email=fixture@example.test",
+            "-c", "commit.gpgsign=false",
+            "commit", "--quiet", "-m", "Fixture",
+        )
+        self.revision = self.git("rev-parse", "HEAD")
 
     def register_network(self, registered):
         chains = [{"id": "lotus-v2-testnet"}] if registered else []
@@ -142,6 +147,7 @@ print("build log line")
 
     def test_unregistered_network_and_wrong_revision_stop_before_docker(self):
         self.register_network(False)
+        self.commit_fixture()
         for inputs in (
             {"component": "pwa", "network": "lotus-v2-testnet"},
             {"component": "pwa", "network": "unknown"},
@@ -154,6 +160,30 @@ print("build log line")
                 self.assertEqual(completed.returncode, 64, completed.stderr)
                 self.assertEqual(completed.stdout, "")
                 self.assertFalse(self.call.exists())
+
+    def test_release_rejects_local_files_before_docker(self):
+        self.register_network(False)
+        self.assert_dirty()
+        self.git("add", str(self.registry_file))
+        self.assert_dirty()
+        self.git("restore", "--staged", "--worktree", str(self.registry_file))
+
+        extra = self.checkout / "untracked-settings.json"
+        extra.write_text("{}")
+        self.assert_dirty()
+        extra.unlink()
+
+        ignored = self.checkout / "local-build-settings"
+        ignored.mkdir()
+        (ignored / "overrides.json").write_text("{}")
+        self.assert_dirty()
+
+    def assert_dirty(self):
+        completed = self.publish("marketing")
+        self.assertEqual(completed.returncode, 64, completed.stderr)
+        self.assertIn("requires a pristine checkout", completed.stderr)
+        self.assertEqual(completed.stdout, "")
+        self.assertFalse(self.call.exists())
 
     def test_failed_build_or_bad_metadata_does_not_emit_an_image_reference(self):
         valid_json = json.dumps({"containerimage.digest": DIGEST})

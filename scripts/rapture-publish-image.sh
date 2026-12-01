@@ -28,6 +28,14 @@ if [[ "$(git rev-parse HEAD)" != "$revision" ]]; then
   exit 64
 fi
 
+# Docker and Git use different ignore rules. Reject ignored files too so a
+# fresh checkout, with runner files stored elsewhere, defines the build context.
+checkout_status="$(git status --porcelain=v1 --untracked-files=normal --ignored=matching --ignore-submodules=none)"
+if [[ -n "$checkout_status" ]]; then
+  printf 'The release build requires a pristine checkout.\n' >&2
+  exit 64
+fi
+
 command -v jq >/dev/null
 
 case "$component" in
