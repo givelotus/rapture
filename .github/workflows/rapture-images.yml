@@ -50,7 +50,16 @@ jobs:
           curl --fail --silent --show-error --retry 8 --retry-all-errors \
             http://127.0.0.1:8080/manifest.json |
             jq -e '.name == "Rapture" and .id == "/" and .display == "standalone"'
-          curl --fail --silent --show-error -o /dev/null http://127.0.0.1:8080/sw.js
+          curl --fail --silent --show-error --compressed \
+            -H 'Via: 1.1 google' -H 'Accept-Encoding: gzip' \
+            --dump-header "$RUNNER_TEMP/rapture-sw.headers" \
+            -o "$RUNNER_TEMP/rapture-sw.gz-decoded.js" http://127.0.0.1:8080/sw.js
+          grep -i '^Content-Encoding: gzip[[:space:]]*$' "$RUNNER_TEMP/rapture-sw.headers"
+          grep -i '^Vary: Accept-Encoding[[:space:]]*$' "$RUNNER_TEMP/rapture-sw.headers"
+          curl --fail --silent --show-error \
+            -H 'Via: 1.1 google' -H 'Accept-Encoding: identity' \
+            -o "$RUNNER_TEMP/rapture-sw.identity.js" http://127.0.0.1:8080/sw.js
+          cmp "$RUNNER_TEMP/rapture-sw.gz-decoded.js" "$RUNNER_TEMP/rapture-sw.identity.js"
 
   marketing:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
