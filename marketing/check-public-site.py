@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Check the built marketing image over HTTP using a non-JavaScript crawler."""
+
+import json
+import struct
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+from xml.etree import ElementTree
+
+
+ORIGIN = 'https://rapture.im'
+OPTIONS = {'User-Agent': 'TelegramBot (like TwitterBot)'}
+
+
+class Page(HTMLParser):
+    def __init__(self, content):
+        super().__init__()
+        self.meta = {}
+        self.canonical = []
+        self.links = set()
+        self.stylesheets = []
+        self.feed(content.decode())
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        href = attrs.get('href')
+        if tag == 'meta' and ('property' in attrs or 'name' in attrs):
+            self.meta[attrs.get('property') or attrs['name']] = attrs.get('content')
+        if tag == 'link' and attrs.get('rel') == 'canonical':
+            self.canonical.append(href)
+        if tag == 'link' and attrs.get('rel') == 'stylesheet':
+            self.stylesheets.append(href)
+        if tag == 'a' and href:
+            self.links.add(href)
+
+
+def check(base_url):
+    def get(path, content_type):
+        url = base_url + path
+        with urlopen(Request(url, headers=OPTIONS), timeout=15) as response:
+            assert response.status == 200 and response.url == url, path
+            assert response.headers.get_content_type() == content_type, path
+            return response.read()
+
+    homepage = Page(get('/', 'text/html'))
+    assert homepage.canonical == [ORIGIN + '/'], homepage.canonical
+    image_url = ORIGIN + '/rapture-social-card.png'
+    for name, expected in {
+        'og:type': 'website',
+        'og:url': ORIGIN + '/',
+        'og:image': image_url,
+        'og:image:type': 'image/png',
+        'og:image:width': '1200',
+        'og:image:height': '630',
+        'twitter:card': 'summary_large_image',
+        'twitter:image': image_url,
+    }.items():
+        assert homepage.meta.get(name) == expected, name
+    for name in ('title', 'description', 'image:alt'):
+        assert homepage.meta['og:' + name] == homepage.meta['twitter:' + name], name
+
+    image = get(urlsplit(image_url).path, 'image/png')
+    assert image[:16] == b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR', image[:16]
+    assert struct.unpack('>II', image[16:24]) == (1200, 630)
+    print('Homepage canonical, Open Graph, X card and public 1200 × 630 PNG verified')
+
+    robots = get('/robots.txt', 'text/plain').decode().splitlines()
+    assert {'User-agent: *', 'Allow: /', f'Sitemap: {ORIGIN}/sitemap.xml'} <= set(robots)
+    assert not any(line.startswith('Disallow:') for line in robots)
+    sitemap = ElementTree.fromstring(get('/sitemap.xml', 'text/xml'))
+    ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+    urls = [location.text for location in sitemap.findall('sm:url/sm:loc', ns)]
+    source = Path(__file__).resolve().parents[1] / 'packages/docs'
+    docs = set()
+    for page in source.rglob('*.md'):
+        relative = page.relative_to(source)
+        if relative.parts[0] not in ('.vitepress', 'public', 'node_modules'):
+            route = relative.with_suffix('').as_posix()
+            if page.name == 'index.md':
+                route = route.removesuffix('index')
+            docs.add('/docs/' + route)
+    assert len(urls) == len(set(urls)), 'Duplicate sitemap URLs'
+    assert set(urls) == {ORIGIN + path for path in docs | {'/'}}, urls
+
+    expected_copy = {
+        '/docs/': b'High-Assurance Protocol Documentation',
+        '/docs/guide/introduction': b'Frank &amp; Cashweb Developer Guide',
+        '/docs/protocol/cashweb-spec': b'Cashweb Protocol Specification Overview',
+        '/docs/cbor/spec': b'Deterministic CBOR',
+        '/docs/sdks/cashweb': b'Client SDK for Relays, Direct Messaging, and Directory Registry',
+    }
+    assert set(expected_copy) | {'https://app.rapture.im/'} <= homepage.links
+    for path in sorted(docs):
+        body = get(path, 'text/html')
+        page = Page(body)
+        assert page.canonical == [ORIGIN + path], (path, page.canonical)
+        assert b'id="VPContent"' in body, path
+        if path in expected_copy:
+            assert expected_copy[path] in body, path
+        if path == '/docs/':
+            assert '/docs/protocol/dns-routing' in page.links
+            assert '/docs/sdks/frank-codec' in page.links
+            stylesheet = next(href for href in page.stylesheets if href.startswith('/docs/assets/'))
+            get(stylesheet, 'text/css')
+    print(f'Robots and sitemap verified. All {len(docs)} VitePress pages return direct 200 with canonical URLs')
+
+    try:
+        get('/docs/__missing__', 'text/html')
+    except HTTPError as error:
+        assert error.code == 404, error.code
+    else:
+        raise AssertionError('Missing docs returned success')
+
+    discovery = json.loads(get('/.well-known/cashweb.json', 'application/json'))
+    assert discovery['version'] == 1 and discovery['relay'] == 'https://relay.rapture.im', discovery
+    print('Public CashWeb discovery, app link and missing-doc 404 verified')
+
+
+if __name__ == '__main__':
+    check(sys.argv[1].rstrip('/'))
