@@ -25,6 +25,8 @@ export function walletNetworkMetadata(
 ): ChainRegistryEntry | undefined {
   const direct = getChainRegistryEntry(wallet)
   if (direct) return direct
+  // Lotus v2 is selected explicitly as the deployment’s base network.
+  if (wallet === 'lotus') return undefined
   const configured = getChainRegistryEntry(configuredChainIdentifier)
   if (!configured) return undefined
   return wallet === configured.kind

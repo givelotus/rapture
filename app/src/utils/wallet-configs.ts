@@ -162,13 +162,12 @@ function buildWalletItemConfig(kind: string): WalletItemConfig {
 }
 
 // Derived from PROTOCOL_CHAINS so adding a chain to the registry automatically populates WALLET_CONFIGS.
-// A row stands for a kind chosen by the testnet/mainnet setting, so a kind with only regtest
-// networks (Lotus v2: `lotus-v2-regtest`) has no row: no setting could ever make it usable. Such a
-// network is opened by its canonical identifier instead.
+// A row stands for a kind chosen by the testnet/mainnet setting. Lotus v2 is
+// a deployment-selected base wallet and is opened by its canonical identifier.
 const discoveredKinds = Array.from(
   new Set(
     Object.values(PROTOCOL_CHAINS)
-      .filter(entry => entry.network !== 'regtest')
+      .filter(entry => entry.network !== 'regtest' && entry.kind !== 'lotus')
       .map(entry => entry.kind),
   ),
 )
