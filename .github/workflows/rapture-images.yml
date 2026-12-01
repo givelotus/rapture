@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "marketing/**"
       - "packages/**"
       - "docs/protocol/chains/**"
       - "package.json"
@@ -17,7 +18,7 @@ on:
         type: choice
         required: true
         default: checks
-        options: [checks, pwa, relay, gateway]
+        options: [checks, pwa, marketing, relay, gateway]
       wallet_network:
         description: Optional base wallet network for the Rapture PWA image
         type: choice
@@ -50,6 +51,24 @@ jobs:
             http://127.0.0.1:8080/manifest.json |
             jq -e '.name == "Rapture" and .id == "/" and .display == "standalone"'
           curl --fail --silent --show-error -o /dev/null http://127.0.0.1:8080/sw.js
+
+  marketing:
+    if: github.event_name == 'pull_request' || inputs.component == 'checks'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f marketing/Dockerfile -t rapture-marketing:ci .
+      - name: Check the Open Rapture link and public discovery document
+        run: |
+          docker run --detach --name rapture-marketing-ci \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            -p 127.0.0.1:8080:8080 rapture-marketing:ci
+          curl --fail --silent --show-error --retry 8 --retry-all-errors \
+            http://127.0.0.1:8080/ -o "$RUNNER_TEMP/rapture-index.html"
+          grep -F 'href="https://app.rapture.im/"' "$RUNNER_TEMP/rapture-index.html"
+          curl --fail --silent --show-error \
+            http://127.0.0.1:8080/.well-known/cashweb.json |
+            jq -e '.version == 1 and .relay == "https://relay.rapture.im"'
 
   mail-gateway:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
@@ -119,6 +138,7 @@ jobs:
                 --build-arg "QCLI_FRANK_BASE_CHAIN=$base_chain"
                 --build-arg QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD)
               ;;
+            marketing) build=(--file marketing/Dockerfile) ;;
             relay)
               build=(--file backend/labs/Dockerfile.cluster --target relay --build-arg CARGO_BUILD_JOBS=2
                 --build-arg "FDB_CLIENT_IMAGE=$REGISTRY/foundationdb-build-base@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a")
