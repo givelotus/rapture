@@ -1,6 +1,7 @@
 # The cluster lab's relay image (cashwebd-exe with FoundationDB) and its HTTP contract test.
 # Keep the FDB server and client versions identical; the FDB image supplies libfdb_c.
-FROM foundationdb/foundationdb:7.3.63 AS fdb-client
+ARG FDB_CLIENT_IMAGE=foundationdb/foundationdb:7.3.63
+FROM ${FDB_CLIENT_IMAGE} AS fdb-client
 
 FROM rust:1-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-12 g++-12 libclang-dev protobuf-compiler python3 && rm -rf /var/lib/apt/lists/*
