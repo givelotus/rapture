@@ -11,6 +11,11 @@ import {
 } from './theme'
 import lightIcon from '@brand-light-icon.png'
 
+jest.mock('@brand-light-icon.png', () => ({
+  __esModule: true,
+  default: '/assets/crest-light.unit-test.png',
+}))
+
 describe('Signet Stone Themes', () => {
   beforeEach(() => {
     document.body.removeAttribute('data-signet-theme')
@@ -34,6 +39,8 @@ describe('Signet Stone Themes', () => {
       expect(favicon.getAttribute('href')).toBe(favicon.dataset.darkHref)
       applyTheme('carnelian', false)
       expect(favicon.getAttribute('href')).toBe(lightIcon)
+      applyTheme('carnelian', true)
+      expect(favicon.getAttribute('href')).toBe(favicon.dataset.darkHref)
     } finally {
       favicon.remove()
     }
