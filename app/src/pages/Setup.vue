@@ -978,7 +978,11 @@ import {
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import meraLogo from '../assets/mera/mera-logo.svg'
 import { useRouter } from 'vue-router'
-import { replaceFlow, returnTo } from 'src/utils/navigation'
+import {
+  onboardingReturnTarget,
+  replaceFlow,
+  returnTo,
+} from 'src/utils/navigation'
 import { useTranslate } from '../composables/useTranslate'
 import {
   accountSession,
@@ -1041,8 +1045,15 @@ const emit = defineEmits([
 const router = useRouter()
 // Setup is over: its result takes Setup's entry, and the Welcome page it was opened from goes
 // too, so Back neither offers to set up again nor shows the signed-out landing page.
-function leaveSetup(target: string) {
-  return replaceFlow(router, '/welcome', target)
+function leaveSetup(target: string, continueOnboarding = false) {
+  const invitation = continueOnboarding
+    ? onboardingReturnTarget(router.currentRoute?.value?.query?.returnTo)
+    : null
+  return replaceFlow(
+    router,
+    invitation ? '/onboard' : '/welcome',
+    invitation ?? target,
+  )
 }
 const t = useTranslate()
 const ceremony = createAccountCeremony()
@@ -1582,7 +1593,7 @@ async function activateStagedAccount(expectedAttemptId?: string) {
       identityAddress ?? undefined,
     ).catch(() => undefined)
     emit('setupCompleted')
-    await leaveSetup('/wallet')
+    await leaveSetup('/wallet', true)
   } finally {
     activating.value = false
     stopChain()
@@ -1639,7 +1650,7 @@ async function completeProfileRecovery(isCurrent: () => boolean = () => true) {
   }
   emit('setupCompleted')
   // Only a relay that answered "no profile" sends the owner to create one.
-  await leaveSetup(outcome === 'missing' ? '/profile' : '/wallet')
+  await leaveSetup(outcome === 'missing' ? '/profile' : '/wallet', true)
 }
 function cancelPending() {
   return run(async () => {

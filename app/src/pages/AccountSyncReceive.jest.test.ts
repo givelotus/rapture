@@ -213,6 +213,12 @@ describe('full-page account receiver', () => {
       displayName: 'User chosen name',
     }
     const wrapper = render()
+    expect(
+      wrapper.findComponent('[data-test="sync-restore-backup"]').vm.$attrs.to,
+    ).toEqual({
+      path: '/setup',
+      query: { mode: 'restore', returnTo: mockRoute.query.returnTo },
+    })
     mockReceive.mockResolvedValue({ ok: true, bundle })
     await enterPin(wrapper)
     expect(mockRestore).toHaveBeenCalledWith(bundle, {

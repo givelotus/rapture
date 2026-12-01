@@ -55,13 +55,19 @@
             {{ $t('accountSync.restoreFailed') }}
           </p>
           <q-btn
-            v-if="canReceive && !onboardingReturn"
+            v-if="canReceive"
             flat
             no-caps
             color="primary"
             :label="$t('welcome.restoreBackup')"
             :disable="restoring"
-            to="/setup?mode=restore"
+            :to="{
+              path: '/setup',
+              query: {
+                mode: 'restore',
+                ...(onboardingReturn ? { returnTo: onboardingReturn } : {}),
+              },
+            }"
             data-test="sync-restore-backup"
           />
           <q-btn
@@ -81,7 +87,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { returnTo } from '../utils/navigation'
+import { onboardingReturnTarget, returnTo } from '../utils/navigation'
 import SyncPinEntry from '../components/SyncPinEntry.vue'
 import { accountStatus } from '../accounts/session'
 import {
@@ -97,12 +103,8 @@ import { useTranslate } from '../composables/useTranslate'
 import { viewportPageStyle } from '../utils/layout'
 const t = useTranslate()
 const route = useRoute()
-// Only the existing onboarding screen may receive a continuation, never an arbitrary route.
 const onboardingReturn = computed(() =>
-  typeof route.query.returnTo === 'string' &&
-  /^\/onboard(?:[?#]|$)/.test(route.query.returnTo)
-    ? route.query.returnTo
-    : null,
+  onboardingReturnTarget(route.query.returnTo),
 )
 // Back and Cancel return to where the sync was opened from; neither leaves an entry.
 const router = useRouter()

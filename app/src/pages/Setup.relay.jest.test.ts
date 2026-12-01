@@ -83,10 +83,15 @@ jest.mock('../accounts/ceremony', () => ({
 const mockPush = jest.fn(async () => undefined)
 // Setup's completions replace its entry: Back never returns to setup.
 const mockReplace = jest.fn(async () => undefined)
+const mockCurrentRoute = { value: { query: {} as Record<string, string> } }
 // Nothing in setup leaves an entry Back would return to.
 afterEach(() => expect(mockPush).not.toHaveBeenCalled())
 jest.mock('vue-router', () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace }),
+  useRouter: () => ({
+    push: mockPush,
+    replace: mockReplace,
+    currentRoute: mockCurrentRoute,
+  }),
 }))
 
 const { accountStatus: mockAccount, accountSession } = jest.requireMock(
@@ -304,6 +309,7 @@ describe('Setup page advanced relay configuration', () => {
         throw { notFound: true }
       },
     })
+    mockCurrentRoute.value.query = {}
     mockPush.mockClear()
     mockReplace.mockClear()
     mockBeginNew.mockClear()
@@ -510,6 +516,46 @@ describe('Setup page advanced relay configuration', () => {
       expect(view.find('[data-test="account-error"]').exists()).toBe(false)
       expect(accountSession.activatePending).toHaveBeenCalledTimes(1)
       expect(mockAccount.status).toBe('ready')
+      view.unmount()
+    },
+  )
+
+  test.each([
+    [
+      '/onboard?peer=alice&conversationId=thread-2',
+      '/onboard?peer=alice&conversationId=thread-2',
+    ],
+    ['//evil.example', '/wallet'],
+  ])(
+    'resolves %s only after restored account activation',
+    async (returnTo, destination) => {
+      mockCurrentRoute.value.query = { returnTo }
+      Object.assign(mockAccount, {
+        pending: {
+          status: 'staging',
+          account: {
+            displayName: 'Recovered Name',
+            descriptor: 'PUBLIC-DESC',
+            receipt: { operationId: 'restore-op' },
+          },
+          expectedActive: { revision: 0, accountId: null },
+        },
+        pendingReady: true,
+      })
+      accountSession.activatePending.mockImplementationOnce(async () => {
+        expect(mockReplace).not.toHaveBeenCalled()
+        Object.assign(mockAccount, {
+          status: 'ready',
+          pending: null,
+          revision: 1,
+        })
+      })
+
+      const view = render()
+      await view.get('[data-test="activate-account"]').trigger('click')
+      await flushPromises()
+      expect(accountSession.activatePending).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledWith(destination)
       view.unmount()
     },
   )

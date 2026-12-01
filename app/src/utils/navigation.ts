@@ -34,6 +34,13 @@ import type {
  * null when there is none.
  */
 
+/** Only the local invitation screen can resume after account recovery. */
+export function onboardingReturnTarget(value: unknown): string | null {
+  return typeof value === 'string' && /^\/onboard(?:[?#]|$)/.test(value)
+    ? value
+    : null
+}
+
 /** The start screen: the bottom tab the app's back stack rests on. */
 export const START_TAB = '/chat'
 
