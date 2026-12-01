@@ -303,6 +303,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       unit: "tXPI",
       nativeDecimals: 6,
       addressPrefix: "txpi",
+      networkTag: "XP2T",
     }),
     "solana-devnet": Object.freeze({
       wallet: JSON_RPC_WALLET,

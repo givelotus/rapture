@@ -246,7 +246,8 @@ one). The Lotus v1 rows `xpi-*` remain protocol-only.
 
 `lotus-v2-testnet` serves the temporary native v7 testnet using the
 `lotus-v2-commissioned-testnet-digest-v1` profile, address prefix `txpi`,
-and 6 decimal places. The registry anchors the private Chronik upstream to
+and 6 decimal places. Its CashWeb network tag is `XP2T`. The registry anchors
+the private Chronik upstream to
 block one in the legacy block API's display order. The wallet rechecks the
 same block before opening custody. Native signing uses the testnet ChainID
 from Nakamoto. The relay advertises Chronik only and keeps daemon RPC private.
