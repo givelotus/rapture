@@ -240,7 +240,10 @@ export function getThemeDefinition(
   palette = getActiveBrand().palette,
 ): ThemeDefinition {
   if (theme === 'brand' && palette) return { ...palette, id: 'brand' }
-  if (theme !== 'brand' && Object.prototype.hasOwnProperty.call(SIGNET_THEMES, theme))
+  if (
+    theme !== 'brand' &&
+    Object.prototype.hasOwnProperty.call(SIGNET_THEMES, theme)
+  )
     return SIGNET_THEMES[theme]
   return palette
     ? { ...palette, id: 'brand' }
