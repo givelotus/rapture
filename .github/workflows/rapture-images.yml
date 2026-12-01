@@ -12,6 +12,7 @@ on:
       - "yarn.lock"
       - ".dockerignore"
       - ".github/workflows/rapture-images.yml"
+      - "scripts/rapture-publish-image*"
   workflow_dispatch:
     inputs:
       component:
@@ -30,6 +31,13 @@ permissions:
   contents: read
 
 jobs:
+  release-contract:
+    if: github.event_name == 'pull_request' || inputs.component == 'checks'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/rapture-publish-image.test.py
+
   pwa:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
     runs-on: ubuntu-latest
@@ -132,40 +140,7 @@ jobs:
             docker login us-central1-docker.pkg.dev --username oauth2accesstoken --password-stdin
           unset REGISTRY_ACCESS_TOKEN
 
-          case "$COMPONENT" in
-            pwa)
-              base_chain=""
-              case "$WALLET_NETWORK" in
-                default) ;;
-                lotus-v2-testnet)
-                  jq -e --arg network "$WALLET_NETWORK" \
-                    'any(.chains[]; .id == $network)' docs/protocol/chains/v1.json >/dev/null ||
-                    { printf 'Wallet network is unavailable in this source revision.\n' >&2; exit 64; }
-                  base_chain="$WALLET_NETWORK"
-                  ;;
-                *) exit 64 ;;
-              esac
-              build=(--file app/Dockerfile --target pwa
-                --build-arg APP_BRAND=rapture
-                --build-arg "QCLI_GIT_COMMIT_HASH=$GITHUB_SHA"
-                --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im
-                --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet
-                --build-arg "QCLI_FRANK_BASE_CHAIN=$base_chain"
-                --build-arg QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD)
-              ;;
-            marketing) build=(--file marketing/Dockerfile) ;;
-            relay)
-              build=(--file backend/labs/Dockerfile.cluster --target relay --build-arg CARGO_BUILD_JOBS=2
-                --build-arg "FDB_CLIENT_IMAGE=$REGISTRY/foundationdb-build-base@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a")
-              ;;
-            gateway) build=(--file packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000) ;;
-            *) exit 64 ;;
-          esac
-
-          metadata="$RUNNER_TEMP/rapture-image-metadata.json"
           release_tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker buildx build --platform linux/amd64 --push --metadata-file "$metadata" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$REGISTRY/$COMPONENT:$release_tag" "${build[@]}" .
-          digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")"
-          printf '%s@%s\n' "$REGISTRY/$COMPONENT" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          image_ref="$(scripts/rapture-publish-image.sh \
+            "$COMPONENT" "$GITHUB_SHA" "$REGISTRY" "$release_tag" "$WALLET_NETWORK")"
+          printf '%s\n' "$image_ref" >> "$GITHUB_STEP_SUMMARY"
