@@ -52,6 +52,16 @@
             {{ $t('accountSync.restoreFailed') }}
           </p>
           <q-btn
+            v-if="canReceive && !onboardingReturn"
+            flat
+            no-caps
+            color="primary"
+            :label="$t('welcome.restoreBackup')"
+            :disable="restoring"
+            to="/setup?mode=restore"
+            data-test="sync-restore-backup"
+          />
+          <q-btn
             flat
             no-caps
             :label="$t('accountSync.cancel')"

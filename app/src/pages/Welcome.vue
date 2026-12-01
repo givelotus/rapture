@@ -98,10 +98,32 @@
               outline
               no-caps
               class="welcome-action"
+              icon="settings_backup_restore"
+              :label="$t('welcome.restoreBackup')"
+              to="/setup?mode=restore"
+              data-test="btn-restore-backup"
+            />
+            <q-btn
+              v-if="!signedIn"
+              color="secondary"
+              outline
+              no-caps
+              class="welcome-action"
               icon="extension"
-              :label="$t('accountSync.receive')"
+              :label="$t('welcome.pairWithPin')"
               data-test="btn-connect-extension"
               to="/account-sync/receive"
+            />
+            <q-btn
+              v-if="openFullTabAvailable"
+              color="secondary"
+              outline
+              no-caps
+              class="welcome-action"
+              icon="open_in_new"
+              :label="$t('welcome.openExtensionTab')"
+              data-test="btn-open-extension-tab"
+              @click="openFullTab"
             />
             <q-btn
               color="primary"
@@ -286,7 +308,10 @@ import { computed, defineComponent, ref } from 'vue'
 import { getActiveBrand } from '../config/brand'
 import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
-import { isBrowserExtensionRuntime } from '../../src-bex/runtime-adapter'
+import {
+  isBrowserExtensionRuntime,
+  openExtensionTab,
+} from '../../src-bex/runtime-adapter'
 import {
   canInstallDesktopExtension,
   detectPreferredExtensionTarget,
@@ -309,9 +334,11 @@ export default defineComponent({
     const selectedExtensionTarget = ref<ExtensionTargetBrowser>(
       detectPreferredExtensionTarget(),
     )
-    const offerExtensionDownload = computed(
-      () => !isBrowserExtensionRuntime() && canInstallDesktopExtension(),
-    )
+    const isExtension = isBrowserExtensionRuntime()
+    const openFullTabAvailable =
+      isExtension &&
+      new URLSearchParams(window.location.search).get('extMode') !== 'tab'
+    const offerExtensionDownload = !isExtension && canInstallDesktopExtension()
     const selectedExtensionInfo = computed(() =>
       getExtensionDownloadInfo(selectedExtensionTarget.value),
     )
@@ -327,6 +354,8 @@ export default defineComponent({
       lightWordmark: brand.lightArtwork ? lightWordmark : undefined,
       myDrawerOpen: useMyDrawerOpen(),
       offerExtensionDownload,
+      openFullTabAvailable,
+      openFullTab: () => openExtensionTab(),
       selectedExtensionTarget,
       selectedExtensionInfo,
       allExtensionTargets,

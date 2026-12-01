@@ -670,6 +670,9 @@ export const rawFrFR = {
     introText:
       'Frank combine des identités cryptographiques sans permission avec de véritables enjeux économiques. Les expéditeurs paient pour capter l’attention, les publications publiques brûlent de la valeur et la vie privée est préservée par des transactions furtives ambiantes.',
     createAccount: 'Créer un compte',
+    restoreBackup: 'Restaurer une sauvegarde',
+    pairWithPin: 'Copier le compte avec un code PIN',
+    openExtensionTab: 'Ouvrir l’extension dans un onglet',
     createAccountSubtitle:
       'Générez une identité cryptographique locale en quelques secondes sans aucun identifiant personnel.',
     browseForum: 'Parcourir le forum',

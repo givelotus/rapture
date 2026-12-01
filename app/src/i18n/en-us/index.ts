@@ -653,6 +653,9 @@ export const rawEnUS = {
     introText:
       'Frank combines permissionless cryptographic identities with real economic stakes. Senders pay for attention, public broadcasts burn value, and privacy is preserved through ambient stealth transactions.',
     createAccount: 'Create Account',
+    restoreBackup: 'Restore from backup',
+    pairWithPin: 'Copy account with a PIN',
+    openExtensionTab: 'Open extension in a tab',
     createAccountSubtitle:
       'Generate a local cryptographic identity in seconds with zero PII.',
     browseForum: 'Browse Forum',
