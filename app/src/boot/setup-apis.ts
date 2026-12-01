@@ -4,6 +4,8 @@ import { reactive, watch } from 'vue'
 import { setStartupRestoration } from './startup-state'
 import { store as messageStore } from '../adapters/level-message-store'
 import { applyLocale } from '../utils/apply-locale'
+import { getActiveBrand } from '../config/brand'
+import { applyTheme } from '../utils/theme'
 import { defaultLocale, messages } from '../i18n'
 import { useWalletStore } from '../stores/wallet'
 import { useProfileStore } from '../stores/my-profile'
@@ -81,7 +83,10 @@ export default boot(async ({ app }) => {
       ),
     )
     if (results[2]) {
-      const locale = useAppearanceStore().locale
+      const appearance = useAppearanceStore()
+      const { locale } = appearance
+      if (getActiveBrand().defaultColorScheme)
+        applyTheme(appearance.theme, appearance.darkMode)
       if (Object.prototype.hasOwnProperty.call(messages, locale)) {
         applyLocale({ $q: Quasar, locale })
       }

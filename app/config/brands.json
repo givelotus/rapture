@@ -252,10 +252,15 @@
     "description": "Encrypted messaging and a multichain wallet",
     "appId": "im.rapture",
     "themeColor": "#0B0F17",
-    "backgroundColor": "#F6F0E5",
+    "backgroundColor": "#0B0F17",
+    "defaultColorScheme": "dark",
     "heroLogo": "brand-rapture/icon-512.png",
     "sidebarLogo": "brand-rapture/icon-512.png",
     "wordmark": "brand-rapture/wordmark.png",
+    "lightArtwork": {
+      "icon": "brand-rapture/crest-light.png",
+      "wordmark": "brand-rapture/wordmark-light.png"
+    },
     "pwaId": "/",
     "publicIcons": {
       "favicon.ico": "brand-rapture/favicon.ico",

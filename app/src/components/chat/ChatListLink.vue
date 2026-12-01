@@ -9,8 +9,9 @@
   >
     <q-item-section avatar class="chat-list-link-avatar-section">
       <q-avatar rounded size="32px">
-        <img src="@brand-sidebar-logo" v-if="!icon" />
-        <q-icon :name="icon" size="24px" v-if="icon" />
+        <q-icon v-if="icon" :name="icon" size="24px" />
+        <img v-else-if="lightIcon && !$q.dark?.isActive" :src="lightIcon" />
+        <img v-else src="@brand-sidebar-logo" />
       </q-avatar>
     </q-item-section>
     <q-item-section>
@@ -22,11 +23,14 @@
 <script lang="ts">
 import { computed, defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
+import { getActiveBrand } from '../../config/brand'
+import lightIcon from '@brand-light-icon.png'
 
 export default defineComponent({
   setup(props) {
     const router = useRouter()
     return {
+      lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       isActive: computed(() => {
         return router.currentRoute.value.path === props.route
       }),

@@ -116,6 +116,10 @@ module.exports = {
     '^assets/(.*)$': '<rootDir>/src/assets/$1',
     '^boot/(.*)$': '<rootDir>/src/boot/$1',
     '^@brand-wordmark$': '<rootDir>/src/assets/brand-rapture/wordmark.png',
+    '^@brand-light-wordmark.png$':
+      '<rootDir>/src/assets/brand-rapture/wordmark-light.png',
+    '^@brand-light-icon.png$':
+      '<rootDir>/src/assets/brand-rapture/crest-light.png',
     '^@brand-hero-logo$': '<rootDir>/src/assets/stamp-icon.png',
     '^@brand-sidebar-logo$': '<rootDir>/src/assets/stamp-icon.png',
     // Locally-committed stub (see test/jest/utils/stub.css) rather than pulling in

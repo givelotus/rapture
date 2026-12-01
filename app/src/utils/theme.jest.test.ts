@@ -9,6 +9,12 @@ import {
   SIGNET_THEMES,
   SignetStone,
 } from './theme'
+import lightIcon from '@brand-light-icon.png'
+
+jest.mock('@brand-light-icon.png', () => ({
+  __esModule: true,
+  default: '/assets/crest-light.unit-test.png',
+}))
 
 describe('Signet Stone Themes', () => {
   beforeEach(() => {
@@ -20,6 +26,24 @@ describe('Signet Stone Themes', () => {
   it('defaults to carnelian', () => {
     expect(DEFAULT_SIGNET_THEME).toBe('carnelian')
     expect(SIGNET_THEMES.carnelian.primary).toBe('#c8431e')
+  })
+
+  it('updates the themed favicon when the resolved mode changes', () => {
+    const favicon = document.createElement('link')
+    favicon.id = 'brand-mode-favicon'
+    favicon.rel = 'icon'
+    favicon.dataset.darkHref = 'icons/favicon-32x32.png'
+    document.head.append(favicon)
+    try {
+      applyTheme('carnelian', true)
+      expect(favicon.getAttribute('href')).toBe(favicon.dataset.darkHref)
+      applyTheme('carnelian', false)
+      expect(favicon.getAttribute('href')).toBe(lightIcon)
+      applyTheme('carnelian', true)
+      expect(favicon.getAttribute('href')).toBe(favicon.dataset.darkHref)
+    } finally {
+      favicon.remove()
+    }
   })
 
   it('defines all 5 classical stones plus classic', () => {

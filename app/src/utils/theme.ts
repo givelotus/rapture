@@ -1,5 +1,6 @@
 import { Dark, setCssVar } from 'quasar'
 import { getActiveBrand } from '../config/brand'
+import lightIcon from '@brand-light-icon.png'
 
 export type SignetStone =
   | 'carnelian'
@@ -257,6 +258,11 @@ export function applyTheme(
   const def = getThemeDefinition(themeName)
   const darkActive = Boolean(isDark)
   if (typeof document === 'undefined') return
+
+  const favicon = document.querySelector<HTMLLinkElement>('#brand-mode-favicon')
+  const icon = darkActive ? favicon?.dataset.darkHref : lightIcon
+  if (favicon && icon && favicon.getAttribute('href') !== icon)
+    favicon.setAttribute('href', icon)
 
   try {
     if (Dark && typeof Dark.set === 'function') {

@@ -27,12 +27,23 @@
           class="column items-center q-mb-xl text-center welcome-hero"
           data-test="welcome-hero"
         >
-          <img
-            v-if="showBrandWordmark"
-            src="@brand-wordmark"
-            class="brand-wordmark q-mb-md"
-            :alt="$t('about.appName')"
-          />
+          <template v-if="showBrandWordmark">
+            <img
+              v-if="lightWordmark && !$q.dark?.isActive"
+              :src="lightWordmark"
+              class="brand-wordmark brand-wordmark--themed q-mb-md"
+              :alt="$t('about.appName')"
+            />
+            <img
+              v-else
+              src="@brand-wordmark"
+              class="brand-wordmark q-mb-md"
+              :class="{
+                'brand-wordmark--themed brand-wordmark--night': lightWordmark,
+              }"
+              :alt="$t('about.appName')"
+            />
+          </template>
           <template v-else>
             <q-avatar size="96px" class="q-mb-md shadow-3">
               <img src="@brand-hero-logo" :alt="$t('about.appName')" />
@@ -275,6 +286,7 @@
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
 import { getActiveBrand } from '../config/brand'
+import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { isBrowserExtensionRuntime } from '../../src-bex/runtime-adapter'
 import {
@@ -311,8 +323,10 @@ export default defineComponent({
       EXTENSION_DOWNLOAD_TARGETS.safari,
     ]
 
+    const brand = getActiveBrand()
     return {
-      showBrandWordmark: Boolean(getActiveBrand().wordmark),
+      showBrandWordmark: Boolean(brand.wordmark),
+      lightWordmark: brand.lightArtwork ? lightWordmark : undefined,
       myDrawerOpen: useMyDrawerOpen(),
       offerExtensionDownload,
       selectedExtensionTarget,
@@ -339,6 +353,16 @@ export default defineComponent({
   width: min(100%, 420px);
   height: auto;
   border-radius: 12px;
+}
+
+.brand-wordmark--themed {
+  aspect-ratio: 3 / 1;
+  object-fit: contain;
+}
+
+.brand-wordmark--night {
+  // Screen removes the black matte while preserving the original gold and ivory artwork.
+  mix-blend-mode: screen;
 }
 
 :global(body[data-signet-theme='brand'] .welcome-action--create) {

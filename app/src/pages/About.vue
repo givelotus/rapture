@@ -26,7 +26,12 @@
           data-test="about-hero"
         >
           <q-avatar size="80px" class="q-mb-sm shadow-2">
-            <img src="@brand-hero-logo" :alt="$t('about.appName')" />
+            <img
+              v-if="lightIcon && !$q.dark?.isActive"
+              :src="lightIcon"
+              :alt="$t('about.appName')"
+            />
+            <img v-else src="@brand-hero-logo" :alt="$t('about.appName')" />
           </q-avatar>
           <div class="text-h4 text-weight-bold">
             {{ $t('about.appName') }}
@@ -198,6 +203,8 @@ import { defineAsyncComponent, defineComponent, ref } from 'vue'
 import { Dialog, Notify } from 'quasar'
 import { version as appVersion } from '../../package.json'
 
+import { getActiveBrand } from '../config/brand'
+import lightIcon from '@brand-light-icon.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
 import { translateMessage } from 'src/i18n'
@@ -317,6 +324,7 @@ export default defineComponent({
     }
 
     return {
+      lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       pageStyle: viewportPageStyle,
       appVersion,
       commitHash,

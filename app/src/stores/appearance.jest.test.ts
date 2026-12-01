@@ -29,6 +29,28 @@ beforeEach(() => {
 })
 
 describe('useAppearanceStore', () => {
+  it.each(['light', 'dark', 'system'] as const)(
+    'defaults Rapture to dark and restores a saved %s choice',
+    async colorScheme => {
+      const brand = process.env.APP_BRAND
+      process.env.APP_BRAND = 'rapture'
+      try {
+        const store = useAppearanceStore()
+        expect(store.colorScheme).toBe('dark')
+        expect(store.darkMode).toBe(true)
+        store.$patch(
+          await restoreAppearance(
+            fakeStorage({ appearance: JSON.stringify({ colorScheme }) }),
+          ),
+        )
+        expect(store.colorScheme).toBe(colorScheme)
+      } finally {
+        if (brand === undefined) delete process.env.APP_BRAND
+        else process.env.APP_BRAND = brand
+      }
+    },
+  )
+
   it('defaults to the app default locale and carnelian theme', () => {
     const store = useAppearanceStore()
     expect(store.locale).toBe(defaultLocale)
