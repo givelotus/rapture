@@ -14,8 +14,10 @@ RUN yarn install --frozen-lockfile \
 
 WORKDIR /build/packages/mail-gateway
 
-RUN install -d -o 1000 -g 1000 -m 0700 /data
-USER 1000:1000
+# Preserve ownership for existing gateway volumes. Rapture builds use UID 1000.
+ARG GATEWAY_UID=0
+RUN install -d -o "$GATEWAY_UID" -g "$GATEWAY_UID" -m 0700 /data
+USER ${GATEWAY_UID}:${GATEWAY_UID}
 VOLUME ["/data"]
 
 EXPOSE 2525 8082
