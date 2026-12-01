@@ -137,6 +137,7 @@ export function copyDirectoryFiltered(srcDir, destDir) {
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (
       entry.name === 'downloads' ||
+      entry.name === 'cashweb-sign-in-assets' ||
       entry.name === 'service-worker.js' ||
       entry.name === 'sw.js' ||
       entry.name === 'sw.js.map' ||
@@ -502,6 +503,10 @@ export function renderApprovalPageHtml(productName) {
       .approval-actions button { flex: 1; padding: 10px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
       .approval-reject { background: transparent; color: var(--danger); border: 1px solid var(--line); }
       .approval-approve { background: var(--accent); color: var(--accent-fg); border: 0; }
+      .cashweb-sign-in-origin { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+      .cashweb-sign-in footer { display: flex; gap: 10px; margin-top: auto; }
+      .cashweb-sign-in button { flex: 1; padding: 10px; border-radius: 10px; color: var(--accent-fg); background: var(--accent); font: inherit; cursor: pointer; border: 0; }
+      .cashweb-sign-in button.cashweb-sign-in-cancel { color: var(--fg); border: 1px solid var(--line); background: transparent; }
     </style>
   </head>
   <body>

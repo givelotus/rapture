@@ -758,6 +758,7 @@ export default configure(ctx => {
             '**/*.map',
             'docs/**',
             'downloads/**',
+            'cashweb-sign-in-assets/**',
           ],
           // Gateway portals, extension downloads, and static docs must reach ingress rather than the cached app shell.
           navigateFallbackDenylist: [
@@ -766,6 +767,8 @@ export default configure(ctx => {
             /^\/onboard\/claim\//,
             /^\/docs(?:\/|$)/,
             /^\/downloads(?:\/|$)/,
+            /^\/sign-in(?:[/?]|$)/,
+            /^\/cashweb-sign-in-assets(?:\/|$)/,
           ],
           clientsClaim: true,
           cleanupOutdatedCaches: true,

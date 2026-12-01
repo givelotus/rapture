@@ -36,6 +36,16 @@ for (const size of ['192x192', '512x512']) {
   const icon = manifest.icons.find(icon => icon.sizes === size)
   assert(icon && existsSync(new URL(icon.src, output)), `Missing ${size} icon`)
 }
+if (activeBrand.id === 'rapture') {
+  const signInPath = new URL('cashweb-sign-in-assets/sign-in.html', output)
+  assert.match(readFileSync(signInPath, 'utf8'), /id="cashweb-sign-in"/)
+  for (const asset of ['web.js', 'style.css']) {
+    assert.ok(
+      existsSync(new URL(asset, signInPath)),
+      `Missing CashWeb Sign-In asset: ${asset}`,
+    )
+  }
+}
 const indexHtml = readFileSync(new URL('index.html', output), 'utf8')
 if (activeBrand.defaultColorScheme === 'dark') {
   const startupStyle = indexHtml.match(/#q-app:empty\s*\{([^}]*)\}/i)?.[1]
@@ -176,6 +186,12 @@ assert(
   'No runtime API caching is allowed',
 )
 assert.equal(routes[0].handler, 'index.html')
+assert.ok(
+  precache.every(
+    entry => !String(entry.url ?? entry).includes('cashweb-sign-in-assets/'),
+  ),
+  'CashWeb Sign-In assets must stay outside the application precache',
+)
 // Workbox matches navigation exclusions against pathname + search. Inspect the
 // generated patterns so gateway portals still reach the server after PWA install.
 const bypassesAppShell = path =>
@@ -189,6 +205,9 @@ for (const path of [
   '/onboard/claim/claim-token',
   '/onboard/claim/claim-token?source=email',
   '/docs',
+  '/sign-in',
+  '/sign-in?unexpected=1',
+  '/cashweb-sign-in-assets/sign-in.html',
   '/docs/',
   '/docs/guide/introduction.html',
   '/downloads/frank-extension-chrome.zip',

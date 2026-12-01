@@ -1,3 +1,5 @@
+import { mountCashWebSignInApproval } from './cashweb-sign-in-approval'
+
 /**
  * The approval window page (approval.html): shows the first waiting dApp
  * request with its site, the persona choice for a connection, and
@@ -865,6 +867,8 @@ if (
   const root = document.getElementById('frank-approval-root')!
   if (window.location.search === '?nostr=1') {
     mountNostrApprovalPage(root, window)
+  } else if (window.location.search === '?cashweb-sign-in=1') {
+    mountCashWebSignInApproval(root, window)
   } else {
     mountApprovalPage(root)
   }
