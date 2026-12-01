@@ -244,15 +244,21 @@ export const MAIN_WALLET_ID: string =
 export const MESSAGING_WALLET_ID: string =
   WALLET_CONFIGS.find(w => w.isMessaging)?.id ?? MAIN_WALLET_ID
 
-/** Shared caption for the existing wallet presentation aliases. */
+/** Canonical wallet rows use their registry name. Family rows use their display captions. */
 export function getWalletNetworkLabel(
   wallet: WalletItemConfig,
   isTestnet: boolean,
   translate: (key: string) => string,
 ): string {
   const metadata = walletNetworkMetadata(wallet.id, isTestnet)
-  if (metadata?.family === 'solana' || metadata?.network === 'regtest')
+  if (
+    metadata &&
+    (metadata.id === wallet.id ||
+      metadata.family === 'solana' ||
+      metadata.network === 'regtest')
+  ) {
     return metadata.name
+  }
 
   return translate(isTestnet ? wallet.testnetChainKey : wallet.chainKey)
 }
