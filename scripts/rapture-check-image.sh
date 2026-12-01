@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run one image smoke check on a worker with a local Docker daemon.
+# Run one image smoke check from an agent-side Git checkout with a local Docker daemon.
 if [[ $# != 2 || ! "$2" =~ ^[a-f0-9]{40}$ ]]; then
   printf 'Usage: %s {pwa|marketing|gateway} REVISION\n' "$0" >&2
   exit 64
@@ -26,16 +26,26 @@ esac
 
 unset CDPATH
 cd -- "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ ! -e .git ]] || ! checkout_revision="$(git rev-parse --verify HEAD)" ||
+    [[ "$checkout_revision" != "$revision" ]]; then
+  printf 'The requested revision does not match the local Git checkout.\n' >&2
+  exit 64
+fi
+
 scratch="$(mktemp -d)"
-image="rapture-$component:ci-${scratch##*/}"
-container=""
+instance="ci-${scratch##*/}"
+image="rapture-$component:$instance"
+container="rapture-$component-$instance"
+label="im.rapture.ci.smoke-instance"
 cleanup() {
-  local result="$?"
-  if [[ -n "$container" ]]; then
+  local result="$?" info container_id owner
+  if info="$(docker inspect --type container --format "{{.Id}} {{index .Config.Labels \"$label\"}}" "$container" 2>/dev/null)" &&
+      read -r container_id owner <<< "$info" &&
+      [[ "$container_id" =~ ^[a-f0-9]{64}$ && "$owner" == "$instance" ]]; then
     if [[ "$result" != 0 ]]; then
-      docker logs "$container" >&2 || true
+      docker logs "$container_id" >&2 || true
     fi
-    docker rm --force "$container" >/dev/null || true
+    docker rm --force --volumes "$container_id" >/dev/null || true
   fi
   docker image rm "$image" >/dev/null 2>&1 || true
   rm -rf -- "$scratch"
@@ -45,14 +55,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 docker build "${build[@]}" -t "$image" .
-security_options=(--cap-drop=ALL --security-opt=no-new-privileges)
+run_options=(--name "$container" --label "$label=$instance" --cap-drop=ALL --security-opt=no-new-privileges)
 if [[ "$component" == gateway ]]; then
-  docker run --rm "${security_options[@]}" "$image" \
+  docker run --rm "${run_options[@]}" "$image" \
     sh -ec 'test "$(id -u)" = 1000; test -w /data; yarn tsx --version'
   exit
 fi
 
-container="$(docker run --detach "${security_options[@]}" --publish 127.0.0.1::8080 "$image")"
+docker run --detach "${run_options[@]}" --publish 127.0.0.1::8080 "$image"
 binding="$(docker port "$container" 8080/tcp)"
 if [[ ! "$binding" =~ ^127\.0\.0\.1:[0-9]+$ ]]; then
   printf 'Expected a loopback binding for the HTTP smoke check.\n' >&2

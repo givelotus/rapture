@@ -13,7 +13,7 @@ on:
       - ".dockerignore"
       - ".github/workflows/rapture-images.yml"
       - "scripts/rapture-publish-image*"
-      - "scripts/rapture-check-image.sh"
+      - "scripts/rapture-check-image*"
   workflow_dispatch:
     inputs:
       component:
@@ -38,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/rapture-publish-image.test.py
+      - run: python3 scripts/rapture-check-image.test.py
 
   pwa:
     if: github.event_name == 'pull_request' || inputs.component == 'checks'
