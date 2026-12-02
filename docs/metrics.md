@@ -300,3 +300,5 @@ document should remain independently deployable so API work does not create a ha
 dependency on a Collector, ClickHouse, Druid, or Kafka.
 
 <!-- TeamCity app-lint routing fixture A: documentation only. -->
+
+<!-- TeamCity app-lint routing fixture C: documentation after application path. -->
