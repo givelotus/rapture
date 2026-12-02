@@ -864,6 +864,18 @@ html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
   }
 }
 
+// Quasar puts the supplied class on the content and the mode classes on its aside.
+.q-drawer--standard:not(.q-drawer--on-top) > .frank-main-drawer::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 1px;
+  background: var(--q-theme-accent-text, currentColor);
+  opacity: 0.24;
+  pointer-events: none;
+}
+
 // The main region is only a programmatic focus target (restoreFocusAfterOverlay); it must not
 // draw a focus ring around the whole page.
 .q-page-container[tabindex='-1']:focus {
