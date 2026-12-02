@@ -15,6 +15,7 @@ on:
       - 'yarn.lock'
       - '.github/workflows/directory-admission.yml'
       - 'scripts/check-directory-admission.sh'
+      - 'scripts/chrome-launch-settings.cjs'
   pull_request:
     paths:
       - 'packages/directory-admission/**'
@@ -28,6 +29,7 @@ on:
       - 'yarn.lock'
       - '.github/workflows/directory-admission.yml'
       - 'scripts/check-directory-admission.sh'
+      - 'scripts/chrome-launch-settings.cjs'
 
 permissions:
   contents: read

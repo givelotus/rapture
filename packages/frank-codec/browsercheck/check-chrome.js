@@ -7,6 +7,10 @@ const path = require('path')
 const assert = require('assert/strict')
 const { spawn, execFileSync } = require('child_process')
 const { pathToFileURL } = require('url')
+const {
+  assertChromeLaunchAllowed,
+  chromeLaunchSettings,
+} = require('../../../scripts/chrome-launch-settings.cjs')
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 // The caller has just spawned a detached child: POSIX gives it a new group whose
@@ -167,6 +171,7 @@ async function runChrome(
       failed,
     ])
   try {
+    assertChromeLaunchAllowed(chrome)
     child = native.spawn(
       chrome,
       [
@@ -333,30 +338,25 @@ async function runChrome(
   return result
 }
 
-if (require.main === module) {
-  const candidates = [
-    process.env.FRANK_CHROME,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ].filter(Boolean)
-  const chrome = candidates.find(p => fs.existsSync(p))
+async function main() {
+  const { chrome } = chromeLaunchSettings(process.env)
   if (!chrome) {
     console.error(
       'no Chrome/Chromium found (set FRANK_CHROME); real-browser check NOT run',
     )
     process.exitCode = 3
-  } else {
-    runChrome({
-      chrome,
-      page: path.resolve(__dirname, '../dist/browsercheck.html'),
-    })
-      .then(result => console.log('chrome check:', JSON.stringify(result)))
-      .catch(error => {
-        console.error(error)
-        process.exitCode = 1
-      })
+    return
   }
+  const result = await runChrome({
+    chrome,
+    page: path.resolve(__dirname, '../dist/browsercheck.html'),
+  })
+  console.log('chrome check:', JSON.stringify(result))
 }
+
+if (require.main === module)
+  main().catch(error => {
+    console.error(error)
+    process.exitCode = 1
+  })
 module.exports = { runChrome, ownedProcesses, corpusExpectation }

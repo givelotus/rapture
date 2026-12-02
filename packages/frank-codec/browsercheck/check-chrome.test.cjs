@@ -1,14 +1,20 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { EventEmitter, once } = require('node:events')
 const { PassThrough } = require('node:stream')
-const { spawn, execFileSync } = require('node:child_process')
+const { spawn, spawnSync, execFileSync } = require('node:child_process')
 const {
   runChrome,
   ownedProcesses,
   corpusExpectation,
 } = require('./check-chrome.js')
+
+// The lifecycle fixtures replace native Chrome with fake executable paths.
+// Exercise strict process configuration separately in a child test below.
+delete process.env.FRANK_REQUIRE_CHROME_SANDBOX
 
 const expected = corpusExpectation()
 const passing = () => ({
@@ -104,6 +110,7 @@ function fixture(mode = 'pass', result = passing()) {
       assert.equal(options.detached, true)
       assert.ok(args.includes('--remote-debugging-address=127.0.0.1'))
       assert.ok(!args.includes('--dump-dom'))
+      assert.ok(!args.includes('--no-sandbox'))
       profile = args.find(a => a.startsWith('--user-data-dir=')).slice(16)
       assert.ok(fs.existsSync(profile))
       setImmediate(() => {
@@ -182,6 +189,60 @@ function fixture(mode = 'pass', result = passing()) {
     },
   }
 }
+
+test('strict codec CLI rejects an alternate or disappearing packaged browser', () => {
+  const packagedChrome = '/opt/google/chrome/chrome'
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'frank-codec-sandbox-'))
+  try {
+    const preload = path.join(temp, 'fixture.cjs')
+    fs.writeFileSync(
+      preload,
+      `
+const fs = require('node:fs')
+const { lstatSync, existsSync } = fs
+let observations = 0
+fs.lstatSync = (file, ...args) =>
+  file === ${JSON.stringify(packagedChrome)}
+    ? ++observations === 1
+      ? { isFile: () => true, uid: 0, mode: 0o755 }
+      : undefined
+    : lstatSync(file, ...args)
+fs.existsSync = file => {
+  if (file === '/usr/bin/google-chrome') throw Error('alternate inspected')
+  return existsSync(file)
+}
+require('node:child_process').spawn = () => {
+  throw Error('browser launch attempted')
+}
+`,
+    )
+    for (const [chrome, expectedError] of [
+      ['/usr/bin/google-chrome', /Sandboxed Chromium requires FRANK_CHROME/],
+      [packagedChrome, /root-owned packaged browser executable/],
+    ]) {
+      const env = {
+        ...process.env,
+        FRANK_CHROME: chrome,
+        FRANK_REQUIRE_CHROME_SANDBOX: '1',
+      }
+      delete env.CHROME_DEVEL_SANDBOX
+      const result = spawnSync(
+        process.execPath,
+        ['--require', preload, require.resolve('./check-chrome.js')],
+        { env, encoding: 'utf8', timeout: 5000 },
+      )
+      assert.ifError(result.error)
+      assert.equal(result.status, 1, result.stderr)
+      assert.match(result.stderr, expectedError)
+      assert.doesNotMatch(
+        result.stderr,
+        /alternate inspected|browser launch attempted/,
+      )
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true })
+  }
+})
 
 test('full committed corpus, explicit close, native exit and disposable cleanup', async () => {
   const f = fixture()

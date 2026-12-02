@@ -1,10 +1,13 @@
 const fs = require('fs/promises')
-const { existsSync, lstatSync } = require('fs')
 const path = require('path')
 const os = require('os')
 const http = require('http')
 const { spawn, execFileSync } = require('child_process')
 const assert = require('assert/strict')
+const {
+  assertChromeLaunchAllowed,
+  chromeLaunchSettings,
+} = require('../../../scripts/chrome-launch-settings.cjs')
 
 const pack = value =>
   JSON.stringify(value, (_, item) =>
@@ -87,51 +90,6 @@ async function poll(predicate, description, timeout = 30000) {
   }
   throw new Error(`timed out: ${description}`)
 }
-const packagedChrome = '/opt/google/chrome/chrome'
-
-function chromeLaunchSettings(env, files = { existsSync, lstatSync }) {
-  const sandbox = env.FRANK_REQUIRE_CHROME_SANDBOX
-  if (sandbox === undefined) {
-    return {
-      chrome: [
-        env.FRANK_CHROME,
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        '/usr/bin/google-chrome',
-        '/usr/bin/chromium',
-        '/usr/bin/chromium-browser',
-      ]
-        .filter(Boolean)
-        .find(candidate => files.existsSync(candidate)),
-      requireSandbox: false,
-    }
-  }
-
-  assert.equal(
-    sandbox,
-    '1',
-    'Set FRANK_REQUIRE_CHROME_SANDBOX to 1 or unset it',
-  )
-  assert.equal(
-    env.FRANK_CHROME,
-    packagedChrome,
-    `Sandboxed Chromium requires FRANK_CHROME=${packagedChrome}`,
-  )
-  assert.equal(
-    env.CHROME_DEVEL_SANDBOX,
-    undefined,
-    'Sandboxed Chromium requires the packaged sandbox helper',
-  )
-  const browser = files.lstatSync(packagedChrome, { throwIfNoEntry: false })
-  assert(
-    browser?.isFile() &&
-      browser.uid === 0 &&
-      (browser.mode & 0o022) === 0 &&
-      (browser.mode & 0o111) !== 0,
-    'Sandboxed Chromium requires the root-owned packaged browser executable',
-  )
-  return { chrome: packagedChrome, requireSandbox: true }
-}
-
 function chromeArguments(profile, requireSandbox) {
   return [
     '--headless=new',
@@ -146,6 +104,7 @@ function chromeArguments(profile, requireSandbox) {
 }
 
 async function launch(chrome, profile, requireSandbox) {
+  assertChromeLaunchAllowed(chrome)
   const processChild = spawn(chrome, chromeArguments(profile, requireSandbox), {
     stdio: ['ignore', 'ignore', 'pipe'],
     detached: true,
@@ -555,7 +514,7 @@ async function main() {
     await fs.rm(profile, { recursive: true, force: true })
   }
 }
-module.exports = { chromeArguments, chromeLaunchSettings, killOwnedGroup }
+module.exports = { chromeArguments, killOwnedGroup }
 if (require.main === module)
   main().catch(error => {
     console.error(error)

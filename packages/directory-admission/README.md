@@ -97,7 +97,7 @@ FRANK_REQUIRE_CHROME_SANDBOX=1 FRANK_CHROME=/opt/google/chrome/chrome \
 
 The mode requires the root-owned native executable installed by the official
 Chrome package and rejects alternate launchers and custom sandbox helpers.
-The same executable is used by the codec browser gate. The worker's
+Both browser gates recheck that executable before launch. The worker's
 browser preflight must separately confirm namespace and Seccomp-BPF
 sandboxing. Existing caller behavior is selected by leaving
 `FRANK_REQUIRE_CHROME_SANDBOX` unset.

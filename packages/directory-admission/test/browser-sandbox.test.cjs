@@ -1,9 +1,9 @@
 const assert = require('assert/strict')
 const test = require('node:test')
+const { chromeArguments } = require('../scripts/test-browser.cjs')
 const {
-  chromeArguments,
   chromeLaunchSettings,
-} = require('../scripts/test-browser.cjs')
+} = require('../../../scripts/chrome-launch-settings.cjs')
 
 const packagedChrome = '/opt/google/chrome/chrome'
 const strictEnv = {
