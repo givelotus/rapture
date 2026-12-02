@@ -298,3 +298,5 @@ The chain proxy and capability-URL/WebSocket contract is tracked by issue #383. 
 spec applies to that proxy and to the relay's existing APIs. The implementation ticket for this
 document should remain independently deployable so API work does not create a hard runtime
 dependency on a Collector, ClickHouse, Druid, or Kafka.
+
+<!-- TeamCity app-lint routing fixture A: documentation only. -->
