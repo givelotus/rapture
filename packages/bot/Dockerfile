@@ -4,7 +4,8 @@ FROM node:26-bookworm@sha256:893ea48106e988a5f91e69629d6472600daa9d0494adf7db87e
 WORKDIR /build
 
 COPY . .
-RUN yarn install --frozen-lockfile \
+RUN npm install --global --ignore-scripts --no-audit --no-fund yarn@1.22.22 \
+    && yarn install --frozen-lockfile \
     && yarn --cwd packages/crypto-box tsc -p tsconfig.json \
     && install -d -o 1000 -g 1000 -m 0700 /data
 

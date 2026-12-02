@@ -16,7 +16,7 @@ const readinessFile = "/tmp/rapture-full-bots.ready";
 
 function httpsUrl(value: string | undefined, name: string): string {
   if (!value || !URL.canParse(value)) {
-    throw new Error(`Set ${name} to one HTTPS URL`);
+    throw new Error(`Set ${name} to one HTTPS URL without query parameters`);
   }
   const parsed = new URL(value);
   if (
@@ -24,9 +24,10 @@ function httpsUrl(value: string | undefined, name: string): string {
     parsed.username ||
     parsed.password ||
     parsed.hash ||
+    value.includes("?") ||
     value.includes(",")
   ) {
-    throw new Error(`Set ${name} to one HTTPS URL`);
+    throw new Error(`Set ${name} to one HTTPS URL without query parameters`);
   }
   return parsed.href;
 }
