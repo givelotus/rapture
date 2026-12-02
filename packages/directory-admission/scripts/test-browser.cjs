@@ -1,6 +1,5 @@
-const { build, packageRoot } = require('./build-tests.cjs')
 const fs = require('fs/promises')
-const { existsSync } = require('fs')
+const { existsSync, lstatSync } = require('fs')
 const path = require('path')
 const os = require('os')
 const http = require('http')
@@ -88,21 +87,69 @@ async function poll(predicate, description, timeout = 30000) {
   }
   throw new Error(`timed out: ${description}`)
 }
-async function launch(chrome, profile) {
-  const processChild = spawn(
-    chrome,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--no-sandbox',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'], detached: true },
+const packagedChrome = '/opt/google/chrome/chrome'
+
+function chromeLaunchSettings(env, files = { existsSync, lstatSync }) {
+  const sandbox = env.FRANK_REQUIRE_CHROME_SANDBOX
+  if (sandbox === undefined) {
+    return {
+      chrome: [
+        env.FRANK_CHROME,
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/usr/bin/google-chrome',
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser',
+      ]
+        .filter(Boolean)
+        .find(candidate => files.existsSync(candidate)),
+      requireSandbox: false,
+    }
+  }
+
+  assert.equal(
+    sandbox,
+    '1',
+    'Set FRANK_REQUIRE_CHROME_SANDBOX to 1 or unset it',
   )
+  assert.equal(
+    env.FRANK_CHROME,
+    packagedChrome,
+    `Sandboxed Chromium requires FRANK_CHROME=${packagedChrome}`,
+  )
+  assert.equal(
+    env.CHROME_DEVEL_SANDBOX,
+    undefined,
+    'Sandboxed Chromium requires the packaged sandbox helper',
+  )
+  const browser = files.lstatSync(packagedChrome, { throwIfNoEntry: false })
+  assert(
+    browser?.isFile() &&
+      browser.uid === 0 &&
+      (browser.mode & 0o022) === 0 &&
+      (browser.mode & 0o111) !== 0,
+    'Sandboxed Chromium requires the root-owned packaged browser executable',
+  )
+  return { chrome: packagedChrome, requireSandbox: true }
+}
+
+function chromeArguments(profile, requireSandbox) {
+  return [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    ...(requireSandbox ? [] : ['--no-sandbox']),
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    'about:blank',
+  ]
+}
+
+async function launch(chrome, profile, requireSandbox) {
+  const processChild = spawn(chrome, chromeArguments(profile, requireSandbox), {
+    stdio: ['ignore', 'ignore', 'pipe'],
+    detached: true,
+  })
   console.log(`Chromium PID ${processChild.pid}, persistent profile ${profile}`)
   let stderr = ''
   const endpoint = await new Promise((resolve, reject) => {
@@ -242,20 +289,13 @@ async function race(cdp, a, b, left, right) {
   return Promise.all(outcomes)
 }
 async function main() {
-  const chrome = [
-    process.env.FRANK_CHROME,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ]
-    .filter(Boolean)
-    .find(existsSync)
+  const { chrome, requireSandbox } = chromeLaunchSettings(process.env)
   if (!chrome) {
     console.error('No Chromium: real IndexedDB gate NOT RUN')
     process.exitCode = 3
     return
   }
+  const { build, packageRoot } = require('./build-tests.cjs')
   await build('browser')
   const bundle = await fs.readFile(
     path.join(packageRoot, 'dist/test-browser.js'),
@@ -280,7 +320,7 @@ async function main() {
   )
   let browser
   try {
-    browser = await launch(chrome, profile)
+    browser = await launch(chrome, profile, requireSandbox)
     let { cdp } = browser
     let a = await tab(cdp, origin)
     let b = await tab(cdp, origin)
@@ -372,7 +412,7 @@ async function main() {
     await cdp.call(a, { action: 'close', handle: 'a' })
     await cdp.call(b, { action: 'close', handle: 'b' })
     await stop(browser)
-    browser = await launch(chrome, profile)
+    browser = await launch(chrome, profile, requireSandbox)
     cdp = browser.cdp
     a = await tab(cdp, origin)
     b = await tab(cdp, origin)
@@ -440,7 +480,7 @@ async function main() {
       'aborted before commit',
     )
     await stop(browser, true)
-    browser = await launch(chrome, profile)
+    browser = await launch(chrome, profile, requireSandbox)
     cdp = browser.cdp
     a = await tab(cdp, origin)
     await cdp.call(a, {
@@ -468,7 +508,7 @@ async function main() {
     )
     await stop(browser, true)
     await pending
-    browser = await launch(chrome, profile)
+    browser = await launch(chrome, profile, requireSandbox)
     cdp = browser.cdp
     a = await tab(cdp, origin)
     await cdp.call(a, {
@@ -515,7 +555,7 @@ async function main() {
     await fs.rm(profile, { recursive: true, force: true })
   }
 }
-module.exports = { killOwnedGroup }
+module.exports = { chromeArguments, chromeLaunchSettings, killOwnedGroup }
 if (require.main === module)
   main().catch(error => {
     console.error(error)
