@@ -86,3 +86,18 @@ for checkpoint kinds, transaction semantics, error recovery and trust limits.
 Browser tests require Chrome/Chromium (set `FRANK_CHROME` when discovery cannot
 find it); a missing browser is a failure, not a simulated pass. Test fixtures
 are synthetic offline public identities, not trust provisioning examples.
+
+On the TeamCity Chrome worker, use the shared client command with the
+sandbox required in every directory-admission browser launch and restart:
+
+```sh
+FRANK_REQUIRE_CHROME_SANDBOX=1 FRANK_CHROME=/opt/google/chrome/chrome \
+  scripts/check-directory-admission.sh client
+```
+
+The mode requires the root-owned native executable installed by the official
+Chrome package and rejects alternate launchers and custom sandbox helpers.
+Both browser gates recheck that executable before launch. The worker's
+browser preflight must separately confirm namespace and Seccomp-BPF
+sandboxing. Existing caller behavior is selected by leaving
+`FRANK_REQUIRE_CHROME_SANDBOX` unset.

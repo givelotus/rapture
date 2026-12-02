@@ -14,7 +14,7 @@
     "test": "node scripts/test.cjs",
     "test:node": "node scripts/test-node.cjs",
     "test:ownership": "node scripts/test-ownership.cjs",
-    "test:browser": "node test/browser-cleanup.cjs && node scripts/test-browser.cjs",
+    "test:browser": "node test/browser-cleanup.cjs && node --test test/browser-sandbox.test.cjs && node scripts/test-browser.cjs",
     "test:resources": "node scripts/test-resources.cjs",
     "check:boundary": "node scripts/check-boundary.cjs",
     "format": "prettier --config ../../app/.prettierrc.json --check \"src/**/*.ts\" \"test/**/*.{js,cjs}\" \"scripts/*.cjs\" README.md package.json tsconfig.json ../../docs/protocol/directory-preview-client-admission.md ../../.github/workflows/directory-admission.yml"
