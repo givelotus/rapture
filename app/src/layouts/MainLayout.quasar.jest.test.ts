@@ -3,6 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
+import { compileString } from 'sass'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import enUS from 'src/i18n/en-us'
@@ -326,6 +327,35 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
     )
     wrapper.unmount()
   })
+
+  it.each([
+    [1024, 1],
+    [390, 0],
+  ])(
+    'draws the navigation divider only when docked at %s px',
+    async (width, expected) => {
+      const filename = resolve(__dirname, 'MainLayout.vue')
+      const source = readFileSync(filename, 'utf8')
+      const scss = source.match(/<style lang="scss">([\s\S]+?)<\/style>/)?.[1]
+      if (!scss) throw new Error('MainLayout styles are missing')
+      const selector = compileString(scss).css.match(
+        /^([^\n{]*\.frank-main-drawer[^\n{]*)::after \{/m,
+      )?.[1]
+      if (!selector) throw new Error('Navigation divider selector is missing')
+
+      const { wrapper } = await mountReal(width)
+      try {
+        if (width === 390) {
+          ;(wrapper.vm as any).toggleMyDrawerOpen()
+          await flushPromises()
+          expect(drawerIsOverlayOpen()).toBe(true)
+        }
+        expect(wrapper.findAll(selector)).toHaveLength(expected)
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
 
   it('opens as an overlay on a narrow screen and stays open across a rail-tab switch', async () => {
     const { wrapper } = await mountReal(390)
