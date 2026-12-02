@@ -46,6 +46,8 @@ it('packages a standalone inpage provider that returns Wallet Standard signature
       {
         env: {
           ...process.env,
+          APP_BRAND: 'rapture',
+          APP_BRAND_NAME: 'Rapture',
           APP_DIST_DIR: path.join(fixture, 'missing-pwa'),
         },
         stdio: 'pipe',
@@ -54,6 +56,14 @@ it('packages a standalone inpage provider that returns Wallet Standard signature
     )
 
     for (const target of ['chrome', 'firefox', 'safari']) {
+      const targetDir = path.join(fixture, 'dist/extensions', target)
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(targetDir, 'manifest.json'), 'utf8'),
+      )
+      expect(manifest.name).toBe('Rapture')
+      expect(
+        fs.readFileSync(path.join(targetDir, 'approval.html'), 'utf8'),
+      ).toContain('<title>Rapture – Approve request</title>')
       const archive = path.join(
         fixture,
         'dist/extensions',

@@ -50,18 +50,67 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
       [
         '--input-type=module',
         '-e',
-        `import { APPROVAL_PAGE_HTML } from ${JSON.stringify(
+        `import { renderApprovalPageHtml, renderSafariPopupHtml } from ${JSON.stringify(
           scriptUrl,
-        )}; process.stdout.write(APPROVAL_PAGE_HTML);`,
+        )}; process.stdout.write(renderApprovalPageHtml('Rapture') + renderSafariPopupHtml('Rapture & "Friends"'));`,
       ],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     )
 
+    expect(html).toContain('<title>Rapture – Approve request</title>')
+    expect(html).toContain('title="Rapture &amp; &quot;Friends&quot;"')
     expect(html).toMatch(/#frank-approval-root\s*\{[^}]*height:\s*100%/s)
     expect(html).toMatch(/#frank-approval-root\s*\{[^}]*overflow-y:\s*auto/s)
     expect(html).toMatch(/\.approval-actions\s*\{[^}]*position:\s*sticky/s)
     expect(html).toMatch(/\.approval-actions\s*\{[^}]*bottom:\s*0/s)
   })
+
+  it('rejects cached app builds that share a title with the selected brand', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const path = await import('node:path')
+    const { pathToFileURL } = await import('node:url')
+    const scriptUrl = pathToFileURL(
+      path.resolve(__dirname, '../scripts/build-extension.mjs'),
+    ).href
+
+    const actual = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { matchesAppBuildBrand } from ${JSON.stringify(scriptUrl)};
+       const brand = { id: 'frank-v2', productName: 'Frank' };
+       const html = [
+         '<html data-app-brand=frank-v2 data-app-brand-name=Frank><title>Frank</title>',
+         '<html lang="en" data-app-brand="frank" data-app-brand-name="Frank"><title>Frank</title>',
+         '<html data-app-brand=frank-v2 data-app-brand-name=Frank><title>Rapture</title>',
+         '<html><title>Frank</title>',
+       ];
+       const customBrand = { ...brand, productName: 'Frank  Wallet' };
+       const custom = matchesAppBuildBrand('<html data-app-brand=frank-v2 data-app-brand-name=Frank%20%20Wallet><title>Frank Wallet</title>', customBrand);
+       const wrongOverride = matchesAppBuildBrand('<html data-app-brand=frank-v2 data-app-brand-name=Frank%20Wallet><title>Frank Wallet</title>', customBrand);
+       process.stdout.write(JSON.stringify([...html.map(value => matchesAppBuildBrand(value, brand)), custom, wrongOverride]));`,
+      ],
+      { encoding: 'utf8' },
+    )
+
+    expect(JSON.parse(actual)).toEqual([true, false, false, false, true, false])
+  })
+
+  it.each(['Frank', 'Signet', 'Rapture'])(
+    'uses %s as the extension display name',
+    productName => {
+      for (const target of ['chrome', 'firefox', 'safari'] as const) {
+        const manifest = buildExtensionManifest(target, '0.3.0', productName)
+        expect(manifest.name).toBe(productName)
+        expect(manifest.description).toContain(productName)
+        expect(manifest.action.default_title).toBe(productName)
+        if (target === 'firefox') {
+          expect(manifest.sidebar_action.default_title).toBe(productName)
+        }
+      }
+    },
+  )
 
   it('builds Chrome MV3 manifest with sidePanel, service_worker, and MAIN + ISOLATED content scripts', () => {
     const manifest = buildExtensionManifest('chrome', '0.3.0')

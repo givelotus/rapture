@@ -513,3 +513,23 @@ test('a restore that keeps pending attempts refuses, and leaves a durable pendin
   await expect(ceremony.confirm(['a', 'b'], 'Bob')).rejects.toThrow()
   expect(accountSession.stage).not.toHaveBeenCalled()
 })
+
+test.each(['rapture', 'signet'])(
+  'uses the configured %s name for damaged backup guidance',
+  brand => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      APP_BRAND: brand,
+      APP_BRAND_NAME: undefined,
+      QCLI_APP_BRAND_NAME: undefined,
+    })
+    try {
+      const productName = brand === 'rapture' ? 'Rapture' : 'Signet'
+      expect(recoveryErrorMessage({ code: 'not-account-backup' })).toContain(
+        `do not reconstruct a ${productName} account`,
+      )
+    } finally {
+      env.restore()
+    }
+  },
+)

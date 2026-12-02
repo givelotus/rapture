@@ -1,3 +1,4 @@
+import { getActiveBrand } from '../config/brand'
 import {
   TypedDataEncoder,
   getBytes,
@@ -394,7 +395,9 @@ export async function executeApprovedDappRequest(
       throw new Error('Transaction sender does not match this site persona')
     if (typeof tx.to !== 'string')
       throw new Error(
-        'Contract creation from a Frank subaccount is unsupported',
+        `Contract creation from a ${
+          getActiveBrand().productName
+        } subaccount is unsupported`,
       )
     if (
       tx.accessList !== undefined &&

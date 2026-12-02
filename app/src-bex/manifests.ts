@@ -79,17 +79,17 @@ export const SAFARI_POPUP_PATH = 'popup.html'
 export function buildExtensionManifest(
   target: ExtensionTarget,
   version = '0.3.0',
+  productName = 'Frank',
 ): Record<string, any> {
   const baseManifest: Record<string, any> = {
     manifest_version: 3,
-    name: 'Frank',
+    name: productName,
     version,
-    description:
-      'Frank encrypted messenger, privacy pool, and dApp bridge companion',
+    description: `${productName} encrypted messenger, privacy pool, and dApp bridge companion`,
     icons: { ...EXTENSION_ICONS },
     action: {
       default_popup: EXTENSION_POPUP_PATH,
-      default_title: 'Frank',
+      default_title: productName,
       default_icon: { ...EXTENSION_ICONS },
     },
     content_security_policy: {
@@ -137,7 +137,7 @@ export function buildExtensionManifest(
       },
       sidebar_action: {
         default_panel: 'index.html?extMode=sidebar',
-        default_title: 'Frank',
+        default_title: productName,
         default_icon: { ...EXTENSION_ICONS },
       },
     }

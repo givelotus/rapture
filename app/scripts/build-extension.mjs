@@ -7,6 +7,8 @@ import { buildSync } from 'esbuild'
 import ts from 'typescript'
 import brandConfig from '../config/brand.cjs'
 
+const { resolveAppBrand } = brandConfig
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appDir = path.resolve(__dirname, '..')
 const srcBexDir = path.join(appDir, 'src-bex')
@@ -43,12 +45,23 @@ export const EXTENSION_POPUP_SIZING_CSS = [
   '}',
 ].join('\n')
 
-export const SAFARI_POPUP_HTML = `<!doctype html>
-<html><head><meta charset="utf-8"><title>Frank</title>
+function escapeHtml(value) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}
+
+export function renderSafariPopupHtml(productName) {
+  const title = escapeHtml(productName)
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><title>${title}</title>
 <style>html,body{margin:0;padding:0;width:${EXTENSION_POPUP_WIDTH}px;height:${EXTENSION_POPUP_HEIGHT}px;overflow:hidden}
 iframe{display:block;border:0;width:${EXTENSION_POPUP_WIDTH}px;height:${EXTENSION_POPUP_HEIGHT}px}</style>
 <script src="./popup-shell.js"></script></head>
-<body><iframe id="frank-popup-app" title="Frank" src="./index.html?extMode=popup"></iframe></body></html>`
+<body><iframe id="frank-popup-app" title="${title}" src="./index.html?extMode=popup"></iframe></body></html>`
+}
 
 function parseTargetArg(argv) {
   let target = 'all'
@@ -88,7 +101,7 @@ function loadBuildExtensionManifest() {
 }
 
 /** Bundles a standalone extension entry with the selected brand's public configuration. */
-function bundleBexEntryWithDependencies(entryFilename, accountSyncOrigin) {
+function bundleBexEntryWithDependencies(entryFilename, brand) {
   const result = buildSync({
     entryPoints: [path.join(srcBexDir, entryFilename)],
     bundle: true,
@@ -100,7 +113,9 @@ function bundleBexEntryWithDependencies(entryFilename, accountSyncOrigin) {
     // Standalone extension entries share the app's public primary-network composition.
     define: {
       'import.meta.env': JSON.stringify({
-        QCLI_ACCOUNT_SYNC_ORIGIN: accountSyncOrigin,
+        QCLI_ACCOUNT_SYNC_ORIGIN: brand.accountSyncOrigin ?? '',
+        QCLI_APP_BRAND: brand.id,
+        QCLI_APP_BRAND_NAME: brand.productName,
         QCLI_MONAD_RPC_CHAIN:
           process.env.QCLI_MONAD_RPC_CHAIN ?? process.env.MONAD_RPC_CHAIN,
       }),
@@ -235,7 +250,7 @@ export function transformExtensionIndexHtml(rawHtml, targetDir) {
   return html
 }
 
-function ensureFallbackStaticAssets(targetDir) {
+function ensureFallbackStaticAssets(targetDir, productName) {
   const indexHtmlPath = path.join(targetDir, 'index.html')
   if (!fs.existsSync(indexHtmlPath)) {
     const defaultHtml = `<!DOCTYPE html>
@@ -243,7 +258,7 @@ function ensureFallbackStaticAssets(targetDir) {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Frank Companion</title>
+    <title>${escapeHtml(productName)} Companion</title>
   </head>
   <body>
     <div id="q-app"></div>
@@ -273,7 +288,7 @@ function ensureFallbackStaticAssets(targetDir) {
     }
   }
 
-  writeOffscreenWarmupFiles(targetDir)
+  writeOffscreenWarmupFiles(targetDir, productName)
 }
 
 /**
@@ -338,7 +353,10 @@ export function ensureManifestIcons(targetDir, manifest) {
  *    JS engine isolate/cache as `index.html?extMode=popup`, the renderer process is never torn
  *    down on popup close and all compiled ES modules remain 100% warm in RAM between clicks.
  */
-export function writeOffscreenWarmupFiles(targetDir) {
+export function writeOffscreenWarmupFiles(
+  targetDir,
+  productName = resolveAppBrand().productName,
+) {
   const assetsDir = path.join(targetDir, 'assets')
   const assetJsFiles = []
   const assetCssFiles = []
@@ -363,7 +381,7 @@ export function writeOffscreenWarmupFiles(targetDir) {
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Frank Offscreen Cache Keepalive</title>
+    <title>${escapeHtml(productName)} Offscreen Cache Keepalive</title>
 ${preloadLinks ? preloadLinks + '\n' : ''}  </head>
   <body>
     <script type="module" src="./offscreen.js"></script>
@@ -412,12 +430,13 @@ ${preloadLinks ? preloadLinks + '\n' : ''}  </head>
  * src-bex/approval-window.ts): a plain page, not the Frank app, so it opens at
  * once and needs no account custody.
  */
-export const APPROVAL_PAGE_HTML = `<!DOCTYPE html>
+export function renderApprovalPageHtml(productName) {
+  return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Frank – Approve request</title>
+    <title>${escapeHtml(productName)} – Approve request</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -491,6 +510,7 @@ export const APPROVAL_PAGE_HTML = `<!DOCTYPE html>
   </body>
 </html>
 `
+}
 
 function getNewestMtimeMs(dirPath) {
   if (!fs.existsSync(dirPath)) return 0
@@ -621,7 +641,31 @@ export function createZipArchiveFromDirectory(sourceDir, outputZipPath) {
   return outputZipPath
 }
 
-function readAppBuild(directory) {
+export function matchesAppBuildBrand(html, brand) {
+  const root = /<html\b[^>]*>/i.exec(html)?.[0] ?? ''
+  const id = /\sdata-app-brand\s*=\s*["']?([a-z0-9-]+)(?=["'\s>])/i.exec(
+    root,
+  )?.[1]
+  const name =
+    /\sdata-app-brand-name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(root)
+  if (
+    id !== brand.id ||
+    (name?.[1] ?? name?.[2] ?? name?.[3]) !==
+      encodeURIComponent(brand.productName)
+  ) {
+    return false
+  }
+
+  const title = /<title>([^<]*)<\/title>/i.exec(html)?.[1]
+  const normalizeTitle = value => value.replace(/[ \t\n\f\r]+/g, ' ').trim()
+  const expectedTitle = normalizeTitle(brand.productName)
+  return (
+    title !== undefined &&
+    [expectedTitle, escapeHtml(expectedTitle)].includes(normalizeTitle(title))
+  )
+}
+
+function readAppBuild(directory, brand) {
   const indexPath = path.join(directory, 'index.html')
   if (!fs.existsSync(indexPath)) return null
   const html = fs.readFileSync(indexPath, 'utf8')
@@ -634,6 +678,7 @@ function readAppBuild(directory) {
     directory,
     mtime: fs.statSync(indexPath).mtimeMs,
     brandId: marker?.[1] ?? marker?.[2] ?? marker?.[3],
+    matches: matchesAppBuildBrand(html, brand),
   }
 }
 
@@ -643,13 +688,13 @@ export function buildExtensions(argv = process.argv.slice(2)) {
     fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'),
   )
   const version = pkgJson.version || '0.3.0'
-  const brand = brandConfig.resolveAppBrand()
+  const brand = resolveAppBrand()
   const customDist = process.env.APP_DIST_DIR
   const pwaDist = path.resolve(appDir, customDist || 'dist/pwa')
-  const pwaBuild = readAppBuild(pwaDist)
+  const pwaBuild = readAppBuild(pwaDist, brand)
   const spaBuild = customDist
     ? null
-    : readAppBuild(path.join(appDir, 'dist', 'spa'))
+    : readAppBuild(path.join(appDir, 'dist', 'spa'), brand)
   let appBuild =
     spaBuild && (!pwaBuild || spaBuild.mtime > pwaBuild.mtime)
       ? spaBuild
@@ -657,7 +702,7 @@ export function buildExtensions(argv = process.argv.slice(2)) {
 
   const needsBuild =
     !appBuild ||
-    appBuild.brandId !== brand.id ||
+    !appBuild.matches ||
     getNewestMtimeMs(path.join(appDir, 'src')) > appBuild.mtime
   if (
     needsBuild &&
@@ -670,17 +715,20 @@ export function buildExtensions(argv = process.argv.slice(2)) {
     const result = spawnSync('yarn', ['build:pwa', '--skip-extensions'], {
       cwd: appDir,
       stdio: 'inherit',
+      env: {
+        ...process.env,
+        APP_BRAND: brand.id,
+        APP_BRAND_NAME: brand.productName,
+        APP_BRAND_SHORT_NAME: brand.shortName,
+      },
     })
     if (result.error) throw result.error
     if (result.status !== 0) process.exit(result.status ?? 1)
-    appBuild = readAppBuild(pwaDist)
+    appBuild = readAppBuild(pwaDist, brand)
   }
 
   // Only the no-assets packaging fixtures may run without a selected app.
-  if (
-    appBuild?.brandId !== brand.id &&
-    (appBuild || !process.env.JEST_WORKER_ID)
-  ) {
+  if (!appBuild?.matches && (appBuild || !process.env.JEST_WORKER_ID)) {
     const found = appBuild
       ? `found brand "${appBuild.brandId ?? 'unmarked'}" in ${
           appBuild.directory
@@ -693,8 +741,7 @@ export function buildExtensions(argv = process.argv.slice(2)) {
   const staticSourceDir = appBuild?.directory ?? null
 
   const buildExtensionManifest = loadBuildExtensionManifest()
-  const bundleEntry = entry =>
-    bundleBexEntryWithDependencies(entry, brand.accountSyncOrigin ?? '')
+  const bundleEntry = entry => bundleBexEntryWithDependencies(entry, brand)
   const inpageBundle = bundleEntry('inpage.ts')
   const contentBundle = bundleEntry('content.ts')
   const backgroundBundle = bundleEntry('background.ts')
@@ -718,7 +765,7 @@ export function buildExtensions(argv = process.argv.slice(2)) {
     if (staticSourceDir) {
       copyDirectoryFiltered(staticSourceDir, targetDir)
     }
-    ensureFallbackStaticAssets(targetDir)
+    ensureFallbackStaticAssets(targetDir, brand.productName)
 
     fs.writeFileSync(path.join(targetDir, 'inpage.js'), inpageBundle, 'utf8')
     fs.writeFileSync(path.join(targetDir, 'content.js'), contentBundle, 'utf8')
@@ -734,15 +781,15 @@ export function buildExtensions(argv = process.argv.slice(2)) {
     )
     fs.writeFileSync(
       path.join(targetDir, 'approval.html'),
-      APPROVAL_PAGE_HTML,
+      renderApprovalPageHtml(brand.productName),
       'utf8',
     )
 
-    const manifest = buildExtensionManifest(target, version)
+    const manifest = buildExtensionManifest(target, version, brand.productName)
     if (target === 'safari') {
       fs.writeFileSync(
         path.join(targetDir, 'popup.html'),
-        SAFARI_POPUP_HTML,
+        renderSafariPopupHtml(brand.productName),
         'utf8',
       )
       fs.writeFileSync(
@@ -800,7 +847,8 @@ export function buildExtensions(argv = process.argv.slice(2)) {
 
 if (
   process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  fs.realpathSync(process.argv[1]) ===
+    fs.realpathSync(fileURLToPath(import.meta.url))
 ) {
   buildExtensions()
 }

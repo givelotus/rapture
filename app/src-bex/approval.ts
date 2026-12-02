@@ -7,6 +7,7 @@
  * It is a plain page, not the Frank app: it needs no account custody, so it
  * opens instantly and never competes with an open Frank view for the account.
  */
+import { getActiveBrand } from '../src/config/brand'
 import {
   FRANK_DAPP_APPROVALS_CHANGED,
   FRANK_DAPP_BRIDGE_CHANNEL,
@@ -31,6 +32,8 @@ import {
   getChainRegistryEntry,
   PROTOCOL_CHAINS,
 } from '@frank/wallet/chain/chains-registry'
+
+const { productName } = getActiveBrand()
 
 const CONNECT_KINDS = new Set(['connect', 'permissions'])
 
@@ -134,7 +137,7 @@ function describeSolanaInstruction(
     throw new Error(
       `Unsupported Solana program ${programId}; instruction ${index} data is ${hexlify(
         data,
-      )}. Frank cannot explain its effects, so approval is disabled.`,
+      )}. ${productName} cannot explain its effects, so approval is disabled.`,
     )
   if (data.length !== 12)
     throw new Error(
@@ -163,7 +166,7 @@ function describeSolanaInstruction(
     throw new Error(
       `Solana transfer source ${
         accounts[0]!.address
-      } does not match the approved Frank account; approval is disabled.`,
+      } does not match the approved ${productName} account; approval is disabled.`,
     )
   let lamports = 0n
   for (let byte = 0; byte < 8; byte += 1)
@@ -191,7 +194,7 @@ function solanaTransactionReview(
   if (versioned) {
     if (versioned.message.addressTableLookups.length > 0)
       throw new Error(
-        'This Solana v0 transaction uses address lookup tables. Frank cannot resolve every account before approval, so approval is disabled.',
+        `This Solana v0 transaction uses address lookup tables. ${productName} cannot resolve every account before approval, so approval is disabled.`,
       )
     const keys = versioned.message.staticAccountKeys
     const instructions = versioned.message.compiledInstructions
@@ -316,7 +319,7 @@ function approvalReview(request: PendingDappApproval): string {
       const gasPriceValue = tx.maxFeePerGas ?? tx.gasPrice
       if (gasLimitValue === undefined || gasPriceValue === undefined)
         throw new Error(
-          'Gas limit or fee cap is missing. Frank cannot show the maximum native fee and total transaction cost before approval, so approval is disabled.',
+          `Gas limit or fee cap is missing. ${productName} cannot show the maximum native fee and total transaction cost before approval, so approval is disabled.`,
         )
       const gasLimit = BigInt(String(gasLimitValue))
       const maxFeePerGas = BigInt(String(gasPriceValue))
@@ -387,7 +390,7 @@ function approvalReview(request: PendingDappApproval): string {
     const lines = [
       `Chain: ${
         request.method === 'solana_connect'
-          ? 'Solana mainnet-beta and devnet (Frank supports both networks)'
+          ? `Solana mainnet-beta and devnet (${productName} supports both networks)`
           : String(
               (request.params as any)?.chain ?? 'Solana network not specified',
             )
@@ -395,7 +398,7 @@ function approvalReview(request: PendingDappApproval): string {
     ]
     if (request.method === 'solana_connect') {
       if (!request.solanaAccountAddress)
-        throw new Error('Unlock Frank to show the Solana account')
+        throw new Error(`Unlock ${productName} to show the Solana account`)
       lines.push(`Solana account: ${request.solanaAccountAddress}`)
       return lines.join('\n\n')
     }
@@ -469,7 +472,7 @@ export function mountApprovalPage(
   }
 
   function openFrankButton(): HTMLButtonElement {
-    const button = el(doc, 'button', 'approval-approve', 'Open Frank')
+    const button = el(doc, 'button', 'approval-approve', `Open ${productName}`)
     button.type = 'button'
     button.dataset.testid = 'approval-open-frank'
     button.addEventListener('click', () => {
@@ -483,12 +486,14 @@ export function mountApprovalPage(
         .then(response => {
           if (!response?.ok)
             showError(
-              'Frank could not open. Open it from the browser toolbar, then return here.',
+              `${productName} could not open. Open it from the browser toolbar, then return here.`,
             )
         })
         .catch(error =>
           showError(
-            error instanceof Error ? error.message : 'Frank could not open.',
+            error instanceof Error
+              ? error.message
+              : `${productName} could not open.`,
           ),
         )
     })
@@ -504,13 +509,13 @@ export function mountApprovalPage(
   ) {
     root.replaceChildren()
     root.append(
-      el(doc, 'div', 'approval-brand', 'Frank'),
-      el(doc, 'h1', 'approval-title', 'Sync or unlock Frank first'),
+      el(doc, 'div', 'approval-brand', productName),
+      el(doc, 'h1', 'approval-title', `Sync or unlock ${productName} first`),
       el(
         doc,
         'p',
         'approval-text',
-        'Your PWA login does not unlock the extension. Open Frank and sync or unlock your extension account, then retry connecting from the website.',
+        `Your PWA login does not unlock the extension. Open ${productName} and sync or unlock your extension account, then retry connecting from the website.`,
       ),
       openFrankButton(),
     )
@@ -570,7 +575,7 @@ export function mountApprovalPage(
       if (!response?.ok && (approved || response?.error?.code !== 4001)) {
         showError(
           response?.error?.message ||
-            'Frank could not answer this request. Try again.',
+            `${productName} could not answer this request. Try again.`,
         )
         return
       }
@@ -579,7 +584,7 @@ export function mountApprovalPage(
       showError(
         error instanceof Error
           ? error.message
-          : 'Frank could not answer this request. Try again.',
+          : `${productName} could not answer this request. Try again.`,
       )
       return
     } finally {
@@ -598,7 +603,7 @@ export function mountApprovalPage(
     root.replaceChildren()
 
     const header = el(doc, 'header', 'approval-header')
-    header.append(el(doc, 'div', 'approval-brand', 'Frank'))
+    header.append(el(doc, 'div', 'approval-brand', productName))
     if (queueLength > 1) {
       header.append(
         el(doc, 'div', 'approval-count', `1 of ${queueLength} requests`),
@@ -630,14 +635,14 @@ export function mountApprovalPage(
         summary =
           error instanceof Error
             ? error.message
-            : 'Unlock Frank to show the Solana account.'
+            : `Unlock ${productName} to show the Solana account.`
       }
       root.append(
         el(
           doc,
           'p',
           'approval-text',
-          'Frank will share this Solana account with this site.',
+          `${productName} will share this Solana account with this site.`,
         ),
         el(doc, 'pre', 'approval-review-summary', summary),
       )
@@ -676,7 +681,7 @@ export function mountApprovalPage(
             doc,
             'p',
             'approval-text',
-            'Open Frank to sync or unlock your extension account. Then return here and choose Connect. Signing in to the PWA does not unlock the extension.',
+            `Open ${productName} to sync or unlock your extension account. Then return here and choose Connect. Signing in to the PWA does not unlock the extension.`,
           ),
         )
         root.append(openFrankButton())
@@ -738,7 +743,7 @@ export function mountApprovalPage(
               doc,
               'span',
               'approval-persona-pending',
-              'Open Frank and unlock it to create this address.',
+              `Open ${productName} and unlock it to create this address.`,
             ),
           )
         }
@@ -752,7 +757,9 @@ export function mountApprovalPage(
           doc,
           'span',
           'approval-funding-label',
-          `Fund this address from Frank (${chain?.unit ?? 'native asset'})`,
+          `Fund this address from ${productName} (${
+            chain?.unit ?? 'native asset'
+          })`,
         ),
       )
       const amount = el(doc, 'input', 'approval-funding-input')
@@ -820,7 +827,7 @@ export function mountApprovalPage(
       queue = await fetchQueue()
     } catch {
       showError(
-        'Frank could not load the connection request. Open Frank and try connecting again.',
+        `${productName} could not load the connection request. Open ${productName} and try connecting again.`,
       )
       root.append(openFrankButton())
       return

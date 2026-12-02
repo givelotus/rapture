@@ -1,3 +1,4 @@
+import { getActiveBrand } from '../config/brand'
 import {
   AccountRecoveryError,
   beginCodex32Signup,
@@ -461,8 +462,9 @@ export function recoveryErrorMessage(error: unknown): string {
       'These shares belong to a different account. Start again with your independently saved descriptor.',
     'confirmation-mismatch':
       'These shares do not reconstruct the account you just backed up. Start again.',
-    'not-account-backup':
-      'These shares do not reconstruct a Frank account, so nothing was restored. At least one share is wrong, or they are not an account backup. Enter one more share from the same backup and the app can identify which share is wrong.',
+    'not-account-backup': `These shares do not reconstruct a ${
+      getActiveBrand().productName
+    } account, so nothing was restored. At least one share is wrong, or they are not an account backup. Enter one more share from the same backup and the app can identify which share is wrong.`,
     'duplicate-share': 'Each backup share must have a different index.',
     'wrong-share-count': 'Enter exactly the required number of backup shares.',
     'inconsistent-share':
