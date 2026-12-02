@@ -1,3 +1,4 @@
+import { getActiveBrand } from '../src/config/brand'
 import {
   ExtensionLaunchMode,
   FRANK_DAPP_APPROVALS_CHANGED,
@@ -32,6 +33,8 @@ import {
 import { createApprovalWindow, type ApprovalWindow } from './approval-window'
 import { PROTOCOL_CHAINS } from '@frank/wallet/chain/chains-registry'
 import { primaryRpcChainFromEnv } from '@frank/wallet/chain/primary-rpc-chain'
+
+const { productName } = getActiveBrand()
 
 export type DappProviderAnnounceMode = 'always' | 'connected-only' | 'stealth'
 
@@ -226,8 +229,7 @@ export function isOriginConnected(
  */
 export const DAPP_PERSONA_NOT_READY_ERROR = Object.freeze({
   code: 4900,
-  message:
-    'Sync or unlock Frank first. Your PWA login does not unlock the extension. Open Frank, sync or unlock your extension account, then retry connecting.',
+  message: `Sync or unlock ${productName} first. Your PWA login does not unlock the extension. Open ${productName}, sync or unlock your extension account, then retry connecting.`,
 })
 
 function isPersonaAddress(value: unknown): value is string {
@@ -402,13 +404,13 @@ async function forwardReadOnlyRpc(
       ok: false,
       error: response?.error ?? {
         code: 4900,
-        message: 'Unlock Frank to read this chain.',
+        message: `Unlock ${productName} to read this chain.`,
       },
     }
   } catch {
     return {
       ok: false,
-      error: { code: 4900, message: 'Frank wallet is unavailable.' },
+      error: { code: 4900, message: `${productName} wallet is unavailable.` },
     }
   }
 }
@@ -1910,7 +1912,7 @@ export async function handleBackgroundMessage(
           ok: false,
           error: {
             code: DAPP_PERSONA_NOT_READY_ERROR.code,
-            message: `${DAPP_PERSONA_NOT_READY_ERROR.message} Frank could not open automatically; open it from the browser toolbar.`,
+            message: `${DAPP_PERSONA_NOT_READY_ERROR.message} ${productName} could not open automatically; open it from the browser toolbar.`,
           },
         }
       }
@@ -2140,8 +2142,7 @@ export async function handleBackgroundMessage(
           state.pendingRpcWaiters.delete(id)
           waiter.reject({
             code: 4900,
-            message:
-              'Frank could not open the connection approval. Open the extension and try again.',
+            message: `${productName} could not open the connection approval. Open the extension and try again.`,
           })
           notifyExtensionViewsOfApprovals(runtimeScope)
         })
@@ -2309,7 +2310,7 @@ export async function handleBackgroundMessage(
                 ok: false,
                 error: funded?.error ?? {
                   code: 4900,
-                  message: 'Unlock Frank to fund this address.',
+                  message: `Unlock ${productName} to fund this address.`,
                 },
               }
           } catch (error) {
@@ -2320,7 +2321,7 @@ export async function handleBackgroundMessage(
                 message:
                   error instanceof Error
                     ? error.message
-                    : 'Frank wallet is unavailable.',
+                    : `${productName} wallet is unavailable.`,
               },
             }
           }
@@ -2374,7 +2375,7 @@ export async function handleBackgroundMessage(
           ) {
             const error = {
               code: -32603,
-              message: 'Frank returned an invalid Solana account.',
+              message: `${productName} returned an invalid Solana account.`,
             }
             waiter?.reject(error)
             return { ok: false, error }
@@ -2490,7 +2491,7 @@ async function executeApprovedDappRequest(
             }
           : {
               code: 4900,
-              message: 'Unlock Frank to complete this dApp request.',
+              message: `Unlock ${productName} to complete this dApp request.`,
             },
     }
   } catch (error) {
@@ -2501,7 +2502,7 @@ async function executeApprovedDappRequest(
         message:
           error instanceof Error
             ? error.message
-            : 'Frank session is unavailable.',
+            : `${productName} session is unavailable.`,
       },
     }
   }
