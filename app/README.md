@@ -107,3 +107,5 @@ yarn generate:protobuffers
 The Stamp GUI is licensed under GPLv3. However, the subfolder `src/cashweb/` is
 licensed under MIT. This subfolder is a set of libraries for interacting with
 CashWeb backends.
+
+<!-- TeamCity app-lint routing fixture B: application path. -->
