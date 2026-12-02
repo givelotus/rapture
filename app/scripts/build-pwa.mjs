@@ -74,8 +74,24 @@ function buildBrandTarget(brandSlug, customDistDir) {
       env,
     },
   )
-  if ((res.status ?? 0) !== 0) {
+  if (res.status !== 0) {
     process.exit(res.status ?? 1)
+  }
+  // Quasar copies the tracked development fallback. Replace it in this build's output.
+  const docs = spawnSync('yarn', ['docs:dist'], {
+    cwd: path.resolve(appDir, '..'),
+    stdio: 'inherit',
+    env: {
+      ...env,
+      DOCS_OUT_DIR: path.resolve(
+        appDir,
+        env.APP_DIST_DIR || 'dist/pwa',
+        'docs',
+      ),
+    },
+  })
+  if (docs.status !== 0) {
+    process.exit(docs.status ?? 1)
   }
   if (!skipExtensions) {
     const extRes = spawnSync(

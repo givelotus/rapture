@@ -156,7 +156,7 @@ default.
 
 Native chain signatures are not re-domained by CashWeb. A pinned chain adapter constructs the
 chain's canonical replay-protected signing preimage, including the exact chain ID and transaction
-type. Frank separation is supplied by the T4 or provider-fee commitment carried inside that signed
+type. CashWeb domain separation is supplied by the T4 or provider-fee commitment carried inside that signed
 transaction. Adapters MUST prove the mapping for every supported transaction family, including
 EIP-1559 typed transactions; a generic message-signing or wrong-chain preimage fails closed.
 

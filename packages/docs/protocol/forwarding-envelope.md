@@ -36,7 +36,7 @@ forwarding-delivery-envelope = {
 
 ## 3. Nested Multi-Layer Encapsulation
 
-Frank achieves defense-in-depth through concentric deterministic CBOR frames:
+CashWeb achieves defense-in-depth through concentric deterministic CBOR frames:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐

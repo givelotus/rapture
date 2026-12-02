@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary & Design Principles
 
-The Frank Cashweb relay daemon (`cashwebd` / `cashweb-registry`) is designed to scale horizontally across multi-region server clusters without sacrificing the ease of self-hosting for individual users.
+The CashWeb relay daemon (`cashwebd` / `cashweb-registry`) is designed to scale horizontally across multi-region server clusters without sacrificing the ease of self-hosting for individual users.
 
 RocksDB LSM-trees provide phenomenal performance for small keys and values (indices, hashes, routing metadata, user handles), but suffer from severe write amplification and compaction churn when forced to store large binary payloads (> 64KB - 1MB). Furthermore, TiKV was evaluated and discarded due to placement driver (PD) complexity and heavyweight operational overhead.
 

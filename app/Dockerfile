@@ -40,7 +40,8 @@ ENTRYPOINT ["nginx", "-g", "daemon off;"]
 
 # Keep the SPA available for the existing Compose and Docker callers.
 FROM builder AS spa-build
-RUN yarn --cwd app prepare:packages && yarn --cwd app quasar build -m spa
+RUN yarn --cwd app prepare:packages && yarn --cwd app quasar build -m spa \
+    && DOCS_OUT_DIR=/build/app/dist/spa/docs yarn docs:dist
 
 FROM web AS spa
 COPY --from=spa-build /build/app/dist/spa /usr/share/nginx/html

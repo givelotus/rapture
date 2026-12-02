@@ -8,7 +8,7 @@
 
 ## 1. Overview
 
-Frank's deterministic CBOR encoding and validation pipeline is verified across TypeScript (`@frank/codec`) and Rust (`frank-cbor`) using a shared, frozen test vector corpus.
+The deterministic CBOR encoding and validation pipeline is verified across TypeScript (`@frank/codec`) and Rust (`frank-cbor`) using a shared, frozen test vector corpus.
 
 Every test vector in `docs/protocol/cbor/vectors/*.json` adheres to `vectors.schema.json`, ensuring that both implementations enforce identical byte representations, error codes, and cryptographic outcomes.
 

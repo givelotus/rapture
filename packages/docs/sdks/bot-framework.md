@@ -1,4 +1,4 @@
-# Frank Bot Framework & SDK
+# CashWeb Bot Framework & SDK
 
 **Unified Framework for Headless Bots, Concurrency & Autonomous Agents**  
 **Package Paths**: `packages/bot-framework`, `packages/bot`  
@@ -9,9 +9,9 @@
 
 ## 1. Overview
 
-`@frank/bot-framework` provides a battle-tested foundation for building autonomous, headless Frank bots on Monad testnet and mainnet.
+`@frank/bot-framework` provides a battle-tested foundation for building autonomous, headless CashWeb bots on Monad testnet and mainnet.
 
-Running automated services over Frank requires solving complex challenges:
+Running automated services over CashWeb requires solving complex challenges:
 - **Canonical Open Directory**: Automated generation, signing, and renewal of Revision Zero and Next Revision directory attestations via `@frank/directory-admission` to prevent `"Not Found: This address has not published itself yet"`.
 - **EVM Nonce Collisions**: Multiple bots sharing a funding account or hot wallet on Monad can trigger out-of-order nonce rejections during rapid payouts.
 - **Relay Ingress Protocol**: Handling raw CBOR envelopes over `/message/monad/cbor` and `/message/monad/inbox`.
@@ -54,7 +54,7 @@ flowchart TD
 ## 3. Key Framework Primitives
 
 ### 1. Canonical Open Directory Automation
-Bots automatically sign their identity authority statements and schedule heartbeat renewals prior to `binding_expiry_ns`. This ensures Frank client address books always recognize the bot as verified and active.
+Bots automatically sign their identity authority statements and schedule heartbeat renewals prior to `binding_expiry_ns`. This ensures client address books always recognize the bot as verified and active.
 
 ### 2. `LoopGuard`
 Prevents cascading bot-to-bot reply loops, blocks denylisted peers, enforces configurable per-peer reply rate limits, and automatically ignores self-echo frames.
@@ -105,7 +105,7 @@ export class WelcomeBot implements FrankBotDefinition {
   getProfile(): BotProfile {
     return {
       name: "Welcome Bot",
-      bio: "Official greeter for the Frank network",
+      bio: "Official greeter for the CashWeb network",
       avatar: "https://example.com/avatar.png",
       bot: true,
     };
@@ -114,7 +114,7 @@ export class WelcomeBot implements FrankBotDefinition {
   // Proactive greeting when a user registers on the relay
   async onNewUser(user: NewUserEvent, ctx: BotContext): Promise<void> {
     await ctx.sendDirectMessage(user.address, [
-      { type: "text", text: `Welcome to Frank, ${user.displayAddress}! Type !help for commands.` },
+      { type: "text", text: `Welcome, ${user.displayAddress}! Type !help for commands.` },
     ]);
   }
 

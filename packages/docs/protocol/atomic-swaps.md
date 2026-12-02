@@ -10,11 +10,11 @@
 
 ## 1. Overview
 
-Two Frank users swap XEC for MON in a chat. Each side locks its coins in a hash time-locked contract (HTLC): a lock that pays one party when shown a secret and pays the other party back after a deadline. On eCash the lock is a P2SH script (an output locked to the hash of a script); on Monad it is the `GenericHTLC` contract. One 32-byte secret opens both locks. The secret is also called the *preimage*, because the locks store only its sha256 hash. Whoever reveals it to take one side's coins makes it public, so the other party can take the other side.
+Two users swap XEC for MON in a chat. Each side locks its coins in a hash time-locked contract (HTLC): a lock that pays one party when shown a secret and pays the other party back after a deadline. On eCash the lock is a P2SH script (an output locked to the hash of a script); on Monad it is the `GenericHTLC` contract. One 32-byte secret opens both locks. The secret is also called the *preimage*, because the locks store only its sha256 hash. Whoever reveals it to take one side's coins makes it public, so the other party can take the other side.
 
-If something goes wrong, each party can recover its own coins after its deadline, provided its Frank runs in time: claims and refunds happen only while Frank is open on the account's active device. In particular, B must claim the XEC before T_A. After T_A, A can refund the XEC, and if A does so first, B has lost its MON (the runner phase `lostToRefund`). See also the open issue [#2087](https://github.com/schancel/frank/issues/2087) below.
+If something goes wrong, each party can recover its own coins after its deadline, provided their app runs in time: claims and refunds happen only while the app is open on the account's active device. In particular, B must claim the XEC before T_A. After T_A, A can refund the XEC, and if A does so first, B has lost its MON (the runner phase `lostToRefund`). See also the open issue [#2087](https://github.com/givelotus/rapture/issues/2087) below.
 
-Frank's relay only carries the signed offer and the reply. It never holds coins or the secret, and it does not decide what happened on chain. After the accept, the two parties send each other nothing more: both compute where the locks are from the signed terms and watch the chains.
+The relay only carries the signed offer and the reply. It never holds coins or the secret, and it does not decide what happened on chain. After the accept, the two parties send each other nothing more: both compute where the locks are from the signed terms and watch the chains.
 
 Roles:
 
@@ -41,13 +41,13 @@ sequenceDiagram
     B->>X: Claim XEC with the secret
 ```
 
-Signing the offer is A's permission for the XEC lock; there is no separate Lock button. Accepting is B's permission for the MON lock. After that, a background runner on each side does every step by itself, including refunds, while Frank is open on that side's active device.
+Signing the offer is A's permission for the XEC lock; there is no separate Lock button. Accepting is B's permission for the MON lock. After that, a background runner on each side does every step by itself, including refunds, while the app is open on that side's active device.
 
 ## 3. The secret and the swap ID
 
 - The secret (preimage) is 32 bytes derived from A's account: `frank/swap-htlc-preimage/v1` (`packages/wallet/swap-preimage.ts`), from the account's messaging root, the policy name and the swap ID. It is never stored; every device of A's account computes the same one. The hash lock is `sha256(preimage)`.
 - A derives the swap ID itself: an HMAC-SHA256 (a keyed hash), under A's private account salt, of the `frank/swap-offer-id/v1` transcript of the offer's facts (`deriveOfferSwapId` in `packages/swap-protocol/src/negotiation.ts`). Nobody else can compute it, and A never takes a swap ID from a peer. A signs an offer only for the swap ID its own account derives, and the runner asks for the secret only for such a swap ID.
-- The swap ID has no random part. Repeating an offer with exactly the same facts (same conversation, amounts and deadlines; the dialog sets E to the minute) gives the same swap ID, and Frank shows the first swap again rather than starting a second one. To make a new swap, change E or an amount.
+- The swap ID has no random part. Repeating an offer with exactly the same facts (same conversation, amounts and deadlines; the dialog sets E to the minute) gives the same swap ID, and the app shows the first swap again rather than starting a second one. To make a new swap, change E or an amount.
 
 ## 4. The two locks
 
@@ -115,8 +115,8 @@ A cutoff counts as passed when either the device clock or the latest Monad block
 ## 7. Known gaps
 
 - No owner QA on testnet with tXEC yet.
-- A withdraw stuck in the mempool past its cutoff can leak the secret while A goes on to refund ([#2087](https://github.com/schancel/frank/issues/2087), open).
-- The runner acts only while Frank is open on the active device, so claims and refunds happen only then. There are no block events; it ticks on a timer.
-- B's MON lock and A's withdraw are sent from the EVM main account, which must hold the gas. Frank does not move funds there for you. A is warned when the withdraw gas is short (`claim-gas-low`). B is warned, with the amount it lacks and the lock cutoff, when the main account cannot pay the lock amount plus gas (`lock-funds-low`, [#2092](https://github.com/schancel/frank/issues/2092)); the lock is retried on each tick until the cutoff, and the swap is then abandoned. No warning covers the gas for B's refund or for `claimOwed`.
-- Fixed: a second device could not fund from eCash change made by the first device ([#2084](https://github.com/schancel/frank/issues/2084), fixed by #2090).
+- A withdraw stuck in the mempool past its cutoff can leak the secret while A goes on to refund ([#2087](https://github.com/givelotus/rapture/issues/2087), open).
+- The runner acts only while the app is open on the active device, so claims and refunds happen only then. There are no block events; it ticks on a timer.
+- B's MON lock and A's withdraw are sent from the EVM main account, which must hold the gas. The app does not move funds there for you. A is warned when the withdraw gas is short (`claim-gas-low`). B is warned, with the amount it lacks and the lock cutoff, when the main account cannot pay the lock amount plus gas (`lock-funds-low`, [#2092](https://github.com/givelotus/rapture/issues/2092)); the lock is retried on each tick until the cutoff, and the swap is then abandoned. No warning covers the gas for B's refund or for `claimOwed`.
+- Fixed: a second device could not fund from eCash change made by the first device ([#2084](https://github.com/givelotus/rapture/issues/2084), fixed by #2090).
 - Solana's `generic-htlc` program is not part of this swap and is unchanged.

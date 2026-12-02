@@ -20,9 +20,10 @@ That economic primitive makes Rapture more than chat. It is a candidate transpor
 
 Rapture, Frank, and Signet are independently selectable profiles in
 [`app/config/brands.json`](app/config/brands.json). The local default is Frank.
-The public Rapture site is planned for `rapture.im`, with the installed web app at
-`app.rapture.im`, the CashWeb relay at `relay.rapture.im`, and the gateway at
-`mail.rapture.im`.
+The public Rapture site is [rapture.im](https://rapture.im), with the web app at
+[app.rapture.im](https://app.rapture.im) and CashWeb relay at `relay.rapture.im`.
+The gateway uses `mail.rapture.im`. Read the [developer docs and protocol
+specifications](https://rapture.im/docs/) on the public site.
 
 ```sh
 docker build --target pwa -f app/Dockerfile \

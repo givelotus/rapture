@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-`common.cddl` defines the fundamental scalar types, timestamps, cryptographic references, and generic container structures shared across all Frank protocol families.
+`common.cddl` defines the fundamental scalar types, timestamps, cryptographic references, and generic container structures shared across all CashWeb protocol families.
 
 ---
 

@@ -8,7 +8,7 @@
 
 ## 1. Dual-Key Stealth Address Protocol (DKSAP)
 
-Frank direct messages use Dual-Key Stealth Address Protocol (DKSAP) to ensure financial privacy and prevent linkability between the recipient's public identity and on-chain payment stamps.
+CashWeb direct messages use Dual-Key Stealth Address Protocol (DKSAP) to ensure financial privacy and prevent linkability between the recipient's public identity and on-chain payment stamps.
 
 ### 1.1 Key Roles
 

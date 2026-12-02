@@ -1,30 +1,30 @@
-# Frank WebRTC Calling Protocol (`webrtc-call-v1`)
+# CashWeb WebRTC Calling Protocol (`webrtc-call-v1`)
 
-This document specifies Frank's peer-to-peer and group WebRTC calling architecture (`#462`–`#469`), designed to operate over existing Frank stamped, end-to-end encrypted (`x25519-xsalsa20-poly1305`) `MessageWrapper` envelopes with **zero relay or wire breaking changes**.
+This document specifies the app's peer-to-peer and group WebRTC calling architecture (`#462`–`#469`), designed to operate over existing stamped, end-to-end encrypted (`x25519-xsalsa20-poly1305`) `MessageWrapper` envelopes with **zero relay or wire breaking changes**.
 
 ---
 
 ## 1. Design Principles & Architecture Overview
 
 1. **Zero Relay / Wire Breaking Changes (`#462`)**:
-   - Call signaling travels inside standard Frank `ApplicationItem` (`type = 28`, `itemType = "webrtc-call-v1"`) payloads encoded as canonical CBOR (`@frank/codec`).
-   - Every call invitation (`action = "invite"`) is carried by a normal stamped, E2EE Frank message. The caller's attached stamp payment serves as proof-of-work / economic anti-spam protection against unsolicited ring flooding.
+   - Call signaling travels inside standard `ApplicationItem` (`type = 28`, `itemType = "webrtc-call-v1"`) payloads encoded as canonical CBOR (`@frank/codec`).
+   - Every call invitation (`action = "invite"`) is carried by a normal stamped, end-to-end encrypted CashWeb message. The caller's attached stamp payment serves as proof-of-work / economic anti-spam protection against unsolicited ring flooding.
 2. **Two-Message Bundled ICE + Direct P2P Control (`#462`, `#463`, `#464`, `#466`)**:
    - **Call Setup (2 Stamped Messages)**:
      1. `invite`: Carries the caller's complete SDP offer, bundled ICE candidates gathered up to a short deadline, media intent (`audio` | `video` | `screen`), ICE transport policy (`direct-preferred` | `relay-only` | `direct-only`), ring expiry (`expiresAtMs`), and the caller's ephemeral DTLS certificate `sha-256` fingerprint (`dtlsFingerprintSha256`).
      2. `accept`: Carries the callee's complete SDP answer, bundled ICE candidates, `senderDeviceId`, and the callee's ephemeral DTLS certificate `sha-256` fingerprint (`dtlsFingerprintSha256`).
    - **In-Call Control & Media Renegotiation (0 Stamped Messages)**:
      - Once the DTLS-SRTP / SCTP peer connection is established, all mid-call state updates (`mute_state`, `renegotiate_offer`, `renegotiate_answer`, `hangup`, `ping`, `pong`) flow directly peer-to-peer over a negotiated `RTCDataChannel` labeled `"frank-call-control-v1"`.
-     - If a call is cancelled, declined, or torn down before the P2P DataChannel opens, `cancel`, `reject`, or fallback `hangup` items flow over the Frank signaling channel.
+     - If a call is cancelled, declined, or torn down before the P2P DataChannel opens, `cancel`, `reject`, or fallback `hangup` items flow over the signaling channel.
 3. **Cryptographic Identity Binding to DTLS-SRTP (`#462`)**:
    - WebRTC media encryption uses DTLS-SRTP with ephemeral self-signed certificates. Without out-of-band authentication of the certificate fingerprint, an active network or TURN/relay adversary that modifies SDP could mount a DTLS man-in-the-middle attack.
-   - Because Frank `webrtc-call-v1` payloads are encrypted and authenticated by the sender's Frank identity key, both peers verify in constant time (`verifyRemoteSdpFingerprint`) that the remote SDP's `a=fingerprint:sha-256` attribute across all media (`m=`) sections matches the Frank-authenticated `dtlsFingerprintSha256` field.
+   - Because `webrtc-call-v1` payloads are encrypted and authenticated by the sender's CashWeb identity key, both peers verify in constant time (`verifyRemoteSdpFingerprint`) that the remote SDP's `a=fingerprint:sha-256` attribute across all media (`m=`) sections matches the authenticated `dtlsFingerprintSha256` field.
    - Weak hash algorithms (`sha-1`, `md5`) and multi-`m=`-line fingerprint mismatches are rejected fail-closed.
 
 ```mermaid
 sequenceDiagram
-    participant Caller as Caller (Frank Wallet)
-    participant Relay as Frank Relay (Untrusted for Media)
+    participant Caller as Caller (Wallet)
+    participant Relay as CashWeb Relay (Untrusted for Media)
     participant CalleeA as Callee Device A
     participant CalleeB as Callee Device B
 
@@ -44,9 +44,9 @@ sequenceDiagram
 
 | Threat / Attack Vector | Adversary Capability | Protocol Mitigation | Enforcement Function / Layer |
 | :--- | :--- | :--- | :--- |
-| **DTLS-SRTP MITM / SDP Tampering** | Active network or malicious relay attempting to substitute SDP `a=fingerprint` | `dtlsFingerprintSha256` travels inside Frank E2EE ciphertext; constant-time match against every `m=` section's `a=fingerprint:sha-256`; `sha-1`/`md5` rejected | `extractSdpDtlsFingerprintSha256`, `verifyRemoteSdpFingerprint` |
+| **DTLS-SRTP MITM / SDP Tampering** | Active network or malicious relay attempting to substitute SDP `a=fingerprint` | `dtlsFingerprintSha256` travels inside CashWeb E2EE ciphertext; constant-time match against every `m=` section's `a=fingerprint:sha-256`; `sha-1`/`md5` rejected | `extractSdpDtlsFingerprintSha256`, `verifyRemoteSdpFingerprint` |
 | **Mid-Call Renegotiation Hijack** | Peer or MITM attempting to swap DTLS certificate during audio-to-video/screen upgrade | P2P `RTCDataChannel` (`frank-call-control-v1`) enforces that `renegotiate_offer` / `renegotiate_answer` preserve the peer's initial authenticated `dtlsFingerprintSha256` | `decodeDataChannelMessage` |
-| **Unsolicited Ring Spam / DoS** | Attacker flooding `invite` messages to trigger continuous ringing | `invite` requires a valid Frank stamp payment (`#462`), bounded `expiresAtMs` TTL, and per-sender rate/contact policy | Stamped `MessageWrapper` + `foldWebRtcCallState` |
+| **Unsolicited Ring Spam / DoS** | Attacker flooding `invite` messages to trigger continuous ringing | `invite` requires a valid CashWeb stamp payment (`#462`), bounded `expiresAtMs` TTL, and per-sender rate/contact policy | Stamped `MessageWrapper` + `foldWebRtcCallState` |
 | **Cross-Call / Third-Party Signaling Injection** | Third party injecting `accept`, `reject`, `cancel`, or `ice_batch` into an active `callId` | Strict participant & role authorization: only caller may `cancel`; only callee may `accept`/`reject`; third-party senders trigger `phase: "failed"` with `securityError` | `foldWebRtcCallState` |
 | **Local / Public IP Disclosure via ICE** | Remote peer harvesting local LAN (`typ host`) or public NAT (`typ srflx`) IP addresses from SDP/ICE | Strict `relay-only` mode sets `iceTransportPolicy: "relay"`, strips `typ host`/`srflx`/`prflx` and `raddr`/`rport` from outgoing SDP and candidate arrays, and masks `c=IN IP4/IP6` to `0.0.0.0` | `sanitizeSdpForIcePolicy`, `filterCandidateForIcePolicy`, `buildRtcConfiguration` |
 | **Stale SDP / ICE Metadata Persistence** | Post-call inspection of local message state exposing historical candidate IPs/ports | Aggressive terminal redaction: once a call enters `rejected`, `cancelled`, `expired`, `ended`, or `failed`, `offerSdp`, `answerSdp`, and `candidates` are redacted to `null` / `[]` | `foldWebRtcCallState` |

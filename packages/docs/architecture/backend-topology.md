@@ -1,4 +1,4 @@
-# Frank Backend Daemon Topology
+# CashWeb Backend Daemon Topology
 
 > [!IMPORTANT]
 > [`CASHWEB-PROTOCOL-SPEC.md`](/protocol/cashweb-spec) supersedes this document for human protocol

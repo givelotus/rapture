@@ -23,20 +23,35 @@ class Page(HTMLParser):
         self.canonical = []
         self.links = set()
         self.stylesheets = []
+        self.title = ''
+        self.in_title = False
+        self.icons = []
         self.feed(content.decode())
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         href = attrs.get('href')
         rel = (attrs.get('rel') or '').lower().split()
+        if tag == 'title':
+            self.in_title = True
         if tag == 'meta' and ('property' in attrs or 'name' in attrs):
             self.meta[attrs.get('property') or attrs['name']] = attrs.get('content')
         if tag == 'link' and 'canonical' in rel:
             self.canonical.append(href)
         if tag == 'link' and 'stylesheet' in rel and href:
             self.stylesheets.append(href)
+        if tag == 'link' and 'icon' in rel and href:
+            self.icons.append(href)
         if tag == 'a' and href:
             self.links.add(href)
+
+    def handle_endtag(self, tag):
+        if tag == 'title':
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title += data
 
 
 def check(base_url):
@@ -77,7 +92,8 @@ def check(base_url):
     sitemap = ElementTree.fromstring(get('/sitemap.xml', 'text/xml'))
     ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
     urls = [location.text for location in sitemap.findall('sm:url/sm:loc', ns)]
-    docs_source = Path(__file__).resolve().parents[1] / 'packages/docs'
+    repo_root = Path(__file__).resolve().parents[1]
+    docs_source = repo_root / 'packages/docs'
     docs = set()
     for page in docs_source.rglob('*.md'):
         relative = page.relative_to(docs_source)
@@ -91,7 +107,7 @@ def check(base_url):
 
     expected_copy = {
         '/docs/': b'High-Assurance Protocol Documentation',
-        '/docs/guide/introduction': b'Frank &amp; Cashweb Developer Guide',
+        '/docs/guide/introduction': b'Developer Guide',
         '/docs/protocol/cashweb-spec': b'Cashweb Protocol Specification Overview',
         '/docs/protocol/cashweb-full-spec': b'All path components below the seed separation point MUST be hardened.',
         '/docs/cbor/spec': b'Deterministic CBOR',
@@ -103,9 +119,13 @@ def check(base_url):
         page = Page(body)
         assert page.canonical == [ORIGIN + path], (path, page.canonical)
         assert b'id="VPContent"' in body, path
+        assert b'Rapture Docs' in body, path
+        assert page.icons == ['/docs/brand-logo.png'], (path, page.icons)
         if path in expected_copy:
             assert expected_copy[path] in body, path
         if path == '/docs/':
+            assert page.title == 'Rapture & CashWeb', page.title
+            assert b'Rapture &amp; CashWeb' in body
             assert '/docs/protocol/dns-routing' in page.links
             assert '/docs/sdks/frank-codec' in page.links
             assets = [urlsplit(urljoin(base_url + path, href)) for href in page.stylesheets]
@@ -118,6 +138,8 @@ def check(base_url):
             for asset in local_docs_css:
                 request_path = asset._replace(scheme='', netloc='', fragment='').geturl()
                 assert get(request_path, 'text/css'), f'Empty stylesheet {request_path}'
+        if path == '/docs/guide/introduction':
+            assert page.title == 'Rapture & CashWeb Developer Guide', page.title
         if path == '/docs/protocol/cashweb-spec':
             assert '/docs/protocol/cashweb-full-spec' in page.links
         if path == '/docs/protocol/cashweb-full-spec':
@@ -125,6 +147,8 @@ def check(base_url):
             assert f'{repo}/blob/main/docs/protocol/cbor/README.md#9-validation-order' in page.links
             assert f'{repo}/tree/main/docs/protocol/cbor/' in page.links
     print(f'Robots and sitemap verified. All {len(docs)} VitePress pages return direct 200 with canonical URLs')
+    rapture_icon = repo_root / 'app/src/assets/brand-rapture/icon-32.png'
+    assert get('/docs/brand-logo.png', 'image/png') == rapture_icon.read_bytes()
 
     try:
         get('/docs/__missing__', 'text/html')

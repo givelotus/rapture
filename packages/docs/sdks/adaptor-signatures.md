@@ -33,8 +33,8 @@ $$\text{Wire Encoding (162 bytes)} = R\,(33) \parallel R_a\,(33) \parallel s_a\,
 - **$s_a$ (32 bytes)**: Adaptor signature scalar.
 - **$\text{proof}.b, \text{proof}.c$ (64 bytes)**: Proof of discrete log equality bound to the exact adaptor point.
 
-### Frank Proof of Knowledge (PoK v1)
-To prevent rogue-key and invalid-point attacks, Frank enforces a mandatory 65-byte proof-of-knowledge wire contract:
+### Proof of Knowledge (PoK v1)
+To prevent rogue-key and invalid-point attacks, the implementation enforces a mandatory 65-byte proof-of-knowledge wire contract:
 $$\text{PoK v1} = R\,(33) \parallel z\,(32)$$
 
 ---

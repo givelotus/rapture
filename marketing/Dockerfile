@@ -7,7 +7,9 @@ COPY packages/docs/package.json packages/docs/package.json
 RUN yarn install --frozen-lockfile --production
 COPY packages/docs/ packages/docs/
 COPY docs/CASHWEB-PROTOCOL-SPEC.md docs/CASHWEB-PROTOCOL-SPEC.md
-RUN DOCS_MARKETING_ORIGIN=https://rapture.im yarn docs:dist \
+COPY app/config/brand.cjs app/config/brands.json app/config/
+COPY app/src/assets/brand-rapture/icon-32.png app/src/assets/brand-rapture/icon-32.png
+RUN APP_BRAND=rapture DOCS_MARKETING_ORIGIN=https://rapture.im yarn docs:dist \
     && mv app/public/docs/sitemap.xml /build/sitemap.xml
 
 FROM node:24-bookworm AS social-card

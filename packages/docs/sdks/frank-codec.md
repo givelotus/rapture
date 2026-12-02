@@ -21,7 +21,7 @@
 
 ## 2. Installation & Usage
 
-Within the Frank monorepo:
+Within the Rapture repository:
 
 ```bash
 yarn workspace @frank/codec add
