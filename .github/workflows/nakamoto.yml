@@ -15,6 +15,7 @@ on:
       - "packages/wallet/**"
       - "docs/protocol/chains/v1.json"
       - ".github/workflows/nakamoto.yml"
+      - "scripts/check-nakamoto.sh"
       - "yarn.lock"
   pull_request:
     paths:
@@ -29,6 +30,7 @@ on:
       - "packages/wallet/**"
       - "docs/protocol/chains/v1.json"
       - ".github/workflows/nakamoto.yml"
+      - "scripts/check-nakamoto.sh"
       - "yarn.lock"
 
 jobs:
@@ -39,29 +41,6 @@ jobs:
       - uses: actions/setup-node@v2
         with:
           node-version: "26"
-      - run: yarn install --ignore-engines --frozen-lockfile
-      - name: crypto-box
-        working-directory: packages/crypto-box
-        run: yarn test && yarn typecheck && yarn lint && yarn format && yarn check:shared && yarn check:deps && yarn check:bundle
-      - name: adaptor-signatures
-        working-directory: packages/adaptor-signatures
-        run: yarn test --runInBand && yarn typecheck && ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
-      - name: threshold-ecdsa
-        working-directory: packages/threshold-ecdsa
-        run: yarn test --runInBand && yarn typecheck && ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
-      - name: codex32
-        working-directory: packages/codex32
-        run: yarn test --runInBand && yarn typecheck && ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
-      - name: domain-roots
-        working-directory: packages/domain-roots
-        run: yarn test --runInBand && yarn typecheck && yarn check:vectors && ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
-      - name: account-recovery
-        working-directory: packages/account-recovery
-        run: yarn test --runInBand && yarn typecheck && ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
-      - name: swap-protocol
-        working-directory: packages/swap-protocol
-        run: yarn test --runInBand && yarn typecheck && ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
-      - name: CashWeb integration against the published SDK
-        run: yarn --cwd packages/cashweb jest --watchman=false --runInBand
-      - name: Wallet integration against the published SDK
-        run: yarn --cwd packages/wallet jest --watchman=false --runInBand 'evm-identity|sdk-registry|lotus-v2/(network|chronik)'
+      - name: Check Nakamoto packages and SDK consumers
+        run: scripts/check-nakamoto.sh
+        shell: bash
