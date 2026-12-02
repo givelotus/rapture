@@ -14,6 +14,7 @@ on:
       - 'docs/protocol/directory-preview*-admission.md'
       - 'yarn.lock'
       - '.github/workflows/directory-admission.yml'
+      - 'scripts/check-directory-admission.sh'
   pull_request:
     paths:
       - 'packages/directory-admission/**'
@@ -26,6 +27,7 @@ on:
       - 'docs/protocol/directory-preview*-admission.md'
       - 'yarn.lock'
       - '.github/workflows/directory-admission.yml'
+      - 'scripts/check-directory-admission.sh'
 
 permissions:
   contents: read
@@ -39,27 +41,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - run: yarn install --frozen-lockfile
-      - name: Types, format and browser dependency boundary
-        run: |
-          yarn workspace @frank/directory-admission typecheck
-          yarn workspace @frank/directory-admission format
-          yarn workspace @frank/directory-admission check:boundary
-      - name: Shared policy and exact-byte corpus consistency
-        run: |
-          yarn workspace @frank/directory-admission test
-          yarn workspace @frank/directory-admission test:ownership
-          node backend/cashweb/cashweb-registry/tests/directory_preview_corpus.cjs --check
-      - name: Native Level sync, restart, lock and failure boundaries
-        run: yarn workspace @frank/directory-admission test:node
-      - name: Real Chromium strict IndexedDB across tabs and restarts
-        run: yarn workspace @frank/directory-admission test:browser
-      - name: Actual signed retained histories at count and byte caps
-        run: yarn workspace @frank/directory-admission test:resources
-      - name: Existing codec evidence and browser regressions
-        run: |
-          yarn workspace @frank/codec test --runInBand test/directory-preview.jest.test.ts
-          yarn workspace @frank/codec check:browser
+      - name: Check directory admission client and browser boundaries
+        run: scripts/check-directory-admission.sh client
   rust-conformance:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -95,5 +78,4 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-12 g++-12 libclang-dev libssl-dev protobuf-compiler
       - name: Published Rust public-facade conformance gate
-        working-directory: backend/cashweb
-        run: ../../.agents/scripts/with-cargo-slot cargo test --locked -p cashweb-registry --test directory_preview
+        run: scripts/check-directory-admission.sh rust-conformance
