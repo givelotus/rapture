@@ -1,3 +1,7 @@
+// Emulate the default Frank build-time input unless a test overrides it.
+process.env.QCLI_ACCOUNT_SYNC_ORIGIN =
+  require('../../config/brand.cjs').resolveAppBrand({}).accountSyncOrigin
+
 // No console.log() / setTimeout
 // console.log = jest.fn(() => { throw new Error('Do not use console.log() in production') })
 // Jest's own default. A one-second budget failed real-work tests at random on a busy hosted

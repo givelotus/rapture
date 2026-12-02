@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
 import { buildSync } from 'esbuild'
 import ts from 'typescript'
+import brandConfig from '../config/brand.cjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appDir = path.resolve(__dirname, '..')
@@ -86,57 +87,8 @@ function loadBuildExtensionManifest() {
   return mod.exports.buildExtensionManifest
 }
 
-function bundleBexEntry(entryFilename) {
-  const visited = new Set()
-  const chunks = []
-
-  function visit(relFile) {
-    const normalized = relFile.endsWith('.ts') ? relFile : `${relFile}.ts`
-    const fullPath = path.join(srcBexDir, normalized)
-    if (visited.has(fullPath)) return
-    visited.add(fullPath)
-
-    const rawTs = fs.readFileSync(fullPath, 'utf8')
-    const importRegex =
-      /import\s+(?:type\s+)?(?:[\s\S]*?)\s+from\s+['"]\.\/([^'"]+)['"]\s*;?/g
-    let match
-    while ((match = importRegex.exec(rawTs)) !== null) {
-      visit(match[1])
-    }
-
-    const strippedImports = rawTs
-      .replace(importRegex, '')
-      .replace(/export\s+type\s+\{[^}]*\}\s*;?/g, '')
-
-    const transpiled = ts.transpileModule(strippedImports, {
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ES2020,
-        removeComments: false,
-      },
-    }).outputText
-
-    const withoutExports = transpiled
-      .replace(
-        /^export\s+(const|let|var|function|class|async\s+function)\s+/gm,
-        '$1 ',
-      )
-      .replace(/^export\s+\{[^}]*\}\s*;?\s*$/gm, '')
-
-    chunks.push(`// --- ${normalized} ---\n${withoutExports.trim()}`)
-  }
-
-  visit(entryFilename)
-  return `(() => {\n  "use strict";\n${chunks.join('\n\n')}\n})();\n`
-}
-
-/**
- * Bundles a src-bex entry with its package dependencies. background.ts runs the
- * extension's side of account-sync PIN pairing (src/utils/sync-pairing.ts),
- * which needs @noble/*. inpage.ts decodes Solana signatures with a package codec.
- * Neither entry can use the concatenating bundler above.
- */
-function bundleBexEntryWithDependencies(entryFilename) {
+/** Bundles a standalone extension entry with the selected brand's public configuration. */
+function bundleBexEntryWithDependencies(entryFilename, accountSyncOrigin) {
   const result = buildSync({
     entryPoints: [path.join(srcBexDir, entryFilename)],
     bundle: true,
@@ -148,6 +100,7 @@ function bundleBexEntryWithDependencies(entryFilename) {
     // Standalone extension entries share the app's public primary-network composition.
     define: {
       'import.meta.env': JSON.stringify({
+        QCLI_ACCOUNT_SYNC_ORIGIN: accountSyncOrigin,
         QCLI_MONAD_RPC_CHAIN:
           process.env.QCLI_MONAD_RPC_CHAIN ?? process.env.MONAD_RPC_CHAIN,
       }),
@@ -668,69 +621,85 @@ export function createZipArchiveFromDirectory(sourceDir, outputZipPath) {
   return outputZipPath
 }
 
+function readAppBuild(directory) {
+  const indexPath = path.join(directory, 'index.html')
+  if (!fs.existsSync(indexPath)) return null
+  const html = fs.readFileSync(indexPath, 'utf8')
+  // The HTML minifier may omit quotes around the resolved brand ID.
+  const htmlStart = html.match(/<html\b[^>]*>/i)?.[0]
+  const marker = htmlStart?.match(
+    /\sdata-app-brand\s*=\s*(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|([a-z0-9-]+)(?=\s|>))/,
+  )
+  return {
+    directory,
+    mtime: fs.statSync(indexPath).mtimeMs,
+    brandId: marker?.[1] ?? marker?.[2] ?? marker?.[3],
+  }
+}
+
 export function buildExtensions(argv = process.argv.slice(2)) {
   const targets = parseTargetArg(argv)
   const pkgJson = JSON.parse(
     fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'),
   )
   const version = pkgJson.version || '0.3.0'
-  const buildExtensionManifest = loadBuildExtensionManifest()
+  const brand = brandConfig.resolveAppBrand()
+  const customDist = process.env.APP_DIST_DIR
+  const pwaDist = path.resolve(appDir, customDist || 'dist/pwa')
+  const pwaBuild = readAppBuild(pwaDist)
+  const spaBuild = customDist
+    ? null
+    : readAppBuild(path.join(appDir, 'dist', 'spa'))
+  let appBuild =
+    spaBuild && (!pwaBuild || spaBuild.mtime > pwaBuild.mtime)
+      ? spaBuild
+      : pwaBuild
 
-  const inpageBundle = bundleBexEntryWithDependencies('inpage.ts')
-  const contentBundle = bundleBexEntry('content.ts')
-  const backgroundBundle = bundleBexEntryWithDependencies('background.ts')
-  const approvalBundle = bundleBexEntryWithDependencies('approval.ts')
-  const popupBundle = bundleBexEntryWithDependencies('popup-shell.ts')
-
-  const pwaDist = process.env.APP_DIST_DIR
-    ? path.resolve(appDir, process.env.APP_DIST_DIR)
-    : path.join(appDir, 'dist', 'pwa')
-  const spaDist = path.join(appDir, 'dist', 'spa')
-  let pwaMtime = fs.existsSync(path.join(pwaDist, 'index.html'))
-    ? fs.statSync(path.join(pwaDist, 'index.html')).mtimeMs
-    : -1
-  const spaMtime = fs.existsSync(path.join(spaDist, 'index.html'))
-    ? fs.statSync(path.join(spaDist, 'index.html')).mtimeMs
-    : -1
-
-  const newestSrcMtime = getNewestMtimeMs(path.join(appDir, 'src'))
-  const appBuildMissing = pwaMtime <= 0 && spaMtime <= 0
+  const needsBuild =
+    !appBuild ||
+    appBuild.brandId !== brand.id ||
+    getNewestMtimeMs(path.join(appDir, 'src')) > appBuild.mtime
   if (
+    needsBuild &&
     !argv.includes('--skip-pwa-build') &&
-    !process.env.JEST_WORKER_ID &&
-    (appBuildMissing || (pwaMtime > 0 && newestSrcMtime > pwaMtime))
+    !process.env.JEST_WORKER_ID
   ) {
     console.log(
-      appBuildMissing
-        ? '[build:extension] No dist/pwa or dist/spa yet; building dist/pwa first...'
-        : '[build:extension] Detected source changes newer than dist/pwa; rebuilding dist/pwa first...',
+      `[build:extension] Building current "${brand.id}" PWA assets to package...`,
     )
-    const res = spawnSync('yarn', ['build:pwa', '--skip-extensions'], {
+    const result = spawnSync('yarn', ['build:pwa', '--skip-extensions'], {
       cwd: appDir,
       stdio: 'inherit',
     })
-    if ((res.status ?? 0) !== 0) {
-      process.exit(res.status ?? 1)
-    }
-    pwaMtime = fs.existsSync(path.join(pwaDist, 'index.html'))
-      ? fs.statSync(path.join(pwaDist, 'index.html')).mtimeMs
-      : pwaMtime
+    if (result.error) throw result.error
+    if (result.status !== 0) process.exit(result.status ?? 1)
+    appBuild = readAppBuild(pwaDist)
   }
 
-  const staticSourceDir =
-    pwaMtime >= spaMtime && pwaMtime > 0
-      ? pwaDist
-      : spaMtime > 0
-      ? spaDist
-      : null
-
-  if (!staticSourceDir && !process.env.JEST_WORKER_ID) {
-    // Without the app build the popup is an empty page: never package that as an extension.
-    console.error(
-      '[build:extension] No app build to package (dist/pwa or dist/spa). Run `yarn build:pwa` first, or drop --skip-pwa-build.',
+  // Only the no-assets packaging fixtures may run without a selected app.
+  if (
+    appBuild?.brandId !== brand.id &&
+    (appBuild || !process.env.JEST_WORKER_ID)
+  ) {
+    const found = appBuild
+      ? `found brand "${appBuild.brandId ?? 'unmarked'}" in ${
+          appBuild.directory
+        }`
+      : `no app build at ${pwaDist}`
+    throw new Error(
+      `[build:extension] Expected "${brand.id}" app assets, but ${found}. Build the matching PWA first or drop --skip-pwa-build.`,
     )
-    process.exit(1)
   }
+  const staticSourceDir = appBuild?.directory ?? null
+
+  const buildExtensionManifest = loadBuildExtensionManifest()
+  const bundleEntry = entry =>
+    bundleBexEntryWithDependencies(entry, brand.accountSyncOrigin ?? '')
+  const inpageBundle = bundleEntry('inpage.ts')
+  const contentBundle = bundleEntry('content.ts')
+  const backgroundBundle = bundleEntry('background.ts')
+  const approvalBundle = bundleEntry('approval.ts')
+  const popupBundle = bundleEntry('popup-shell.ts')
 
   const pwaDownloadsDir =
     staticSourceDir && !process.env.JEST_WORKER_ID

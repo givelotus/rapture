@@ -38,11 +38,14 @@
             {{ navigationNotice }}
           </p>
           <SyncPinEntry
-            v-if="canReceive"
+            v-if="canReceive && accountSyncAvailable"
             :busy="restoring"
             @received="restore"
           />
-          <p v-else role="alert">{{ $t('accountSync.hasAccount') }}</p>
+          <p v-else-if="!canReceive" role="alert">
+            {{ $t('accountSync.hasAccount') }}
+          </p>
+          <p v-else role="status">{{ $t('accountSync.unavailableHere') }}</p>
           <p
             v-if="restoreFailed"
             role="alert"
@@ -51,6 +54,22 @@
           >
             {{ $t('accountSync.restoreFailed') }}
           </p>
+          <q-btn
+            v-if="canReceive"
+            flat
+            no-caps
+            color="primary"
+            :label="$t('welcome.restoreBackup')"
+            :disable="restoring"
+            :to="{
+              path: '/setup',
+              query: {
+                mode: 'restore',
+                ...(onboardingReturn ? { returnTo: onboardingReturn } : {}),
+              },
+            }"
+            data-test="sync-restore-backup"
+          />
           <q-btn
             flat
             no-caps
@@ -68,7 +87,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { returnTo } from '../utils/navigation'
+import { onboardingReturnTarget, returnTo } from '../utils/navigation'
 import SyncPinEntry from '../components/SyncPinEntry.vue'
 import { accountStatus } from '../accounts/session'
 import {
@@ -76,17 +95,16 @@ import {
   requestWebAccountSyncSender,
   restoreAccountFromExtensionBundle,
 } from '../utils/extension-account-sync'
-import { isBrowserExtensionRuntime } from '../../src-bex/runtime-adapter'
+import {
+  isAccountSyncAvailable,
+  isBrowserExtensionRuntime,
+} from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { viewportPageStyle } from '../utils/layout'
 const t = useTranslate()
 const route = useRoute()
-// Only the existing onboarding screen may receive a continuation, never an arbitrary route.
 const onboardingReturn = computed(() =>
-  typeof route.query.returnTo === 'string' &&
-  /^\/onboard(?:[?#]|$)/.test(route.query.returnTo)
-    ? route.query.returnTo
-    : null,
+  onboardingReturnTarget(route.query.returnTo),
 )
 // Back and Cancel return to where the sync was opened from; neither leaves an entry.
 const router = useRouter()
@@ -96,13 +114,19 @@ const canReceive = computed(() => {
   void accountStatus.status
   return canReceiveSyncedAccount()
 })
+const accountSyncAvailable = isAccountSyncAvailable()
 const complete = ref(false)
 const restoring = ref(false)
 const restoreFailed = ref(false)
 const navigationNotice = ref('')
 let disposed = false
 onMounted(async () => {
-  if (!isBrowserExtensionRuntime() || !canReceive.value) return
+  if (
+    !accountSyncAvailable ||
+    !isBrowserExtensionRuntime() ||
+    !canReceive.value
+  )
+    return
   const opened = await requestWebAccountSyncSender()
   if (!disposed)
     navigationNotice.value = t(

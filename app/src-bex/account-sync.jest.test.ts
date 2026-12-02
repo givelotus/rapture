@@ -57,6 +57,7 @@ const FRANK_TAB = {
   id: 'frank-test-ext',
   url: 'https://signet.mx/#/welcome',
   origin: 'https://signet.mx',
+  frameId: 0,
   tab: { id: 2 },
 }
 const OTHER_TAB = {

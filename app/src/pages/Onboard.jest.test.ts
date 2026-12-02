@@ -1,4 +1,7 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url":"https://signet.mx/"}
+ */
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive, toRaw } from 'vue'
@@ -734,6 +737,13 @@ describe('Onboard.vue & /onboard route', () => {
       '/onboard?' + new URLSearchParams(invitation).toString()
     const sourcePath = mockRoute.fullPath
     const onboard = renderOnboard()
+    expect(
+      onboard.findComponent('[data-test="onboard-restore-backup"]').vm.$attrs
+        .to,
+    ).toEqual({
+      path: '/setup',
+      query: { mode: 'restore', returnTo: sourcePath },
+    })
     await onboard
       .get('[data-test="onboard-display-name"]')
       .setValue('Chosen name')

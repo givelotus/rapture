@@ -1,7 +1,11 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url":"https://signet.mx/"}
+ */
 
 import { mount } from '@vue/test-utils'
 import Welcome from './Welcome.vue'
+import * as extensionRuntime from '../../src-bex/runtime-adapter'
 
 jest.mock('./extension-download-env', () => ({
   extensionDownloadBuild: 'welcome-build',
@@ -102,12 +106,54 @@ describe('Welcome: landing page for visitors without an account', () => {
     expect(docsBtn.text()).toContain('Read Documentation')
   })
 
+  it('directs backup recovery to the existing restore screen', () => {
+    const wrapper = mountWelcome(enUS)
+    const action = wrapper.get('[data-test="btn-restore-backup"]')
+    expect(action.attributes('data-to')).toBe('/setup?mode=restore')
+    expect(action.text()).toBe(enUS.welcome.restoreBackup)
+    expect(wrapper.find('[data-test="btn-open-extension-tab"]').exists()).toBe(
+      false,
+    )
+    wrapper.unmount()
+  })
+
+  it('opens the bundled app from an extension popup and hides that action in a full tab', async () => {
+    const isExtension = jest
+      .spyOn(extensionRuntime, 'isBrowserExtensionRuntime')
+      .mockReturnValue(true)
+    const openExtensionTab = jest
+      .spyOn(extensionRuntime, 'openExtensionTab')
+      .mockResolvedValue({
+        opened: true,
+        mode: 'tab',
+        url: 'chrome-extension://test/index.html?extMode=tab',
+      })
+    try {
+      const popup = mountWelcome(enUS)
+      await popup.get('[data-test="btn-open-extension-tab"]').trigger('click')
+      expect(openExtensionTab).toHaveBeenCalledWith()
+      popup.unmount()
+
+      window.history.replaceState(null, '', '/?extMode=tab')
+      const tab = mountWelcome(enUS)
+      expect(tab.find('[data-test="btn-open-extension-tab"]').exists()).toBe(
+        false,
+      )
+      tab.unmount()
+    } finally {
+      window.history.replaceState(null, '', '/')
+      isExtension.mockRestore()
+      openExtensionTab.mockRestore()
+    }
+  })
+
   it('opens dedicated receiver route instead of revealing inline pairing', async () => {
     const wrapper = mountWelcome(enUS)
     const action = wrapper.get('[data-test="btn-connect-extension"]')
     expect(action.attributes('to') || action.attributes('data-to')).toBe(
       '/account-sync/receive',
     )
+    expect(action.text()).toBe(enUS.welcome.pairWithPin)
     await action.trigger('click')
     expect(wrapper.find('[data-test="sync-pin-entry"]').exists()).toBe(false)
     wrapper.unmount()

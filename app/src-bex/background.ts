@@ -11,6 +11,7 @@ import {
   getExtensionRuntime,
   isBrowserExtensionRuntime,
   isFrankWebAppOrigin,
+  ACCOUNT_SYNC_WEB_ORIGIN,
   onRuntimeMessage,
   focusOrOpenMainExtensionWindow,
   openCompanionPanel,
@@ -936,6 +937,7 @@ async function openExistingSyncSender(
   deadline: number,
 ): Promise<SyncSenderNavigationResult> {
   if (
+    !ACCOUNT_SYNC_WEB_ORIGIN ||
     typeof api?.tabs?.query !== 'function' ||
     typeof api.tabs.get !== 'function' ||
     typeof api.tabs.sendMessage !== 'function'
@@ -943,7 +945,7 @@ async function openExistingSyncSender(
     return { ok: false, reason: 'unavailable' }
   try {
     const tabs: Array<{ id?: number; url?: string; active?: boolean }> =
-      await api.tabs.query({ url: 'https://signet.mx/*' })
+      await api.tabs.query({ url: `${ACCOUNT_SYNC_WEB_ORIGIN}/*` })
     if (Date.now() >= deadline) return { ok: false, reason: 'timeout' }
     const candidates = tabs
       .filter(
@@ -1248,7 +1250,11 @@ async function handleAccountSyncMessage(
   const extApi = getRawExtensionApi(runtimeScope)
   const fromExtensionPage = isExtensionPageSender(sender, extApi)
   const fromFrankTab =
-    !fromExtensionPage && isFrankWebAppOrigin(senderWebOrigin(sender))
+    !fromExtensionPage &&
+    sender?.frameId === 0 &&
+    Number.isInteger(sender?.tab?.id) &&
+    sender.tab.id >= 0 &&
+    isFrankWebAppOrigin(senderWebOrigin(sender))
   const rejected = (reason: string) => ({
     ok: false,
     error: { code: 4100, message: reason },

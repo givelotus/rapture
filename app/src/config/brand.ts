@@ -20,6 +20,7 @@ export interface AppBrandProfile {
     readonly wordmark: string
   }
   readonly pwaId?: string
+  readonly accountSyncOrigin?: string
   readonly palette?: ThemePalette
   readonly publicIcons: Readonly<Record<string, string>>
 }
@@ -124,6 +125,9 @@ export function resolveAppBrand(
       : {}),
     ...(base.lightArtwork ? { lightArtwork: base.lightArtwork } : {}),
     ...(base.pwaId ? { pwaId: base.pwaId } : {}),
+    ...(base.accountSyncOrigin
+      ? { accountSyncOrigin: base.accountSyncOrigin }
+      : {}),
   }
 }
 

@@ -13,6 +13,11 @@ it('packages a standalone inpage provider that returns Wallet Standard signature
   const appDir = path.resolve(__dirname, '..')
   try {
     fs.mkdirSync(path.join(fixture, 'scripts'))
+    fs.symlinkSync(
+      path.join(appDir, 'config'),
+      path.join(fixture, 'config'),
+      'dir',
+    )
     fs.copyFileSync(
       path.join(appDir, 'scripts/build-extension.mjs'),
       path.join(fixture, 'scripts/build-extension.mjs'),

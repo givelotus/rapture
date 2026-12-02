@@ -191,9 +191,24 @@
                 outline
                 color="secondary"
                 no-caps
+                icon="settings_backup_restore"
+                class="full-width q-py-sm text-weight-medium"
+                :label="$t('welcome.restoreBackup')"
+                data-test="onboard-restore-backup"
+                :disable="busy"
+                :to="{
+                  path: '/setup',
+                  query: { mode: 'restore', returnTo: route.fullPath },
+                }"
+              />
+              <q-btn
+                v-if="accountSyncAvailable"
+                outline
+                color="secondary"
+                no-caps
                 icon="extension"
                 class="full-width q-py-sm text-weight-medium"
-                :label="$t('accountSync.receive')"
+                :label="$t('welcome.pairWithPin')"
                 data-test="onboard-connect-extension"
                 :loading="busy"
                 :disable="busy"
@@ -217,6 +232,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getActiveBrand } from 'src/config/brand'
+import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { accountSession, accountStatus as account } from '../accounts/session'
 import {
@@ -258,6 +274,7 @@ const router = useRouter()
 const t = useTranslate()
 const ceremony = createAccountCeremony()
 const passkeysSupported = supportsMeraPasskeys()
+const accountSyncAvailable = isAccountSyncAvailable()
 
 const bearerClaimUi = {
   senderLabel: 'From: ',
