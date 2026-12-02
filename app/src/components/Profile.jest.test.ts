@@ -82,16 +82,16 @@ describe('Profile.vue component avatar handling', () => {
     window.Image = originalImage
   })
 
-  it('navigates to the sender page without opening a sync dialog', async () => {
+  it('shows profile and identity editing without duplicating account sync', () => {
     const wrapper = mount(ProfileComponent, {
       global: { mocks: { $t: (key: string) => key }, stubs: defaultStubs },
     })
-    expect(
-      wrapper.get('[data-test="profile-sync-account"]').attributes('to'),
-    ).toBe('/account-sync/send')
-    await wrapper.get('[data-test="profile-sync-account"]').trigger('click')
-    expect(wrapper.find('[data-test="profile-sync-dialog"]').exists()).toBe(
+    expect(wrapper.find('[data-test="profile-sync-account"]').exists()).toBe(
       false,
+    )
+    expect(wrapper.find('[data-test="profile-tab-edit"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="profile-tab-identity"]').exists()).toBe(
+      true,
     )
     wrapper.unmount()
   })

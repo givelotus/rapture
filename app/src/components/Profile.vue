@@ -1,17 +1,5 @@
 <template>
   <div class="column profile-component-root">
-    <div class="q-pa-md">
-      <q-btn
-        unelevated
-        no-caps
-        color="primary"
-        icon="sync"
-        :label="$t('accountSync.send')"
-        data-test="profile-sync-account"
-        to="/account-sync/send"
-      />
-      <div class="text-caption q-mt-xs">{{ $t('accountSync.sendHint') }}</div>
-    </div>
     <q-splitter
       v-model="splitterSize"
       unit="px"

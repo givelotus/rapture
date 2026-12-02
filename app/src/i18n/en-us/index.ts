@@ -2564,17 +2564,15 @@ export const rawEnUS = {
       'PIN pairing is unavailable here. You can restore from a backup.',
     title: 'Account sync',
     browserHelp:
-      'To copy your account between this browser’s extension and {origin}, open Profile in the window with your account and choose Sync this account, then Show PIN. In the other window, choose Copy account with a PIN on the welcome screen and enter the PIN. The receiving window must not already have an account.',
+      'To copy your account between this browser’s extension and {origin}, open dApp Connect in the window with your account and choose Sync this account, then Show PIN. In the other window, choose Copy account with a PIN on the welcome screen and enter the PIN. The receiving window must not already have an account.',
     walletConnectTitle: 'WalletConnect',
     walletConnectUnsupported:
       'WalletConnect URI pairing is not supported yet. It does not sync your account with the browser extension.',
 
     send: 'Sync this account',
-    sendHint:
-      'Copy this account to your browser extension or web app. In the other window, choose Copy account with a PIN, then enter the PIN shown here.',
     receive: 'Sync existing account',
     sourceStep:
-      'In the window that already has your account, open Profile, choose Sync this account, then Show PIN.',
+      'In the window that already has your account, open dApp Connect, choose Sync this account, then Show PIN.',
     pinStep:
       'Enter the six-digit PIN shown in the other window. That account is shared only after you enter its PIN.',
     close: 'Close',
@@ -2596,7 +2594,7 @@ export const rawEnUS = {
     senderOpened:
       'The sync page is open in your signed-in Frank tab. Its PIN appears automatically; enter it here.',
     openSource:
-      'Open the Frank window that already has your account. Choose Profile → Sync this account, then enter the PIN shown there.',
+      'Open the Frank window that already has your account. Choose dApp Connect → Sync this account, then enter the PIN shown there.',
     cancel: 'Cancel',
     hasAccount:
       'This device already has an account. Sync only into a device without one.',
