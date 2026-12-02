@@ -1,6 +1,6 @@
-# Frank Instant Multi-Device QR Pairing & E2EE State Sync (`frank-device-pair-v1`, `#1704`)
+# Instant Multi-Device QR Pairing & E2EE State Sync (`frank-device-pair-v1`, `#1704`)
 
-This document specifies Frank's peer-to-peer multi-device onboarding and end-to-end encrypted (E2EE) state synchronization protocol (`#1704`), enabling an existing authenticated Frank wallet device (**Initiator**) to pair a new desktop or mobile device (**Responder**) by scanning an out-of-band QR code (`frank://pair?...`) and transferring encrypted wallet state over a WebRTC `RTCDataChannel` (`frank-device-pair-v1`).
+This document specifies peer-to-peer multi-device onboarding and end-to-end encrypted (E2EE) state synchronization protocol (`#1704`), enabling an existing authenticated wallet device (**Initiator**) to pair a new desktop or mobile device (**Responder**) by scanning an out-of-band QR code (`frank://pair?...`) and transferring encrypted wallet state over a WebRTC `RTCDataChannel` (`frank-device-pair-v1`).
 
 ---
 

@@ -66,4 +66,4 @@ sequenceDiagram
 
 ## 4. Single-Break Clean Cutover
 
-Frank is executing a single-break transition from legacy Protobuf/JSON formats to Deterministic CBOR v1 (FRNK). Legacy formats are isolated in read-only compatibility shims and will be decommissioned upon completion of the cutover.
+The CashWeb implementation is executing a single-break transition from legacy Protobuf/JSON formats to Deterministic CBOR v1 (FRNK). Legacy formats are isolated in read-only compatibility shims and will be decommissioned upon completion of the cutover.

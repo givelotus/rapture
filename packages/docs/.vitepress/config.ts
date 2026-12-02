@@ -1,23 +1,49 @@
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import brandConfig from '../../../app/config/brand.cjs'
 import { markdownItKatex } from './theme/markdown-katex'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const base = process.env.DOCS_BASE || '/docs/'
+const brand = brandConfig.resolveAppBrand()
+const docsName = `${brand.productName} & CashWeb`
+// VitePress renders its navigation, hero, and footer labels as HTML.
+const brandNameHtml = brand.productName
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;')
+const docsNameHtml = `${brandNameHtml} &amp; CashWeb`
+const logoFile = 'brand-logo.png'
+const logoPath = `${base.replace(/\/?$/, '/')}${logoFile}`
+const logo = readFileSync(
+  path.resolve(
+    __dirname,
+    '../../../app/src/assets',
+    brand.publicIcons['icons/favicon-32x32.png'] ??
+      brand.publicIcons['icons/icon-128x128.png'],
+  ),
+)
 const marketingOrigin = process.env.DOCS_MARKETING_ORIGIN
-const marketingDocsUrl = marketingOrigin ? new URL(base, marketingOrigin) : undefined
+const marketingDocsUrl = marketingOrigin
+  ? new URL(base, marketingOrigin)
+  : undefined
 const cashwebSpecPage = 'protocol/cashweb-full-spec.md'
-const cashwebSpecSource = new URL('https://github.com/givelotus/rapture/blob/main/docs/CASHWEB-PROTOCOL-SPEC.md')
+const cashwebSpecSource = new URL(
+  'https://github.com/givelotus/rapture/blob/main/docs/CASHWEB-PROTOCOL-SPEC.md',
+)
 
 export default withMermaid(
   defineConfig({
-    title: 'Frank & Cashweb',
+    title: docsName,
     description:
       'Protocol Specifications, High-Assurance Architecture, and Developer Documentation',
     base,
-    outDir: path.resolve(__dirname, '../../../app/public/docs'),
+    outDir:
+      process.env.DOCS_OUT_DIR ||
+      path.resolve(__dirname, '../../../app/public/docs'),
     cleanUrls: true,
     lastUpdated: true,
 
@@ -27,7 +53,10 @@ export default withMermaid(
           transformItems(items) {
             return [
               { url: new URL('/', marketingDocsUrl).href },
-              ...items.map(item => ({ ...item, url: new URL(item.url, marketingDocsUrl).href })),
+              ...items.map(item => ({
+                ...item,
+                url: new URL(item.url, marketingDocsUrl).href,
+              })),
             ]
           },
         }
@@ -36,14 +65,32 @@ export default withMermaid(
       if (!marketingDocsUrl || page === '404.md') return []
 
       const route = page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
-      return [['link', { rel: 'canonical', href: new URL(route, marketingDocsUrl).href }]]
+      return [
+        [
+          'link',
+          { rel: 'canonical', href: new URL(route, marketingDocsUrl).href },
+        ],
+      ]
+    },
+    transformPageData({ relativePath, frontmatter }) {
+      if (relativePath === 'index.md') {
+        return {
+          frontmatter: {
+            ...frontmatter,
+            hero: { ...frontmatter.hero, name: docsNameHtml },
+          },
+        }
+      }
+      if (relativePath === 'guide/introduction.md') {
+        return { title: `${docsName} Developer Guide`, titleTemplate: false }
+      }
+    },
+    buildEnd({ outDir }) {
+      writeFileSync(path.join(outDir, logoFile), logo)
     },
 
     head: [
-      [
-        'link',
-        { rel: 'icon', type: 'image/svg+xml', href: '/docs/frank-logo.svg' },
-      ],
+      ['link', { rel: 'icon', type: 'image/png', href: logoPath }],
       [
         'link',
         {
@@ -51,7 +98,7 @@ export default withMermaid(
           href: 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css',
         },
       ],
-      ['meta', { name: 'theme-color', content: '#0ea5e9' }],
+      ['meta', { name: 'theme-color', content: brand.themeColor }],
     ],
 
     markdown: {
@@ -70,7 +117,10 @@ export default withMermaid(
 
               const sourceUrl = new URL(href, cashwebSpecSource)
               if (sourceUrl.pathname.endsWith('/')) {
-                sourceUrl.pathname = sourceUrl.pathname.replace('/blob/main/', '/tree/main/')
+                sourceUrl.pathname = sourceUrl.pathname.replace(
+                  '/blob/main/',
+                  '/tree/main/',
+                )
               }
               token.attrSet('href', sourceUrl.href)
             }
@@ -85,14 +135,25 @@ export default withMermaid(
     },
 
     vite: {
+      plugins: [
+        {
+          name: 'docs-brand-logo',
+          configureServer(server) {
+            server.middlewares.use(logoPath, (_request, response) => {
+              response.setHeader('Content-Type', 'image/png')
+              response.end(logo)
+            })
+          },
+        },
+      ],
       optimizeDeps: {
         include: ['fastdom', 'mermaid'],
       },
     },
 
     themeConfig: {
-      logo: '/frank-logo.svg',
-      siteTitle: 'Frank Docs',
+      logo: `/${logoFile}`,
+      siteTitle: `${brandNameHtml} Docs`,
 
       search: {
         provider: 'local',
@@ -115,7 +176,7 @@ export default withMermaid(
 
       sidebar: [
         {
-          text: 'Frank & Cashweb Guide',
+          text: `${docsNameHtml} Guide`,
           collapsed: false,
           items: [
             {
@@ -263,10 +324,9 @@ export default withMermaid(
         },
       ],
 
-
       footer: {
-        message: 'Frank & Cashweb High-Assurance Protocol Documentation',
-        copyright: 'Copyright © 2026 Frank Contributors. Licensed under MIT.',
+        message: `${docsNameHtml} High-Assurance Protocol Documentation`,
+        copyright: 'Copyright © 2026 Contributors. Licensed under MIT.',
       },
     },
   }),

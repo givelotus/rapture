@@ -8,7 +8,7 @@
 
 ## 1. Overview
 
-`@frank/cashweb` is the core client SDK providing higher-level workflows for interacting with Frank relays (`cashwebd`), reading authenticated inboxes, managing mailbox subscriptions, submitting payment stamps, and interacting with the username directory.
+`@frank/cashweb` is the core client SDK providing higher-level workflows for interacting with CashWeb relays (`cashwebd`), reading authenticated inboxes, managing mailbox subscriptions, submitting payment stamps, and interacting with the username directory.
 
 ---
 

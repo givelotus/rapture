@@ -8,7 +8,7 @@
 
 ## 1. Framing Architecture
 
-Every independently stored, signed, hashed, or forwarded Frank object is serialized as an exact binary **frame**:
+Every independently stored, signed, hashed, or forwarded FRNK object is serialized as an exact binary **frame**:
 
 | Offset | Size | Field | Description |
 | :---: | :---: | :--- | :--- |

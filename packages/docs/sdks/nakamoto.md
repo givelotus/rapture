@@ -9,7 +9,7 @@
 
 ## 1. Overview
 
-`@frank/nakamoto` is Frank's modern, typed chain library for Bitcoin (BTC), Bitcoin Cash (BCH), eCash (XEC), and Lotus (XPI). 
+`@frank/nakamoto` is the typed chain library for Bitcoin (BTC), Bitcoin Cash (BCH), eCash (XEC), and Lotus (XPI).
 
 It replaces legacy `bitcore-lib-xpi` with a modern, high-assurance architecture:
 - **Zero Node Built-ins**: Browser-safe and sandbox-friendly; all cryptography is backed by audited `@noble/curves` and `@noble/hashes`.

@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-Frank uses **Codex32** (BIP-93) to provide checksummed, threshold-recoverable paper backups for self-custodial accounts.
+The app uses **Codex32** (BIP-93) to provide checksummed, threshold-recoverable paper backups for self-custodial accounts.
 
 Unlike legacy BIP-39 mnemonics—which lack error detection, error correction, and native threshold splitting—Codex32 allows users to create $k$-of-$n$ shares (e.g. 2-of-3 or 3-of-5) encoded with the human-friendly Bech32 character set.
 
@@ -34,6 +34,6 @@ flowchart TD
 
 ## 3. Key Design Invariants
 
-1. **Zero Master Secret Retention**: Once domain keys ($P, M, P'$) are derived and verified during initial signup, raw root $R$ and master $M$ are completely purged from application memory. Frank never persists the root to local storage.
+1. **Zero Master Secret Retention**: Once domain keys ($P, M, P'$) are derived and verified during initial signup, raw root $R$ and master $M$ are completely purged from application memory. The app never persists the root to local storage.
 2. **Mandatory Pre-Commit Verification**: A new account cannot be finalized or funded until the user demonstrates the ability to restore $M$ by successfully entering their physical shares.
-3. **No BIP-39 Conversion**: Frank does not convert BIP-39 mnemonics into Codex32 shares, preserving strict cryptographic hygiene and avoiding weak entropy sources.
+3. **No BIP-39 Conversion**: The app does not convert BIP-39 mnemonics into Codex32 shares, preserving strict cryptographic hygiene and avoiding weak entropy sources.

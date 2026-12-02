@@ -9,7 +9,7 @@
 
 In high-throughput federated messaging, embedding large files (images, audio notes, video streams, PDF documents) directly inside single-transaction database write batches causes write amplification, LSM compaction stalls, and memory spikes.
 
-Frank decouples the control plane from the bulk ciphertext data plane while enforcing a **strict content-oblivious boundary**:
+The relay decouples the control plane from the bulk ciphertext data plane while enforcing a **strict content-oblivious boundary**:
 
 - **Control Plane (`RelayKvStore`)**: Compact envelopes ($\le 64\text{ KiB}$), canonical Frank-CBOR attachment manifests (`B_man:`), staging session states (`B_stg_ses:`), and owner reference counts (`B_ref:`) are persisted in the transactional `RelayKvStore` (RocksDB or FoundationDB).
 - **Data Plane (`BlobStore`)**: Bounded ciphertext chunks ($\le 1\text{ MiB}$, default $256\text{ KiB}$) are stored in `RocksDbBlobStore`, `LocalFsBlobStore`, or `S3BlobStore` (AWS S3, MinIO, Cloudflare R2, SeaweedFS).

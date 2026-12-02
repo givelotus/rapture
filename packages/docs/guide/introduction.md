@@ -1,14 +1,14 @@
-# Frank & Cashweb Developer Guide
+# Developer Guide
 
-**Welcome to Frank & Cashweb**: High-assurance, self-custodial, end-to-end encrypted direct messaging and autonomous financial coordination.
+CashWeb supports self-custodial, end-to-end encrypted direct messaging and autonomous financial coordination.
 
 ---
 
-## 1. What is Frank?
+## 1. What is CashWeb?
 
 Conventional communication networks—including Telegram, Signal, WhatsApp, and Discord—fundamentally compromise user sovereignty by gating access behind **phone numbers, carrier SIM cards, SMS verification codes, email addresses, and centralized account registries**. This forces users into surveillance regimes, telecommunication databases, and SIM-swap vulnerabilities where accounts can be arbitrarily banned, censored, or deanonymized.
 
-**Frank eliminates personal identifying information (PII) entirely.** There is no registration form, no phone number prompt, no email verification, and no central database of accounts. Identities are self-sovereign mathematical keypairs derived locally and offline on your own device.
+The app derives cryptographic identities locally on your device. It requires no central account registration, phone number, or email verification.
 
 ### The Economic Principle: Free Speech Is Not Free
 
@@ -18,20 +18,20 @@ This centralization was not an accident; it was an economic inevitability:
 1. **The Asymmetric Cost Structure**: In zero-cost messaging, the marginal cost to transmit a message is ~$0, while the cost to receive, process, and filter spam is borne entirely by the recipient and the server operator.
 2. **The Inevitability of Gatekeepers**: Because open networks could not stop automated spam without filtering, users fled to centralized platforms that could afford massive machine-learning filters—at the price of total surveillance, algorithmic control, and arbitrary account de-platforming.
 
-For communication to be genuinely free—**free as in liberty, unmoderated, and self-sovereign**—it cannot be **free of charge**. When speaking carries zero economic cost, botnets, Sybil farms, and rage-bait algorithms dominate the conversation. Frank replaces gatekeepers with economic physics:
+When speaking carries zero economic cost, botnets and Sybil accounts can dominate the conversation. CashWeb uses two forms of postage:
 
 - **Direct Messages (Paid Delivery)**: Every direct message carries an on-chain stamp transaction that pays the recipient directly via derived one-time stealth addresses. Senders compensate recipients for their attention, eliminating cold unsolicited spam at the source.
 - **Public Topics & Governance (Proof-of-Burn)**: Public broadcast posts and community votes burn native value to an unspendable burn address, giving provable, non-falsifiable economic weight to public discourse without requiring centralized moderators.
 
-Frank is an open protocol and decentralized communication system that combines:
+The protocol and application combine:
 
 1. **Zero-PII Sovereign Cryptographic Identity**: Every user is an autonomous cryptographic actor. Handles like `alice@domain.org` map to self-sovereign directory attestations signed by the user's root authority key, with zero central account authorities.
 2. **Economic Anti-Spam via Stamps & Burns**: Speaking carries verifiable economic stakes. Direct messages pay recipients via one-time stealth keys; public topic posts and votes burn value.
 3. **Dual-Key Stealth Address Protocol (DKSAP)**: Message envelopes and payment transactions leverage stealth address derivation on secp256k1, ensuring mathematical unlinkability between senders and recipients.
 4. **Deterministic CBOR (FRNK v1)**: All wire payloads, directory statements, and topic records are encoded with canonical, deterministic CBOR with strict byte-level invariants and zero ambiguous floating-point or integer encodings.
-5. **Dual-Protocol Routing (SRV + MX)**: A unified identifier (e.g. `alice@domain.com`) resolves to a high-speed Frank relay over DNS SRV and falls back to traditional SMTP email via standard MX records and an automated bidirectional mail gateway.
+5. **Dual-Protocol Routing (SRV + MX)**: A unified identifier (e.g. `alice@domain.com`) resolves to a CashWeb relay over DNS SRV and falls back to SMTP email via standard MX records and a bidirectional mail gateway.
 6. **Censorship-Resistant Federated Relay Mesh**: Relays run either as zero-dependency standalone binaries or horizontally clustered nodes, providing open store-and-forward routing with no centralized gatekeepers.
-7. **Ambient Privacy & Graph Entropy**: Rather than forcing users into conspicuous mixer pools (e.g. Tornado Cash) which attract regulatory blacklisting and negative taint, Frank's automated UTXO/EVM wallet mixing operates through standard peer-to-peer gas transfers. This creates positive privacy externalities ("herd privacy") across the entire blockchain.
+7. **Ambient Privacy & Graph Entropy**: The wallet uses standard peer-to-peer transfers for automated UTXO/EVM wallet mixing, contributing to graph entropy across the chain.
 
 ---
 
@@ -40,7 +40,7 @@ Frank is an open protocol and decentralized communication system that combines:
 ```mermaid
 flowchart TD
     subgraph ClientLayer["Client & Wallet Layer"]
-        App["Frank Client Application<br/>(Web / Desktop / Mobile)"]
+        App["Client Application<br/>(Web / Desktop / Mobile)"]
         Wallet["@frank/wallet Engine<br/>(EVM + UTXO + DKSAP)"]
         Codec["@frank/codec<br/>(Deterministic CBOR v1)"]
     end
@@ -60,7 +60,7 @@ flowchart TD
     App --> Wallet
     App --> Codec
     App --> DNS
-    DNS -->|Native Frank| HTTP
+    DNS -->|Native CashWeb| HTTP
     DNS -->|Standard Email| MailGW
     MailGW --> HTTP
     HTTP --> KV
@@ -72,7 +72,7 @@ flowchart TD
 
 ## 3. Cryptographic Roles & Multichain Key Derivation
 
-To guarantee that compromising an active messaging session, a change address, or viewing public on-chain transactions never compromises the root identity, Frank wallets implement a two-tier derivation architecture: **HKDF Domain Root Isolation** (`frank-domain-roots-v1`) followed by role-specific and chain-specific BIP-44 path derivations.
+The wallet isolates the root identity from messaging sessions, change addresses, and on-chain keys with two tiers of derivation: **HKDF Domain Root Isolation** (`frank-domain-roots-v1`) followed by role-specific and chain-specific BIP-44 paths.
 
 ### Protocol Identity & Messaging Roles
 
@@ -85,11 +85,11 @@ The three core protocol roles govern identity assertions, end-to-end encrypted m
 | **$P'$** | **Stamp Receipt Key** | Serves as the public base point for recipient-controlled stealth payment addresses on the canonical EVM/Monad rail. | Purpose 2: `evm-wallet` | `m/44'/60'/2'/0'/{g}'` |
 
 > [!NOTE]
-> The protocol roles use coin type `60'` because Frank's identity directory attestations and canonical anti-spam stamp settlement rail run natively on EVM (Monad).
+> The protocol roles use coin type `60'` because identity directory attestations and the canonical anti-spam stamp settlement rail run natively on EVM (Monad).
 
 ### Multichain Spending & Change Derivations
 
-For actual on-chain asset transfers, balances, and autonomous wallet hygiene, Frank derives chain-specific accounts from independent domain roots using their respective BIP-44 coin types:
+For on-chain asset transfers, balances, and wallet maintenance, the wallet derives chain-specific accounts from independent domain roots using their respective BIP-44 coin types:
 
 | Chain Family | Coin Type | Sub-Account (Spend) Path | Internal Change Path | Curve / Algorithm |
 | :--- | :--- | :--- | :--- | :--- |
@@ -113,7 +113,7 @@ Because domain roots are non-invertible, mathematical compromises or leaked sign
 
 ## 4. Repository Structure
 
-The Frank monorepo is organized into specialized TypeScript packages and high-performance Rust daemons:
+The Rapture repository contains shared TypeScript packages and Rust daemons:
 
 ```
 frank/
@@ -130,7 +130,7 @@ frank/
 │   ├── nakamoto/             # Typed UTXO chain primitives (BTC, BCH, XEC, XPI)
 │   ├── bot-framework/        # Headless bot framework, directory renewal & sequencing
 │   ├── bot/                  # Autonomous bots (Qwen AI, Blackjack, Raffle, Faucet)
-│   ├── mail-gateway/         # SMTP/MIME to Frank bidirectional bridge
+│   ├── mail-gateway/         # SMTP/MIME to CashWeb bidirectional bridge
 │   ├── codex32/              # Checksummed BIP-93 secret sharing & master recovery
 │   └── docs/                 # VitePress documentation portal
 └── docs/                     # Formal protocol specifications and CDDL schemas

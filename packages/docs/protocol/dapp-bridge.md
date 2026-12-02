@@ -1,12 +1,12 @@
-# Frank dApp Provider, Multi-Platform Extension Bridge & `lotus-connect/1` Protocol (`#1708`, `#1709`, `#1710`)
+# dApp Provider, Multi-Platform Extension Bridge & `lotus-connect/1` Protocol (`#1708`, `#1709`, `#1710`)
 
-Frank provides an origin-verified, anti-supercookie multi-chain dApp provider and signing bridge (`@frank/wallet/dapp-bridge`) across Desktop Chrome/Brave/Edge (`chrome.sidePanel`), Firefox (`browser.sidebarAction`), Safari Web Extensions (macOS & iOS), and the Standalone PWA (`https://signet.mx`), together with the **Consolidated W3C `MessagePort` Browser Connect Protocol (`lotus-connect/1`)** for Lotus V2 (`@lotus/v2-payment-compiler/transaction-runtime`, `lotus-v2/contract-artifact/2`, `lotus-v2/policy-artifact/1`, and Lotus V2 PSBT Profile 1 `0x4c560001`) and multi-chain CAIP-2 providers.
+The app provides an origin-verified, anti-supercookie multi-chain dApp provider and signing bridge (`@frank/wallet/dapp-bridge`) across Desktop Chrome/Brave/Edge (`chrome.sidePanel`), Firefox (`browser.sidebarAction`), Safari Web Extensions (macOS & iOS), and the standalone PWA, together with the **Consolidated W3C `MessagePort` Browser Connect Protocol (`lotus-connect/1`)** for Lotus V2 (`@lotus/v2-payment-compiler/transaction-runtime`, `lotus-v2/contract-artifact/2`, `lotus-v2/policy-artifact/1`, and Lotus V2 PSBT Profile 1 `0x4c560001`) and multi-chain CAIP-2 providers.
 
 ---
 
 ## 1. Multi-Platform Extension Targets & Runtime Topology
 
-Frank's browser extension (`app/src-bex/`) builds from a unified Quasar/Vite bundle into three Manifest V3 platform targets (`app/src-bex/manifests.ts`, `app/scripts/build-extension.mjs`):
+The browser extension (`app/src-bex/`) builds from a unified Quasar/Vite bundle into three Manifest V3 platform targets (`app/src-bex/manifests.ts`, `app/scripts/build-extension.mjs`):
 
 | Platform Target | Surface Modes | Content / In-Page Script Injection | Background & Storage Partition |
 | :--- | :--- | :--- | :--- |
@@ -32,7 +32,7 @@ dApp persona keys are hardened BIP-32 children of the account's EVM BIP-32 maste
 | `m/1785'/60'/1'` | Site-index key; its private key keys the per-site HMAC |
 | `m/1785'/60'/2'/<a>'/<b>'` | Per-site persona; `(a, b)` are the first two u32 words (top bit cleared) of `HMAC-SHA256(site-index key, "frank/dapp-persona/site/v1" \|\| 0x00 \|\| canonical origin)` |
 
-Purpose `1785'` is used by no other Frank role. Every frontend of an account computes the same EVM persona for a site without sync; nobody without the account secret can derive a persona key or link two sites. The extension background never derives personas: Frank views provide the addresses (`update-persona-state`, `provision-site-personas`), and until they have, EVM persona requests fail with `4900`. Solana uses the account's actual Solana address and public key; it does not present an EVM persona as a Solana account.
+Purpose `1785'` is used by no other wallet role. Every frontend of an account computes the same EVM persona for a site without sync; nobody without the account secret can derive a persona key or link two sites. The extension background never derives personas: app views provide the addresses (`update-persona-state`, `provision-site-personas`), and until they have, EVM persona requests fail with `4900`. Solana uses the account's actual Solana address and public key; it does not present an EVM persona as a Solana account.
 
 ---
 
@@ -48,8 +48,8 @@ Purpose `1785'` is used by no other Frank role. Every frontend of an account com
    - Silent probes (`eth_accounts`, `solana:connect({ silent: true })`, `unisat.getAccounts()`, `bch_getAddresses`) never prompt the user and always return `[]` (or `""` for `unisat.getPublicKey()`) on unapproved origins.
    - On approved origins, silent probes return **only** the Persona bound to that specific origin.
 3. **Ephemeral Per-Page EIP-6963 `crypto.randomUUID()` & Provider Stealth Policy (`DappTrackabilityPolicy`)**:
-   - When announcing via EIP-6963, Frank generates a fresh per-page-load `crypto.randomUUID()` rather than a static cross-site UUID when privacy masking is active.
-   - Supports `announceMode: 'always' | 'connected-only' | 'stealth'`. In `'stealth'` mode, zero ambient `window.*` globals or unprompted `eip6963:announceProvider` events are emitted until the user explicitly activates the Frank extension on that tab.
+   - When announcing via EIP-6963, the extension generates a fresh per-page-load `crypto.randomUUID()` rather than a static cross-site UUID when privacy masking is active.
+   - Supports `announceMode: 'always' | 'connected-only' | 'stealth'`. In `'stealth'` mode, zero ambient `window.*` globals or unprompted `eip6963:announceProvider` events are emitted until the user explicitly activates the extension on that tab.
    - Enforces `maxPendingPerOrigin = 1` and a post-rejection cooldown (`rejectionCooldownMs = 5000`) after EIP-1193 error `4001` so a malicious page cannot trap users in a `while (true)` approval loop.
 4. **Virtual Balance Privacy Masking (`computeOriginVirtualBalanceMaskOffsetWei`)**:
    - Prevents websites from fingerprinting a user's exact wallet balance across origins via `eth_getBalance`.
@@ -61,7 +61,7 @@ Purpose `1785'` is used by no other Frank role. Every frontend of an account com
 
 ## 4. Required CAIP-2 Chain Identification (`docs/protocol/chains/v1.json`)
 
-Every chain in Frank's protocol registry (`docs/protocol/chains/v1.json`, validated by `packages/wallet/chain/protocol-chain-registry.ts`) requires a non-null, globally unique `caip2: string` identifier alongside its required `identity_probes`:
+Every chain in the protocol registry (`docs/protocol/chains/v1.json`, validated by `packages/wallet/chain/protocol-chain-registry.ts`) requires a non-null, globally unique `caip2: string` identifier alongside its required `identity_probes`:
 
 | Canonical Protocol `id` | Family | Network | Required `caip2` Identifier |
 | :--- | :--- | :--- | :--- |
@@ -87,7 +87,7 @@ Every chain in Frank's protocol registry (`docs/protocol/chains/v1.json`, valida
 
 ## 5. Consolidated W3C `MessagePort` Browser Connect Protocol (`lotus-connect/1`)
 
-Alongside legacy ecosystem shims, Frank implements the canonical **`lotus-connect/1`** protocol specified in the Lotus V2 Specifications (`docs/lotus-v2/browser-connect.md`).
+Alongside legacy ecosystem shims, the app implements the canonical **`lotus-connect/1`** protocol specified in the Lotus V2 Specifications (`docs/lotus-v2/browser-connect.md`).
 
 ### 5.1 W3C `MessageChannel` (`MessagePort`) Handshake & Structured Clone Transport
 Instead of polluting `window.*` or broadcasting JSON strings over `window.postMessage(..., '*')`, a web application opens a dedicated W3C `MessageChannel` and transfers `channel.port2` to the isolated content script:
@@ -121,7 +121,7 @@ On Lotus V2 (`bip122:000000000abc0cde58ee7e919d3d4de1`, `bip122:00000000080a6c96
    - **Mode B (`lotus-v2-psbt`)**: A binary **Lotus V2 PSBT Profile 1 (`version = 0x4c560001`, magic `70736274ff`, proprietary `lotus-v2`)** `Uint8Array` document (`TX_TEMPLATE`, `CHAIN_ID`, `UTXO_ROOT`, per-input `COIN`, `COIN_PROOF`, `ARGUMENTS`, `SIGN_REQUEST`).
 2. **Enclave Verification & Completion Pipeline**:
    - Verifies `caip2` and the 32-byte `ChainID` against the active chain configuration.
-   - Authenticates every protocol `COIN` via its sparse-tree `COIN_PROOF` against Frank's independently validated `UTXO_ROOT` / header commitment (`psbt.md`).
+   - Authenticates every protocol `COIN` via its sparse-tree `COIN_PROOF` against the app's independently validated `UTXO_ROOT` / header commitment (`psbt.md`).
    - Runs `assertContractArtifact` on every `lotus-v2/contract-artifact/2` (`sorted-leaves-largest-power-split-v1` method tree, leaf/proof membership, and branch root equality) and validates `lotus-v2/policy-artifact/1` branch-and-path encodings.
    - Substitutes `$WALLET_FRESH_RECEIVE_POLICY` with a freshly derived Type-1 x-only BLAKE3 keyhash policy (`DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, `branches=[BranchLeaf(program)]`, `paths=[[0]]`), privately selects uncorrelated funding UTXOs (`planUtxoPersonaJitInputSelection`) to satisfy the native XPI deficit + complete-wire byte floor + `2 * dustLimitAtoms * tokenOutputCount` + P05 parabolic fee floor, and appends a fresh change output.
    - Executes `prepareTransactionCall(completeIntent)` to obtain the deterministic `TransactionPlan` (`txid`, `feeAtoms`, `tokenDeltas`, `tokenBurns`, `FullSignatureRequest[]`).
@@ -139,7 +139,7 @@ On Lotus V2 (`bip122:000000000abc0cde58ee7e919d3d4de1`, `bip122:00000000080a6c96
 
 ## 6. Current provider APIs and unsupported methods
 
-Current injected providers are routed through `app/src-bex/inpage.ts`, `content.ts`, and `background.ts`. User approval is shown in the dedicated approval window; signing and transaction requests execute only through the unlocked Frank app session.
+Current injected providers are routed through `app/src-bex/inpage.ts`, `content.ts`, and `background.ts`. User approval is shown in the dedicated approval window; signing and transaction requests execute only through the unlocked app session.
 
 - **EVM:** EIP-1193 and EIP-6963 account discovery; message and typed-data signatures from the selected origin persona; signed transaction broadcast through the selected supported EVM chain RPC. The submitted transaction hash is checked against the signed bytes. Ambiguous submissions retain the signed bytes and retry the same transaction.
 - **Solana:** Wallet Standard discovery, connect/disconnect, message signing, legacy and v0 transaction signing, and sign-and-send on Solana mainnet or devnet. Accounts and signatures use the account's actual Ed25519 Solana key. Each signing/submission request requires approval.
@@ -181,7 +181,7 @@ The removed JIT implementation described how a connected EVM dApp might have req
    - If $\Delta_{\text{shortfall}} = 0$, the dApp Persona EOA signs the EIP-1559 (Type 2) transaction immediately.
    - If $\Delta_{\text{shortfall}} > 0$, `EvmStampPayer` sweeps $\Delta_{\text{shortfall}}$ (plus $21{,}000 \cdot F_{\max}$ transfer gas overhead) from the user's sub-account pool into `personaAddress`, and then signs the dApp transaction.
 3. **Zero-Dust Return Sweep (`buildPersonaReturnSweepTx`)**:
-   - When retiring a burner persona or returning unused funds to the Frank pool, Frank sweeps:
+   - When retiring a burner persona or returning unused funds to the wallet pool, the wallet sweeps:
      $$
      V_{\text{return}} = B_{\text{observed}} - 21{,}000 \cdot F_{\max}
      $$

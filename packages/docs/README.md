@@ -1,6 +1,6 @@
-# Frank Documentation Site (`@frank/docs`)
+# Application and CashWeb Documentation (`@frank/docs`)
 
-This workspace contains the static documentation site for Frank and Cashweb, powered by [VitePress](https://vitepress.dev/) with Mermaid diagramming and KaTeX mathematical rendering.
+This workspace contains the application and CashWeb documentation, powered by [VitePress](https://vitepress.dev/) with Mermaid and KaTeX. It uses the same `APP_BRAND` profile as the app. Frank is the default, and the public marketing image selects Rapture.
 
 ## Getting Started
 
@@ -9,11 +9,11 @@ This workspace contains the static documentation site for Frank and Cashweb, pow
 yarn install
 
 # Run local development server with hot module reloading
-yarn docs:dev
+APP_BRAND=rapture yarn docs:dev
 # or
 yarn --cwd packages/docs dev
 
-# Build production static site to .vitepress/dist
+# Build static docs for the selected brand to app/public/docs
 yarn docs:build
 
 # Preview production build locally

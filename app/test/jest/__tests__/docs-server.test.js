@@ -10,9 +10,7 @@ describe('Documentation embedding and serving', () => {
 
     const content = fs.readFileSync(indexPath, 'utf8')
     expect(content).toContain('VitePress')
-    expect(content).toContain('Frank &amp; Cashweb')
     expect(content).toContain('href="/docs/assets/')
-    expect(content).toContain('src="/docs/frank-logo.svg"')
     expect(content).toContain('href="/docs/guide/introduction"')
   })
 

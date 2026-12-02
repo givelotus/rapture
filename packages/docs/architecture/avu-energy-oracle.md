@@ -2,7 +2,7 @@
 
 ## Overview
 
-Frank eliminates fiat currencies (such as the US Dollar) from core wallet interfaces, atomic swaps, and token comparisons. In their place, Frank uses the **Arbitrary Value Unit (AVU)**:
+The wallet eliminates fiat currencies (such as the US Dollar) from core wallet interfaces, atomic swaps, and token comparisons. In their place, the wallet uses the **Arbitrary Value Unit (AVU)**:
 
 $$1\text{ AVU} \equiv 1\text{ Kilowatt-Hour (kWh)} = 3.6\times 10^6\text{ Joules}$$
 
@@ -38,7 +38,7 @@ Money is fundamentally the most pervasive coordination meme in human society. Fo
 
 In truth, the Federal Reserve can dilute the dollar supply with arbitrary ledger entries, yet software continues to render that diluted denominator as the immutable ground truth.
 
-**Frank explicitly rejects the USD meme.** By deliberately stripping fiat currency display from the wallet interface and replacing it with physical kilowatt-hours (AVU):
+**The wallet displays energy units in place of fiat currency.** By deliberately stripping fiat currency display from the wallet interface and replacing it with physical kilowatt-hours (AVU):
 1. **It breaks the psychological monopoly of the Fed**: Users are no longer conditioned to evaluate their life energy and savings in units decreed by central planners.
 2. **It deflates the currency meme**: A meme only retains power as long as participants repeat and display it. Denying fiat real estate in self-custodial software directly weakens its social network effect.
 3. **It aligns perception with thermodynamics**: The user's wealth is presented in terms of invariant physical work ($3.6 \times 10^6 \text{ Joules}$), where no committee or algorithm can print more energy out of thin air.
@@ -100,7 +100,7 @@ Across the top mined networks, the empirical cost of electricity matches the rea
 * **Kaspa (KAS)**: $\approx \$0.0595\text{ / kWh}$ ($16.81\text{ AVU / \$}$)
 
 ### Composite Benchmark
-Frank uses a composite multi-chain Proof-of-Work energy benchmark:
+The wallet uses a composite multi-chain Proof-of-Work energy benchmark:
 $$\overline{\$/\text{kWh}} \approx \mathbf{\$0.084 / \text{kWh}} \implies \overline{\text{AVU} / \$} \approx \mathbf{11.90\text{ AVU / \$}}$$
 
 This matches the **US Energy Information Administration (EIA) National Industrial Average** ($\$0.082/\text{kWh}$ or $12.2\text{ kWh/\$}$).
