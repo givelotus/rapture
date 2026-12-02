@@ -2642,17 +2642,15 @@ export const rawFrFR = {
       'L’association par code PIN est indisponible ici. Vous pouvez restaurer une sauvegarde.',
     title: 'Synchronisation du compte',
     browserHelp:
-      'Pour copier votre compte entre l’extension de ce navigateur et {origin}, ouvrez Profil dans la fenêtre contenant votre compte, puis choisissez Synchroniser ce compte et Afficher le code PIN. Dans l’autre fenêtre, choisissez Copier le compte avec un code PIN sur l’écran d’accueil et saisissez le code PIN. La fenêtre de destination ne doit pas déjà contenir de compte.',
+      'Pour copier votre compte entre l’extension de ce navigateur et {origin}, ouvrez Connexion dApp dans la fenêtre contenant votre compte, puis choisissez Synchroniser ce compte et Afficher le code PIN. Dans l’autre fenêtre, choisissez Copier le compte avec un code PIN sur l’écran d’accueil et saisissez le code PIN. La fenêtre de destination ne doit pas déjà contenir de compte.',
     walletConnectTitle: 'WalletConnect',
     walletConnectUnsupported:
       'L’association par URI WalletConnect n’est pas encore prise en charge. Elle ne synchronise pas votre compte avec l’extension du navigateur.',
 
     send: 'Synchroniser ce compte',
-    sendHint:
-      'Copiez ce compte vers votre extension ou application web. Dans l’autre fenêtre, choisissez Copier le compte avec un code PIN, puis saisissez le code affiché ici.',
     receive: 'Synchroniser un compte existant',
     sourceStep:
-      'Dans la fenêtre qui contient déjà votre compte, ouvrez Profil, choisissez Synchroniser ce compte, puis Afficher le code PIN.',
+      'Dans la fenêtre qui contient déjà votre compte, ouvrez Connexion dApp, choisissez Synchroniser ce compte, puis Afficher le code PIN.',
     pinStep:
       'Saisissez le code à six chiffres affiché dans l’autre fenêtre. Le compte n’est partagé qu’après la saisie de ce code.',
     close: 'Fermer',
@@ -2675,7 +2673,7 @@ export const rawFrFR = {
     senderOpened:
       'La page de synchronisation est ouverte dans votre onglet Frank connecté. Le code PIN apparaît automatiquement ; saisissez-le ici.',
     openSource:
-      'Ouvrez la fenêtre Frank contenant votre compte. Choisissez Profil → Synchroniser ce compte, puis saisissez le code PIN affiché là-bas.',
+      'Ouvrez la fenêtre Frank contenant votre compte. Choisissez Connexion dApp → Synchroniser ce compte, puis saisissez le code PIN affiché là-bas.',
     cancel: 'Annuler',
     hasAccount:
       'Cet appareil a déjà un compte. Synchronisez uniquement vers un appareil sans compte.',
