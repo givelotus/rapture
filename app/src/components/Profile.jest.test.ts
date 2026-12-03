@@ -449,3 +449,21 @@ test('uses theme-aware neutral banner surface on identity explainer card and suf
   )
   wrapper.unmount()
 })
+
+test('renders non-truncating avatar upload toolbar title in en-us and fr-fr (#2171)', () => {
+  for (const label of ['Upload Avatar', 'Télécharger un avatar']) {
+    const wrapper = mount(ProfileComponent, {
+      props: { avatar: 'data:image/webp;base64,EXISTING' },
+      global: {
+        mocks: {
+          $t: (key: string) => (key === 'profile.uploadAvatar' ? label : key),
+        },
+        stubs: defaultStubs,
+      },
+    })
+    const title = wrapper.get('[data-test="profile-upload-avatar-title"]')
+    expect(title.text()).toBe(label)
+    expect(title.classes()).toContain('profile-avatar-title')
+    wrapper.unmount()
+  }
+})

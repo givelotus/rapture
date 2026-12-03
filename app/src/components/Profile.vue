@@ -192,12 +192,14 @@
               </div>
               <div class="col-12 col-sm-4 q-pa-md profile-avatar-col">
                 <q-toolbar
-                  class="bg-primary text-white shadow-2"
+                  class="bg-primary text-white shadow-2 profile-avatar-toolbar"
                   style="border-radius: 10px 10px 0px 0px"
                 >
-                  <q-toolbar-title>{{
-                    $t('profile.uploadAvatar')
-                  }}</q-toolbar-title>
+                  <q-toolbar-title
+                    class="profile-avatar-title"
+                    data-test="profile-upload-avatar-title"
+                    >{{ $t('profile.uploadAvatar') }}</q-toolbar-title
+                  >
                   <q-file
                     ref="filePicker"
                     v-model="avatarPath"
@@ -848,6 +850,22 @@ export default defineComponent({
 
 .profile-add-link-btn :deep(.on-left) {
   margin-right: 0 !important;
+}
+
+.profile-avatar-toolbar {
+  min-height: 48px;
+  padding: 6px 12px;
+  gap: 8px;
+}
+
+.profile-avatar-title {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .profile-tabs {

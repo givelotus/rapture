@@ -135,6 +135,11 @@ describe('About: Frank & Stamp protocol overview', () => {
     expect(text(en, 'about-hero')).toContain('Stamp Protocol')
     expect(text(en, 'about-hero')).toContain('End-to-End Encrypted')
     expect(text(en, 'about-hero')).toContain('Permissionless Identity')
+    const permissionlessBadge = en.get(
+      '[data-test="about-permissionless-badge"]',
+    )
+    expect(permissionlessBadge.classes()).toContain('about-identity-badge')
+    expect(permissionlessBadge.attributes('color')).not.toBe('dark')
   })
 
   it('renders Frank identity and mission overview', () => {

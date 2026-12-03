@@ -82,7 +82,13 @@
             <q-chip dense outline color="accent" icon="lock">
               {{ $t('about.badgeEncrypted') }}
             </q-chip>
-            <q-chip dense outline color="dark" icon="key">
+            <q-chip
+              dense
+              outline
+              class="about-identity-badge"
+              icon="key"
+              data-test="about-permissionless-badge"
+            >
               {{ $t('about.badgePermissionless') }}
             </q-chip>
           </div>
@@ -356,6 +362,9 @@ export default defineComponent({
   height: 100%;
   min-height: 0 !important;
   overflow-y: auto;
+}
+.about-identity-badge {
+  color: var(--q-color-text);
 }
 .about-license {
   white-space: pre-wrap;

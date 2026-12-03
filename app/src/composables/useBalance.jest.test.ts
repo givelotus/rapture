@@ -144,6 +144,63 @@ describe('useBalance', () => {
     )
   })
 
+  it('retries once cleanly without console.error when owned balance observation changes mid-read (#2171)', async () => {
+    const debugSpy = jest
+      .spyOn(console, 'debug')
+      .mockImplementation(() => undefined)
+    mockGetBalance
+      .mockRejectedValueOnce(
+        new Error('Owned balance observation changed; refresh again'),
+      )
+      .mockResolvedValueOnce(42n)
+    const wrapper = mount(Consumer)
+    await advance(0)
+    await nextTick()
+    expect(mockGetBalance).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toBe('42 MON')
+    expect(errorNow()).toBe(false)
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(debugSpy).toHaveBeenCalled()
+    // Next poll stays on the normal interval (no backoff).
+    mockGetBalance.mockResolvedValueOnce(43n)
+    await advance(BALANCE_POLL_MS)
+    await nextTick()
+    expect(mockGetBalance).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).toBe('43 MON')
+    wrapper.unmount()
+  })
+
+  it('bounds observation-changed retries to one attempt and still surfaces real errors on retry (#2171)', async () => {
+    jest.spyOn(console, 'debug').mockImplementation(() => undefined)
+    mockGetBalance
+      .mockRejectedValueOnce(
+        new Error('Owned balance observation changed; refresh again'),
+      )
+      .mockRejectedValueOnce(
+        new Error('Owned balance observation changed; refresh again'),
+      )
+    const wrapper = mount(Consumer)
+    await advance(0)
+    expect(mockGetBalance).toHaveBeenCalledTimes(2)
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(errorNow()).toBe(false)
+
+    // Next normal poll tick recovers; if a retry hits a real error, console.error still fires.
+    mockGetBalance
+      .mockRejectedValueOnce(
+        new Error('Owned balance observation changed; refresh again'),
+      )
+      .mockRejectedValueOnce(new Error('unexpected rpc failure'))
+    await advance(BALANCE_POLL_MS)
+    expect(mockGetBalance).toHaveBeenCalledTimes(4)
+    expect(errorSpy).toHaveBeenCalledWith(
+      'balance refresh failed',
+      expect.any(Error),
+    )
+    expect(errorNow()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('runs a single shared loop for two consumers', async () => {
     const a = mount(Consumer)
     const b = mount(Consumer)

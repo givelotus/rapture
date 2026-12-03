@@ -178,9 +178,18 @@ function schedule() {
   }, delay)
 }
 
+function isObservationChangedError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return message.includes('Owned balance observation changed; refresh again')
+}
+
 /** Fetches now. `force` (also what `refresh()` does) bypasses the in-flight guard. `poll`: the
  * loop's own tick, which keeps a recent spendable figure while the balance has not changed. */
-async function fetchBalance(force: boolean, poll = false) {
+async function fetchBalance(
+  force: boolean,
+  poll = false,
+  observationRetried = false,
+) {
   const key = currentWalletKey()
   if (key !== walletKey) {
     // Wallet changed: drop the old value and invalidate anything still in flight for it.
@@ -221,6 +230,7 @@ async function fetchBalance(force: boolean, poll = false) {
   pending = true
   schedule()
   const isCurrent = () => id === requestId && currentWalletKey() === key
+  let retryObservation = false
   try {
     const wallet = await useActiveWallet()
     if (!isCurrent()) return
@@ -298,60 +308,81 @@ async function fetchBalance(force: boolean, poll = false) {
     }
     chainUnreachable.value = health?.reachable === false
   } catch (err) {
-    // The setup route may render the drawer before a seed exists: not an error, keep polling.
-    // Anything else is a real failure worth an error-level log.
-    if (isWalletNotReady(err)) {
-      console.debug('balance refresh waiting for a wallet (no seed phrase yet)')
-    } else if (
-      messagingState.status !== 'ready' &&
-      (String(err).includes('rpc_auth_failed') || String(err).includes('401'))
-    ) {
-      console.debug('balance refresh waiting for directory admission')
-    } else {
-      const errStr =
-        String(err) +
-        (err instanceof Error ? ' ' + err.message : '') +
-        (typeof err === 'object' && err !== null && 'info' in err
-          ? ' ' + JSON.stringify((err as any).info)
-          : '')
-      const isTransientRpc =
-        (typeof isChainUnreachableError === 'function' &&
-          isChainUnreachableError(err)) ||
-        errStr.includes('ChainUnreachableError') ||
-        errStr.includes('502') ||
-        errStr.includes('503') ||
-        errStr.includes('504') ||
-        errStr.includes('429') ||
-        errStr.includes('SERVER_ERROR') ||
-        errStr.includes('TIMEOUT') ||
-        errStr.includes('invalid_rpc_upstream_response') ||
-        errStr.includes('rpc_upstream_unavailable') ||
-        errStr.includes('network') ||
-        errStr.includes('failed to fetch') ||
-        errStr.includes('Failed to fetch') ||
-        errStr.includes('Load failed') ||
-        errStr.includes('Access-Control') ||
-        errStr.includes('access control') ||
-        errStr.includes('cors')
-
-      if (isTransientRpc) {
-        if (isCurrent()) chainUnreachable.value = true
-        console.debug('balance refresh transient rpc issue (will retry)', err)
-      } else {
-        console.error('balance refresh failed', err)
+    // A concurrent wallet/block update during the multi-address balance read invalidates the
+    // snapshot; retry once cleanly without logging an error or entering failure backoff.
+    if (isObservationChangedError(err)) {
+      console.debug('balance refresh observation changed; retrying once', err)
+      if (
+        isCurrent() &&
+        !observationRetried &&
+        !backgrounded &&
+        !(typeof document !== 'undefined' && document?.hidden)
+      ) {
+        retryObservation = true
       }
-    }
-    if (isCurrent()) {
-      failures++
-      hasError.value = true
-      stale.value = balance.value !== null
-      if (availableSupported.value) availableError.value = true
+    } else {
+      // The setup route may render the drawer before a seed exists: not an error, keep polling.
+      // Anything else is a real failure worth an error-level log.
+      if (isWalletNotReady(err)) {
+        console.debug(
+          'balance refresh waiting for a wallet (no seed phrase yet)',
+        )
+      } else if (
+        messagingState.status !== 'ready' &&
+        (String(err).includes('rpc_auth_failed') || String(err).includes('401'))
+      ) {
+        console.debug('balance refresh waiting for directory admission')
+      } else {
+        const errStr =
+          String(err) +
+          (err instanceof Error ? ' ' + err.message : '') +
+          (typeof err === 'object' && err !== null && 'info' in err
+            ? ' ' + JSON.stringify((err as any).info)
+            : '')
+        const isTransientRpc =
+          (typeof isChainUnreachableError === 'function' &&
+            isChainUnreachableError(err)) ||
+          errStr.includes('ChainUnreachableError') ||
+          errStr.includes('502') ||
+          errStr.includes('503') ||
+          errStr.includes('504') ||
+          errStr.includes('429') ||
+          errStr.includes('SERVER_ERROR') ||
+          errStr.includes('TIMEOUT') ||
+          errStr.includes('invalid_rpc_upstream_response') ||
+          errStr.includes('rpc_upstream_unavailable') ||
+          errStr.includes('network') ||
+          errStr.includes('failed to fetch') ||
+          errStr.includes('Failed to fetch') ||
+          errStr.includes('Load failed') ||
+          errStr.includes('Access-Control') ||
+          errStr.includes('access control') ||
+          errStr.includes('cors')
+
+        if (isTransientRpc) {
+          if (isCurrent()) chainUnreachable.value = true
+          console.debug('balance refresh transient rpc issue (will retry)', err)
+        } else {
+          console.error('balance refresh failed', err)
+        }
+      }
+      if (isCurrent()) {
+        failures++
+        hasError.value = true
+        stale.value = balance.value !== null
+        if (availableSupported.value) availableError.value = true
+      }
     }
   } finally {
     if (id === requestId) {
       pending = false
-      schedule()
+      if (!retryObservation) {
+        schedule()
+      }
     }
+  }
+  if (retryObservation && isCurrent()) {
+    await fetchBalance(true, poll, true)
   }
 }
 
