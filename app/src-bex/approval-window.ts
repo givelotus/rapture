@@ -94,7 +94,9 @@ export function createApprovalWindow(options: {
   return {
     owns(sender) {
       if (!open) return false
-      return open.kind === 'window' ? sender.windowId === open.id : sender.id === open.id
+      return open.kind === 'window'
+        ? sender.windowId === open.id
+        : sender.id === open.id
     },
     show() {
       shows += 1

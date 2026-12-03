@@ -1,4 +1,7 @@
-import { CashWebSignInError, parseCashWebSignInRequest } from '@frank/codec/cashweb-sign-in'
+import {
+  CashWebSignInError,
+  parseCashWebSignInRequest,
+} from '@frank/codec/cashweb-sign-in'
 import {
   approveSignIn,
   renderSignInError,
