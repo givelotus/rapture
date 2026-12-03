@@ -282,7 +282,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import {
   useSafeOracleStore,
@@ -310,6 +310,22 @@ const props = withDefaults(defineProps<{ selectedWallet?: string }>(), {
 
 const oracle = useSafeOracleStore()
 const t = useTranslate()
+const instance = getCurrentInstance()
+
+const activeLocale = computed(() => {
+  const proxyLocale = (
+    instance?.proxy as
+      | { $i18n?: { locale?: string | { value?: string } } }
+      | undefined
+  )?.$i18n?.locale
+  const raw =
+    typeof proxyLocale === 'string'
+      ? proxyLocale
+      : typeof proxyLocale?.value === 'string'
+      ? proxyLocale.value
+      : undefined
+  return raw || undefined
+})
 
 let $q: ReturnType<typeof useQuasar> | null = null
 try {
@@ -435,7 +451,7 @@ function goldAt(feed: OracleInputs | undefined, time: number) {
     : undefined
 }
 function formatGold(value: number): string {
-  return `${value.toLocaleString(undefined, {
+  return `${value.toLocaleString(activeLocale.value, {
     maximumSignificantDigits: 6,
   })} oz`
 }
@@ -508,11 +524,20 @@ const currentNote = computed(() => {
   }
   return parts.join(' ')
 })
+const KNOWN_PRICE_SOURCE_KEYS: Record<string, string> = {
+  'median of public price providers': 'walletPanel.priceSourceMedianPublic',
+  'Chainlink XAU/USD (Arbitrum)': 'walletPanel.priceSourceChainlinkGold',
+}
+
 const priceSource = computed(() => {
   const series = inputs.value?.series[tokenPriceSeries.value]
-  return series && 'source' in series && typeof series.source === 'string'
-    ? series.source
-    : ''
+  const raw =
+    series && 'source' in series && typeof series.source === 'string'
+      ? series.source.trim()
+      : ''
+  if (!raw) return ''
+  const key = KNOWN_PRICE_SOURCE_KEYS[raw]
+  return key ? t(key) : raw
 })
 
 // ---- Lines ------------------------------------------------------------------------------
@@ -625,26 +650,27 @@ const series = computed<Series[]>(() => {
 
 function formatAt(at: number): string {
   const date = new Date(at * 1000)
+  const locale = activeLocale.value
   const extent = timeExtent.value
   const span = extent ? extent.max - extent.min : 0
   if (span > 365 * DAY) {
-    return date.toLocaleDateString(undefined, {
+    return new Intl.DateTimeFormat(locale, {
       month: 'short',
       year: 'numeric',
-    })
+    }).format(date)
   }
   return span <= 2 * DAY
-    ? date.toLocaleString(undefined, {
+    ? new Intl.DateTimeFormat(locale, {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
-      })
-    : date.toLocaleDateString(undefined, {
+      }).format(date)
+    : new Intl.DateTimeFormat(locale, {
         month: 'short',
         day: 'numeric',
         ...(span > 90 * DAY ? { year: '2-digit' } : {}),
-      })
+      }).format(date)
 }
 
 const X_MIN = 65

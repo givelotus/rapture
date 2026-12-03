@@ -101,6 +101,21 @@ export const rawFrFR = {
     hiddenCount: '{count} masqué(s)',
     clearVoteFilter: 'Tout afficher',
     replyTo: 'Réponse à {parent}',
+    offering: 'Offrande',
+    topic: 'Sujet',
+    noResults: 'Aucun résultat',
+    postTitle: 'Titre de la publication',
+    url: 'URL',
+    invalidUrl: 'URL invalide',
+    message: 'Message',
+    messagePreview: 'Aperçu du message',
+    back: 'Retour',
+    post: 'Publier',
+    replyingTo: 'En réponse à :',
+    invalidAmount: 'Montant invalide',
+    topicInvalidChars:
+      'Seuls les chiffres, lettres minuscules, points et tirets sont autorisés',
+    topicEmptySegment: 'Les segments de sujet ne peuvent pas être vides',
     editor: {
       toolbar: 'Outils de mise en forme',
       bold: 'Gras',
@@ -835,6 +850,8 @@ export const rawFrFR = {
     priceHistoryGoldUnavailable:
       'Aucun prix daté récent de l’or n’est disponible pour ces observations.',
     priceHistorySource: 'Source du prix : {source}.',
+    priceSourceMedianPublic: 'médiane des fournisseurs de prix publics',
+    priceSourceChainlinkGold: 'Chainlink XAU/USD (Arbitrum)',
     priceHistoryBenchmarkUnavailable:
       'Aucune évaluation en {benchmark} n’est disponible pour cette monnaie sur cette période.',
     avuReferenceTitle: 'Valeur de l’AVU en dollars américains',
@@ -3113,6 +3130,11 @@ export const rawFrFR = {
     runtimeSafariExtension: 'Extension de navigateur (Popup Safari)',
     runtimeStandalonePwaHost: 'PWA autonome ({host})',
     runtimeStandalonePwa: 'PWA autonome',
+  },
+  pwaUpdate: {
+    ready: 'Une nouvelle version de {brand} est prête.',
+    updateNow: 'Mettre à jour',
+    later: 'Plus tard',
   },
   close: 'Fermer',
 }

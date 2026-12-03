@@ -2,9 +2,35 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import vm from 'node:vm'
 
+import enUS from '../i18n/en-us'
+import frFR from '../i18n/fr-fr'
+
 // Execute the shipped registration entry, including its visibility callback.
 // Stub the dependencies of the registration entry at this boundary.
-function registrationHarness(initialController: object | null = null) {
+function registrationHarness(
+  initialController: object | null = null,
+  locale: 'en-us' | 'fr-fr' = 'en-us',
+) {
+  const catalog = locale === 'fr-fr' ? frFR : enUS
+  const i18n = {
+    global: {
+      locale,
+      t: (key: string, params?: Record<string, unknown>) => {
+        let value: unknown = key
+          .split('.')
+          .reduce<unknown>(
+            (o, k) => (o as Record<string, unknown>)?.[k],
+            catalog,
+          )
+        if (typeof value === 'string' && params) {
+          for (const [k, v] of Object.entries(params)) {
+            value = value.replace(`{${k}}`, String(v))
+          }
+        }
+        return typeof value === 'string' ? value : key
+      },
+    },
+  }
   const source = readFileSync(
     join(__dirname, '../../src-pwa/register-service-worker.js'),
     'utf8',
@@ -48,6 +74,7 @@ function registrationHarness(initialController: object | null = null) {
     Date: { now: () => now },
     Notify: { create: notice },
     getActiveBrand: () => ({ productName: 'Rapture' }),
+    i18n,
     console: { warn: warning },
     register: (_url: string, hooks: typeof callbacks) => {
       callbacks = hooks
@@ -269,4 +296,20 @@ it('offers an update when registration.update() starts an installing worker that
   registration.installing = null
   stateChangeHandler?.()
   expect(harness.notice).toHaveBeenCalledTimes(1)
+})
+
+it('localizes the PWA update toast message and action buttons in fr-fr (#2169)', () => {
+  const original = { scriptURL: '/sw.js' }
+  const harness = registrationHarness(original, 'fr-fr')
+  harness.controlledBy({ scriptURL: '/sw.js' })
+  expect(harness.notice).toHaveBeenCalledTimes(1)
+  expect(harness.notice).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: 'Une nouvelle version de Rapture est prête.',
+      actions: expect.arrayContaining([
+        expect.objectContaining({ label: 'Mettre à jour' }),
+        expect.objectContaining({ label: 'Plus tard' }),
+      ]),
+    }),
+  )
 })

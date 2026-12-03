@@ -317,7 +317,12 @@
                   </div>
                 </div>
 
-                <q-card flat bordered class="q-pa-sm bg-grey-1">
+                <q-card
+                  flat
+                  bordered
+                  class="q-pa-sm app-banner--neutral identity-explainer-card"
+                  data-test="profile-identity-explainer-card"
+                >
                   <div class="row items-center no-wrap">
                     <q-icon
                       name="account_balance_wallet"
@@ -329,7 +334,7 @@
                       <div class="text-caption text-weight-bold">
                         {{ $t('profileDialog.receiveVsIdentityTitle') }}
                       </div>
-                      <div class="text-caption text-grey-8">
+                      <div class="text-caption identity-explainer-body">
                         {{ $t('profileDialog.receiveVsIdentityBody') }}
                       </div>
                     </div>
@@ -458,7 +463,7 @@ export default defineComponent({
   ],
   data() {
     return {
-      splitterSize: 110,
+      splitterSize: 160,
       internalAvatar: this.avatar,
       internalBio: this.bio,
       internalName: this.name,
@@ -832,8 +837,18 @@ export default defineComponent({
   min-width: 0;
 }
 
+.profile-tabs :deep(.q-tab__label) {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+
 .identity-explainer-text {
   min-width: 0;
+}
+
+.identity-explainer-body {
+  opacity: 0.85;
 }
 
 @media (max-width: 800px) {

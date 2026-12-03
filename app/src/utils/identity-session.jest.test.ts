@@ -7,7 +7,7 @@ import { fixedStampDefault } from '../../../packages/wallet/oracle/stamp-policy.
  */
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { reactive } from 'vue'
@@ -921,4 +921,20 @@ test('an in-flight foreground check cannot confirm or publish presentation after
   expect(messagingState.status).toBe('pending')
   expect(messagingWallet()).toBeUndefined()
   expect(registerProfile).toHaveBeenCalledTimes(1)
+})
+
+test('productionDeps resolves relayBaseUrl dynamically after setCustomRelayBaseUrl without reload (#2169)', () => {
+  const source = readFileSync(join(__dirname, 'identity-session.ts'), 'utf8')
+  expect(source).toMatch(
+    /get\s+relayBaseUrl\s*\(\)\s*\{\s*return\s+config\.relayBaseUrl/,
+  )
+  const config = monadChain.loadMonadChainConfigFromEnv()
+  const before = config.relayBaseUrl
+  try {
+    monadChain.setCustomRelayBaseUrl('https://relay.rapture.im')
+    expect(config.relayBaseUrl).toBe('https://relay.rapture.im')
+  } finally {
+    monadChain.setCustomRelayBaseUrl(undefined)
+    expect(config.relayBaseUrl).toBe(before)
+  }
 })

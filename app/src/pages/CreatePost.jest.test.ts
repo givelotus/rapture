@@ -11,6 +11,7 @@ import {
 import { defineComponent, h, nextTick } from 'vue'
 
 import CreatePost from './CreatePost.vue'
+import fr from 'src/i18n/fr-fr'
 import { BurnRefreshError } from 'src/utils/burn-refresh-error'
 import { errorNotify, infoNotify } from 'src/utils/notifications'
 import { useForumStore } from 'src/stores/forum'
@@ -1629,10 +1630,76 @@ describe('CreatePost offering validation', () => {
     expect(vm.validateOffering('0,001')).toBe(true)
     expect(vm.validateOffering('0,000001')).toBe(true)
     expect(vm.validateOffering('  1,5  ')).toBe(true)
-    expect(vm.validateOffering('0')).toBe('Invalid amount')
-    expect(vm.validateOffering('0,0')).toBe('Invalid amount')
-    expect(vm.validateOffering('')).toBe('Invalid amount')
-    expect(vm.validateOffering('abc')).toBe('Invalid amount')
+    expect(vm.validateOffering('0')).toBe('forum.invalidAmount')
+    expect(vm.validateOffering('0,0')).toBe('forum.invalidAmount')
+    expect(vm.validateOffering('')).toBe('forum.invalidAmount')
+    expect(vm.validateOffering('abc')).toBe('forum.invalidAmount')
+  })
+
+  it('localizes form labels and actions using i18n keys in fr-fr (#2169)', () => {
+    const translate = (key: string) => {
+      const value = key
+        .split('.')
+        .reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], fr)
+      return typeof value === 'string' ? value : key
+    }
+    const wrapper = shallowMount(CreatePost, {
+      global: {
+        mocks: {
+          $route: { params: {} },
+          $router: { push: jest.fn(), back: jest.fn() },
+          $q: { dark: { isActive: false } },
+          $t: translate,
+        },
+        stubs: {
+          QCard: { template: '<div><slot /></div>' },
+          QCardSection: { template: '<div><slot /></div>' },
+          QCardActions: { template: '<div><slot /></div>' },
+          QForm: { template: '<form><slot /></form>' },
+          QInput: {
+            props: ['label'],
+            template: '<input :aria-label="label" />',
+          },
+          QSelect: {
+            props: ['label'],
+            template: '<select :aria-label="label" />',
+          },
+          QBtn: {
+            props: ['label'],
+            template: '<button>{{ label }}</button>',
+          },
+          QIcon: true,
+          QSeparator: true,
+          QSpinnerDots: true,
+          QTooltip: true,
+          QChip: true,
+          QAvatar: true,
+          QItem: true,
+          QItemSection: true,
+          AMessage: true,
+        },
+      },
+    })
+    expect(
+      wrapper.get('[data-test="post-offering"]').attributes('aria-label'),
+    ).toBe(fr.forum.offering)
+    expect(
+      wrapper.get('[data-test="post-topic"]').attributes('aria-label'),
+    ).toBe(fr.forum.topic)
+    expect(
+      wrapper.get('[data-test="post-title"]').attributes('aria-label'),
+    ).toBe(fr.forum.postTitle)
+    expect(wrapper.get('[data-test="post-url"]').attributes('aria-label')).toBe(
+      fr.forum.url,
+    )
+    expect(
+      wrapper.get('[data-test="post-message"]').attributes('aria-label'),
+    ).toBe(fr.forum.message)
+    expect(wrapper.get('[data-test="compose-focus-target"]').text()).toBe(
+      fr.forum.back,
+    )
+    expect(wrapper.get('[data-test="post-submit"]').text()).toBe(fr.forum.post)
+    wrapper.unmount()
   })
 })
 

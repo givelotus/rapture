@@ -6,6 +6,7 @@ import { join } from 'path'
 import { createPinia, setActivePinia } from 'pinia'
 import AvuParityChart from './AvuParityChart.vue'
 import en from '../../i18n/en-us'
+import fr from '../../i18n/fr-fr'
 import { useOracleStore } from '../../stores/oracle'
 import { mergeFeed, oracleInputs } from '../../stores/oracle-series'
 import { testFeed } from '../../stores/oracle-test-feed'
@@ -759,5 +760,59 @@ it('discloses omitted fees on subsidy-only price history', () => {
   receive(feed)
   const wrapper = mountChart()
   expect(wrapper.text()).toContain(en.walletPanel.avuFeesExcluded)
+  wrapper.unmount()
+})
+
+it('localizes price source and date labels according to active fr-fr locale (#2169)', () => {
+  const tFr = (key: string, params?: Record<string, string>) => {
+    const str =
+      key
+        .split('.')
+        .reduce<unknown>(
+          (value, part) => (value as Record<string, unknown>)?.[part],
+          fr,
+        ) ?? key
+    let out = typeof str === 'string' ? str : key
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        out = out.replaceAll(`{${k}}`, String(v))
+      }
+    }
+    return out
+  }
+  const janTs = Date.UTC(2025, 0, 15, 12) / 1000
+  const mayTs = Date.UTC(2026, 4, 15, 12) / 1000
+  const feed = testFeed([janTs, mayTs], { prices: { 'monad-mainnet': 0.025 } })
+  feed.series['price/monad-mainnet'].source = 'median of public price providers'
+  receive(feed)
+  const wrapper = mount(AvuParityChart, {
+    props: { selectedWallet: 'monad' },
+    global: {
+      mocks: {
+        $t: tFr,
+        $i18n: { locale: 'fr-fr' },
+        $q: { dark: { isActive: false } },
+      },
+      provide: { _q_: { dark: { isActive: false } } },
+      stubs: {
+        QCard: { template: '<div><slot /></div>' },
+        QCardSection: { template: '<div><slot /></div>' },
+        QIcon: true,
+        QTooltip: true,
+        QBtn: { props: ['label'], template: '<button>{{ label }}</button>' },
+        QBtnToggle: { template: '<div />' },
+      },
+    },
+  })
+  expect(wrapper.get('[data-test="price-history-source"]').text()).toContain(
+    fr.walletPanel.priceSourceMedianPublic,
+  )
+  const expectedFrDate = new Intl.DateTimeFormat('fr-fr', {
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(mayTs * 1000))
+  expect(wrapper.get('[data-test="inspection-date"]').text()).toContain(
+    expectedFrDate,
+  )
   wrapper.unmount()
 })

@@ -38,7 +38,6 @@ const BASELINE: Record<string, number> = {
   'components/chat/messages/ChatMessagePoker.vue': 15,
   'components/chat/messages/ChatMessageDice.vue': 12,
   'components/chat/messages/ChatMessageRps.vue': 8,
-  'pages/CreatePost.vue': 10,
   'pages/Settings.vue': 0,
   'components/topic/GameAnnouncementCard.vue': 4,
   'components/chat/email/EmailThreadView.vue': 2,

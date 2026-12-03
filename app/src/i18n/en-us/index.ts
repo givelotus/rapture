@@ -157,6 +157,20 @@ export const rawEnUS = {
     hiddenCount: '{count} hidden',
     clearVoteFilter: 'Show all',
     replyTo: 'Reply to {parent}',
+    offering: 'Offering',
+    topic: 'Topic',
+    noResults: 'No results',
+    postTitle: 'Post Title',
+    url: 'URL',
+    invalidUrl: 'Invalid URL',
+    message: 'Message',
+    messagePreview: 'Message Preview',
+    back: 'Back',
+    post: 'Post',
+    replyingTo: 'Replying to:',
+    invalidAmount: 'Invalid amount',
+    topicInvalidChars: 'Only numbers, lowercase, periods and dashes allowed',
+    topicEmptySegment: 'Topic segments not allowed to be empty',
     editor: {
       toolbar: 'Formatting tools',
       bold: 'Bold',
@@ -818,6 +832,8 @@ export const rawEnUS = {
     priceHistoryGoldUnavailable:
       'No recent dated Gold price is available for these observations.',
     priceHistorySource: 'Price source: {source}.',
+    priceSourceMedianPublic: 'median of public price providers',
+    priceSourceChainlinkGold: 'Chainlink XAU/USD (Arbitrum)',
     priceHistoryBenchmarkUnavailable:
       'No {benchmark} valuation is available for this coin in this range.',
     avuReferenceTitle: 'AVU value in US dollars',
@@ -3014,6 +3030,11 @@ export const rawEnUS = {
     runtimeSafariExtension: 'Browser Extension (Safari Popup)',
     runtimeStandalonePwaHost: 'Standalone PWA ({host})',
     runtimeStandalonePwa: 'Standalone PWA',
+  },
+  pwaUpdate: {
+    ready: 'A new version of {brand} is ready.',
+    updateNow: 'Update now',
+    later: 'Later',
   },
   close: 'Close',
 }
