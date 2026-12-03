@@ -336,6 +336,18 @@ describe('Setup page advanced relay configuration', () => {
       true,
     )
     expect(view.find('[data-test="backup-policy"]').exists()).toBe(false)
+    // Create Account stays disabled while Display name is empty or whitespace-only.
+    expect(
+      view.get('[data-test="generate-backups"]').attributes('disabled'),
+    ).toBeDefined()
+    const displayNameInput = view.get('[data-test="display-name"] input')
+    await displayNameInput.setValue('   ')
+    await flushPromises()
+    expect(
+      view.get('[data-test="generate-backups"]').attributes('disabled'),
+    ).toBeDefined()
+    await displayNameInput.setValue('Alice')
+    await flushPromises()
     expect(
       view.get('[data-test="generate-backups"]').attributes('disabled'),
     ).toBeUndefined()
@@ -356,7 +368,8 @@ describe('Setup page advanced relay configuration', () => {
     // Shard policy selection is not shown during account creation
     expect(view.find('[data-test="backup-policy"]').exists()).toBe(false)
 
-    // Enter custom relay URL
+    // Enter display name and custom relay URL
+    await view.get('[data-test="display-name"] input').setValue('Alice')
     const customUrl = 'https://custom-relay.example.com'
     const input = view.get('[data-test="custom-relay-input-inner"]')
     await input.setValue(customUrl)
@@ -382,6 +395,7 @@ describe('Setup page advanced relay configuration', () => {
 
     expect(view.find('[data-test="backup-policy"]').exists()).toBe(false)
 
+    await view.get('[data-test="display-name"] input').setValue('Alice')
     const defaultRelay = getDefaultRelayBaseUrl()
     const customUrl = 'https://custom-relay.example.com'
     const input = view.get('[data-test="custom-relay-input-inner"]')

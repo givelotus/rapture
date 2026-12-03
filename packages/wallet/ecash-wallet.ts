@@ -171,9 +171,7 @@ export function ecashFinality(
       "Confirmation-count finality is for xec-regtest only; eCash mainnet and testnet use Avalanche"
     );
   if (given !== undefined) return given;
-  return regtest
-    ? { kind: "confirmations", depth: 1 }
-    : { kind: "avalanche" };
+  return regtest ? { kind: "confirmations", depth: 1 } : { kind: "avalanche" };
 }
 
 /** Who spent an outpoint, if anyone has, and whether that spend is final. */
@@ -1324,7 +1322,10 @@ export class EcashWallet implements NativeWalletHandle {
   }
 
   /** Open operations whose last reconcile failed, with why; empty once each reconciles. */
-  getReconcileFailures(): ReadonlyArray<{ operationId: string; message: string }> {
+  getReconcileFailures(): ReadonlyArray<{
+    operationId: string;
+    message: string;
+  }> {
     return [...this.reconcileFailures].map(([operationId, message]) => ({
       operationId,
       message,
@@ -1368,6 +1369,16 @@ export class EcashWallet implements NativeWalletHandle {
         return { input: { txid, vout }, spentBy: spender.txid };
     }
     return undefined;
+  }
+
+  /** The receive address recorded locally. It does not ask the indexer whether it was paid. */
+  localReceiveAddress(): ChainAddress {
+    return {
+      raw: canonicalEcashAddress(
+        this.backend.getReceiveAddress(this.backend.receiveIndex),
+        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId]
+      ),
+    };
   }
 
   async getReceiveAddress(): Promise<ChainAddress> {
@@ -1664,7 +1675,8 @@ export interface EcashSends {
 
 function ecashSendOf(operation: EcashNativeOperation): EcashSend | undefined {
   const retrying =
-    operation.state === "prepared" && operation.conflictedAttempts !== undefined;
+    operation.state === "prepared" &&
+    operation.conflictedAttempts !== undefined;
   const state =
     operation.state === "conflicted" || retrying
       ? "conflicted"

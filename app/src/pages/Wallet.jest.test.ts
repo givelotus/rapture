@@ -28,6 +28,7 @@ const mockGetChainAddress = jest.fn(async (chain: string) => {
   }
   if (chain === 'ecash')
     return 'ecash:qz3fjd36tzd3qr6p7cqjytx4ftl9f4mghqdsk9xhj9'
+  if (chain === 'xec-testnet') return UTXO_ADDRESSES['xec-testnet']
   if (chain === 'solana') return 'AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9'
   return '0xabc'
 })
@@ -777,9 +778,36 @@ describe('Wallet detail page (#570)', () => {
     wrapper.unmount()
   })
 
-  it('shows discovery availability without repeated derivation toasts, then retries the next unused address', async () => {
+  it('shows local eCash lead receive address when Chronik open fails, and retries unused discovery', async () => {
     mockRoute.value = { path: '/wallet/ecash', query: {} }
     mockOpenUtxoWallet.mockRejectedValueOnce(new Error('relay unavailable'))
+    const wrapper = mountWallet()
+    await flush()
+    expect(
+      wrapper.get('[data-testid="wallet-address-unavailable"]').text(),
+    ).toContain('walletPanel.receiveDiscoveryUnavailable')
+    expect(wrapper.get('[data-testid="wallet-qr"]').attributes('value')).toBe(
+      UTXO_ADDRESSES['xec-testnet'],
+    )
+    expect(
+      wrapper.get('[data-testid="wallet-copy-address"]').attributes('disabled'),
+    ).toBeUndefined()
+    expect(errorNotify).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="wallet-retry-address"]').trigger('click')
+    await flush()
+    expect(
+      wrapper.find('[data-testid="wallet-address-unavailable"]').exists(),
+    ).toBe(false)
+    expect(wrapper.get('[data-testid="wallet-qr"]').attributes('value')).toBe(
+      UTXO_ADDRESSES['xec-testnet'],
+    )
+    expect(errorNotify).not.toHaveBeenCalled()
+  })
+
+  it('shows discovery availability without repeated derivation toasts when both open and local derivation fail, then retries', async () => {
+    mockRoute.value = { path: '/wallet/ecash', query: {} }
+    mockOpenUtxoWallet.mockRejectedValueOnce(new Error('relay unavailable'))
+    mockGetChainAddress.mockRejectedValueOnce(new Error('custody locked'))
     const wrapper = mountWallet()
     await flush()
     expect(

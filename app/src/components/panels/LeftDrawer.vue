@@ -342,29 +342,16 @@
         class="drawer-balance-footer"
       >
         <q-separator />
-        <q-item clickable class="drawer-balance-item">
-          <q-item-section @click="openReceive">
-            <div class="row items-center no-wrap">
-              <q-item-label>{{ $t('chatList.balance') }}</q-item-label>
-              <q-icon
-                v-if="!accountBackedUp"
-                name="warning"
-                color="warning"
-                size="16px"
-                class="q-ml-xs cursor-pointer backup-warning-icon"
-                data-test="balance-backup-warning"
-                role="button"
-                :aria-label="$t('accountRecovery.not_backed_up_tooltip')"
-                tabindex="0"
-                @click.stop="openBackupFlow"
-                @keydown.enter.stop="openBackupFlow"
-                @keydown.space.stop="openBackupFlow"
-              >
-                <q-tooltip>{{
-                  $t('accountRecovery.not_backed_up_tooltip')
-                }}</q-tooltip>
-              </q-icon>
-            </div>
+        <q-item class="drawer-balance-item">
+          <q-item-section
+            class="cursor-pointer"
+            role="button"
+            tabindex="0"
+            @click="openReceive"
+            @keydown.enter.prevent="openReceive"
+            @keydown.space.prevent="openReceive"
+          >
+            <q-item-label>{{ $t('chatList.balance') }}</q-item-label>
             <q-item-label
               caption
               role="status"
@@ -382,12 +369,25 @@
               ></q-item-label
             >
           </q-item-section>
-          <q-item-section
-            v-if="legacyRelayEnabled && !relayConnected"
-            side
-            clickable
-            @click="relayConnectOpen = true"
-          >
+          <q-item-section v-if="!accountBackedUp" side class="q-pl-xs">
+            <q-btn
+              flat
+              round
+              dense
+              size="sm"
+              icon="warning"
+              color="warning"
+              class="backup-warning-icon"
+              data-test="balance-backup-warning"
+              :aria-label="$t('accountRecovery.not_backed_up_tooltip')"
+              @click="openBackupFlow"
+            >
+              <q-tooltip>{{
+                $t('accountRecovery.not_backed_up_tooltip')
+              }}</q-tooltip>
+            </q-btn>
+          </q-item-section>
+          <q-item-section v-if="legacyRelayEnabled && !relayConnected" side>
             <q-btn
               data-testid="relay-reconnect"
               icon="email"
@@ -395,6 +395,7 @@
               round
               color="red"
               :aria-label="$t('a11y.connectRelay')"
+              @click="relayConnectOpen = true"
             />
           </q-item-section>
           <q-item-section side class="drawer-balance-status-side">

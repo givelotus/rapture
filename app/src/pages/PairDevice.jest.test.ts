@@ -119,6 +119,22 @@ describe('PairDevice (signed-in sender flow)', () => {
     expect(wrapper.get('[data-test="pair-direction-send"]').text()).toContain(
       'Send your account from this device → new device',
     )
+    expect(
+      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionSendSubtext)
+    expect(wrapper.findAll('main main')).toHaveLength(0)
+
+    // Toggling to show-QR mode updates the directional banner subtext dynamically.
+    await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
+    await flushPromises()
+    expect(
+      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionSendShowQrSubtext)
+    await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
+    await flushPromises()
+    expect(
+      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionSendSubtext)
 
     // Enter a pairing code manually
     const sid = '0123456789abcdef0123456789abcdef'
@@ -245,6 +261,13 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     expect(
       wrapper.get('[data-test="pair-direction-receive"]').text(),
     ).toContain('Receive account onto this device from your signed-in device')
+    expect(
+      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionReceiveSubtext)
+    expect(
+      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
+    ).toContain('Settings → Pair / Add Device')
+    expect(wrapper.findAll('main main')).toHaveLength(0)
     expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('111 222')
 
     await wrapper
@@ -254,6 +277,9 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
       true,
     )
+    expect(
+      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionReceiveScanSubtext)
 
     // Entering a receiver-hosted (m=r) QR code is immediately rejected with a directional error.
     mockReceiveOverRelay.mockClear()

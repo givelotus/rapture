@@ -57,8 +57,10 @@
               inputmode="decimal"
               filled
               dense
+              :error="Boolean(amountError)"
+              hide-bottom-space
               data-test="send-amount-input"
-              :placeholder="$t('sendAddressDialog.enterAmount', { unit })"
+              :placeholder="amountPlaceholder"
             >
               <template v-if="maxSupported" #append>
                 <q-btn
@@ -73,6 +75,14 @@
                 />
               </template>
             </q-input>
+            <p
+              v-if="amountError"
+              class="text-caption text-negative q-mt-xs q-mb-none"
+              role="alert"
+              data-test="send-amount-error"
+            >
+              {{ amountError }}
+            </p>
             <p
               v-if="maxUnavailableReason"
               class="text-caption text-negative q-mt-xs q-mb-none"
@@ -440,6 +450,7 @@ import {
 } from 'src/accounts/native-transfer'
 import {
   parseNativeTransferInput,
+  validateNativeTransferAmount,
   type ParsedNativeTransfer,
 } from 'src/utils/native-transfer'
 import { useTranslate } from 'src/composables/useTranslate'
@@ -573,8 +584,8 @@ export default defineComponent({
         if (!disposed) context.value = captured
       } catch (err) {
         if (disposed) return
+        // Shown inline in the send-wallet-unavailable alert banner (no duplicate toast).
         openFailure.value = walletOpenFailureKey(err)
-        errorNotify(err, { fallbackKey: openFailure.value })
       }
     })()
     onBeforeUnmount(() => {
@@ -609,6 +620,16 @@ export default defineComponent({
         '',
     )
     const unit = computed(() => chain.value?.unit ?? '')
+    const amountPlaceholder = computed(() =>
+      unit.value
+        ? $t('sendAddressDialog.enterAmount', { unit: unit.value })
+        : $t('sendAddressDialog.enterAmountNoUnit'),
+    )
+    const amountError = computed(() => {
+      if (!chain.value || belowFloorText.value) return ''
+      const key = validateNativeTransferAmount(chain.value, amount.value)
+      return key ? $t(key) : ''
+    })
     // With the wallet's quote, the exact sum; without one, the amount and a note that the fee
     // comes on top.
     const maxTotal = computed(() => {
@@ -861,6 +882,8 @@ export default defineComponent({
       formattedRecipient,
       networkName,
       unit,
+      amountPlaceholder,
+      amountError,
       maxTotal,
       reviewTransfer,
       cancelReview: () => {

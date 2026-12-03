@@ -58,7 +58,7 @@
           @new-value="createValue"
           new-value-mode="add-unique"
           input-debounce="0"
-          :rules="[validateTopic]"
+          :rules="[validateTopicInput]"
           lazy-rules
         >
           <template #no-option>
@@ -303,7 +303,10 @@
           color="primary"
           class="q-ma-sm"
           :disable="
-            posting || outcomeUnknown || (!!parentDigest && !parentMessage)
+            posting ||
+            outcomeUnknown ||
+            (!!parentDigest && !parentMessage) ||
+            !canSubmitPost
           "
           :loading="posting"
         />
@@ -369,6 +372,11 @@ function validateTopic(value: unknown): true | string {
     !value.split('.').some(segment => segment.length === 0) ||
     'Topic segments not allowed to be empty'
   )
+}
+
+function validateTopicInput(value: unknown): true | string {
+  if (value === null || value === undefined || value === '') return true
+  return validateTopic(value)
 }
 
 export default defineComponent({
@@ -496,6 +504,18 @@ export default defineComponent({
         wallet: this.activeWallet,
         destination: this.submissionDestination(this.parentDigest),
       })
+    },
+    canSubmitPost(): boolean {
+      if (this.validateOffering(this.offering) !== true) return false
+      if (validateTopic(this.topic) !== true) return false
+      if (this.url && !this.validateUrl(this.url)) return false
+      if (this.parentDigest) return true
+      return (
+        this.title.trim().length > 0 ||
+        this.message.trim().length > 0 ||
+        (this.url ?? '').trim().length > 0 ||
+        this.attachments.length > 0
+      )
     },
   },
   watch: {
@@ -852,6 +872,7 @@ export default defineComponent({
       })
     },
     validateTopic,
+    validateTopicInput,
     createValue(
       val: string,
       done: Parameters<NonNullable<QSelectProps['onNewValue']>>[1],

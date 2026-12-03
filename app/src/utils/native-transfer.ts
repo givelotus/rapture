@@ -29,6 +29,40 @@ export interface ParsedNativeTransfer {
   value: bigint
 }
 
+const MAX_EVM_TRANSFER_AMOUNT = (1n << 256n) - 1n
+const MAX_U64_TRANSFER_AMOUNT = (1n << 64n) - 1n
+
+export function maxNativeTransferAmount(
+  chain: Pick<NativeAssetChain, 'family'>,
+): bigint {
+  return chain.family === 'bitcoin' || chain.family === 'solana'
+    ? MAX_U64_TRANSFER_AMOUNT
+    : MAX_EVM_TRANSFER_AMOUNT
+}
+
+export type NativeAmountErrorKey =
+  | 'sendAddressDialog.amountMustBePositive'
+  | 'sendAddressDialog.amountInvalid'
+  | 'sendAddressDialog.amountTooLarge'
+
+export function validateNativeTransferAmount(
+  chain: Pick<NativeAssetChain, 'family' | 'fromDisplayAmount'>,
+  amount: string,
+): NativeAmountErrorKey | undefined {
+  const trimmed = amount.trim()
+  if (!trimmed) return undefined
+  if (/^-/.test(trimmed)) return 'sendAddressDialog.amountMustBePositive'
+  try {
+    const value = chain.fromDisplayAmount(trimmed)
+    if (value <= 0n) return 'sendAddressDialog.amountMustBePositive'
+    if (value > maxNativeTransferAmount(chain))
+      return 'sendAddressDialog.amountTooLarge'
+    return undefined
+  } catch {
+    return 'sendAddressDialog.amountInvalid'
+  }
+}
+
 /** Parses the two user-controlled fields before any signer or RPC client is invoked. */
 export function parseNativeTransferInput(
   chain: NativeAssetChain,
@@ -40,7 +74,9 @@ export function parseNativeTransferInput(
 
   try {
     const value = chain.fromDisplayAmount(amount.trim())
-    return value > 0n ? { recipient, value } : undefined
+    return value > 0n && value <= maxNativeTransferAmount(chain)
+      ? { recipient, value }
+      : undefined
   } catch {
     return undefined
   }

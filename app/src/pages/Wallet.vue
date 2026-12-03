@@ -1318,7 +1318,19 @@ export default defineComponent({
           if (current) addressAvailability.value = 'ready'
         } catch {
           if (current) {
-            // A local lead address stays visible. The unused check can be retried.
+            // A local lead address stays visible even when the indexer or Chronik checkpoint
+            // check cannot be reached (e.g., eCash offline/unreachable). The unused check can
+            // still be retried.
+            if (rotatesAddress && !displayAddress.value) {
+              try {
+                const fallback = await accountSession.getChainAddress(
+                  capability.entry.id,
+                )
+                if (current && fallback) displayAddress.value = fallback
+              } catch {
+                // Local derivation also unavailable; leave empty.
+              }
+            }
             if (!(rotatesAddress && displayAddress.value))
               displayAddress.value = ''
             addressAvailability.value = rotatesAddress

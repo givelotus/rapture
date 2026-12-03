@@ -5,7 +5,7 @@
       :style-fn="viewportPageStyle"
       data-test="pair-device-receive-page"
     >
-      <main class="pair-device-content">
+      <div class="pair-device-content">
         <template v-if="complete">
           <q-card
             flat
@@ -62,8 +62,15 @@
             <div class="text-subtitle2 text-weight-medium">
               {{ $t('pairDevice.directionReceiveHeadline') }}
             </div>
-            <div class="text-caption q-mt-xs">
-              {{ $t('pairDevice.directionReceiveSubtext') }}
+            <div
+              class="text-caption q-mt-xs"
+              data-test="pair-direction-receive-subtext"
+            >
+              {{
+                mode === 'scan'
+                  ? $t('pairDevice.directionReceiveScanSubtext')
+                  : $t('pairDevice.directionReceiveSubtext')
+              }}
             </div>
           </q-banner>
 
@@ -294,7 +301,7 @@
             />
           </div>
         </template>
-      </main>
+      </div>
     </q-page>
   </q-page-container>
 </template>

@@ -46,27 +46,35 @@
           data-test="settings-list"
         >
           <q-list class="settings-group q-mb-md">
-            <q-item
-              clickable
-              v-ripple
-              class="settings-profile-row"
-              data-test="settings-row-profile"
-              @click="openRoute('/profile')"
-            >
-              <q-item-section avatar>
-                <q-avatar rounded size="48px">
-                  <img :src="profileAvatar(myAvatar, myAddress || '')" alt="" />
-                </q-avatar>
-              </q-item-section>
-              <q-item-section>
-                <q-item-label class="text-weight-medium" lines="1">{{
-                  myName || $t('SettingPanel.profile')
-                }}</q-item-label>
-                <q-item-label caption lines="1">{{
-                  $t('settings.profileRowCaption')
-                }}</q-item-label>
-              </q-item-section>
-              <q-item-section side class="row no-wrap items-center">
+            <div class="settings-profile-row row items-center no-wrap">
+              <q-item
+                clickable
+                v-ripple
+                class="col"
+                data-test="settings-row-profile"
+                @click="openRoute('/profile')"
+              >
+                <q-item-section avatar>
+                  <q-avatar rounded size="48px">
+                    <img
+                      :src="profileAvatar(myAvatar, myAddress || '')"
+                      alt=""
+                    />
+                  </q-avatar>
+                </q-item-section>
+                <q-item-section>
+                  <q-item-label class="text-weight-medium" lines="1">{{
+                    myName || $t('SettingPanel.profile')
+                  }}</q-item-label>
+                  <q-item-label caption lines="1">{{
+                    $t('settings.profileRowCaption')
+                  }}</q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <q-icon name="chevron_right" />
+                </q-item-section>
+              </q-item>
+              <div class="q-pr-sm row no-wrap items-center">
                 <q-btn
                   flat
                   round
@@ -74,13 +82,10 @@
                   icon="qr_code_2"
                   :aria-label="$t('profileDialog.identityQr')"
                   data-test="settings-row-identity-qr"
-                  @click.stop="openRoute('/profile?tab=identity')"
+                  @click="openRoute('/profile?tab=identity')"
                 />
-              </q-item-section>
-              <q-item-section side>
-                <q-icon name="chevron_right" />
-              </q-item-section>
-            </q-item>
+              </div>
+            </div>
           </q-list>
 
           <q-list

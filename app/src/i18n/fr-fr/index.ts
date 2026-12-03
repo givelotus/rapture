@@ -1906,6 +1906,10 @@ export const rawFrFR = {
     sendToAddress: "Envoyer vers l'adresse",
     enterBitcoinCashAddress: "Saisissez l'adresse de destination...",
     enterAmount: 'Saisissez le montant ({unit})',
+    enterAmountNoUnit: 'Saisissez le montant',
+    amountMustBePositive: 'Saisissez un montant supérieur à 0.',
+    amountInvalid: 'Saisissez un montant valide.',
+    amountTooLarge: 'Le montant est trop élevé pour ce réseau.',
     cancel: 'Annuler',
     send: 'Envoyer',
     review: 'Vérifier',
@@ -2711,11 +2715,15 @@ export const rawFrFR = {
       'Envoyer votre compte depuis cet appareil → nouvel appareil',
     directionSendSubtext:
       'Scannez le code QR affiché sur votre nouvel appareil ou collez son code d’association. Votre clé de compte et vos préférences sont chiffrées de bout en bout.',
+    directionSendShowQrSubtext:
+      'Affichez un code QR d’association sur cet appareil et scannez-le ou saisissez-le sur votre nouvel appareil. Votre clé de compte et vos préférences sont chiffrées de bout en bout.',
     directionReceiveBadge: 'Appareil connecté → Cet appareil (nouveau)',
     directionReceiveHeadline:
       'Recevoir votre compte sur cet appareil depuis votre appareil connecté',
     directionReceiveSubtext:
-      'Scannez ce code QR depuis votre appareil connecté dans Plus → Associer / Ajouter un appareil.',
+      'Scannez ce code QR depuis votre appareil connecté dans Paramètres → Associer / Ajouter un appareil.',
+    directionReceiveScanSubtext:
+      'Scannez le code QR affiché sur votre appareil connecté dans Paramètres → Associer / Ajouter un appareil, ou saisissez son code d’association ci-dessous.',
     scanQrButton: 'Scanner le code QR avec la caméra',
     hideCameraButton: 'Masquer la caméra',
     scannerInvalidQr:

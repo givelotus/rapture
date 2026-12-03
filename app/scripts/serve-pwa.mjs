@@ -35,19 +35,40 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
         new URL(request.url, 'http://localhost').pathname,
       )
       const root = resolve(directory())
-      const filename = resolve(
-        root,
-        `.${pathname === '/' ? '/index.html' : pathname}`,
-      )
-      if (!filename.startsWith(root + sep)) {
-        response.writeHead(403)
+      const candidates =
+        pathname === '/'
+          ? ['/index.html']
+          : pathname.endsWith('/')
+          ? [`${pathname}index.html`]
+          : pathname === '/docs' || pathname.startsWith('/docs/')
+          ? [pathname, `${pathname}.html`, `${pathname}/index.html`]
+          : [pathname, `${pathname}/index.html`]
+
+      let resolvedFilename = null
+      let body = null
+      for (const candidate of candidates) {
+        const filename = resolve(root, `.${candidate}`)
+        if (!filename.startsWith(root + sep)) {
+          response.writeHead(403)
+          response.end()
+          return
+        }
+        try {
+          body = await readFile(filename)
+          resolvedFilename = filename
+          break
+        } catch {
+          // Try the next fallback candidate.
+        }
+      }
+      if (!resolvedFilename || body === null) {
+        response.writeHead(404, { 'Cache-Control': 'no-store' })
         response.end()
         return
       }
-      const body = await readFile(filename)
       response.writeHead(200, {
         'Content-Type':
-          mimeTypes[extname(filename)] || 'application/octet-stream',
+          mimeTypes[extname(resolvedFilename)] || 'application/octet-stream',
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': /^\/assets\/[^/]+-[\w-]{8,}\.[\w]+$/.test(pathname)
           ? 'public, max-age=31536000, immutable'

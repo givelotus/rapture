@@ -528,5 +528,17 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       await (wrapper.vm as any).openReceive()
       expect(mockRouterPush).toHaveBeenCalledWith('/wallet')
     })
+
+    it('does not nest buttons inside clickable balance controls', () => {
+      clearAccountBackedUp('acc')
+      const wrapper = mountDrawer(true)
+      const balanceItem = wrapper.get('.drawer-balance-item')
+      expect(balanceItem.attributes('clickable')).toBeUndefined()
+      expect(
+        balanceItem.findAll(
+          '[role="button"] [role="button"], [role="button"] button, button [role="button"], button button',
+        ),
+      ).toHaveLength(0)
+    })
   })
 })
