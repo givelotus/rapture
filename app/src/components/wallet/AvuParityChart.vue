@@ -888,15 +888,20 @@ const dataNote = computed(() => {
         })
       : t('walletPanel.chartNoteNoTokenPrice', { symbol: unit.value.symbol })
   const parts = [
-    t('walletPanel.priceHistoryCoverage', {
-      count: drawn.length,
-      first: drawn[0].label,
-      last: drawn[drawn.length - 1].label,
-      range:
-        rangeToggleOptions.value.find(
-          option => option.value === selectedRange.value,
-        )?.label ?? '',
-    }),
+    t(
+      drawn.length === 1
+        ? 'walletPanel.priceHistoryCoverageSingular'
+        : 'walletPanel.priceHistoryCoverage',
+      {
+        count: drawn.length,
+        first: drawn[0].label,
+        last: drawn[drawn.length - 1].label,
+        range:
+          rangeToggleOptions.value.find(
+            option => option.value === selectedRange.value,
+          )?.label ?? '',
+      },
+    ),
   ]
   if (drawn.length === 1) parts.push(t('walletPanel.priceHistorySinglePoint'))
   if (series.value.some(line => line.points.some(point => point.estimated)))

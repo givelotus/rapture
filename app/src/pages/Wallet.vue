@@ -324,7 +324,7 @@
                             flat
                             round
                             icon="qr_code_2"
-                            :aria-label="$t('contactBookDialog.myQrCode')"
+                            :aria-label="$t('walletPanel.receiveQrCode')"
                             :disable="!displayAddress"
                             data-testid="wallet-toggle-qr"
                             @click="showReceiveQr = !showReceiveQr"
@@ -442,8 +442,14 @@
                           class="text-bold"
                           data-testid="wallet-asset-count"
                         >
-                          {{ assetCount }}
-                          {{ assetCount === 1 ? 'Asset' : 'Assets' }}
+                          {{
+                            $t(
+                              assetCount === 1
+                                ? 'walletPanel.assetCountSingular'
+                                : 'walletPanel.assetCountPlural',
+                              { count: assetCount },
+                            )
+                          }}
                         </q-badge>
                       </div>
 

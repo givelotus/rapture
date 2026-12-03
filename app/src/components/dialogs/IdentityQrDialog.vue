@@ -735,21 +735,28 @@ export default defineComponent({
       return isBrowserExtensionRuntime() || detectExtensionProtocol()
     })
 
-    const claimUiLabels = {
-      copyInviteLink: 'Copy Invite Link',
-      toggleClaimCreator: 'Create Funded Claim Link',
-      giftAmountLabel: 'Gift Amount',
-      welcomeNoteLabel: 'Welcome Note',
-      generateClaimLink: 'Generate Claim Link',
-      copyClaimLink: 'Copy Claim Link',
-      startCameraBtn: 'Scan QR Code with Camera',
-      stopCameraBtn: 'Hide Camera',
-      extViewLabel: 'View:',
-      extSidePanelBtn: 'Side Panel',
-      extPopOutBtn: 'Pop Out',
-      extFullTabBtn: 'Full Tab',
-      openDappBridgeBtn: 'Companion & Bridge',
+    const t = (key: string, params?: Record<string, unknown>): string => {
+      const fn = instance?.proxy?.$t as
+        | ((k: string, p?: Record<string, unknown>) => string)
+        | undefined
+      return fn ? fn(key, params) : key
     }
+
+    const claimUiLabels = computed(() => ({
+      copyInviteLink: t('identityQr.copyInviteLink'),
+      toggleClaimCreator: t('identityQr.toggleClaimCreator'),
+      giftAmountLabel: t('identityQr.giftAmountLabel'),
+      welcomeNoteLabel: t('identityQr.welcomeNoteLabel'),
+      generateClaimLink: t('identityQr.generateClaimLink'),
+      copyClaimLink: t('identityQr.copyClaimLink'),
+      startCameraBtn: t('identityQr.startCameraBtn'),
+      stopCameraBtn: t('identityQr.stopCameraBtn'),
+      extViewLabel: t('identityQr.extViewLabel'),
+      extSidePanelBtn: t('identityQr.extSidePanelBtn'),
+      extPopOutBtn: t('identityQr.extPopOutBtn'),
+      extFullTabBtn: t('identityQr.extFullTabBtn'),
+      openDappBridgeBtn: t('identityQr.openDappBridgeBtn'),
+    }))
 
     // Do not auto-open camera on inline pages or inside the browser extension popup
     const shouldAutoStartScanner = () => !props.inline && !isExtensionMode.value
@@ -957,7 +964,9 @@ export default defineComponent({
     )
 
     const displayName = computed(() => {
-      return props.name || internalProfile.value.name || 'You'
+      return (
+        props.name || internalProfile.value.name || t('identityQr.defaultName')
+      )
     })
 
     // Only the name the relay confirms this account holds, never the one merely saved.

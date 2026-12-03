@@ -45,6 +45,8 @@ const SAME_IN_FRENCH = new Set([
   'walletPanel.solanaTestnet',
   'settings.coldVaultChainEvm',
   'settings.coldVaultChainSolana',
+  'settings.themeLabels.onyx',
+  'settings.themeLabels.sardonyx',
   'walletPanel.tempo',
   'walletPanel.tempoTestnet',
   'walletPanel.ethereum',

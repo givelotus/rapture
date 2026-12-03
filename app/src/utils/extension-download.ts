@@ -18,10 +18,12 @@ export const FA_PLUG_CIRCLE_PLUS_ICON =
 export interface ExtensionDownloadTargetInfo {
   target: ExtensionTargetBrowser
   label: string
+  labelKey: string
   shortLabel: string
   filename: string
   url: string
   installHint: string
+  installHintKey: string
 }
 
 export const EXTENSION_DOWNLOAD_TARGETS: Record<
@@ -31,29 +33,35 @@ export const EXTENSION_DOWNLOAD_TARGETS: Record<
   chrome: {
     target: 'chrome',
     label: 'Download Chrome / Brave Extension (.zip)',
+    labelKey: 'extensionDownload.chromeLabel',
     shortLabel: 'Chrome / Brave',
     filename: 'frank-extension-chrome.zip',
     url: `/downloads/frank-extension-chrome.zip${versionQuery}`,
     installHint:
       'Unzip and load via chrome://extensions (enable Developer Mode -> Load unpacked or drag zip).',
+    installHintKey: 'extensionDownload.chromeInstallHint',
   },
   firefox: {
     target: 'firefox',
     label: 'Download Firefox Extension (.zip)',
+    labelKey: 'extensionDownload.firefoxLabel',
     shortLabel: 'Firefox',
     filename: 'frank-extension-firefox.zip',
     url: `/downloads/frank-extension-firefox.zip${versionQuery}`,
     installHint:
       'Load via about:debugging#/runtime/this-firefox -> Load Temporary Add-on.',
+    installHintKey: 'extensionDownload.firefoxInstallHint',
   },
   safari: {
     target: 'safari',
     label: 'Download Safari Extension (.zip)',
+    labelKey: 'extensionDownload.safariLabel',
     shortLabel: 'Safari',
     filename: 'frank-extension-safari.zip',
     url: `/downloads/frank-extension-safari.zip${versionQuery}`,
     installHint:
       'Unzip and convert with xcrun safari-web-extension-converter or enable in Safari -> Settings -> Extensions.',
+    installHintKey: 'extensionDownload.safariInstallHint',
   },
 }
 

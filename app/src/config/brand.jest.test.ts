@@ -157,6 +157,8 @@ describe('Multi-brand whitebox configuration', () => {
       expect(fr.accountRecovery.frank_is_open_in_another_tab).toBe(
         `${brandName} est ouvert dans un autre onglet`,
       )
+      expect(en.settings.themeTitle).not.toContain('Signet')
+      expect(fr.settings.themeTitle).not.toContain('Signet')
     }
   })
 })

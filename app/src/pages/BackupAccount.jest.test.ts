@@ -405,7 +405,10 @@ describe('BackupAccount page', () => {
         false,
       )
       expect(wrapper.get('[data-test="codex32-scheme-btn"]').text()).toBe(
-        `${threshold} of ${count}`,
+        `accountRecovery.threshold_of_total:${JSON.stringify({
+          threshold,
+          count,
+        })}`,
       )
       expect(mockRootReads).toBe(index + 2)
       expect(shares).not.toEqual(previous)

@@ -161,7 +161,7 @@
                 dense
                 no-caps
                 icon="download"
-                :label="selectedExtensionInfo.label"
+                :label="$t(selectedExtensionInfo.labelKey)"
                 :href="selectedExtensionInfo.url"
                 :download="selectedExtensionInfo.filename"
                 data-test="btn-download-extension"
@@ -190,7 +190,7 @@
               class="text-caption text-grey-7 q-mt-xs"
               data-test="welcome-extension-install-hint"
             >
-              {{ selectedExtensionInfo.installHint }}
+              {{ $t(selectedExtensionInfo.installHintKey) }}
             </div>
           </div>
 

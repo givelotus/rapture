@@ -826,6 +826,8 @@ export const rawFrFR = {
     priceHistorySpot: 'AVU (Spot)',
     priceHistoryGold: 'Or',
     priceHistoryPoints: '{count} observations de prix depuis le {first}.',
+    priceHistoryCoverageSingular:
+      '{count} observation de prix disponible du {first} au {last}. Période demandée : {range}.',
     priceHistoryCoverage:
       '{count} observations de prix disponibles du {first} au {last}. Période demandée : {range}.',
     priceHistorySinglePoint:
@@ -863,6 +865,13 @@ export const rawFrFR = {
     swapUnavailableDescription:
       'Les échanges ne sont pas encore pris en charge. Aucun devis ni aucune transaction ne sont disponibles.',
     assetsAndTokens: 'Actifs & Jetons',
+    assetCountSingular: '{count} actif',
+    assetCountPlural: '{count} actifs',
+    receiveQrCode: 'Afficher le code QR de réception',
+    switchNetworkAria: 'Changer de réseau du portefeuille',
+    switchNetworkTooltip: 'Changer de réseau / chaîne',
+    faucetHint:
+      'Le MON de testnet finance les timbres et les frais pendant l’aperçu (Lotus sur le réseau principal). Envoyez un message au robinet officiel dans Contacts pour recevoir du MON gratuit.',
     nativeCoin: 'Pièce native',
     splToken: 'Jeton SPL',
     tokenMint: 'Adresse de contrat (Mint)',
@@ -2019,7 +2028,24 @@ export const rawFrFR = {
       'Intervalle entre mise à jour des contacts (minutes)', //? Interval between contact updates (minutes)
     darkMode: 'Mode Nuit/Sombre',
     colorScheme: { system: 'Système', light: 'Clair', dark: 'Sombre' },
-    themeTitle: 'Pierre de Signet',
+    themeTitle: 'Pierre de thème',
+    themeLabels: {
+      carnelian: 'Cornaline',
+      lapis: 'Lapis-lazuli',
+      bloodstone: 'Héliotrope',
+      onyx: 'Onyx',
+      sardonyx: 'Sardonyx',
+      classic: 'Classique',
+    },
+    themeTaglines: {
+      rapture: 'Minuit, ivoire et or chaud',
+      carnelian: 'Cire à cacheter romaine et ambre terre cuite',
+      lapis: 'Outremer céleste profond et pyrite dorée',
+      bloodstone: 'Jaspe vert sombre et cramoisi oxyde de fer',
+      onyx: 'Noir intense à fort contraste et argent poli',
+      sardonyx: 'Strates de camée : acajou et crème du désert',
+      classic: 'Violet orchidée et menthe d’origine',
+    },
     uiScaleTitle: 'Taille d’affichage (Zoom de l’interface)',
     uiScaleHint:
       'Le mode Auto adapte l’interface aux écrans mobiles même si le navigateur force un affichage bureau.',
@@ -2993,6 +3019,92 @@ export const rawFrFR = {
     writePriceConflict:
       'Le prix a été changé sur un autre appareil. Vérifiez-le et réessayez.',
     writePriceRefused: 'Le relais a refusé le prix.',
+  },
+  extensionDownload: {
+    chromeLabel: 'Télécharger l’extension Chrome / Brave (.zip)',
+    chromeInstallHint:
+      'Décompressez et chargez via chrome://extensions (activez le mode développeur -> Charger l’extension non empaquetée ou glissez le .zip).',
+    firefoxLabel: 'Télécharger l’extension Firefox (.zip)',
+    firefoxInstallHint:
+      'Chargez via about:debugging#/runtime/this-firefox -> Charger un module complémentaire temporaire.',
+    safariLabel: 'Télécharger l’extension Safari (.zip)',
+    safariInstallHint:
+      'Décompressez et convertissez avec xcrun safari-web-extension-converter ou activez dans Safari -> Réglages -> Extensions.',
+  },
+  identityQr: {
+    defaultName: 'Vous',
+    copyInviteLink: 'Copier le lien d’invitation',
+    toggleClaimCreator: 'Créer un lien de réclamation financé',
+    giftAmountLabel: 'Montant du cadeau',
+    welcomeNoteLabel: 'Message de bienvenue',
+    generateClaimLink: 'Générer le lien de réclamation',
+    copyClaimLink: 'Copier le lien de réclamation',
+    startCameraBtn: 'Scanner le code QR avec la caméra',
+    stopCameraBtn: 'Masquer la caméra',
+    extViewLabel: 'Affichage :',
+    extSidePanelBtn: 'Panneau latéral',
+    extPopOutBtn: 'Fenêtre détachée',
+    extFullTabBtn: 'Onglet complet',
+    openDappBridgeBtn: 'Compagnon & Pont',
+  },
+  dappBridge: {
+    panelAriaLabel: 'Panneau compagnon du pont dApp {brand}',
+    headerTitle: 'Pont dApp & Compagnon de persona',
+    installExtensionTitle: 'Installer l’extension de navigateur {brand}',
+    installExtensionSubtitle:
+      'Connectez {brand} aux applications web Ethereum, Solana, Bitcoin, eCash et Lotus v2 avec des personas anti-supercookies par site.',
+    selectPersonaAriaLabel: 'Sélectionner le persona dApp actif',
+    personaDefaultSlot: 'Par défaut #0',
+    personaBurnerSlot: 'Jetable #{index}',
+    personaUsed: 'utilisé',
+    defaultPersonaTitle: 'EOA de persona dApp par défaut',
+    burnerPersonaTitle: 'Persona jetable #{index}',
+    personaBalanceLabel: 'Solde du persona',
+    poolBalanceLabel: 'Solde du pool {brand}',
+    createBurnerBtn: 'Créer un persona jetable',
+    topUpFromPoolBtn: 'Recharger depuis le pool',
+    sweepBackToPoolBtn: 'Rapatrier vers le pool',
+    sweepConfirmBtn: 'Envoyer vers mon portefeuille',
+    sweepReviewText:
+      'Envoyer {amount} de ce persona vers votre portefeuille ({to}). Frais réseau maximum : {fee}.',
+    cancelBtn: 'Annuler',
+    fundingUnsupported:
+      'Les personas ne peuvent pas être financés ni consultés sur ce réseau via ce relais.',
+    approvalTitle: 'Approbation dApp en attente',
+    approvalMethodLabel: 'Méthode : {method}',
+    connectPersonaChoiceLabel: 'Mode de persona anti-supercookie pour ce site',
+    connectBurnerOptionLabel:
+      'Persona non corrélable par site (Recommandé — bloque le suivi inter-sites)',
+    connectPrimaryOptionLabel: 'Persona dApp principal partagé',
+    connectBurnerCaption:
+      'EOA jetable non corrélable partagé uniquement avec {origin} :',
+    connectPrimaryCaption: 'EOA principal partagé exposé à {origin} :',
+    thisSiteFallback: 'ce site',
+    approveBtn: 'Approuver',
+    rejectBtn: 'Refuser',
+    privacySectionTitle: 'Confidentialité & Visibilité du fournisseur',
+    privacySectionSubtitle:
+      'Contrôlez la découverte du fournisseur EIP-6963 et consultez les associations d’EOA par site',
+    announceAlwaysBtn: 'Toujours annoncer',
+    announceConnectedOnlyBtn: 'Sites connectés uniquement',
+    announceStealthBtn: 'Mode furtif',
+    announceBadgeAlways: 'Toujours annoncer',
+    announceBadgeConnectedOnly: 'Sites connectés uniquement',
+    announceBadgeStealth: 'Mode furtif',
+    connectedSitesTitle: 'Sites connectés',
+    noConnectedSitesText: 'Aucun site connecté pour le moment.',
+    disconnectSiteBtn: 'Déconnecter',
+    badgeUnlinkableBurner: 'Jetable non corrélable',
+    badgeSharedPrimary: 'Principal partagé',
+    requestsWaitingSingular:
+      '1 requête dApp attend dans la fenêtre d’approbation {brand}.',
+    requestsWaitingPlural:
+      '{count} requêtes dApp attendent dans la fenêtre d’approbation {brand}.',
+    runtimeChromeExtension: 'Extension de navigateur (Panneau latéral Chrome)',
+    runtimeFirefoxExtension: 'Extension de navigateur (Barre latérale Firefox)',
+    runtimeSafariExtension: 'Extension de navigateur (Popup Safari)',
+    runtimeStandalonePwaHost: 'PWA autonome ({host})',
+    runtimeStandalonePwa: 'PWA autonome',
   },
   close: 'Fermer',
 }

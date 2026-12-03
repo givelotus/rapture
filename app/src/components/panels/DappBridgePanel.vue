@@ -57,7 +57,7 @@
                 ? 'primary'
                 : 'grey-7'
             "
-            :label="targetItem.label"
+            :label="$t(targetItem.labelKey)"
             :href="targetItem.url"
             :download="targetItem.filename"
             :data-testid="`dapp-download-${targetItem.target}-btn`"
@@ -68,7 +68,7 @@
           class="text-caption text-grey-7 q-mt-sm"
           data-testid="dapp-extension-install-hint"
         >
-          {{ selectedExtensionInfo.installHint }}
+          {{ $t(selectedExtensionInfo.installHintKey) }}
         </div>
       </q-card-section>
     </q-card>
@@ -489,6 +489,7 @@ import { getActiveBrand } from 'src/config/brand'
 import {
   computed,
   defineComponent,
+  getCurrentInstance,
   onBeforeUnmount,
   onMounted,
   PropType,
@@ -761,6 +762,13 @@ export default defineComponent({
     'update-announce-mode',
   ],
   setup(props, { emit }) {
+    const instance = getCurrentInstance()
+    const t = (key: string, params?: Record<string, unknown>): string => {
+      const fn = instance?.proxy?.$t as
+        | ((k: string, p?: Record<string, unknown>) => string)
+        | undefined
+      return fn ? fn(key, params) : key
+    }
     const productName = getActiveBrand().productName
     const { total: liveWalletBalanceWei } = useBalance()
     const ownCanonicalAddress = useReactiveOwnCanonicalAddress()
@@ -972,15 +980,19 @@ export default defineComponent({
         const bal = personaBalancesByIndex.value[i]
         const used = Boolean(usedPersonasByIndex.value[i]) || (bal ?? 0n) > 0n
         const addr = slotAddress(i)
-        const name = i === 0 ? 'Default #0' : `Burner #${i}`
+        const name =
+          i === 0
+            ? t('dappBridge.personaDefaultSlot')
+            : t('dappBridge.personaBurnerSlot', { index: i })
+        const usedWord = t('dappBridge.personaUsed')
         const label =
           bal !== undefined && bal > 0n
             ? `${name} (${formatWei(bal)})`
             : i > 0 && used
-            ? `${name} (used)`
+            ? `${name} (${usedWord})`
             : name
         const statusSuffix =
-          i > 0 && used ? `${formatWei(bal)} · used` : formatWei(bal)
+          i > 0 && used ? `${formatWei(bal)} · ${usedWord}` : formatWei(bal)
         const dropdownLabel = `${name} — ${shortHexAddress(
           addr,
         )} (${statusSuffix})`
@@ -994,38 +1006,41 @@ export default defineComponent({
       return items
     })
 
-    const ui = Object.freeze({
-      panelAriaLabel: `${productName} dApp Bridge Companion Panel`,
-      headerTitle: 'dApp Bridge & Persona Companion',
-      installExtensionTitle: `Install ${productName} Browser Extension`,
-      installExtensionSubtitle: `Connect ${productName} to Ethereum, Solana, Bitcoin, eCash, and Lotus v2 web apps with per-site anti-supercookie personas.`,
-      selectPersonaAriaLabel: 'Select active dApp persona',
-      personaBalanceLabel: 'Persona Balance',
-      poolBalanceLabel: `${productName} Pool Balance`,
-      createBurnerBtn: 'Create Burner Persona',
-      topUpFromPoolBtn: 'Top Up from Pool',
-      sweepBackToPoolBtn: 'Sweep Back to Pool',
-      sweepConfirmBtn: 'Send to my wallet',
-      cancelBtn: 'Cancel',
-      fundingUnsupported:
-        'Personas cannot be funded or read on this network through this relay.',
-      approvalTitle: 'Pending dApp Approval',
-      connectPersonaChoiceLabel: 'Anti-Supercookie Persona Mode for this Site',
-      connectBurnerOptionLabel:
-        'Per-Site Unlinkable Persona (Recommended — blocks cross-site tracking)',
-      connectPrimaryOptionLabel: 'Shared Primary dApp Persona',
-      approveBtn: 'Approve',
-      rejectBtn: 'Reject',
-      privacySectionTitle: 'Privacy & Provider Visibility',
-      privacySectionSubtitle:
-        'Control EIP-6963 provider discovery and view per-site Persona EOA bindings',
-      announceAlwaysBtn: 'Always announce',
-      announceConnectedOnlyBtn: 'Connected sites only',
-      announceStealthBtn: 'Stealth mode',
-      connectedSitesTitle: 'Connected Sites',
-      noConnectedSitesText: 'No sites connected yet.',
-      disconnectSiteBtn: 'Disconnect',
-    })
+    const ui = computed(() => ({
+      panelAriaLabel: t('dappBridge.panelAriaLabel', { brand: productName }),
+      headerTitle: t('dappBridge.headerTitle'),
+      installExtensionTitle: t('dappBridge.installExtensionTitle', {
+        brand: productName,
+      }),
+      installExtensionSubtitle: t('dappBridge.installExtensionSubtitle', {
+        brand: productName,
+      }),
+      selectPersonaAriaLabel: t('dappBridge.selectPersonaAriaLabel'),
+      personaBalanceLabel: t('dappBridge.personaBalanceLabel'),
+      poolBalanceLabel: t('dappBridge.poolBalanceLabel', {
+        brand: productName,
+      }),
+      createBurnerBtn: t('dappBridge.createBurnerBtn'),
+      topUpFromPoolBtn: t('dappBridge.topUpFromPoolBtn'),
+      sweepBackToPoolBtn: t('dappBridge.sweepBackToPoolBtn'),
+      sweepConfirmBtn: t('dappBridge.sweepConfirmBtn'),
+      cancelBtn: t('dappBridge.cancelBtn'),
+      fundingUnsupported: t('dappBridge.fundingUnsupported'),
+      approvalTitle: t('dappBridge.approvalTitle'),
+      connectPersonaChoiceLabel: t('dappBridge.connectPersonaChoiceLabel'),
+      connectBurnerOptionLabel: t('dappBridge.connectBurnerOptionLabel'),
+      connectPrimaryOptionLabel: t('dappBridge.connectPrimaryOptionLabel'),
+      approveBtn: t('dappBridge.approveBtn'),
+      rejectBtn: t('dappBridge.rejectBtn'),
+      privacySectionTitle: t('dappBridge.privacySectionTitle'),
+      privacySectionSubtitle: t('dappBridge.privacySectionSubtitle'),
+      announceAlwaysBtn: t('dappBridge.announceAlwaysBtn'),
+      announceConnectedOnlyBtn: t('dappBridge.announceConnectedOnlyBtn'),
+      announceStealthBtn: t('dappBridge.announceStealthBtn'),
+      connectedSitesTitle: t('dappBridge.connectedSitesTitle'),
+      noConnectedSitesText: t('dappBridge.noConnectedSitesText'),
+      disconnectSiteBtn: t('dappBridge.disconnectSiteBtn'),
+    }))
 
     const plugIcon = FA_PLUG_CIRCLE_PLUS_ICON
     const selectedExtensionTarget = ref<ExtensionTargetBrowser>(
@@ -1057,16 +1072,18 @@ export default defineComponent({
     const runtimeBadgeLabel = computed(() => {
       switch (detectedRuntimeKind.value) {
         case 'chrome-extension':
-          return 'Browser Extension (Chrome Side Panel)'
+          return t('dappBridge.runtimeChromeExtension')
         case 'firefox-extension':
-          return 'Browser Extension (Firefox Sidebar)'
+          return t('dappBridge.runtimeFirefoxExtension')
         case 'safari-extension':
-          return 'Browser Extension (Safari Popup)'
+          return t('dappBridge.runtimeSafariExtension')
         default:
           // The host this page is actually served from, never an assumed one.
           return typeof window !== 'undefined' && window.location?.host
-            ? `Standalone PWA (${window.location.host})`
-            : 'Standalone PWA'
+            ? t('dappBridge.runtimeStandalonePwaHost', {
+                host: window.location.host,
+              })
+            : t('dappBridge.runtimeStandalonePwa')
       }
     })
 
@@ -1090,8 +1107,8 @@ export default defineComponent({
 
     const personaTitleText = computed(() =>
       personaIndex.value === 0
-        ? 'Default dApp Persona EOA'
-        : `Burner Persona #${personaIndex.value}`,
+        ? t('dappBridge.defaultPersonaTitle')
+        : t('dappBridge.burnerPersonaTitle', { index: personaIndex.value }),
     )
 
     const formattedPersonaBalance = computed(() =>
@@ -1153,26 +1170,29 @@ export default defineComponent({
 
     const dappRequestsWaitingText = computed(() =>
       dappRequestsWaiting.value === 1
-        ? `1 dApp request is waiting in the ${productName} approval window.`
-        : `${dappRequestsWaiting.value} dApp requests are waiting in the ${productName} approval window.`,
+        ? t('dappBridge.requestsWaitingSingular', { brand: productName })
+        : t('dappBridge.requestsWaitingPlural', {
+            count: dappRequestsWaiting.value,
+            brand: productName,
+          }),
     )
 
     const connectAddressSharedCaption = computed(() => {
       const req = currentApproval.value
-      const originLabel = req?.origin || 'this site'
+      const originLabel = req?.origin || t('dappBridge.thisSiteFallback')
       return useBurnerForConnect.value
-        ? `Unlinkable Burner EOA shared only with ${originLabel}:`
-        : `Shared Primary EOA exposed to ${originLabel}:`
+        ? t('dappBridge.connectBurnerCaption', { origin: originLabel })
+        : t('dappBridge.connectPrimaryCaption', { origin: originLabel })
     })
 
     const announceModeBadgeLabel = computed(() => {
       if (announceMode.value === 'connected-only') {
-        return 'Connected Sites Only'
+        return t('dappBridge.announceBadgeConnectedOnly')
       }
       if (announceMode.value === 'stealth') {
-        return 'Stealth Mode'
+        return t('dappBridge.announceBadgeStealth')
       }
-      return 'Always Announce'
+      return t('dappBridge.announceBadgeAlways')
     })
 
     const announceModeBadgeColor = computed(() => {
@@ -1188,7 +1208,9 @@ export default defineComponent({
         index: binding.index,
         label: binding.label,
         isBurner: binding.isBurner,
-        badgeLabel: binding.isBurner ? 'Unlinkable Burner' : 'Shared Primary',
+        badgeLabel: binding.isBurner
+          ? t('dappBridge.badgeUnlinkableBurner')
+          : t('dappBridge.badgeSharedPrimary'),
       })),
     )
 
@@ -1197,7 +1219,7 @@ export default defineComponent({
       if (!req) return ''
       return req.summary
         ? `${req.method} — ${req.summary}`
-        : `Method: ${req.method}`
+        : t('dappBridge.approvalMethodLabel', { method: req.method })
     })
 
     function setConnectBurnerMode(useBurner: boolean) {
@@ -1410,11 +1432,11 @@ export default defineComponent({
     const sweepReviewText = computed(() => {
       const review = sweepReview.value
       if (!review) return ''
-      return `Send ${formatWei(
-        review.valueWei,
-      )} from this persona to your wallet (${shortHexAddress(
-        review.to,
-      )}). Network fee at most ${formatWei(review.feeWei)}.`
+      return t('dappBridge.sweepReviewText', {
+        amount: formatWei(review.valueWei),
+        to: shortHexAddress(review.to),
+        fee: formatWei(review.feeWei),
+      })
     })
 
     async function rpc<T>(
