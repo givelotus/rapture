@@ -126,6 +126,8 @@ describe("EcashWallet", () => {
       address: { raw: ADDRESS },
       displayAddress: ADDRESS,
     });
+    expect(wallet.localReceiveAddress()).toEqual({ raw: ADDRESS });
+    expect(backend.syncAndDiscoverAddresses).toHaveBeenCalledTimes(1);
     await expect(wallet.getReceiveAddress()).resolves.toEqual({ raw: ADDRESS });
     expect(backend.getReceiveAddress).toHaveBeenCalledWith(3);
     await expect(wallet.getBalance()).resolves.toBe(12_345n);
@@ -400,13 +402,24 @@ describe("ecashFinality", () => {
   it("is Avalanche on mainnet and testnet and one confirmation by default on regtest", () => {
     expect(ecashFinality("xec-mainnet")).toEqual({ kind: "avalanche" });
     expect(ecashFinality("ecash-testnet")).toEqual({ kind: "avalanche" });
-    expect(ecashFinality("xec-regtest")).toEqual({ kind: "confirmations", depth: 1 });
-    expect(ecashFinality("xec-regtest", { kind: "confirmations", depth: 3 })).toEqual({ kind: "confirmations", depth: 3 });
+    expect(ecashFinality("xec-regtest")).toEqual({
+      kind: "confirmations",
+      depth: 1,
+    });
+    expect(
+      ecashFinality("xec-regtest", { kind: "confirmations", depth: 3 })
+    ).toEqual({ kind: "confirmations", depth: 3 });
   });
 
   it("refuses confirmation-count finality outside regtest and a depth below one", () => {
-    expect(() => ecashFinality("xec-mainnet", { kind: "confirmations", depth: 6 })).toThrow(/xec-regtest only/);
-    expect(() => ecashFinality("xec-testnet", { kind: "confirmations", depth: 1 })).toThrow(/xec-regtest only/);
-    expect(() => ecashFinality("xec-regtest", { kind: "confirmations", depth: 0 })).toThrow(/at least 1/);
+    expect(() =>
+      ecashFinality("xec-mainnet", { kind: "confirmations", depth: 6 })
+    ).toThrow(/xec-regtest only/);
+    expect(() =>
+      ecashFinality("xec-testnet", { kind: "confirmations", depth: 1 })
+    ).toThrow(/xec-regtest only/);
+    expect(() =>
+      ecashFinality("xec-regtest", { kind: "confirmations", depth: 0 })
+    ).toThrow(/at least 1/);
   });
 });

@@ -651,6 +651,7 @@
                 dense
                 class="q-mb-md"
                 :label="$t('accountRecovery.display_name')"
+                :hint="$t('accountRecovery.display_name_required')"
                 :maxlength="80"
                 autocomplete="off"
                 data-test="display-name"
@@ -702,7 +703,7 @@
                   no-caps
                   :label="$t('welcome.createAccount')"
                   data-test="generate-backups"
-                  :disable="busy"
+                  :disable="busy || !displayName.trim()"
                   :loading="busy"
                 />
                 <q-btn
@@ -1429,6 +1430,10 @@ function beginPasskey(action: MeraAccountAction) {
   })
 }
 function beginNew() {
+  if (!displayName.value.trim()) {
+    error.value = t('accountRecovery.display_name_required')
+    return Promise.resolve()
+  }
   return run(async isCurrent => {
     shareReport.value = []
     insufficientSets.value = []

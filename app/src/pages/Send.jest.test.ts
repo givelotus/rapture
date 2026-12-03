@@ -881,7 +881,10 @@ describe('Send.vue review boundary and signing protection (#535)', () => {
         wrapper.get('[data-test="send-review-button"]').attributes('disabled'),
       ).toBeDefined()
       expect(mockCaptureWallet).not.toHaveBeenCalled()
-      expect(errorNotify).toHaveBeenCalled()
+      expect(
+        wrapper.find('[data-test="send-wallet-unavailable"]').exists(),
+      ).toBe(true)
+      expect(errorNotify).not.toHaveBeenCalled()
       wrapper.unmount()
     },
   )
@@ -1868,14 +1871,76 @@ describe('Send.vue review boundary and signing protection (#535)', () => {
       expect(banner.text()).toBe(
         enUS.sendAddressDialog.walletCheckpointUnavailable,
       )
-      expect(errorNotify).toHaveBeenCalledWith(
-        expect.any(RelayOperatorCheckpointUnavailableError),
-        { fallbackKey: 'sendAddressDialog.walletCheckpointUnavailable' },
-      )
-      expect(errorNotify).not.toHaveBeenCalledWith(expect.anything(), {
-        fallbackKey: 'sendAddressDialog.invalidTransfer',
-      })
+      // Inline alert banner is the single error display (no duplicate floating toast).
+      expect(errorNotify).not.toHaveBeenCalled()
+      // Amount placeholder omits empty '()' when no unit is loaded.
+      expect(
+        wrapper
+          .get('[data-test="send-amount-input"]')
+          .attributes('placeholder'),
+      ).toBe(enUS.sendAddressDialog.enterAmountNoUnit)
       expect(mockCaptureWallet).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('shows inline amount validation feedback for 0, negative, invalid, and oversized amounts', async () => {
+    const wrapper = mountSend()
+    try {
+      await flushPromises()
+      expect(
+        wrapper
+          .get('[data-test="send-amount-input"]')
+          .attributes('placeholder'),
+      ).toBe('Enter Amount (MON)')
+
+      await wrapper
+        .get('[data-test="send-address-input"]')
+        .setValue('0x000000000000000000000000000000000000dead')
+
+      await wrapper.get('[data-test="send-amount-input"]').setValue('0')
+      await flushPromises()
+      expect(wrapper.get('[data-test="send-amount-error"]').text()).toBe(
+        enUS.sendAddressDialog.amountMustBePositive,
+      )
+      expect(
+        wrapper.get('[data-test="send-review-button"]').attributes('disabled'),
+      ).toBeDefined()
+
+      await wrapper.get('[data-test="send-amount-input"]').setValue('-5')
+      await flushPromises()
+      expect(wrapper.get('[data-test="send-amount-error"]').text()).toBe(
+        enUS.sendAddressDialog.amountMustBePositive,
+      )
+
+      await wrapper.get('[data-test="send-amount-input"]').setValue('not-a-num')
+      await flushPromises()
+      expect(wrapper.get('[data-test="send-amount-error"]').text()).toBe(
+        enUS.sendAddressDialog.amountInvalid,
+      )
+
+      // Oversized (> uint256 max)
+      await wrapper
+        .get('[data-test="send-amount-input"]')
+        .setValue('9'.repeat(80))
+      await flushPromises()
+      expect(wrapper.get('[data-test="send-amount-error"]').text()).toBe(
+        enUS.sendAddressDialog.amountTooLarge,
+      )
+      expect(
+        wrapper.get('[data-test="send-review-button"]').attributes('disabled'),
+      ).toBeDefined()
+
+      // Valid positive amount clears the error
+      await wrapper.get('[data-test="send-amount-input"]').setValue('1')
+      await flushPromises()
+      expect(wrapper.find('[data-test="send-amount-error"]').exists()).toBe(
+        false,
+      )
+      expect(
+        wrapper.get('[data-test="send-review-button"]').attributes('disabled'),
+      ).toBeUndefined()
     } finally {
       wrapper.unmount()
     }

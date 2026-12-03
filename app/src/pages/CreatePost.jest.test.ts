@@ -997,6 +997,35 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     )
   })
 
+  it('disables Post when required fields are empty and does not trigger topic regex error on empty input', async () => {
+    const { wrapper } = mountPage()
+    const vm = wrapper.vm as unknown as {
+      topic: string
+      title: string
+      message: string
+      canSubmitPost: boolean
+      validateTopicInput: (val: unknown) => true | string
+    }
+    vm.topic = ''
+    vm.title = ''
+    vm.message = ''
+    await nextTick()
+
+    expect(vm.canSubmitPost).toBe(false)
+    expect(vm.validateTopicInput('')).toBe(true)
+    expect(vm.validateTopicInput('Bad Topic!')).toBe(
+      'Only numbers, lowercase, periods and dashes allowed',
+    )
+
+    vm.topic = 'general'
+    await nextTick()
+    expect(vm.canSubmitPost).toBe(false)
+
+    vm.title = 'Hello world'
+    await nextTick()
+    expect(vm.canSubmitPost).toBe(true)
+  })
+
   it.each(['__proto__', 'constructor', 'toString'])(
     'never prepares or burns for inherited parent key %s',
     async parentDigest => {

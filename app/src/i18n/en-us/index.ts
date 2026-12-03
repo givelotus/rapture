@@ -1868,6 +1868,10 @@ export const rawEnUS = {
     sendToAddress: 'Send to Address',
     enterBitcoinCashAddress: 'Enter address (0x...)',
     enterAmount: 'Enter Amount ({unit})',
+    enterAmountNoUnit: 'Enter Amount',
+    amountMustBePositive: 'Enter an amount greater than 0.',
+    amountInvalid: 'Enter a valid amount.',
+    amountTooLarge: 'Amount is too large for this network.',
     cancel: 'Cancel',
     send: 'Send',
     review: 'Review',
@@ -2654,11 +2658,15 @@ export const rawEnUS = {
     directionSendHeadline: 'Send your account from this device → new device',
     directionSendSubtext:
       'Scan the QR code shown on your new device, or paste its pairing code. Your account key and app preferences are end-to-end encrypted.',
+    directionSendShowQrSubtext:
+      'Show a pairing QR code on this device and scan or enter it on your new device. Your account key and app preferences are end-to-end encrypted.',
     directionReceiveBadge: 'Signed-in device → This device (new)',
     directionReceiveHeadline:
       'Receive account onto this device from your signed-in device',
     directionReceiveSubtext:
-      'Scan this QR code from your signed-in device under More → Pair / Add Device.',
+      'Scan this QR code from your signed-in device under Settings → Pair / Add Device.',
+    directionReceiveScanSubtext:
+      'Scan the QR code shown on your signed-in device under Settings → Pair / Add Device, or enter its pairing code below.',
     scanQrButton: 'Scan QR Code with Camera',
     hideCameraButton: 'Hide Camera',
     scannerInvalidQr:

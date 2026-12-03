@@ -5,7 +5,7 @@
       :style-fn="viewportPageStyle"
       data-test="pair-device-send-page"
     >
-      <main class="pair-device-content">
+      <div class="pair-device-content">
         <div class="row items-center justify-between q-mb-sm">
           <q-btn
             flat
@@ -38,8 +38,15 @@
           <div class="text-subtitle2 text-weight-medium">
             {{ $t('pairDevice.directionSendHeadline') }}
           </div>
-          <div class="text-caption q-mt-xs">
-            {{ $t('pairDevice.directionSendSubtext') }}
+          <div
+            class="text-caption q-mt-xs"
+            data-test="pair-direction-send-subtext"
+          >
+            {{
+              mode === 'show-qr'
+                ? $t('pairDevice.directionSendShowQrSubtext')
+                : $t('pairDevice.directionSendSubtext')
+            }}
           </div>
         </q-banner>
 
@@ -342,7 +349,7 @@
         >
           {{ errorMessage }}
         </p>
-      </main>
+      </div>
     </q-page>
   </q-page-container>
 </template>

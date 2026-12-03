@@ -435,9 +435,10 @@ describe('Settings list and section navigation', () => {
     expect(router.currentRoute.value.path).toBe('/profile')
 
     await router.push('/settings')
-    await wrapper
-      .find('[data-test="settings-row-identity-qr"]')
-      .trigger('click')
+    const profileRow = wrapper.get('[data-test="settings-row-profile"]')
+    const identityQr = wrapper.get('[data-test="settings-row-identity-qr"]')
+    expect(profileRow.element.contains(identityQr.element)).toBe(false)
+    await identityQr.trigger('click')
     await settle(router)
     expect(router.currentRoute.value.fullPath).toBe('/profile?tab=identity')
   })
