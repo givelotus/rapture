@@ -226,7 +226,7 @@
                       v-if="chainUnreachable && isPrimaryStampChain"
                       dense
                       rounded
-                      class="bg-orange-1 text-orange-10 q-my-xs"
+                      class="app-banner--warning q-my-xs"
                       role="status"
                       data-testid="wallet-chain-unreachable"
                     >
@@ -296,7 +296,7 @@
                     data-testid="wallet-unsupported"
                   >
                     <!-- No address: money sent to a chain the app cannot read would be invisible. -->
-                    <q-banner dense rounded class="bg-grey-2 text-grey-9">
+                    <q-banner dense rounded class="app-banner--neutral">
                       <template #avatar>
                         <q-icon name="block" color="grey-7" />
                       </template>
@@ -304,9 +304,9 @@
                     </q-banner>
                   </q-card-section>
                   <q-card-section v-else class="q-py-sm">
-                    <div class="row">
+                    <div class="row wallet-receive-address-row">
                       <q-input
-                        class="fit"
+                        class="fit wallet-receive-address-input"
                         dense
                         filled
                         spellcheck="false"
@@ -1546,6 +1546,37 @@ export default defineComponent({
 .wallet-balance-bracket {
   display: inline-block;
   white-space: nowrap;
+}
+
+.wallet-receive-address-row {
+  min-width: 0;
+}
+
+.wallet-receive-address-input {
+  min-width: 0;
+}
+
+.wallet-receive-address-input :deep(.q-field__control) {
+  min-width: 0;
+  gap: 8px;
+}
+
+.wallet-receive-address-input :deep(.q-field__control-container) {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wallet-receive-address-input :deep(.q-field__native) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallet-receive-address-input :deep(.q-field__append) {
+  flex-shrink: 0;
+  padding-left: 4px;
+  gap: 2px;
 }
 
 @media (max-width: 600px) {

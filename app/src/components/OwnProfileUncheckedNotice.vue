@@ -4,7 +4,7 @@
     dense
     rounded
     role="status"
-    class="bg-amber-1 text-brown-10 q-ma-sm"
+    class="app-banner--warning q-ma-sm"
     data-test="own-profile-unchecked"
   >
     <template #avatar>

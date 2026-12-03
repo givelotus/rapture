@@ -363,7 +363,7 @@
             role="alert"
             data-test="review-fee-changed"
           >
-            <q-banner dense rounded class="bg-amber-1 text-amber-10">
+            <q-banner dense rounded class="app-banner--warning">
               {{ $t('sendAddressDialog.feeChanged') }}
             </q-banner>
           </q-card-section>

@@ -632,7 +632,7 @@ export default defineComponent({
 <style lang="scss" scoped>
 .active-chat-list-item {
   background: var(--q-color-bg-active);
-  color: var(--q-primary);
+  color: var(--q-theme-primary-text, var(--q-primary));
 }
 
 .chat-list-toolbar {
@@ -689,8 +689,13 @@ export default defineComponent({
 }
 
 .screener-chip--tollbooth {
-  border-color: rgba(25, 118, 210, 0.45);
-  color: var(--q-primary, #1976d2);
+  border-color: rgba(128, 128, 128, 0.45);
+  border-color: color-mix(
+    in srgb,
+    var(--q-theme-primary-text, var(--q-primary, #1976d2)) 45%,
+    transparent
+  );
+  color: var(--q-theme-primary-text, var(--q-primary, #1976d2));
 }
 
 .screener-chip--active {

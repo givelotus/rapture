@@ -8,6 +8,15 @@ body.body--dark {
   --q-message-text-received: #f4ede8;
   --q-reply-bg: rgba(0, 0, 0, 0.44);
   --q-reply-border-left: 4px solid var(--q-primary, #c8431e);
+  --q-alert-warning-bg: rgba(217, 119, 6, 0.16);
+  --q-alert-warning-text: #fde68a;
+  --q-alert-warning-border: rgba(251, 191, 36, 0.35);
+  --q-alert-error-bg: rgba(220, 38, 38, 0.18);
+  --q-alert-error-text: #fecaca;
+  --q-alert-error-border: rgba(248, 113, 113, 0.35);
+  --q-alert-neutral-bg: rgba(255, 255, 255, 0.08);
+  --q-alert-neutral-text: rgba(255, 255, 255, 0.88);
+  --q-alert-neutral-border: rgba(255, 255, 255, 0.16);
   --q-chat-background: radial-gradient(
       ellipse 900px 700px at 12% -10%,
       rgba(226, 87, 50, 0.16),

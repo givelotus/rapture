@@ -740,3 +740,27 @@ body.body--dark {
     color: rgba(255, 255, 255, 0.82) !important;
   }
 }
+
+// Theme-aware semantic alert banners so warning/error/neutral surfaces adapt in Dark Mode.
+.app-banner--warning {
+  background-color: var(--q-alert-warning-bg, #fff8e1) !important;
+  color: var(--q-alert-warning-text, #5d4037) !important;
+  border: 1px solid var(--q-alert-warning-border, rgba(217, 119, 6, 0.3));
+}
+
+.app-banner--error {
+  background-color: var(--q-alert-error-bg, #ffebee) !important;
+  color: var(--q-alert-error-text, #b71c1c) !important;
+  border: 1px solid var(--q-alert-error-border, rgba(220, 38, 38, 0.25));
+}
+
+.app-banner--neutral {
+  background-color: var(--q-alert-neutral-bg, #eeeeee) !important;
+  color: var(--q-alert-neutral-text, #212121) !important;
+  border: 1px solid var(--q-alert-neutral-border, rgba(0, 0, 0, 0.12));
+}
+
+// Ensure SVG path icons rendered by Quasar QIcon always inherit their container's currentColor.
+.q-icon > svg {
+  fill: currentColor;
+}
