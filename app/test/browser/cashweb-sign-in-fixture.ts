@@ -11,6 +11,10 @@ Object.assign(window, {
       (_, i) => i,
     )
     try {
+      const initial = await custody.snapshot()
+      if (initial.pending?.status === 'discarding') {
+        await custody.reconcile(initial.pending.account.receipt.operationId)
+      }
       const current = await custody.snapshot()
       const expectedActive = {
         revision: current.revision,
@@ -39,7 +43,10 @@ Object.assign(window, {
       } else {
         await custody.stage({ ...common, bip39Seed: bytes })
       }
-      await custody.activate(attemptId, expectedActive)
+      const activated = await custody.activate(attemptId, expectedActive)
+      if (activated.pending?.status === 'discarding') {
+        await custody.reconcile(activated.pending.account.receipt.operationId)
+      }
     } finally {
       bytes.fill(0)
       custody.close()
