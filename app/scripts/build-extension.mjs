@@ -369,6 +369,9 @@ export function writeOffscreenWarmupFiles(
         assetCssFiles.push(`./assets/${entry.name}`)
       }
     }
+    const compareCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+    assetJsFiles.sort(compareCodePoint)
+    assetCssFiles.sort(compareCodePoint)
   }
 
   const preloadLinks = assetJsFiles
@@ -570,7 +573,9 @@ function collectFilesRecursive(rootDir, currentDir = rootDir, out = []) {
 }
 
 export function createZipArchiveFromDirectory(sourceDir, outputZipPath) {
-  const files = collectFilesRecursive(sourceDir)
+  const files = collectFilesRecursive(sourceDir).sort((a, b) =>
+    a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0,
+  )
   const localChunks = []
   const centralChunks = []
   let localOffset = 0
@@ -785,7 +790,14 @@ export function buildExtensions(argv = process.argv.slice(2)) {
       'utf8',
     )
 
-    const manifest = buildExtensionManifest(target, version, brand.productName)
+    const manifest = buildExtensionManifest(
+      target,
+      version,
+      brand.productName,
+      {
+        geckoId: brand.geckoId,
+      },
+    )
     if (target === 'safari') {
       fs.writeFileSync(
         path.join(targetDir, 'popup.html'),

@@ -138,6 +138,7 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
       default_icon: {
         '16': 'icons/extension-16x16.png',
         '32': 'icons/extension-32x32.png',
+        '48': 'icons/extension-48x48.png',
         '64': 'icons/extension-64x64.png',
         '128': 'icons/extension-128x128.png',
       },
@@ -159,13 +160,16 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
     ])
   })
 
-  it('builds Firefox MV3 manifest with gecko settings and sidebar_action', () => {
+  it('builds Firefox MV3 manifest with gecko settings, data_collection_permissions, and sidebar_action', () => {
     const manifest = buildExtensionManifest('firefox', '0.3.0')
     expect(manifest.manifest_version).toBe(3)
     expect(manifest.browser_specific_settings).toEqual({
       gecko: {
         id: 'frank@signet.mx',
-        strict_min_version: '128.0',
+        strict_min_version: '140.0',
+        data_collection_permissions: {
+          required: ['none'],
+        },
       },
     })
     expect(manifest.permissions).toEqual([
@@ -184,10 +188,27 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
       default_icon: {
         '16': 'icons/extension-16x16.png',
         '32': 'icons/extension-32x32.png',
+        '48': 'icons/extension-48x48.png',
         '64': 'icons/extension-64x64.png',
         '128': 'icons/extension-128x128.png',
       },
     })
+
+    const raptureManifest = buildExtensionManifest(
+      'firefox',
+      '0.3.0',
+      'Rapture',
+      {
+        geckoId: 'rapture@rapture.im',
+      },
+    )
+    expect(raptureManifest.browser_specific_settings.gecko.id).toBe(
+      'rapture@rapture.im',
+    )
+    expect(
+      raptureManifest.browser_specific_settings.gecko
+        .data_collection_permissions,
+    ).toEqual({ required: ['none'] })
   })
 
   it('builds Safari MV3 manifest with service_worker background and web_accessible_resources for inpage.js fallback', () => {

@@ -21,6 +21,7 @@ export interface AppBrandProfile {
   }
   readonly pwaId?: string
   readonly accountSyncOrigin?: string
+  readonly geckoId?: string
   readonly palette?: ThemePalette
   readonly publicIcons: Readonly<Record<string, string>>
 }
@@ -96,6 +97,8 @@ export function resolveAppBrand(
     (readEnvValue('APP_BRAND_DESCRIPTION', env) || '').trim() ||
     base.description
   const appId = (readEnvValue('APP_BRAND_ID', env) || '').trim() || base.appId
+  const geckoId =
+    (readEnvValue('APP_BRAND_GECKO_ID', env) || '').trim() || base.geckoId
   const themeColor =
     (readEnvValue('APP_BRAND_THEME_COLOR', env) || '').trim() || base.themeColor
   const backgroundColor =
@@ -128,6 +131,7 @@ export function resolveAppBrand(
     ...(base.accountSyncOrigin
       ? { accountSyncOrigin: base.accountSyncOrigin }
       : {}),
+    ...(geckoId ? { geckoId } : {}),
   }
 }
 
