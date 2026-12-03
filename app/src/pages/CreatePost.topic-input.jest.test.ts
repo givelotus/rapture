@@ -188,7 +188,11 @@ describe('CreatePost topic input admission', () => {
       await flushPromises()
       const select = page.findComponent({ name: 'QSelect' })
       const rules = select.props('rules')
-      for (const value of [null, undefined, '', 42, {}, []]) {
+      // Empty / untouched inputs do not trigger the format regex error (#2165).
+      for (const value of [null, undefined, '']) {
+        expect(rules[0](value)).toBe(true)
+      }
+      for (const value of [42, {}, [], 'Bad Topic!']) {
         expect(rules[0](value)).toBe(
           'Only numbers, lowercase, periods and dashes allowed',
         )
