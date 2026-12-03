@@ -33,9 +33,13 @@ function shortPubkey(pubkey: string | undefined): string {
 function formatEventPreview(request: NostrPendingApproval): string {
   const event = request.event
   if (!event) return ''
+  const date = new Date(event.created_at * 1000)
+  const createdDisplay = Number.isFinite(date.getTime())
+    ? date.toISOString()
+    : `${event.created_at} (Unix timestamp)`
   const lines: string[] = [
     `Kind: ${event.kind} (${describeNostrEventKind(event.kind)})`,
-    `Created: ${new Date(event.created_at * 1000).toISOString()}`,
+    `Created: ${createdDisplay}`,
     `Tags: ${event.tags.length}`,
   ]
   if (event.tags.length > 0) {
@@ -124,6 +128,8 @@ export function mountNostrApprovalPage(
     if (currentRequestId !== request.id) {
       currentRequestId = request.id
       selectedMode = request.lockedMode ?? 'site'
+    } else if (request.lockedMode) {
+      selectedMode = request.lockedMode
     }
     root.replaceChildren()
     root.className = 'approval-page nostr-approval'

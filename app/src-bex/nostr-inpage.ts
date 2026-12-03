@@ -38,7 +38,7 @@ export function installNostrInpageProvider(
   let counter = 0
 
   const handleMessage = (event: MessageEvent) => {
-    if (event.source !== null && event.source !== win) return
+    if (event.source !== win) return
     const data = event.data
     if (
       !data ||

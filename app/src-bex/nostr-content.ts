@@ -32,7 +32,7 @@ export function installNostrContentBridge(
   }
 
   const handleWindowMessage = async (event: MessageEvent) => {
-    if (event.source !== null && event.source !== win) return
+    if (event.source !== win) return
     const data = event.data
     if (
       !data ||

@@ -229,23 +229,35 @@ export function installNostrBackground(
   }
 
   let seq = 0
+  const inFlightDecisions = new Set<string>()
+
+  const projectPendingApproval = (
+    pending: NostrPendingApproval,
+  ): NostrPendingApproval => {
+    const liveGrant = state.grants[pending.origin]
+    if (!liveGrant) return pending
+    const livePubkey =
+      liveGrant.pubkey ??
+      (liveGrant.mode === 'shared'
+        ? pending.sharedPubkeyPreview
+        : pending.sitePubkeyPreview)
+    return {
+      ...pending,
+      lockedMode: liveGrant.mode,
+      ...(livePubkey ? { lockedPubkey: livePubkey } : {}),
+    }
+  }
 
   const isExtensionPageSender = (sender: any): boolean => {
     const api = getRawExtensionApi(runtimeScope)
     const extensionId = api?.runtime?.id
     if (extensionId && sender?.id !== extensionId) return false
-    // Content scripts have sender.tab populated; extension pages/popups do not.
-    if (sender?.tab && typeof sender.tab.url === 'string') {
-      const url = sender.tab.url
-      if (
-        !url.startsWith('chrome-extension://') &&
-        !url.startsWith('moz-extension://') &&
-        !url.startsWith('safari-web-extension://')
-      ) {
-        return false
-      }
-    }
-    return true
+    const base =
+      typeof api?.runtime?.getURL === 'function'
+        ? String(api.runtime.getURL(''))
+        : ''
+    const url = typeof sender?.url === 'string' ? sender.url : ''
+    return Boolean(base) && url.startsWith(base)
   }
 
   const enqueueApproval = async (
@@ -433,19 +445,44 @@ export function installNostrBackground(
       }
     }
 
+    if (inFlightDecisions.has(requestId)) {
+      return {
+        ok: false,
+        error: {
+          code: -32602,
+          message: 'Approval decision is already in progress.',
+        },
+      }
+    }
+
     if (message.approved !== true) {
       rejectRequest(requestId, 4001, 'User rejected the Nostr request.')
       return { ok: true }
     }
 
-    await ensureGrantsLoaded()
-    const existingGrant = state.grants[pending.origin]
-    const chosenMode: NostrKeyMode =
-      pending.lockedMode ??
-      existingGrant?.mode ??
-      (isValidNostrKeyMode(message.mode) ? message.mode : 'site')
-
+    inFlightDecisions.add(requestId)
     try {
+      await ensureGrantsLoaded()
+      const existingGrant = state.grants[pending.origin]
+      const effectiveLockedMode = existingGrant?.mode ?? pending.lockedMode
+      if (
+        effectiveLockedMode &&
+        isValidNostrKeyMode(message.mode) &&
+        message.mode !== effectiveLockedMode
+      ) {
+        notifyApprovalsChanged()
+        return {
+          ok: false,
+          error: {
+            code: -32602,
+            message: `Approved Nostr key mode for ${pending.origin} is ${effectiveLockedMode}; review the updated prompt and retry.`,
+          },
+        }
+      }
+      const chosenMode: NostrKeyMode =
+        effectiveLockedMode ??
+        (isValidNostrKeyMode(message.mode) ? message.mode : 'site')
+
       let result: unknown
       let pubkey: string
       if (pending.method === 'getPublicKey') {
@@ -469,12 +506,24 @@ export function installNostrBackground(
         result = signed
       }
 
-      state.grants[pending.origin] = {
-        mode: chosenMode,
-        pubkey,
-        grantedAt: existingGrant?.grantedAt ?? Date.now(),
+      // Re-check that the request was not cancelled while awaiting custody signing.
+      if (!state.pendingApprovals.has(requestId)) {
+        return {
+          ok: false,
+          error: { code: 4001, message: 'Approval request was cancelled.' },
+        }
       }
-      await persistNostrGrants(state.grants, runtimeScope)
+
+      // Do not overwrite a newer grant mode set via nostr-set-origin-mode while awaiting custody.
+      const currentGrant = state.grants[pending.origin]
+      if (!currentGrant || currentGrant.mode === chosenMode) {
+        state.grants[pending.origin] = {
+          mode: chosenMode,
+          pubkey,
+          grantedAt: currentGrant?.grantedAt ?? Date.now(),
+        }
+        await persistNostrGrants(state.grants, runtimeScope)
+      }
 
       state.pendingApprovals.delete(requestId)
       const waiter = state.pendingWaiters.get(requestId)
@@ -498,6 +547,8 @@ export function installNostrBackground(
               : 'Unable to complete Nostr request.',
         },
       }
+    } finally {
+      inFlightDecisions.delete(requestId)
     }
   }
 
@@ -513,10 +564,12 @@ export function installNostrBackground(
       m.type === 'nostr-get-pending-approvals' &&
       isExtensionPageSender(sender)
     ) {
-      return {
+      return ensureGrantsLoaded().then(() => ({
         ok: true,
-        approvals: [...state.pendingApprovals.values()],
-      }
+        approvals: [...state.pendingApprovals.values()].map(
+          projectPendingApproval,
+        ),
+      }))
     }
 
     if (m.type === 'nostr-decide-approval' && isExtensionPageSender(sender)) {
@@ -541,6 +594,7 @@ export function installNostrBackground(
       return ensureGrantsLoaded().then(async () => {
         delete state.grants[norm]
         await persistNostrGrants(state.grants, runtimeScope)
+        notifyApprovalsChanged()
         return { ok: true }
       })
     }
@@ -560,6 +614,7 @@ export function installNostrBackground(
           grantedAt: Date.now(),
         }
         await persistNostrGrants(state.grants, runtimeScope)
+        notifyApprovalsChanged()
         return { ok: true }
       })
     }

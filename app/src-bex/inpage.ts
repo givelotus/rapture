@@ -397,6 +397,7 @@ export function installInpageProvider(
       // Ignore prototype upgrade errors
     }
     installSolanaWalletStandard(win, win.frankEthereum as FrankInpageProvider)
+    installNostrInpageProvider(win)
     return win.frankEthereum as FrankInpageProvider
   }
 

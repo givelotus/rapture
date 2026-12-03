@@ -38,7 +38,10 @@ function createTestRuntime(material: NostrMaterial) {
       const sender =
         secondArg && typeof secondArg === 'object'
           ? secondArg
-          : { id: 'test-ext-id' }
+          : {
+              id: 'test-ext-id',
+              url: 'chrome-extension://test-ext-id/approval.html?nostr=1',
+            }
 
       const finish = (promise: Promise<any>) => {
         if (callback) {
@@ -426,6 +429,145 @@ describe('NIP-07 extension bridge and visible approval UI', () => {
     await expect(pendingPromise).rejects.toThrow(/closed/i)
 
     iframePage.dispose()
+    page.dispose()
+    bg.dispose()
+  })
+
+  test('projects live grant onto concurrent queued requests and rejects conflicting mode decisions', async () => {
+    const rt = createTestRuntime(material)
+    const bg = installNostrBackground(rt.scope)
+    const page = rt.createPage('https://race.example', 40)
+    const root = document.createElement('div')
+    const approval = mountNostrApprovalPage(root, rt.scope)
+
+    // Queue two unapproved requests concurrently from the same origin
+    const pubPromise = page.win.nostr.getPublicKey()
+    const signPromise = page.win.nostr.signEvent({
+      created_at: 1_735_000_500,
+      kind: 1,
+      tags: [],
+      content: 'Concurrent queued event',
+    })
+    await flushUi()
+    expect(bg.state.pendingApprovals.size).toBe(2)
+
+    // Approve the first request with Shared Nostr identity
+    const sharedRadio = root.querySelector(
+      '[data-testid="nostr-mode-shared"]',
+    ) as HTMLInputElement
+    sharedRadio.checked = true
+    sharedRadio.dispatchEvent(new Event('change'))
+    ;(
+      root.querySelector('[data-testid="nostr-approve"]') as HTMLButtonElement
+    ).click()
+    const pubkey = await pubPromise
+    expect(pubkey).toBe(
+      getNostrPublicKeyFromMaterial(material, { mode: 'shared' }),
+    )
+    await flushUi()
+
+    // The second queued request must now project lockedMode === 'shared'
+    const pendingRes = (await rt.scope.chrome.runtime.sendMessage({
+      channel: FRANK_NOSTR_BRIDGE_CHANNEL,
+      type: 'nostr-get-pending-approvals',
+    })) as { ok: boolean; approvals: any[] }
+    expect(pendingRes.approvals).toHaveLength(1)
+    expect(pendingRes.approvals[0].lockedMode).toBe('shared')
+    expect(root.querySelector('[data-testid="nostr-mode-site"]')).toBeNull()
+
+    // A stale decision attempting to approve with conflicting mode 'site' must be rejected
+    const conflictRes = (await rt.scope.chrome.runtime.sendMessage({
+      channel: FRANK_NOSTR_BRIDGE_CHANNEL,
+      type: 'nostr-decide-approval',
+      requestId: pendingRes.approvals[0].id,
+      approved: true,
+      mode: 'site',
+    })) as { ok: boolean; error?: { message: string } }
+    expect(conflictRes.ok).toBe(false)
+    expect(conflictRes.error?.message).toMatch(/shared/i)
+    expect(bg.state.pendingApprovals.size).toBe(1)
+
+    // Approving through the refreshed UI succeeds with the shared key
+    ;(
+      root.querySelector('[data-testid="nostr-approve"]') as HTMLButtonElement
+    ).click()
+    const signed = await signPromise
+    expect(signed.pubkey).toBe(pubkey)
+    expect(verifySignedNostrEvent(signed)).toBe(true)
+
+    approval.dispose()
+    page.dispose()
+    bg.dispose()
+  })
+
+  test('fails closed on privileged Nostr messages when sender.url is missing or non-extension', async () => {
+    const rt = createTestRuntime(material)
+    const bg = installNostrBackground(rt.scope)
+    const page = rt.createPage('https://victim.example', 50)
+    const pendingPromise = page.win.nostr.getPublicKey()
+    await flushUi()
+    const [requestId] = [...bg.state.pendingApprovals.keys()]
+    expect(requestId).toBeDefined()
+
+    // Missing sender.url must be ignored (fail closed)
+    const missingUrl = await rt.scope.chrome.runtime.sendMessage(
+      {
+        channel: FRANK_NOSTR_BRIDGE_CHANNEL,
+        type: 'nostr-decide-approval',
+        requestId,
+        approved: true,
+        mode: 'shared',
+      },
+      { id: 'test-ext-id' },
+    )
+    expect(missingUrl).toBeUndefined()
+    expect(bg.state.pendingApprovals.size).toBe(1)
+
+    // Non-extension sender.url must be ignored (fail closed)
+    const webOriginSender = await rt.scope.chrome.runtime.sendMessage(
+      {
+        channel: FRANK_NOSTR_BRIDGE_CHANNEL,
+        type: 'nostr-get-grants',
+      },
+      { id: 'test-ext-id', url: 'https://evil.example/page.html' },
+    )
+    expect(webOriginSender).toBeUndefined()
+
+    rt.closeApprovalWindow()
+    await expect(pendingPromise).rejects.toThrow(/rejected/i)
+
+    page.dispose()
+    bg.dispose()
+  })
+
+  test('formats out-of-range Date created_at timestamps safely without crashing approval UI', async () => {
+    const rt = createTestRuntime(material)
+    const bg = installNostrBackground(rt.scope)
+    const page = rt.createPage('https://future.example', 60)
+    const root = document.createElement('div')
+    const approval = mountNostrApprovalPage(root, rt.scope)
+
+    const hugeTimestamp = Number.MAX_SAFE_INTEGER
+    const signPromise = page.win.nostr.signEvent({
+      created_at: hugeTimestamp,
+      kind: 1,
+      tags: [],
+      content: 'Far future timestamp',
+    })
+    await flushUi()
+
+    const preview = root.querySelector('[data-testid="nostr-event-preview"]')
+    expect(preview).not.toBeNull()
+    expect(preview?.textContent).toContain(`${hugeTimestamp} (Unix timestamp)`)
+    ;(
+      root.querySelector('[data-testid="nostr-approve"]') as HTMLButtonElement
+    ).click()
+
+    const signed = await signPromise
+    expect(signed.created_at).toBe(hugeTimestamp)
+    expect(verifySignedNostrEvent(signed)).toBe(true)
+
+    approval.dispose()
     page.dispose()
     bg.dispose()
   })
