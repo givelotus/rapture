@@ -128,17 +128,29 @@ async fn handle_get_chains(Extension(server): Extension<RegistryServer>) -> Json
             }
         })
         .collect();
-    // Stamps and forum burns are accepted on the relay network only, and only while a service
-    // that takes them is on.
+    // Stamps and forum burns are accepted on the relay network (and any configured Lotus v2
+    // payment network) while a service that takes them is on.
     let takes_payments = server.evm_mailbox.as_enabled().is_some() || server.forum.is_some();
+    let mut accepted_payment_networks = if takes_payments {
+        vec![server.chains.network().id.clone()]
+    } else {
+        Vec::new()
+    };
+    if let Some(lotus) = server.chains.lotus_payment() {
+        let accepts_lotus = takes_payments
+            || (server.group_writes.is_some() && lotus.group_writes_payee_branch_root.is_some());
+        if accepts_lotus
+            && !accepted_payment_networks
+                .iter()
+                .any(|id| id == lotus.network)
+        {
+            accepted_payment_networks.push(lotus.network.to_owned());
+        }
+    }
     Json(ChainDiscovery {
         schema_version: 1,
         chains,
-        accepted_payment_networks: if takes_payments {
-            vec![server.chains.network().id.clone()]
-        } else {
-            Vec::new()
-        },
+        accepted_payment_networks,
     })
 }
 

@@ -28,8 +28,8 @@ use frank_cbor::{
 use crate::{
     evm_rpc::{Address, JsonRpcTransport},
     evm_topic_cbor::{
-        check_topic_burn_before_broadcast, hand_forum_event_to_node, parse_topic_event, Handoff,
-        TopicBurnPolicy, TopicEvent,
+        check_topic_burn_before_broadcast, hand_forum_event_to_node,
+        hand_lotus_forum_event_to_node, parse_topic_event, Handoff, TopicBurnPolicy, TopicEvent,
     },
     evm_topic_verify::VoteDirection,
     store::{
@@ -117,8 +117,17 @@ impl Owner {
     /// The store beside the registry database at `registry_db`: its file name plus
     /// [`STORE_SUFFIX`].
     pub(crate) fn beside(registry_db: PathBuf, objects: Arc<dyn ObjectStore>) -> Self {
+        Self::beside_with_suffix(registry_db, STORE_SUFFIX, objects)
+    }
+
+    /// The store beside the registry database at `registry_db` with an explicit suffix.
+    pub(crate) fn beside_with_suffix(
+        registry_db: PathBuf,
+        suffix: &str,
+        objects: Arc<dyn ObjectStore>,
+    ) -> Self {
         let mut name = registry_db.as_os_str().to_owned();
-        name.push(STORE_SUFFIX);
+        name.push(suffix);
         Self {
             storage: Storage::Beside {
                 path: name.into(),
@@ -364,6 +373,62 @@ impl Owner {
         }
         if handoffs.iter().all(|h| matches!(h, Handoff::Refused(_))) {
             // The node took none of them: say why, as a direct message's payments would.
+            let reasons: Vec<_> = handoffs
+                .iter()
+                .filter_map(|h| match h {
+                    Handoff::Refused(reason) => Some(reason.as_str()),
+                    _ => None,
+                })
+                .collect();
+            return Err(ForumError::Refused(reasons.join("; ")));
+        }
+        status(&op)
+    }
+
+    /// Admit a Lotus v7 forum event and hand its `IS_BURN` transactions to the verified Chronik
+    /// upstream. Counts immediately when every burn is accepted (or already known); refuses when
+    /// every burn is definitively refused by Chronik.
+    pub(crate) async fn submit_lotus(
+        &self,
+        network: &str,
+        policy: TopicBurnPolicy,
+        frame: &[u8],
+        adapter: &crate::chains::BitcoinChainAdapter,
+    ) -> Result<Vec<u8>> {
+        let request = request(network, policy, frame)?;
+        if request.checked.value_wei > i64::MAX as u128 {
+            return Err(invalid("burn exceeds i64::MAX"));
+        }
+        if matches!(&request.event, TopicEvent::Post(p) if p.schema_version < 2) {
+            return Err(invalid("Forum post requires schema 2"));
+        }
+        let epoch = epoch(network, &policy);
+        let store = self
+            .store(network, policy, true)?
+            .ok_or(ForumError::Unavailable)?;
+        let op = blocking(|| store.admit(request))?;
+        let status = |op: &Observation| -> Result<Vec<u8>> {
+            let revision = blocking(|| store.read(|tx| Store::revision(tx)))?;
+            status_frame(network, &epoch, revision, op, true)
+        };
+        if op.phase != Phase::Pending {
+            return status(&op);
+        }
+        let handoffs = hand_lotus_forum_event_to_node(adapter, &op.event, HANDOFF_WAIT).await;
+        if handoffs.iter().all(|h| *h == Handoff::Accepted) {
+            let counted = blocking(|| store.count(&op, now()))?;
+            return status(&counted);
+        }
+        for (index, handoff) in handoffs.iter().enumerate() {
+            if let Handoff::Refused(reason) | Handoff::Unknown(reason) = handoff {
+                tracing::warn!(
+                    tx_hash = %hex::encode(op.checked.members[index].tx_hash.0),
+                    %reason,
+                    "Lotus forum burn not accepted by Chronik; the event stays pending"
+                );
+            }
+        }
+        if handoffs.iter().all(|h| matches!(h, Handoff::Refused(_))) {
             let reasons: Vec<_> = handoffs
                 .iter()
                 .filter_map(|h| match h {

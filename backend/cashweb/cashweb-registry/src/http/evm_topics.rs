@@ -319,6 +319,10 @@ async fn forum_submission<T: JsonRpcTransport + Clone>(
     }
 }
 
+fn lotus_forum_policy() -> crate::evm_topic_cbor::TopicBurnPolicy {
+    crate::forum::policy(0, Address([0; 20]))
+}
+
 async fn put_forum(
     server: RegistryServer,
     headers: HeaderMap,
@@ -327,6 +331,39 @@ async fn put_forum(
 ) -> Response {
     if let Some(response) = write_headers(&headers, &body) {
         return response;
+    }
+    // Family dispatch: if a Lotus v2 payment network is configured and the CBOR frame targets it,
+    // verify Lotus v7 IS_BURN transaction(s) and broadcast via Chronik.
+    if let Some((lotus_policy, lotus_adapter)) = server.chains.lotus_payment_adapter() {
+        if let Ok(event) = parse_topic_event(&body, lotus_policy.network) {
+            let policy = lotus_forum_policy();
+            match &event {
+                TopicEvent::Post(value) if post && value.schema_version >= 2 => (),
+                TopicEvent::Vote(value) if !post => {
+                    match server.registry.lotus_forum().contains(
+                        lotus_policy.network,
+                        policy,
+                        &value.target_hash,
+                    ) {
+                        Ok(true) => (),
+                        Ok(false) => return forum_error(ForumError::NotFound),
+                        Err(error) => return forum_error(error),
+                    }
+                }
+                _ => {
+                    return forum_error(invalid("request does not match the canonical Forum route"))
+                }
+            }
+            return match server
+                .registry
+                .lotus_forum()
+                .submit_lotus(lotus_policy.network, policy, &body, lotus_adapter)
+                .await
+            {
+                Ok(frame) => forum_bytes(frame),
+                Err(error) => forum_error(error),
+            };
+        }
     }
     let Some(forum) = server.forum.as_deref() else {
         return forum_error(ForumError::Unavailable);
@@ -384,17 +421,32 @@ pub async fn handle_get_forum_post(
         Some(hash) => hash,
         None => return forum_error(invalid("target hash must be 32 decoded bytes")),
     };
-    let Some(forum) = server.forum.as_deref() else {
-        return forum_error(ForumError::Unavailable);
-    };
-    match server
-        .registry
-        .forum()
-        .view(forum.network(), forum.policy(), &hash)
-    {
-        Ok(Some(frame)) => forum_bytes(frame),
-        Ok(None) => forum_error(ForumError::NotFound),
-        Err(error) => forum_error(error),
+    if let Some(forum) = server.forum.as_deref() {
+        match server
+            .registry
+            .forum()
+            .view(forum.network(), forum.policy(), &hash)
+        {
+            Ok(Some(frame)) => return forum_bytes(frame),
+            Ok(None) => {}
+            Err(error) => return forum_error(error),
+        }
+    }
+    if let Some(lotus_policy) = server.chains.lotus_payment() {
+        match server
+            .registry
+            .lotus_forum()
+            .view(lotus_policy.network, lotus_forum_policy(), &hash)
+        {
+            Ok(Some(frame)) => return forum_bytes(frame),
+            Ok(None) => return forum_error(ForumError::NotFound),
+            Err(error) => return forum_error(error),
+        }
+    }
+    if server.forum.is_none() {
+        forum_error(ForumError::Unavailable)
+    } else {
+        forum_error(ForumError::NotFound)
     }
 }
 
@@ -406,6 +458,21 @@ pub async fn handle_forum_status(
 ) -> Response {
     if let Some(response) = write_headers(&headers, &body) {
         return response;
+    }
+    if let Some(lotus_policy) = server.chains.lotus_payment() {
+        if let Ok(event) = parse_topic_event(&body, lotus_policy.network) {
+            if matches!(event, TopicEvent::Post(post) if post.schema_version < 2) {
+                return forum_error(invalid("historical Forum operation is unsupported"));
+            }
+            return match server.registry.lotus_forum().status(
+                lotus_policy.network,
+                lotus_forum_policy(),
+                &body,
+            ) {
+                Ok(frame) => forum_bytes(frame),
+                Err(error) => forum_error(error),
+            };
+        }
     }
     let Some(forum) = server.forum.as_deref() else {
         return forum_error(ForumError::Unavailable);

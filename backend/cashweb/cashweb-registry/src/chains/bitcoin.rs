@@ -6,6 +6,7 @@ use std::{fmt, time::Duration};
 use bitcoinsuite_chronik_client::proto;
 use cashweb_config::{BitcoinProxyChainConf, ProtocolChainDescriptor, ProtocolProxyCapability};
 use prost::Message;
+use serde::Deserialize;
 use serde_json::json;
 use url::Url;
 
@@ -231,6 +232,373 @@ impl BitcoinChainAdapter {
         }
         Ok(())
     }
+
+    /// Broadcast a raw transaction via the first verified Chronik upstream's `POST /broadcast-tx`.
+    ///
+    /// Treats `txn-already-known`, `txn-already-in-mempool`, and `transaction already in block chain`
+    /// idempotently as [`ChronikBroadcastOutcome::AlreadyKnown`], and flags `txn-mempool-conflict`
+    /// as a definitive conflict refusal.
+    pub async fn chronik_broadcast_tx(&self, raw_tx: &[u8]) -> ChronikBroadcastOutcome {
+        let urls = self.chronik.verified_urls();
+        if urls.is_empty() {
+            return ChronikBroadcastOutcome::Unavailable(format!(
+                "chain {}: no verified Chronik upstream",
+                self.id()
+            ));
+        }
+        let payload = proto::BroadcastTxRequest {
+            raw_tx: raw_tx.to_vec(),
+            skip_token_checks: false,
+        }
+        .encode_to_vec();
+        let mut last_err = String::from("no verified Chronik upstream answered");
+        for base in &urls {
+            let Ok(url) =
+                crate::http::bitcoin_proxy::chronik_endpoint_url(base, "broadcast-tx", None)
+            else {
+                last_err = "invalid Chronik broadcast-tx URL".to_owned();
+                continue;
+            };
+            let response = match self
+                .client
+                .post(url)
+                .timeout(self.timeout)
+                .header(reqwest::header::CONTENT_TYPE, "application/x-protobuf")
+                .body(payload.clone())
+                .send()
+                .await
+            {
+                Ok(resp) => resp,
+                Err(_) => {
+                    last_err = "Chronik broadcast-tx request failed".to_owned();
+                    continue;
+                }
+            };
+            let status = response.status();
+            let is_protobuf = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|ct| {
+                    ct.split(';')
+                        .next()
+                        .is_some_and(|mt| mt.trim().eq_ignore_ascii_case("application/x-protobuf"))
+                });
+            let Ok(bytes) = response.bytes().await else {
+                last_err = "Chronik broadcast-tx body read failed".to_owned();
+                continue;
+            };
+            if status.is_success() {
+                match proto::BroadcastTxResponse::decode(bytes.as_ref()) {
+                    Ok(decoded) if decoded.txid.len() == 32 => {
+                        let mut txid = [0u8; 32];
+                        txid.copy_from_slice(&decoded.txid);
+                        return ChronikBroadcastOutcome::Accepted { txid };
+                    }
+                    _ => {
+                        last_err = "Chronik returned malformed BroadcastTxResponse".to_owned();
+                        continue;
+                    }
+                }
+            }
+            if status == reqwest::StatusCode::BAD_REQUEST && is_protobuf {
+                if let Ok(err) = proto::Error::decode(bytes.as_ref()) {
+                    let reason = normalize_chronik_broadcast_reason(&err.msg);
+                    if is_chronik_already_known(&reason) {
+                        return ChronikBroadcastOutcome::AlreadyKnown;
+                    }
+                    if !reason.is_empty() && !reason.eq_ignore_ascii_case("upstream Chronik error")
+                    {
+                        let is_conflict = is_chronik_mempool_conflict(&reason);
+                        return ChronikBroadcastOutcome::Refused {
+                            reason,
+                            is_conflict,
+                        };
+                    }
+                }
+            }
+            last_err = format!("Chronik broadcast-tx HTTP {}", status.as_u16());
+        }
+        ChronikBroadcastOutcome::Unavailable(last_err)
+    }
+
+    /// Query a transaction's mempool/confirmed state via verified Chronik `GET /tx/:id`.
+    ///
+    /// `txid` is in wire (digest) order; legacy Chronik's `/tx/:id` URL uses byte-reversed
+    /// Bitcoin display hex, while the returned `proto::Tx.txid` is wire order.
+    pub async fn chronik_tx_status(&self, txid: &[u8; 32]) -> Result<ChronikTxStatus, String> {
+        let urls = self.chronik.verified_urls();
+        if urls.is_empty() {
+            return Err(format!("chain {}: no verified Chronik upstream", self.id()));
+        }
+        let mut reversed = *txid;
+        reversed.reverse();
+        let path = format!("tx/{}", hex::encode(reversed));
+        let mut last_err = String::from("no verified Chronik upstream answered");
+        for base in &urls {
+            let Ok(url) = crate::http::bitcoin_proxy::chronik_endpoint_url(base, &path, None)
+            else {
+                last_err = "invalid Chronik tx URL".to_owned();
+                continue;
+            };
+            let response = match self.client.get(url).timeout(self.timeout).send().await {
+                Ok(resp) => resp,
+                Err(_) => {
+                    last_err = "Chronik tx request failed".to_owned();
+                    continue;
+                }
+            };
+            let status = response.status();
+            let is_protobuf = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|ct| {
+                    ct.split(';')
+                        .next()
+                        .is_some_and(|mt| mt.trim().eq_ignore_ascii_case("application/x-protobuf"))
+                });
+            if status == reqwest::StatusCode::NOT_FOUND && is_protobuf {
+                return Ok(ChronikTxStatus::Unknown);
+            }
+            if !status.is_success() {
+                last_err = format!("Chronik /tx HTTP {}", status.as_u16());
+                continue;
+            }
+            let Ok(bytes) = response.bytes().await else {
+                last_err = "Chronik /tx body read failed".to_owned();
+                continue;
+            };
+            let Ok(tx) = proto::Tx::decode(bytes.as_ref()) else {
+                last_err = "Chronik returned malformed Tx protobuf".to_owned();
+                continue;
+            };
+            if tx.txid.as_slice() != txid {
+                last_err = "Chronik returned a different transaction".to_owned();
+                continue;
+            }
+            if let Some(block) = tx.block {
+                let block_hash: [u8; 32] = block
+                    .hash
+                    .try_into()
+                    .map_err(|_| "Chronik block hash was not 32 bytes".to_owned())?;
+                return Ok(ChronikTxStatus::Confirmed {
+                    block_height: block.height,
+                    block_hash,
+                });
+            }
+            return Ok(ChronikTxStatus::Mempool);
+        }
+        Err(last_err)
+    }
+
+    /// Query confirmed unspent outputs locked to `branch_root` via Lotus v2 Chronik
+    /// `POST /v2/branches/utxos`.
+    pub async fn chronik_v2_branch_utxos(
+        &self,
+        branch_root: &[u8; 32],
+        page_size: u32,
+    ) -> Result<Vec<ChronikV2BranchOutput>, String> {
+        let urls = self.chronik.verified_urls();
+        if urls.is_empty() {
+            return Err(format!("chain {}: no verified Chronik upstream", self.id()));
+        }
+        let body = json!({
+            "any_branch": [hex::encode(branch_root)],
+            "page_size": page_size.clamp(1, 100),
+        });
+        let mut last_err = String::from("no verified Chronik upstream answered");
+        for base in &urls {
+            let Ok(url) =
+                crate::http::bitcoin_proxy::chronik_endpoint_url(base, "v2/branches/utxos", None)
+            else {
+                last_err = "invalid Chronik v2/branches/utxos URL".to_owned();
+                continue;
+            };
+            let response = match self
+                .client
+                .post(url)
+                .timeout(self.timeout)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(body.to_string())
+                .send()
+                .await
+            {
+                Ok(resp) => resp,
+                Err(_) => {
+                    last_err = "Chronik v2/branches/utxos request failed".to_owned();
+                    continue;
+                }
+            };
+            if !response.status().is_success() {
+                last_err = format!(
+                    "Chronik v2/branches/utxos HTTP {}",
+                    response.status().as_u16()
+                );
+                continue;
+            }
+            let Ok(bytes) = response.bytes().await else {
+                last_err = "Chronik v2/branches/utxos body read failed".to_owned();
+                continue;
+            };
+            let Ok(parsed) = serde_json::from_slice::<ChronikV2OutputsResponse>(&bytes) else {
+                last_err = "Chronik v2/branches/utxos returned malformed JSON".to_owned();
+                continue;
+            };
+            let mut outputs = Vec::with_capacity(parsed.outputs.len());
+            for entry in parsed.outputs {
+                let rec = entry.record;
+                if rec.spend.is_some() {
+                    continue;
+                }
+                let Ok(txid_vec) = hex::decode(&rec.txid) else {
+                    continue;
+                };
+                let Ok(txid) = <[u8; 32]>::try_from(txid_vec) else {
+                    continue;
+                };
+                let Ok(value) = rec.value.parse::<u64>() else {
+                    continue;
+                };
+                let Ok(height) = rec.creation.height.parse::<u64>() else {
+                    continue;
+                };
+                let mut branches = Vec::with_capacity(rec.branches.len());
+                for b in &rec.branches {
+                    if let Ok(decoded) = hex::decode(b) {
+                        if let Ok(arr) = <[u8; 32]>::try_from(decoded) {
+                            branches.push(arr);
+                        }
+                    }
+                }
+                outputs.push(ChronikV2BranchOutput {
+                    txid,
+                    out_idx: rec.out_idx,
+                    flags: rec.flags,
+                    value,
+                    branches,
+                    paths: rec.paths,
+                    height,
+                });
+            }
+            return Ok(outputs);
+        }
+        Err(last_err)
+    }
+}
+
+/// Outcome of broadcasting a transaction through Chronik `POST /broadcast-tx`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ChronikBroadcastOutcome {
+    /// Accepted by the node; `txid` is the 32-byte transaction id returned by Chronik.
+    Accepted {
+        /// Returned 32-byte txid.
+        txid: [u8; 32],
+    },
+    /// Already in mempool or confirmed on chain (idempotent success).
+    AlreadyKnown,
+    /// Definitively refused by the node.
+    Refused {
+        /// Normalized node rejection reason.
+        reason: String,
+        /// True when the refusal indicates a mempool conflict or missing/spent input.
+        is_conflict: bool,
+    },
+    /// Upstream unavailable or timed out (retryable).
+    Unavailable(String),
+}
+
+/// Transaction state reported by Chronik `GET /tx/:id`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChronikTxStatus {
+    /// Mined in a block.
+    Confirmed {
+        /// Confirmed block height.
+        block_height: i32,
+        /// Confirmed block hash.
+        block_hash: [u8; 32],
+    },
+    /// Present in the node's mempool.
+    Mempool,
+    /// Not known to the node (404).
+    Unknown,
+}
+
+/// One confirmed unspent output returned by Lotus v2 Chronik `POST /v2/branches/utxos`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChronikV2BranchOutput {
+    /// Wire-order BLAKE3 txid.
+    pub txid: [u8; 32],
+    /// Output index (`vout`).
+    pub out_idx: u32,
+    /// Output flags byte.
+    pub flags: u8,
+    /// Output value in atoms.
+    pub value: u64,
+    /// Branch roots on this output.
+    pub branches: Vec<[u8; 32]>,
+    /// Authorization paths on this output.
+    pub paths: Vec<Vec<u8>>,
+    /// Creation block height.
+    pub height: u64,
+}
+
+#[derive(Deserialize)]
+struct ChronikV2OutputsResponse {
+    outputs: Vec<ChronikV2OutputEntry>,
+}
+
+#[derive(Deserialize)]
+struct ChronikV2OutputEntry {
+    record: ChronikV2Record,
+}
+
+#[derive(Deserialize)]
+struct ChronikV2Record {
+    txid: String,
+    out_idx: u32,
+    flags: u8,
+    value: String,
+    branches: Vec<String>,
+    paths: Vec<Vec<u8>>,
+    creation: ChronikV2Creation,
+    spend: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct ChronikV2Creation {
+    height: String,
+}
+
+fn normalize_chronik_broadcast_reason(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let without_code = trimmed
+        .strip_prefix("400:")
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    let lower = without_code.to_ascii_lowercase();
+    if lower.starts_with("broadcast failed:") {
+        without_code["broadcast failed:".len()..].trim().to_owned()
+    } else {
+        without_code.to_owned()
+    }
+}
+
+fn is_chronik_already_known(reason: &str) -> bool {
+    let lower = reason.to_ascii_lowercase();
+    lower.starts_with("txn-already-known")
+        || lower.starts_with("txn-already-in-mempool")
+        || lower.starts_with("transaction already in block chain")
+        || lower.starts_with("transaction already in the block chain")
+        || lower.starts_with("transaction already in blockchain")
+        || lower.starts_with("transaction already in the blockchain")
+}
+
+fn is_chronik_mempool_conflict(reason: &str) -> bool {
+    let lower = reason.to_ascii_lowercase();
+    lower.contains("txn-mempool-conflict")
+        || lower.contains("bad-txns-inputs-missingorspent")
+        || lower.contains("missing-inputs")
 }
 
 impl fmt::Debug for BitcoinChainAdapter {

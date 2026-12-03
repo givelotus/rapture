@@ -1,0 +1,1187 @@
+//! End-to-end unit and HTTP integration tests for Lotus v7 relay admission:
+//! - Mock Chronik `/broadcast-tx` (accepted, idempotent already-known/in-mempool, mempool conflict),
+//!   `/tx/:id` (mempool, confirmed, 404 unknown), and `/v2/branches/utxos`.
+//! - Lotus v7 DM stamp admission (`validate_canonical_payment_set` + `broadcast_lotus_payments`).
+//! - Lotus v7 Forum post & vote `IS_BURN` admission (`check_topic_burn_before_broadcast` + `submit_lotus`).
+//! - Lotus v7 Group write payment (`verify_lotus_group_write_payment` + `GroupWriteRuntime`).
+//! - `GET /chains` `accepted_payment_networks` advertisement.
+
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc, Mutex,
+};
+
+use axum::{
+    body::Body,
+    extract::Path,
+    http::{header, Request, StatusCode},
+    response::IntoResponse,
+    routing::{get, post},
+    Router,
+};
+use bitcoinsuite_chronik_client::proto;
+use frank_cbor::{
+    cbor_map, directory_signature_digest, encode_direct_message_crypto_context, encode_frame,
+    message_fields as mf, message_types as mt, payment_commitment, recipient_payload_digest,
+    validate_frame, AccountRef, CborValue, DirectMessageCryptoContext, EnvelopeFields,
+    FramePayload, RelayBinding, Timestamp, ValidationResult,
+};
+use prost::Message;
+use secp256k1_abc::{PublicKey, Secp256k1, SecretKey};
+use sha2::{Digest, Sha256};
+use tower::ServiceExt;
+
+use crate::{
+    canonical_dm_request::ExactRequest,
+    chains::{
+        bitcoin::{ChronikBroadcastOutcome, ChronikTxStatus},
+        BitcoinChainAdapter, LotusPaymentPolicy, RelayChains,
+    },
+    directory_admission::{Checkpoint, CheckpointKind, Current, HistoricalEvidence, Status},
+    evm_dm_payment::{
+        broadcast_lotus_payments, validate_canonical_payment_set, VerifiedStampPayment,
+    },
+    evm_dm_verify::canonical_stamp_lotus_branch_root,
+    evm_rpc::Address,
+    evm_topic_cbor::{check_topic_burn_before_broadcast, parse_topic_event, TopicBurnError},
+    evm_topic_verify::VoteDirection,
+    group_write_payment::{
+        group_write_commitment, verify_lotus_group_write_payment, GroupPaymentError,
+        GroupWriteTarget, LotusGroupWritePolicy,
+    },
+    http::{
+        groups::{GroupWritePaymentWire, GroupWriteRuntime},
+        server::RegistryServer,
+    },
+    lotus_v2::{
+        decode_lotus_v2_tx, lotus_topic_vote_down_tag,
+        test_builder::{build_v7_tx, TestOutput},
+        LOTUS_V2_REGTEST_CHAIN_ID, LOTUS_V2_TESTNET_CHAIN_ID,
+    },
+    store::{
+        evm_direct_messages::Claim,
+        forum::ForumError,
+        groups::{derive_group_id, GroupMessageEnvelope},
+    },
+};
+
+fn make_frame(type_id: u32, version: u32, payload: &CborValue) -> Vec<u8> {
+    encode_frame(
+        EnvelopeFields {
+            type_id,
+            schema_version: version,
+            min_reader_version: version,
+        },
+        FramePayload::Value(payload),
+    )
+    .unwrap()
+}
+
+#[derive(Clone, Default)]
+struct MockChronikState {
+    broadcast_mode: Arc<Mutex<MockBroadcastMode>>,
+    broadcast_calls: Arc<AtomicUsize>,
+    tx_status_mode: Arc<Mutex<MockTxStatusMode>>,
+}
+
+#[derive(Clone)]
+enum MockBroadcastMode {
+    Accept([u8; 32]),
+    AlreadyKnown(&'static str),
+    Conflict(&'static str),
+}
+
+impl Default for MockBroadcastMode {
+    fn default() -> Self {
+        Self::Accept([0xaa; 32])
+    }
+}
+
+#[derive(Clone, Default)]
+enum MockTxStatusMode {
+    #[default]
+    Unknown,
+    Mempool([u8; 32]),
+    Confirmed {
+        txid: [u8; 32],
+        height: i32,
+        block_hash: [u8; 32],
+    },
+}
+
+async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
+    let broadcast_state = state.clone();
+    let tx_state = state.clone();
+    let app = Router::new()
+        .route(
+            "/broadcast-tx",
+            post(move |_body: axum::body::Bytes| {
+                let state = broadcast_state.clone();
+                async move {
+                    state.broadcast_calls.fetch_add(1, Ordering::SeqCst);
+                    let mode = state.broadcast_mode.lock().unwrap().clone();
+                    match mode {
+                        MockBroadcastMode::Accept(txid) => {
+                            let body = proto::BroadcastTxResponse {
+                                txid: txid.to_vec(),
+                            }
+                            .encode_to_vec();
+                            (
+                                StatusCode::OK,
+                                [(header::CONTENT_TYPE, "application/x-protobuf")],
+                                body,
+                            )
+                                .into_response()
+                        }
+                        MockBroadcastMode::AlreadyKnown(msg) | MockBroadcastMode::Conflict(msg) => {
+                            let body = proto::Error {
+                                msg: msg.to_owned(),
+                            }
+                            .encode_to_vec();
+                            (
+                                StatusCode::BAD_REQUEST,
+                                [(header::CONTENT_TYPE, "application/x-protobuf")],
+                                body,
+                            )
+                                .into_response()
+                        }
+                    }
+                }
+            }),
+        )
+        .route(
+            "/tx/:id",
+            get(move |Path(_id): Path<String>| {
+                let state = tx_state.clone();
+                async move {
+                    let mode = state.tx_status_mode.lock().unwrap().clone();
+                    match mode {
+                        MockTxStatusMode::Unknown => {
+                            let body = proto::Error {
+                                msg: "404: tx not found".into(),
+                            }
+                            .encode_to_vec();
+                            (
+                                StatusCode::NOT_FOUND,
+                                [(header::CONTENT_TYPE, "application/x-protobuf")],
+                                body,
+                            )
+                                .into_response()
+                        }
+                        MockTxStatusMode::Mempool(txid) => {
+                            let body = proto::Tx {
+                                txid: txid.to_vec(),
+                                block: None,
+                                ..Default::default()
+                            }
+                            .encode_to_vec();
+                            (
+                                StatusCode::OK,
+                                [(header::CONTENT_TYPE, "application/x-protobuf")],
+                                body,
+                            )
+                                .into_response()
+                        }
+                        MockTxStatusMode::Confirmed {
+                            txid,
+                            height,
+                            block_hash,
+                        } => {
+                            let body = proto::Tx {
+                                txid: txid.to_vec(),
+                                block: Some(proto::BlockMetadata {
+                                    height,
+                                    hash: block_hash.to_vec(),
+                                    timestamp: 1_700_000_000,
+                                    is_final: false,
+                                }),
+                                ..Default::default()
+                            }
+                            .encode_to_vec();
+                            (
+                                StatusCode::OK,
+                                [(header::CONTENT_TYPE, "application/x-protobuf")],
+                                body,
+                            )
+                                .into_response()
+                        }
+                    }
+                }
+            }),
+        )
+        .route(
+            "/v2/branches/utxos",
+            post(|| async {
+                let body = serde_json::json!({
+                    "confirmed_only": true,
+                    "cursor": null,
+                    "outputs": [
+                        {
+                            "record": {
+                                "txid": hex::encode([0x55u8; 32]),
+                                "out_idx": 0,
+                                "flags": 0,
+                                "value": "12000",
+                                "branches": [hex::encode([0x77u8; 32])],
+                                "paths": [[0]],
+                                "creation": { "height": "42", "tx_index": 1 },
+                                "spend": null
+                            }
+                        },
+                        {
+                            "record": {
+                                "txid": hex::encode([0x66u8; 32]),
+                                "out_idx": 1,
+                                "flags": 0,
+                                "value": "9999",
+                                "branches": [hex::encode([0x77u8; 32])],
+                                "paths": [[0]],
+                                "creation": { "height": "41", "tx_index": 1 },
+                                "spend": { "txid": hex::encode([0x88u8; 32]) }
+                            }
+                        }
+                    ]
+                });
+                (
+                    StatusCode::OK,
+                    [(header::CONTENT_TYPE, "application/json")],
+                    body.to_string(),
+                )
+            }),
+        );
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::Server::from_tcp(listener)
+            .unwrap()
+            .serve(app.into_make_service())
+            .await
+            .unwrap();
+    });
+    format!("http://{addr}").parse().unwrap()
+}
+
+#[tokio::test]
+async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utxos() {
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url]);
+
+    // 1. Accepted broadcast
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept([0xab; 32]);
+    assert_eq!(
+        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        ChronikBroadcastOutcome::Accepted { txid: [0xab; 32] }
+    );
+
+    // 2. Idempotent txn-already-known and txn-already-in-mempool
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
+    assert_eq!(
+        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        ChronikBroadcastOutcome::AlreadyKnown
+    );
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-in-mempool");
+    assert_eq!(
+        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        ChronikBroadcastOutcome::AlreadyKnown
+    );
+
+    // 3. Conflict refusal
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
+    assert_eq!(
+        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        ChronikBroadcastOutcome::Refused {
+            reason: "txn-mempool-conflict".into(),
+            is_conflict: true,
+        }
+    );
+
+    // 4. GET /tx/:id states
+    let txid = [0x33; 32];
+    *state.tx_status_mode.lock().unwrap() = MockTxStatusMode::Unknown;
+    assert_eq!(
+        adapter.chronik_tx_status(&txid).await.unwrap(),
+        ChronikTxStatus::Unknown
+    );
+    *state.tx_status_mode.lock().unwrap() = MockTxStatusMode::Mempool(txid);
+    assert_eq!(
+        adapter.chronik_tx_status(&txid).await.unwrap(),
+        ChronikTxStatus::Mempool
+    );
+    *state.tx_status_mode.lock().unwrap() = MockTxStatusMode::Confirmed {
+        txid,
+        height: 123,
+        block_hash: [0x99; 32],
+    };
+    assert_eq!(
+        adapter.chronik_tx_status(&txid).await.unwrap(),
+        ChronikTxStatus::Confirmed {
+            block_height: 123,
+            block_hash: [0x99; 32],
+        }
+    );
+
+    // 5. POST /v2/branches/utxos (skips spent record)
+    let utxos = adapter
+        .chronik_v2_branch_utxos(&[0x77; 32], 50)
+        .await
+        .unwrap();
+    assert_eq!(utxos.len(), 1);
+    assert_eq!(utxos[0].txid, [0x55; 32]);
+    assert_eq!(utxos[0].value, 12_000);
+    assert_eq!(utxos[0].height, 42);
+}
+
+#[tokio::test]
+async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = Arc::new(BitcoinChainAdapter::assume_verified(
+        "lotus-v2-testnet",
+        vec![],
+        vec![url],
+    ));
+
+    let secp = Secp256k1::new();
+    let write_sk = SecretKey::from_slice(&[0x21; 32]).unwrap();
+    let write_pk = PublicKey::from_secret_key(&secp, &write_sk).serialize();
+    let group_id_bytes = derive_group_id(&write_pk);
+    let group_id = hex::encode(group_id_bytes);
+    let mut envelope = GroupMessageEnvelope {
+        group_id: group_id.clone(),
+        epoch: 1,
+        ciphertext: "01020304".into(),
+        nonce: "000000000000000000000000".into(),
+        write_sig: String::new(),
+    };
+    let digest = envelope.signing_digest().unwrap();
+    let msg = secp256k1_abc::Message::from_slice(&digest).unwrap();
+    envelope.write_sig = hex::encode(secp.sign(&msg, &write_sk).serialize_compact());
+
+    let host_origin = "https://relay.example";
+    let payee_root = [0x91; 32];
+    let target = GroupWriteTarget {
+        group_id: group_id_bytes,
+        epoch: envelope.epoch,
+        signing_digest: digest,
+    };
+    let commitment = group_write_commitment("lotus-v2-testnet", host_origin, &target);
+
+    let policy = LotusGroupWritePolicy {
+        network: "lotus-v2-testnet".into(),
+        chain_id: LOTUS_V2_TESTNET_CHAIN_ID,
+        host_origin: host_origin.into(),
+        payee_branch_root: payee_root,
+        min_price_atoms: 2_000,
+    };
+
+    // Valid Lotus v7 payment: pays payee_root 2500 atoms + 0-value IS_BURN commitment
+    let valid_raw = build_v7_tx(
+        [0x10; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 2_500,
+                branch_root: payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![commitment],
+            },
+        ],
+    );
+    let decoded = decode_lotus_v2_tx(&valid_raw, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let verified =
+        verify_lotus_group_write_payment(&policy, 2_000, &target, "lotus-v2-testnet", &valid_raw)
+            .unwrap();
+    assert_eq!(verified.txid.0, decoded.txid);
+    assert_eq!(verified.value_atoms, 2_500);
+
+    // Wrong payee branch root
+    let wrong_payee_raw = build_v7_tx(
+        [0x11; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 2_500,
+                branch_root: [0x92; 32],
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![commitment],
+            },
+        ],
+    );
+    assert!(matches!(
+        verify_lotus_group_write_payment(
+            &policy,
+            2_000,
+            &target,
+            "lotus-v2-testnet",
+            &wrong_payee_raw
+        ),
+        Err(GroupPaymentError::WrongLotusPayee { .. })
+    ));
+
+    // Wrong IS_BURN commitment
+    let wrong_commit_raw = build_v7_tx(
+        [0x12; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 2_500,
+                branch_root: payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![[0xff; 32]],
+            },
+        ],
+    );
+    assert_eq!(
+        verify_lotus_group_write_payment(
+            &policy,
+            2_000,
+            &target,
+            "lotus-v2-testnet",
+            &wrong_commit_raw
+        ),
+        Err(GroupPaymentError::WrongCommitment)
+    );
+
+    // Underpaid
+    let underpaid_raw = build_v7_tx(
+        [0x13; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 1_999,
+                branch_root: payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![commitment],
+            },
+        ],
+    );
+    assert!(matches!(
+        verify_lotus_group_write_payment(
+            &policy,
+            2_000,
+            &target,
+            "lotus-v2-testnet",
+            &underpaid_raw
+        ),
+        Err(GroupPaymentError::Underpaid {
+            required: 2_000,
+            actual: 1_999,
+            ..
+        })
+    ));
+
+    // Runtime verify + check_funded + broadcast via Chronik mock
+    let conf = cashweb_config::GroupWritesConf {
+        min_price_wei: "1000".into(),
+        payee: "0x000000000000000000000000000000000000dEaD".into(),
+    };
+    let runtime =
+        GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
+            .unwrap()
+            .with_lotus(Arc::clone(&adapter), payee_root, 2_000)
+            .unwrap();
+    let wire = GroupWritePaymentWire {
+        network: "lotus-v2-testnet".into(),
+        raw_transaction: hex::encode(&valid_raw),
+    };
+    let runtime_verified = runtime.verify(&group_id, &envelope, &wire, None).unwrap();
+    assert_eq!(runtime_verified.tx_hash().0, decoded.txid);
+    runtime.check_funded(&runtime_verified).await.unwrap();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
+    runtime.broadcast(&group_id, &runtime_verified).await;
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
+}
+
+fn encode_topic_post_submission(
+    network: &str,
+    topic: &str,
+    body: &[u8],
+    burn_txs: Vec<Vec<u8>>,
+) -> Vec<u8> {
+    let post_frame = frank_cbor::encode_forum_post(
+        network,
+        topic,
+        None,
+        &Timestamp {
+            seconds: 1,
+            nanoseconds: 0,
+        },
+        &[frank_cbor::ForumEntry::Post {
+            title: Some(String::from_utf8_lossy(body).into_owned()),
+            url: None,
+            message: Some("lotus v7 burn test".into()),
+            unknown: vec![],
+        }],
+    )
+    .unwrap();
+    let sub_payload = cbor_map(vec![
+        (
+            mf::topic_post_submission::NETWORK,
+            CborValue::Text(network.into()),
+        ),
+        (
+            mf::topic_post_submission::POST_FRAME,
+            CborValue::Bytes(post_frame),
+        ),
+        (
+            mf::topic_post_submission::BURN_TXS,
+            CborValue::Array(burn_txs.into_iter().map(CborValue::Bytes).collect()),
+        ),
+    ]);
+    make_frame(mt::TYPE_TOPIC_POST_SUBMISSION, 1, &sub_payload)
+}
+
+fn encode_topic_vote_submission(
+    network: &str,
+    target_hash: &[u8; 32],
+    burn_txs: Vec<Vec<u8>>,
+) -> Vec<u8> {
+    let sub_payload = cbor_map(vec![
+        (
+            mf::topic_vote_submission::NETWORK,
+            CborValue::Text(network.into()),
+        ),
+        (
+            mf::topic_vote_submission::TARGET_HASH,
+            CborValue::Bytes(target_hash.to_vec()),
+        ),
+        (
+            mf::topic_vote_submission::BURN_TXS,
+            CborValue::Array(burn_txs.into_iter().map(CborValue::Bytes).collect()),
+        ),
+    ]);
+    make_frame(mt::TYPE_TOPIC_VOTE_SUBMISSION, 1, &sub_payload)
+}
+
+#[tokio::test]
+async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url]);
+    let policy = crate::forum::policy(0, Address([0; 20]));
+
+    let probe_frame =
+        encode_topic_post_submission("lotus-v2-testnet", "lotus", b"hello v7", vec![vec![0x07]]);
+    let probe_event = parse_topic_event(&probe_frame, "lotus-v2-testnet").unwrap();
+    let post_hash = *probe_event.target_hash();
+    let commitment = *probe_event.commitment();
+
+    // 1. Valid Up-burn post submission
+    let up_burn_raw = build_v7_tx(
+        [0x41; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 5_000,
+            branches: vec![commitment],
+        }],
+    );
+    let up_decoded = decode_lotus_v2_tx(&up_burn_raw, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let post_frame = encode_topic_post_submission(
+        "lotus-v2-testnet",
+        "lotus",
+        b"hello v7",
+        vec![up_burn_raw.clone()],
+    );
+    let post_event = parse_topic_event(&post_frame, "lotus-v2-testnet").unwrap();
+    let checked = check_topic_burn_before_broadcast(&post_event, &policy).unwrap();
+    assert_eq!(checked.direction, VoteDirection::Up);
+    assert_eq!(checked.value_wei, 5_000);
+    assert_eq!(checked.lead().tx_hash.0, up_decoded.txid);
+
+    // 2. Post with Down-burn rejected
+    let down_burn_raw = build_v7_tx(
+        [0x42; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 5_000,
+            branches: vec![commitment, lotus_topic_vote_down_tag()],
+        }],
+    );
+    let bad_post_frame = encode_topic_post_submission(
+        "lotus-v2-testnet",
+        "lotus",
+        b"hello v7",
+        vec![down_burn_raw.clone()],
+    );
+    let bad_post_event = parse_topic_event(&bad_post_frame, "lotus-v2-testnet").unwrap();
+    assert!(matches!(
+        check_topic_burn_before_broadcast(&bad_post_event, &policy)
+            .unwrap_err()
+            .into_cause(),
+        TopicBurnError::PostBurnNotUp
+    ));
+
+    // 3. Wrong IS_BURN commitment rejected
+    let wrong_burn_raw = build_v7_tx(
+        [0x43; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 5_000,
+            branches: vec![[0xee; 32]],
+        }],
+    );
+    let wrong_frame = encode_topic_post_submission(
+        "lotus-v2-testnet",
+        "lotus",
+        b"hello v7",
+        vec![wrong_burn_raw],
+    );
+    let wrong_event = parse_topic_event(&wrong_frame, "lotus-v2-testnet").unwrap();
+    assert!(matches!(
+        check_topic_burn_before_broadcast(&wrong_event, &policy)
+            .unwrap_err()
+            .into_cause(),
+        TopicBurnError::WrongCommitment
+    ));
+
+    // 4. End-to-end submit_lotus into forum::Owner with Chronik mock
+    let dir = tempdir::TempDir::new("lotus-forum-test").unwrap();
+    let objects: Arc<dyn crate::store::large_values::ObjectStore> = Arc::new(
+        crate::store::large_values::LocalFsObjectStore::new(dir.path().join("objects")),
+    );
+    let owner = crate::forum::Owner::beside(dir.path().join("registry"), objects);
+
+    // Accepted post
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(up_decoded.txid);
+    let status_bytes = owner
+        .submit_lotus("lotus-v2-testnet", policy, &post_frame, &adapter)
+        .await
+        .unwrap();
+    assert!(!status_bytes.is_empty());
+    assert!(owner
+        .contains("lotus-v2-testnet", policy, &post_hash)
+        .unwrap());
+    assert!(owner
+        .view("lotus-v2-testnet", policy, &post_hash)
+        .unwrap()
+        .is_some());
+
+    // Down-vote on that post, accepted idempotently via txn-already-in-mempool
+    let vote_frame =
+        encode_topic_vote_submission("lotus-v2-testnet", &post_hash, vec![down_burn_raw]);
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-in-mempool");
+    owner
+        .submit_lotus("lotus-v2-testnet", policy, &vote_frame, &adapter)
+        .await
+        .unwrap();
+
+    // Conflict refusal on a new vote returns ForumError::Refused
+    let conflict_burn_raw = build_v7_tx(
+        [0x44; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 1_000,
+            branches: vec![commitment],
+        }],
+    );
+    let conflict_vote_frame =
+        encode_topic_vote_submission("lotus-v2-testnet", &post_hash, vec![conflict_burn_raw]);
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
+    let refused = owner
+        .submit_lotus("lotus-v2-testnet", policy, &conflict_vote_frame, &adapter)
+        .await;
+    assert!(
+        matches!(refused, Err(ForumError::Refused(msg)) if msg.contains("txn-mempool-conflict"))
+    );
+}
+
+#[tokio::test]
+async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
+    let network = "lotus-v2-testnet";
+    let secp = Secp256k1::new();
+    let recip_sk = SecretKey::from_slice(&[0x31; 32]).unwrap();
+    let recip_pk = PublicKey::from_secret_key(&secp, &recip_sk).serialize();
+    let msg_sk = SecretKey::from_slice(&[0x32; 32]).unwrap();
+    let msg_pk = PublicKey::from_secret_key(&secp, &msg_sk).serialize();
+    let stamp_sk = SecretKey::from_slice(&[0x33; 32]).unwrap();
+    let stamp_pk = PublicKey::from_secret_key(&secp, &stamp_sk).serialize();
+    let eph_sk = SecretKey::from_slice(&[0x34; 32]).unwrap();
+    let eph_pk = PublicKey::from_secret_key(&secp, &eph_sk).serialize();
+    let mut shared_point = PublicKey::from_slice(&stamp_pk).unwrap();
+    shared_point.mul_assign(&secp, &eph_sk[..]).unwrap();
+    let shared_bytes = shared_point.serialize();
+
+    // Produce valid T3b DLEQ proof for (G, P=stamp_pk, E=eph_pk, X=shared_bytes) with secret eph_sk.
+    let nonce_sk = SecretKey::from_slice(&[0x35; 32]).unwrap();
+    let r1 = PublicKey::from_secret_key(&secp, &nonce_sk);
+    let mut r2 = PublicKey::from_slice(&stamp_pk).unwrap();
+    r2.mul_assign(&secp, &nonce_sk[..]).unwrap();
+    let mut one = [0u8; 32];
+    one[31] = 1;
+    let gen = PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&one).unwrap());
+    let mut transcript = Vec::new();
+    let domain = b"frank/stamp-dleq/v1";
+    transcript.extend_from_slice(&(domain.len() as u16).to_be_bytes());
+    transcript.extend_from_slice(domain);
+    transcript.extend_from_slice(&(network.len() as u16).to_be_bytes());
+    transcript.extend_from_slice(network.as_bytes());
+    for q in [
+        gen.serialize(),
+        stamp_pk,
+        eph_pk,
+        shared_bytes,
+        r1.serialize(),
+        r2.serialize(),
+    ] {
+        transcript.extend_from_slice(&q);
+    }
+    let challenge: [u8; 32] = Sha256::digest(&transcript).into();
+    let mut response = SecretKey::from_slice(&challenge).unwrap();
+    response.mul_assign(&eph_sk[..]).unwrap();
+    response.add_assign(&nonce_sk[..]).unwrap();
+    let mut dleq_proof = Vec::with_capacity(64);
+    dleq_proof.extend_from_slice(&challenge);
+    dleq_proof.extend_from_slice(&response[..]);
+
+    // Build recipient directory statement (schema v4) + attestation on lotus-v2-testnet by adapting
+    // the checked-in dm-runtime.json statement template.
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../docs/protocol/cbor/vectors/dm-runtime.json"
+    ))
+    .unwrap();
+    let template_stmt = hex::decode(corpus["runtime_case"]["statement"].as_str().unwrap()).unwrap();
+    let ValidationResult::Parsed(parsed_stmt) =
+        validate_frame(&template_stmt, &frank_cbor::preview_directory_context()).unwrap()
+    else {
+        panic!("expected parsed template statement");
+    };
+    let acct = |pk: &[u8; 33]| {
+        cbor_map(vec![
+            (mf::account_ref::KEY_TYPE, CborValue::Int(1)),
+            (mf::account_ref::KEY_BYTES, CborValue::Bytes(pk.to_vec())),
+        ])
+    };
+    let mut stmt_payload = parsed_stmt.payload;
+    let set_field = |val: &mut CborValue, key: u64, new_v: CborValue| {
+        let CborValue::Map(entries) = val else {
+            panic!("map")
+        };
+        if let Some((_, slot)) = entries.iter_mut().find(|(k, _)| *k == key) {
+            *slot = new_v;
+        } else {
+            entries.push((key, new_v));
+            entries.sort_by_key(|(k, _)| *k);
+        }
+    };
+    set_field(&mut stmt_payload, 0, CborValue::Text(network.into()));
+    set_field(&mut stmt_payload, 1, acct(&recip_pk));
+    set_field(&mut stmt_payload, 2, CborValue::Int(0));
+    set_field(
+        &mut stmt_payload,
+        3,
+        CborValue::Map(vec![(0, CborValue::Int(100)), (1, CborValue::Int(0))]),
+    );
+    set_field(
+        &mut stmt_payload,
+        6,
+        CborValue::Map(vec![(0, CborValue::Int(3500)), (1, CborValue::Int(0))]),
+    );
+    set_field(&mut stmt_payload, 8, acct(&stamp_pk));
+    set_field(&mut stmt_payload, 10, acct(&msg_pk));
+    set_field(&mut stmt_payload, 11, CborValue::Int(0));
+    set_field(&mut stmt_payload, 12, CborValue::Int(0));
+    set_field(&mut stmt_payload, 13, CborValue::Null);
+    let stmt_frame = make_frame(mt::TYPE_DIRECTORY_STATEMENT, 4, &stmt_payload);
+    let stmt_parsed =
+        match validate_frame(&stmt_frame, &frank_cbor::preview_directory_context()).unwrap() {
+            ValidationResult::Parsed(p) => p,
+            _ => panic!("expected parsed statement"),
+        };
+    let stmt_hash = frank_cbor::content_hash(&stmt_parsed).unwrap();
+    let sig_digest = directory_signature_digest(network, &stmt_frame).unwrap();
+    let sig = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(&sig_digest).unwrap(),
+            &recip_sk,
+        )
+        .serialize_der()
+        .to_vec();
+    let att_payload = CborValue::Map(vec![
+        (0, CborValue::Bytes(stmt_frame.clone())),
+        (
+            1,
+            CborValue::Array(vec![CborValue::Map(vec![
+                (0, CborValue::Int(1)),
+                (1, acct(&recip_pk)),
+                (2, CborValue::Bytes(sig)),
+            ])]),
+        ),
+    ]);
+    let att_frame = make_frame(mt::TYPE_DIRECTORY_ATTESTATION, 1, &att_payload);
+    let evidence = HistoricalEvidence {
+        hash: stmt_hash,
+        statement: stmt_frame,
+        attestation: att_frame,
+    };
+    let acct_ref = |pk: &[u8; 33]| AccountRef {
+        key_type: 1,
+        key_bytes: pk.to_vec(),
+    };
+    let now_ts = Timestamp {
+        seconds: 200,
+        nanoseconds: 0,
+    };
+    let recipient_current = Current {
+        evidence: evidence.clone(),
+        message_key: acct_ref(&msg_pk),
+        stamp_key: acct_ref(&stamp_pk),
+        previous_stamp: None,
+        relay: RelayBinding {
+            relay_id: vec![],
+            endpoint: "https://relay.example".into(),
+            identity: acct_ref(&recip_pk),
+            expiry: Timestamp {
+                seconds: 3500,
+                nanoseconds: 0,
+            },
+            unknown: vec![],
+        },
+        revision: 0,
+        generations: [0, 0],
+        status: Status {
+            checkpoint: Checkpoint {
+                kind: CheckpointKind::CommittedPrefix,
+                identity: [0; 32],
+                anchor: evidence.hash,
+                head: Some(evidence.hash),
+                accepted: 1,
+                retained: 1,
+                evidence_digest: [0; 32],
+                checked_time: (now_ts.seconds, now_ts.nanoseconds),
+                forked: false,
+            },
+            head: Some(evidence.hash),
+            revision: Some(0),
+            generations: Some([0, 0]),
+            current_stamp: Some(acct_ref(&stamp_pk)),
+            previous_stamp: None,
+            accepted: 1,
+            retained: 1,
+            charged_bytes: evidence.statement.len() + evidence.attestation.len(),
+            forked: false,
+            checked_time: now_ts,
+        },
+    };
+
+    // Derive T3a 32-byte keyhash branch root for child_index 0.
+    let expected_root =
+        canonical_stamp_lotus_branch_root(network, &acct_ref(&stamp_pk), &shared_bytes, 0).unwrap();
+
+    // Build RecipientPayload (type 11, schema 2, sealed sender) + DirectMessage (type 10).
+    let recip_payload = cbor_map(vec![
+        (
+            mf::recipient_encrypted_payload_v2::NETWORK,
+            CborValue::Text(network.into()),
+        ),
+        (
+            mf::recipient_encrypted_payload_v2::RECIPIENT,
+            acct(&recip_pk),
+        ),
+        (mf::recipient_encrypted_payload_v2::SUITE, CborValue::Int(1)),
+        (
+            mf::recipient_encrypted_payload_v2::EPHEMERAL_POINT,
+            CborValue::Bytes(eph_pk.to_vec()),
+        ),
+        (
+            mf::recipient_encrypted_payload_v2::SHARED_POINT,
+            CborValue::Bytes(shared_bytes.to_vec()),
+        ),
+        (
+            mf::recipient_encrypted_payload_v2::DLEQ_PROOF,
+            CborValue::Bytes(dleq_proof.clone()),
+        ),
+        (
+            mf::recipient_encrypted_payload_v2::CRYPTO_BOX_ENVELOPE,
+            CborValue::Bytes(vec![0xaa; 32]),
+        ),
+    ]);
+    let recip_frame = make_frame(mt::TYPE_RECIPIENT_ENCRYPTED_PAYLOAD, 2, &recip_payload);
+    let payload_digest = recipient_payload_digest(network, &recip_frame).unwrap();
+    let t4 = payment_commitment(&payload_digest, 0);
+
+    let context_bytes = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
+        network,
+        sender: None,
+        recipient: &acct_ref(&recip_pk),
+        sender_directory_hash: None,
+        recipient_directory_hash: &stmt_hash,
+        sender_message_key: None,
+        recipient_message_key: &acct_ref(&msg_pk),
+        stamp_key: &acct_ref(&stamp_pk),
+        ephemeral_point: &eph_pk,
+        shared_point: &shared_bytes,
+        dleq_proof: &dleq_proof,
+    })
+    .unwrap();
+
+    let build_dm_request = |tx_raw: Vec<u8>,
+                            member_txid: [u8; 32],
+                            member_addr: [u8; 32],
+                            member_val: u64| {
+        let member = cbor_map(vec![
+            (mf::payment_member::NETWORK, CborValue::Text(network.into())),
+            (
+                mf::payment_member::TRANSACTION_ID,
+                CborValue::Bytes(member_txid.to_vec()),
+            ),
+            (mf::payment_member::VALUE, CborValue::Int(member_val.into())),
+            (
+                mf::payment_member::ADDRESS,
+                CborValue::Bytes(member_addr.to_vec()),
+            ),
+            (mf::payment_member::CHILD_INDEX, CborValue::Int(0)),
+            (
+                mf::payment_member::COMMITMENT,
+                CborValue::Bytes(t4.to_vec()),
+            ),
+        ]);
+        let dm_payload = cbor_map(vec![
+            (
+                mf::direct_message_delivery::NETWORK,
+                CborValue::Text(network.into()),
+            ),
+            (mf::direct_message_delivery::DESTINATION, acct(&stamp_pk)),
+            (
+                mf::direct_message_delivery::PAYLOAD_FRAME,
+                CborValue::Bytes(recip_frame.clone()),
+            ),
+            (
+                mf::direct_message_delivery::PAYLOAD_DIGEST,
+                CborValue::Bytes(payload_digest.to_vec()),
+            ),
+            (
+                mf::direct_message_delivery::PAYMENTS,
+                CborValue::Array(vec![member]),
+            ),
+        ]);
+        let dm_frame = make_frame(mt::TYPE_DIRECT_MESSAGE_DELIVERY, 1, &dm_payload);
+        let txs_cbor =
+            frank_cbor::encode_canonical(&CborValue::Array(vec![CborValue::Bytes(tx_raw)]))
+                .unwrap();
+        let boundary = "lotus-dm-boundary";
+        let mut body = Vec::new();
+        let mut add_part = |name: &str, ct: &str, data: &[u8]| {
+            body.extend_from_slice(
+                    format!(
+                        "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\nContent-Type: {ct}\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+            body.extend_from_slice(data);
+            body.extend_from_slice(b"\r\n");
+        };
+        add_part("delivery", "application/vnd.frank.cbor", &dm_frame);
+        add_part("context", "application/cbor", &context_bytes);
+        add_part("transactions", "application/cbor", &txs_cbor);
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        ExactRequest::parse(body, format!("multipart/form-data; boundary={boundary}")).unwrap()
+    };
+
+    // 1. Valid Lotus v7 DM stamp
+    let valid_tx = build_v7_tx(
+        [0x51; 32],
+        0,
+        &[TestOutput::SpendableNative {
+            value: 1_500,
+            branch_root: expected_root,
+        }],
+    );
+    let decoded = decode_lotus_v2_tx(&valid_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let req = build_dm_request(valid_tx.clone(), decoded.txid, expected_root, 1_000);
+    crate::evm_dm_verify::verify_canonical_stamp(crate::evm_dm_verify::CanonicalStampCheckInput {
+        delivery: req.delivery(),
+        context: req.context(),
+        recipient_current: &recipient_current,
+        recipient_evidence: None,
+    })
+    .expect("verify_canonical_stamp");
+    let input = validate_canonical_payment_set(req, &recipient_current, None, network, 0, 546, 546)
+        .unwrap();
+    assert_eq!(input.verified_payments().len(), 1);
+    assert!(matches!(
+        input.verified_payments()[0],
+        VerifiedStampPayment::Lotus {
+            txid,
+            vout: 0,
+            branch_root,
+            value_atoms: 1_500,
+        } if txid.0 == decoded.txid && branch_root == expected_root
+    ));
+
+    // 2. Wrong chain_id (regtest txid submitted for testnet) rejected
+    let regtest_decoded = decode_lotus_v2_tx(&valid_tx, LOTUS_V2_REGTEST_CHAIN_ID).unwrap();
+    let bad_chain_req =
+        build_dm_request(valid_tx.clone(), regtest_decoded.txid, expected_root, 1_000);
+    assert!(validate_canonical_payment_set(
+        bad_chain_req,
+        &recipient_current,
+        None,
+        network,
+        0,
+        546,
+        546,
+    )
+    .is_err());
+
+    // 3. Wrong branch root rejected
+    let wrong_dest_tx = build_v7_tx(
+        [0x52; 32],
+        0,
+        &[TestOutput::SpendableNative {
+            value: 1_500,
+            branch_root: [0xde; 32],
+        }],
+    );
+    let wrong_dest_decoded = decode_lotus_v2_tx(&wrong_dest_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let bad_dest_req =
+        build_dm_request(wrong_dest_tx, wrong_dest_decoded.txid, expected_root, 1_000);
+    assert!(validate_canonical_payment_set(
+        bad_dest_req,
+        &recipient_current,
+        None,
+        network,
+        0,
+        546,
+        546,
+    )
+    .is_err());
+
+    // 4. Below min_value_atoms rejected
+    let low_tx = build_v7_tx(
+        [0x53; 32],
+        0,
+        &[TestOutput::SpendableNative {
+            value: 500,
+            branch_root: expected_root,
+        }],
+    );
+    let low_decoded = decode_lotus_v2_tx(&low_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let low_req = build_dm_request(low_tx, low_decoded.txid, expected_root, 500);
+    assert!(validate_canonical_payment_set(
+        low_req,
+        &recipient_current,
+        None,
+        network,
+        0,
+        546,
+        546,
+    )
+    .is_err());
+
+    // 5. Chronik broadcast outcomes (accepted, already-known, conflict)
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = BitcoinChainAdapter::assume_verified(network, vec![], vec![url]);
+    let claim = Claim {
+        request: input.request,
+        policy: input.policy,
+        delivered_at: 1_700_000_000_000,
+    };
+
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
+    assert_eq!(
+        broadcast_lotus_payments(&adapter, &claim).await,
+        vec![Ok("accepted")]
+    );
+
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
+    assert_eq!(
+        broadcast_lotus_payments(&adapter, &claim).await,
+        vec![Ok("already held")]
+    );
+
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
+    let conflict_out = broadcast_lotus_payments(&adapter, &claim).await;
+    assert_eq!(conflict_out.len(), 1);
+    assert!(conflict_out[0]
+        .as_ref()
+        .unwrap_err()
+        .contains("mempool conflict"));
+}
+
+#[tokio::test]
+async fn get_chains_advertises_lotus_payment_network_when_configured() {
+    let dir = tempdir::TempDir::new("chains-lotus-test").unwrap();
+    let db = crate::store::db::Db::open(dir.path().join("db.rocksdb")).unwrap();
+    let registry = crate::registry::Registry::new(
+        db,
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+    );
+    let event_bus = registry.event_bus().clone();
+    let chronik_url: url::Url = "http://127.0.0.1:48211".parse().unwrap();
+    let chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-v2-testnet",
+                vec![],
+                vec![chronik_url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-v2-testnet",
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: Some([0x11; 32]),
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let conf = cashweb_config::GroupWritesConf {
+        min_price_wei: "1000".into(),
+        payee: "0x000000000000000000000000000000000000dEaD".into(),
+    };
+    let group_writes = Arc::new(
+        GroupWriteRuntime::without_upstream(
+            "monad-testnet",
+            &conf,
+            &"https://relay.example".parse().unwrap(),
+        )
+        .unwrap(),
+    );
+    let server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry: Arc::new(registry),
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: crate::evm_mailbox::EvmMailboxRuntime::Disabled,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains,
+        forum: None,
+        group_writes: Some(group_writes),
+        spa_dir: None,
+        event_bus,
+    };
+    let router = server.into_router();
+    let response = router
+        .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = hyper::body::to_bytes(response.into_body()).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["accepted_payment_networks"],
+        serde_json::json!(["lotus-v2-testnet"])
+    );
+}

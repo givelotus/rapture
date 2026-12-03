@@ -286,6 +286,15 @@ pub enum GroupPaymentError {
         /// The payee this write must pay.
         expected: [u8; 20],
     },
+    /// Lotus v7 payment does not pay the relay's configured 32-byte branch root.
+    #[error(
+        "payment does not pay this relay's Lotus branch root {}",
+        hex::encode(expected)
+    )]
+    WrongLotusPayee {
+        /// The 32-byte Lotus branch root this write must pay.
+        expected: [u8; 32],
+    },
     /// Carries less than the group's price.
     #[error(
         "payment 0x{} carries {actual} wei, the group's price is {required} wei",
@@ -311,7 +320,7 @@ impl GroupPaymentError {
             Self::WrongNetwork { .. } => "wrong_network",
             Self::Malformed => "malformed",
             Self::WrongChain { .. } => "wrong_chain",
-            Self::WrongPayee { .. } => "wrong_payee",
+            Self::WrongPayee { .. } | Self::WrongLotusPayee { .. } => "wrong_payee",
             Self::Underpaid { .. } => "underpaid",
             Self::WrongCommitment => "wrong_commitment",
         }
@@ -385,6 +394,92 @@ pub fn verify_group_write_payment(
         value_wei: signed.value_wei,
         nonce: signed.nonce,
         max_gas_cost_wei: signed.max_gas_cost_wei,
+        raw_transaction: raw_transaction.to_vec(),
+    })
+}
+
+/// The hosting relay's Lotus v2 terms for paid group writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LotusGroupWritePolicy {
+    /// Canonical Lotus v2 chain identifier (`lotus-v2-testnet` or `lotus-v2-regtest`).
+    pub network: String,
+    /// P01 32-byte `ChainID` for `network`.
+    pub chain_id: [u8; 32],
+    /// This relay's public origin, as [`canonical_host_origin`] spells it.
+    pub host_origin: String,
+    /// The relay's 32-byte Lotus branch root receiving paid group writes.
+    pub payee_branch_root: [u8; 32],
+    /// Minimum price in Lotus atoms.
+    pub min_price_atoms: u64,
+}
+
+/// A Lotus v7 group write payment that passed every static check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedLotusGroupPayment {
+    /// Canonical Lotus v2 chain identifier.
+    pub network: String,
+    /// Wire-order BLAKE3 `TxID`.
+    pub txid: Hash32,
+    /// Deterministic 20-byte dedup payer derived from the first spent outpoint.
+    pub dedup_payer: Address,
+    /// Deterministic 64-bit dedup nonce derived from the first spent outpoint.
+    pub dedup_nonce: u64,
+    /// 32-byte Lotus branch root paid.
+    pub payee_branch_root: [u8; 32],
+    /// Total atoms paid to `payee_branch_root`.
+    pub value_atoms: u64,
+    /// Raw signed Lotus v7 transaction bytes to broadcast via Chronik after commit.
+    pub raw_transaction: Vec<u8>,
+}
+
+/// Verify a Lotus v7 transaction pays `policy.payee_branch_root` at least `price_atoms` and
+/// carries a native `IS_BURN` output committing to `group_write_commitment(network, host_origin, target)`.
+pub fn verify_lotus_group_write_payment(
+    policy: &LotusGroupWritePolicy,
+    price_atoms: u64,
+    target: &GroupWriteTarget,
+    network: &str,
+    raw_transaction: &[u8],
+) -> Result<VerifiedLotusGroupPayment, GroupPaymentError> {
+    if network != policy.network {
+        return Err(GroupPaymentError::WrongNetwork {
+            expected: policy.network.clone(),
+            actual: network.to_owned(),
+        });
+    }
+    let decoded = crate::lotus_v2::decode_lotus_v2_tx_with_limit(
+        raw_transaction,
+        policy.chain_id,
+        MAX_GROUP_PAYMENT_BYTES,
+    )
+    .map_err(|_| GroupPaymentError::Malformed)?;
+    if decoded.is_coinbase() {
+        return Err(GroupPaymentError::Malformed);
+    }
+    let commitment = group_write_commitment(&policy.network, &policy.host_origin, target);
+    if !decoded.has_burn_commitment(&commitment) {
+        return Err(GroupPaymentError::WrongCommitment);
+    }
+    let Some((_, paid_atoms)) = decoded.value_paid_to_branch_root(&policy.payee_branch_root) else {
+        return Err(GroupPaymentError::WrongLotusPayee {
+            expected: policy.payee_branch_root,
+        });
+    };
+    if paid_atoms < price_atoms {
+        return Err(GroupPaymentError::Underpaid {
+            required: u128::from(price_atoms),
+            actual: u128::from(paid_atoms),
+            tx_hash: decoded.txid,
+        });
+    }
+    let (dedup_payer, dedup_nonce) = decoded.first_outpoint_dedup_key();
+    Ok(VerifiedLotusGroupPayment {
+        network: policy.network.clone(),
+        txid: Hash32(decoded.txid),
+        dedup_payer: Address(dedup_payer),
+        dedup_nonce,
+        payee_branch_root: policy.payee_branch_root,
+        value_atoms: paid_atoms,
         raw_transaction: raw_transaction.to_vec(),
     })
 }

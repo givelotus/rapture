@@ -4,7 +4,9 @@ use std::sync::Arc;
 use crate::{
     canonical_dm_request::{find, parse_boundary, ExactRequest, RequestError, MAX_REQUEST_BYTES},
     evm_dm_payment::SubmissionEcho,
-    evm_dm_payment::{broadcast_payments, precheck_payments, REBROADCAST_INTERVAL},
+    evm_dm_payment::{
+        broadcast_lotus_payments, broadcast_payments, precheck_payments, REBROADCAST_INTERVAL,
+    },
     evm_mailbox::{CanonicalError, Result},
     evm_rpc::Address,
     store::notification_policy::{
@@ -67,13 +69,39 @@ pub(crate) async fn handle_put(
     .await
     .map_err(|_| CanonicalError::Unavailable)??;
     let request = ExactRequest::parse(bytes, content_type)?;
+    // Family dispatch: if the delivery frame names this relay's configured Lotus v2 payment
+    // network, validate Lotus v7 stamp transactions and broadcast via Chronik; otherwise use
+    // the relay's EVM mailbox network.
+    let delivery_network = delivery_frame_network(&request);
+    let lotus_target = server
+        .chains
+        .lotus_payment_adapter()
+        .filter(|(policy, _)| delivery_network.as_deref() == Some(policy.network));
+    let (effective_network, effective_chain_id, effective_min, effective_floor) =
+        if let Some((lotus_policy, _)) = lotus_target {
+            (
+                lotus_policy.network,
+                0u64,
+                u128::from(lotus_policy.min_value_atoms),
+                u128::from(lotus_policy.min_value_atoms),
+            )
+        } else {
+            (
+                network,
+                evm_chain_id,
+                runtime.min_value_wei(),
+                runtime.payment_floor_wei(),
+            )
+        };
     let owner = server.registry.canonical_dm();
     // An exact repeat of a stored message is answered from the store, whatever the directory
     // or the admission policy says today.
     let repeat = request.clone();
     let (claim, new) =
         if let Some(stored) = on_store(&server, move |owner| owner.find_request(&repeat)).await? {
-            if stored.policy.network != network || stored.policy.chain_id != evm_chain_id {
+            if stored.policy.network != effective_network
+                || stored.policy.chain_id != effective_chain_id
+            {
                 return Err(CanonicalError::Unavailable);
             }
             (stored, false)
@@ -81,20 +109,20 @@ pub(crate) async fn handle_put(
             if request.transaction_count() > crate::evm_dm_payment::MAX_STAMP_PAYMENTS {
                 return Err(CanonicalError::Invalid);
             }
-            let principals = request_principals(&request, network)?;
+            let principals = request_principals(&request, effective_network)?;
             // The recipient's own entry says which relay holds its mailbox. When this relay cannot
             // deliver there, say so as a final answer: nothing is stored, no payment is broadcast.
             let Some(recipient_current) =
-                deliverable_recipient(owner, network, &principals.recipient).await?
+                deliverable_recipient(owner, effective_network, &principals.recipient).await?
             else {
-                return dead_response(&request, network, &principals, "undeliverable");
+                return dead_response(&request, effective_network, &principals, "undeliverable");
             };
             // The sender is whoever the message says. The relay does not look the sender up:
             // checking who wrote a message is the job of the recipient's client, which opens it
             // with the key the sender published.
             let historical = match principals.recipient_t1 {
                 Some(t1) if recipient_current.evidence.hash != t1 => {
-                    Some(history(owner, network, &principals.recipient, t1).await?)
+                    Some(history(owner, effective_network, &principals.recipient, t1).await?)
                 }
                 _ => None,
             };
@@ -104,15 +132,22 @@ pub(crate) async fn handle_put(
                 request,
                 &recipient_current,
                 historical.as_ref(),
-                network,
-                evm_chain_id,
-                runtime.min_value_wei(),
-                runtime.payment_floor_wei(),
+                effective_network,
+                effective_chain_id,
+                effective_min,
+                effective_floor,
             )?;
             // A payment the node can never take is refused here, before anything is stored or
             // delivered, so the sender learns it while nothing has happened yet.
-            if let Some(dead) = precheck_payments(runtime, input.payments()).await {
-                return dead_response(&input.request, network, &principals, dead.reason());
+            if lotus_target.is_none() {
+                if let Some(dead) = precheck_payments(runtime, &input.evm_payments()).await {
+                    return dead_response(
+                        &input.request,
+                        effective_network,
+                        &principals,
+                        dead.reason(),
+                    );
+                }
             }
             let admitted = on_store(&server, move |owner| owner.claim(input, now_ms())).await?;
             (admitted.claim, admitted.new)
@@ -168,9 +203,26 @@ pub(crate) async fn handle_put(
     }
     // Payments are handed to the node only once the message is known to be stored.
     if owner.may_broadcast_payments(&claim.policy.payload_hash, REBROADCAST_INTERVAL) {
-        broadcast_payments(runtime, &claim).await;
+        if let Some((_, lotus_adapter)) = lotus_target {
+            broadcast_lotus_payments(lotus_adapter, &claim).await;
+        } else {
+            broadcast_payments(runtime, &claim).await;
+        }
     }
     accepted_response(&claim)
+}
+
+fn delivery_frame_network(request: &ExactRequest) -> Option<String> {
+    use frank_cbor::{relay_context, validate_frame, TypedPayload, ValidationResult};
+    let ValidationResult::Parsed(frame) =
+        validate_frame(request.delivery(), &relay_context()).ok()?
+    else {
+        return None;
+    };
+    match frame.typed.as_deref() {
+        Some(TypedPayload::DirectMessage { network, .. }) => Some(network.clone()),
+        _ => None,
+    }
 }
 
 /// Longest the relay waits on the event bus to announce a delivered message.

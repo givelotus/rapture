@@ -135,6 +135,18 @@ pub fn canonical_stamp_destination(
     Ok((encoded, address))
 }
 
+/// Public T3a child keyhash branch root (32 bytes) for a Lotus v2 stamp destination.
+pub fn canonical_stamp_lotus_branch_root(
+    network: &str,
+    stamp_key: &AccountRef,
+    shared: &[u8],
+    child_index: u32,
+) -> Result<[u8; 32]> {
+    let (compressed, _) = canonical_stamp_destination(network, stamp_key, shared, child_index)?;
+    crate::lotus_v2::keyhash_branch_root_from_compressed(&compressed)
+        .map_err(|_| CanonicalStampError::Cryptographic)
+}
+
 #[derive(Debug)]
 struct DirectoryTuple {
     subject: AccountRef,
@@ -369,9 +381,16 @@ pub fn verify_canonical_stamp(input: CanonicalStampCheckInput<'_>) -> Result<Can
         if member.stealth.is_some() || member.commitment.is_none() || member.network != *network {
             return Err(CanonicalStampError::Encoding);
         }
-        let (_, address) =
-            canonical_stamp_destination(network, destination, shared_point, child_index)?;
-        if member.address.as_slice() != address
+        let address_matches = if crate::lotus_v2::is_lotus_v2_network(network) {
+            let root =
+                canonical_stamp_lotus_branch_root(network, destination, shared_point, child_index)?;
+            member.address.as_slice() == root
+        } else {
+            let (_, address) =
+                canonical_stamp_destination(network, destination, shared_point, child_index)?;
+            member.address.as_slice() == address
+        };
+        if !address_matches
             || member.commitment.as_deref()
                 != Some(payment_commitment(&digest, child_index).as_slice())
         {

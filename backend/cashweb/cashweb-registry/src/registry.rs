@@ -49,6 +49,9 @@ pub struct Registry {
     db: Db,
     /// The forum's transaction store (posts, votes, burns), opened on first use.
     forum: crate::forum::Owner,
+    /// Dedicated forum transaction store for Lotus v2 `IS_BURN` events, opened lazily only when
+    /// `[registry.lotus_payment]` receives Lotus forum submissions.
+    lotus_forum: crate::forum::Owner,
     /// Lazy isolated exact canonical DM owner; shares the registry lifetime.
     canonical_dm: crate::store::evm_direct_messages::Owner,
     /// Lazy isolated shared group mailbox store owner (`'G'`, `'G_meta'`, Issue #70).
@@ -271,6 +274,11 @@ impl Registry {
                 Arc::clone(&backends.objects),
             ),
         };
+        let lotus_forum = crate::forum::Owner::beside_with_suffix(
+            db.owned_path().to_path_buf(),
+            ".forum-lotus-kv-v1",
+            Arc::clone(&backends.objects),
+        );
         let canonical_dm = match backends.messages {
             Some(store) => crate::store::evm_direct_messages::Owner::with_store(
                 store,
@@ -285,6 +293,7 @@ impl Registry {
         Registry {
             db,
             forum,
+            lotus_forum,
             canonical_dm,
             groups,
             ecc: EccSecp256k1::default(),
@@ -374,6 +383,10 @@ impl Registry {
 
     pub(crate) fn forum(&self) -> &crate::forum::Owner {
         &self.forum
+    }
+
+    pub(crate) fn lotus_forum(&self) -> &crate::forum::Owner {
+        &self.lotus_forum
     }
 
     /// Return confirmed canonical Forum posts when the Forum owner is already open.

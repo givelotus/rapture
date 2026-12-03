@@ -105,6 +105,14 @@ pub enum TopicEvent {
 }
 
 impl TopicEvent {
+    /// Canonical network identifier carried by the event.
+    pub fn network(&self) -> &str {
+        match self {
+            TopicEvent::Post(post) => &post.network,
+            TopicEvent::Vote(vote) => &vote.network,
+        }
+    }
+
     /// The raw signed burn transactions, lead first.
     pub fn burn_txs(&self) -> &[Vec<u8>] {
         match self {
@@ -356,6 +364,12 @@ pub enum TopicBurnError {
     /// The raw transaction did not decode or its signature did not recover a sender.
     #[error("the burn transaction cannot be decoded: {0}")]
     Undecodable(EvmTxError),
+    /// The Lotus v7 burn transaction failed strict P01 decoding or verification.
+    #[error("the Lotus v7 burn transaction is invalid: {0}")]
+    LotusTx(crate::lotus_v2::LotusV2Error),
+    /// Two burns in the same set have the same transaction ID.
+    #[error("the burn set repeats a transaction ID")]
+    DuplicateBurnTx,
     /// Bytes follow the RLP transaction. A node would hash them, so the transaction's hash would
     /// not be the one that was checked.
     #[error("the burn transaction has trailing bytes after its RLP encoding")]
@@ -458,6 +472,9 @@ pub fn check_topic_burn_before_broadcast(
     event: &TopicEvent,
     policy: &TopicBurnPolicy,
 ) -> Result<CheckedTopicBurn, TopicBurnError> {
+    if let Some(lotus_chain_id) = crate::lotus_v2::chain_id_for_network(event.network()) {
+        return check_lotus_topic_burn_before_broadcast(event, policy, lotus_chain_id);
+    }
     let mut members = Vec::with_capacity(event.burn_txs().len());
     let mut direction = None;
     let mut value_wei: u128 = 0;
@@ -484,6 +501,93 @@ pub fn check_topic_burn_before_broadcast(
         direction,
         value_wei,
     })
+}
+
+fn check_lotus_topic_burn_before_broadcast(
+    event: &TopicEvent,
+    policy: &TopicBurnPolicy,
+    chain_id: [u8; 32],
+) -> Result<CheckedTopicBurn, TopicBurnError> {
+    use std::collections::HashSet;
+    let mut members = Vec::with_capacity(event.burn_txs().len());
+    let mut seen_txids = HashSet::with_capacity(event.burn_txs().len());
+    let mut direction = None;
+    let mut total_atoms: u128 = 0;
+    for (index, raw) in event.burn_txs().iter().enumerate() {
+        let member = |reason| TopicBurnError::Member {
+            index,
+            reason: Box::new(reason),
+        };
+        let decoded = crate::lotus_v2::decode_lotus_v2_tx(raw, chain_id)
+            .map_err(|err| member(TopicBurnError::LotusTx(err)))?;
+        if decoded.is_coinbase() {
+            return Err(member(TopicBurnError::LotusTx(
+                crate::lotus_v2::LotusV2Error::InvalidShape("coinbase cannot fund a forum burn"),
+            )));
+        }
+        if !seen_txids.insert(decoded.txid) {
+            return Err(member(TopicBurnError::DuplicateBurnTx));
+        }
+        let Some((member_direction, burn_atoms)) =
+            decoded
+                .extract_forum_burn(event.commitment())
+                .map_err(|err| member(TopicBurnError::LotusTx(err)))?
+        else {
+            return Err(member(TopicBurnError::WrongCommitment));
+        };
+        if burn_atoms == 0 {
+            return Err(member(TopicBurnError::ZeroValue));
+        }
+        if matches!(event, TopicEvent::Post(_)) && member_direction != VoteDirection::Up {
+            return Err(member(TopicBurnError::PostBurnNotUp));
+        }
+        if *direction.get_or_insert(member_direction) != member_direction {
+            return Err(TopicBurnError::MixedDirections);
+        }
+        total_atoms = total_atoms
+            .checked_add(u128::from(burn_atoms))
+            .filter(|total| *total <= i64::MAX as u128)
+            .ok_or(TopicBurnError::TotalTooLarge)?;
+        let (payer, nonce) = decoded.first_outpoint_dedup_key();
+        members.push(DecodedSignedTransaction {
+            tx_hash: Hash32(decoded.txid),
+            chain_id: Some(policy.expected_chain_id),
+            sender: Address(payer),
+            nonce,
+            destination: Some(policy.burn_address),
+            value_wei: u128::from(burn_atoms),
+            input: Vec::new(),
+            max_gas_cost_wei: 0,
+        });
+    }
+    let direction = direction.ok_or_else(|| {
+        TopicBurnError::Infrastructure(Report::msg("a topic event carries no burn"))
+    })?;
+    Ok(CheckedTopicBurn {
+        members,
+        direction,
+        value_wei: total_atoms,
+    })
+}
+
+/// Hand every Lotus v7 burn transaction of `event` to the verified Chronik upstream once.
+pub(crate) async fn hand_lotus_forum_event_to_node(
+    adapter: &crate::chains::BitcoinChainAdapter,
+    event: &TopicEvent,
+    wait: std::time::Duration,
+) -> Vec<Handoff> {
+    use crate::chains::bitcoin::ChronikBroadcastOutcome;
+    let sends = event.burn_txs().iter().map(|raw| async move {
+        match tokio::time::timeout(wait, adapter.chronik_broadcast_tx(raw)).await {
+            Ok(
+                ChronikBroadcastOutcome::Accepted { .. } | ChronikBroadcastOutcome::AlreadyKnown,
+            ) => Handoff::Accepted,
+            Ok(ChronikBroadcastOutcome::Refused { reason, .. }) => Handoff::Refused(reason),
+            Ok(ChronikBroadcastOutcome::Unavailable(reason)) => Handoff::Unknown(reason),
+            Err(_) => Handoff::Unknown("no answer from the Chronik node in time".to_owned()),
+        }
+    });
+    futures::future::join_all(sends).await
 }
 
 fn check_one_burn(

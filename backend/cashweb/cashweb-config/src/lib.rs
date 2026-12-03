@@ -599,6 +599,103 @@ pub struct RegistryConf {
     /// local directory beside `db_path`, which only a single-replica relay may use.
     #[serde(default)]
     pub large_values: Option<LargeValuesConf>,
+    /// Optional Lotus v2 (v7 native transaction) payment admission configuration
+    /// (`[registry.lotus_payment]`). Backed by a configured `[[registry.bitcoin_proxy.chains]]`
+    /// Chronik upstream for the same canonical Lotus v2 chain identifier.
+    #[serde(default)]
+    pub lotus_payment: Option<LotusPaymentConf>,
+}
+
+fn default_lotus_min_value_atoms() -> u64 {
+    546
+}
+
+fn default_lotus_group_write_min_price_atoms() -> u64 {
+    1_000
+}
+
+/// Optional Lotus v2 (v7 native transaction) payment admission configuration
+/// (`[registry.lotus_payment]`).
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct LotusPaymentConf {
+    /// Canonical Lotus v2 chain identifier (`lotus-v2-testnet` or `lotus-v2-regtest`).
+    pub network: String,
+    /// Minimum DM stamp payment value in Lotus atoms (default: 546).
+    #[serde(default = "default_lotus_min_value_atoms")]
+    pub min_value_atoms: u64,
+    /// Optional 64-character hex 32-byte Lotus branch root receiving paid group writes.
+    #[serde(default)]
+    pub group_writes_payee_branch_root: Option<String>,
+    /// Minimum group write price in Lotus atoms (default: 1000).
+    #[serde(default = "default_lotus_group_write_min_price_atoms")]
+    pub group_writes_min_price_atoms: u64,
+}
+
+impl LotusPaymentConf {
+    /// Parse `group_writes_payee_branch_root`, if configured, as 32 raw bytes.
+    pub fn payee_branch_root(&self) -> Result<Option<[u8; 32]>, RegistryConfigError> {
+        let Some(raw) = self.group_writes_payee_branch_root.as_deref() else {
+            return Ok(None);
+        };
+        let stripped = raw.strip_prefix("0x").unwrap_or(raw);
+        if stripped.len() != 64 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(RegistryConfigError::InvalidLotusPayment(
+                "group_writes_payee_branch_root must be 64 hex characters (32 bytes)".into(),
+            ));
+        }
+        let mut out = [0u8; 32];
+        for (i, slot) in out.iter_mut().enumerate() {
+            *slot = u8::from_str_radix(&stripped[2 * i..2 * i + 2], 16).map_err(|_| {
+                RegistryConfigError::InvalidLotusPayment(
+                    "group_writes_payee_branch_root is not valid hex".into(),
+                )
+            })?;
+        }
+        Ok(Some(out))
+    }
+
+    /// Validate that `network` is a supported Lotus v2 chain with a configured Chronik upstream
+    /// in `[registry.bitcoin_proxy]` and valid atom bounds.
+    pub fn validate(&self, bitcoin_proxy: &BitcoinProxyConf) -> Result<(), RegistryConfigError> {
+        const LOTUS_MAX_MONEY: u64 = 1u64 << 62;
+        if !matches!(
+            self.network.as_str(),
+            "lotus-v2-testnet" | "lotus-v2-regtest"
+        ) || protocol_chain(&self.network).is_none()
+        {
+            return Err(RegistryConfigError::InvalidLotusPayment(format!(
+                "network {:?} must be \"lotus-v2-testnet\" or \"lotus-v2-regtest\"",
+                self.network
+            )));
+        }
+        if self.min_value_atoms == 0 || self.min_value_atoms > LOTUS_MAX_MONEY {
+            return Err(RegistryConfigError::InvalidLotusPayment(
+                "min_value_atoms must be between 1 and 2^62".into(),
+            ));
+        }
+        if self.payee_branch_root()?.is_some()
+            && (self.group_writes_min_price_atoms == 0
+                || self.group_writes_min_price_atoms > LOTUS_MAX_MONEY)
+        {
+            return Err(RegistryConfigError::InvalidLotusPayment(
+                "group_writes_min_price_atoms must be between 1 and 2^62".into(),
+            ));
+        }
+        let has_chronik = bitcoin_proxy.enabled
+            && bitcoin_proxy.chains.iter().any(|row| {
+                row.id == self.network
+                    && (row.chronik_upstream_env.is_some() || !row.chronik_upstream_envs.is_empty())
+            });
+        if !has_chronik {
+            return Err(RegistryConfigError::InvalidLotusPayment(format!(
+                "network {} requires [registry.bitcoin_proxy] enabled with a \
+                 [[registry.bitcoin_proxy.chains]] row configuring a Chronik upstream",
+                self.network
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// HTTP dialect of the existing path-style object transport.
@@ -1428,6 +1525,8 @@ pub enum RegistryConfigError {
         /// The directory endpoint.
         endpoint: String,
     },
+    /// `[registry.lotus_payment]` is invalid or lacks its backing Chronik upstream.
+    InvalidLotusPayment(String),
 }
 
 impl fmt::Display for RegistryConfigError {
@@ -1478,6 +1577,9 @@ impl fmt::Display for RegistryConfigError {
                 "[registry.directory] endpoint {endpoint:?} is not the relay's public origin \
                  url {url:?}: set both to the origin clients reach this relay at"
             ),
+            Self::InvalidLotusPayment(detail) => {
+                write!(formatter, "invalid [registry.lotus_payment]: {detail}")
+            }
         }
     }
 }
@@ -1537,6 +1639,9 @@ impl RegistryConf {
             {
                 return Err(RegistryConfigError::InvalidForumBurnAddress);
             }
+        }
+        if let Some(lotus_payment) = &self.lotus_payment {
+            lotus_payment.validate(&self.bitcoin_proxy)?;
         }
         Ok(chain)
     }
@@ -3195,6 +3300,7 @@ continuity_file = "/var/lib/frank/continuity"
                     session_secret_file: None,
                     vapid_private_key_file: None,
                     large_values: None,
+                    lotus_payment: None,
                 },
                 bitcoin_rpc: Some(BitcoindRpcClientConf {
                     url: "https://bitcoin.rpc".to_string(),
@@ -3287,6 +3393,7 @@ continuity_file = "/var/lib/frank/continuity"
                     session_secret_file: None,
                     vapid_private_key_file: None,
                     large_values: None,
+                    lotus_payment: None,
                 },
                 bitcoin_rpc: Some(BitcoindRpcClientConf {
                     url: "https://bitcoin.rpc".to_string(),
@@ -4371,5 +4478,67 @@ min_value_wei = "0"
         quota.timeout_ms = 100;
         quota.max_in_flight = 0;
         assert!(quota.validate().is_err());
+    }
+
+    #[test]
+    fn lotus_payment_config_validates_network_chronik_and_atoms() {
+        let mut bitcoin_proxy = super::BitcoinProxyConf {
+            enabled: true,
+            chains: vec![super::BitcoinProxyChainConf {
+                id: "lotus-v2-testnet".into(),
+                rpc_upstream_env: None,
+                rpc_upstream_envs: vec![],
+                chronik_upstream_env: Some("LOTUS_CHRONIK_URL".into()),
+                chronik_upstream_envs: vec![],
+                electrum_upstream_env: None,
+                electrum_upstream_envs: vec![],
+                checkpoint_height: 1,
+                checkpoint_hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+                    .into(),
+            }],
+            ..Default::default()
+        };
+        let conf: super::LotusPaymentConf = toml::from_str(
+            r#"
+            network = "lotus-v2-testnet"
+            min_value_atoms = 1000
+            group_writes_payee_branch_root = "1111111111111111111111111111111111111111111111111111111111111111"
+            group_writes_min_price_atoms = 2000
+            "#,
+        )
+        .unwrap();
+        assert_eq!(conf.validate(&bitcoin_proxy), Ok(()));
+        assert_eq!(conf.payee_branch_root().unwrap(), Some([0x11; 32]));
+
+        // Rejects non-Lotus network.
+        let mut bad_net = conf.clone();
+        bad_net.network = "monad-testnet".into();
+        assert!(matches!(
+            bad_net.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
+
+        // Rejects zero min_value_atoms.
+        let mut zero_min = conf.clone();
+        zero_min.min_value_atoms = 0;
+        assert!(matches!(
+            zero_min.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
+
+        // Rejects malformed payee branch root.
+        let mut bad_payee = conf.clone();
+        bad_payee.group_writes_payee_branch_root = Some("1234".into());
+        assert!(matches!(
+            bad_payee.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
+
+        // Rejects missing Chronik upstream.
+        bitcoin_proxy.chains[0].chronik_upstream_env = None;
+        assert!(matches!(
+            conf.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
     }
 }
