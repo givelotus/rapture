@@ -2,6 +2,7 @@ import { UnsupportedBaseChainError } from '@frank/wallet/chain/base-chain'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import {
   BASE_CHAIN_SETTING,
+  RAPTURE_DEFAULT_TESTNET_BASE_CHAIN,
   mainBalanceNetworkNames,
   resolveMainWalletChain,
 } from './base-wallet'
@@ -22,13 +23,49 @@ describe('the main-balance network the host configures', () => {
     ).toBeUndefined()
   })
 
-  it('is Lotus v2 when configured, under a test network build', () => {
+  it('is Lotus when configured, under a test network build', () => {
     expect(
       resolveMainWalletChain('lotus-v2-regtest', regtestMessaging),
     ).toMatchObject({ id: 'lotus-v2-regtest', family: 'bitcoin' })
     expect(
       resolveMainWalletChain('lotus-v2-regtest', testnetMessaging)?.id,
     ).toBe('lotus-v2-regtest')
+    expect(
+      resolveMainWalletChain('lotus-v2-testnet', testnetMessaging),
+    ).toMatchObject({
+      id: 'lotus-v2-testnet',
+      family: 'bitcoin',
+      name: 'Lotus Testnet',
+    })
+  })
+
+  it('defaults Rapture testnet builds to Lotus Testnet while allowing explicit overrides and preserving other brands', () => {
+    expect(RAPTURE_DEFAULT_TESTNET_BASE_CHAIN).toBe('lotus-v2-testnet')
+    expect(
+      resolveMainWalletChain(undefined, testnetMessaging, 'rapture'),
+    ).toMatchObject({ id: 'lotus-v2-testnet', family: 'bitcoin' })
+    expect(resolveMainWalletChain('', testnetMessaging, 'rapture')?.id).toBe(
+      'lotus-v2-testnet',
+    )
+    // Explicit override to the messaging chain or regtest always wins over the Rapture default.
+    expect(
+      resolveMainWalletChain('monad-testnet', testnetMessaging, 'rapture'),
+    ).toBeUndefined()
+    expect(
+      resolveMainWalletChain('lotus-v2-regtest', regtestMessaging, 'rapture')
+        ?.id,
+    ).toBe('lotus-v2-regtest')
+    // Rapture mainnet builds do not default to a testnet base wallet.
+    expect(
+      resolveMainWalletChain(undefined, mainnetMessaging, 'rapture'),
+    ).toBeUndefined()
+    // Frank and Signet keep the messaging chain as main wallet unless explicitly configured.
+    expect(
+      resolveMainWalletChain(undefined, testnetMessaging, 'frank'),
+    ).toBeUndefined()
+    expect(
+      resolveMainWalletChain(undefined, testnetMessaging, 'signet'),
+    ).toBeUndefined()
   })
 
   it('refuses unknown identifiers, family names and a network the build mode cannot open', () => {

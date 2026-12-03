@@ -3077,7 +3077,7 @@ export const rawFrFR = {
     headerTitle: 'Pont dApp & Compagnon de persona',
     installExtensionTitle: 'Installer l’extension de navigateur {brand}',
     installExtensionSubtitle:
-      'Connectez {brand} aux applications web Ethereum, Solana, Bitcoin, eCash et Lotus v2 avec des personas anti-supercookies par site.',
+      'Connectez {brand} aux applications web Ethereum, Solana, Bitcoin, eCash et Lotus avec des personas anti-supercookies par site.',
     selectPersonaAriaLabel: 'Sélectionner le persona dApp actif',
     personaDefaultSlot: 'Par défaut #0',
     personaBurnerSlot: 'Jetable #{index}',

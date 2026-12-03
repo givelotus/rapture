@@ -14,7 +14,7 @@ component="$1"
 revision="$2"
 registry="$3"
 release_tag="$4"
-wallet_network="${5-default}"
+wallet_network="${5-lotus-v2-testnet}"
 
 if [[ ! "$revision" =~ ^[a-f0-9]{40}$ ||
       ! "$registry" =~ ^[a-z0-9][a-z0-9.-]*(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$ ||
@@ -51,10 +51,8 @@ command -v jq >/dev/null
 
 case "$component" in
   pwa)
-    base_chain=""
     case "$wallet_network" in
-      default) ;;
-      lotus-v2-testnet)
+      lotus-v2-testnet|monad-testnet)
         if ! jq -e --arg network "$wallet_network" \
             'any(.chains[]; .id == $network)' docs/protocol/chains/v1.json >/dev/null; then
           printf 'Wallet network is unavailable in this source revision.\n' >&2

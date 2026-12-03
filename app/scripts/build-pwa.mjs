@@ -71,6 +71,12 @@ function writeCashWebSignIn(distDir) {
   }
 }
 
+const RAPTURE_DEFAULT_BASE_CHAIN = 'lotus-v2-testnet'
+
+function isMainnetRpcChain(rpcChain) {
+  return typeof rpcChain === 'string' && rpcChain.trim().endsWith('-mainnet')
+}
+
 function buildBrandTarget(brandSlug, customDistDir) {
   const env = {
     ...process.env,
@@ -78,9 +84,20 @@ function buildBrandTarget(brandSlug, customDistDir) {
     ...(customDistDir ? { APP_DIST_DIR: customDistDir } : {}),
   }
   const resolved = resolveAppBrand(env)
+  if (
+    resolved.id === 'rapture' &&
+    !(env.QCLI_FRANK_BASE_CHAIN || '').trim() &&
+    !isMainnetRpcChain(env.QCLI_MONAD_RPC_CHAIN)
+  ) {
+    env.QCLI_FRANK_BASE_CHAIN = RAPTURE_DEFAULT_BASE_CHAIN
+  }
   console.log(
     `[build:pwa] Building brand "${resolved.productName}" (${resolved.id})${
       customDistDir ? ` -> ${customDistDir}` : ''
+    }${
+      env.QCLI_FRANK_BASE_CHAIN
+        ? ` [base-chain: ${env.QCLI_FRANK_BASE_CHAIN}]`
+        : ''
     }`,
   )
   const res = spawnSync(

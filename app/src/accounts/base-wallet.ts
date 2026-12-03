@@ -25,20 +25,35 @@ import {
   type ChainRegistryEntry,
 } from '@frank/wallet/chain/chains-registry'
 import { readViteEnv } from '@frank/wallet/chain/vite-env'
+import { getActiveBrand } from '../config/brand'
 
 /** The one public build setting that names the base chain. */
 export const BASE_CHAIN_SETTING = 'QCLI_FRANK_BASE_CHAIN'
 
 /**
+ * Default base wallet chain for Rapture testnet builds when `QCLI_FRANK_BASE_CHAIN` is not
+ * explicitly configured. Any explicit `QCLI_FRANK_BASE_CHAIN` value (including naming the
+ * messaging chain itself, such as `monad-testnet`) takes precedence.
+ */
+export const RAPTURE_DEFAULT_TESTNET_BASE_CHAIN = 'lotus-v2-testnet'
+
+/**
  * The configured main-balance network when it is not the messaging chain's wallet; undefined
- * when the messaging chain's wallet is the main balance (nothing configured, or it names the
- * messaging chain itself).
+ * when the messaging chain's wallet is the main balance (nothing configured for non-Rapture
+ * brands, or it names the messaging chain itself).
  */
 export function resolveMainWalletChain(
   configured: string | undefined,
   messaging: { chainIdentifier: string; isTestnet?: boolean } = activeChain,
+  brandId?: string,
 ): ChainRegistryEntry | undefined {
-  const entry = resolveBaseChain(configured)
+  const trimmed = configured?.trim()
+  const effective =
+    trimmed ||
+    (brandId === 'rapture' && messaging.isTestnet
+      ? RAPTURE_DEFAULT_TESTNET_BASE_CHAIN
+      : undefined)
+  const entry = resolveBaseChain(effective)
   if (!entry || entry.id === messaging.chainIdentifier) return undefined
   // An EVM wallet is the messaging chain's own (base-chain.ts): another EVM network as the main
   // balance would replace the messaging chain's row of the same kind.
@@ -75,4 +90,8 @@ export function mainBalanceNetworkNames(
  * misconfiguration yet; the build, not the user, has to change.
  */
 export const MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
-  resolveMainWalletChain(readViteEnv(BASE_CHAIN_SETTING))
+  resolveMainWalletChain(
+    readViteEnv(BASE_CHAIN_SETTING),
+    activeChain,
+    getActiveBrand().id,
+  )

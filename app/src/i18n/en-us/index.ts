@@ -2978,7 +2978,7 @@ export const rawEnUS = {
     headerTitle: 'dApp Bridge & Persona Companion',
     installExtensionTitle: 'Install {brand} Browser Extension',
     installExtensionSubtitle:
-      'Connect {brand} to Ethereum, Solana, Bitcoin, eCash, and Lotus v2 web apps with per-site anti-supercookie personas.',
+      'Connect {brand} to Ethereum, Solana, Bitcoin, eCash, and Lotus web apps with per-site anti-supercookie personas.',
     selectPersonaAriaLabel: 'Select active dApp persona',
     personaDefaultSlot: 'Default #0',
     personaBurnerSlot: 'Burner #{index}',

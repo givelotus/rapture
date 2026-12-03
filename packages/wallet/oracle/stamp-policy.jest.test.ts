@@ -1,6 +1,8 @@
 import {
   avuToRawCeil,
+  DEFAULT_CHAIN_STATIC_STAMP_COIN,
   DEFAULT_STAMP_TARGET_AVU,
+  defaultStaticStampForChain,
   quoteDefaultStamp,
   stampPolicyConfig,
 } from "./stamp-policy";
@@ -97,5 +99,12 @@ describe("the default stamp AVU policy", () => {
         minimumStamp: 600n,
       })
     ).toMatchObject({ chainIdentifier: "xec-testnet", amount: 33334n });
+  });
+
+  it("provides static fallback stamp amounts for Lotus testnet and regtest", () => {
+    expect(DEFAULT_CHAIN_STATIC_STAMP_COIN["lotus-v2-testnet"]).toBe("1");
+    expect(DEFAULT_CHAIN_STATIC_STAMP_COIN["lotus-v2-regtest"]).toBe("1");
+    expect(defaultStaticStampForChain("lotus-v2-testnet")).toBe("1");
+    expect(defaultStaticStampForChain("lotus-v2-regtest")).toBe("1");
   });
 });
