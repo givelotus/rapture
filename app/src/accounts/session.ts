@@ -72,7 +72,10 @@ import {
   CustodyError,
   type AccountCustody,
   type CustodySnapshot,
+  type NostrKeyScope,
   type PublicAccount,
+  type SignedNostrEvent,
+  type UnsignedNostrEvent,
   type StageAccount,
   type StageBip39Account,
   type ExpectedActive,
@@ -1317,6 +1320,37 @@ export function createAccountSession(deps: {
           })
         },
       })
+    },
+    /**
+     * Session-bound NIP-07 Nostr public key derivation inside custody (shared or site-specific).
+     * Strictly zero payment authority; no private material leaves custody.
+     */
+    async getNostrPublicKey(scope: NostrKeyScope): Promise<string> {
+      const checkCurrent = captureDerivation()
+      if (state.status !== 'ready' || !custody) {
+        throw new CustodyError('locked')
+      }
+      const pubkey = await custody.getNostrPublicKey(scope)
+      checkCurrent()
+      if (state.status !== 'ready') throw new CustodyError('closed')
+      return pubkey
+    },
+    /**
+     * Session-bound NIP-07 Nostr event signing inside custody (shared or site-specific).
+     * Strictly zero payment authority; no private material leaves custody.
+     */
+    async signNostrEvent(
+      scope: NostrKeyScope,
+      event: UnsignedNostrEvent,
+    ): Promise<SignedNostrEvent> {
+      const checkCurrent = captureDerivation()
+      if (state.status !== 'ready' || !custody) {
+        throw new CustodyError('locked')
+      }
+      const signed = await custody.signNostrEvent(scope, event)
+      checkCurrent()
+      if (state.status !== 'ready') throw new CustodyError('closed')
+      return signed
     },
     /** Account-bound group authority. No account or scoped private key escapes. */
     async getGroupSigner(

@@ -1,4 +1,6 @@
 import { getActiveBrand } from '../src/config/brand'
+import { installNostrBackground } from './nostr-background'
+import { FRANK_NOSTR_BRIDGE_CHANNEL } from './nostr-channel'
 import {
   ExtensionLaunchMode,
   FRANK_DAPP_APPROVALS_CHANGED,
@@ -2699,7 +2701,13 @@ export function installBackgroundBridge(
     'resolve-approval',
     'companion-resolve-approval',
   ])
+  const nostr = installNostrBackground(runtimeScope, {
+    registerListener: false,
+  })
   const unsubscribe = onRuntimeMessage((message: any, sender: any) => {
+    if (message?.channel === FRANK_NOSTR_BRIDGE_CHANNEL) {
+      return nostr.handleMessage(message, sender)
+    }
     if (
       message?.channel !== FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
       (message?.channel !== FRANK_DAPP_BRIDGE_CHANNEL ||
@@ -2713,7 +2721,10 @@ export function installBackgroundBridge(
 
   return {
     state,
-    dispose: unsubscribe,
+    dispose() {
+      unsubscribe()
+      nostr.dispose()
+    },
   }
 }
 

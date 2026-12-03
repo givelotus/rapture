@@ -49,6 +49,7 @@ const coreRegistry = Object.freeze({
   }),
 } as const)
 
+export const NOSTR_DOMAIN_PURPOSE = 'nostr' as const
 export const OPENPGP_DOMAIN_PURPOSE = 'openpgp' as const
 export const OPENPGP_INFO_LABEL = 'frank.openpgp.v1' as const
 export const OPENPGP_ED25519_SUBKEY_INFO = 'frank.openpgp.ed25519.v1' as const
@@ -65,6 +66,11 @@ const registry = Object.freeze({
     code: 6,
     label: OPENPGP_INFO_LABEL,
     interpretation: 'openpgp-ed25519-x25519-master-seed',
+  }),
+  [NOSTR_DOMAIN_PURPOSE]: Object.freeze({
+    code: 8,
+    label: 'frank/domain-root/v1/nostr',
+    interpretation: 'nostr-secp256k1-master-seed',
   }),
 } as const)
 

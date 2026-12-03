@@ -7,6 +7,7 @@
  * It is a plain page, not the Frank app: it needs no account custody, so it
  * opens instantly and never competes with an open Frank view for the account.
  */
+import { mountNostrApprovalPage } from './nostr-approval'
 import { getActiveBrand } from '../src/config/brand'
 import {
   FRANK_DAPP_APPROVALS_CHANGED,
@@ -861,5 +862,10 @@ if (
   typeof document !== 'undefined' &&
   document.getElementById('frank-approval-root')
 ) {
-  mountApprovalPage(document.getElementById('frank-approval-root')!)
+  const root = document.getElementById('frank-approval-root')!
+  if (window.location.search === '?nostr=1') {
+    mountNostrApprovalPage(root, window)
+  } else {
+    mountApprovalPage(root)
+  }
 }

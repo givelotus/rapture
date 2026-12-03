@@ -1,3 +1,5 @@
+import { installNostrInpageProvider } from './nostr-inpage'
+
 export const FRANK_DAPP_BRIDGE_CHANNEL = 'frank-dapp-bridge-v1'
 
 export interface Eip1193RequestArguments {
@@ -395,6 +397,7 @@ export function installInpageProvider(
       // Ignore prototype upgrade errors
     }
     installSolanaWalletStandard(win, win.frankEthereum as FrankInpageProvider)
+    installNostrInpageProvider(win)
     return win.frankEthereum as FrankInpageProvider
   }
 
@@ -407,6 +410,7 @@ export function installInpageProvider(
   }
   announceEip6963Provider(win, provider, instanceUuid)
   installSolanaWalletStandard(win, provider)
+  installNostrInpageProvider(win)
   win.addEventListener('eip6963:requestProvider', () => {
     announceEip6963Provider(win, provider, instanceUuid)
   })

@@ -1,6 +1,11 @@
 import type { RecoveryPublicMetadata } from '@frank/account-recovery'
 import type { VaultReceipt, VaultWriteIntent } from '@frank/account-vault'
 import type { DomainRoot } from '@frank/domain-roots'
+import type {
+  NostrKeyScope,
+  SignedNostrEvent,
+  UnsignedNostrEvent,
+} from './nostr'
 
 export type CustodyErrorCode =
   | 'invalid-input'
@@ -111,6 +116,19 @@ export interface AccountCustody {
     readonly account: PublicAccount
     readonly accountRoot: Uint8Array | null
   }>
+  /**
+   * Derives the active account's x-only secp256k1 Nostr public key (64-char lowercase hex)
+   * for either the shared Nostr identity or an origin-scoped site key. Never exports secret material.
+   */
+  getNostrPublicKey(scope: NostrKeyScope): Promise<string>
+  /**
+   * Signs a validated NIP-01 Nostr event with BIP-340 Schnorr inside custody using the
+   * requested key scope (shared or site-specific). Strictly zero payment authority.
+   */
+  signNostrEvent(
+    scope: NostrKeyScope,
+    event: UnsignedNostrEvent,
+  ): Promise<SignedNostrEvent>
   close(): void
 }
 
