@@ -1,3 +1,4 @@
+import { installNostrContentBridge } from './nostr-content'
 import {
   FRANK_DAPP_BRIDGE_CHANNEL,
   FRANK_PWA_EXTENSION_SYNC_CHANNEL,
@@ -85,6 +86,7 @@ export function installContentScriptBridge(
   }
 
   ensureSafariFallbackInpageScript(win, runtimeScope)
+  const disposeNostrBridge = installNostrContentBridge(win, runtimeScope)
 
   if (win.location && isAllowedSyncOrigin(win.location)) {
     win.__FRANK_EXTENSION_BRIDGE_READY__ = true
@@ -461,6 +463,7 @@ export function installContentScriptBridge(
       reply({ ok: false, reason: 'unavailable' })
     navigationRequests.clear()
     win.removeEventListener('message', handleWindowMessage)
+    disposeNostrBridge()
     unsubscribeRuntime()
     if (typeof api?.storage?.onChanged?.removeListener === 'function') {
       api.storage.onChanged.removeListener(storageListener)

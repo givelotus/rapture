@@ -30,8 +30,30 @@ import {
   type PublicAccount,
 } from './types'
 import { bip39Descriptor } from './bip39'
+import {
+  getNostrPublicKeyFromMaterial,
+  signNostrEventWithMaterial,
+  type NostrKeyScope,
+  type NostrMaterial,
+  type SignedNostrEvent,
+  type UnsignedNostrEvent,
+} from './nostr'
 
 export { CustodyError } from './types'
+export {
+  canonicalNostrOrigin,
+  computeNostrEventId,
+  getNostrPublicKeyFromMaterial,
+  normalizeNostrKeyScope,
+  signNostrEventWithMaterial,
+  validateUnsignedNostrEvent,
+  verifySignedNostrEvent,
+  type NostrKeyMode,
+  type NostrKeyScope,
+  type NostrMaterial,
+  type SignedNostrEvent,
+  type UnsignedNostrEvent,
+} from './nostr'
 export type {
   AccountCustody,
   ActiveCustody,
@@ -432,6 +454,71 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
       } catch (error) {
         accountRoot?.fill(0)
         throw normalized(error)
+      }
+    },
+    async getNostrPublicKey(scope: NostrKeyScope): Promise<string> {
+      let accountRoot: Uint8Array | null = null
+      let bip39Seed: Uint8Array | undefined
+      try {
+        check()
+        const state = await read()
+        if (!state.active) throw new CustodyError('locked')
+        let material: NostrMaterial
+        if (historical(state.active)) {
+          bip39Seed = await openBip39Seed(state.active)
+          material = { kind: 'bip39-seed', bip39Seed }
+        } else {
+          accountRoot = await vault.openAccountRoot(state.active.receipt)
+          if (!accountRoot) throw new CustodyError('unavailable')
+          material = { kind: 'account-root', accountRoot }
+        }
+        const latest = await read()
+        if (
+          latest.revision !== state.revision ||
+          !same(latest.active, state.active)
+        )
+          throw new CustodyError('conflict')
+        check()
+        return getNostrPublicKeyFromMaterial(material, scope)
+      } catch (error) {
+        throw normalized(error)
+      } finally {
+        accountRoot?.fill(0)
+        bip39Seed?.fill(0)
+      }
+    },
+    async signNostrEvent(
+      scope: NostrKeyScope,
+      event: UnsignedNostrEvent,
+    ): Promise<SignedNostrEvent> {
+      let accountRoot: Uint8Array | null = null
+      let bip39Seed: Uint8Array | undefined
+      try {
+        check()
+        const state = await read()
+        if (!state.active) throw new CustodyError('locked')
+        let material: NostrMaterial
+        if (historical(state.active)) {
+          bip39Seed = await openBip39Seed(state.active)
+          material = { kind: 'bip39-seed', bip39Seed }
+        } else {
+          accountRoot = await vault.openAccountRoot(state.active.receipt)
+          if (!accountRoot) throw new CustodyError('unavailable')
+          material = { kind: 'account-root', accountRoot }
+        }
+        const latest = await read()
+        if (
+          latest.revision !== state.revision ||
+          !same(latest.active, state.active)
+        )
+          throw new CustodyError('conflict')
+        check()
+        return signNostrEventWithMaterial(material, scope, event)
+      } catch (error) {
+        throw normalized(error)
+      } finally {
+        accountRoot?.fill(0)
+        bip39Seed?.fill(0)
       }
     },
     close() {

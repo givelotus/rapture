@@ -1,4 +1,5 @@
 import { getActiveBrand } from '../src/config/brand'
+import { installNostrBackground } from './nostr-background'
 import {
   ExtensionLaunchMode,
   FRANK_DAPP_APPROVALS_CHANGED,
@@ -2610,6 +2611,7 @@ export function installBackgroundBridge(
   state: BackgroundBridgeState
   dispose: () => void
 } {
+  const { dispose: disposeNostr } = installNostrBackground(runtimeScope)
   void ensureOffscreenWarmup(runtimeScope)
   void reinjectContentScriptsIntoOpenTabs(runtimeScope)
 
@@ -2713,7 +2715,10 @@ export function installBackgroundBridge(
 
   return {
     state,
-    dispose: unsubscribe,
+    dispose() {
+      unsubscribe()
+      disposeNostr()
+    },
   }
 }
 

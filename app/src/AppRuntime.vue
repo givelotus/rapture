@@ -88,6 +88,7 @@ import {
 } from './composables/useChatSearchShortcut'
 import { useAppOracleFeed } from 'src/composables/useOracleFeed'
 import { FRANK_DAPP_BRIDGE_CHANNEL } from '../src-bex/inpage'
+import { FRANK_NOSTR_BRIDGE_CHANNEL } from '../src-bex/nostr-channel'
 import {
   FRANK_DAPP_APPROVALS_CHANGED,
   FRANK_DAPP_PROVISION_SITE_PERSONAS,
@@ -269,12 +270,73 @@ export default defineComponent({
     }
     // A site waiting on a connect decision gets its custody-derived persona address.
     const offApprovalsChanged = isBrowserExtensionRuntime()
-      ? onRuntimeMessage((message, sender) => {
+      ? onRuntimeMessage<unknown>((message, sender) => {
           const m = message as {
             channel?: unknown
             type?: unknown
             request?: ApprovedDappRequest
           } | null
+          if (
+            m?.channel === FRANK_NOSTR_BRIDGE_CHANNEL &&
+            (m?.type === 'nostr-get-public-key' ||
+              m?.type === 'nostr-sign-event')
+          ) {
+            const extensionApi = getRawExtensionApi()
+            const backgroundUrl =
+              extensionApi?.runtime?.getURL?.('background.js')
+            if (
+              !backgroundUrl ||
+              sender?.id !== extensionApi?.runtime?.id ||
+              sender?.url !== backgroundUrl
+            )
+              return undefined
+            if (accountStatus.status !== 'ready') {
+              return {
+                ok: false,
+                error: {
+                  code: 4900,
+                  message: `Unlock ${
+                    getActiveBrand().productName
+                  } before using Nostr sign-in.`,
+                },
+              }
+            }
+            const nostrMsg = m as {
+              type: 'nostr-get-public-key' | 'nostr-sign-event'
+              scope?: { mode: 'shared' } | { mode: 'site'; origin: string }
+              event?: any
+            }
+            if (!nostrMsg.scope) {
+              return {
+                ok: false,
+                error: { code: -32602, message: 'Invalid Nostr key scope.' },
+              }
+            }
+            if (nostrMsg.type === 'nostr-get-public-key') {
+              return accountSession
+                .getNostrPublicKey(nostrMsg.scope)
+                .then(pubkey => ({ ok: true, pubkey }))
+                .catch(error => ({
+                  ok: false,
+                  error: {
+                    code: 4900,
+                    message:
+                      error instanceof Error ? error.message : String(error),
+                  },
+                }))
+            }
+            return accountSession
+              .signNostrEvent(nostrMsg.scope, nostrMsg.event)
+              .then(signedEvent => ({ ok: true, signedEvent }))
+              .catch(error => ({
+                ok: false,
+                error: {
+                  code: 4200,
+                  message:
+                    error instanceof Error ? error.message : String(error),
+                },
+              }))
+          }
           if (
             m?.channel === FRANK_DAPP_BRIDGE_CHANNEL &&
             m?.type === 'preview-dapp-account'
