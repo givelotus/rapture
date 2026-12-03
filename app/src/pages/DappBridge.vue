@@ -11,7 +11,12 @@
           data-test="dapp-bridge-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-        <q-icon :name="plugIcon" size="18px" class="q-ml-xs q-mr-xs" />
+        <q-icon
+          :name="plugIcon"
+          size="18px"
+          class="dapp-bridge-header-icon q-ml-xs q-mr-xs"
+          data-test="dapp-bridge-header-icon"
+        />
         <q-toolbar-title class="h6">{{
           $t('leftDrawer.dappBridge')
         }}</q-toolbar-title>
@@ -92,5 +97,15 @@ export default defineComponent({
   max-width: 760px;
   width: 100%;
   margin: 0 auto;
+}
+
+.dapp-bridge-header-icon {
+  color: var(--q-theme-header-text, var(--q-on-primary-color-text));
+  fill: currentColor;
+}
+
+.dapp-bridge-header-icon :deep(svg),
+.dapp-bridge-header-icon :deep(path) {
+  fill: currentColor;
 }
 </style>

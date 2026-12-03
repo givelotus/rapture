@@ -119,7 +119,7 @@
             role="alert"
             data-test="send-wallet-unavailable"
           >
-            <q-banner dense rounded class="bg-red-1 text-red-10">
+            <q-banner dense rounded class="app-banner--error">
               {{ $t(openFailure) }}
             </q-banner>
           </q-card-section>
@@ -221,7 +221,7 @@
 
           <q-card-section v-if="!dispatched" class="q-pt-none">
             <q-banner
-              class="bg-amber-1 text-grey-9 q-pa-sm"
+              class="app-banner--warning q-pa-sm"
               rounded
               role="alert"
               data-test="review-warning"
@@ -239,7 +239,7 @@
             role="alert"
             data-test="send-fee-changed"
           >
-            <q-banner dense rounded class="bg-amber-1 text-amber-10">
+            <q-banner dense rounded class="app-banner--warning">
               {{ $t('sendAddressDialog.feeChanged') }}
             </q-banner>
           </q-card-section>
@@ -251,7 +251,7 @@
             role="alert"
             data-test="send-refused"
           >
-            <q-banner dense rounded class="bg-red-1 text-red-10">
+            <q-banner dense rounded class="app-banner--error">
               {{ $t('sendAddressDialog.refused') }}
               <div v-if="refusal" class="text-caption text-break">
                 {{ refusal }}

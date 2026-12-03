@@ -21,9 +21,7 @@
         :style-fn="pageStyle"
       >
         <q-scroll-area
-          ref="chatScroll"
-          @scroll="scrollHandler"
-          class="q-px-sm absolute-full"
+          class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
           <div class="text-h6">v0.3.0 — 2026-10-12</div>
@@ -31,11 +29,13 @@
             <ul>
               <li>
                 <strong>Multi-Chain Unified Wallet &amp; Nakamoto SPV</strong>:
-                Support Monad (`MON`), Ethereum (`ETH`), Solana (`SOL`), eCash
-                (`XEC`), Bitcoin (`BTC`), Bitcoin Cash (`BCH`), Lotus (`XPI`),
-                Dogecoin (`DOGE`), Litecoin (`LTC`), and Tempo (`TEMPO`) under a
-                unified `ChainAdapter` architecture with capability-driven
-                Nakamoto SPV descriptors.
+                Support Monad (<code>MON</code>), Ethereum (<code>ETH</code>),
+                Solana (<code>SOL</code>), eCash (<code>XEC</code>), Bitcoin
+                (<code>BTC</code>), Bitcoin Cash (<code>BCH</code>), Lotus
+                (<code>XPI</code>), Dogecoin (<code>DOGE</code>), Litecoin
+                (<code>LTC</code>), and Tempo (<code>TEMPO</code>) under a
+                unified <code>ChainAdapter</code> architecture with
+                capability-driven Nakamoto SPV descriptors.
               </li>
               <li>
                 <strong>Direct Messages, Forum &amp; Stealth Stamps</strong>:
@@ -47,11 +47,13 @@
                 <strong
                   >Email Bridge, OpenPGP WKD &amp; RFC 5322 Threading</strong
                 >: Bridge conversations to and from standard email with
-                deterministic `Message-ID` / `In-Reply-To` / `References`
-                threading, OpenPGP Web Key Directory
-                (`/.well-known/openpgpkey`), single-record domain discovery
-                (`/.well-known/cashweb.json`), automatic outbound reply
-                allowances, and self-custodial `/onboard` claim links.
+                deterministic <code>Message-ID</code> /
+                <code>In-Reply-To</code> / <code>References</code> threading,
+                OpenPGP Web Key Directory
+                (<code>/.well-known/openpgpkey</code>), single-record domain
+                discovery (<code>/.well-known/cashweb.json</code>), automatic
+                outbound reply allowances, and self-custodial
+                <code>/onboard</code> claim links.
               </li>
               <li>
                 <strong
@@ -91,10 +93,10 @@
                 activation.
               </li>
               <li>
-                <strong>AVU Energy Oracle (`1 AVU = 1 kWh`)</strong>: Value
-                balances and default message stamps against global electrical
-                energy (`GET /oracle/v1/feed`) with multi-timeframe price and
-                parity charts.
+                <strong>AVU Energy Oracle (<code>1 AVU = 1 kWh</code>)</strong>:
+                Value balances and default message stamps against global
+                electrical energy (<code>GET /oracle/v1/feed</code>) with
+                multi-timeframe price and parity charts.
               </li>
             </ul>
           </div>
@@ -133,7 +135,7 @@
               <li>Use percent instead of vw for post size (#494)</li>
               <li>Fix width on small devices (#493)</li>
               <li>Fix margin in reply view (#492)</li>
-              <li>Add `top` sort to Forum (#491)</li>
+              <li>Add <code>top</code> sort to Forum (#491)</li>
               <li>Fix Threshold filtering on Forum (#490)</li>
               <li>Add some configurability to the Forum feed (#489)</li>
               <li>(sorts) Update POST UX (#487)</li>
@@ -144,7 +146,8 @@
               <li>Add toast on post, and ensure it loads (#483)</li>
               <li>Fix topic filtering button on Forum (#482)</li>
               <li>
-                Protect `/forum/new-post` route for non-signed up users (#481)
+                Protect <code>/forum/new-post</code> route for non-signed up
+                users (#481)
               </li>
               <li>Open links in new browser tab (#480)</li>
               <li>Add message markdown preview (#479)</li>
@@ -156,7 +159,7 @@
               <li>Invert ChatLayout to be above the actual Chat page (#472)</li>
               <li>Change formatting of timestamps in forum (#467)</li>
               <li>Update Android manifests for Google Play (#468)</li>
-              <li>Fix type warning on `errorNotify`</li>
+              <li>Fix type warning on <code>errorNotify</code></li>
               <li>
                 Upgrade quasar and capacitor to latest version within channel
               </li>
@@ -299,7 +302,7 @@
           <div class="text-body1">
             <ul>
               <li>Use XAddresses</li>
-              <li>Use `Lotus` and `XPI` units</li>
+              <li>Use <code>Lotus</code> and <code>XPI</code> units</li>
             </ul>
           </div>
 
@@ -364,74 +367,25 @@
             </ul>
           </div>
         </q-scroll-area>
-        <q-page-sticky
-          position="bottom-right"
-          :offset="[18, 18]"
-          v-show="!bottom"
-        >
-          <q-btn
-            round
-            size="md"
-            icon="keyboard_arrow_down"
-            color="accent"
-            :aria-label="$t('a11y.scrollToLatest')"
-            @click="scrollBottom"
-          />
-        </q-page-sticky>
       </q-page>
     </q-page-container>
   </div>
 </template>
 
 <script lang="ts">
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent } from 'vue'
 
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
-import { QScrollArea } from 'quasar'
 import { viewportPageStyle } from 'src/utils/layout'
-
-const scrollDuration = 0
 
 export default defineComponent({
   props: {},
   components: {},
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
-    const bottom = ref(false)
-    const chatScroll = ref<QScrollArea | null>(null)
-
     return {
       myDrawerOpen: useMyDrawerOpen(),
-      bottom,
-      chatScroll,
       pageStyle: viewportPageStyle,
-      scrollBottom() {
-        const scrollArea = chatScroll.value
-        if (!scrollArea) {
-          // Not mounted yet
-          return
-        }
-        nextTick(() =>
-          scrollArea.setScrollPercentage('vertical', 1.0, scrollDuration),
-        )
-      },
-      scrollHandler(details: {
-        verticalSize: number
-        verticalContainerSize: number
-        verticalPosition: number
-      }) {
-        if (
-          // Ten pixels from bottom
-          details.verticalSize -
-            details.verticalPosition -
-            details.verticalContainerSize <=
-          10
-        ) {
-          bottom.value = true
-        } else {
-          bottom.value = false
-        }
-      },
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },
@@ -441,6 +395,14 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.changelog-scroll code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.14);
+}
+
 .reply {
   padding: 5px 0;
   color: var(--q-color-text);

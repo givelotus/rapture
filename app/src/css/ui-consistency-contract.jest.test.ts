@@ -311,4 +311,102 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
       wrapper.unmount()
     })
   })
+
+  describe('4. Dark-Mode Alerts, Contrast, Sidebar Clipping & Mobile Address Truncation (#2163)', () => {
+    const lightScss = fs.readFileSync(
+      path.resolve(__dirname, 'light-mode.scss'),
+      'utf8',
+    )
+    const darkScss = fs.readFileSync(
+      path.resolve(__dirname, 'dark-mode.scss'),
+      'utf8',
+    )
+
+    it('defines theme-aware semantic alert tokens in light and dark mode and banner utilities in app.scss', () => {
+      for (const css of [lightScss, darkScss]) {
+        expect(css).toContain('--q-alert-warning-bg:')
+        expect(css).toContain('--q-alert-warning-text:')
+        expect(css).toContain('--q-alert-error-bg:')
+        expect(css).toContain('--q-alert-error-text:')
+        expect(css).toContain('--q-alert-neutral-bg:')
+        expect(css).toContain('--q-alert-neutral-text:')
+      }
+      expect(appScss).toContain('.app-banner--warning')
+      expect(appScss).toContain('.app-banner--error')
+      expect(appScss).toContain('.app-banner--neutral')
+      expect(appScss).toMatch(
+        /\.q-icon\s*>\s*svg\s*\{[\s\S]*?fill:\s*currentColor/,
+      )
+    })
+
+    it('uses theme-aware alert banners instead of hardcoded light surfaces in wallet, sidebar notice, and send views', () => {
+      const checkedFiles = [
+        'pages/Wallet.vue',
+        'pages/Send.vue',
+        'pages/SendContact.vue',
+        'components/OwnProfileUncheckedNotice.vue',
+        'components/wallet/EarlierWalletStateNotice.vue',
+      ]
+      for (const rel of checkedFiles) {
+        const content = fs.readFileSync(path.join(APP_SRC_DIR, rel), 'utf8')
+        expect(content).not.toMatch(/\bbg-(?:amber|orange|red)-1\b/)
+        expect(content).toMatch(/\bapp-banner--(?:warning|error|neutral)\b/)
+      }
+    })
+
+    it('uses theme-aware icon fill on DappBridge header and primary-text tokens on selected/pill dark-mode labels', () => {
+      const dappBridge = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'pages/DappBridge.vue'),
+        'utf8',
+      )
+      expect(dappBridge).toContain('dapp-bridge-header-icon')
+      expect(dappBridge).toContain('--q-theme-header-text')
+      expect(dappBridge).toContain('fill: currentColor')
+
+      const walletPanel = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'components/panels/WalletPanel.vue'),
+        'utf8',
+      )
+      expect(walletPanel).toMatch(
+        /\.active-chat-list-item\s*\{[\s\S]*?color:\s*var\(--q-theme-primary-text,\s*var\(--q-primary\)\)/,
+      )
+
+      const chatList = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'components/chat/ChatList.vue'),
+        'utf8',
+      )
+      expect(chatList).toMatch(
+        /\.screener-chip--tollbooth\s*\{[\s\S]*?color:\s*var\(--q-theme-primary-text,\s*var\(--q-primary/,
+      )
+    })
+
+    it('prevents vertical clipping on 2-line wallet sidebar rows and adds ellipsis/gap on mobile receive address', () => {
+      const walletPanel = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'components/panels/WalletPanel.vue'),
+        'utf8',
+      )
+      expect(walletPanel).toMatch(
+        /\.wallet-list-item\s*\{[\s\S]*?height:\s*auto/,
+      )
+      expect(walletPanel).not.toMatch(
+        /\.wallet-list-item\s*\{[^}]*(?:^|[\s;])height:\s*(?:56|64)px/,
+      )
+      expect(walletPanel).toMatch(
+        /\.wallet-row-balance\s*\{[\s\S]*?display:\s*flex[\s\S]*?overflow:\s*visible/,
+      )
+      expect(walletPanel).toContain('wallet-row-balance-text ellipsis')
+
+      const walletPage = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'pages/Wallet.vue'),
+        'utf8',
+      )
+      expect(walletPage).toContain('wallet-receive-address-input')
+      expect(walletPage).toMatch(
+        /\.wallet-receive-address-input\s*:deep\(\.q-field__native\)\s*\{[\s\S]*?min-width:\s*0[\s\S]*?overflow:\s*hidden[\s\S]*?text-overflow:\s*ellipsis/,
+      )
+      expect(walletPage).toMatch(
+        /\.wallet-receive-address-input\s*:deep\(\.q-field__control\)\s*\{[\s\S]*?gap:\s*8px/,
+      )
+    })
+  })
 })

@@ -891,7 +891,7 @@ export default defineComponent({
 // established, much more visible background+color pattern used everywhere else in the app.
 .active-chat-list-item {
   background: var(--q-color-bg-active);
-  color: var(--q-primary);
+  color: var(--q-theme-primary-text, var(--q-primary));
 }
 
 .topic-list-item {
@@ -914,12 +914,12 @@ export default defineComponent({
 
 .active-topic-item {
   background: var(--q-color-bg-active);
-  color: var(--q-primary);
+  color: var(--q-theme-primary-text, var(--q-primary));
   font-weight: 600;
 
   .topic-hash {
     opacity: 1;
-    color: var(--q-primary);
+    color: var(--q-theme-primary-text, var(--q-primary));
   }
 }
 

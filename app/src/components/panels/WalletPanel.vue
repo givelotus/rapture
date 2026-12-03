@@ -54,22 +54,24 @@
               </q-item-label>
               <q-item-label
                 caption
-                class="wallet-row-balance ellipsis"
+                class="wallet-row-balance"
                 :data-test="wallet.balanceDataTest"
                 :title="nativeBalanceTitle(wallet.id)"
                 :aria-label="nativeBalanceTitle(wallet.id)"
               >
-                <q-icon
-                  v-if="isBalanceStale(wallet.id)"
-                  name="history"
-                  size="14px"
-                  class="q-mr-xs"
-                  aria-hidden="true"
-                  :data-test="`${wallet.id}-balance-stale-indicator`"
-                />{{ nativeBalance(wallet.id) }}
+                <span class="wallet-row-balance-text ellipsis">
+                  <q-icon
+                    v-if="isBalanceStale(wallet.id)"
+                    name="history"
+                    size="14px"
+                    class="q-mr-xs"
+                    aria-hidden="true"
+                    :data-test="`${wallet.id}-balance-stale-indicator`"
+                  />{{ nativeBalance(wallet.id) }}
+                </span>
                 <mailbox-status-indicator
                   v-if="wallet.isMessaging"
-                  class="q-ml-xs"
+                  class="wallet-row-status-indicator"
                 />
               </q-item-label>
             </q-item-section>
@@ -144,22 +146,24 @@
                   </q-item-label>
                   <q-item-label
                     caption
-                    class="wallet-row-balance ellipsis"
+                    class="wallet-row-balance"
                     :data-test="wallet.balanceDataTest"
                     :title="nativeBalanceTitle(wallet.id)"
                     :aria-label="nativeBalanceTitle(wallet.id)"
                   >
-                    <q-icon
-                      v-if="isBalanceStale(wallet.id)"
-                      name="history"
-                      size="14px"
-                      class="q-mr-xs"
-                      aria-hidden="true"
-                      :data-test="`${wallet.id}-balance-stale-indicator`"
-                    />{{ nativeBalance(wallet.id) }}
+                    <span class="wallet-row-balance-text ellipsis">
+                      <q-icon
+                        v-if="isBalanceStale(wallet.id)"
+                        name="history"
+                        size="14px"
+                        class="q-mr-xs"
+                        aria-hidden="true"
+                        :data-test="`${wallet.id}-balance-stale-indicator`"
+                      />{{ nativeBalance(wallet.id) }}
+                    </span>
                     <mailbox-status-indicator
                       v-if="wallet.isMessaging"
-                      class="q-ml-xs"
+                      class="wallet-row-status-indicator"
                     />
                   </q-item-label>
                 </q-item-section>
@@ -314,10 +318,11 @@ function openBackup() {
   flex-wrap: nowrap;
 }
 .wallet-list-item {
-  height: 64px;
+  height: auto;
   min-height: 64px;
-  padding: 12px;
+  padding: 10px 12px;
   gap: 12px;
+  align-items: center;
 }
 .wallet-icon-slot {
   flex: 0 0 40px;
@@ -340,7 +345,7 @@ function openBackup() {
   gap: 6px;
   font-size: 15px;
   line-height: 20px;
-  height: 20px;
+  min-height: 20px;
 }
 .wallet-row-name > span {
   min-width: 0;
@@ -354,17 +359,29 @@ function openBackup() {
   height: 16px;
 }
 .wallet-row-balance {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   font-size: 13px;
-  line-height: 16px;
-  height: 16px;
-  margin-top: 4px;
+  line-height: 18px;
+  min-height: 20px;
+  margin-top: 2px;
+  overflow: visible;
+}
+.wallet-row-balance-text {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.wallet-row-status-indicator {
+  flex-shrink: 0;
 }
 @container (max-width: 280px) {
   .wallet-list-item {
-    height: 56px;
+    height: auto;
     min-height: 56px;
-    padding: 12px;
-    gap: 12px;
+    padding: 8px 12px;
+    gap: 10px;
   }
   .wallet-icon-slot {
     flex-basis: 32px;
@@ -378,13 +395,13 @@ function openBackup() {
   .wallet-row-name {
     font-size: 14px;
     line-height: 18px;
-    height: 18px;
+    min-height: 18px;
   }
   .wallet-row-balance {
     font-size: 12px;
-    line-height: 14px;
-    height: 14px;
-    margin-top: 0;
+    line-height: 16px;
+    min-height: 20px;
+    margin-top: 2px;
   }
 }
 .wallet-backup-footer {
@@ -403,7 +420,7 @@ function openBackup() {
   padding: 12px 16px;
   border: 0;
   background: transparent;
-  color: var(--q-primary);
+  color: var(--q-theme-primary-text, var(--q-primary));
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -427,6 +444,6 @@ function openBackup() {
 
 .active-chat-list-item {
   background: var(--q-color-bg-active);
-  color: var(--q-primary);
+  color: var(--q-theme-primary-text, var(--q-primary));
 }
 </style>

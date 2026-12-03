@@ -9,6 +9,15 @@ body.body--light {
   --q-message-text-received: #1f1612;
   --q-reply-bg: rgba(255, 255, 255, 0.44);
   --q-reply-border-left: 4px solid var(--q-primary, #c8431e);
+  --q-alert-warning-bg: #fff8e1;
+  --q-alert-warning-text: #5d4037;
+  --q-alert-warning-border: rgba(217, 119, 6, 0.3);
+  --q-alert-error-bg: #ffebee;
+  --q-alert-error-text: #b71c1c;
+  --q-alert-error-border: rgba(220, 38, 38, 0.25);
+  --q-alert-neutral-bg: #eeeeee;
+  --q-alert-neutral-text: #212121;
+  --q-alert-neutral-border: rgba(0, 0, 0, 0.12);
   --q-chat-background: radial-gradient(
       ellipse 900px 700px at 12% -10%,
       rgba(200, 67, 30, 0.09),
