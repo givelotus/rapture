@@ -671,6 +671,7 @@ export const rawFrFR = {
       'Frank combine des identités cryptographiques sans permission avec de véritables enjeux économiques. Les expéditeurs paient pour capter l’attention, les publications publiques brûlent de la valeur et la vie privée est préservée par des transactions furtives ambiantes.',
     createAccount: 'Créer un compte',
     restoreBackup: 'Restaurer une sauvegarde',
+    pairDevice: 'Associer / Lier un appareil existant',
     pairWithPin: 'Copier le compte avec un code PIN',
     openExtensionTab: 'Ouvrir l’extension dans un onglet',
     createAccountSubtitle:
@@ -2698,6 +2699,73 @@ export const rawFrFR = {
       'Aucun compte en attente. Choisissez d’abord Afficher le code PIN dans l’autre fenêtre.',
     restoreFailed:
       'Impossible de restaurer le compte. Relancez la synchronisation.',
+  },
+  pairDevice: {
+    menuLabel: 'Associer / Ajouter un appareil',
+    title: 'Associer / Ajouter un appareil',
+    receiveTitle: 'Associer cet appareil',
+    directionSendBadge: 'Cet appareil (connecté) → Nouvel appareil',
+    directionSendHeadline:
+      'Envoyer votre compte depuis cet appareil → nouvel appareil',
+    directionSendSubtext:
+      'Scannez le code QR affiché sur votre nouvel appareil ou collez son code d’association. Votre clé de compte et vos préférences sont chiffrées de bout en bout.',
+    directionReceiveBadge: 'Appareil connecté → Cet appareil (nouveau)',
+    directionReceiveHeadline:
+      'Recevoir votre compte sur cet appareil depuis votre appareil connecté',
+    directionReceiveSubtext:
+      'Scannez ce code QR depuis votre appareil connecté dans Plus → Associer / Ajouter un appareil.',
+    scanQrButton: 'Scanner le code QR avec la caméra',
+    hideCameraButton: 'Masquer la caméra',
+    scannerInvalidQr:
+      'Code QR d’association invalide. Pointez vers le code QR d’association de l’autre appareil.',
+    manualCodeLabel: 'Code ou lien d’association',
+    manualCodeHint:
+      'Collez le code d’association de l’autre appareil, ou saisissez son identifiant de session et son code PIN à 6 chiffres ci-dessous.',
+    pinInputLabel: 'Code PIN à 6 chiffres (si séparé)',
+    continueButton: 'Continuer',
+    invalidCodeError:
+      'Saisissez un code d’association valide (ou l’identifiant de session et le code PIN à 6 chiffres).',
+    switchToShowQr: 'Ou afficher un code QR sur cet appareil',
+    switchToScanOrEnter: 'Ou scanner / saisir un code',
+    confirmTitle: 'Confirmer l’envoi de votre compte',
+    confirmDescription:
+      'Vous êtes sur le point d’envoyer votre compte chiffré et vos préférences de cet appareil vers le nouvel appareil.',
+    confirmCodeLabel: 'Code de vérification',
+    confirmCodeCheck:
+      'Vérifiez que ce code à 6 chiffres correspond à celui affiché sur votre nouvel appareil.',
+    confirmPrivacyNote:
+      'Seuls votre clé de compte et vos préférences portables (thème, langue, relais, notifications) sont transférés. Les soldes se resynchronisent depuis le réseau.',
+    confirmSendButton: 'Confirmer et envoyer le compte',
+    generateQrTitle: 'Afficher un code QR d’association sur cet appareil',
+    generateQrHint:
+      'Utilisez cette option si votre nouvel appareil dispose d’une caméra. Gardez cet écran ouvert jusqu’à la fin.',
+    generateQrButton: 'Générer le code QR et le code',
+    verificationPinLabel: 'Code de vérification à 6 chiffres',
+    copyCodeButton: 'Copier le code d’association',
+    codeCopied: 'Code d’association copié',
+    expiresHint: 'Expire automatiquement après 2 minutes. Usage unique.',
+    regenerateButton: 'Générer un nouveau code',
+    statusWaitingForNew: 'En attente du nouvel appareil…',
+    statusWaitingForSignedIn: 'En attente de l’appareil connecté…',
+    statusVerifying: 'Vérification du code…',
+    statusSending: 'Envoi du compte chiffré et des réglages…',
+    statusReceiving: 'Réception du compte chiffré et des réglages…',
+    statusPairedSend:
+      'Appareil associé ! Compte et réglages envoyés en toute sécurité.',
+    statusPairedReceive:
+      'Appareil associé ! Votre compte et vos réglages sont prêts sur cet appareil.',
+    statusPinMismatch:
+      'Le code de vérification ne correspond pas. Vérifiez le code et réessayez.',
+    statusExpired:
+      'Ce code d’association a expiré. Générez un nouveau code pour réessayer.',
+    statusEnded:
+      'Trop de tentatives échouées. Lancez une nouvelle session d’association.',
+    statusFailed:
+      'L’association a échoué. Vérifiez votre connexion et réessayez.',
+    extensionSyncLink:
+      'Synchroniser avec l’extension du navigateur (même navigateur)',
+    restoreBackupLink: 'Restaurer une sauvegarde à la place',
+    preparingSession: 'Création d’une session d’association sécurisée…',
   },
   onboard: {
     toolbarTitle: 'Inscription Frank',

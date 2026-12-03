@@ -32,6 +32,12 @@ export const SETTINGS_ROW_GROUPS: readonly (readonly SettingsRow[])[] = [
   SETTINGS_SECTIONS.map(s => ({ ...s, section: s.id })),
   [
     {
+      id: 'pair-device',
+      icon: 'devices',
+      labelKey: 'pairDevice.menuLabel',
+      route: '/pair-device',
+    },
+    {
       id: 'backup',
       icon: 'security',
       labelKey: 'accountRecovery.backup_account_codex32',

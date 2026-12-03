@@ -40,6 +40,21 @@
         <q-item
           clickable
           v-ripple
+          data-test="pair-device-button"
+          @click="openPairDevice"
+        >
+          <q-item-section avatar>
+            <q-icon name="devices" />
+          </q-item-section>
+
+          <q-item-section>
+            {{ $t('pairDevice.menuLabel') }}
+          </q-item-section>
+        </q-item>
+
+        <q-item
+          clickable
+          v-ripple
           data-test="backup-codex32-button"
           @click="openBackup"
         >
@@ -150,6 +165,14 @@ export default defineComponent({
       return getRouter()?.push('/settings')
     }
 
+    function openPairDevice() {
+      const r = getRouter()
+      maybeCloseDrawer('/pair-device')
+      if (r) {
+        return r.push('/pair-device')
+      }
+    }
+
     function openBackup() {
       const r = getRouter()
       maybeCloseDrawer('/backup')
@@ -204,6 +227,7 @@ export default defineComponent({
       inbox,
       myAddress,
       openSettings,
+      openPairDevice,
       openBackup,
       openBackupDialog: openBackup,
       openProfile,

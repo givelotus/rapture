@@ -1,0 +1,657 @@
+<template>
+  <q-page-container class="col full-height overflow-hidden">
+    <q-page
+      class="pair-device-page q-pa-md"
+      :style-fn="viewportPageStyle"
+      data-test="pair-device-send-page"
+    >
+      <main class="pair-device-content">
+        <div class="row items-center justify-between q-mb-sm">
+          <q-btn
+            flat
+            no-caps
+            icon="arrow_back"
+            :label="$t('accountSync.back')"
+            data-test="pair-back"
+            @click="goBack"
+          />
+        </div>
+
+        <h1 class="text-h5 text-weight-bold q-mt-none q-mb-sm">
+          {{ $t('pairDevice.title') }}
+        </h1>
+
+        <!-- Unmistakable directional banner: This Device -> New Device -->
+        <q-banner
+          rounded
+          class="pair-direction-banner pair-direction-banner--send q-mb-md"
+          data-test="pair-direction-send"
+        >
+          <template #avatar>
+            <q-icon name="devices" color="primary" size="28px" />
+          </template>
+          <div
+            class="text-caption text-weight-bold text-primary text-uppercase"
+          >
+            {{ $t('pairDevice.directionSendBadge') }}
+          </div>
+          <div class="text-subtitle2 text-weight-medium">
+            {{ $t('pairDevice.directionSendHeadline') }}
+          </div>
+          <div class="text-caption q-mt-xs">
+            {{ $t('pairDevice.directionSendSubtext') }}
+          </div>
+        </q-banner>
+
+        <!-- Completed state -->
+        <q-card
+          v-if="phase === 'paired'"
+          flat
+          bordered
+          class="q-pa-lg text-center"
+          data-test="pair-send-complete"
+        >
+          <q-icon name="check_circle" color="positive" size="56px" />
+          <div class="text-h6 q-mt-sm">
+            {{ $t('pairDevice.statusPairedSend') }}
+          </div>
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            class="q-mt-md"
+            :label="$t('accountSync.done')"
+            to="/settings"
+            replace
+            data-test="pair-send-done"
+          />
+        </q-card>
+
+        <!-- Explicit confirmation card before exporting custody or transmitting -->
+        <q-card
+          v-else-if="pendingTarget && !sending"
+          flat
+          bordered
+          class="q-pa-md"
+          data-test="pair-confirm-card"
+        >
+          <div class="text-h6 text-weight-bold q-mb-xs">
+            {{ $t('pairDevice.confirmTitle') }}
+          </div>
+          <p class="text-body2 q-mb-md">
+            {{ $t('pairDevice.confirmDescription') }}
+          </p>
+
+          <div
+            class="pair-confirm-code-box q-pa-md rounded-borders text-center q-mb-md"
+          >
+            <div class="text-caption text-uppercase">
+              {{ $t('pairDevice.confirmCodeLabel') }}
+            </div>
+            <output
+              class="pair-pin-display text-h4 text-weight-bold"
+              data-test="pair-confirm-pin"
+            >
+              {{ formatDisplayPin(pendingTarget.pin) }}
+            </output>
+            <div class="text-caption q-mt-xs">
+              {{ $t('pairDevice.confirmCodeCheck') }}
+            </div>
+          </div>
+
+          <p class="text-caption q-mb-md">
+            {{ $t('pairDevice.confirmPrivacyNote') }}
+          </p>
+
+          <div class="row q-gutter-sm">
+            <q-btn
+              unelevated
+              no-caps
+              color="primary"
+              icon="lock_open"
+              :label="$t('pairDevice.confirmSendButton')"
+              data-test="pair-confirm-send-btn"
+              @click="confirmAndSend"
+            />
+            <q-btn
+              flat
+              no-caps
+              :label="$t('accountSync.cancel')"
+              data-test="pair-confirm-cancel-btn"
+              @click="resetFlow"
+            />
+          </div>
+        </q-card>
+
+        <!-- Live transfer progress -->
+        <q-card
+          v-else-if="sending"
+          flat
+          bordered
+          class="q-pa-md"
+          data-test="pair-send-progress"
+        >
+          <div class="row items-center q-gutter-sm q-mb-md">
+            <q-spinner color="primary" size="24px" />
+            <div
+              role="status"
+              aria-live="polite"
+              class="text-subtitle1 text-weight-medium"
+              data-test="pair-send-status"
+            >
+              {{ phaseLabel }}
+            </div>
+          </div>
+          <q-btn
+            flat
+            no-caps
+            :label="$t('accountSync.cancel')"
+            data-test="pair-send-cancel"
+            @click="cancelSession"
+          />
+        </q-card>
+
+        <!-- Reverse mode: Show QR + code on this signed-in device -->
+        <q-card
+          v-else-if="mode === 'show-qr'"
+          flat
+          bordered
+          class="q-pa-md"
+          data-test="pair-send-show-qr-panel"
+        >
+          <div class="text-subtitle1 text-weight-bold q-mb-xs">
+            {{ $t('pairDevice.generateQrTitle') }}
+          </div>
+          <p class="text-body2 q-mb-md">
+            {{ $t('pairDevice.generateQrHint') }}
+          </p>
+
+          <template v-if="!hostSession">
+            <q-btn
+              unelevated
+              no-caps
+              color="primary"
+              icon="qr_code_2"
+              :loading="preparingHost"
+              :disable="preparingHost"
+              :label="$t('pairDevice.generateQrButton')"
+              data-test="pair-generate-qr-btn"
+              @click="startHostQrSession"
+            />
+          </template>
+          <template v-else>
+            <div class="column items-center q-my-sm">
+              <div
+                class="q-pa-md bg-white rounded-borders shadow-1"
+                data-test="pair-host-qr-box"
+              >
+                <qrcode-vue :value="hostSession.qrUri" :size="208" level="M" />
+              </div>
+
+              <div class="q-mt-md text-center">
+                <div class="text-caption text-uppercase">
+                  {{ $t('pairDevice.verificationPinLabel') }}
+                </div>
+                <output
+                  class="pair-pin-display text-h4 text-weight-bold"
+                  data-test="pair-host-pin"
+                >
+                  {{ formatDisplayPin(hostSession.pin) }}
+                </output>
+              </div>
+
+              <q-btn
+                outline
+                dense
+                no-caps
+                color="primary"
+                icon="content_copy"
+                class="q-mt-sm"
+                :label="
+                  copied
+                    ? $t('pairDevice.codeCopied')
+                    : $t('pairDevice.copyCodeButton')
+                "
+                data-test="pair-copy-code-btn"
+                @click="copyManualCode(hostSession.manualCode)"
+              />
+
+              <div
+                role="status"
+                aria-live="polite"
+                class="text-body2 text-primary q-mt-md"
+                data-test="pair-host-status"
+              >
+                {{ phaseLabel }}
+              </div>
+              <div class="text-caption q-mt-xs">
+                {{ $t('pairDevice.expiresHint') }}
+              </div>
+            </div>
+
+            <div class="row q-gutter-sm q-mt-md justify-center">
+              <q-btn
+                v-if="
+                  phase === 'expired' || phase === 'ended' || phase === 'failed'
+                "
+                unelevated
+                no-caps
+                color="primary"
+                :label="$t('pairDevice.regenerateButton')"
+                data-test="pair-regenerate-btn"
+                @click="startHostQrSession"
+              />
+              <q-btn
+                flat
+                no-caps
+                :label="$t('accountSync.cancel')"
+                data-test="pair-host-cancel-btn"
+                @click="cancelSession"
+              />
+            </div>
+          </template>
+
+          <q-separator class="q-my-md" />
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            icon="qr_code_scanner"
+            :label="$t('pairDevice.switchToScanOrEnter')"
+            data-test="pair-switch-to-scan"
+            @click="switchMode('scan')"
+          />
+        </q-card>
+
+        <!-- Default WhatsApp-Web-style mode: Scan new device QR or enter pairing code -->
+        <q-card
+          v-else
+          flat
+          bordered
+          class="q-pa-md"
+          data-test="pair-send-scan-panel"
+        >
+          <PairingQrScanner @scan="onQrScanned" />
+
+          <q-separator class="q-my-md" />
+
+          <form data-test="pair-manual-form" @submit.prevent="submitManualCode">
+            <q-input
+              v-model="manualCode"
+              outlined
+              dense
+              :label="$t('pairDevice.manualCodeLabel')"
+              :hint="$t('pairDevice.manualCodeHint')"
+              data-test="pair-manual-code-input"
+            />
+            <q-input
+              v-model="manualPin"
+              outlined
+              dense
+              class="q-mt-sm"
+              inputmode="numeric"
+              :maxlength="6"
+              :label="$t('pairDevice.pinInputLabel')"
+              data-test="pair-manual-pin-input"
+            />
+            <div class="row q-gutter-sm q-mt-md">
+              <q-btn
+                unelevated
+                no-caps
+                color="primary"
+                type="submit"
+                :disable="!manualCode.trim()"
+                :label="$t('pairDevice.continueButton')"
+                data-test="pair-manual-continue-btn"
+              />
+            </div>
+          </form>
+
+          <q-separator class="q-my-md" />
+          <div class="column items-start q-gutter-xs">
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              icon="qr_code_2"
+              :label="$t('pairDevice.switchToShowQr')"
+              data-test="pair-switch-to-show-qr"
+              @click="switchMode('show-qr')"
+            />
+            <q-btn
+              v-if="extensionSyncAvailable"
+              flat
+              dense
+              no-caps
+              color="secondary"
+              icon="extension"
+              :label="$t('pairDevice.extensionSyncLink')"
+              to="/account-sync/send"
+              data-test="pair-extension-sync-link"
+            />
+          </div>
+        </q-card>
+
+        <p
+          v-if="errorMessage"
+          role="alert"
+          class="text-negative q-mt-md"
+          data-test="pair-send-error"
+        >
+          {{ errorMessage }}
+        </p>
+      </main>
+    </q-page>
+  </q-page-container>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import QrcodeVue from 'qrcode.vue'
+import { copyToClipboard } from 'quasar'
+import { getActiveBrand } from '../config/brand'
+import { accountSession, accountStatus } from '../accounts/session'
+import { useProfileStore } from '../stores/my-profile'
+import { getOwnCanonicalAddress } from '../utils/own-address'
+import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
+import { useTranslate } from '../composables/useTranslate'
+import { returnTo } from '../utils/navigation'
+import { viewportPageStyle } from '../utils/layout'
+import { buildAccountSyncBundle } from '../utils/sync-bundle'
+import {
+  encodePairingQrUri,
+  formatDisplayPin,
+  formatManualPairingCode,
+  parsePairingCode,
+  RelayPairingClient,
+  resolvePairingRelayBaseUrl,
+  sendAccountOverRelay,
+  startCrossDevicePairingSession,
+  type CrossDevicePairingPhase,
+  type ParsedPairingCode,
+} from '../utils/cross-device-pairing'
+import PairingQrScanner from '../components/PairingQrScanner.vue'
+
+const t = useTranslate()
+const router = useRouter()
+const profile = useProfileStore()
+
+const mode = ref<'scan' | 'show-qr'>('scan')
+const manualCode = ref('')
+const manualPin = ref('')
+const pendingTarget = ref<ParsedPairingCode | null>(null)
+const sending = ref(false)
+const preparingHost = ref(false)
+const phase = ref<CrossDevicePairingPhase>('waiting')
+const errorMessage = ref('')
+const copied = ref(false)
+const extensionSyncAvailable = isAccountSyncAvailable()
+
+const hostSession = ref<{
+  sessionId: string
+  pin: string
+  qrUri: string
+  manualCode: string
+  relayBaseUrl: string
+} | null>(null)
+
+let abortController: AbortController | null = null
+let activeClient: RelayPairingClient | null = null
+let activeSessionId: string | null = null
+let disposed = false
+
+const phaseLabel = computed(() => {
+  switch (phase.value) {
+    case 'waiting':
+      return t('pairDevice.statusWaitingForNew')
+    case 'verifying':
+      return t('pairDevice.statusVerifying')
+    case 'sending':
+      return t('pairDevice.statusSending')
+    case 'paired':
+      return t('pairDevice.statusPairedSend')
+    case 'pin-mismatch':
+      return t('pairDevice.statusPinMismatch')
+    case 'expired':
+      return t('pairDevice.statusExpired')
+    case 'ended':
+      return t('pairDevice.statusEnded')
+    default:
+      return t('pairDevice.statusFailed')
+  }
+})
+
+function abortActive() {
+  abortController?.abort()
+  abortController = null
+  if (activeClient && activeSessionId && phase.value !== 'paired') {
+    void activeClient.deleteSession(activeSessionId)
+  }
+  activeClient = null
+  activeSessionId = null
+}
+
+function resetFlow() {
+  abortActive()
+  pendingTarget.value = null
+  sending.value = false
+  preparingHost.value = false
+  hostSession.value = null
+  errorMessage.value = ''
+  phase.value = 'waiting'
+}
+
+function cancelSession() {
+  resetFlow()
+}
+
+function switchMode(next: 'scan' | 'show-qr') {
+  resetFlow()
+  mode.value = next
+}
+
+function goBack() {
+  abortActive()
+  returnTo(router, '/settings')
+}
+
+function onQrScanned(parsed: ParsedPairingCode) {
+  errorMessage.value = ''
+  pendingTarget.value = parsed
+}
+
+function submitManualCode() {
+  errorMessage.value = ''
+  const parsed = parsePairingCode(manualCode.value, manualPin.value)
+  if (!parsed) {
+    errorMessage.value = t('pairDevice.invalidCodeError')
+    return
+  }
+  pendingTarget.value = parsed
+}
+
+async function buildSignedInBundle(): Promise<Record<string, unknown>> {
+  if (accountStatus.status !== 'ready') {
+    throw new Error('Account not ready')
+  }
+  const exported = await accountSession.backupCodex32(2, 3)
+  if (exported.length < 2) {
+    throw new Error('Account backup unavailable')
+  }
+  const address = await getOwnCanonicalAddress()
+  return buildAccountSyncBundle({
+    accountAddress: address ?? '',
+    displayName:
+      profile.profile?.name || `${getActiveBrand().productName} User`,
+    backupShares: exported.slice(0, 2),
+  })
+}
+
+async function confirmAndSend() {
+  const target = pendingTarget.value
+  if (!target || sending.value || disposed) return
+  errorMessage.value = ''
+  sending.value = true
+  phase.value = 'waiting'
+  const controller = new AbortController()
+  abortController = controller
+
+  try {
+    const relayUrl = resolvePairingRelayBaseUrl(target.relayBaseUrl)
+    const client = new RelayPairingClient(relayUrl)
+    activeClient = client
+    activeSessionId = target.sessionId
+
+    const bundle = await buildSignedInBundle()
+    if (controller.signal.aborted || disposed) return
+
+    const result = await sendAccountOverRelay({
+      client,
+      sessionId: target.sessionId,
+      pin: target.pin,
+      bundle,
+      signal: controller.signal,
+      onPhase: next => {
+        if (!disposed) phase.value = next
+      },
+    })
+    if (disposed || controller.signal.aborted) return
+    if (!result.ok) {
+      errorMessage.value = phaseLabel.value
+      pendingTarget.value = null
+    }
+  } catch {
+    if (!disposed && !controller.signal.aborted) {
+      phase.value = 'failed'
+      errorMessage.value = t('pairDevice.statusFailed')
+      pendingTarget.value = null
+    }
+  } finally {
+    if (!disposed) sending.value = false
+  }
+}
+
+async function startHostQrSession() {
+  if (preparingHost.value || disposed) return
+  abortActive()
+  errorMessage.value = ''
+  preparingHost.value = true
+  phase.value = 'waiting'
+  const controller = new AbortController()
+  abortController = controller
+
+  try {
+    const relayUrl = resolvePairingRelayBaseUrl()
+    const client = new RelayPairingClient(relayUrl)
+    const bundle = await buildSignedInBundle()
+    if (controller.signal.aborted || disposed) return
+
+    const session = await startCrossDevicePairingSession({
+      client,
+      host: 's',
+      signal: controller.signal,
+    })
+    if (controller.signal.aborted || disposed) return
+
+    activeClient = client
+    activeSessionId = session.sessionId
+    hostSession.value = {
+      sessionId: session.sessionId,
+      pin: session.pin,
+      qrUri: session.qrUri,
+      manualCode: session.manualCode,
+      relayBaseUrl: relayUrl,
+    }
+    preparingHost.value = false
+
+    const result = await sendAccountOverRelay({
+      client,
+      sessionId: session.sessionId,
+      pin: session.pin,
+      bundle,
+      signal: controller.signal,
+      onPhase: next => {
+        if (!disposed) phase.value = next
+      },
+      onNewPin: nextPin => {
+        if (!disposed && hostSession.value) {
+          hostSession.value = {
+            ...hostSession.value,
+            pin: nextPin,
+            qrUri: encodePairingQrUri({
+              sessionId: hostSession.value.sessionId,
+              pin: nextPin,
+              host: 's',
+              relayBaseUrl: hostSession.value.relayBaseUrl,
+            }),
+            manualCode: formatManualPairingCode(
+              hostSession.value.sessionId,
+              nextPin,
+            ),
+          }
+        }
+      },
+    })
+    if (!disposed && !controller.signal.aborted && !result.ok) {
+      errorMessage.value = phaseLabel.value
+    }
+  } catch {
+    if (!disposed && !controller.signal.aborted) {
+      phase.value = 'failed'
+      errorMessage.value = t('pairDevice.statusFailed')
+    }
+  } finally {
+    if (!disposed) preparingHost.value = false
+  }
+}
+
+async function copyManualCode(code: string) {
+  try {
+    await copyToClipboard(code)
+    copied.value = true
+    setTimeout(() => {
+      copied.value = false
+    }, 2000)
+  } catch {
+    // Ignore clipboard failure in restricted environments
+  }
+}
+
+const onPageHide = () => abortActive()
+window.addEventListener('pagehide', onPageHide)
+onBeforeRouteLeave(() => {
+  abortActive()
+})
+onBeforeUnmount(() => {
+  disposed = true
+  window.removeEventListener('pagehide', onPageHide)
+  abortActive()
+})
+</script>
+
+<style scoped>
+.pair-device-page {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.pair-device-content {
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+.pair-direction-banner {
+  border: 1px solid rgba(128, 128, 128, 0.3);
+}
+.pair-confirm-code-box {
+  border: 1px dashed rgba(128, 128, 128, 0.4);
+}
+.pair-pin-display {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+}
+</style>
