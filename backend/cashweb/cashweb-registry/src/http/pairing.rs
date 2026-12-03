@@ -231,9 +231,16 @@ impl PairingRendezvous {
         Ok((session_id, self.config.ttl.as_secs()))
     }
 
-    fn post_message_at(
+    fn check_op_rate_at(&self, ip: IpAddr, now: Instant) -> Result<(), PairingError> {
+        let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
+        if let Err(retry_after) = inner.op_limiter.check(ip, now) {
+            return Err(PairingError::RateLimited(retry_after));
+        }
+        Ok(())
+    }
+
+    fn store_message_at(
         &self,
-        ip: IpAddr,
         session_id: &str,
         role: PairingRole,
         kind: PairingFrameKind,
@@ -247,9 +254,6 @@ impl PairingRendezvous {
             return Err(PairingError::InvalidRoleKind);
         }
         let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
-        if let Err(retry_after) = inner.op_limiter.check(ip, now) {
-            return Err(PairingError::RateLimited(retry_after));
-        }
         Self::purge_expired(&mut inner.sessions, now);
         let Some(session) = inner.sessions.get_mut(session_id) else {
             return Err(PairingError::SessionNotFound);
@@ -276,12 +280,12 @@ impl PairingRendezvous {
         after: u64,
         now: Instant,
     ) -> Result<Vec<StoredPairingMessage>, PairingError> {
-        if !is_valid_session_id(session_id) {
-            return Err(PairingError::SessionNotFound);
-        }
         let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
         if let Err(retry_after) = inner.op_limiter.check(ip, now) {
             return Err(PairingError::RateLimited(retry_after));
+        }
+        if !is_valid_session_id(session_id) {
+            return Err(PairingError::SessionNotFound);
         }
         Self::purge_expired(&mut inner.sessions, now);
         let Some(session) = inner.sessions.get(session_id) else {
@@ -302,12 +306,12 @@ impl PairingRendezvous {
         session_id: &str,
         now: Instant,
     ) -> Result<bool, PairingError> {
-        if !is_valid_session_id(session_id) {
-            return Err(PairingError::SessionNotFound);
-        }
         let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
         if let Err(retry_after) = inner.op_limiter.check(ip, now) {
             return Err(PairingError::RateLimited(retry_after));
+        }
+        if !is_valid_session_id(session_id) {
+            return Err(PairingError::SessionNotFound);
         }
         Self::purge_expired(&mut inner.sessions, now);
         Ok(inner.sessions.remove(session_id).is_some())
@@ -323,12 +327,13 @@ fn is_valid_session_id(value: &str) -> bool {
 
 fn client_ip(peer: Option<ConnectInfo<SocketAddr>>, headers: &HeaderMap) -> IpAddr {
     let fallback = peer.map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |p| p.0.ip());
-    // Only trust X-Forwarded-For when running behind a local reverse proxy.
+    // Only trust X-Forwarded-For when running behind a local reverse proxy, and use the
+    // proxy-appended rightmost IP rather than an attacker-spoofable leftmost entry.
     let forwarded = if fallback.is_loopback() {
         headers
             .get("x-forwarded-for")
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
+            .and_then(|v| v.rsplit(',').next())
             .and_then(|v| v.trim().parse::<IpAddr>().ok())
     } else {
         None
@@ -469,17 +474,13 @@ async fn handle_post_message(
     body: BodyStream,
 ) -> Result<Response, PairingError> {
     let ip = client_ip(peer, &headers);
+    let now = Instant::now();
+    rendezvous.check_op_rate_at(ip, now)?;
     let bytes = read_bounded_body(body, rendezvous.config.max_message_bytes).await?;
     let parsed: PostMessageBody =
         serde_json::from_slice(&bytes).map_err(|_| PairingError::InvalidBody)?;
-    let seq = rendezvous.post_message_at(
-        ip,
-        &session_id,
-        parsed.role,
-        parsed.kind,
-        parsed.envelope,
-        Instant::now(),
-    )?;
+    let seq =
+        rendezvous.store_message_at(&session_id, parsed.role, parsed.kind, parsed.envelope, now)?;
     let mut response = (
         StatusCode::ACCEPTED,
         Json(PostMessageResponse { ok: true, seq }),
@@ -898,5 +899,147 @@ mod tests {
             Err(PairingError::RateLimited(_))
         ));
         assert!(rendezvous.create_session_at(ip_b, t0).is_ok());
+    }
+
+    #[tokio::test]
+    async fn spoofed_leftmost_xff_does_not_bypass_create_or_op_rate_limits() {
+        let rendezvous = PairingRendezvous::new(PairingConfig {
+            max_creates_per_window: 1,
+            max_ops_per_window: 2,
+            ..Default::default()
+        });
+        let router = router_with_state(rendezvous);
+
+        let first = router
+            .clone()
+            .oneshot(
+                Request::post("/pairing/v1/sessions")
+                    .header("x-forwarded-for", "203.0.113.1, 198.51.100.77")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first.status(), StatusCode::CREATED);
+        let sid = json_body(first).await["session_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Changing the attacker-spoofed leftmost IP must NOT bypass create_limiter.
+        let second = router
+            .clone()
+            .oneshot(
+                Request::post("/pairing/v1/sessions")
+                    .header("x-forwarded-for", "203.0.113.2, 198.51.100.77")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+
+        // Same for op_limiter across polls/invalid-ID probes with rotating leftmost XFF.
+        for spoofed in ["203.0.113.10", "203.0.113.11"] {
+            let poll = router
+                .clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/pairing/v1/sessions/{sid}/messages?role=sender&after=0"
+                    ))
+                    .header("x-forwarded-for", format!("{spoofed}, 198.51.100.77"))
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(poll.status(), StatusCode::OK);
+        }
+        let third_op = router
+            .oneshot(
+                Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                    .header("x-forwarded-for", "203.0.113.12, 198.51.100.77")
+                    .body(Body::from("not even parsed before rate check"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(third_op.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn invalid_role_for_frame_kind_returns_400_and_message_limit_returns_409() {
+        let router = router();
+        let created = router
+            .clone()
+            .oneshot(
+                Request::post("/pairing/v1/sessions")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let sid = json_body(created).await["session_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let bad_role = router
+            .clone()
+            .oneshot(
+                Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "role": "sender",
+                            "kind": "pair-hello",
+                            "envelope": {}
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_role.status(), StatusCode::BAD_REQUEST);
+
+        for _ in 0..MAX_MESSAGES_PER_SESSION {
+            let ok = router
+                .clone()
+                .oneshot(
+                    Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            serde_json::json!({
+                                "role": "receiver",
+                                "kind": "pair-hello",
+                                "envelope": {}
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(ok.status(), StatusCode::ACCEPTED);
+        }
+
+        let over_limit = router
+            .oneshot(
+                Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "role": "receiver",
+                            "kind": "pair-hello",
+                            "envelope": {}
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(over_limit.status(), StatusCode::CONFLICT);
     }
 }

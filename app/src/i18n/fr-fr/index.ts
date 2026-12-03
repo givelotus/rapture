@@ -2725,6 +2725,10 @@ export const rawFrFR = {
     continueButton: 'Continuer',
     invalidCodeError:
       'Saisissez un code d’association valide (ou l’identifiant de session et le code PIN à 6 chiffres).',
+    wrongDirectionSendQr:
+      'Ce code QR provient d’un autre appareil connecté. Sur votre nouvel appareil, ouvrez Associer / Lier un appareil existant et scannez son code QR.',
+    wrongDirectionReceiveQr:
+      'Ce code QR provient d’un autre nouvel appareil en attente de réception. Scannez plutôt le code QR affiché sur votre appareil connecté.',
     switchToShowQr: 'Ou afficher un code QR sur cet appareil',
     switchToScanOrEnter: 'Ou scanner / saisir un code',
     confirmTitle: 'Confirmer l’envoi de votre compte',

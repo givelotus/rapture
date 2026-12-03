@@ -494,6 +494,10 @@ async function joinWithParsedCode(parsed: ParsedPairingCode) {
   if (!canReceive.value || connecting.value || restoring.value || disposed) {
     return
   }
+  if (parsed.host === 'r') {
+    errorMessage.value = t('pairDevice.wrongDirectionReceiveQr')
+    return
+  }
   abortActive()
   errorMessage.value = ''
   connecting.value = true

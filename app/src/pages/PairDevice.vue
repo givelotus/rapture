@@ -458,9 +458,18 @@ function goBack() {
   returnTo(router, '/settings')
 }
 
-function onQrScanned(parsed: ParsedPairingCode) {
+function acceptTarget(parsed: ParsedPairingCode) {
+  if (parsed.host === 's') {
+    pendingTarget.value = null
+    errorMessage.value = t('pairDevice.wrongDirectionSendQr')
+    return
+  }
   errorMessage.value = ''
   pendingTarget.value = parsed
+}
+
+function onQrScanned(parsed: ParsedPairingCode) {
+  acceptTarget(parsed)
 }
 
 function submitManualCode() {
@@ -470,7 +479,7 @@ function submitManualCode() {
     errorMessage.value = t('pairDevice.invalidCodeError')
     return
   }
-  pendingTarget.value = parsed
+  acceptTarget(parsed)
 }
 
 async function buildSignedInBundle(): Promise<Record<string, unknown>> {

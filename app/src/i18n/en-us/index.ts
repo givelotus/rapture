@@ -2642,6 +2642,10 @@ export const rawEnUS = {
     continueButton: 'Continue',
     invalidCodeError:
       'Enter a valid pairing code (or Session ID plus 6-digit PIN).',
+    wrongDirectionSendQr:
+      'This QR code is from another signed-in device. On your new device, open Pair / Link Existing Device and scan its QR code instead.',
+    wrongDirectionReceiveQr:
+      'This QR code is from another new device waiting to receive. Scan the QR code shown on your signed-in device instead.',
     switchToShowQr: 'Or show a QR code on this device instead',
     switchToScanOrEnter: 'Or scan / enter a code instead',
     confirmTitle: 'Confirm sending your account',

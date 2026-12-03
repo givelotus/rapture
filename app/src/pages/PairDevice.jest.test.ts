@@ -164,6 +164,25 @@ describe('PairDevice (signed-in sender flow)', () => {
     expect(mockBackup).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('rejects a sender-hosted (m=s) QR code immediately with a clear directional error', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    const sid = '0123456789abcdef0123456789abcdef'
+    await wrapper
+      .get('[data-test="pair-manual-code-input"]')
+      .setValue(`frank-pair:v1?s=${sid}&p=482910&m=s`)
+    await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="pair-send-error"]').text()).toBe(
+      enUS.pairDevice.wrongDirectionSendQr,
+    )
+    expect(mockBackup).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
 })
 
 describe('PairDeviceReceive (logged-out new device flow)', () => {
@@ -235,6 +254,22 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
       true,
     )
+
+    // Entering a receiver-hosted (m=r) QR code is immediately rejected with a directional error.
+    mockReceiveOverRelay.mockClear()
+    const sid = 'cccccccccccccccccccccccccccccccc'
+    await wrapper
+      .get('[data-test="pair-receive-manual-code-input"]')
+      .setValue(`frank-pair:v1?s=${sid}&p=654321&m=r`)
+    await wrapper
+      .get('[data-test="pair-receive-manual-form"]')
+      .trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="pair-receive-error"]').text()).toBe(
+      enUS.pairDevice.wrongDirectionReceiveQr,
+    )
+    expect(mockReceiveOverRelay).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
