@@ -104,19 +104,30 @@ function named(bot: FrankBotDefinition): FrankBotDefinition {
   });
 }
 
-async function main() {
+export async function runAllBots(hosted?: {
+  stateDir: string;
+  relayBaseUrl: string;
+  rpcUrl: string;
+  fundingPrivateKeyHex: string;
+  onReady: () => void;
+}) {
   const stateDir =
+    hosted?.stateDir ??
     process.env.BOT_STATE_DIR ??
     process.env.FRANK_DEMO_STATE_DIR ??
     join(process.env.HOME ?? "/tmp", ".frank-bots");
-  const ids = selectedBotIds(process.env.FRANK_BOTS);
+  const ids = selectedBotIds(hosted ? undefined : process.env.FRANK_BOTS);
   installLogPrefix();
 
   const host = new FrankBotHost({
     createMessageItemRegistry: createBotMessageItemRegistry,
     stateDir,
-    relayBaseUrl: process.env.E2E_DEMO_RELAY_URL,
-    rpcUrl: process.env.MONAD_TESTNET_HTTP_RPC_URL ?? process.env.MONAD_RPC_URL,
+    relayBaseUrl: hosted?.relayBaseUrl ?? process.env.E2E_DEMO_RELAY_URL,
+    rpcUrl:
+      hosted?.rpcUrl ??
+      process.env.MONAD_TESTNET_HTTP_RPC_URL ??
+      process.env.MONAD_RPC_URL,
+    fundingPrivateKeyHex: hosted?.fundingPrivateKeyHex,
   });
 
   // One at a time, through the host's own `registerAll`: it reports a bot that cannot be built or
@@ -133,10 +144,21 @@ async function main() {
       console.error(`[all-bots] ${id} FAILED to start: see its error above`);
     }
   }
+  if (hosted && running.length !== ids.length) {
+    await host.stop();
+    throw new Error("Not all hosted bots registered");
+  }
   if (running.length === 0) throw new Error("no bot could be started");
 
-  await host.start();
+  try {
+    await host.start();
+    hosted?.onReady();
+  } catch (error) {
+    if (hosted) await host.stop();
+    throw error;
+  }
   console.log(`[all-bots] running: ${running.join(", ")}`);
+  if (hosted) return; // FrankBotHost owns signal handling.
 
   const shutdown = async () => {
     console.log("[all-bots] Shutting down gracefully...");
@@ -154,7 +176,7 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().catch((err) => {
+  runAllBots().catch((err) => {
     console.error("[all-bots] Fatal error:", err);
     process.exit(1);
   });

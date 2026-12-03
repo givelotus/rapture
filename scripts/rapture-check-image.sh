@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run one image smoke check from an agent-side Git checkout with a local Docker daemon.
+# Run one image smoke check from a pristine agent-side Git checkout with a local Docker daemon.
 if [[ $# != 2 || ! "$2" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'Usage: %s {pwa|marketing|gateway} REVISION\n' "$0" >&2
+  printf 'Usage: %s {pwa|marketing|gateway|bots} REVISION\n' "$0" >&2
   exit 64
 fi
 component="$1"
@@ -18,6 +18,7 @@ case "$component" in
     ;;
   marketing) build=(-f marketing/Dockerfile) ;;
   gateway) build=(-f packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000) ;;
+  bots) build=(-f packages/bot/Dockerfile) ;;
   *)
     printf 'Unknown Rapture image check component.\n' >&2
     exit 64
@@ -59,6 +60,19 @@ run_options=(--name "$container" --label "$label=$instance" --cap-drop=ALL --sec
 if [[ "$component" == gateway ]]; then
   docker run --rm "${run_options[@]}" "$image" \
     sh -ec 'test "$(id -u)" = 1000; test -w /data; yarn tsx --version'
+  exit
+fi
+
+if [[ "$component" == bots ]]; then
+  docker run --rm "${run_options[@]}" --network none --entrypoint sh "$image" \
+    -ec 'test "$(id -u):$(id -g)" = 1000:1000; rm -- "$(mktemp "$BOT_STATE_DIR/smoke.XXXXXX")"'
+  status=0
+  output="$(docker run --rm "${run_options[@]}" --network none "$image" 2>&1)" || status=$?
+  if [[ "$status" != 1 || "$output" != '[rapture-full-bots] Hosted startup requires RAPTURE_FULL_BOTS=1' ]]; then
+    printf 'Expected offline full bot startup to refuse missing opt-in (exit 1); got exit %s.\n%s\n' "$status" "$output" >&2
+    exit 1
+  fi
+  printf '%s\n' "$output"
   exit
 fi
 
