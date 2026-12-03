@@ -127,8 +127,14 @@ export function hostedBotOptions(env: NodeJS.ProcessEnv) {
 async function verifyHostedRoutes(rpcUrl: string) {
   const chain = getChainRegistryEntry(chainIdentifier);
   const probes = chain?.identityProbes ?? [];
-  const native = probes.find((probe) => probe.kind === "evm-chain-id");
-  const checkpoint = probes.find((probe) => probe.kind === "block-hash");
+  const native = probes.find(
+    (probe): probe is Extract<typeof probe, { expected: string }> =>
+      probe.kind === "evm-chain-id"
+  );
+  const checkpoint = probes.find(
+    (probe): probe is Extract<typeof probe, { kind: "block-hash" }> =>
+      probe.kind === "block-hash"
+  );
   if (!native || !checkpoint)
     throw new Error("Missing hosted chain identity probes");
 
