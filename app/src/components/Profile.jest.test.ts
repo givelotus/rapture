@@ -443,6 +443,9 @@ test('uses theme-aware neutral banner surface on identity explainer card and suf
   const explainer = wrapper.get('[data-test="profile-identity-explainer-card"]')
   expect(explainer.classes()).toContain('app-banner--neutral')
   expect(explainer.classes()).not.toContain('bg-grey-1')
-  expect(wrapper.vm.$data.splitterSize).toBeGreaterThanOrEqual(150)
+  expect(wrapper.vm.$data.splitterSize).toBeGreaterThanOrEqual(160)
+  expect(wrapper.get('[data-test="profile-add-link"]').classes()).toContain(
+    'profile-add-link-btn',
+  )
   wrapper.unmount()
 })

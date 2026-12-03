@@ -134,6 +134,7 @@
                       icon="add"
                       :label="$t('profile.addLink')"
                       no-caps
+                      class="profile-add-link-btn"
                       data-test="profile-add-link"
                       @click="addLink"
                     />
@@ -463,7 +464,7 @@ export default defineComponent({
   ],
   data() {
     return {
-      splitterSize: 160,
+      splitterSize: 168,
       internalAvatar: this.avatar,
       internalBio: this.bio,
       internalName: this.name,
@@ -835,6 +836,27 @@ export default defineComponent({
 .identity-details {
   flex: 1 1 320px;
   min-width: 0;
+}
+
+.profile-add-link-btn {
+  padding: 4px 12px !important;
+}
+
+.profile-add-link-btn :deep(.q-btn__content) {
+  gap: 6px;
+}
+
+.profile-add-link-btn :deep(.on-left) {
+  margin-right: 0 !important;
+}
+
+.profile-tabs {
+  width: 100%;
+}
+
+.profile-tabs :deep(.q-tab) {
+  width: 100%;
+  padding: 8px 14px;
 }
 
 .profile-tabs :deep(.q-tab__label) {

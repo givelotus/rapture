@@ -1,17 +1,18 @@
 <template>
   <div class="profile-container column full-height overflow-hidden">
     <q-header>
-      <q-toolbar class="q-pl-sm">
+      <q-toolbar class="q-pl-sm profile-toolbar">
         <q-btn
           flat
           dense
-          class="q-px-sm"
+          round
+          class="q-mr-xs"
           icon="arrow_back"
           :aria-label="$t('settings.back')"
           data-test="profile-back"
           @click="cancel"
         />
-        <q-toolbar-title class="h6">{{
+        <q-toolbar-title class="profile-toolbar-title">{{
           $t('profileDialog.profile')
         }}</q-toolbar-title>
         <extension-popout-btn />
@@ -531,6 +532,14 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.profile-toolbar {
+  align-items: center;
+}
+.profile-toolbar-title {
+  display: flex;
+  align-items: center;
+  line-height: 1.25;
+}
 .profile-container {
   width: 100%;
   max-width: 100%;
