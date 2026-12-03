@@ -849,7 +849,12 @@ fn validate_call(call: &Value, chain: &EvmChainAdapter) -> Result<CallCost, RpcR
             .get("toBlock")
             .and_then(parse_hex_quantity)
             .ok_or_else(|| rpc_error(StatusCode::BAD_REQUEST, "bounded_log_range_required"))?;
-        if to < from || to.saturating_sub(from).saturating_add(1) > chain.max_get_logs_range() {
+        let max_range = if is_narrow_log_filter(filter) {
+            chain.max_filtered_get_logs_range()
+        } else {
+            chain.max_get_logs_range()
+        };
+        if to < from || to.saturating_sub(from).saturating_add(1) > max_range {
             return Err(rpc_error(StatusCode::FORBIDDEN, "rpc_log_range_denied"));
         }
     }
@@ -911,6 +916,36 @@ fn validate_call(call: &Value, chain: &EvmChainAdapter) -> Result<CallCost, RpcR
         _ => unreachable!("allowlist checked above"),
     };
     Ok(cost)
+}
+
+fn is_fixed_hex_bytes(value: &Value, byte_len: usize) -> bool {
+    value.as_str().is_some_and(|raw| {
+        raw.len() == 2 + byte_len * 2
+            && raw.starts_with("0x")
+            && raw[2..].bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
+/// True when an `eth_getLogs` filter targets a single concrete contract `address`, a concrete
+/// 32-byte `topics[0]` event signature, and at least one concrete 32-byte indexed topic in
+/// `topics[1..]` (for example `Transfer(from, to, amount)` filtered to one recipient). Unbounded
+/// or wildcard/OR-list filters stay on the base `max_get_logs_range`.
+fn is_narrow_log_filter(filter: &serde_json::Map<String, Value>) -> bool {
+    let has_single_address = filter
+        .get("address")
+        .is_some_and(|value| is_fixed_hex_bytes(value, 20));
+    if !has_single_address {
+        return false;
+    }
+    let Some(topics) = filter.get("topics").and_then(Value::as_array) else {
+        return false;
+    };
+    if topics.len() < 2 || !is_fixed_hex_bytes(&topics[0], 32) {
+        return false;
+    }
+    topics[1..]
+        .iter()
+        .any(|topic| is_fixed_hex_bytes(topic, 32))
 }
 
 fn validate_body(
@@ -2659,6 +2694,126 @@ mod tests {
         .unwrap();
     }
 
+    #[tokio::test]
+    async fn filtered_get_logs_range_applies_only_to_narrow_filters_and_is_advertised() {
+        let tempo_row = cashweb_config::EvmRpcChainConf {
+            id: "tempo-testnet".to_string(),
+            expected_chain_id: 42_431,
+            upstream_env: "TEMPO_TESTNET_HTTP_RPC_URL".to_string(),
+            upstream_envs: vec![],
+            upstream_ws_env: None,
+            checkpoint_block_number: Some(0),
+            checkpoint_block_hash: Some(
+                "0xba49153e6f3996a340f3fe3d69e7c0826b717ae672cb115cf0527cada0b78e9e".to_string(),
+            ),
+            max_get_logs_range: 10,
+            max_filtered_get_logs_range: Some(10_000),
+        };
+        let conf = cashweb_config::EvmRpcConf {
+            enabled: true,
+            chains: vec![tempo_row.clone()],
+            ..cashweb_config::EvmRpcConf::default()
+        };
+        assert_eq!(conf.validate(), Ok(()));
+        let tempo_adapter = EvmChainAdapter::from_row(
+            &tempo_row,
+            Duration::from_secs(5),
+            Duration::from_secs(600),
+            &|k| (k == "TEMPO_TESTNET_HTTP_RPC_URL").then(|| "http://127.0.0.1:1".to_string()),
+        )
+        .unwrap()
+        .unwrap();
+        let contract = format!("0x{}", "20".repeat(20));
+        let event_topic = format!("0x{}", "aa".repeat(32));
+        let recipient_topic = format!("0x{}", "bb".repeat(32));
+
+        // Narrowly filtered recipient Transfer query: allowed up to 10,000 blocks (inclusive).
+        validate_call(
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "eth_getLogs",
+                "params": [{
+                    "address": contract,
+                    "topics": [event_topic, null, recipient_topic],
+                    "fromBlock": "0x0",
+                    "toBlock": "0x270f"
+                }]
+            }),
+            &tempo_adapter,
+        )
+        .unwrap();
+
+        // 10,001 blocks is denied even with a narrow filter.
+        assert!(validate_call(
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "eth_getLogs",
+                "params": [{
+                    "address": contract,
+                    "topics": [event_topic, null, recipient_topic],
+                    "fromBlock": "0x0",
+                    "toBlock": "0x2710"
+                }]
+            }),
+            &tempo_adapter,
+        )
+        .is_err());
+
+        // Broad / wildcard / OR-list / missing-address filters stay capped at max_get_logs_range (10).
+        let broad_over_base = [
+            json!({"fromBlock": "0x0", "toBlock": "0xa"}),
+            json!({"address": contract, "fromBlock": "0x0", "toBlock": "0xa"}),
+            json!({"address": contract, "topics": [event_topic], "fromBlock": "0x0", "toBlock": "0xa"}),
+            json!({"address": contract, "topics": [event_topic, null, null], "fromBlock": "0x0", "toBlock": "0xa"}),
+            json!({"address": [contract], "topics": [event_topic, null, recipient_topic], "fromBlock": "0x0", "toBlock": "0xa"}),
+            json!({"address": contract, "topics": [event_topic, null, [recipient_topic]], "fromBlock": "0x0", "toBlock": "0xa"}),
+            json!({"topics": [event_topic, null, recipient_topic], "fromBlock": "0x0", "toBlock": "0xa"}),
+        ];
+        for filter in broad_over_base {
+            assert!(
+                validate_call(
+                    &json!({"jsonrpc": "2.0", "id": 3, "method": "eth_getLogs", "params": [filter]}),
+                    &tempo_adapter,
+                )
+                .is_err(),
+                "expected broad filter > 10 blocks to be denied: {filter}"
+            );
+        }
+
+        // Also verify GET /chains advertises both limits on the EVM rows.
+        let (_tempdir, mut server) = registered_server(Arc::new(runtime()));
+        server.chains = Arc::new(
+            RelayChains::for_test("monad-testnet")
+                .with_evm(chain())
+                .with_evm(tempo_adapter),
+        );
+        let response = server
+            .into_router()
+            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response_json(response).await;
+        let tempo = body["chains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "tempo-testnet")
+            .unwrap();
+        assert_eq!(tempo["max_get_logs_range"], json!(10));
+        assert_eq!(tempo["max_filtered_get_logs_range"], json!(10_000));
+        let monad = body["chains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "monad-testnet")
+            .unwrap();
+        assert_eq!(monad["max_get_logs_range"], json!(10));
+        assert_eq!(monad["max_filtered_get_logs_range"], json!(10));
+    }
+
     #[test]
     fn challenge_is_bound_to_customer_chain_and_exact_body() {
         let runtime = runtime();
@@ -3060,7 +3215,9 @@ mod tests {
                     "network": "testnet",
                     "caip2": "eip155:10143",
                     "native_chain_id": "10143",
-                    "capabilities": ["json-rpc"]
+                    "capabilities": ["json-rpc"],
+                    "max_get_logs_range": 10,
+                    "max_filtered_get_logs_range": 10
                 }],
                 "accepted_payment_networks": ["monad-testnet"]
             })
@@ -3231,6 +3388,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             max_request_bytes: 1024,
             max_batch_len: 2,
@@ -3498,6 +3656,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             max_concurrency: 256,
             timeout_ms: 100,
@@ -3656,6 +3815,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..EvmRpcConf::default()
         };
@@ -3703,6 +3863,7 @@ mod tests {
                 checkpoint_block_number: Some(checkpoint_block_number),
                 checkpoint_block_hash: Some(checkpoint_block_hash.to_string()),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }
         }
         let conf = EvmRpcConf {
@@ -3792,6 +3953,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..EvmRpcConf::default()
         };
@@ -3873,6 +4035,7 @@ mod tests {
             checkpoint_block_number: Some(0),
             checkpoint_block_hash: Some(checkpoint.to_string()),
             max_get_logs_range: 10,
+            max_filtered_get_logs_range: None,
         }
     }
     /// A relay with this proxy and nothing else, and a way to ask it for the height of `chain`.
@@ -4160,6 +4323,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             max_request_bytes: 1024,
             max_batch_len: 2,
@@ -4294,6 +4458,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             max_request_bytes: 1024,
             max_batch_len: 2,
@@ -4416,6 +4581,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             max_request_bytes: 1024,
             max_batch_len: 2,
@@ -4616,6 +4782,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..EvmRpcConf::default()
         };
@@ -4718,6 +4885,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..EvmRpcConf::default()
         };
@@ -4813,6 +4981,7 @@ mod tests {
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             max_request_bytes: 1024,
             max_batch_len: 2,
@@ -5316,6 +5485,7 @@ mod tests {
                 checkpoint_block_number: Some(0),
                 checkpoint_block_hash: Some(TEST_CHECKPOINT_HASH.into()),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..Default::default()
         };

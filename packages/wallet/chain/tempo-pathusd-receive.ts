@@ -31,7 +31,37 @@ export interface TempoReceiveRpc {
   receivedTransfers(recipient: string, fromBlock: bigint, toBlock: bigint): Promise<Transfer[]>
 }
 
+export interface TempoReceiveScannerOptions {
+  /** Initial maximum inclusive blocks per `eth_getLogs` page (1..10,000), e.g. from `GET /chains`. */
+  readonly maxBlocksPerPage?: bigint
+}
+
+const MAX_BLOCKS_PER_PAGE = 10_000n
 const HASH = /^0x[0-9a-f]{64}$/
+
+function errorText(error: unknown): string {
+  const parts = [String(error)]
+  if (error && typeof error === 'object') {
+    const record = error as {
+      shortMessage?: unknown
+      body?: unknown
+      info?: { responseBody?: unknown; responseStatus?: unknown }
+    }
+    if (typeof record.shortMessage === 'string') parts.push(record.shortMessage)
+    if (typeof record.body === 'string') parts.push(record.body)
+    if (typeof record.info?.responseBody === 'string') parts.push(record.info.responseBody)
+    if (typeof record.info?.responseStatus === 'string') parts.push(record.info.responseStatus)
+  }
+  return parts.join(' ')
+}
+
+function isRangeCapError(message: string): boolean {
+  return /rpc_log_range_denied|range.limit|log.range|block.range/i.test(message)
+}
+
+function isTransientScanError(message: string): boolean {
+  return /\b(429|502|503|504)\b|rate.limit|too.many|timeout|timed.out/i.test(message)
+}
 
 function canonical(address: string): string { return getAddress(address).toLowerCase() }
 function quantity(value: string): bigint {
@@ -81,13 +111,19 @@ function validate(row: TempoReceiveBatch): TempoReceiveBatch {
  */
 export class TempoPathUsdReceiveScanner {
   private uncertain = false
+  private effectiveMaxBlocksPerPage: bigint
 
   constructor(
     readonly chainIdentifier: TempoNetwork,
     private readonly store: RecordStore<TempoReceiveBatch> & { refresh?: () => Promise<void> },
     private readonly rpc: TempoReceiveRpc,
     private readonly withRecipientLock: <T>(recipient: string, operation: () => Promise<T>) => Promise<T>,
+    options?: TempoReceiveScannerOptions,
   ) {
+    const initialMax = options?.maxBlocksPerPage ?? MAX_BLOCKS_PER_PAGE
+    if (initialMax < 1n || initialMax > MAX_BLOCKS_PER_PAGE)
+      throw new RangeError('Invalid Tempo receive max blocks per page')
+    this.effectiveMaxBlocksPerPage = initialMax
     for (const row of store.all()) validate(row)
   }
 
@@ -201,10 +237,12 @@ export class TempoPathUsdReceiveScanner {
       for (const row of pending) await deliver(row)
       pending.length = 0
       if (next > finalized.number) return { nextBlock: next, delivered }
-      let end = next + 9_999n < finalized.number ? next + 9_999n : finalized.number
+      const initialEnd = next + this.effectiveMaxBlocksPerPage - 1n
+      let end = initialEnd < finalized.number ? initialEnd : finalized.number
       let transfers: Transfer[]
       let endBlockHash: string
-      let attempts = 0
+      let transientAttempts = 0
+      let narrowedByRangeCap = false
       for (;;) {
         try {
           const before = await this.rpc.blockHash(end)
@@ -219,16 +257,28 @@ export class TempoPathUsdReceiveScanner {
             throw new Error('Tempo receive page is no longer finalized')
           break
         } catch (error) {
-          // Only transient upstream failures may change the page size. No failed range is
-          // acknowledged, and the retry always starts at the same durable cursor.
-          const message = String(error)
-          if (!/\b(429|502|503|504)\b|rate.limit|too.many|timeout|timed.out|range.limit/i.test(message) ||
-            attempts >= 5 || end === next)
+          // Only relay/upstream range limits and transient failures may shrink the page size.
+          // No failed range is acknowledged, and every retry starts at the same durable cursor.
+          const message = errorText(error)
+          if (isRangeCapError(message)) {
+            if (end === next) throw error
+            const span = end - next + 1n
+            const nextSpan = span / 2n
+            end = next + (nextSpan > 0n ? nextSpan : 1n) - 1n
+            narrowedByRangeCap = true
+            continue
+          }
+          if (!isTransientScanError(message) || transientAttempts >= 5 || end === next)
             throw error
-          attempts++
+          transientAttempts++
           end = next + (end - next) / 2n
-          await new Promise(resolve => setTimeout(resolve, Math.min(100 * attempts, 500)))
+          await new Promise(resolve => setTimeout(resolve, Math.min(100 * transientAttempts, 500)))
         }
+      }
+      if (narrowedByRangeCap) {
+        const acceptedSpan = end - next + 1n
+        if (acceptedSpan < this.effectiveMaxBlocksPerPage)
+          this.effectiveMaxBlocksPerPage = acceptedSpan
       }
       const items: TempoReceiveItem[] = []
       for (const transfer of transfers) {

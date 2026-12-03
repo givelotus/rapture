@@ -1707,6 +1707,11 @@ pub struct EvmRpcChainConf {
     /// Largest inclusive explicit block range accepted by `eth_getLogs`.
     #[serde(default = "default_rpc_log_range")]
     pub max_get_logs_range: u64,
+    /// Optional larger inclusive explicit block range accepted by `eth_getLogs` when the filter
+    /// targets a single concrete contract `address`, a concrete `topics[0]` event signature, and
+    /// at least one concrete indexed topic in `topics[1..]`. Defaults to `max_get_logs_range`.
+    #[serde(default)]
+    pub max_filtered_get_logs_range: Option<u64>,
 }
 
 const fn default_rpc_log_range() -> u64 {
@@ -1860,6 +1865,13 @@ impl EvmRpcConf {
             }
             if chain.expected_chain_id == 0 || chain.max_get_logs_range == 0 {
                 return Err(EvmRpcConfigError::InvalidLimit("chain row"));
+            }
+            if let Some(filtered) = chain.max_filtered_get_logs_range {
+                if filtered < chain.max_get_logs_range {
+                    return Err(EvmRpcConfigError::InvalidLimit(
+                        "max_filtered_get_logs_range",
+                    ));
+                }
             }
             let pinned = protocol
                 .identity_probes
@@ -2610,10 +2622,22 @@ continuity_file = "/var/lib/frank/continuity"
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..base
         };
         assert_eq!(enabled.validate(), Ok(()));
+
+        enabled.chains[0].max_filtered_get_logs_range = Some(10_000);
+        assert_eq!(enabled.validate(), Ok(()));
+        enabled.chains[0].max_filtered_get_logs_range = Some(9);
+        assert_eq!(
+            enabled.validate(),
+            Err(EvmRpcConfigError::InvalidLimit(
+                "max_filtered_get_logs_range"
+            ))
+        );
+        enabled.chains[0].max_filtered_get_logs_range = None;
 
         enabled.chains[0].checkpoint_block_hash = Some(format!("0x{}", "00".repeat(32)));
         assert_eq!(
@@ -2776,6 +2800,7 @@ continuity_file = "/var/lib/frank/continuity"
                         .to_string(),
                 ),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }],
             ..EvmRpcConf::default()
         };

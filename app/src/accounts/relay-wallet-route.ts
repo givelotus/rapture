@@ -126,6 +126,32 @@ export async function requireRelayWalletRoute(
   await relayWalletRoute(relayBaseUrl, chainIdentifier)
 }
 
+function positiveSafeInteger(value: unknown): bigint | undefined {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
+    return undefined
+  return BigInt(value)
+}
+
+/**
+ * The relay's advertised inclusive block-range limit for narrowly filtered `eth_getLogs` calls on
+ * `chainIdentifier` (falling back to `max_get_logs_range` when the filtered limit is omitted).
+ * Returns `undefined` when the relay does not advertise a numeric log limit or discovery fails.
+ */
+export async function relayEvmFilteredLogRangeLimit(
+  relayBaseUrl: string,
+  chainIdentifier: string,
+): Promise<bigint | undefined> {
+  try {
+    const route = await relayWalletRoute(relayBaseUrl, chainIdentifier)
+    return (
+      positiveSafeInteger(route.max_filtered_get_logs_range) ??
+      positiveSafeInteger(route.max_get_logs_range)
+    )
+  } catch {
+    return undefined
+  }
+}
+
 async function relayWalletRoute(
   relayBaseUrl: string,
   chainIdentifier: string,

@@ -313,4 +313,79 @@ describe('Tempo finalized PathUSD receive cursor', () => {
     await h.scanner.syncOnce(RECIPIENT, 10n, async () => undefined)
     await expect(h.scanner.syncOnce(RECIPIENT, 9n, async () => undefined)).rejects.toThrow('changed start block')
   })
+
+  test('seeds page ceiling from maxBlocksPerPage and rejects invalid values', async () => {
+    const store = new MemoryRecordStore<TempoReceiveBatch>()
+    const ranges: [bigint, bigint][] = []
+    const rpc: TempoReceiveRpc = {
+      finalizedHead: async () => ({ number: 100n, hash: BLOCK }),
+      blockHash: async () => BLOCK,
+      receivedTransfers: async (_recipient, from, to) => { ranges.push([from, to]); return [] },
+    }
+    expect(() => new TempoPathUsdReceiveScanner('tempo-testnet', store, rpc, async (_r, task) => task(), { maxBlocksPerPage: 0n }))
+      .toThrow('max blocks per page')
+    expect(() => new TempoPathUsdReceiveScanner('tempo-testnet', store, rpc, async (_r, task) => task(), { maxBlocksPerPage: 10_001n }))
+      .toThrow('max blocks per page')
+
+    const scanner = new TempoPathUsdReceiveScanner(
+      'tempo-testnet',
+      store,
+      rpc,
+      async (_r, task) => task(),
+      { maxBlocksPerPage: 10n },
+    )
+    expect(await scanner.syncOnce(RECIPIENT, 0n, async () => undefined)).toEqual({ nextBlock: 10n, delivered: 0 })
+    expect(await scanner.syncOnce(RECIPIENT, 0n, async () => undefined)).toEqual({ nextBlock: 20n, delivered: 0 })
+    expect(ranges).toEqual([[0n, 9n], [10n, 19n]])
+  })
+
+  test('halves past 5 steps on rpc_log_range_denied and reuses discovered ceiling across pages', async () => {
+    const store = new MemoryRecordStore<TempoReceiveBatch>()
+    const ranges: [bigint, bigint][] = []
+    const rpc: TempoReceiveRpc = {
+      finalizedHead: async () => ({ number: 20_000n, hash: BLOCK }),
+      blockHash: async () => BLOCK,
+      receivedTransfers: async (_recipient, from, to) => {
+        ranges.push([from, to])
+        if (to - from + 1n > 10n) {
+          const error = Object.assign(new Error('server response 403 Forbidden'), {
+            info: { responseBody: '{"error":"rpc_log_range_denied"}' },
+          })
+          throw error
+        }
+        return []
+      },
+    }
+    const scanner = new TempoPathUsdReceiveScanner('tempo-testnet', store, rpc, async (_r, task) => task())
+    // First page halves from 10,000 -> 5,000 -> ... -> 9 blocks (11 calls) and succeeds.
+    const first = await scanner.syncOnce(RECIPIENT, 0n, async () => undefined)
+    expect(first).toEqual({ nextBlock: 9n, delivered: 0 })
+    const callsOnFirstPage = ranges.length
+    expect(callsOnFirstPage).toBeGreaterThan(6)
+    expect(ranges.at(-1)).toEqual([0n, 8n])
+
+    // Second page starts directly at the discovered 9-block ceiling with zero 403 retries.
+    const second = await scanner.syncOnce(RECIPIENT, 0n, async () => undefined)
+    expect(second).toEqual({ nextBlock: 18n, delivered: 0 })
+    expect(ranges.length).toBe(callsOnFirstPage + 1)
+    expect(ranges.at(-1)).toEqual([9n, 17n])
+  })
+
+  test('does not shrink or retry on non-range 403 authorization errors', async () => {
+    const store = new MemoryRecordStore<TempoReceiveBatch>()
+    const ranges: [bigint, bigint][] = []
+    const rpc: TempoReceiveRpc = {
+      finalizedHead: async () => ({ number: 500n, hash: BLOCK }),
+      blockHash: async () => BLOCK,
+      receivedTransfers: async (_recipient, from, to) => {
+        ranges.push([from, to])
+        throw Object.assign(new Error('server response 403 Forbidden'), {
+          info: { responseBody: '{"error":"rpc_method_denied"}' },
+        })
+      },
+    }
+    const scanner = new TempoPathUsdReceiveScanner('tempo-testnet', store, rpc, async (_r, task) => task())
+    await expect(scanner.syncOnce(RECIPIENT, 0n, async () => undefined)).rejects.toThrow('403 Forbidden')
+    expect(ranges).toEqual([[0n, 500n]])
+  })
 })

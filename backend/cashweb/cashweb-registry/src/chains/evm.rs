@@ -33,6 +33,7 @@ pub struct EvmChainAdapter {
     /// How often an operator checkpoint is re-attested.
     checkpoint_refresh: Duration,
     max_get_logs_range: u64,
+    max_filtered_get_logs_range: u64,
     /// Probe and transport client: no redirects, every request bounded by `timeout`.
     client: reqwest::Client,
     timeout: Duration,
@@ -76,17 +77,22 @@ impl EvmChainAdapter {
             ws_url,
             checkpoint,
             row.max_get_logs_range,
+            row.max_filtered_get_logs_range
+                .unwrap_or(row.max_get_logs_range)
+                .max(row.max_get_logs_range),
             timeout,
             checkpoint_refresh,
         )?))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn new(
         id: &str,
         urls: Vec<Url>,
         ws_url: Option<Url>,
         checkpoint: (u64, String),
         max_get_logs_range: u64,
+        max_filtered_get_logs_range: u64,
         timeout: Duration,
         checkpoint_refresh: Duration,
     ) -> Result<Self, ChainsStartError> {
@@ -108,6 +114,7 @@ impl EvmChainAdapter {
             checkpoint: RwLock::new(checkpoint),
             checkpoint_refresh,
             max_get_logs_range,
+            max_filtered_get_logs_range,
             client,
             timeout,
         })
@@ -122,6 +129,7 @@ impl EvmChainAdapter {
             urls,
             None,
             (0, format!("0x{}", "00".repeat(32))),
+            10,
             10,
             Duration::from_secs(10),
             Duration::from_secs(600),
@@ -250,6 +258,12 @@ impl EvmChainAdapter {
     /// Largest inclusive block range `eth_getLogs` may ask for.
     pub fn max_get_logs_range(&self) -> u64 {
         self.max_get_logs_range
+    }
+
+    /// Largest inclusive block range `eth_getLogs` may ask for when narrowly filtered to a single
+    /// concrete contract `address`, concrete `topics[0]`, and at least one concrete indexed topic.
+    pub fn max_filtered_get_logs_range(&self) -> u64 {
+        self.max_filtered_get_logs_range
     }
 
     /// The JSON-RPC upstreams and their identity verdicts.
@@ -421,6 +435,10 @@ impl fmt::Debug for EvmChainAdapter {
             .field("ws", &self.ws_url.as_ref().map(|_| "<redacted>"))
             .field("checkpoint", &self.checkpoint)
             .field("max_get_logs_range", &self.max_get_logs_range)
+            .field(
+                "max_filtered_get_logs_range",
+                &self.max_filtered_get_logs_range,
+            )
             .finish()
     }
 }
@@ -541,6 +559,7 @@ mod tests {
             urls,
             None,
             checkpoint,
+            10,
             10,
             Duration::from_secs(5),
             refresh,

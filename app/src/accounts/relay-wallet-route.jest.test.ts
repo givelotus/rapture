@@ -1,4 +1,5 @@
 import {
+  relayEvmFilteredLogRangeLimit,
   requireRelayOperatorCheckpoint,
   RelayOperatorCheckpointUnavailableError,
   requireRelayWalletRoute,
@@ -199,4 +200,31 @@ it("reads each family's operator checkpoint in that family's hash spelling", asy
   await expect(
     requireRelayOperatorCheckpoint(prefixed.relay, 'lotus-v2-regtest'),
   ).rejects.toBeInstanceOf(RelayOperatorCheckpointUnavailableError)
+})
+
+it('reads advertised filtered and base eth_getLogs range limits from GET /chains', async () => {
+  const { relay } = fixture([
+    {
+      ...route('tempo-testnet'),
+      max_get_logs_range: 10,
+      max_filtered_get_logs_range: 10_000,
+    },
+    {
+      ...route('monad-testnet'),
+      max_get_logs_range: 10,
+    },
+    route('base-sepolia'),
+  ])
+  await expect(
+    relayEvmFilteredLogRangeLimit(relay, 'tempo-testnet'),
+  ).resolves.toBe(10_000n)
+  await expect(
+    relayEvmFilteredLogRangeLimit(relay, 'monad-testnet'),
+  ).resolves.toBe(10n)
+  await expect(
+    relayEvmFilteredLogRangeLimit(relay, 'base-sepolia'),
+  ).resolves.toBeUndefined()
+  await expect(
+    relayEvmFilteredLogRangeLimit(relay, 'arbitrum-sepolia'),
+  ).resolves.toBeUndefined()
 })

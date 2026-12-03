@@ -804,6 +804,7 @@ async fn with_the_monad_rpc_down_at_startup_a_paid_message_is_still_delivered() 
                 "0x298034669ee44327d2da9744b9b2782848e2f2a6959756b7b0471b09a404f5c9".to_string(),
             ),
             max_get_logs_range: 10,
+            max_filtered_get_logs_range: None,
         }],
         ..Default::default()
     };

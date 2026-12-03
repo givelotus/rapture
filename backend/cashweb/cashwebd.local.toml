@@ -171,6 +171,7 @@ max_get_logs_range = 10
 # checkpoint_block_hash = "0x49d7ec7085e77bf5a403d0fcb4cfc42a4084a89dfff60477579c5e09c9e03c54"
 # upstream_ws_env = "TEMPO_MAINNET_WS_RPC_URL"
 # max_get_logs_range = 10
+# max_filtered_get_logs_range = 10000
 #
 # [[registry.evm_rpc.chains]]
 # id = "tempo-testnet"
@@ -180,6 +181,7 @@ max_get_logs_range = 10
 # checkpoint_block_hash = "0xba49153e6f3996a340f3fe3d69e7c0826b717ae672cb115cf0527cada0b78e9e"
 # upstream_ws_env = "TEMPO_TESTNET_WS_RPC_URL"
 # max_get_logs_range = 10
+# max_filtered_get_logs_range = 10000
 
 [registry.pop]
 enabled = false
