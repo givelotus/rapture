@@ -34,6 +34,29 @@ it('Safari names the coloured toolbar icons; Chrome and Firefox the transparent 
   }
 })
 
+it.each(['frank', 'plainspoken', 'signet', 'rapture'])(
+  'brand %s publishes exact-dimension Chrome and Firefox extension icons',
+  brand => {
+    const published = brands[brand].publicIcons as Record<string, string>
+    for (const target of ['chrome', 'firefox'] as const) {
+      const manifest = buildExtensionManifest(target)
+      for (const [size, icon] of Object.entries(
+        manifest.icons as Record<string, string>,
+      )) {
+        expect([target, icon, icon in published]).toEqual([target, icon, true])
+        const filePath = path.join(ASSETS, published[icon])
+        expect(fs.existsSync(filePath)).toBe(true)
+        const png = fs.readFileSync(filePath)
+        const expectedPx = Number(size)
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
+          expectedPx,
+          expectedPx,
+        ])
+      }
+    }
+  },
+)
+
 it.each(['frank', 'plainspoken'])(
   'brand %s publishes every icon each extension manifest names',
   brand => {

@@ -2,6 +2,7 @@
   "frank": {
     "id": "frank",
     "accountSyncOrigin": "https://signet.mx",
+    "geckoId": "frank@signet.mx",
     "productName": "Frank",
     "shortName": "Frank",
     "description": "Encrypted messaging and a multichain wallet",
@@ -26,6 +27,7 @@
       "icons/apple-icon-180x180.png": "brand-plainspoken/raster/plainspoken-paper-180.png",
       "icons/extension-16x16.png": "brand-plainspoken/raster/plainspoken-transparent-16.png",
       "icons/extension-32x32.png": "brand-plainspoken/raster/plainspoken-transparent-32.png",
+      "icons/extension-48x48.png": "brand-plainspoken/raster/plainspoken-transparent-48.png",
       "icons/extension-64x64.png": "brand-plainspoken/raster/plainspoken-transparent-64.png",
       "icons/extension-128x128.png": "brand-plainspoken/raster/plainspoken-transparent-128.png",
       "icons/extension-safari-16x16.png": "brand-plainspoken/raster/plainspoken-safari-toolbar-16.png",
@@ -61,6 +63,7 @@
       "icons/apple-icon-180x180.png": "brand-plainspoken/raster/plainspoken-paper-180.png",
       "icons/extension-16x16.png": "brand-plainspoken/raster/plainspoken-transparent-16.png",
       "icons/extension-32x32.png": "brand-plainspoken/raster/plainspoken-transparent-32.png",
+      "icons/extension-48x48.png": "brand-plainspoken/raster/plainspoken-transparent-48.png",
       "icons/extension-64x64.png": "brand-plainspoken/raster/plainspoken-transparent-64.png",
       "icons/extension-128x128.png": "brand-plainspoken/raster/plainspoken-transparent-128.png",
       "icons/extension-safari-16x16.png": "brand-plainspoken/raster/plainspoken-safari-toolbar-16.png",
@@ -102,6 +105,7 @@
   "signet": {
     "id": "signet",
     "accountSyncOrigin": "https://signet.mx",
+    "geckoId": "signet@signet.mx",
     "productName": "Signet",
     "shortName": "Signet",
     "description": "Encrypted messaging and a multichain wallet",
@@ -122,6 +126,11 @@
       "icons/icon-256x256.png": "brand-signet/raster/icon-256x256.png",
       "icons/icon-384x384.png": "brand-signet/raster/icon-384x384.png",
       "icons/icon-512x512.png": "brand-signet/raster/icon-512x512.png",
+      "icons/extension-16x16.png": "brand-signet/raster/favicon-16x16.png",
+      "icons/extension-32x32.png": "brand-signet/raster/favicon-32x32.png",
+      "icons/extension-48x48.png": "brand-signet/raster/icon-48x48.png",
+      "icons/extension-64x64.png": "brand-signet/raster/icon-64x64.png",
+      "icons/extension-128x128.png": "brand-signet/raster/icon-128x128.png",
       "icons/safari-pinned-tab.svg": "brand-signet/signet-mark.svg"
     }
   },
@@ -250,6 +259,7 @@
   "rapture": {
     "id": "rapture",
     "accountSyncOrigin": "https://app.rapture.im",
+    "geckoId": "rapture@rapture.im",
     "productName": "Rapture",
     "shortName": "Rapture",
     "description": "Encrypted messaging and a multichain wallet",
@@ -280,7 +290,12 @@
       "icons/apple-icon-120x120.png": "brand-rapture/icon-120.png",
       "icons/apple-icon-152x152.png": "brand-rapture/icon-152.png",
       "icons/apple-icon-167x167.png": "brand-rapture/icon-167.png",
-      "icons/apple-icon-180x180.png": "brand-rapture/icon-180.png"
+      "icons/apple-icon-180x180.png": "brand-rapture/icon-180.png",
+      "icons/extension-16x16.png": "brand-rapture/icon-16.png",
+      "icons/extension-32x32.png": "brand-rapture/icon-32.png",
+      "icons/extension-48x48.png": "brand-rapture/icon-48.png",
+      "icons/extension-64x64.png": "brand-rapture/icon-64.png",
+      "icons/extension-128x128.png": "brand-rapture/icon-128.png"
     },
     "palette": {
       "label": "Rapture",

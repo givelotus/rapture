@@ -61,6 +61,17 @@ it('packages a standalone inpage provider that returns Wallet Standard signature
         fs.readFileSync(path.join(targetDir, 'manifest.json'), 'utf8'),
       )
       expect(manifest.name).toBe('Rapture')
+      if (target === 'firefox') {
+        expect(manifest.browser_specific_settings).toEqual({
+          gecko: {
+            id: 'rapture@rapture.im',
+            strict_min_version: '140.0',
+            data_collection_permissions: {
+              required: ['none'],
+            },
+          },
+        })
+      }
       expect(
         fs.readFileSync(path.join(targetDir, 'approval.html'), 'utf8'),
       ).toContain('<title>Rapture – Approve request</title>')
@@ -153,3 +164,49 @@ it('packages a standalone inpage provider that returns Wallet Standard signature
     fs.rmSync(fixture, { recursive: true, force: true })
   }
 }, 45000)
+
+it('produces byte-for-byte identical zip archives regardless of file creation order', () => {
+  const { pathToFileURL } = require('node:url')
+  const scriptUrl = pathToFileURL(
+    path.resolve(__dirname, '../scripts/build-extension.mjs'),
+  ).href
+  const result = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import crypto from 'node:crypto';
+       import fs from 'node:fs';
+       import os from 'node:os';
+       import path from 'node:path';
+       import { createZipArchiveFromDirectory, writeOffscreenWarmupFiles } from ${JSON.stringify(
+         scriptUrl,
+       )};
+       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-zip-det-'));
+       try {
+         const dirA = path.join(root, 'a');
+         const dirB = path.join(root, 'b');
+         fs.mkdirSync(path.join(dirA, 'assets'), { recursive: true });
+         fs.mkdirSync(path.join(dirB, 'assets'), { recursive: true });
+         for (const [name, body] of [['z.js', 'console.log(1)'], ['a.js', 'console.log(2)'], ['m.css', 'body{}']]) {
+           fs.writeFileSync(path.join(dirA, 'assets', name), body);
+         }
+         for (const [name, body] of [['m.css', 'body{}'], ['a.js', 'console.log(2)'], ['z.js', 'console.log(1)']]) {
+           fs.writeFileSync(path.join(dirB, 'assets', name), body);
+         }
+         writeOffscreenWarmupFiles(dirA, 'Rapture');
+         writeOffscreenWarmupFiles(dirB, 'Rapture');
+         const zipA = createZipArchiveFromDirectory(dirA, path.join(root, 'a.zip'));
+         const zipB = createZipArchiveFromDirectory(dirB, path.join(root, 'b.zip'));
+         const hashA = crypto.createHash('sha256').update(fs.readFileSync(zipA)).digest('hex');
+         const hashB = crypto.createHash('sha256').update(fs.readFileSync(zipB)).digest('hex');
+         process.stdout.write(JSON.stringify({ equal: hashA === hashB, hashA, hashB }));
+       } finally {
+         fs.rmSync(root, { recursive: true, force: true });
+       }`,
+    ],
+    { encoding: 'utf8' },
+  )
+  const parsed = JSON.parse(result)
+  expect(parsed.equal).toBe(true)
+})

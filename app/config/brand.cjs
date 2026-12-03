@@ -42,6 +42,10 @@ function resolveAppBrand(env = process.env) {
   const description =
     (env.APP_BRAND_DESCRIPTION || '').toString().trim() || base.description
   const appId = (env.APP_BRAND_ID || '').toString().trim() || base.appId
+  const geckoId =
+    (env.APP_BRAND_GECKO_ID || '').toString().trim() ||
+    base.geckoId ||
+    `${base.id}@signet.mx`
   const themeColor =
     (env.APP_BRAND_THEME_COLOR || '').toString().trim() || base.themeColor
   const backgroundColor =
@@ -58,6 +62,7 @@ function resolveAppBrand(env = process.env) {
     shortName,
     description,
     appId,
+    geckoId,
     themeColor,
     backgroundColor,
     heroLogo,

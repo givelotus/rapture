@@ -51,6 +51,7 @@ export function buildContentScripts(
 export const EXTENSION_ICONS: Record<string, string> = {
   '16': 'icons/extension-16x16.png',
   '32': 'icons/extension-32x32.png',
+  '48': 'icons/extension-48x48.png',
   '64': 'icons/extension-64x64.png',
   '128': 'icons/extension-128x128.png',
 }
@@ -76,10 +77,15 @@ export const SAFARI_EXTENSION_ICONS: Record<string, string> = {
 export const EXTENSION_POPUP_PATH = 'index.html'
 export const SAFARI_POPUP_PATH = 'popup.html'
 
+export interface ExtensionManifestOptions {
+  geckoId?: string
+}
+
 export function buildExtensionManifest(
   target: ExtensionTarget,
   version = '0.3.0',
   productName = 'Frank',
+  options: ExtensionManifestOptions = {},
 ): Record<string, any> {
   const baseManifest: Record<string, any> = {
     manifest_version: 3,
@@ -126,8 +132,11 @@ export function buildExtensionManifest(
       ...baseManifest,
       browser_specific_settings: {
         gecko: {
-          id: 'frank@signet.mx',
-          strict_min_version: '128.0',
+          id: options.geckoId || 'frank@signet.mx',
+          strict_min_version: '140.0',
+          data_collection_permissions: {
+            required: ['none'],
+          },
         },
       },
       permissions: ['storage', 'activeTab', 'scripting', 'alarms'],
