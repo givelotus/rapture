@@ -21,6 +21,7 @@ import {
   sendRuntimeMessage,
 } from '../../src-bex/runtime-adapter'
 import { SYNC_PAIRING_TTL_MS } from '../utils/sync-pairing'
+import { buildAccountSyncBundle } from '../utils/sync-bundle'
 import { useTranslate } from './useTranslate'
 
 /** Route-owned presentation of the existing memory-only PIN sender. */
@@ -198,14 +199,12 @@ export function useAccountSyncSender() {
       if (exported.length < 2) throw new Error('Account backup unavailable')
       const address = await getOwnCanonicalAddress()
       if (!current(token)) return
-      const bundle = {
-        version: 1,
-        exportedAtMs: Date.now(),
+      const bundle = buildAccountSyncBundle({
         accountAddress: address ?? '',
         displayName:
           profile.profile?.name || `${getActiveBrand().productName} User`,
         backupShares: exported.slice(0, 2),
-      }
+      })
       if (!extension) {
         startPageSyncSender(bundle)
       } else {

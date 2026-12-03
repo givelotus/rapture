@@ -13,6 +13,7 @@ pub mod groups;
 pub mod hourly_quota;
 pub(crate) mod json_rpc;
 pub mod oracle;
+pub mod pairing;
 pub mod pop_protection;
 pub mod server;
 pub mod solana_proxy;

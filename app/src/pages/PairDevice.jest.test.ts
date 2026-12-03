@@ -1,0 +1,289 @@
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"url": "https://signet.mx/"}
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
+import enUS from '../i18n/en-us'
+
+const mockStatus = reactive({
+  status: 'ready',
+  revision: 1,
+  account: { id: 'acct-1' } as object | null,
+  pending: null,
+})
+const mockBackup = jest.fn(async () => ['ms12shareone', 'ms12sharetwo', 's3'])
+const mockRestore = jest.fn(async () => true)
+const mockSendOverRelay = jest.fn()
+const mockReceiveOverRelay = jest.fn()
+const mockStartSession = jest.fn()
+const mockRouter = {
+  go: jest.fn(),
+  replace: jest.fn(),
+  push: jest.fn(),
+  resolve: (to: string) => ({ fullPath: to }),
+}
+const mockRoute = { query: {} as Record<string, string> }
+
+jest.mock('vue-router', () => ({
+  useRouter: () => mockRouter,
+  useRoute: () => mockRoute,
+  onBeforeRouteLeave: jest.fn(),
+}))
+jest.mock('../accounts/session', () => ({
+  accountStatus: mockStatus,
+  accountSession: {
+    backupCodex32: (...args: unknown[]) => mockBackup(...args),
+  },
+}))
+jest.mock('../stores/my-profile', () => ({
+  useProfileStore: () => ({ profile: { name: 'Alice' } }),
+}))
+jest.mock('../utils/own-address', () => ({
+  getOwnCanonicalAddress: async () =>
+    '0x1111111111111111111111111111111111111111',
+}))
+jest.mock('../utils/extension-account-sync', () => ({
+  canReceiveSyncedAccount: () =>
+    mockStatus.status === 'fresh' && !mockStatus.account && !mockStatus.pending,
+  restoreAccountFromExtensionBundle: (...args: unknown[]) =>
+    mockRestore(...args),
+}))
+jest.mock('../utils/cross-device-pairing', () => {
+  const actual = jest.requireActual('../utils/cross-device-pairing')
+  return {
+    ...actual,
+    resolvePairingRelayBaseUrl: () => 'https://relay.signet.mx',
+    sendAccountOverRelay: (...args: unknown[]) => mockSendOverRelay(...args),
+    receiveAccountOverRelay: (...args: unknown[]) =>
+      mockReceiveOverRelay(...args),
+    startCrossDevicePairingSession: (...args: unknown[]) =>
+      mockStartSession(...args),
+  }
+})
+
+import PairDevice from './PairDevice.vue'
+import PairDeviceReceive from './PairDeviceReceive.vue'
+
+function translate(key: string): string {
+  const value = key
+    .split('.')
+    .reduce<unknown>(
+      (acc, part) => (acc as Record<string, unknown> | undefined)?.[part],
+      enUS,
+    )
+  return typeof value === 'string' ? value : key
+}
+
+const commonStubs = {
+  QPageContainer: { template: '<main><slot /></main>' },
+  QPage: { template: '<section><slot /></section>' },
+  QCard: { template: '<div class="q-card"><slot /></div>' },
+  QBanner: { template: '<div class="q-banner"><slot /></div>' },
+  QSeparator: { template: '<hr />' },
+  QSpinner: { template: '<span class="spinner" />' },
+  QIcon: true,
+  QrcodeVue: {
+    props: ['value'],
+    template: '<div data-test="qrcode-stub" :data-value="value" />',
+  },
+  QBtn: {
+    props: ['disable', 'label', 'type'],
+    template:
+      '<button :type="type || \'button\'" :disabled="disable"><slot />{{ label }}</button>',
+  },
+  QInput: {
+    props: ['modelValue', 'disable'],
+    template:
+      '<input :disabled="disable" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+  },
+  PairingQrScanner: {
+    template: '<div data-test="scanner-stub" />',
+  },
+}
+
+describe('PairDevice (signed-in sender flow)', () => {
+  beforeEach(() => {
+    mockStatus.status = 'ready'
+    mockStatus.account = { id: 'acct-1' }
+    mockBackup.mockClear()
+    mockSendOverRelay.mockReset()
+    mockStartSession.mockReset()
+  })
+
+  it('shows unmistakable send direction and requires explicit confirmation before touching custody', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+
+    expect(wrapper.get('[data-test="pair-direction-send"]').text()).toContain(
+      'Send your account from this device → new device',
+    )
+
+    // Enter a pairing code manually
+    const sid = '0123456789abcdef0123456789abcdef'
+    await wrapper
+      .get('[data-test="pair-manual-code-input"]')
+      .setValue(`${sid}-482910`)
+    await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
+    await flushPromises()
+
+    // Explicit confirmation card is shown, and backupCodex32 has NOT been called yet
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="pair-confirm-pin"]').text()).toBe('482 910')
+    expect(mockBackup).not.toHaveBeenCalled()
+    expect(mockSendOverRelay).not.toHaveBeenCalled()
+
+    // Click Confirm & Send Account
+    mockSendOverRelay.mockImplementation(async ({ onPhase }) => {
+      onPhase?.('verifying')
+      onPhase?.('sending')
+      onPhase?.('paired')
+      return { ok: true, phase: 'paired' }
+    })
+
+    await wrapper.get('[data-test="pair-confirm-send-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(mockBackup).toHaveBeenCalledTimes(1)
+    expect(mockSendOverRelay).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-test="pair-send-complete"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('supports switching to show-QR mode on the signed-in device', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+
+    await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="pair-send-show-qr-panel"]').exists()).toBe(
+      true,
+    )
+    expect(mockBackup).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('rejects a sender-hosted (m=s) QR code immediately with a clear directional error', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    const sid = '0123456789abcdef0123456789abcdef'
+    await wrapper
+      .get('[data-test="pair-manual-code-input"]')
+      .setValue(`frank-pair:v1?s=${sid}&p=482910&m=s`)
+    await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="pair-send-error"]').text()).toBe(
+      enUS.pairDevice.wrongDirectionSendQr,
+    )
+    expect(mockBackup).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('PairDeviceReceive (logged-out new device flow)', () => {
+  beforeEach(() => {
+    mockStatus.status = 'fresh'
+    mockStatus.account = null
+    mockRestore.mockReset().mockResolvedValue(true)
+    mockReceiveOverRelay.mockReset()
+    mockStartSession.mockReset()
+  })
+
+  it('shows receive direction, displays QR + 6-digit code by default, and restores on completion', async () => {
+    mockStartSession.mockResolvedValue({
+      sessionId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      pin: '654321',
+      qrUri:
+        'frank-pair:v1?s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p=654321&m=r&r=https%3A%2F%2Frelay.signet.mx',
+      manualCode: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-654321',
+      expiresInSecs: 120,
+    })
+    const receivedBundle = {
+      version: 2,
+      displayName: 'Alice',
+      backupShares: ['s1', 's2'],
+    }
+    mockReceiveOverRelay.mockResolvedValue({
+      ok: true,
+      bundle: receivedBundle,
+    })
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(mockStartSession).toHaveBeenCalledTimes(1)
+    expect(mockReceiveOverRelay).toHaveBeenCalledTimes(1)
+    expect(mockRestore).toHaveBeenCalledWith(receivedBundle, undefined)
+    expect(wrapper.find('[data-test="pair-receive-complete"]').exists()).toBe(
+      true,
+    )
+    wrapper.unmount()
+  })
+
+  it('allows switching to scan / enter code mode without being logged in', async () => {
+    mockStartSession.mockResolvedValue({
+      sessionId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      pin: '111222',
+      qrUri: 'frank-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
+      manualCode: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-111222',
+      expiresInSecs: 120,
+    })
+    mockReceiveOverRelay.mockImplementation(() => new Promise(() => undefined))
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(
+      wrapper.get('[data-test="pair-direction-receive"]').text(),
+    ).toContain('Receive account onto this device from your signed-in device')
+    expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('111 222')
+
+    await wrapper
+      .get('[data-test="pair-receive-switch-to-scan"]')
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
+      true,
+    )
+
+    // Entering a receiver-hosted (m=r) QR code is immediately rejected with a directional error.
+    mockReceiveOverRelay.mockClear()
+    const sid = 'cccccccccccccccccccccccccccccccc'
+    await wrapper
+      .get('[data-test="pair-receive-manual-code-input"]')
+      .setValue(`frank-pair:v1?s=${sid}&p=654321&m=r`)
+    await wrapper
+      .get('[data-test="pair-receive-manual-form"]')
+      .trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="pair-receive-error"]').text()).toBe(
+      enUS.pairDevice.wrongDirectionReceiveQr,
+    )
+    expect(mockReceiveOverRelay).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('refuses to pair when this device already has an account', async () => {
+    mockStatus.status = 'ready'
+    mockStatus.account = { id: 'existing' }
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-has-account"]').exists()).toBe(true)
+    expect(mockStartSession).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})

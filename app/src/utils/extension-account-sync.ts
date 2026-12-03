@@ -4,6 +4,7 @@ import { createAccountCeremony } from '../accounts/ceremony'
 import { usePersistentStorageStore } from '../stores/persistent-storage'
 import { nameOwnProfile } from './identity-session'
 import { setCustomRelayBaseUrl } from '@frank/wallet/chain'
+import { applyPortableSyncSettings } from './sync-bundle'
 import { shallowRef } from 'vue'
 import {
   FRANK_PWA_EXTENSION_SYNC_CHANNEL,
@@ -380,6 +381,10 @@ export async function restoreAccountFromExtensionBundle(
       if ((accountStatus.status as string) !== 'ready') {
         return false
       }
+
+      // Apply validated portable preferences (appearance, locale, privacy, relay)
+      // after the account activates. Wallet inventories reconcile fresh from chain.
+      applyPortableSyncSettings(bundle)
 
       try {
         void usePersistentStorageStore().afterActivation()

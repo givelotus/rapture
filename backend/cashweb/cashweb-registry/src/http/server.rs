@@ -416,6 +416,12 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         ["groups", _, "epochs"] => Cow::Borrowed("/groups/:group_id/epochs"),
         ["groups", _, "messages"] => Cow::Borrowed("/groups/:group_id/messages"),
         ["groups", _, "write-policy"] => Cow::Borrowed("/groups/:group_id/write-policy"),
+        ["pairing", "v1", "sessions"] => Cow::Borrowed("/pairing/v1/sessions"),
+        ["pairing", "v1", "sessions", _] => Cow::Borrowed("/pairing/v1/sessions/:session_id"),
+        ["pairing", "v1", "sessions", _, "messages"] => {
+            Cow::Borrowed("/pairing/v1/sessions/:session_id/messages")
+        }
+        _ if segments.first() == Some(&"pairing") => Cow::Borrowed("/pairing/*redacted"),
         // Unknown paths under this namespace are fail-closed. Routers may percent-decode
         // or normalize segments differently than this logging middleware, so no
         // chain-rpc-shaped miss is allowed to copy attacker-controlled path text to logs.
@@ -502,6 +508,34 @@ mod request_log_tests {
             let logged = safe_log_path(path);
             assert!(!logged.contains("sentinel-wallet"));
             assert!(logged.ends_with("/*path"));
+        }
+    }
+
+    #[test]
+    fn pairing_session_id_never_enters_request_log_paths() {
+        let sid = "0123456789abcdef0123456789abcdef";
+        let messages_path = format!("/pairing/v1/sessions/{sid}/messages");
+        let session_path = format!("/pairing/v1/sessions/{sid}");
+        assert_eq!(
+            safe_log_path("/pairing/v1/sessions"),
+            "/pairing/v1/sessions"
+        );
+        assert_eq!(
+            safe_log_path(&session_path),
+            "/pairing/v1/sessions/:session_id"
+        );
+        assert_eq!(
+            safe_log_path(&messages_path),
+            "/pairing/v1/sessions/:session_id/messages"
+        );
+        for path in [
+            session_path.as_str(),
+            messages_path.as_str(),
+            "/pairing/v1/sessions/secret/extra",
+        ] {
+            let logged = safe_log_path(path);
+            assert!(!logged.contains(sid));
+            assert!(!logged.contains("secret"));
         }
     }
 }
@@ -735,7 +769,8 @@ impl RegistryServer {
                 routing::get(crate::http::evm_direct_messages::handle_get_notification_policy)
                     .put(crate::http::evm_direct_messages::handle_put_notification_policy),
             )
-            .merge(crate::http::groups::router());
+            .merge(crate::http::groups::router())
+            .merge(crate::http::pairing::router());
         if canonical_enabled {
             use crate::http::evm_direct_messages::{
                 handle_challenge, handle_inbox, handle_mailbox, handle_mailbox_ws, handle_put,
@@ -796,6 +831,7 @@ impl RegistryServer {
                         Method::GET,
                         Method::PUT,
                         Method::POST,
+                        Method::DELETE,
                         Method::HEAD,
                         Method::OPTIONS,
                     ])

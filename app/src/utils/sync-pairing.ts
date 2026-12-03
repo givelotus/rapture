@@ -118,9 +118,11 @@ export function normalizeSyncPin(raw: string): string | null {
 export function createSyncSender(
   bundle: Record<string, unknown>,
   now = Date.now(),
+  pin?: string,
 ): SyncSenderState {
+  const normalizedPin = pin !== undefined ? normalizeSyncPin(pin) : null
   return {
-    pin: generateSyncPin(),
+    pin: normalizedPin ?? generateSyncPin(),
     bundle,
     createdAt: now,
     failures: 0,

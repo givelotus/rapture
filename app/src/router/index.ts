@@ -123,6 +123,7 @@ export default () => {
       to.path === '/avu' ||
       to.path === '/welcome' ||
       to.path === '/account-sync/receive' ||
+      to.path === '/pair-device/receive' ||
       to.path === '/docs' ||
       to.path.startsWith('/docs/') ||
       to.path === '/' ||

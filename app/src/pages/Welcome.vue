@@ -98,6 +98,17 @@
               outline
               no-caps
               class="welcome-action"
+              icon="devices"
+              :label="$t('welcome.pairDevice')"
+              to="/pair-device/receive"
+              data-test="btn-pair-device"
+            />
+            <q-btn
+              v-if="!signedIn"
+              color="secondary"
+              outline
+              no-caps
+              class="welcome-action"
               icon="settings_backup_restore"
               :label="$t('welcome.restoreBackup')"
               to="/setup?mode=restore"

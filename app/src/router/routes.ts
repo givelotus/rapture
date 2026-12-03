@@ -28,6 +28,14 @@ export function createRoutes(): RouteRecordRaw[] {
           component: () => import('pages/AccountSyncReceive.vue'),
         },
         {
+          path: 'pair-device',
+          component: () => import('pages/PairDevice.vue'),
+        },
+        {
+          path: 'pair-device/receive',
+          component: () => import('pages/PairDeviceReceive.vue'),
+        },
+        {
           path: 'forum',
           component: () => import('layouts/ForumLayout.vue'),
           children: [

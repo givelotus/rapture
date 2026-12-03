@@ -656,6 +656,7 @@ export const rawEnUS = {
       'Frank combines permissionless cryptographic identities with real economic stakes. Senders pay for attention, public broadcasts burn value, and privacy is preserved through ambient stealth transactions.',
     createAccount: 'Create Account',
     restoreBackup: 'Restore from backup',
+    pairDevice: 'Pair / Link Existing Device',
     pairWithPin: 'Copy account with a PIN',
     openExtensionTab: 'Open extension in a tab',
     createAccountSubtitle:
@@ -2618,6 +2619,73 @@ export const rawEnUS = {
     noSender:
       'No account is waiting. Choose Show PIN in the other window first.',
     restoreFailed: 'Could not restore the account. Try syncing again.',
+  },
+  pairDevice: {
+    menuLabel: 'Pair / Add Device',
+    title: 'Pair / Add Device',
+    receiveTitle: 'Pair This Device',
+    directionSendBadge: 'This device (signed in) → New device',
+    directionSendHeadline: 'Send your account from this device → new device',
+    directionSendSubtext:
+      'Scan the QR code shown on your new device, or paste its pairing code. Your account key and app preferences are end-to-end encrypted.',
+    directionReceiveBadge: 'Signed-in device → This device (new)',
+    directionReceiveHeadline:
+      'Receive account onto this device from your signed-in device',
+    directionReceiveSubtext:
+      'Scan this QR code from your signed-in device under More → Pair / Add Device.',
+    scanQrButton: 'Scan QR Code with Camera',
+    hideCameraButton: 'Hide Camera',
+    scannerInvalidQr:
+      'Not a valid device pairing QR code. Point at the pairing QR on the other device.',
+    manualCodeLabel: 'Pairing code or link',
+    manualCodeHint:
+      'Paste the pairing code from the other device, or enter its Session ID and 6-digit PIN below.',
+    pinInputLabel: '6-digit PIN (if separate)',
+    continueButton: 'Continue',
+    invalidCodeError:
+      'Enter a valid pairing code (or Session ID plus 6-digit PIN).',
+    wrongDirectionSendQr:
+      'This QR code is from another signed-in device. On your new device, open Pair / Link Existing Device and scan its QR code instead.',
+    wrongDirectionReceiveQr:
+      'This QR code is from another new device waiting to receive. Scan the QR code shown on your signed-in device instead.',
+    switchToShowQr: 'Or show a QR code on this device instead',
+    switchToScanOrEnter: 'Or scan / enter a code instead',
+    confirmTitle: 'Confirm sending your account',
+    confirmDescription:
+      'You are about to send your encrypted account and app preferences from this device to the new device.',
+    confirmCodeLabel: 'Verification code',
+    confirmCodeCheck:
+      'Confirm this 6-digit code matches the code shown on your new device.',
+    confirmPrivacyNote:
+      'Only your account key and portable preferences (theme, language, relay, notification settings) are sent. Wallet balances reconcile fresh from the network.',
+    confirmSendButton: 'Confirm & Send Account',
+    generateQrTitle: 'Show pairing QR on this device',
+    generateQrHint:
+      'Use this if your new device has a camera. Keep this screen open until pairing finishes.',
+    generateQrButton: 'Generate Pairing QR & Code',
+    verificationPinLabel: '6-digit verification code',
+    copyCodeButton: 'Copy pairing code',
+    codeCopied: 'Pairing code copied',
+    expiresHint: 'Expires automatically in 2 minutes. One-time use only.',
+    regenerateButton: 'Generate new code',
+    statusWaitingForNew: 'Waiting for new device…',
+    statusWaitingForSignedIn: 'Waiting for signed-in device…',
+    statusVerifying: 'Verifying code…',
+    statusSending: 'Sending encrypted account & settings…',
+    statusReceiving: 'Receiving encrypted account & settings…',
+    statusPairedSend: 'Paired! Account & settings sent securely.',
+    statusPairedReceive:
+      'Paired! Your account and settings are ready on this device.',
+    statusPinMismatch:
+      'Verification code did not match. Check the code and try again.',
+    statusExpired:
+      'This pairing code expired. Generate a new code to try again.',
+    statusEnded: 'Too many failed attempts. Start a fresh pairing session.',
+    statusFailed:
+      'Pairing could not complete. Check your connection and try again.',
+    extensionSyncLink: 'Sync with browser extension (same browser)',
+    restoreBackupLink: 'Restore from backup instead',
+    preparingSession: 'Creating secure pairing session…',
   },
   onboard: {
     toolbarTitle: 'Frank Onboarding',
