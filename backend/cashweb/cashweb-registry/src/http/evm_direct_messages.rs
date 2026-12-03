@@ -5,7 +5,8 @@ use crate::{
     canonical_dm_request::{find, parse_boundary, ExactRequest, RequestError, MAX_REQUEST_BYTES},
     evm_dm_payment::SubmissionEcho,
     evm_dm_payment::{
-        broadcast_lotus_payments, broadcast_payments, precheck_payments, REBROADCAST_INTERVAL,
+        admit_lotus_payments, broadcast_lotus_payments, broadcast_payments, precheck_payments,
+        LotusDmBroadcastDecision, REBROADCAST_INTERVAL,
     },
     evm_mailbox::{CanonicalError, Result},
     evm_rpc::Address,
@@ -128,29 +129,24 @@ pub(crate) async fn handle_put(
             };
             // Everything that can refuse the message is decided from its bytes, here and in the
             // store's own checks, before anything is stored or broadcast.
-            let input = crate::evm_dm_payment::validate_canonical_payment_set(
+            match admit_and_claim_canonical_dm(
+                &server,
                 request,
                 &recipient_current,
                 historical.as_ref(),
+                &principals,
                 effective_network,
                 effective_chain_id,
                 effective_min,
                 effective_floor,
-            )?;
-            // A payment the node can never take is refused here, before anything is stored or
-            // delivered, so the sender learns it while nothing has happened yet.
-            if lotus_target.is_none() {
-                if let Some(dead) = precheck_payments(runtime, &input.evm_payments()).await {
-                    return dead_response(
-                        &input.request,
-                        effective_network,
-                        &principals,
-                        dead.reason(),
-                    );
-                }
+                lotus_target.map(|(_, adapter)| adapter.as_ref()),
+                Some(runtime),
+            )
+            .await?
+            {
+                DmAdmissionOutcome::Admitted { claim, new } => (claim, new),
+                DmAdmissionOutcome::Dead(response) => return Ok(response),
             }
-            let admitted = on_store(&server, move |owner| owner.claim(input, now_ms())).await?;
-            (admitted.claim, admitted.new)
         };
     // The message is in the recipient's inbox from here on, committed in the store every
     // replica reads. Nothing below can undo that.
@@ -201,15 +197,85 @@ pub(crate) async fn handle_put(
             observe_web_push(WebPushOutcome::Ineligible);
         }
     }
-    // Payments are handed to the node only once the message is known to be stored.
+    // Payments are handed to the node only once the message is known to be stored (EVM) or on
+    // idempotent repeat (Lotus payments were already accepted by Chronik before claim).
     if owner.may_broadcast_payments(&claim.policy.payload_hash, REBROADCAST_INTERVAL) {
         if let Some((_, lotus_adapter)) = lotus_target {
-            broadcast_lotus_payments(lotus_adapter, &claim).await;
+            if !new {
+                broadcast_lotus_payments(lotus_adapter, &claim).await;
+            }
         } else {
             broadcast_payments(runtime, &claim).await;
         }
     }
     accepted_response(&claim)
+}
+
+pub(crate) enum DmAdmissionOutcome {
+    Admitted {
+        claim: crate::store::evm_direct_messages::Claim,
+        new: bool,
+    },
+    Dead(Response),
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn admit_and_claim_canonical_dm(
+    server: &super::server::RegistryServer,
+    request: ExactRequest,
+    recipient_current: &crate::directory_admission::Current,
+    historical: Option<&crate::directory_admission::HistoricalEvidence>,
+    principals: &Principals,
+    effective_network: &str,
+    effective_chain_id: u64,
+    effective_min: u128,
+    effective_floor: u128,
+    lotus_adapter: Option<&crate::chains::bitcoin::BitcoinChainAdapter>,
+    evm_runtime: Option<&crate::evm_mailbox::EnabledEvmMailboxRuntime>,
+) -> Result<DmAdmissionOutcome> {
+    let input = crate::evm_dm_payment::validate_canonical_payment_set(
+        request,
+        recipient_current,
+        historical,
+        effective_network,
+        effective_chain_id,
+        effective_min,
+        effective_floor,
+    )?;
+    // A payment the node can never take is refused here, before anything is stored or
+    // delivered, so the sender learns it while nothing has happened yet.
+    if let Some(lotus_adapter) = lotus_adapter {
+        match admit_lotus_payments(lotus_adapter, &input.request).await {
+            LotusDmBroadcastDecision::Accepted => {}
+            LotusDmBroadcastDecision::Refused { reason, .. } => {
+                return Ok(DmAdmissionOutcome::Dead(dead_response(
+                    &input.request,
+                    effective_network,
+                    principals,
+                    reason,
+                )?));
+            }
+            LotusDmBroadcastDecision::Unavailable(_) => {
+                return Err(CanonicalError::Unavailable);
+            }
+        }
+    } else if let Some(runtime) = evm_runtime {
+        if let Some(dead) = precheck_payments(runtime, &input.evm_payments()).await {
+            return Ok(DmAdmissionOutcome::Dead(dead_response(
+                &input.request,
+                effective_network,
+                principals,
+                dead.reason(),
+            )?));
+        }
+    } else {
+        return Err(CanonicalError::Unavailable);
+    }
+    let admitted = on_store(server, move |owner| owner.claim(input, now_ms())).await?;
+    Ok(DmAdmissionOutcome::Admitted {
+        claim: admitted.claim,
+        new: admitted.new,
+    })
 }
 
 fn delivery_frame_network(request: &ExactRequest) -> Option<String> {

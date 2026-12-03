@@ -96,6 +96,47 @@ impl ForumRuntime {
     }
 }
 
+/// Run the background reconciliation loop for the Lotus v2 forum store, confirming mined
+/// `IS_BURN` transactions via Chronik and retrying pending burns.
+pub fn spawn_lotus_forum_reconciler(
+    network: &'static str,
+    adapter: Arc<crate::chains::BitcoinChainAdapter>,
+    registry: Arc<crate::registry::Registry>,
+    interval: std::time::Duration,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticks = tokio::time::interval(interval);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let policy = lotus_forum_policy();
+        loop {
+            ticks.tick().await;
+            if !adapter.chronik_upstreams().has_verified() {
+                continue;
+            }
+            match registry
+                .lotus_forum()
+                .reconcile_lotus(network, policy, &adapter, crate::forum::now())
+                .await
+            {
+                Ok(report) if report.counted + report.confirmed + report.dropped > 0 => {
+                    tracing::info!(
+                        network,
+                        counted = report.counted,
+                        confirmed = report.confirmed,
+                        dropped = report.dropped,
+                        waiting = report.waiting,
+                        "Lotus forum reconciliation pass"
+                    )
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(network, "Lotus forum reconciliation pass failed: {error}")
+                }
+            }
+        }
+    })
+}
+
 /// JSON error body for a rejected topic request.
 #[derive(Debug, Serialize)]
 struct EvmTopicErrorBody {
@@ -497,7 +538,7 @@ pub async fn handle_forum_status(
 fn forum_query(
     raw: Option<&str>,
     discovery: bool,
-) -> crate::store::forum::Result<(crate::forum::Query, Option<Vec<u8>>)> {
+) -> crate::store::forum::Result<(crate::forum::Query, Option<Vec<u8>>, Option<String>)> {
     use crate::store::forum::invalid;
     let mut fields = std::collections::BTreeMap::new();
     // Bound encoded input before URL decoding and cursor allocation.
@@ -509,14 +550,15 @@ fn forum_query(
         let key = forum_query_component(key)?;
         let value = forum_query_component(value)?;
         let allowed = if discovery {
-            key == "cursor"
+            matches!(key.as_str(), "cursor" | "network")
         } else {
-            matches!(key.as_str(), "topic" | "since" | "cursor")
+            matches!(key.as_str(), "topic" | "since" | "cursor" | "network")
         };
         if !allowed || fields.insert(key, value).is_some() {
             return Err(invalid("duplicate or unknown query field"));
         }
     }
+    let network = fields.remove("network");
     let cursor = fields
         .remove("cursor")
         .map(|value| {
@@ -548,7 +590,7 @@ fn forum_query(
             },
         }
     };
-    Ok((query, cursor))
+    Ok((query, cursor, network))
 }
 
 fn forum_query_component(raw: &str) -> crate::store::forum::Result<String> {
@@ -608,11 +650,76 @@ pub async fn handle_list_forum_discovery(
 }
 
 fn forum_page(server: &RegistryServer, raw: Option<&str>, discovery: bool) -> Response {
-    let (query, cursor) = match forum_query(raw, discovery) {
+    let (query, cursor, requested_network) = match forum_query(raw, discovery) {
         Ok(value) => value,
         Err(error) => return forum_error(error),
     };
-    let Some(forum) = server.forum.as_deref() else {
+    let lotus = server.chains.lotus_payment();
+    let evm = server.forum.as_deref();
+    if let Some(requested) = requested_network.as_deref() {
+        if let Some(lotus_policy) = lotus {
+            if requested == lotus_policy.network {
+                return match server.registry.lotus_forum().page(
+                    lotus_policy.network,
+                    lotus_forum_policy(),
+                    query,
+                    cursor.as_deref(),
+                ) {
+                    Ok(frame) => forum_bytes(frame),
+                    Err(error) => forum_error(error),
+                };
+            }
+        }
+        if let Some(forum) = evm {
+            if requested == forum.network() {
+                return match server.registry.forum().page(
+                    forum.network(),
+                    forum.policy(),
+                    query,
+                    cursor.as_deref(),
+                ) {
+                    Ok(frame) => forum_bytes(frame),
+                    Err(error) => forum_error(error),
+                };
+            }
+        }
+        return forum_error(invalid("requested forum network is not configured"));
+    }
+    let prefer_lotus = match (evm, lotus) {
+        (None, Some(_)) => true,
+        (Some(_), Some(_)) if cursor.is_none() => {
+            let evm_count = server
+                .registry
+                .forum()
+                .stored_post_count()
+                .ok()
+                .flatten()
+                .unwrap_or(0);
+            let lotus_count = server
+                .registry
+                .lotus_forum()
+                .stored_post_count()
+                .ok()
+                .flatten()
+                .unwrap_or(0);
+            evm_count == 0 && lotus_count > 0
+        }
+        _ => false,
+    };
+    if prefer_lotus {
+        if let Some(lotus_policy) = lotus {
+            return match server.registry.lotus_forum().page(
+                lotus_policy.network,
+                lotus_forum_policy(),
+                query,
+                cursor.as_deref(),
+            ) {
+                Ok(frame) => forum_bytes(frame),
+                Err(error) => forum_error(error),
+            };
+        }
+    }
+    let Some(forum) = evm else {
         return forum_error(ForumError::Unavailable);
     };
     match server
@@ -789,7 +896,7 @@ mod tests {
         assert!(forum_query(Some("topic=x&since=9007199254740993&extra=1"), false).is_err());
         assert!(forum_query(Some("topic=x"), true).is_err());
         assert!(forum_query(Some("topic=x&since=1.0"), false).is_err());
-        let (query, _) = forum_query(Some("topic=x&since=-1"), false).unwrap();
+        let (query, _, _) = forum_query(Some("topic=x&since=-1"), false).unwrap();
         assert_eq!(
             query,
             crate::forum::Query::Topic {
@@ -800,7 +907,7 @@ mod tests {
                 }
             }
         );
-        let (query, _) = forum_query(Some("topic=x&since=9007199254740993"), false).unwrap();
+        let (query, _, _) = forum_query(Some("topic=x&since=9007199254740993"), false).unwrap();
         assert_eq!(
             query,
             crate::forum::Query::Topic {

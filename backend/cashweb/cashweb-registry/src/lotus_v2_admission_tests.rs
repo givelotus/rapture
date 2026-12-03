@@ -39,7 +39,8 @@ use crate::{
     },
     directory_admission::{Checkpoint, CheckpointKind, Current, HistoricalEvidence, Status},
     evm_dm_payment::{
-        broadcast_lotus_payments, validate_canonical_payment_set, VerifiedStampPayment,
+        admit_lotus_payments, broadcast_lotus_payments, submitted_stamp_value_wei,
+        validate_canonical_payment_set, LotusDmBroadcastDecision, VerifiedStampPayment,
     },
     evm_dm_verify::canonical_stamp_lotus_branch_root,
     evm_rpc::Address,
@@ -50,7 +51,7 @@ use crate::{
         GroupWriteTarget, LotusGroupWritePolicy,
     },
     http::{
-        groups::{GroupWritePaymentWire, GroupWriteRuntime},
+        groups::{GroupWritePaymentWire, GroupWriteRefusal, GroupWriteRuntime},
         server::RegistryServer,
     },
     lotus_v2::{
@@ -89,6 +90,8 @@ enum MockBroadcastMode {
     Accept([u8; 32]),
     AlreadyKnown(&'static str),
     Conflict(&'static str),
+    Refused(&'static str),
+    Unavailable,
 }
 
 impl Default for MockBroadcastMode {
@@ -133,7 +136,9 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
                             )
                                 .into_response()
                         }
-                        MockBroadcastMode::AlreadyKnown(msg) | MockBroadcastMode::Conflict(msg) => {
+                        MockBroadcastMode::AlreadyKnown(msg)
+                        | MockBroadcastMode::Conflict(msg)
+                        | MockBroadcastMode::Refused(msg) => {
                             let body = proto::Error {
                                 msg: msg.to_owned(),
                             }
@@ -144,6 +149,9 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
                                 body,
                             )
                                 .into_response()
+                        }
+                        MockBroadcastMode::Unavailable => {
+                            (StatusCode::SERVICE_UNAVAILABLE, "chronik unavailable").into_response()
                         }
                     }
                 }
@@ -266,7 +274,8 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
 async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utxos() {
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
-    let adapter = BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url]);
+    let adapter =
+        BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url.clone()]);
 
     // 1. Accepted broadcast
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept([0xab; 32]);
@@ -499,10 +508,44 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
     };
     let runtime_verified = runtime.verify(&group_id, &envelope, &wire, None).unwrap();
     assert_eq!(runtime_verified.tx_hash().0, decoded.txid);
+
+    // 1. Accepted by Chronik -> check_funded passes
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     runtime.check_funded(&runtime_verified).await.unwrap();
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
+
+    // 2. Idempotent AlreadyKnown -> check_funded passes
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-in-mempool");
+    runtime.check_funded(&runtime_verified).await.unwrap();
+
+    // 3. Mempool conflict -> StaleNonce refusal before commit
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
+    assert_eq!(
+        runtime.check_funded(&runtime_verified).await,
+        Err(GroupWriteRefusal::StaleNonce)
+    );
+
+    // 4. Non-conflict refusal -> NotReady refusal before commit
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Refused("400: broadcast failed: min relay fee not met");
+    assert_eq!(
+        runtime.check_funded(&runtime_verified).await,
+        Err(GroupWriteRefusal::NotReady("payment_refused"))
+    );
+
+    // 5. Chronik unavailable (503) -> CheckUnavailable before commit
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Unavailable;
+    assert!(matches!(
+        runtime.check_funded(&runtime_verified).await,
+        Err(GroupWriteRefusal::CheckUnavailable(_))
+    ));
+
+    // Post-commit broadcast still works cleanly
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     runtime.broadcast(&group_id, &runtime_verified).await;
-    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
+    assert!(state.broadcast_calls.load(Ordering::SeqCst) >= 6);
 }
 
 fn encode_topic_post_submission(
@@ -570,7 +613,8 @@ fn encode_topic_vote_submission(
 async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
-    let adapter = BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url]);
+    let adapter =
+        BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url.clone()]);
     let policy = crate::forum::policy(0, Address([0; 20]));
 
     let probe_frame =
@@ -698,6 +742,115 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     assert!(
         matches!(refused, Err(ForumError::Refused(msg)) if msg.contains("txn-mempool-conflict"))
     );
+
+    // 5. Reconciler confirms mined Counted post when Chronik reports Confirmed
+    *state.tx_status_mode.lock().unwrap() = MockTxStatusMode::Confirmed {
+        txid: up_decoded.txid,
+        height: 77,
+        block_hash: [0x88; 32],
+    };
+    let report = owner
+        .reconcile_lotus("lotus-v2-testnet", policy, &adapter, crate::forum::now())
+        .await
+        .unwrap();
+    assert_eq!(report.confirmed, 1);
+
+    // 6. Topic listing and discovery HTTP endpoints serve Lotus forum posts
+    let server_dir = tempdir::TempDir::new("lotus-forum-http-test").unwrap();
+    let db = crate::store::db::Db::open(server_dir.path().join("db.rocksdb")).unwrap();
+    let registry = Arc::new(crate::registry::Registry::new(
+        db,
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+    ));
+    let event_bus = registry.event_bus().clone();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(up_decoded.txid);
+    registry
+        .lotus_forum()
+        .submit_lotus("lotus-v2-testnet", policy, &post_frame, &adapter)
+        .await
+        .unwrap();
+    let chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-v2-testnet",
+                vec![],
+                vec![url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-v2-testnet",
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: None,
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry,
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: crate::evm_mailbox::EvmMailboxRuntime::Disabled,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains,
+        forum: None,
+        group_writes: None,
+        spa_dir: None,
+        event_bus,
+    };
+    let router = server.into_router();
+    let list_resp = router
+        .clone()
+        .oneshot(
+            Request::get("/topics?topic=lotus&network=lotus-v2-testnet")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_bytes = hyper::body::to_bytes(list_resp.into_body()).await.unwrap();
+    let ValidationResult::Parsed(list_parsed) =
+        validate_frame(&list_bytes, &frank_cbor::relay_context()).unwrap()
+    else {
+        panic!("expected parsed topic page");
+    };
+    match list_parsed.typed.as_deref() {
+        Some(frank_cbor::TypedPayload::ForumTopicPage(page)) => {
+            assert_eq!(page.rows.len(), 1);
+        }
+        other => panic!("expected ForumTopicPage, got {other:?}"),
+    }
+
+    let disc_resp = router
+        .oneshot(
+            Request::get("/topics/discover")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disc_resp.status(), StatusCode::OK);
+    let disc_bytes = hyper::body::to_bytes(disc_resp.into_body()).await.unwrap();
+    let ValidationResult::Parsed(disc_parsed) =
+        validate_frame(&disc_bytes, &frank_cbor::relay_context()).unwrap()
+    else {
+        panic!("expected parsed discovery page");
+    };
+    match disc_parsed.typed.as_deref() {
+        Some(frank_cbor::TypedPayload::ForumDiscoveryPage(page)) => {
+            assert_eq!(page.entries.len(), 1);
+            assert_eq!(page.entries[0].topic, "lotus");
+        }
+        other => panic!("expected ForumDiscoveryPage, got {other:?}"),
+    }
 }
 
 #[tokio::test]
@@ -1083,10 +1236,10 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     )
     .is_err());
 
-    // 5. Chronik broadcast outcomes (accepted, already-known, conflict)
+    // 5. Chronik admission gating (admit_lotus_payments) & broadcast outcomes
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
-    let adapter = BitcoinChainAdapter::assume_verified(network, vec![], vec![url]);
+    let adapter = BitcoinChainAdapter::assume_verified(network, vec![], vec![url.clone()]);
     let claim = Claim {
         request: input.request,
         policy: input.policy,
@@ -1095,6 +1248,10 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
 
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     assert_eq!(
+        admit_lotus_payments(&adapter, &claim.request).await,
+        LotusDmBroadcastDecision::Accepted
+    );
+    assert_eq!(
         broadcast_lotus_payments(&adapter, &claim).await,
         vec![Ok("accepted")]
     );
@@ -1102,18 +1259,245 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
     assert_eq!(
+        admit_lotus_payments(&adapter, &claim.request).await,
+        LotusDmBroadcastDecision::Accepted
+    );
+    assert_eq!(
         broadcast_lotus_payments(&adapter, &claim).await,
         vec![Ok("already held")]
     );
 
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
+    assert!(matches!(
+        admit_lotus_payments(&adapter, &claim.request).await,
+        LotusDmBroadcastDecision::Refused {
+            reason: "mempool_conflict",
+            ..
+        }
+    ));
     let conflict_out = broadcast_lotus_payments(&adapter, &claim).await;
     assert_eq!(conflict_out.len(), 1);
     assert!(conflict_out[0]
         .as_ref()
         .unwrap_err()
         .contains("mempool conflict"));
+
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Refused("400: broadcast failed: min relay fee not met");
+    assert!(matches!(
+        admit_lotus_payments(&adapter, &claim.request).await,
+        LotusDmBroadcastDecision::Refused {
+            reason: "payment_refused",
+            ..
+        }
+    ));
+
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Unavailable;
+    assert!(matches!(
+        admit_lotus_payments(&adapter, &claim.request).await,
+        LotusDmBroadcastDecision::Unavailable(_)
+    ));
+
+    // 6. Wakeup stamp value must count ONLY the recipient's verified T3a output, excluding
+    //    large sender change outputs.
+    let with_change_tx = build_v7_tx(
+        [0x54; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 546,
+                branch_root: expected_root,
+            },
+            TestOutput::SpendableNative {
+                value: 10_000_000_000,
+                branch_root: [0xca; 32],
+            },
+        ],
+    );
+    let with_change_decoded =
+        decode_lotus_v2_tx(&with_change_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let with_change_req =
+        build_dm_request(with_change_tx, with_change_decoded.txid, expected_root, 546);
+    let with_change_input = validate_canonical_payment_set(
+        with_change_req,
+        &recipient_current,
+        None,
+        network,
+        0,
+        546,
+        546,
+    )
+    .unwrap();
+    let with_change_claim = Claim {
+        request: with_change_input.request,
+        policy: with_change_input.policy,
+        delivered_at: 1_700_000_000_000,
+    };
+    assert_eq!(submitted_stamp_value_wei(&with_change_claim), 546);
+
+    // 7. End-to-end DM admission + store gating (`admit_and_claim_canonical_dm`):
+    //    Chronik Refused (conflict or policy) and Unavailable MUST NOT store the DM;
+    //    only Chronik Accepted stores it in `registry.canonical_dm()`.
+    let dm_dir = tempdir::TempDir::new("lotus-dm-admit-store-test").unwrap();
+    let dm_db = crate::store::db::Db::open(dm_dir.path().join("db.rocksdb")).unwrap();
+    let dm_registry = Arc::new(crate::registry::Registry::new(
+        dm_db,
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+    ));
+    let dm_event_bus = dm_registry.event_bus().clone();
+    let dm_chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                network,
+                vec![],
+                vec![url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network,
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: None,
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let dm_server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry: dm_registry.clone(),
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: crate::evm_mailbox::EvmMailboxRuntime::Disabled,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains: dm_chains,
+        forum: None,
+        group_writes: None,
+        spa_dir: None,
+        event_bus: dm_event_bus,
+    };
+    let gated_req = build_dm_request(valid_tx.clone(), decoded.txid, expected_root, 1_000);
+    let gated_principals = crate::http::evm_direct_messages::Principals {
+        recipient: recip_pk.to_vec(),
+        sender_t1: None,
+        recipient_t1: None,
+        payload_hash: gated_req.submission_identity(),
+    };
+
+    // (a) Chronik mempool conflict -> Dead response, NOT stored.
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
+    let conflict_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &dm_server,
+        gated_req.clone(),
+        &recipient_current,
+        None,
+        &gated_principals,
+        network,
+        0,
+        546,
+        546,
+        Some(&adapter),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        conflict_res,
+        crate::http::evm_direct_messages::DmAdmissionOutcome::Dead(_)
+    ));
+    assert!(dm_registry
+        .canonical_dm()
+        .find_request(&gated_req)
+        .unwrap()
+        .is_none());
+
+    // (b) Chronik non-conflict refusal -> Dead response, NOT stored.
+    *state.broadcast_mode.lock().unwrap() =
+        MockBroadcastMode::Refused("400: broadcast failed: bad-txns-inputs-missingorspent");
+    let refused_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &dm_server,
+        gated_req.clone(),
+        &recipient_current,
+        None,
+        &gated_principals,
+        network,
+        0,
+        546,
+        546,
+        Some(&adapter),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        refused_res,
+        crate::http::evm_direct_messages::DmAdmissionOutcome::Dead(_)
+    ));
+    assert!(dm_registry
+        .canonical_dm()
+        .find_request(&gated_req)
+        .unwrap()
+        .is_none());
+
+    // (c) Chronik Unavailable (5xx) -> retryable Unavailable error, NOT stored.
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Unavailable;
+    let unavail_err = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &dm_server,
+        gated_req.clone(),
+        &recipient_current,
+        None,
+        &gated_principals,
+        network,
+        0,
+        546,
+        546,
+        Some(&adapter),
+        None,
+    )
+    .await
+    .err()
+    .expect("expected Unavailable error");
+    assert!(matches!(
+        unavail_err,
+        crate::evm_mailbox::CanonicalError::Unavailable
+    ));
+    assert!(dm_registry
+        .canonical_dm()
+        .find_request(&gated_req)
+        .unwrap()
+        .is_none());
+
+    // (d) Chronik Accepted -> Admitted & stored in `registry.canonical_dm()`.
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
+    let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &dm_server,
+        gated_req.clone(),
+        &recipient_current,
+        None,
+        &gated_principals,
+        network,
+        0,
+        546,
+        546,
+        Some(&adapter),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        ok_res,
+        crate::http::evm_direct_messages::DmAdmissionOutcome::Admitted { new: true, .. }
+    ));
+    assert!(dm_registry
+        .canonical_dm()
+        .find_request(&gated_req)
+        .unwrap()
+        .is_some());
 }
 
 #[tokio::test]

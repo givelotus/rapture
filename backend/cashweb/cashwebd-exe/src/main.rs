@@ -883,6 +883,14 @@ async fn run(
     if let Some(forum) = &forum {
         Arc::clone(forum).spawn_reconciler(Arc::clone(&registry), FORUM_RECONCILE_INTERVAL);
     }
+    if let Some((lotus_policy, lotus_adapter)) = chains.lotus_payment_adapter() {
+        cashweb_registry::http::evm_topics::spawn_lotus_forum_reconciler(
+            lotus_policy.network,
+            Arc::clone(lotus_adapter),
+            Arc::clone(&registry),
+            FORUM_RECONCILE_INTERVAL,
+        );
+    }
     // Every write to a group this relay hosts is paid; there is no free or disabled mode. The
     // host reads each payer's account through the network's upstream before accepting a write,
     // so without one it refuses every new write (retryably) rather than accept unchecked ones.

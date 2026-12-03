@@ -345,6 +345,7 @@ impl GroupWriteRuntime {
         let payment = match payment {
             VerifiedGroupWritePayment::Evm(evm) => evm,
             VerifiedGroupWritePayment::Lotus(lotus_payment) => {
+                use crate::chains::bitcoin::ChronikBroadcastOutcome;
                 let Some(lotus) = &self.lotus else {
                     return Err(GroupWriteRefusal::CheckUnavailable(
                         "Lotus group payments are not configured".into(),
@@ -357,12 +358,25 @@ impl GroupWriteRuntime {
                 }
                 return match tokio::time::timeout(
                     NODE_TIMEOUT,
-                    lotus.adapter.chronik_tx_status(&lotus_payment.txid.0),
+                    lotus
+                        .adapter
+                        .chronik_broadcast_tx(&lotus_payment.raw_transaction),
                 )
                 .await
                 {
-                    Ok(Ok(_)) => Ok(()),
-                    Ok(Err(error)) => Err(GroupWriteRefusal::CheckUnavailable(error)),
+                    Ok(
+                        ChronikBroadcastOutcome::Accepted { .. }
+                        | ChronikBroadcastOutcome::AlreadyKnown,
+                    ) => Ok(()),
+                    Ok(ChronikBroadcastOutcome::Refused {
+                        is_conflict: true, ..
+                    }) => Err(GroupWriteRefusal::StaleNonce),
+                    Ok(ChronikBroadcastOutcome::Refused {
+                        is_conflict: false, ..
+                    }) => Err(GroupWriteRefusal::NotReady("payment_refused")),
+                    Ok(ChronikBroadcastOutcome::Unavailable(error)) => {
+                        Err(GroupWriteRefusal::CheckUnavailable(error))
+                    }
                     Err(_) => Err(GroupWriteRefusal::CheckUnavailable(
                         "no answer from Chronik in time".into(),
                     )),
