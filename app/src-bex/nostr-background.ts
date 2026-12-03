@@ -163,8 +163,12 @@ async function tryPreviewPubkey(
   }
 }
 
-export function installNostrBackground(runtimeScope?: Record<string, any>): {
+export function installNostrBackground(
+  runtimeScope?: Record<string, any>,
+  options: { registerListener?: boolean } = {},
+): {
   state: NostrBackgroundState
+  handleMessage: (message: unknown, sender: any) => unknown
   dispose: () => void
 } {
   const state: NostrBackgroundState = {
@@ -497,7 +501,7 @@ export function installNostrBackground(runtimeScope?: Record<string, any>): {
     }
   }
 
-  const offMessage = onRuntimeMessage((message, sender) => {
+  const handleMessage = (message: unknown, sender: any): unknown => {
     const m = message as Record<string, unknown> | null
     if (!m || m.channel !== FRANK_NOSTR_BRIDGE_CHANNEL) return undefined
 
@@ -561,7 +565,12 @@ export function installNostrBackground(runtimeScope?: Record<string, any>): {
     }
 
     return undefined
-  }, runtimeScope)
+  }
+
+  const offMessage =
+    options.registerListener === false
+      ? () => undefined
+      : onRuntimeMessage(handleMessage, runtimeScope)
 
   const api = getRawExtensionApi(runtimeScope)
   const onTabRemoved = (tabId: number) => {
@@ -589,6 +598,7 @@ export function installNostrBackground(runtimeScope?: Record<string, any>): {
 
   return {
     state,
+    handleMessage,
     dispose() {
       offMessage()
       api?.tabs?.onRemoved?.removeListener?.(onTabRemoved)
