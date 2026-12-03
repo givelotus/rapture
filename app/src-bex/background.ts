@@ -2611,7 +2611,6 @@ export function installBackgroundBridge(
   state: BackgroundBridgeState
   dispose: () => void
 } {
-  const { dispose: disposeNostr } = installNostrBackground(runtimeScope)
   void ensureOffscreenWarmup(runtimeScope)
   void reinjectContentScriptsIntoOpenTabs(runtimeScope)
 
@@ -2712,6 +2711,8 @@ export function installBackgroundBridge(
       handleBackgroundMessage(message, sender, state, runtimeScope),
     )
   }, runtimeScope)
+
+  const { dispose: disposeNostr } = installNostrBackground(runtimeScope)
 
   return {
     state,
