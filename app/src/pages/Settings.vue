@@ -481,7 +481,7 @@
                       size="18px"
                       class="q-mr-xs"
                     />
-                    <span>{{ stone.label }}</span>
+                    <span>{{ themeStoneLabel(stone) }}</span>
                   </q-chip>
                 </div>
                 <div class="text-caption settings-muted q-mt-xs">
@@ -1393,7 +1393,12 @@ export default defineComponent({
       },
     },
     selectedThemeDescription(): string {
-      return getThemeDefinition(this.theme).tagline
+      const def = getThemeDefinition(this.theme)
+      const key =
+        def.id === 'brand'
+          ? `settings.themeTaglines.${getActiveBrand().id}`
+          : `settings.themeTaglines.${def.id}`
+      return this.translateIfPresent(key, def.tagline)
     },
     wide(): boolean {
       const raw =
@@ -1441,6 +1446,20 @@ export default defineComponent({
   },
   methods: {
     pageStyle: viewportPageStyle,
+    translateIfPresent(key: string, fallback: string): string {
+      if (typeof this.$te === 'function') {
+        return this.$te(key) ? String(this.$t(key)) : fallback
+      }
+      const translated = String(this.$t(key))
+      return translated === key ? fallback : translated
+    },
+    themeStoneLabel(stone: ThemeDefinition): string {
+      if (stone.id === 'brand') return stone.label
+      return this.translateIfPresent(
+        `settings.themeLabels.${stone.id}`,
+        stone.label,
+      )
+    },
     stoneSwatchStyle(stone: ThemeDefinition) {
       const modeBg = this.darkMode
         ? stone.dark.background

@@ -499,6 +499,9 @@ describe('selected coin price history', () => {
     expect(wrapper.findAll('[data-test="chart-point-token"]')).toHaveLength(1)
     expect(wrapper.find('[data-test="chart-line-token"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="chart-data-note"]').text()).toContain(
+      '1 price observation available from',
+    )
+    expect(wrapper.get('[data-test="chart-data-note"]').text()).toContain(
       en.walletPanel.priceHistorySinglePoint,
     )
   })

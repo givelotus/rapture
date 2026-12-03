@@ -406,7 +406,7 @@ describe('Wallet detail page (#570)', () => {
         expect(row.text()).toContain('walletPanel.nativeCoin')
         expect(wrapper.findAll('[data-native-asset]')).toHaveLength(1)
         expect(wrapper.get('[data-testid="wallet-asset-count"]').text()).toBe(
-          '1 Asset',
+          'walletPanel.assetCountSingular',
         )
       } finally {
         setActiveChain(original)
@@ -457,7 +457,7 @@ describe('Wallet detail page (#570)', () => {
       await flush()
       expect(wrapper.findAll('[data-native-asset]')).toHaveLength(1)
       expect(wrapper.get('[data-testid="wallet-asset-count"]').text()).toBe(
-        '2 Assets',
+        'walletPanel.assetCountPlural',
       )
       expect(wrapper.get('[data-native-asset]').text()).toContain(
         wallet === 'solana' ? '2 dSOL' : '1 MON',

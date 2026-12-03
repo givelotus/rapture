@@ -4,10 +4,10 @@
     round
     dense
     icon="swap_vert"
-    :aria-label="uiText.switchNetworkAria"
+    :aria-label="$t('walletPanel.switchNetworkAria')"
     data-testid="wallet-network-switcher-btn"
   >
-    <q-tooltip>{{ uiText.switchNetworkTooltip }}</q-tooltip>
+    <q-tooltip>{{ $t('walletPanel.switchNetworkTooltip') }}</q-tooltip>
     <q-menu
       anchor="bottom right"
       self="top right"
@@ -56,7 +56,7 @@
         <q-item class="q-py-xs">
           <q-item-section>
             <q-item-label caption class="text-grey-7">
-              {{ uiText.faucetHint }}
+              {{ $t('walletPanel.faucetHint') }}
             </q-item-label>
           </q-item-section>
         </q-item>
@@ -86,13 +86,6 @@ onBeforeUnmount(
     isTestnet.value = chain.isTestnet ?? false
   }),
 )
-
-const uiText = {
-  switchNetworkAria: 'Switch wallet network',
-  switchNetworkTooltip: 'Switch Network / Chain',
-  faucetHint:
-    'Testnet MON powers stamps & fees during preview (Lotus on mainnet). Message Official Faucet in Contacts for free MON.',
-}
 
 const visibleWallets = computed(() =>
   WALLET_CONFIGS.filter(

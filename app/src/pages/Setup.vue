@@ -564,7 +564,7 @@
                     data-test="setup-download-extension"
                     @click="selectExtensionTarget(selectedExtensionTarget)"
                   >
-                    {{ selectedExtensionInfo.label }}
+                    {{ $t(selectedExtensionInfo.labelKey) }}
                   </a>
                   <a
                     v-for="targetItem in allExtensionTargets"
@@ -582,7 +582,7 @@
                   class="text-caption text-grey-7 q-mt-xs"
                   data-test="setup-extension-install-hint"
                 >
-                  {{ selectedExtensionInfo.installHint }}
+                  {{ $t(selectedExtensionInfo.installHintKey) }}
                 </div>
               </div>
 

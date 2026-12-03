@@ -43,7 +43,9 @@
                 no-caps
                 size="sm"
                 color="primary"
-                :label="`${threshold} of ${count}`"
+                :label="
+                  $t('accountRecovery.threshold_of_total', { threshold, count })
+                "
                 :disable="backupLoading"
                 data-test="codex32-scheme-btn"
                 @click="cyclePreset"

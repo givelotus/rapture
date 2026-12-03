@@ -154,6 +154,7 @@ export const en = {
   not_backed_up_tooltip:
     "You haven't backed up your wallet or identity yet. Tap to back up now.",
   backup_account_codex32: 'Backup account',
+  threshold_of_total: '{threshold} of {count}',
   codex32_threshold_explainer:
     'Write down each shard. Any {threshold} of these {count} shards restore the original account secret and its derivation.',
   codex32_backup_sets_do_not_mix:
@@ -373,6 +374,7 @@ export const fr = {
   not_backed_up_tooltip:
     "Vous n'avez pas encore sauvegardé votre portefeuille ou identité. Appuyez pour sauvegarder maintenant.",
   backup_account_codex32: 'Sauvegarder le compte',
+  threshold_of_total: '{threshold} sur {count}',
   codex32_threshold_explainer:
     'Notez chaque part papier. N’importe quelles {threshold} de ces {count} parts restaurent ce compte : la même identité, les mêmes adresses et les mêmes fonds.',
   codex32_backup_sets_do_not_mix:
