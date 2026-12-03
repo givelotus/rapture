@@ -68,7 +68,8 @@ import {
   exportHistoricalCodex32Backup,
 } from '@frank/account-recovery'
 import {
-  openAccountCustody,
+  ACCOUNT_CHANGED_CHANNEL,
+  openLocalAccountCustody,
   CustodyError,
   type AccountCustody,
   type CustodySnapshot,
@@ -1919,7 +1920,7 @@ export const accountSession = createAccountSession({
   listen(invalidate, foreground) {
     const channel =
       typeof window.BroadcastChannel === 'function'
-        ? new window.BroadcastChannel('frank-account-changed-v1')
+        ? new window.BroadcastChannel(ACCOUNT_CHANGED_CHANNEL)
         : undefined
     accountChannel = channel
     if (channel) channel.onmessage = invalidate
@@ -1944,7 +1945,7 @@ export const accountSession = createAccountSession({
     // have not passed these capability checks.
     if (Platform.is.capacitor || Platform.is.cordova)
       return Promise.reject(new CustodyError('unavailable'))
-    return openAccountCustody({ namespace: 'local-account-v1' })
+    return openLocalAccountCustody()
   },
   createWallet: (roots, options) => activeChain.createWallet(roots, options),
   restoreApplicationState: restoreRecoveredProfile,

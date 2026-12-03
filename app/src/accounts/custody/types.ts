@@ -2,6 +2,10 @@ import type { RecoveryPublicMetadata } from '@frank/account-recovery'
 import type { VaultReceipt, VaultWriteIntent } from '@frank/account-vault'
 import type { DomainRoot } from '@frank/domain-roots'
 import type {
+  CashWebSignInAssertion,
+  CashWebSignInRequest,
+} from '@frank/codec/cashweb-sign-in'
+import type {
   NostrKeyScope,
   SignedNostrEvent,
   UnsignedNostrEvent,
@@ -89,6 +93,12 @@ export interface ActiveCustody {
   close(): void
 }
 
+export interface CashWebSignInApproval {
+  readonly request: CashWebSignInRequest
+  /** Called once by the wallet-owned consent UI, with a synchronous channel liveness check. */
+  approve(assertLive: () => void): Promise<CashWebSignInAssertion>
+}
+
 export interface AccountCustody {
   snapshot(): Promise<CustodySnapshot>
   stage(input: StageAccount | StageBip39Account): Promise<CustodySnapshot>
@@ -101,6 +111,9 @@ export interface AccountCustody {
   ): Promise<CustodySnapshot>
   cancel(attemptId: string): Promise<CustodySnapshot>
   openActive(): Promise<ActiveCustody>
+  prepareCashWebSignIn(
+    request: CashWebSignInRequest,
+  ): Promise<CashWebSignInApproval>
   /**
    * Caller-owned roots of a staged, not yet active account, so the user can be shown which
    * identity an attempt would activate before choosing to. Changes nothing.

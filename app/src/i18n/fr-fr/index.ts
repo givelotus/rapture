@@ -2,9 +2,11 @@
 // so you can safely delete all default props below
 
 import { applyBrandToLocaleMessages } from '../../config/brand'
+import { fr as cashWebSignIn } from '../cashweb-sign-in'
 import { fr as accountRecovery } from '../account-recovery'
 
 export const rawFrFR = {
+  cashWebSignIn,
   dappRecovery: {
     pending: 'Une transaction dApp précédente doit encore être récupérée :',
     retry: 'Réessayer',

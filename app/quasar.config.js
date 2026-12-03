@@ -591,6 +591,10 @@ export default configure(ctx => {
             __dirname,
             '../packages/crypto-box/dist/index.js',
           ),
+          '@frank/codec/cashweb-sign-in': path.resolve(
+            __dirname,
+            '../packages/frank-codec/src/cashweb-sign-in.ts',
+          ),
           '@frank/codec': path.resolve(
             __dirname,
             '../packages/frank-codec/src',
@@ -758,6 +762,7 @@ export default configure(ctx => {
             '**/*.map',
             'docs/**',
             'downloads/**',
+            'cashweb-sign-in-assets/**',
           ],
           // Gateway portals, extension downloads, and static docs must reach ingress rather than the cached app shell.
           navigateFallbackDenylist: [
@@ -766,6 +771,8 @@ export default configure(ctx => {
             /^\/onboard\/claim\//,
             /^\/docs(?:\/|$)/,
             /^\/downloads(?:\/|$)/,
+            /^\/sign-in(?:[/?]|$)/,
+            /^\/cashweb-sign-in-assets(?:\/|$)/,
           ],
           clientsClaim: true,
           cleanupOutdatedCaches: true,

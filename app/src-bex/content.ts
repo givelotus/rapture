@@ -1,3 +1,4 @@
+import { installCashWebSignInContent } from './cashweb-sign-in-content'
 import { installNostrContentBridge } from './nostr-content'
 import {
   FRANK_DAPP_BRIDGE_CHANNEL,
@@ -443,6 +444,7 @@ export function installContentScriptBridge(
   }, runtimeScope)
 
   const api = getRawExtensionApi(runtimeScope)
+  const removeSignIn = installCashWebSignInContent(win, api?.runtime)
   const storageListener = (changes: Record<string, any>, areaName?: string) => {
     if (areaName && areaName !== 'local') return
     const nextAnnounceMode = changes?.frankAnnounceMode?.newValue
@@ -465,6 +467,7 @@ export function installContentScriptBridge(
     win.removeEventListener('message', handleWindowMessage)
     disposeNostrBridge()
     unsubscribeRuntime()
+    removeSignIn()
     if (typeof api?.storage?.onChanged?.removeListener === 'function') {
       api.storage.onChanged.removeListener(storageListener)
     }

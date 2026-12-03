@@ -210,6 +210,10 @@ export default withMermaid(
               link: '/protocol/cashweb-full-spec',
             },
             {
+              text: 'Continue with Rapture',
+              link: '/sdks/cashweb-sign-in',
+            },
+            {
               text: 'DKSAP Stamp Derivation & DLEQ',
               link: '/protocol/stamp-derivation',
             },

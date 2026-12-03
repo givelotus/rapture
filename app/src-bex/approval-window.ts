@@ -15,6 +15,8 @@ export const APPROVAL_WINDOW_HEIGHT = 620
 export interface ApprovalWindow {
   /** Open the approval window, or focus it when it is already open. */
   show(): Promise<void>
+  /** Checks browser-supplied window or tab ownership after show() resolves. */
+  owns(sender: { readonly id?: number; readonly windowId?: number }): boolean
   /** Close the window because no request is waiting any more. */
   close(): Promise<void>
 }
@@ -90,6 +92,12 @@ export function createApprovalWindow(options: {
   }
 
   return {
+    owns(sender) {
+      if (!open) return false
+      return open.kind === 'window'
+        ? sender.windowId === open.id
+        : sender.id === open.id
+    },
     show() {
       shows += 1
       // Requests arriving together share the one window being opened.

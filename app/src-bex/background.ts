@@ -1,4 +1,5 @@
 import { getActiveBrand } from '../src/config/brand'
+import { installCashWebSignInBackground } from './cashweb-sign-in-background'
 import { installNostrBackground } from './nostr-background'
 import { FRANK_NOSTR_BRIDGE_CHANNEL } from './nostr-channel'
 import {
@@ -2612,6 +2613,7 @@ export function installBackgroundBridge(
   state: BackgroundBridgeState
   dispose: () => void
 } {
+  const disposeSignIn = installCashWebSignInBackground(runtimeScope)
   void ensureOffscreenWarmup(runtimeScope)
   void reinjectContentScriptsIntoOpenTabs(runtimeScope)
 
@@ -2724,6 +2726,7 @@ export function installBackgroundBridge(
     dispose() {
       unsubscribe()
       nostr.dispose()
+      disposeSignIn()
     },
   }
 }

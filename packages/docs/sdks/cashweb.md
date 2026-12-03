@@ -12,6 +12,8 @@
 
 ---
 
+For website authentication, see [Continue with Rapture](./cashweb-sign-in). Your backend verifies a site-specific assertion and owns the session.
+
 ## 2. Architecture & Modules
 
 - **`relay/`**: Direct messaging, stealth addresses, outbox journals, inbox polling, and WebSocket/SSE event subscriptions (`MonadMailboxClient`).

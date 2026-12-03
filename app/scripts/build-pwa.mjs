@@ -2,6 +2,7 @@ import { execSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildSync } from 'esbuild'
 import brandConfig from '../config/brand.cjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -53,6 +54,23 @@ for (let i = 0; i < rawArgs.length; i++) {
   }
 }
 
+function writeCashWebSignIn(distDir) {
+  const source = path.join(appDir, 'src/cashweb-sign-in')
+  const output = path.join(distDir, 'cashweb-sign-in-assets')
+  fs.mkdirSync(output, { recursive: true })
+  buildSync({
+    entryPoints: [path.join(source, 'web.ts')],
+    bundle: true,
+    minify: true,
+    platform: 'browser',
+    target: 'es2020',
+    outfile: path.join(output, 'web.js'),
+  })
+  for (const name of ['sign-in.html', 'style.css']) {
+    fs.copyFileSync(path.join(source, name), path.join(output, name))
+  }
+}
+
 function buildBrandTarget(brandSlug, customDistDir) {
   const env = {
     ...process.env,
@@ -92,6 +110,9 @@ function buildBrandTarget(brandSlug, customDistDir) {
   })
   if (docs.status !== 0) {
     process.exit(docs.status ?? 1)
+  }
+  if (resolved.id === 'rapture') {
+    writeCashWebSignIn(path.resolve(appDir, env.APP_DIST_DIR || 'dist/pwa'))
   }
   if (!skipExtensions) {
     const extRes = spawnSync(
