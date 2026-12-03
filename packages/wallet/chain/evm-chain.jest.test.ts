@@ -485,16 +485,40 @@ describe("custom relay configuration", () => {
   });
 
   it.each([
-    ["a configured loopback relay is used directly from a dev-server page", "http://127.0.0.1:8098", "http://127.0.0.1:8098"],
-    ["without a loopback relay configured, a dev-server page asks its own origin", undefined, "http://localhost:8080"],
-    ["a configured public relay keeps the dev-server proxy (tunnel)", "https://relay.example.org", "http://localhost:8080"],
-  ])("%s", (_name, relay, expected) => {
+    [
+      "a configured loopback relay is used directly from a dev-server page",
+      "http://127.0.0.1:8098",
+      true,
+      "http://127.0.0.1:8098",
+    ],
+    [
+      "without a loopback relay configured, a dev-server page asks its own origin",
+      undefined,
+      true,
+      "http://localhost:8080",
+    ],
+    [
+      "a configured public relay keeps the dev-server proxy (tunnel) in Vite dev mode",
+      "https://relay.example.org",
+      true,
+      "http://localhost:8080",
+    ],
+    [
+      "a configured public relay is used directly on loopback outside Vite dev mode (built PWA)",
+      "https://relay.rapture.im",
+      false,
+      "https://relay.rapture.im",
+    ],
+  ])("%s", (_name, relay, viteDev, expected) => {
     const before = Object.getOwnPropertyDescriptor(globalThis, "window");
     const configured = process.env.MONAD_RELAY_BASE_URL;
     const demo = process.env.E2E_DEMO_RELAY_URL;
+    const prevViteDev = process.env.FRANK_VITE_DEV_MODE;
     delete process.env.E2E_DEMO_RELAY_URL;
     if (relay === undefined) delete process.env.MONAD_RELAY_BASE_URL;
     else process.env.MONAD_RELAY_BASE_URL = relay;
+    if (viteDev) process.env.FRANK_VITE_DEV_MODE = "1";
+    else delete process.env.FRANK_VITE_DEV_MODE;
     Object.defineProperty(globalThis, "window", {
       configurable: true,
       value: {
@@ -514,6 +538,8 @@ describe("custom relay configuration", () => {
       if (configured === undefined) delete process.env.MONAD_RELAY_BASE_URL;
       else process.env.MONAD_RELAY_BASE_URL = configured;
       if (demo !== undefined) process.env.E2E_DEMO_RELAY_URL = demo;
+      if (prevViteDev === undefined) delete process.env.FRANK_VITE_DEV_MODE;
+      else process.env.FRANK_VITE_DEV_MODE = prevViteDev;
     }
   });
 

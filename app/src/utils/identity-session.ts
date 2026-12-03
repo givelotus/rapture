@@ -169,7 +169,9 @@ function productionDeps(): MessagingDeps {
     throw new Error('Direct messages need a Monad network')
   return {
     session: accountSession,
-    relayBaseUrl: config.relayBaseUrl,
+    get relayBaseUrl() {
+      return config.relayBaseUrl
+    },
     networkTag: config.networkTag,
     chainId: BigInt(config.chainId),
     directory: {

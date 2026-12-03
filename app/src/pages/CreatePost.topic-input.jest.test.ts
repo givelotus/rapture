@@ -127,11 +127,11 @@ describe('CreatePost topic input admission', () => {
   })
 
   it.each([
-    ['UPPER', 'Only numbers, lowercase, periods and dashes allowed'],
-    ['alpha,beta', 'Only numbers, lowercase, periods and dashes allowed'],
-    ['a..b', 'Topic segments not allowed to be empty'],
-    ['.empty', 'Topic segments not allowed to be empty'],
-    ['empty.', 'Topic segments not allowed to be empty'],
+    ['UPPER', 'forum.topicInvalidChars'],
+    ['alpha,beta', 'forum.topicInvalidChars'],
+    ['a..b', 'forum.topicEmptySegment'],
+    ['.empty', 'forum.topicEmptySegment'],
+    ['empty.', 'forum.topicEmptySegment'],
   ])(
     'keeps invalid %s out of forum suggestions on Enter',
     async (value, error) => {
@@ -193,11 +193,9 @@ describe('CreatePost topic input admission', () => {
         expect(rules[0](value)).toBe(true)
       }
       for (const value of [42, {}, [], 'Bad Topic!']) {
-        expect(rules[0](value)).toBe(
-          'Only numbers, lowercase, periods and dashes allowed',
-        )
+        expect(rules[0](value)).toBe('forum.topicInvalidChars')
       }
-      expect(rules[0]('a..b')).toBe('Topic segments not allowed to be empty')
+      expect(rules[0]('a..b')).toBe('forum.topicEmptySegment')
       expect(rules[0]('news.eu-1')).toBe(true)
     } finally {
       page.unmount()

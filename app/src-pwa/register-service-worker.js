@@ -1,6 +1,22 @@
 import { Notify } from 'quasar'
 import { register } from 'register-service-worker'
 import { getActiveBrand } from '../src/config/brand'
+import { i18n } from '../src/boot/i18n'
+
+function translateUpdate(key, params) {
+  try {
+    if (i18n?.global?.t) {
+      return i18n.global.t(key, params ?? {})
+    }
+  } catch {
+    // Fallback below if i18n is unavailable
+  }
+  const brand = params?.brand ?? getActiveBrand().productName
+  if (key === 'pwaUpdate.ready') return `A new version of ${brand} is ready.`
+  if (key === 'pwaUpdate.updateNow') return 'Update now'
+  if (key === 'pwaUpdate.later') return 'Later'
+  return key
+}
 
 let updateNotice
 let deferredWorker
@@ -35,12 +51,14 @@ export function offerUpdate(registration) {
   }
 
   updateNotice = Notify.create({
-    message: `A new version of ${getActiveBrand().productName} is ready.`,
+    message: translateUpdate('pwaUpdate.ready', {
+      brand: getActiveBrand().productName,
+    }),
     color: 'dark',
     timeout: 0,
     actions: [
       {
-        label: 'Update now',
+        label: translateUpdate('pwaUpdate.updateNow'),
         color: 'white',
         handler: () => {
           const worker = reg?.waiting
@@ -62,7 +80,7 @@ export function offerUpdate(registration) {
         },
       },
       {
-        label: 'Later',
+        label: translateUpdate('pwaUpdate.later'),
         color: 'white',
         handler: () => {
           deferredWorker = reg?.waiting || true

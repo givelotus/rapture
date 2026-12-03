@@ -18,3 +18,7 @@ export function readViteEnv(key: string): string | undefined {
     key
   ]
 }
+
+export function isViteDevMode(): boolean {
+  return Boolean((import.meta as { env?: Record<string, unknown> }).env?.DEV)
+}

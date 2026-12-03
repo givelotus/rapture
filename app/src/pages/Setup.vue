@@ -1429,6 +1429,15 @@ function beginPasskey(action: MeraAccountAction) {
       await activateStagedAccount(outcome.attemptId)
   })
 }
+function applyCustomRelaySelection() {
+  const cleanedRelay = customRelayUrl.value?.trim()
+  if (cleanedRelay && cleanedRelay !== defaultRelayUrl) {
+    setCustomRelayBaseUrl(cleanedRelay)
+  } else {
+    setCustomRelayBaseUrl(undefined)
+  }
+}
+
 function beginNew() {
   if (!displayName.value.trim()) {
     error.value = t('accountRecovery.display_name_required')
@@ -1438,12 +1447,7 @@ function beginNew() {
     shareReport.value = []
     insufficientSets.value = []
     if (!mayBegin.value) return
-    const cleanedRelay = customRelayUrl.value?.trim()
-    if (cleanedRelay && cleanedRelay !== defaultRelayUrl) {
-      setCustomRelayBaseUrl(cleanedRelay)
-    } else {
-      setCustomRelayBaseUrl(undefined)
-    }
+    applyCustomRelaySelection()
     const outcome = await ceremony.createDirect(displayName.value)
     if (!isCurrent()) return
     applyDiscoveredRelay(outcome, isCurrent)
@@ -1484,6 +1488,7 @@ function pinDescriptor() {
 }
 function confirm() {
   return run(async isCurrent => {
+    applyCustomRelaySelection()
     let shares = parseAccountBackupShareInput(shareInput.value)
     try {
       const outcome = (await ceremony.confirm(shares, displayName.value)) as any
@@ -1568,12 +1573,7 @@ async function activateStagedAccount(expectedAttemptId?: string) {
     const pending = account.pending
     if (!pending) return
     activating.value = true
-    const cleanedRelay = customRelayUrl.value?.trim()
-    if (cleanedRelay && cleanedRelay !== defaultRelayUrl) {
-      setCustomRelayBaseUrl(cleanedRelay)
-    } else if (!cleanedRelay || cleanedRelay === defaultRelayUrl) {
-      setCustomRelayBaseUrl(undefined)
-    }
+    applyCustomRelaySelection()
     const identityAddress = account.pendingIdentityAddress
     await accountSession.activatePending(
       pending.account.receipt.operationId,

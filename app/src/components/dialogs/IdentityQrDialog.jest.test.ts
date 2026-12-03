@@ -257,4 +257,17 @@ describe('IdentityQrDialog', () => {
       wrapper.find('[data-test="identity-qr-scanner-video"]').exists(),
     ).toBe(false)
   })
+
+  it.each([true, false])(
+    'renders dark-ink QR caption class inside white QR frame so it stays readable in Dark Mode (inline=%s, #2169)',
+    async inline => {
+      const wrapper = mountDialog({ inline })
+      await flushPromises()
+      const caption = wrapper.get('[data-test="identity-qr-caption"]')
+      expect(caption.classes()).toContain('identity-qr-caption')
+      expect(caption.classes()).not.toContain('text-grey-7')
+      expect(caption.text()).toBe(enUS.profileDialog.scanPrompt)
+      wrapper.unmount()
+    },
+  )
 })

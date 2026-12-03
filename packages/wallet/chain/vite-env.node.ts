@@ -6,3 +6,7 @@
 export function readViteEnv(_key: string): string | undefined {
   return undefined
 }
+
+export function isViteDevMode(): boolean {
+  return process.env.FRANK_VITE_DEV_MODE === '1'
+}

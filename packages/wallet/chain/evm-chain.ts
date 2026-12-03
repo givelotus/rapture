@@ -245,7 +245,7 @@ import {
   fetchMonadTopicPostView,
   fetchMonadTopicPostsSince,
 } from "../evm-topic-tally-client";
-import { readViteEnv } from "./vite-env";
+import { isViteDevMode, readViteEnv } from "./vite-env";
 import { primaryRpcChainFromEnv } from "./primary-rpc-chain";
 import {
   CanonicalMessagingPendingError,
@@ -439,16 +439,21 @@ export function getDefaultRelayBaseUrl(): string {
     if (isLoopback) {
       // A loopback relay named in configuration is used directly: it accepts any origin, and it
       // names that address in what it signs (a group's write policy names its host), so asking
-      // it through the dev server's proxy (the page origin) fails those checks. The page origin
-      // is only the fallback for a dev server without a loopback relay configured (a tunnel).
+      // it through the dev server's proxy (the page origin) fails those checks. Outside Vite's
+      // dev server (for example a built PWA served on loopback), there is no dev-server proxy,
+      // so any configured HTTP(S) relay URL must also be used directly rather than falling back
+      // to window.location.origin.
       if (configured) {
         try {
           const parsed = new URL(configured);
+          const configuredIsLoopback =
+            parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
           if (
-            parsed.hostname === "127.0.0.1" ||
-            parsed.hostname === "localhost"
+            configuredIsLoopback ||
+            (!isViteDevMode() &&
+              (parsed.protocol === "http:" || parsed.protocol === "https:"))
           ) {
-            return configured;
+            return normalizeSignetRelayUrl(configured.replace(/\/+$/, ""));
           }
         } catch {
           // ignore

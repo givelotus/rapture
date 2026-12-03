@@ -145,7 +145,10 @@
             data-test="identity-qr-code"
           />
           <q-skeleton v-else size="172px" square />
-          <div class="text-caption text-grey-7 q-mt-xs">
+          <div
+            class="text-caption identity-qr-caption q-mt-xs"
+            data-test="identity-qr-caption"
+          >
             {{ $t('profileDialog.scanPrompt') }}
           </div>
         </div>
@@ -445,7 +448,10 @@
             data-test="identity-qr-code"
           />
           <q-skeleton v-else size="172px" square />
-          <div class="text-caption text-grey-7 q-mt-xs">
+          <div
+            class="text-caption identity-qr-caption q-mt-xs"
+            data-test="identity-qr-caption"
+          >
             {{ $t('profileDialog.scanPrompt') }}
           </div>
         </div>
@@ -1230,6 +1236,10 @@ body.body--dark .identity-qr-secondary-btn {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+
+.identity-qr-caption {
+  color: #1f2937 !important;
 }
 
 .identity-qr-scanner-video {

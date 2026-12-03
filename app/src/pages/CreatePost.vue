@@ -38,7 +38,7 @@
     <q-form @submit="post">
       <q-card-section>
         <q-input
-          label="Offering"
+          :label="$t('forum.offering')"
           v-model="offering"
           data-test="post-offering"
           :suffix="chainUnit"
@@ -46,7 +46,7 @@
           lazy-rules
         />
         <q-select
-          label="Topic"
+          :label="$t('forum.topic')"
           data-test="post-topic"
           :disable="!!parentDigest"
           :model-value="topic"
@@ -58,20 +58,27 @@
           @new-value="createValue"
           new-value-mode="add-unique"
           input-debounce="0"
-          :rules="[validateTopicInput]"
+          :rules="[validateTopicRule]"
           lazy-rules
         >
           <template #no-option>
             <q-item>
-              <q-item-section class="text-grey">No results</q-item-section>
+              <q-item-section class="text-grey">{{
+                $t('forum.noResults')
+              }}</q-item-section>
             </q-item>
           </template>
         </q-select>
-        <q-input label="Post Title" v-model="title" data-test="post-title" />
         <q-input
-          label="URL"
+          :label="$t('forum.postTitle')"
+          v-model="title"
+          data-test="post-title"
+        />
+        <q-input
+          :label="$t('forum.url')"
           v-model="url"
-          :rules="[val => !val || validateUrl(val) || 'Invalid URL']"
+          data-test="post-url"
+          :rules="[val => !val || validateUrl(val) || $t('forum.invalidUrl')]"
           lazy-rules
         />
         <!-- Ticket feedback (real, direct): the side-by-side Message/Preview split used Quasar's
@@ -229,7 +236,7 @@
           </div>
           <q-input
             ref="messageInput"
-            label="Message"
+            :label="$t('forum.message')"
             v-model="message"
             data-test="post-message"
             type="textarea"
@@ -239,7 +246,9 @@
         </q-card-section>
 
         <q-card-section class="col-12 q-pa-none q-pt-md" v-show="message">
-          <div class="text-weight-bold text-caption">Message Preview</div>
+          <div class="text-weight-bold text-caption">
+            {{ $t('forum.messagePreview') }}
+          </div>
           <q-card-section class="q-pa-none q-pt-xs">
             <span class="mdstyle" v-external-images v-html="markedMessage" />
           </q-card-section>
@@ -290,7 +299,7 @@
           ref="composeFocusTarget"
           @click="back"
           flat
-          label="Back"
+          :label="$t('forum.back')"
           color="primary"
           class="q-ma-sm"
           :disable="posting"
@@ -299,7 +308,7 @@
         <q-btn
           type="submit"
           data-test="post-submit"
-          label="Post"
+          :label="$t('forum.post')"
           color="primary"
           class="q-ma-sm"
           :disable="
@@ -315,7 +324,7 @@
   </q-card>
 
   <q-card class="q-ma-sm" v-if="parentMessage">
-    <q-card-section>Replying to:</q-card-section>
+    <q-card-section>{{ $t('forum.replyingTo') }}</q-card-section>
     <a-message
       :message="parentMessage"
       :show-replies="false"
@@ -657,16 +666,32 @@ export default defineComponent({
       }
     },
     validateOffering(value: string | number | null | undefined) {
+      const invalid =
+        typeof this.$t === 'function'
+          ? this.$t('forum.invalidAmount')
+          : 'Invalid amount'
       try {
         const str = String(value ?? '').trim()
-        if (!str) return 'Invalid amount'
+        if (!str) return invalid
         const amount = displayToRawAmount(activeChain, str)
-        return (
-          (amount > 0n && amount <= 9223372036854775807n) || 'Invalid amount'
-        )
+        return (amount > 0n && amount <= 9223372036854775807n) || invalid
       } catch {
-        return 'Invalid amount'
+        return invalid
       }
+    },
+    validateTopicRule(value: unknown): true | string {
+      if (value === null || value === undefined || value === '') return true
+      if (typeof value !== 'string' || !/^[a-z0-9.-]+$/.test(value)) {
+        return typeof this.$t === 'function'
+          ? this.$t('forum.topicInvalidChars')
+          : 'Only numbers, lowercase, periods and dashes allowed'
+      }
+      if (value.split('.').some(segment => segment.length === 0)) {
+        return typeof this.$t === 'function'
+          ? this.$t('forum.topicEmptySegment')
+          : 'Topic segments not allowed to be empty'
+      }
+      return true
     },
     submissionDestination(parentDigest: string | undefined) {
       return parentDigest ? `reply:${parentDigest}` : 'top-level'
