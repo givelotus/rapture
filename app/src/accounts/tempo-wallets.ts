@@ -19,6 +19,7 @@ import {
   type TempoReceiveBatch,
 } from '@frank/wallet/chain/tempo-pathusd-receive'
 import { TempoPathUsdWallet } from '@frank/wallet/chain/tempo-pathusd-wallet'
+import { relayEvmFilteredLogRangeLimit } from './relay-wallet-route'
 import { accountSession } from './session'
 
 export interface OpenTempoPathUsdWallet {
@@ -168,11 +169,22 @@ export async function openTempoPathUsdWallet(
       rpc,
       (source, work) => lock('source', source, work),
     )
+    const advertisedRange = await relayEvmFilteredLogRangeLimit(
+      host.relayBaseUrl,
+      chainIdentifier,
+    )
+    const maxBlocksPerPage =
+      advertisedRange !== undefined
+        ? advertisedRange > 10_000n
+          ? 10_000n
+          : advertisedRange
+        : undefined
     const receive = new TempoPathUsdReceiveScanner(
       chainIdentifier,
       receiveStore,
       rpc,
       (recipient, work) => lock('recipient', recipient, work),
+      maxBlocksPerPage !== undefined ? { maxBlocksPerPage } : undefined,
     )
     const wallet = new TempoPathUsdWallet(
       chainIdentifier,

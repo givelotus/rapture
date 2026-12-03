@@ -66,6 +66,13 @@ struct AdvertisedChain {
     /// the checkpoint operator data. Clients check the route against it before opening a wallet.
     #[serde(skip_serializing_if = "Option::is_none")]
     operator_checkpoint: Option<AdvertisedCheckpoint>,
+    /// Largest inclusive explicit block range accepted by `eth_getLogs` for general filters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_get_logs_range: Option<u64>,
+    /// Largest inclusive explicit block range accepted by `eth_getLogs` for narrowly filtered
+    /// contract/topic queries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_filtered_get_logs_range: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -100,22 +107,25 @@ async fn handle_get_chains(Extension(server): Extension<RegistryServer>) -> Json
         .chains
         .advertised_capabilities()
         .into_iter()
-        .map(|(row, capabilities)| AdvertisedChain {
-            id: row.id.clone(),
-            family: row.family,
-            network: row.network.clone(),
-            caip2: row.caip2.clone(),
-            native_chain_id: row.native_chain_id.clone(),
-            capabilities,
-            operator_checkpoint: server
-                .chains
-                .evm(&row.id)
-                .and_then(|chain| chain.operator_checkpoint())
-                .or_else(|| bitcoin_operator_checkpoint(&server, row))
-                .map(|(block_number, block_hash)| AdvertisedCheckpoint {
-                    block_number,
-                    block_hash,
-                }),
+        .map(|(row, capabilities)| {
+            let evm = server.chains.evm(&row.id);
+            AdvertisedChain {
+                id: row.id.clone(),
+                family: row.family,
+                network: row.network.clone(),
+                caip2: row.caip2.clone(),
+                native_chain_id: row.native_chain_id.clone(),
+                capabilities,
+                operator_checkpoint: evm
+                    .and_then(|chain| chain.operator_checkpoint())
+                    .or_else(|| bitcoin_operator_checkpoint(&server, row))
+                    .map(|(block_number, block_hash)| AdvertisedCheckpoint {
+                        block_number,
+                        block_hash,
+                    }),
+                max_get_logs_range: evm.map(|chain| chain.max_get_logs_range()),
+                max_filtered_get_logs_range: evm.map(|chain| chain.max_filtered_get_logs_range()),
+            }
         })
         .collect();
     // Stamps and forum burns are accepted on the relay network only, and only while a service
@@ -1394,6 +1404,7 @@ mod spa_tests {
                 checkpoint_block_number: Some(number),
                 checkpoint_block_hash: Some(hash.to_string()),
                 max_get_logs_range: 10,
+                max_filtered_get_logs_range: None,
             }
         }
         let regtest_hash = format!("0x{}", "ab".repeat(32));
