@@ -14,8 +14,10 @@
  */
 import { privateKeyFromSecretBytes, publicFromPrivate, signingKey } from "@frank/nakamoto";
 import {
+  blake3Hash,
   decodeLotusV2Address,
   encodeLotusV2KeyhashAddress,
+  encodeLotusV2Output,
   LOTUS_V2_REGTEST,
   LOTUS_V2_TESTNET,
   lotusV2BranchLeaf,
@@ -118,6 +120,36 @@ export function lotusV2KeyhashDestination(network: LotusV2Network, xOnlyPublicKe
   };
 }
 
+/**
+ * Derive the 32-byte keyhash branch root (lowercase hex) from a 33-byte compressed secp256k1
+ * public key (such as a T3a-derived DM stamp child public key).
+ * Matches `backend/cashweb/cashweb-registry/src/lotus_v2.rs::keyhash_branch_root_from_compressed`.
+ */
+export function lotusV2KeyhashBranchRootFromCompressed(
+  network: LotusV2Network,
+  compressedPubkey: Uint8Array
+): string {
+  if (
+    !(compressedPubkey instanceof Uint8Array) ||
+    compressedPubkey.length !== 33 ||
+    (compressedPubkey[0] !== 0x02 && compressedPubkey[0] !== 0x03)
+  ) {
+    throw new Error("Invalid compressed secp256k1 public key");
+  }
+  return lotusV2KeyhashDestination(network, compressedPubkey.subarray(1, 33)).root;
+}
+
+/**
+ * Domain-tagged 32-byte marker placed as `branches[1]` on a Lotus v7 Forum `IS_BURN` output
+ * to mark a Down-vote (`BLAKE3("frank/lotus-topic-vote/v1\0down")`).
+ * Matches `backend/cashweb/cashweb-registry/src/lotus_v2.rs::lotus_topic_vote_down_tag`.
+ */
+export const LOTUS_TOPIC_VOTE_DOWN_TAG: Uint8Array = blake3Hash(
+  new TextEncoder().encode("frank/lotus-topic-vote/v1\0down")
+);
+
+export const LOTUS_TOPIC_VOTE_DOWN_TAG_HEX: string = toHex(LOTUS_TOPIC_VOTE_DOWN_TAG);
+
 /** One coin the wallet spends, with the key that owns it (its type-1 program is the coin's only branch). */
 export interface KeyhashSpend {
   readonly txid: string;
@@ -132,6 +164,18 @@ export interface NativeOutput {
   readonly value: bigint;
   readonly root: string;
 }
+
+/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` distinct 32-byte branches. */
+export interface NativeBurnOutput {
+  readonly kind: "burn";
+  readonly value: bigint;
+  readonly branches: readonly string[];
+}
+
+/** Either a plain spendable native output or a native `IS_BURN` commitment output. */
+export type LotusV2OutputSpec =
+  | ({ readonly kind?: "spendable" } & NativeOutput)
+  | NativeBurnOutput;
 
 export interface SignedNativeTransaction {
   readonly txid: string;
@@ -153,15 +197,51 @@ const oneBranch = (value: bigint, root: string): LotusV2Output => ({
   paths: [[0]],
 });
 
+const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusV2Output({
+  value: 0n,
+  branches: [new Uint8Array(32)],
+  paths: [[0]],
+}).length;
+
+/** Convert a wallet-level output spec into nakamoto's `LotusV2Output`. */
+export function toLotusV2Output(spec: LotusV2OutputSpec): LotusV2Output {
+  if (spec.kind === "burn") {
+    if (spec.branches.length === 0 || spec.branches.length > 16)
+      throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
+    return {
+      value: spec.value,
+      burn: true,
+      branches: spec.branches.map((branch) => fromHex(branch, 32)),
+      paths: [],
+    };
+  }
+  return oneBranch(spec.value, spec.root);
+}
+
 /**
- * Build and sign one ordinary payment through nakamoto: every input a type-1 keyhash coin,
- * every output native spendable, FULL signatures. The fee is the input total minus the output
- * total.
+ * Exact signed byte size of a Lotus v7 transaction spending `inputCount` type-1 keyhash coins
+ * into arbitrary native outputs (spendable outputs and/or `IS_BURN` commitment outputs).
  */
-export function signKeyhashPayment(params: {
+export function keyhashTransactionSize(
+  inputCount: number,
+  outputs: readonly LotusV2OutputSpec[]
+): number {
+  const baseWithOneSpendable = keyhashPaymentSize(inputCount, 1);
+  const outputsBytes = outputs.reduce(
+    (sum, spec) => sum + encodeLotusV2Output(toLotusV2Output(spec)).length,
+    0
+  );
+  return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes;
+}
+
+/**
+ * Build and sign a Lotus v7 transaction through nakamoto: every input is a type-1 keyhash coin
+ * (FULL signatures), and outputs may mix plain spendable outputs and `IS_BURN` commitment outputs.
+ */
+export function signKeyhashTransaction(params: {
   readonly network: LotusV2Network;
   readonly inputs: readonly KeyhashSpend[];
-  readonly outputs: readonly NativeOutput[];
+  readonly outputs: readonly LotusV2OutputSpec[];
 }): SignedNativeTransaction {
   const chain = lotusV2Chain(params.network);
   if (params.inputs.length === 0 || params.outputs.length === 0)
@@ -169,7 +249,8 @@ export function signKeyhashPayment(params: {
   const totalIn = params.inputs.reduce((sum, input) => sum + input.value, 0n);
   const totalOut = params.outputs.reduce((sum, output) => sum + output.value, 0n);
   if (totalOut > totalIn) throw new Error("Outputs exceed inputs");
-  // Fresh BIP340 auxiliary randomness per payment.
+  const encodedOutputs = params.outputs.map(toLotusV2Output);
+  // Fresh BIP340 auxiliary randomness per transaction.
   const aux = randomBytes(32);
   try {
     const inputs = params.inputs.map((spend) => {
@@ -190,10 +271,11 @@ export function signKeyhashPayment(params: {
     const signed = signLotusV2Transaction({
       chain,
       inputs,
-      outputs: params.outputs.map((output) => oneBranch(output.value, output.root)),
+      outputs: encodedOutputs,
     });
-    if (signed.raw.length !== keyhashPaymentSize(inputs.length, params.outputs.length))
-      throw new Error("Unexpected native transaction size");
+    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs);
+    if (signed.raw.length !== expectedSize)
+      throw new Error(`Unexpected native transaction size (${signed.raw.length} !== ${expectedSize})`);
     return {
       txid: toHex(signed.txid),
       txhash: toHex(signed.txhash),
@@ -203,4 +285,17 @@ export function signKeyhashPayment(params: {
   } finally {
     aux.fill(0);
   }
+}
+
+/**
+ * Build and sign one ordinary payment through nakamoto: every input a type-1 keyhash coin,
+ * every output native spendable, FULL signatures. The fee is the input total minus the output
+ * total.
+ */
+export function signKeyhashPayment(params: {
+  readonly network: LotusV2Network;
+  readonly inputs: readonly KeyhashSpend[];
+  readonly outputs: readonly NativeOutput[];
+}): SignedNativeTransaction {
+  return signKeyhashTransaction(params);
 }

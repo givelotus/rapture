@@ -150,6 +150,12 @@ import {
   MonadStampTerminalError,
   StampBlockedError,
 } from '../evm-stamp-client'
+import {
+  deriveLotusStampBranchRoot,
+  freezeLotusPaidDirectMessage,
+  type LotusV2StampPayer,
+} from '../lotus-v2/stamp-payer'
+import { LOTUS_V2_DUST_ATOMS } from '../lotus-v2/wallet'
 import type { EvmStampPayer, StampClaim, StampPayment } from '../evm-stamp-payer'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
 import { ChainUnreachableError } from '../evm-block-watcher'
@@ -3219,6 +3225,98 @@ async function send(
     }
     if (stampValueWei !== undefined && (stampValueWei <= 0n || stampValueWei >= 1n << 256n))
       throw new Error('canonical-wallet:economics-invalid')
+    // Lotus v7 paid DM stamp path: when the caller supplies a `LotusV2StampPayer` (selected
+    // because the relay's `GET /chains` advertised `lotus-v2-testnet` or `lotus-v2-regtest`
+    // and the user's Lotus wallet is active), build & submit a Lotus v7 stamp transaction
+    // without touching EVM gas/account pools.
+    if (params.lotusStampPayer) {
+      const lotusPayer = params.lotusStampPayer
+      const lotusNetwork = lotusPayer.chainIdentifier
+      const lotusStampAtoms = stampValueWei ?? LOTUS_V2_DUST_ATOMS
+      if (lotusStampAtoms < LOTUS_V2_DUST_ATOMS)
+        throw new DirectMessageStampBelowFeeError(lotusStampAtoms, LOTUS_V2_DUST_ATOMS)
+      attempted = true
+      const senderCurrent = await directory.selfCurrent()
+      const recipient = await directory.peerCurrent({ subject: peer.subject })
+      if (!recipient)
+        throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
+      const roles = owner.roles.create(lotusNetwork, senderCurrent)
+      const sealedSender = params.sealedSender === true
+      let sealed
+      try {
+        sealed = prepareDirectMessage({
+          network: lotusNetwork,
+          senderCurrent,
+          recipientCurrent: recipient.current,
+          messageId,
+          conversationId,
+          ...conversationName,
+          items,
+          roles,
+          ...(sealedSender ? { sealedSender: true } : {}),
+        })
+      } finally {
+        roles.dispose()
+      }
+      const digestBytes = recipientPayloadDigest(lotusNetwork, sealed.payload)
+      const digest = toHex(digestBytes)
+      const inspected = inspectCanonicalPreparedEnvelope(
+        sealed.payload,
+        sealed.context,
+      )
+      const payment = await lotusPayer.payStamp({
+        stampKey: inspected.stampKey,
+        sharedPoint: inspected.payload.sharedPoint,
+        childIndex: 0,
+        valueAtoms: lotusStampAtoms,
+        payloadDigest: digestBytes,
+      })
+      const request = freezeLotusPaidDirectMessage({
+        network: lotusNetwork,
+        sealed: { payload: sealed.payload, context: sealed.context },
+        digest: digestBytes,
+        recipientAccount: inspected.payload.recipient,
+        recipientStampKey: inspected.stampKey,
+        dleqProof: inspected.payload.dleqProof,
+        stampPayments: [payment],
+      })
+      if (params.onAttemptCreated) await params.onAttemptCreated(digest)
+      if (params.onEnvelopeDurable) await params.onEnvelopeDurable(digest)
+      if (params.onBeforeExposure) await params.onBeforeExposure(digest)
+      const accepted = await submitCanonicalRequest({
+        installedRelayOrigin: owner.relayBaseUrl,
+        expectedNetworkTag: lotusNetwork,
+        request,
+        fetch: directory.fetch,
+      }).catch((error: unknown) => {
+        if (error instanceof CanonicalTransportError && error.status === 429)
+          recordWalletFailure(error, { transientTransport: true })
+        throw error
+      })
+      if (accepted.phase === 'dead') {
+        await lotusPayer.releaseIfUnknown(payment.txid).catch(() => undefined)
+        throwUnpaidTerminal(accepted.reason)
+      }
+      await lotusPayer.markRelaySubmitted(payment.txid)
+      const lotusResult: DirectMessageSendResult = {
+        payloadDigest: digest,
+        stampValueWei: payment.valueAtoms,
+        stampPayments: [
+          {
+            network: payment.network,
+            txHash: payment.txid,
+            vout: payment.vout,
+            destinationAddress: payment.branchRootHex,
+            valueWei: payment.valueAtoms,
+            childIndex: payment.childIndex,
+            rawTx: payment.raw,
+          },
+        ],
+        preparationTxHashes: [],
+      }
+      reportDelivered(params, lotusResult)
+      return lotusResult
+    }
     // A paid stamp is never below the payment floor (ten times what the chain charges to
     // move it). The wallet's own default is raised to that; an amount the caller chose is
     // refused, not changed.
@@ -3773,6 +3871,10 @@ export function projectOutboxMessageRecord(
  * settles on the delivery network (README S3); a member naming another network is dropped, so the
  * stamp coin the wallet records (`recordStampPayments`, derived for the same network) and the
  * payment it reports are always the same account. */
+function isLotusV2StampNetwork(network: string): boolean {
+  return network === 'lotus-v2-testnet' || network === 'lotus-v2-regtest'
+}
+
 export function paymentsToSelf<
   T extends { address: Uint8Array; childIndex?: number; network: string },
 >(
@@ -3785,10 +3887,21 @@ export function paymentsToSelf<
     (key): key is NonNullable<typeof key> => !!key,
   )
   return payments.filter(member => {
-    if (member.childIndex === undefined || member.network !== network)
-      return false
+    if (member.childIndex === undefined) return false
+    const isLotus = isLotusV2StampNetwork(member.network)
+    if (!isLotus && member.network !== network) return false
     return keys.some(stampKey => {
       try {
+        if (isLotus) {
+          return (
+            deriveLotusStampBranchRoot({
+              network: member.network,
+              stampKey,
+              sharedPoint,
+              childIndex: member.childIndex!,
+            }).branchRootHex === toHex(member.address)
+          )
+        }
         return (
           toHex(
             canonicalStampDestination({
@@ -4182,10 +4295,19 @@ async function readMailbox(
           ? []
           : [
               {
+                network: member.network,
                 childIndex: member.childIndex,
+                ...(isLotusV2StampNetwork(member.network)
+                  ? { vout: member.vout ?? 0 }
+                  : {}),
                 ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
-                txHash: hexlify(member.transactionId),
-                destinationAddress: getAddress(hexlify(member.address)),
+                txHash: isLotusV2StampNetwork(member.network)
+                  ? toHex(member.transactionId)
+                  : hexlify(member.transactionId),
+                destinationAddress:
+                  member.address.length === 20
+                    ? getAddress(hexlify(member.address))
+                    : toHex(member.address),
                 valueWei:
                   typeof member.value === 'bigint'
                     ? member.value
@@ -4667,8 +4789,19 @@ export function canonicalDirectMessages(
                     ? []
                     : [
                         {
-                          txHash: hexlify(member.transactionId),
-                          destinationAddress: getAddress(hexlify(member.address)),
+                          network: member.network,
+                          childIndex: member.childIndex,
+                          ...(isLotusV2StampNetwork(member.network)
+                            ? { vout: member.vout ?? 0 }
+                            : {}),
+                          ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
+                          txHash: isLotusV2StampNetwork(member.network)
+                            ? toHex(member.transactionId)
+                            : hexlify(member.transactionId),
+                          destinationAddress:
+                            member.address.length === 20
+                              ? getAddress(hexlify(member.address))
+                              : toHex(member.address),
                           valueWei:
                             typeof member.value === 'bigint'
                               ? member.value
@@ -4708,6 +4841,7 @@ export function canonicalDirectMessages(
                         0n,
                       ),
                       stampPayments,
+                      stampSharedPoint: toHex(payload.sharedPoint),
                       paymentTransfers,
                       receivedTime: record.timestampMs,
                     },

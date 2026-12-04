@@ -30,6 +30,8 @@ export interface LotusV2IndexedCoin {
   readonly height: number;
   /** A coinbase output (the block's first transaction): spendable only once mature. */
   readonly coinbase: boolean;
+  /** True when `/v2/branches/outputs` confirms this output has a confirmed spend (`record.spend !== null`). */
+  readonly spent?: boolean;
 }
 
 /** The node answered and refused the transaction; it was not accepted by this call. */
@@ -131,6 +133,7 @@ export function chronikLotusV2Indexer(params: {
           value: BigInt(record.value),
           height: Number(record.creation.height),
           coinbase: record.creation.tx_index === 0,
+          spent: record.spend !== null,
         });
       }
       cursor = result.cursor;

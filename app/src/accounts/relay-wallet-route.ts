@@ -7,9 +7,14 @@ export class RelayWalletRouteUnavailableError extends Error {
   }
 }
 
+interface RelayDiscoveryDocument {
+  readonly chains: unknown[]
+  readonly acceptedPaymentNetworks: readonly string[]
+}
+
 const discoveries = new Map<
   string,
-  { expires: number; document: Promise<unknown[]> }
+  { expires: number; document: Promise<RelayDiscoveryDocument> }
 >()
 const DISCOVERY_TTL_MS = 15000
 const DISCOVERY_TIMEOUT_MS = 10000
@@ -33,12 +38,12 @@ function isDiscoveryRoute(value: unknown): value is Record<string, unknown> {
   )
 }
 
-async function routes(relay: string): Promise<unknown[]> {
+async function fetchDiscovery(relay: string): Promise<RelayDiscoveryDocument> {
   const cached = discoveries.get(relay)
   if (cached && cached.expires > Date.now()) return cached.document
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS)
-  const document = (async () => {
+  const document = (async (): Promise<RelayDiscoveryDocument> => {
     const response = await fetch(`${relay}/chains`, {
       cache: 'no-store',
       signal: controller.signal,
@@ -55,7 +60,14 @@ async function routes(relay: string): Promise<unknown[]> {
       !value.chains.every(isDiscoveryRoute)
     )
       throw new Error('Invalid relay wallet discovery')
-    return value.chains
+    const rawAccepted = (value as Record<string, unknown>)
+      .accepted_payment_networks
+    const acceptedPaymentNetworks =
+      Array.isArray(rawAccepted) &&
+      rawAccepted.every(item => typeof item === 'string' && item.length > 0)
+        ? [...rawAccepted]
+        : []
+    return { chains: value.chains, acceptedPaymentNetworks }
   })().finally(() => clearTimeout(timeout))
   const entry = { expires: Date.now() + DISCOVERY_TTL_MS, document }
   discoveries.set(relay, entry)
@@ -64,6 +76,45 @@ async function routes(relay: string): Promise<unknown[]> {
     if (discoveries.get(relay) === entry) discoveries.delete(relay)
   })
   return document
+}
+
+async function routes(relay: string): Promise<unknown[]> {
+  return (await fetchDiscovery(relay)).chains
+}
+
+export type LotusPaymentNetwork = 'lotus-v2-testnet' | 'lotus-v2-regtest'
+
+export function isLotusPaymentNetwork(
+  network: string,
+): network is LotusPaymentNetwork {
+  return network === 'lotus-v2-testnet' || network === 'lotus-v2-regtest'
+}
+
+/**
+ * Canonical payment network identifiers advertised by the relay's `GET /chains`
+ * `accepted_payment_networks` field. Returns `[]` when omitted or unreachable.
+ */
+export async function relayAcceptedPaymentNetworks(
+  relayBaseUrl: string,
+): Promise<readonly string[]> {
+  try {
+    const doc = await fetchDiscovery(relayBaseUrl.replace(/\/+$/, ''))
+    return doc.acceptedPaymentNetworks
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Return the canonical Lotus v2 payment network (`lotus-v2-testnet` or `lotus-v2-regtest`)
+ * advertised by the relay's `GET /chains` `accepted_payment_networks`, or `undefined` when the
+ * relay only accepts EVM payments.
+ */
+export async function resolveRelayLotusPaymentNetwork(
+  relayBaseUrl: string,
+): Promise<LotusPaymentNetwork | undefined> {
+  const accepted = await relayAcceptedPaymentNetworks(relayBaseUrl)
+  return accepted.find(isLotusPaymentNetwork)
 }
 
 export class RelayOperatorCheckpointUnavailableError extends Error {
