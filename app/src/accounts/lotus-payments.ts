@@ -40,6 +40,7 @@ import {
   resolveRelayLotusPaymentNetwork,
   type LotusPaymentNetwork,
 } from './relay-wallet-route'
+import { accountSession } from './session'
 import { openUtxoWallet, peekOpenedUtxoWallets } from './utxo-wallets'
 
 export interface ActiveLotusPaymentContext {
@@ -92,6 +93,14 @@ export async function resolveActiveLotusPaymentWallet(options?: {
 }): Promise<ActiveLotusPaymentContext | undefined> {
   const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
   if (!relayBaseUrl) return undefined
+  // Without an active account session (e.g. before sign-in or in unit tests mocking
+  // `directMessages.send`), no Lotus wallet can be opened, so skip relay `/chains` discovery.
+  if (
+    !options?.getWallet &&
+    (accountSession.state.status !== 'ready' || !accountSession.state.account)
+  ) {
+    return undefined
+  }
   const network = await (
     options?.resolveNetwork ?? resolveRelayLotusPaymentNetwork
   )(relayBaseUrl)
