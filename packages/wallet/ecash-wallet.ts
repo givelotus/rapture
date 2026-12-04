@@ -33,6 +33,7 @@ import {
   ChainAddress,
   ChainTransaction,
   defaultNativeTransactionAttemptStore,
+  NativeCommitmentUnsupportedError,
   NativeFeeExceededError,
   nativeTransactionAttemptKey,
   NativeTransactionAttemptStore,
@@ -1612,12 +1613,15 @@ export class EcashWallet implements NativeWalletHandle {
   async sendNative(params: {
     recipient: ChainAddress;
     minimumRemainingBalance?: bigint;
+    commitment?: Uint8Array;
     value: bigint;
     maxFee?: bigint;
     onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
       throw new Error("Minimum native reserve is unsupported by this wallet");
+    if (params.commitment !== undefined)
+      throw new NativeCommitmentUnsupportedError("bitcoin");
     const onSigned = params.onSigned;
     const operation = await this.prepareNativeOperation({
       ...params,

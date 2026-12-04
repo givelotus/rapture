@@ -30,6 +30,7 @@ import {
   ChainAddress,
   ChainTransaction,
   defaultNativeTransactionAttemptStore,
+  NativeCommitmentUnsupportedError,
   NativeFeeExceededError,
   nativeTransactionAttemptKey,
   NativeTransactionAttemptStore,
@@ -807,6 +808,7 @@ export class SolanaWallet
   async sendNative(params: {
     recipient: ChainAddress
     minimumRemainingBalance?: bigint
+    commitment?: Uint8Array
     value: bigint
     maxFee?: bigint
     computeBudget?: SolanaComputeBudget
@@ -815,6 +817,8 @@ export class SolanaWallet
   }): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
       throw new Error('Minimum native reserve is unsupported by this wallet')
+    if (params.commitment !== undefined)
+      throw new NativeCommitmentUnsupportedError('solana')
     const computeBudget =
       params.computeBudget === undefined
         ? undefined
