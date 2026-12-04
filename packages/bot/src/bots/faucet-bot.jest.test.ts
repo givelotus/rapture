@@ -28,7 +28,7 @@ describe("FaucetBot paid welcome", () => {
     });
     expect(f.sent[0].messageId).toBeDefined();
     expect(f.item("text").text).toBe(
-      "This is the Frank faucet. This message includes 0.05 MONT for you to start messaging."
+      "This is the Rapture faucet. This message includes 0.05 MONT for you to start messaging."
     );
     expect(f.item("text").text).not.toMatch(/profile|cordoned|transaction/);
   });
@@ -239,6 +239,23 @@ describe("FaucetBot paid welcome", () => {
     await bot().onNewUser(user(), f.ctx);
     expect(f.item("text").text).toContain(f.ctx.formatAmount(AMOUNT));
     expect(f.item("text").text).not.toContain("MONT");
+  });
+
+  test("defaults to 6-decimal tXPI starter grant and reserve on lotus-testnet", async () => {
+    const f = harness(new Map(), "lotus-testnet");
+    f.ctx.getBalance = async () => 50_000_000n; // 50 tXPI
+    const lotusFaucet = new FaucetBot();
+    await lotusFaucet.onNewUser(user(), f.ctx);
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]).toMatchObject({
+      to: PLAYER,
+      valueWei: 1_000_000n,
+      settlement: true,
+      hostStamp: false,
+    });
+    expect(f.item("text").text).toBe(
+      "This is the Rapture faucet. This message includes 1 tXPI for you to start messaging."
+    );
   });
 
   test("invalid grant configuration cannot empty the wallet", () => {

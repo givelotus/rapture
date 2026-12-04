@@ -60,3 +60,41 @@ describe.each([
     );
   });
 });
+
+describe("bots composed for lotus-testnet (6-decimal tXPI)", () => {
+  async function saidLotus(bot: Bot): Promise<string> {
+    const h = harness(new Map(), "lotus-testnet");
+    h.ctx.getBalance = async () => 10_000_000n; // 10 tXPI
+    await bot.onMessage(h.message([{ type: "text", text: "help" }]), h.ctx);
+    return h.sent
+      .flatMap((message) => message.items)
+      .map((item) => (item.type === "text" ? item.text : ""))
+      .join("\n");
+  }
+
+  it("dice uses 6-decimal tXPI reserve and formats tXPI", async () => {
+    // 10 tXPI held - 0.01 tXPI reserve = 9.99 tXPI max payout.
+    expect(await saidLotus(new SatoshiDiceBot())).toContain(
+      "The most one roll pays is 9.99 tXPI."
+    );
+  });
+
+  it("rock-paper-scissors uses 6-decimal tXPI reserve and formats tXPI", async () => {
+    // (10 tXPI - 0.01 tXPI) / 2 = 4.995 tXPI.
+    expect(await saidLotus(new RpsBot())).toContain("up to 4.995 tXPI:");
+  });
+
+  it("blackjack uses 6-decimal tXPI limits and reserve", async () => {
+    const text = await saidLotus(
+      new BlackjackDealerBot({ minWagerWei: 10_000n, maxWagerWei: 10_000_000n })
+    );
+    expect(text).toContain("bet between 0.01 tXPI and 2.4975 tXPI.");
+  });
+
+  it("raffle formats its 6-decimal tXPI entry price and pot", async () => {
+    const text = await saidLotus(new RaffleBot({ entryPriceWei: 100_000n }));
+    expect(text).toContain(
+      "Entry is 0.1 tXPI, paid with your entry message; the winner takes all 0.5 tXPI."
+    );
+  });
+});

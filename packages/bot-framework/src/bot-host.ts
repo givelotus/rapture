@@ -64,7 +64,7 @@ import {
   type NewUserEvent,
   type PreparedReply,
 } from "./types";
-import { chainAmounts } from "./amounts";
+import { chainAmounts, registryChainAmounts } from "./amounts";
 import { botContractCallsOf, botTableSecretsOf } from "./contract-calls";
 import { claimTransfer, checkStampPayments } from "./claims";
 import { EVMNonceSequencer } from "./nonce-sequencer";
@@ -90,10 +90,11 @@ import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
   LOTUS_REPLY_FEE_HEADROOM_ATOMS,
   claimBotIncomingLotusStamps,
-  discoverRelayLotusPaymentConfig,
+  discoverRelayLotusPaymentStatus,
   mergeLotusMessagePayment,
   openBotLotusRuntime,
   parseConfiguredLotusPaymentNetwork,
+  type BotLotusPaymentNetwork,
   type BotLotusRuntime,
   type DiscoveredLotusPaymentConfig,
 } from "./lotus-stamps";
@@ -103,6 +104,8 @@ import {
 const UNMATCHED_WARN_MS = 60_000;
 // Refused records remembered so each is logged once; the oldest is forgotten past this.
 const REFUSED_WARNED_LIMIT = 1024;
+// Claimed incoming Lotus DM stamp receipts remembered per bot; the oldest is evicted past this.
+const LOTUS_RECEIPTS_LIMIT = 1024;
 
 // A reply a handler sends itself and the wallet refused without attempting is sent again on later
 // polls: this many sends in all, then the handler is told it failed. A waiting reply keeps its
@@ -423,15 +426,35 @@ export class FrankBotHost {
     return this.instances.get(botId)?.lotus?.wallet;
   }
 
+  /** The active Lotus payment network when Lotus stamps are configured or advertised by the relay. */
+  async activePaymentNetwork(): Promise<BotLotusPaymentNetwork | undefined> {
+    return (await this.resolveLotusPaymentConfig())?.network;
+  }
+
   private resolveLotusPaymentConfig(): Promise<
     DiscoveredLotusPaymentConfig | undefined
   > {
     if (!this.lotusDiscovery) {
-      this.lotusDiscovery = discoverRelayLotusPaymentConfig({
+      const pending = discoverRelayLotusPaymentStatus({
         relayBaseUrl: this.options.relayBaseUrl,
         configured: this.options.lotusPaymentNetwork,
         fetch: this.options.lotusFetch,
-      });
+      }).then(
+        (result) => {
+          if (!result.ok && this.lotusDiscovery === pending) {
+            // Do not cache transient /chains discovery failures forever.
+            this.lotusDiscovery = undefined;
+          }
+          return result.ok ? result.config : undefined;
+        },
+        (error) => {
+          if (this.lotusDiscovery === pending) {
+            this.lotusDiscovery = undefined;
+          }
+          throw error;
+        }
+      );
+      this.lotusDiscovery = pending;
     }
     return this.lotusDiscovery;
   }
@@ -667,6 +690,11 @@ export class FrankBotHost {
         const deriveStampKey = this.options.lotusStampKeyDeriver
           ? this.options.lotusStampKeyDeriver(wallet)
           : lotusStampKeyDeriverOf(wallet);
+        if (!deriveStampKey) {
+          throw new Error(
+            `Bot "${definition.id}" cannot open ${lotusConfig.network} without a custody LotusStampKeyDeriver`
+          );
+        }
         openedLotus = await openBotLotusRuntime({
           network: lotusConfig.network,
           checkpoint: lotusConfig.checkpoint,
@@ -750,44 +778,46 @@ export class FrankBotHost {
       const requestedTo = paidFunding
         ? paidFunding.toWei + STAMP_TOP_UP_BELOW_WEI
         : 0n;
-      const fundingTargets: FundingTarget[] = this.fundingWallet
-        ? [
-            ...(definition.id === "faucet"
-              ? []
-              : [
-                  {
-                    // Pays the bot's transfers: `sendTransfer`, a game's payouts.
-                    addr: botAddress,
-                    label: "Identity address",
-                    belowWei: this.options.topUpBelowWei,
-                    toWei: this.options.topUpToWei,
-                  },
-                ]),
-            {
-              // Pays the stamps on the bot's messages.
-              addr: (await wallet.getReceiveAddress()).raw,
-              label: "EVM main account",
-              belowWei:
-                requestedBelow > STAMP_TOP_UP_BELOW_WEI
-                  ? requestedBelow
-                  : STAMP_TOP_UP_BELOW_WEI,
-              toWei:
-                requestedTo > STAMP_TOP_UP_TO_WEI
-                  ? requestedTo
-                  : STAMP_TOP_UP_TO_WEI,
-            },
-          ].filter(
-            // One account under two names is topped up once, by the larger rule (the first).
-            (target, index, all) =>
-              all.findIndex(
-                (other) =>
-                  other.addr.toLowerCase() === target.addr.toLowerCase()
-              ) === index
-          )
-        : [];
+      const fundingTargets: FundingTarget[] =
+        !openedLotus && this.fundingWallet
+          ? [
+              ...(definition.id === "faucet"
+                ? []
+                : [
+                    {
+                      // Pays the bot's transfers: `sendTransfer`, a game's payouts.
+                      addr: botAddress,
+                      label: "Identity address",
+                      belowWei: this.options.topUpBelowWei,
+                      toWei: this.options.topUpToWei,
+                    },
+                  ]),
+              {
+                // Pays the stamps on the bot's messages.
+                addr: (await wallet.getReceiveAddress()).raw,
+                label: "EVM main account",
+                belowWei:
+                  requestedBelow > STAMP_TOP_UP_BELOW_WEI
+                    ? requestedBelow
+                    : STAMP_TOP_UP_BELOW_WEI,
+                toWei:
+                  requestedTo > STAMP_TOP_UP_TO_WEI
+                    ? requestedTo
+                    : STAMP_TOP_UP_TO_WEI,
+              },
+            ].filter(
+              // One account under two names is topped up once, by the larger rule (the first).
+              (target, index, all) =>
+                all.findIndex(
+                  (other) =>
+                    other.addr.toLowerCase() === target.addr.toLowerCase()
+                ) === index
+            )
+          : [];
       // A payout larger than the threshold can find the account holding less than it owes
       // and above the threshold, where no top-up follows. Said at start, by name.
       if (
+        !openedLotus &&
         definition.maxPayoutWei !== undefined &&
         (!this.fundingWallet ||
           definition.maxPayoutWei > this.options.topUpBelowWei)
@@ -801,7 +831,9 @@ export class FrankBotHost {
               : "no funding wallet is configured to top its account up"
           }. Such a payout can fail until the account is funded.`
         );
-      await this.fundBot(definition.id, fundingTargets);
+      if (!openedLotus) {
+        await this.fundBot(definition.id, fundingTargets);
+      }
 
       // 7. Wire up loop guard and peer queue
       // The operator's setting first, then what the bot declares, then the guard's default.
@@ -837,10 +869,15 @@ export class FrankBotHost {
         subject: botSubject,
         relayBaseUrl: this.options.relayBaseUrl,
         networkTag: this.options.networkTag,
-        ...chainAmounts(this.chain),
+        ...(openedLotus
+          ? registryChainAmounts(openedLotus.network)
+          : chainAmounts(this.chain)),
         checkMessagePayment: async (digest) => {
           const normalized = digest.replace(/^0x/i, "").toLowerCase();
           const lotusPayments = lotusReceipts.get(normalized) ?? [];
+          if (openedLotus) {
+            return mergeLotusMessagePayment(undefined, lotusPayments);
+          }
           if (lotusPayments.length > 0) {
             const base = wallet.checkMessagePayment
               ? await wallet.checkMessagePayment(digest).catch(() => undefined)
@@ -1066,6 +1103,9 @@ export class FrankBotHost {
           )[payloadDigest] ?? "unknown",
 
         getBalance: async (address?: string): Promise<bigint> => {
+          if (openedLotus && !address) {
+            return openedLotus.wallet.getBalance();
+          }
           if (address) {
             return this.provider.getBalance(address);
           }
@@ -1554,6 +1594,8 @@ export class FrankBotHost {
    * `TOP_UP_CHECK_MS`, and nothing sent for `TOP_UP_INTERVAL_MS` after a top-up went out. */
   private topUp(id: string, instance: ActiveBotInstance): void {
     if (
+      instance.lotus ||
+      instance.fundingTargets.length === 0 ||
       !this.fundingWallet ||
       instance.toppingUp ||
       Date.now() < instance.nextTopUpMs
@@ -1692,7 +1734,11 @@ export class FrankBotHost {
     // from an earlier poll goes on, and none is started beside it. Only a pass still running
     // holds coin merging: one that ended in an error does not, since an operation that keeps
     // failing (one whose value is spread over too many coins, say) may need the merge itself.
-    if ((await this.reconcileTopicOperations(id, instance)) === "running") held = true;
+    if (
+      !instance.lotus &&
+      (await this.reconcileTopicOperations(id, instance)) === "running"
+    )
+      held = true;
     if (this.closing) return;
     if (instance.lotus) {
       void instance.lotus.wallet.reconcilePending().catch((error) =>
@@ -1702,10 +1748,10 @@ export class FrankBotHost {
         )
       );
     }
-    // Idle (no reply being handled or asked about): the wallet may merge the small coins
-    // stamps and payouts left (owner, 2026-10-26). Not awaited; its failure is not this
-    // poll's, and the next idle poll tries again. A handle without it has nothing to do.
-    if (!asked && !held && instance.inFlightDigests.size === 0)
+    // Idle (no reply being handled or asked about): the EVM wallet may merge the small coins
+    // stamps and payouts left (owner, 2026-10-26). Skipped when Lotus payments are active so
+    // bots do not poll Monad EVM RPC unnecessarily.
+    if (!instance.lotus && !asked && !held && instance.inFlightDigests.size === 0)
       try {
         void instance.wallet
           .maintainCoins?.()
@@ -1818,15 +1864,16 @@ export class FrankBotHost {
               instance.walletQuestions = undefined;
           });
         }
-        // Native transfers this wallet broadcast and nothing has seen confirm: the wallet looks
-        // again, within its own request bound (none when nothing is pending). Not awaited, and
-        // its failure is not this poll's; a handle without the method has nothing to do.
-        try {
-          void instance.wallet
-            .reobserveNativeOperations?.()
-            .catch(() => undefined);
-        } catch {
-          /* Nothing to do. */
+        // Native EVM transfers this wallet broadcast and nothing has seen confirm: skipped when
+        // Lotus payments are active so bots do not poll Monad EVM RPC unnecessarily.
+        if (!instance.lotus) {
+          try {
+            void instance.wallet
+              .reobserveNativeOperations?.()
+              .catch(() => undefined);
+          } catch {
+            /* Nothing to do. */
+          }
         }
         // A read that outlived an earlier poll's bound is joined, or its result used, not
         // started again beside it: abandoned reads would pile up and starve every bot of CPU.
@@ -1975,10 +2022,19 @@ export class FrankBotHost {
                   stampPayments: match.stampPayments,
                 });
                 if (claimed.length > 0) {
-                  instance.lotusReceipts.set(
-                    match.identity.digest.replace(/^0x/i, "").toLowerCase(),
-                    claimed
-                  );
+                  const key = match.identity.digest
+                    .replace(/^0x/i, "")
+                    .toLowerCase();
+                  if (
+                    !instance.lotusReceipts.has(key) &&
+                    instance.lotusReceipts.size >= LOTUS_RECEIPTS_LIMIT
+                  ) {
+                    const oldest = instance.lotusReceipts.keys().next().value;
+                    if (oldest !== undefined) {
+                      instance.lotusReceipts.delete(oldest);
+                    }
+                  }
+                  instance.lotusReceipts.set(key, claimed);
                 }
               } catch (claimErr) {
                 console.warn(

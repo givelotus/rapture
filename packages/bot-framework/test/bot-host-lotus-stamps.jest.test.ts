@@ -55,6 +55,10 @@ const mockSend = jest.fn();
 const mockFetchSince = jest.fn();
 const mockReconcile = jest.fn();
 const mockCheckMessagePayment = jest.fn();
+const mockGetSpendableBalance = jest.fn();
+const mockMaintainCoins = jest.fn();
+const mockReobserveNativeOperations = jest.fn();
+const mockReconcileTopics = jest.fn();
 let mockLocalAddress = "";
 let mockLocalPubKey = new Uint8Array(33);
 
@@ -64,6 +68,9 @@ jest.mock("@frank/wallet/chain/evm-chain", () => {
     ...actual,
     createEvmChain: jest.fn(() => ({
       chainIdentifier: "monad-testnet",
+      unit: "MONT",
+      toDisplayAmount: (raw: bigint) => String(raw),
+      fromDisplayAmount: (display: string) => BigInt(display),
       directMessages: {
         defaultStampQuote: async () => ({
           status: "available" as const,
@@ -75,7 +82,7 @@ jest.mock("@frank/wallet/chain/evm-chain", () => {
         reconcileAttempts: mockReconcile,
       },
       nativeTransfers: { getTransactionStatus: jest.fn() },
-      topics: { post: jest.fn(), reconcileOperations: async () => undefined },
+      topics: { post: jest.fn(), reconcileOperations: mockReconcileTopics },
       createWallet: jest.fn(async (roots: MonadRootBundle) => {
         const { MonadIdentity } = jest.requireActual<
           typeof import("@frank/wallet/evm-identity")
@@ -86,6 +93,9 @@ jest.mock("@frank/wallet/chain/evm-chain", () => {
         return {
           identity,
           checkMessagePayment: mockCheckMessagePayment,
+          getSpendableBalance: mockGetSpendableBalance,
+          maintainCoins: mockMaintainCoins,
+          reobserveNativeOperations: mockReobserveNativeOperations,
           getReceiveAddress: jest.fn(async () => ({ raw: identity.address.raw })),
           close: jest.fn().mockResolvedValue(undefined),
         };
@@ -201,6 +211,10 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     stateDir = mkdtempSync(join(tmpdir(), "frank-bot-lotus-"));
     mockFetchSince.mockResolvedValue([]);
     mockReconcile.mockResolvedValue({});
+    mockGetSpendableBalance.mockResolvedValue(999_000_000_000_000_000n);
+    mockMaintainCoins.mockResolvedValue(undefined);
+    mockReobserveNativeOperations.mockResolvedValue(undefined);
+    mockReconcileTopics.mockResolvedValue(undefined);
     mockCheckMessagePayment.mockResolvedValue({
       status: "none",
       receivedWei: 0n,
@@ -310,6 +324,11 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     hosts.push(host);
 
     let handlerVerifiedAtoms = 0n;
+    let handlerBalance = -1n;
+    let handlerUnit: string | undefined;
+    let handlerDecimals: number | undefined;
+    let handlerFormatted: string | undefined;
+    let handlerParsed: bigint | undefined;
     const bot: FrankBotDefinition = {
       id: "lotus-qwen",
       getProfile: () => ({ name: "Lotus Qwen" }),
@@ -319,6 +338,11 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
           (sum, p) => sum + (p.receivedAmountWei ?? 0n),
           0n
         );
+        handlerBalance = await ctx.getBalance();
+        handlerUnit = ctx.unit;
+        handlerDecimals = ctx.decimals;
+        handlerFormatted = ctx.formatAmount(1_000_000n);
+        handlerParsed = ctx.parseAmount("0.5");
         return { kind: "prepared-reply", text: "Hello over Lotus!" };
       },
     };
@@ -358,8 +382,19 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     await host.start();
     await until(() => sentCalls.length === 1, 5000);
 
-    // 1. Handler saw the claimed Lotus stamp via checkStampPayments!
+    // 1. Handler saw the claimed Lotus stamp via checkStampPayments, read Lotus balance
+    //    (not EVM balance), formatted 6-decimal rXPI, and skipped EVM RPC maintenance!
     expect(handlerVerifiedAtoms).toBe(3_500n);
+    expect(handlerBalance).toBe(3_500n);
+    expect(handlerUnit).toBe("rXPI");
+    expect(handlerDecimals).toBe(6);
+    expect(handlerFormatted).toBe("1 rXPI");
+    expect(handlerParsed).toBe(500_000n);
+    expect(mockGetSpendableBalance).not.toHaveBeenCalled();
+    expect(mockCheckMessagePayment).not.toHaveBeenCalled();
+    expect(mockMaintainCoins).not.toHaveBeenCalled();
+    expect(mockReobserveNativeOperations).not.toHaveBeenCalled();
+    expect(mockReconcileTopics).not.toHaveBeenCalled();
     // 2. Reply was sent via LotusStampPayer and actually spent the claimed stamp UTXO
     //    (with 500 atoms fee headroom reserved out of the 3,500-atom incoming stamp)!
     expect(sentCalls[0]!.lotusStampPayer).toBeInstanceOf(LotusStampPayer);
@@ -515,5 +550,50 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     expect(() => parseConfiguredLotusPaymentNetwork("bogus-net")).toThrow(
       /Unsupported payment network/
     );
+  });
+
+  it("does not cache transient /chains discovery failures forever", async () => {
+    let attempts = 0;
+    const okFetch = mockChainsFetch(["lotus-regtest"]);
+    const flakyFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response("upstream unavailable", { status: 503 });
+      }
+      return okFetch(input, init);
+    }) as typeof fetch;
+
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      lotusFetch: flakyFetch,
+    });
+    hosts.push(host);
+
+    expect(await host.activePaymentNetwork()).toBeUndefined();
+    expect(await host.activePaymentNetwork()).toBe("lotus-regtest");
+    expect(attempts).toBe(2);
+  });
+
+  it("rejects opening Lotus runtime when deriveStampKey is missing", async () => {
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      lotusFetch: mockChainsFetch(["lotus-regtest"]),
+      lotusIndexer: createMockIndexer(),
+      lotusStampKeyDeriver: () => undefined,
+    });
+    hosts.push(host);
+
+    const bot: FrankBotDefinition = {
+      id: "missing-deriver",
+      getProfile: () => ({ name: "Missing Deriver" }),
+      onMessage: async () => undefined,
+    };
+    await expect(host.register(bot)).rejects.toThrow(/LotusStampKeyDeriver/);
   });
 });

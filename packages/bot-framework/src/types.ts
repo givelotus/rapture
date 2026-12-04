@@ -166,8 +166,14 @@ export interface BotContext {
   readonly subject: string;
   readonly relayBaseUrl: string;
   readonly networkTag: "MONT" | "MON1" | "MONR";
-  /** An amount of this bot's chain, in its base unit (wei), as a person reads it: the number and
-   * the chain's display unit, for example "0.01 MONT". Everything a bot says about money goes
+  /** Canonical identifier of the active payment chain (e.g. `"lotus-testnet"`, `"monad-testnet"`). */
+  readonly paymentChainIdentifier?: string;
+  /** Display unit of the active payment chain (e.g. `"tXPI"`, `"MONT"`). */
+  readonly unit?: string;
+  /** Base-unit decimal precision of the active payment chain (e.g. `6` for Lotus, `18` for EVM). */
+  readonly decimals?: number;
+  /** An amount of this bot's chain, in its base unit (atoms/wei), as a person reads it: the number and
+   * the chain's display unit, for example "0.01 tXPI" or "0.01 MONT". Everything a bot says about money goes
    * through this; a bot does not name a unit itself. The number is exact unless `format.round`
    * asks for a shortened one: `"down"` for a limit ("up to", table limit, largest bet), `"up"`
    * for a minimum or a price. An amount a message pays, returns or was paid stays exact. */

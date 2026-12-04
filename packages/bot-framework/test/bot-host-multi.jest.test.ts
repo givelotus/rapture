@@ -479,7 +479,7 @@ describe("several bots on one host", () => {
         stampValue: amount,
         settlement: true,
         messageId: expect.any(String),
-        items: [{ type: "text", text: expect.stringContaining("Frank faucet") }],
+        items: [{ type: "text", text: expect.stringContaining("Rapture faucet") }],
       });
       expect(transfers.every(({ to }) => to === receive)).toBe(true);
       expect(payerBalance).toBeGreaterThanOrEqual(reserve);

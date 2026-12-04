@@ -733,6 +733,13 @@ export async function feeFloorWei(ctx: BotContext): Promise<bigint> {
 
 /** Kept back from a bank's balance when it works out what it can pay: its own fees. */
 export const BANK_RESERVE_WEI = 20_000_000_000_000_000n; // 0.02 MON
+/** Equivalent fee reserve in 6-decimal Lotus atoms (0.01 tXPI). */
+export const LOTUS_BANK_RESERVE_ATOMS = 10_000n;
+
+/** Chain-appropriate fee reserve for `ctx`'s active payment denomination. */
+export function bankReserveForContext(ctx: BotContext): bigint {
+  return ctx.decimals === 6 ? LOTUS_BANK_RESERVE_ATOMS : BANK_RESERVE_WEI;
+}
 
 /** The last balance-read failure logged for each bot: a failure repeated on every read is
  * logged once, and again only when it changes or after a read succeeds. */
@@ -774,7 +781,7 @@ export async function bankAvailableWei(
   outbox: Outbox
 ): Promise<bigint> {
   const held = (await readSpendableWei(ctx)) ?? 0n;
-  const spoken = (await outbox.owedWei(ctx)) + BANK_RESERVE_WEI;
+  const spoken = (await outbox.owedWei(ctx)) + bankReserveForContext(ctx);
   return held > spoken ? held - spoken : 0n;
 }
 
