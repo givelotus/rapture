@@ -12,21 +12,18 @@ import {
   lotusV2TransactionIdentities,
 } from '@frank/nakamoto/lotus-v2'
 import type {
-  LotusV2IndexedCoin,
-  LotusV2Indexer,
-} from '@frank/wallet/lotus-v2/chronik'
+  LotusIndexedCoin,
+  LotusIndexer,
+} from '@frank/wallet/lotus/chronik'
 import {
   fromHex,
-  lotusV2AddressRoot,
-  lotusV2Chain,
+  lotusAddressRoot,
+  lotusChain,
   toHex,
-} from '@frank/wallet/lotus-v2/network'
-import { LotusV2StampPayer } from '@frank/wallet/lotus-v2/stamp-payer'
-import { lotusOutpointDedupSender } from '@frank/wallet/lotus-v2/topic-operations'
-import {
-  LotusV2Wallet,
-  memoryLotusV2WalletStore,
-} from '@frank/wallet/lotus-v2/wallet'
+} from '@frank/wallet/lotus/network'
+import { LotusStampPayer } from '@frank/wallet/lotus/stamp-payer'
+import { lotusOutpointDedupSender } from '@frank/wallet/lotus/topic-operations'
+import { LotusWallet, memoryLotusWalletStore } from '@frank/wallet/lotus/wallet'
 
 import {
   claimIncomingLotusDmStamps,
@@ -52,8 +49,8 @@ function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
 }
 
 async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
-  const utxosByRoot = new Map<string, LotusV2IndexedCoin[]>()
-  const indexer: LotusV2Indexer = {
+  const utxosByRoot = new Map<string, LotusIndexedCoin[]>()
+  const indexer: LotusIndexer = {
     async listUnspent(root) {
       return [...(utxosByRoot.get(root) ?? [])]
     },
@@ -76,16 +73,16 @@ async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
       return 200
     },
   }
-  const store = memoryLotusV2WalletStore()
-  const wallet = await LotusV2Wallet.create({
-    chainIdentifier: 'lotus-v2-regtest',
+  const store = memoryLotusWalletStore()
+  const wallet = await LotusWallet.create({
+    chainIdentifier: 'lotus-regtest',
     seed: new Uint8Array(32).fill(seedFill),
     indexer,
     checkpoint: CHECKPOINT,
     storeFor: () => store,
   })
   if (initialAtoms > 0n) {
-    const root = lotusV2AddressRoot('regtest', wallet.localReceiveAddress().raw)
+    const root = lotusAddressRoot('regtest', wallet.localReceiveAddress().raw)
     utxosByRoot.set(root, [
       {
         txid: 'bb'.repeat(32),
@@ -114,7 +111,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
           JSON.stringify({
             schema_version: 1,
             chains: [],
-            accepted_payment_networks: ['lotus-v2-testnet'],
+            accepted_payment_networks: ['lotus-testnet'],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         )
@@ -131,10 +128,10 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
 
     expect(
       await relayAcceptedPaymentNetworks('https://lotus-relay.test'),
-    ).toEqual(['lotus-v2-testnet'])
+    ).toEqual(['lotus-testnet'])
     expect(
       await resolveRelayLotusPaymentNetwork('https://lotus-relay.test'),
-    ).toBe('lotus-v2-testnet')
+    ).toBe('lotus-testnet')
     expect(
       await resolveRelayLotusPaymentNetwork('https://evm-relay.test'),
     ).toBeUndefined()
@@ -145,13 +142,13 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
 
     const lotusRoute = await selectOutgoingDmStampRoute({
       relayBaseUrl: 'https://relay.example',
-      resolveNetwork: async () => 'lotus-v2-regtest',
+      resolveNetwork: async () => 'lotus-regtest',
       getWallet: async () => wallet,
     })
     expect(lotusRoute.kind).toBe('lotus')
     if (lotusRoute.kind === 'lotus') {
-      expect(lotusRoute.network).toBe('lotus-v2-regtest')
-      expect(lotusRoute.payer).toBeInstanceOf(LotusV2StampPayer)
+      expect(lotusRoute.network).toBe('lotus-regtest')
+      expect(lotusRoute.payer).toBeInstanceOf(LotusStampPayer)
     }
 
     const evmFallback = await selectOutgoingDmStampRoute({
@@ -162,16 +159,16 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
     expect(evmFallback).toEqual({ kind: 'evm' })
   })
 
-  it('wires outgoing DM sends through wrapDirectMessagesWithLotusPayer to attach LotusV2StampPayer when advertised and preserve EVM fallback', async () => {
+  it('wires outgoing DM sends through wrapDirectMessagesWithLotusPayer to attach LotusStampPayer when advertised and preserve EVM fallback', async () => {
     const wallet = await createMockLotusWallet(0x19, 50_000n)
-    const seenPayers: Array<LotusV2StampPayer | undefined> = []
+    const seenPayers: Array<LotusStampPayer | undefined> = []
     const baseDirectMessages = {
       async send(params: {
         wallet: unknown
         recipient: { raw: string }
         items: unknown[]
         stampValue?: bigint
-        lotusStampPayer?: LotusV2StampPayer
+        lotusStampPayer?: LotusStampPayer
       }) {
         seenPayers.push(params.lotusStampPayer)
         return {
@@ -183,12 +180,12 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       },
     }
 
-    // 1. Relay advertises Lotus -> outgoing paid DM receives LotusV2StampPayer
+    // 1. Relay advertises Lotus -> outgoing paid DM receives LotusStampPayer
     const lotusWrapped = wrapDirectMessagesWithLotusPayer(
       baseDirectMessages as never,
       {
         relayBaseUrl: 'https://relay.example',
-        resolveNetwork: async () => 'lotus-v2-regtest',
+        resolveNetwork: async () => 'lotus-regtest',
         getWallet: async () => wallet,
       },
     )
@@ -198,10 +195,10 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       items: [],
       stampValue: 1_500n,
     })
-    expect(seenPayers[0]).toBeInstanceOf(LotusV2StampPayer)
-    expect(seenPayers[0]?.chainIdentifier).toBe('lotus-v2-regtest')
+    expect(seenPayers[0]).toBeInstanceOf(LotusStampPayer)
+    expect(seenPayers[0]?.chainIdentifier).toBe('lotus-regtest')
 
-    // 2. Free DM (stampValue === 0n) does NOT attach LotusV2StampPayer
+    // 2. Free DM (stampValue === 0n) does NOT attach LotusStampPayer
     await lotusWrapped.send({
       wallet: {} as never,
       recipient: { raw: '0x' + '11'.repeat(20) },
@@ -210,7 +207,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
     })
     expect(seenPayers[1]).toBeUndefined()
 
-    // 3. EVM-only relay -> outgoing DM falls back cleanly without LotusV2StampPayer
+    // 3. EVM-only relay -> outgoing DM falls back cleanly without LotusStampPayer
     const evmWrapped = wrapDirectMessagesWithLotusPayer(
       baseDirectMessages as never,
       {
@@ -253,9 +250,9 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
         throw new Error('bad frame')
       const burnRaw =
         'burnTxs' in parsed.typed ? parsed.typed.burnTxs[0]! : new Uint8Array()
-      const decoded = decodeLotusV2Transaction(lotusV2Chain('regtest'), burnRaw)
+      const decoded = decodeLotusV2Transaction(lotusChain('regtest'), burnRaw)
       const txid = lotusV2TransactionIdentities(
-        lotusV2Chain('regtest'),
+        lotusChain('regtest'),
         decoded,
       ).txid
       const firstIn = decoded.inputs[0]!
@@ -276,7 +273,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
           minReaderVersion: 1,
         },
         cborMap([
-          [FORUM_OPERATION_STATUS.network, 'lotus-v2-regtest'],
+          [FORUM_OPERATION_STATUS.network, 'lotus-regtest'],
           [FORUM_OPERATION_STATUS.submittedFrame, body],
           [FORUM_OPERATION_STATUS.targetHash, target],
           [FORUM_OPERATION_STATUS.transactionHash, txid],
@@ -300,7 +297,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       amountAtomic: 2_000n,
       relayBaseUrl: 'https://relay.example',
       fetch: mockFetch,
-      resolveNetwork: async () => 'lotus-v2-regtest',
+      resolveNetwork: async () => 'lotus-regtest',
       getWallet: async () => wallet,
     })
     expect(lotusPost.handled).toBe(true)
@@ -312,7 +309,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
         amountAtomic: 1_000n,
         relayBaseUrl: 'https://relay.example',
         fetch: mockFetch,
-        resolveNetwork: async () => 'lotus-v2-regtest',
+        resolveNetwork: async () => 'lotus-regtest',
         getWallet: async () => wallet,
       })
       expect(lotusVote).toEqual({ handled: true })
@@ -328,10 +325,10 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       keyBytes: compressedPubkeyOf(recipientStampSecret),
     }
     const proof = createCanonicalStampProof({
-      network: 'lotus-v2-regtest',
+      network: 'lotus-regtest',
       stampKey: recipientStampKey,
     })
-    const payer = new LotusV2StampPayer(senderWallet)
+    const payer = new LotusStampPayer(senderWallet)
     const paid = await payer.payStamp({
       stampKey: recipientStampKey,
       sharedPoint: proof.sharedPoint,
@@ -347,7 +344,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
           stampSharedPoint: toHex(proof.sharedPoint),
           stampPayments: [
             {
-              network: 'lotus-v2-regtest',
+              network: 'lotus-regtest',
               txHash: paid.txid,
               vout: 0,
               destinationAddress: paid.branchRootHex,
@@ -375,7 +372,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
             childIndex: 0,
           },
           {
-            network: 'lotus-v2-regtest',
+            network: 'lotus-regtest',
             txHash: paid.txid,
             vout: 0,
             destinationAddress: paid.branchRootHex,

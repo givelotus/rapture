@@ -25,36 +25,35 @@ describe('the main-balance network the host configures', () => {
 
   it('is Lotus when configured, under a test network build', () => {
     expect(
-      resolveMainWalletChain('lotus-v2-regtest', regtestMessaging),
-    ).toMatchObject({ id: 'lotus-v2-regtest', family: 'bitcoin' })
+      resolveMainWalletChain('lotus-regtest', regtestMessaging),
+    ).toMatchObject({ id: 'lotus-regtest', family: 'bitcoin' })
+    expect(resolveMainWalletChain('lotus-regtest', testnetMessaging)?.id).toBe(
+      'lotus-regtest',
+    )
     expect(
-      resolveMainWalletChain('lotus-v2-regtest', testnetMessaging)?.id,
-    ).toBe('lotus-v2-regtest')
-    expect(
-      resolveMainWalletChain('lotus-v2-testnet', testnetMessaging),
+      resolveMainWalletChain('lotus-testnet', testnetMessaging),
     ).toMatchObject({
-      id: 'lotus-v2-testnet',
+      id: 'lotus-testnet',
       family: 'bitcoin',
       name: 'Lotus Testnet',
     })
   })
 
   it('defaults Rapture testnet builds to Lotus Testnet while allowing explicit overrides and preserving other brands', () => {
-    expect(RAPTURE_DEFAULT_TESTNET_BASE_CHAIN).toBe('lotus-v2-testnet')
+    expect(RAPTURE_DEFAULT_TESTNET_BASE_CHAIN).toBe('lotus-testnet')
     expect(
       resolveMainWalletChain(undefined, testnetMessaging, 'rapture'),
-    ).toMatchObject({ id: 'lotus-v2-testnet', family: 'bitcoin' })
+    ).toMatchObject({ id: 'lotus-testnet', family: 'bitcoin' })
     expect(resolveMainWalletChain('', testnetMessaging, 'rapture')?.id).toBe(
-      'lotus-v2-testnet',
+      'lotus-testnet',
     )
     // Explicit override to the messaging chain or regtest always wins over the Rapture default.
     expect(
       resolveMainWalletChain('monad-testnet', testnetMessaging, 'rapture'),
     ).toBeUndefined()
     expect(
-      resolveMainWalletChain('lotus-v2-regtest', regtestMessaging, 'rapture')
-        ?.id,
-    ).toBe('lotus-v2-regtest')
+      resolveMainWalletChain('lotus-regtest', regtestMessaging, 'rapture')?.id,
+    ).toBe('lotus-regtest')
     // Rapture mainnet builds do not default to a testnet base wallet.
     expect(
       resolveMainWalletChain(undefined, mainnetMessaging, 'rapture'),
@@ -74,7 +73,7 @@ describe('the main-balance network the host configures', () => {
         UnsupportedBaseChainError,
       )
     expect(() =>
-      resolveMainWalletChain('lotus-v2-regtest', mainnetMessaging),
+      resolveMainWalletChain('lotus-regtest', mainnetMessaging),
     ).toThrow(/monad-mainnet, a main network/)
   })
 
@@ -94,11 +93,11 @@ describe('the main-balance network the host configures', () => {
     })
     expect(
       mainBalanceNetworkNames(
-        getChainRegistryEntry('lotus-v2-regtest'),
+        getChainRegistryEntry('lotus-regtest'),
         'monad-regtest',
       ),
     ).toEqual({
-      main: getChainRegistryEntry('lotus-v2-regtest')!.name,
+      main: getChainRegistryEntry('lotus-regtest')!.name,
       messaging: getChainRegistryEntry('monad-regtest')!.name,
     })
   })
@@ -112,7 +111,7 @@ describe('the main-balance network the host configures', () => {
 })
 
 describe('wallet rows with a configured main-balance network', () => {
-  const lotus = getChainRegistryEntry('lotus-v2-regtest')!
+  const lotus = getChainRegistryEntry('lotus-regtest')!
 
   it('without one: the messaging wallet is the main and the messaging row, as before', () => {
     const rows = buildWalletConfigs(undefined)
@@ -129,7 +128,7 @@ describe('wallet rows with a configured main-balance network', () => {
   it('with Lotus v2: its canonical row is first and main; Monad stays as the messaging wallet', () => {
     const rows = buildWalletConfigs(lotus)
     expect(rows[0]).toMatchObject({
-      id: 'lotus-v2-regtest',
+      id: 'lotus-regtest',
       isMain: true,
       isMessaging: false,
       dataTest: 'wallet-row',
@@ -144,14 +143,14 @@ describe('wallet rows with a configured main-balance network', () => {
     })
     expect(monad.isMain).toBeFalsy()
     expect(rows.filter(row => row.isMain).map(row => row.id)).toEqual([
-      'lotus-v2-regtest',
+      'lotus-regtest',
     ])
     expect(rows.filter(row => row.isMessaging).map(row => row.id)).toEqual([
       'monad',
     ])
     expect(new Set(rows.map(row => row.id)).size).toBe(rows.length)
     // The row opens the configured network itself, through the registry's wallet setting.
-    expect(walletSupport('lotus-v2-regtest', true, 'monad-regtest')).toEqual({
+    expect(walletSupport('lotus-regtest', true, 'monad-regtest')).toEqual({
       status: 'available',
       entry: lotus,
     })

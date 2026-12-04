@@ -2,8 +2,8 @@
  * App-level composition for Lotus v7 DM stamps, Forum `IS_BURN` posts/votes, and incoming
  * stealth stamp claiming.
  *
- * When the relay's `GET /chains` advertises `lotus-v2-testnet` or `lotus-v2-regtest` in
- * `accepted_payment_networks` AND the user has an active `LotusV2Wallet`, DMs, Forum posts/votes,
+ * When the relay's `GET /chains` advertises `lotus-testnet` or `lotus-regtest` in
+ * `accepted_payment_networks` AND the user has an active `LotusWallet`, DMs, Forum posts/votes,
  * and received stamp claiming dispatch to the Lotus payers. When an EVM-only relay is used (or
  * no Lotus wallet is active), every helper returns `undefined` / `{ handled: false }` so callers
  * cleanly fall back to the existing EVM paths.
@@ -20,15 +20,12 @@ import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
 import type { ForumMessageEntry } from '@frank/wallet/forum-model'
 import {
   fromHex,
-  lotusV2KeyhashBranchRootFromCompressed,
+  lotusKeyhashBranchRootFromCompressed,
   toHex,
-} from '@frank/wallet/lotus-v2/network'
-import { LotusV2StampPayer } from '@frank/wallet/lotus-v2/stamp-payer'
-import { createLotusV2TopicOperations } from '@frank/wallet/lotus-v2/topic-operations'
-import {
-  LotusV2Wallet,
-  type ClaimedLotusStamp,
-} from '@frank/wallet/lotus-v2/wallet'
+} from '@frank/wallet/lotus/network'
+import { LotusStampPayer } from '@frank/wallet/lotus/stamp-payer'
+import { createLotusTopicOperations } from '@frank/wallet/lotus/topic-operations'
+import { LotusWallet, type ClaimedLotusStamp } from '@frank/wallet/lotus/wallet'
 import type { TopicAuthor } from '@frank/wallet/topic-operations'
 import {
   TopicPostAbandonedError,
@@ -46,7 +43,7 @@ import { openUtxoWallet, peekOpenedUtxoWallets } from './utxo-wallets'
 
 export interface ActiveLotusPaymentContext {
   readonly network: LotusPaymentNetwork
-  readonly wallet: LotusV2Wallet
+  readonly wallet: LotusWallet
   readonly relayBaseUrl: string
 }
 
@@ -54,8 +51,8 @@ export type OutgoingDmStampRoute =
   | {
       readonly kind: 'lotus'
       readonly network: LotusPaymentNetwork
-      readonly wallet: LotusV2Wallet
-      readonly payer: LotusV2StampPayer
+      readonly wallet: LotusWallet
+      readonly payer: LotusStampPayer
       readonly relayBaseUrl: string
     }
   | { readonly kind: 'evm' }
@@ -68,18 +65,18 @@ function defaultRelayBaseUrl(): string | undefined {
 
 function peekLotusWallet(
   network: LotusPaymentNetwork,
-): LotusV2Wallet | undefined {
+): LotusWallet | undefined {
   const match = peekOpenedUtxoWallets().find(
     opened =>
       opened.wallet.chainIdentifier === network &&
-      opened.wallet instanceof LotusV2Wallet,
+      opened.wallet instanceof LotusWallet,
   )
-  return match?.wallet instanceof LotusV2Wallet ? match.wallet : undefined
+  return match?.wallet instanceof LotusWallet ? match.wallet : undefined
 }
 
 /**
  * Resolve the active Lotus v2 wallet if and only if the relay's `GET /chains` advertises a
- * Lotus payment network (`lotus-v2-testnet` or `lotus-v2-regtest`) in `accepted_payment_networks`
+ * Lotus payment network (`lotus-testnet` or `lotus-regtest`) in `accepted_payment_networks`
  * and the user has an active Lotus wallet for that network.
  */
 export async function resolveActiveLotusPaymentWallet(options?: {
@@ -90,7 +87,7 @@ export async function resolveActiveLotusPaymentWallet(options?: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly getWallet?: (
     network: LotusPaymentNetwork,
-  ) => Promise<LotusV2Wallet | undefined>
+  ) => Promise<LotusWallet | undefined>
 }): Promise<ActiveLotusPaymentContext | undefined> {
   const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
   if (!relayBaseUrl) return undefined
@@ -107,7 +104,7 @@ export async function resolveActiveLotusPaymentWallet(options?: {
   )(relayBaseUrl)
   if (!network) return undefined
 
-  let wallet: LotusV2Wallet | undefined
+  let wallet: LotusWallet | undefined
   if (options?.getWallet) {
     wallet = await options.getWallet(network)
   } else {
@@ -115,7 +112,7 @@ export async function resolveActiveLotusPaymentWallet(options?: {
     if (!wallet && options?.openIfNeeded !== false) {
       try {
         const opened = await openUtxoWallet(network)
-        if (opened.wallet instanceof LotusV2Wallet) wallet = opened.wallet
+        if (opened.wallet instanceof LotusWallet) wallet = opened.wallet
       } catch {
         wallet = undefined
       }
@@ -138,7 +135,7 @@ export async function selectOutgoingDmStampRoute(options?: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly getWallet?: (
     network: LotusPaymentNetwork,
-  ) => Promise<LotusV2Wallet | undefined>
+  ) => Promise<LotusWallet | undefined>
 }): Promise<OutgoingDmStampRoute> {
   const active = await resolveActiveLotusPaymentWallet(options)
   if (!active) return { kind: 'evm' }
@@ -146,14 +143,14 @@ export async function selectOutgoingDmStampRoute(options?: {
     kind: 'lotus',
     network: active.network,
     wallet: active.wallet,
-    payer: new LotusV2StampPayer(active.wallet),
+    payer: new LotusStampPayer(active.wallet),
     relayBaseUrl: active.relayBaseUrl,
   }
 }
 
 /**
- * Wrap a `DirectMessageClient` so outgoing paid DM sends automatically select `LotusV2StampPayer`
- * when the relay's `GET /chains` advertises `lotus-v2-testnet` or `lotus-v2-regtest` in
+ * Wrap a `DirectMessageClient` so outgoing paid DM sends automatically select `LotusStampPayer`
+ * when the relay's `GET /chains` advertises `lotus-testnet` or `lotus-regtest` in
  * `accepted_payment_networks` and the user's Lotus wallet is active — preserving the EVM fallback
  * cleanly when an EVM-only relay is used or for free (`stampValue === 0n`) messages.
  */
@@ -169,7 +166,7 @@ export function wrapDirectMessagesWithLotusPayer<
     ) => Promise<LotusPaymentNetwork | undefined>
     readonly getWallet?: (
       network: LotusPaymentNetwork,
-    ) => Promise<LotusV2Wallet | undefined>
+    ) => Promise<LotusWallet | undefined>
   },
 ): T {
   return {
@@ -231,7 +228,7 @@ export async function trySubmitLotusForumPost(params: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly getWallet?: (
     network: LotusPaymentNetwork,
-  ) => Promise<LotusV2Wallet | undefined>
+  ) => Promise<LotusWallet | undefined>
 }): Promise<
   | { readonly handled: true; readonly payloadDigest: string }
   | { readonly handled: false }
@@ -243,7 +240,7 @@ export async function trySubmitLotusForumPost(params: {
   })
   if (!active) return { handled: false }
 
-  const topicOperations = createLotusV2TopicOperations({
+  const topicOperations = createLotusTopicOperations({
     wallet: active.wallet,
     relayBaseUrl: active.relayBaseUrl,
     author: topicAuthorFromWallet(params.wallet),
@@ -287,7 +284,7 @@ export async function trySubmitLotusForumVote(params: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly getWallet?: (
     network: LotusPaymentNetwork,
-  ) => Promise<LotusV2Wallet | undefined>
+  ) => Promise<LotusWallet | undefined>
 }): Promise<{ readonly handled: boolean }> {
   const active = await resolveActiveLotusPaymentWallet({
     relayBaseUrl: params.relayBaseUrl,
@@ -296,7 +293,7 @@ export async function trySubmitLotusForumVote(params: {
   })
   if (!active) return { handled: false }
 
-  const topicOperations = createLotusV2TopicOperations({
+  const topicOperations = createLotusTopicOperations({
     wallet: active.wallet,
     relayBaseUrl: active.relayBaseUrl,
     fetch: params.fetch,
@@ -321,7 +318,7 @@ export async function tryReconcileLotusForum(options?: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly getWallet?: (
     network: LotusPaymentNetwork,
-  ) => Promise<LotusV2Wallet | undefined>
+  ) => Promise<LotusWallet | undefined>
 }): Promise<boolean> {
   const active = await resolveActiveLotusPaymentWallet({
     ...options,
@@ -354,7 +351,7 @@ export async function claimIncomingLotusDmStamps(params: {
   readonly ephemeralPoint?: Uint8Array
   readonly getWallet?: (
     network: LotusPaymentNetwork,
-  ) => Promise<LotusV2Wallet | undefined>
+  ) => Promise<LotusWallet | undefined>
 }): Promise<readonly ClaimedLotusStamp[]> {
   if (params.message.outbound) return []
   const lotusPayments = params.message.stampPayments.filter(
@@ -377,7 +374,7 @@ export async function claimIncomingLotusDmStamps(params: {
 
   const claimed: ClaimedLotusStamp[] = []
   for (const payment of lotusPayments) {
-    let wallet: LotusV2Wallet | undefined
+    let wallet: LotusWallet | undefined
     if (params.getWallet) {
       wallet = await params.getWallet(payment.network)
     } else {
@@ -385,7 +382,7 @@ export async function claimIncomingLotusDmStamps(params: {
       if (!wallet) {
         try {
           const opened = await openUtxoWallet(payment.network)
-          if (opened.wallet instanceof LotusV2Wallet) wallet = opened.wallet
+          if (opened.wallet instanceof LotusWallet) wallet = opened.wallet
         } catch {
           wallet = undefined
         }
@@ -493,7 +490,7 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
       childIndex,
       branchRootHex,
     }) => {
-      const lotusNet = network === 'lotus-v2-testnet' ? 'testnet' : 'regtest'
+      const lotusNet = network === 'lotus-testnet' ? 'testnet' : 'regtest'
       const dest = canonicalStampDestination({
         network,
         stampKey: { keyType: 1, keyBytes: stampPub },
@@ -501,7 +498,7 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
         childIndex,
       })
       if (
-        lotusV2KeyhashBranchRootFromCompressed(lotusNet, dest.publicKey) !==
+        lotusKeyhashBranchRootFromCompressed(lotusNet, dest.publicKey) !==
         branchRootHex
       ) {
         return undefined

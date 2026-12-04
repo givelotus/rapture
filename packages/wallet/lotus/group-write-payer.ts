@@ -5,7 +5,7 @@
  *
  * Builds a single Lotus v7 transaction carrying:
  * 1. One spendable native output (`flags = 0x00`, `paths = [[0]]`, `branches = [payee_branch_root]`)
- *    with `value = priceAtoms` (`>= LOTUS_V2_DUST_ATOMS`) paying the hosting relay.
+ *    with `value = priceAtoms` (`>= LOTUS_DUST_ATOMS`) paying the hosting relay.
  * 2. One native `IS_BURN` output (`flags = 0x02`, `paths = []`, `value = 0`) with
  *    `branches = [group_write_commitment(network, hostOrigin, target)]`.
  */
@@ -14,11 +14,11 @@ import {
   type GroupWritePaymentWire,
 } from "@frank/cashweb/groups/group-write-payment";
 
-import { fromHex, toHex, type LotusV2OutputSpec } from "./network";
-import { LOTUS_V2_DUST_ATOMS, type LotusV2Wallet } from "./wallet";
+import { fromHex, toHex, type LotusOutputSpec } from "./network";
+import { LOTUS_DUST_ATOMS, type LotusWallet } from "./wallet";
 
 export interface BuildLotusGroupWritePaymentParams {
-  readonly wallet: LotusV2Wallet;
+  readonly wallet: LotusWallet;
   /** Hosting relay's canonical origin (e.g. `https://relay.example`). */
   readonly hostOrigin: string;
   /** 32-byte group id (64-char hex). */
@@ -28,7 +28,7 @@ export interface BuildLotusGroupWritePaymentParams {
   readonly signingDigest: Uint8Array;
   /** Hosting relay's 32-byte Lotus keyhash branch root (64-char hex or 32-byte Uint8Array). */
   readonly payeeBranchRoot: string | Uint8Array;
-  /** Payment amount in Lotus atoms (must be `>= LOTUS_V2_DUST_ATOMS`). */
+  /** Payment amount in Lotus atoms (must be `>= LOTUS_DUST_ATOMS`). */
   readonly priceAtoms: bigint;
   /** Optional maximum network fee in atoms. */
   readonly maxFeeAtoms?: bigint;
@@ -59,9 +59,9 @@ export interface LotusGroupWritePaymentResult {
 export async function buildLotusGroupWritePayment(
   params: BuildLotusGroupWritePaymentParams
 ): Promise<LotusGroupWritePaymentResult> {
-  if (params.priceAtoms < LOTUS_V2_DUST_ATOMS)
+  if (params.priceAtoms < LOTUS_DUST_ATOMS)
     throw new RangeError(
-      `Lotus group write price ${params.priceAtoms} is below dust (${LOTUS_V2_DUST_ATOMS} atoms)`
+      `Lotus group write price ${params.priceAtoms} is below dust (${LOTUS_DUST_ATOMS} atoms)`
     );
   const payeeBranchRootHex =
     typeof params.payeeBranchRoot === "string"
@@ -80,7 +80,7 @@ export async function buildLotusGroupWritePayment(
   });
   const commitmentHex = toHex(commitment);
 
-  const outputs: readonly LotusV2OutputSpec[] = [
+  const outputs: readonly LotusOutputSpec[] = [
     { kind: "spendable", value: params.priceAtoms, root: payeeBranchRootHex },
     { kind: "burn", value: 0n, branches: [commitmentHex] },
   ];

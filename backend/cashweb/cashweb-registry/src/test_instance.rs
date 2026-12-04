@@ -20,7 +20,7 @@ use cashweb_config::PopConf;
 
 use crate::{
     http::{pop_protection::PopGate, server::RegistryServer},
-    lotus_adapter::LotusAdapter,
+    legacy_lotus_adapter::LegacyLotusAdapter,
     p2p::{peer::Peer, peers::Peers},
     proto,
     registry::Registry,
@@ -77,7 +77,7 @@ impl RegistryTestInstance {
 
         let registry = Arc::new(Registry::new(
             db,
-            Arc::new(LotusAdapter::new(bitcoind.rpc_client().clone())),
+            Arc::new(LegacyLotusAdapter::new(bitcoind.rpc_client().clone())),
             Net::Regtest,
         ));
         let peers = Arc::new(Peers::new(url.clone(), peers));

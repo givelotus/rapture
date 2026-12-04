@@ -109,7 +109,7 @@ export async function runAllBots(hosted?: {
   relayBaseUrl: string;
   rpcUrl: string;
   fundingPrivateKeyHex: string;
-  lotusPaymentNetwork?: "lotus-v2-testnet" | "lotus-v2-regtest" | "evm";
+  lotusPaymentNetwork?: "lotus-testnet" | "lotus-regtest" | "evm";
   onReady: () => void;
 }) {
   const stateDir =

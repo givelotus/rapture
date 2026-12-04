@@ -12,7 +12,7 @@ use cashweb_registry::{
         evm_rpc::EvmRpcRuntime, evm_topics::ForumRuntime, hourly_quota::QuotaBackend,
         pop_protection::PopGate, server::RegistryServer, solana_proxy::SolanaProxyRuntime,
     },
-    lotus_adapter::LotusAdapter,
+    legacy_lotus_adapter::LegacyLotusAdapter,
     p2p::{
         peer::Peer,
         peers::{InitialMetadataDownloadParams, Peers},
@@ -734,7 +734,7 @@ async fn run(
     let chain_adapter = match conf.bitcoin_rpc.clone() {
         Some(bitcoin_rpc) => {
             let bitcoind = BitcoindRpcClient::new(bitcoin_rpc);
-            Arc::new(LotusAdapter::new(bitcoind))
+            Arc::new(LegacyLotusAdapter::new(bitcoind))
                 as Arc<dyn cashweb_payload::chain_adapter::ChainAdapter>
         }
         None => {

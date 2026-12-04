@@ -2,13 +2,13 @@ import { findNonceConsumer } from '../evm-nonce-consumer';
 import { canonicalStampDestination } from "@frank/cashweb/relay/canonical-dm-stamp";
 import {
   fromHex as lotusFromHex,
-  lotusV2KeyhashBranchRootFromCompressed,
+  lotusKeyhashBranchRootFromCompressed,
   toHex as lotusToHex,
-} from "../lotus-v2/network";
+} from "../lotus/network";
 import {
-  lotusV2NetworkOf,
-  type LotusV2StampKeyDeriver,
-} from "../lotus-v2/wallet";
+  lotusNetworkOf,
+  type LotusStampKeyDeriver,
+} from "../lotus/wallet";
 import { EVM_FAILURE_CONFIRMATIONS } from './evm-settlement';
 import { transactionSetFinancialCompletionReceipt, transactionSetCancellationReceipt } from '../evm-operation-completion';
 import { DERIVATION_REGISTRY_ID } from "../../domain-roots/src";
@@ -780,22 +780,22 @@ export function tableSecretCapabilityOf(
 }
 /**
  * On-demand custody callback deriving the 32-byte one-time private key for a claimed Lotus v7
- * stealth DM stamp (`LotusV2StampKeyDeriver`). Never exposes the root stamp secret; verifies
+ * stealth DM stamp (`LotusStampKeyDeriver`). Never exposes the root stamp secret; verifies
  * the derived T3a keyhash branch root matches `branchRoot` and returns `undefined` once the
  * wallet is closed or lacks typed canonical roles.
  */
 export function lotusStampKeyDeriverOf(
   wallet: NativeWalletHandle | WalletHandle
-): LotusV2StampKeyDeriver | undefined {
+): LotusStampKeyDeriver | undefined {
   const internals = evmWalletInternals(wallet);
   if (!internals.material?.canonicalRoles || !internals.typed || internals.closed)
     return undefined;
   return ({ network, sharedPoint, childIndex, branchRoot }) => {
     const live = evmWalletInternals(wallet);
     if (live.closed || !live.material?.canonicalRoles) return undefined;
-    let lotusNet: ReturnType<typeof lotusV2NetworkOf>;
+    let lotusNet: ReturnType<typeof lotusNetworkOf>;
     try {
-      lotusNet = lotusV2NetworkOf(network);
+      lotusNet = lotusNetworkOf(network);
     } catch {
       return undefined;
     }
@@ -808,7 +808,7 @@ export function lotusStampKeyDeriverOf(
       childIndex,
     });
     if (
-      lotusV2KeyhashBranchRootFromCompressed(lotusNet, dest.publicKey) !==
+      lotusKeyhashBranchRootFromCompressed(lotusNet, dest.publicKey) !==
       branchRoot
     ) {
       return undefined;

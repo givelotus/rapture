@@ -30,16 +30,16 @@ import { randomBytes } from "@noble/hashes/utils";
 
 import {
   fromHex,
-  lotusV2KeyhashBranchRootFromCompressed,
+  lotusKeyhashBranchRootFromCompressed,
   toHex,
 } from "./network";
 import {
-  LOTUS_V2_DUST_ATOMS,
-  lotusV2NetworkOf,
-  type LotusV2Wallet,
+  LOTUS_DUST_ATOMS,
+  lotusNetworkOf,
+  type LotusWallet,
 } from "./wallet";
 
-export interface LotusV2StampPaymentMember {
+export interface LotusStampPaymentMember {
   readonly network: string;
   /** 32-byte BLAKE3 wire-order txid. */
   readonly transactionId: Uint8Array;
@@ -56,7 +56,7 @@ export interface LotusV2StampPaymentMember {
   readonly rawTx: Uint8Array;
 }
 
-export interface LotusV2StampPayment {
+export interface LotusStampPayment {
   readonly network: string;
   readonly txid: string;
   readonly txhash: string;
@@ -68,7 +68,7 @@ export interface LotusV2StampPayment {
   readonly branchRoot: Uint8Array;
   readonly branchRootHex: string;
   readonly childIndex: number;
-  readonly paymentMember: LotusV2StampPaymentMember;
+  readonly paymentMember: LotusStampPaymentMember;
 }
 
 export interface PayLotusStampParams {
@@ -78,7 +78,7 @@ export interface PayLotusStampParams {
   readonly sharedPoint: Uint8Array;
   /** Child index (`0`, `1`, ...) matching position in the delivery's `payments` array. */
   readonly childIndex: number;
-  /** Amount in Lotus atoms (must be `>= LOTUS_V2_DUST_ATOMS`). */
+  /** Amount in Lotus atoms (must be `>= LOTUS_DUST_ATOMS`). */
   readonly valueAtoms: bigint;
   /** Optional 32-byte T1 recipient payload digest for computing the T4 commitment. */
   readonly payloadDigest?: Uint8Array;
@@ -101,14 +101,14 @@ export function deriveLotusStampBranchRoot(params: {
   readonly sharedPoint: Uint8Array;
   readonly childIndex: number;
 }): { readonly branchRoot: Uint8Array; readonly branchRootHex: string; readonly publicKey: Uint8Array } {
-  const lotusNetwork = lotusV2NetworkOf(params.network);
+  const lotusNetwork = lotusNetworkOf(params.network);
   const { publicKey } = canonicalStampDestination({
     network: params.network,
     stampKey: params.stampKey,
     sharedPoint: params.sharedPoint,
     childIndex: params.childIndex,
   });
-  const branchRootHex = lotusV2KeyhashBranchRootFromCompressed(lotusNetwork, publicKey);
+  const branchRootHex = lotusKeyhashBranchRootFromCompressed(lotusNetwork, publicKey);
   return {
     branchRoot: fromHex(branchRootHex, 32),
     branchRootHex,
@@ -116,11 +116,11 @@ export function deriveLotusStampBranchRoot(params: {
   };
 }
 
-/** Builds and signs Lotus v7 DM stamp payments backed by a {@link LotusV2Wallet}. */
-export class LotusV2StampPayer {
+/** Builds and signs Lotus v7 DM stamp payments backed by a {@link LotusWallet}. */
+export class LotusStampPayer {
   readonly chainIdentifier: string;
 
-  constructor(private readonly wallet: LotusV2Wallet) {
+  constructor(private readonly wallet: LotusWallet) {
     this.chainIdentifier = wallet.chainIdentifier;
   }
 
@@ -129,10 +129,10 @@ export class LotusV2StampPayer {
    * 32-byte keyhash branch root. Records inputs as reserved and local self-change as spendable
    * before returning the signed bytes.
    */
-  async payStamp(params: PayLotusStampParams): Promise<LotusV2StampPayment> {
-    if (params.valueAtoms < LOTUS_V2_DUST_ATOMS)
+  async payStamp(params: PayLotusStampParams): Promise<LotusStampPayment> {
+    if (params.valueAtoms < LOTUS_DUST_ATOMS)
       throw new RangeError(
-        `Lotus DM stamp value ${params.valueAtoms} is below dust (${LOTUS_V2_DUST_ATOMS} atoms)`
+        `Lotus DM stamp value ${params.valueAtoms} is below dust (${LOTUS_DUST_ATOMS} atoms)`
       );
     if (!Number.isSafeInteger(params.childIndex) || params.childIndex < 0 || params.childIndex > 0x7fffffff)
       throw new RangeError("Invalid Lotus DM stamp childIndex");
@@ -206,7 +206,7 @@ export function freezeLotusPaidDirectMessage(params: {
   readonly recipientAccount: AccountRef;
   readonly recipientStampKey: AccountRef;
   readonly dleqProof: Uint8Array;
-  readonly stampPayments: readonly LotusV2StampPayment[];
+  readonly stampPayments: readonly LotusStampPayment[];
   readonly stableBoundary?: string;
 }): CanonicalExactRequest {
   const M = PAYMENT_MEMBER;

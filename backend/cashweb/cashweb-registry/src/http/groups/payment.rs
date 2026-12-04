@@ -221,7 +221,7 @@ impl GroupWriteRuntime {
         min_price_atoms: u64,
     ) -> Result<Self, String> {
         let network = adapter.id();
-        let chain_id = crate::lotus_v2::chain_id_for_network(network)
+        let chain_id = crate::lotus::chain_id_for_network(network)
             .ok_or_else(|| format!("{network} is not a Lotus v2 network"))?;
         self.lotus = Some(LotusGroupPaymentRuntime {
             adapter,

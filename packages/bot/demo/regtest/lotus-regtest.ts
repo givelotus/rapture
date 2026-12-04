@@ -7,7 +7,7 @@
  * native transactions exist only there (docs/plans/lotus-v2-base).
  *
  * The faucet is the public test key whose native coinbases the node mines (scalar 7, as in
- * packages/wallet/lotus-v2/lotusd-regtest.testutil.ts). `fund` pays from a matured coinbase with
+ * packages/wallet/lotus/lotusd-regtest.testutil.ts). `fund` pays from a matured coinbase with
  * a native v7 transaction built through @frank/nakamoto and mines a block. Chronik `/v2` is
  * confirmed-only, so a block also comes every `blockIntervalMs` (default 3 s): a wallet's send
  * shows in its balance and History without anyone mining by hand.
@@ -20,18 +20,18 @@ import { join } from 'path'
 
 import {
   keyhashPaymentSize,
-  lotusV2AddressRoot,
-  lotusV2KeyhashDestination,
-  lotusV2XOnlyKey,
+  lotusAddressRoot,
+  lotusKeyhashDestination,
+  lotusXOnlyKey,
   rpcTxid,
   signKeyhashPayment,
-} from '@frank/wallet/lotus-v2/network'
+} from '@frank/wallet/lotus/network'
 
 import { Supervisor } from '../supervisor'
 import { freePort, isListening, RegtestChain, sleep } from './regtest-chain'
 
-export const LOTUS_REGTEST_CHAIN = 'lotus-v2-regtest'
-const CHRONIK_ENV = 'LOTUS_V2_REGTEST_CHRONIK_URL'
+export const LOTUS_REGTEST_CHAIN = 'lotus-regtest'
+const CHRONIK_ENV = 'LOTUS_REGTEST_CHRONIK_URL'
 /** Height of the checkpoint block: the first block this run mined, which no other chain has. */
 const CHECKPOINT_HEIGHT = 1
 const COINBASE_MATURITY = 100
@@ -55,7 +55,7 @@ export interface LotusRegtest extends RegtestChain {
 function faucet() {
   const secret = new Uint8Array(32)
   secret[31] = 7
-  return { secret, ...lotusV2KeyhashDestination('regtest', lotusV2XOnlyKey(secret)) }
+  return { secret, ...lotusKeyhashDestination('regtest', lotusXOnlyKey(secret)) }
 }
 
 export function lotusRpc(rpcUrl: string) {
@@ -69,7 +69,7 @@ export function lotusRpc(rpcUrl: string) {
       body: JSON.stringify({ jsonrpc: '1.0', id: 'frank-regtest', method, params }),
     })
     const body = (await response.json()) as { result: T; error: { message: string } | null }
-    if (body.error) throw new Error(`lotus-v2-regtest ${method}: ${body.error.message}`)
+    if (body.error) throw new Error(`lotus-regtest ${method}: ${body.error.message}`)
     return body.result
   }
 }
@@ -87,7 +87,7 @@ export async function lotusMine(node: LotusNodeEndpoints, blocks: number): Promi
     if (status.ready && Number(status.snapshot?.height) >= height) return
     await sleep(100)
   }
-  throw new Error('lotus-v2-regtest: Chronik did not index the tip in time')
+  throw new Error('lotus-regtest: Chronik did not index the tip in time')
 }
 
 /**
@@ -132,7 +132,7 @@ export async function faucetPay(
     network: 'regtest',
     inputs: [{ txid: coin.txid, outIdx: coin.out_idx, value: BigInt(coin.value), secret }],
     outputs: [
-      { value: atoms, root: lotusV2AddressRoot('regtest', address.trim()) },
+      { value: atoms, root: lotusAddressRoot('regtest', address.trim()) },
       { value: BigInt(coin.value) - atoms - fee, root },
     ],
   })
@@ -151,7 +151,7 @@ export async function startLotusRegtest(options: {
   const lotusd = env.LOTUSD_BIN
   if (!lotusd || !existsSync(lotusd))
     throw new Error(
-      'lotus-v2-regtest needs LOTUSD_BIN: a lotusd built from the Lotus repository v2 series, with Chronik (for example <lotus>/daemon/.build/v2-current/lotusd)',
+      'lotus-regtest needs LOTUSD_BIN: a lotusd built from the Lotus repository v2 series, with Chronik (for example <lotus>/daemon/.build/v2-current/lotusd)',
     )
   const dataDir = join(options.stateDir, LOTUS_REGTEST_CHAIN)
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })

@@ -1,4 +1,4 @@
-//! [`LotusAdapter`]: the Lotus (bitcoind) implementation of
+//! [`LegacyLotusAdapter`]: the Lotus (bitcoind) implementation of
 //! [`cashweb_payload::chain_adapter::ChainAdapter`].
 //!
 //! This module is a pure extraction: every RPC call here was already made against
@@ -22,26 +22,26 @@ const TX_NOT_FOUND_MESSAGE_PREFIX: &str = "No such mempool or blockchain transac
 /// confirmed in a block (a broadcast race, not an invalid tx).
 const ALREADY_IN_BLOCKCHAIN_CODE: i32 = -27;
 
-/// How often [`LotusAdapter::subscribe_new_blocks`] polls bitcoind for a new tip, since Lotus'
+/// How often [`LegacyLotusAdapter::subscribe_new_blocks`] polls bitcoind for a new tip, since Lotus'
 /// bitcoind doesn't expose a push-based subscription to this crate today (see `PLAN.md`'s note
 /// about the ZMQ/NNG block-tip watcher being out of scope for this milestone).
 const NEW_BLOCK_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// [`ChainAdapter`] implementation backed by a Lotus `bitcoind` JSON-RPC client.
 #[derive(Debug, Clone)]
-pub struct LotusAdapter {
+pub struct LegacyLotusAdapter {
     bitcoind: BitcoindRpcClient,
 }
 
-impl LotusAdapter {
+impl LegacyLotusAdapter {
     /// Wrap a [`BitcoindRpcClient`] as a [`ChainAdapter`].
     pub fn new(bitcoind: BitcoindRpcClient) -> Self {
-        LotusAdapter { bitcoind }
+        LegacyLotusAdapter { bitcoind }
     }
 }
 
 #[async_trait]
-impl ChainAdapter for LotusAdapter {
+impl ChainAdapter for LegacyLotusAdapter {
     async fn submit_tx(&self, raw_tx: &[u8]) -> Result<SubmitTxOutcome> {
         let broadcast_result = self
             .bitcoind
@@ -135,7 +135,7 @@ mod tests {
     };
     use tokio::time::{timeout, Duration};
 
-    use super::LotusAdapter;
+    use super::LegacyLotusAdapter;
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     // Needs a real `lotusd` binary under `BITCOINSUITE_BIN_DIR` -- unavailable in CI and most
@@ -145,7 +145,7 @@ mod tests {
     // kept so Lotus support can come back later, not exercised now). Run manually with
     // `cargo test -- --ignored` against a real lotusd if/when that work resumes.
     #[ignore = "requires a real lotusd binary; see comment above"]
-    async fn test_lotus_adapter() -> Result<()> {
+    async fn test_legacy_lotus_adapter() -> Result<()> {
         let _ = bitcoinsuite_error::install();
         let conf = BitcoindConf::from_chain_regtest(
             bin_folder(),
@@ -155,7 +155,7 @@ mod tests {
         let mut instance = BitcoindInstance::setup(conf)?;
         instance.wait_for_ready()?;
         let bitcoind = instance.rpc_client();
-        let adapter = LotusAdapter::new(bitcoind.clone());
+        let adapter = LegacyLotusAdapter::new(bitcoind.clone());
 
         let ecc = EccSecp256k1::default();
         let seckey = ecc.seckey_from_array([7; 32])?;

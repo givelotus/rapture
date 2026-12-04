@@ -102,9 +102,9 @@ describe("the default stamp AVU policy", () => {
   });
 
   it("provides static fallback stamp amounts for Lotus testnet and regtest", () => {
-    expect(DEFAULT_CHAIN_STATIC_STAMP_COIN["lotus-v2-testnet"]).toBe("1");
-    expect(DEFAULT_CHAIN_STATIC_STAMP_COIN["lotus-v2-regtest"]).toBe("1");
-    expect(defaultStaticStampForChain("lotus-v2-testnet")).toBe("1");
-    expect(defaultStaticStampForChain("lotus-v2-regtest")).toBe("1");
+    expect(DEFAULT_CHAIN_STATIC_STAMP_COIN["lotus-testnet"]).toBe("1");
+    expect(DEFAULT_CHAIN_STATIC_STAMP_COIN["lotus-regtest"]).toBe("1");
+    expect(defaultStaticStampForChain("lotus-testnet")).toBe("1");
+    expect(defaultStaticStampForChain("lotus-regtest")).toBe("1");
   });
 });

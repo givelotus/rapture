@@ -2,7 +2,7 @@
  * Which wallet is the account's main balance: chosen here, by the host, from configuration.
  *
  * `QCLI_FRANK_BASE_CHAIN` names a canonical chain identifier (docs/protocol/chains/v1.json), for
- * example `lotus-v2-regtest`. `resolveBaseChain` refuses an unknown, walletless or adapterless
+ * example `lotus-regtest`. `resolveBaseChain` refuses an unknown, walletless or adapterless
  * identifier, and this module refuses one the running network mode cannot open (a regtest or
  * testnet base under a mainnet build), so a misconfigured build fails at start instead of
  * showing another network's balance.
@@ -35,7 +35,7 @@ export const BASE_CHAIN_SETTING = 'QCLI_FRANK_BASE_CHAIN'
  * explicitly configured. Any explicit `QCLI_FRANK_BASE_CHAIN` value (including naming the
  * messaging chain itself, such as `monad-testnet`) takes precedence.
  */
-export const RAPTURE_DEFAULT_TESTNET_BASE_CHAIN = 'lotus-v2-testnet'
+export const RAPTURE_DEFAULT_TESTNET_BASE_CHAIN = 'lotus-testnet'
 
 /**
  * The configured main-balance network when it is not the messaging chain's wallet; undefined

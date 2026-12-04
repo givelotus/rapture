@@ -64,7 +64,7 @@ function utxoStateToChainUtxoState(state: string): ChainUtxoState {
  * This is a pure extraction: every call here was already made directly against
  * `ChronikClient`/`WsEndpoint` inside `Wallet` before this boundary existed.
  */
-export class LotusAdapter implements ChainAdapter {
+export class LegacyLotusAdapter implements ChainAdapter {
   private chronikClient: ChronikClient
   private chronikWs: WsEndpoint
   private blockListeners: Set<(event: NewBlockEvent) => void> = new Set()

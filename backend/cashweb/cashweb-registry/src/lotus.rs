@@ -47,33 +47,33 @@ use thiserror::Error;
 use crate::evm_topic_verify::VoteDirection;
 
 /// P01 native transaction version.
-pub const LOTUS_V2_VERSION: u32 = 7;
+pub const LOTUS_VERSION: u32 = 7;
 /// C06 hard cap on inputs per transaction.
-pub const LOTUS_V2_MAX_INPUTS: usize = 256;
+pub const LOTUS_MAX_INPUTS: usize = 256;
 /// C06 hard cap on outputs per transaction.
-pub const LOTUS_V2_MAX_OUTPUTS: usize = 256;
+pub const LOTUS_MAX_OUTPUTS: usize = 256;
 /// C09 hard cap on branch roots per output.
-pub const LOTUS_V2_MAX_OUTPUT_BRANCHES: usize = 16;
+pub const LOTUS_MAX_OUTPUT_BRANCHES: usize = 16;
 /// C09 hard cap on authorization paths per output.
-pub const LOTUS_V2_MAX_OUTPUT_PATHS: usize = 16;
+pub const LOTUS_MAX_OUTPUT_PATHS: usize = 16;
 /// C06 hard cap on coinbase data bytes.
-pub const LOTUS_V2_MAX_COINBASE_DATA: usize = 8_192;
+pub const LOTUS_MAX_COINBASE_DATA: usize = 8_192;
 /// `lotusd DefaultTxProfile` framing cap on witness script bytes.
-pub const LOTUS_V2_MAX_SCRIPT_BYTES: usize = 10_000;
+pub const LOTUS_MAX_SCRIPT_BYTES: usize = 10_000;
 /// `lotusd DefaultTxProfile` framing cap on witness argument count.
-pub const LOTUS_V2_MAX_ARGUMENTS: usize = 65_535;
+pub const LOTUS_MAX_ARGUMENTS: usize = 65_535;
 /// `lotusd DefaultTxProfile` framing cap on individual witness argument bytes.
-pub const LOTUS_V2_MAX_ARGUMENT_BYTES: usize = 8_192;
+pub const LOTUS_MAX_ARGUMENT_BYTES: usize = 8_192;
 /// `lotusd DefaultTxProfile` framing cap on branch membership proof depth.
-pub const LOTUS_V2_MAX_PROOF_DEPTH: usize = 64;
+pub const LOTUS_MAX_PROOF_DEPTH: usize = 64;
 /// Default relay admission cap on raw Lotus v7 transaction size (128 KiB, matching EVM).
-pub const LOTUS_V2_MAX_TX_BYTES: usize = 128 * 1024;
+pub const LOTUS_MAX_TX_BYTES: usize = 128 * 1024;
 /// C16a per-amount limit (`2^62` atoms).
-pub const LOTUS_V2_MAX_MONEY: u64 = 1u64 << 62;
+pub const LOTUS_MAX_MONEY: u64 = 1u64 << 62;
 /// Final input sequence disabling relative locks.
-pub const LOTUS_V2_SEQUENCE_FINAL: u32 = 0xffff_ffff;
+pub const LOTUS_SEQUENCE_FINAL: u32 = 0xffff_ffff;
 /// Minimum dust output value in Lotus atoms.
-pub const LOTUS_V2_DUST_ATOMS: u64 = 546;
+pub const LOTUS_DUST_ATOMS: u64 = 546;
 
 /// Output flag bit 0: output carries a 32-byte nonzero `token_id`.
 pub const OUTPUT_FLAG_HAS_TOKEN: u8 = 0x01;
@@ -82,11 +82,11 @@ pub const OUTPUT_FLAG_IS_BURN: u8 = 0x02;
 /// Output flag bit 2: output carries a 32-byte nonzero `state_root`.
 pub const OUTPUT_FLAG_HAS_STATE: u8 = 0x04;
 
-/// Canonical chain ID for `lotus-v2-regtest` (32 zero bytes).
-pub const LOTUS_V2_REGTEST_CHAIN_ID: [u8; 32] = [0u8; 32];
+/// Canonical chain ID for `lotus-regtest` (32 zero bytes).
+pub const LOTUS_REGTEST_CHAIN_ID: [u8; 32] = [0u8; 32];
 
-/// Canonical chain ID for `lotus-v2-testnet` (`lotus-v2-commissioned-testnet-digest-v1`).
-pub const LOTUS_V2_TESTNET_CHAIN_ID: [u8; 32] = [
+/// Canonical chain ID for `lotus-testnet` (`lotus-v2-commissioned-testnet-digest-v1`).
+pub const LOTUS_TESTNET_CHAIN_ID: [u8; 32] = [
     0x5f, 0x5e, 0x90, 0x4c, 0xc5, 0xdf, 0xab, 0x62, 0xa8, 0xb6, 0x2e, 0xe2, 0x25, 0x51, 0xbc, 0xa0,
     0x2e, 0x47, 0xa6, 0xd9, 0x2d, 0x0d, 0xe1, 0xf7, 0x3c, 0x15, 0x0e, 0x90, 0x6b, 0xc3, 0x85, 0x1b,
 ];
@@ -101,20 +101,20 @@ pub fn lotus_topic_vote_down_tag() -> [u8; 32] {
 /// `None` for any other network.
 pub fn chain_id_for_network(network: &str) -> Option<[u8; 32]> {
     match network {
-        "lotus-v2-regtest" => Some(LOTUS_V2_REGTEST_CHAIN_ID),
-        "lotus-v2-testnet" => Some(LOTUS_V2_TESTNET_CHAIN_ID),
+        "lotus-regtest" => Some(LOTUS_REGTEST_CHAIN_ID),
+        "lotus-testnet" => Some(LOTUS_TESTNET_CHAIN_ID),
         _ => None,
     }
 }
 
 /// Whether `network` is a supported canonical Lotus v2 network identifier.
-pub fn is_lotus_v2_network(network: &str) -> bool {
+pub fn is_lotus_network(network: &str) -> bool {
     chain_id_for_network(network).is_some()
 }
 
 /// Why decoding or verifying a Lotus v7 transaction failed.
 #[derive(Clone, Debug, Error, Eq, PartialEq)]
-pub enum LotusV2Error {
+pub enum LotusError {
     /// Raw transaction exceeds the configured byte cap.
     #[error("lotus v7 transaction exceeds size cap ({actual} > {max} bytes)")]
     Oversized {
@@ -262,9 +262,9 @@ pub fn keyhash_branch_root(x_only_pubkey: &[u8; 32]) -> [u8; 32] {
 /// (such as a T3a-derived DM stamp child public key).
 pub fn keyhash_branch_root_from_compressed(
     compressed_pubkey: &[u8; 33],
-) -> Result<[u8; 32], LotusV2Error> {
+) -> Result<[u8; 32], LotusError> {
     if !matches!(compressed_pubkey[0], 0x02 | 0x03) {
-        return Err(LotusV2Error::InvalidPublicKey);
+        return Err(LotusError::InvalidPublicKey);
     }
     let mut x_only = [0u8; 32];
     x_only.copy_from_slice(&compressed_pubkey[1..33]);
@@ -273,7 +273,7 @@ pub fn keyhash_branch_root_from_compressed(
 
 /// Decoded Lotus v7 input kind.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LotusV2InputKind {
+pub enum LotusInputKind {
     /// Consuming spend input (`flags = 0x01`).
     Spend {
         /// Selected path index in `0..16`.
@@ -292,7 +292,7 @@ pub enum LotusV2InputKind {
 
 /// One decoded Lotus v7 transaction input.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LotusV2Input {
+pub struct LotusInput {
     /// Previous txid (spend), parent BlockID (coinbase), or token ID (mint).
     pub prev_txid: [u8; 32],
     /// Previous output index (spend), derived height (coinbase), or 0 (mint).
@@ -300,12 +300,12 @@ pub struct LotusV2Input {
     /// Relative lock sequence (`0xffffffff` disables relative locks).
     pub sequence: u32,
     /// Input kind and authorization summary.
-    pub kind: LotusV2InputKind,
+    pub kind: LotusInputKind,
 }
 
 /// One decoded Lotus v7 transaction output.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LotusV2Output {
+pub struct LotusOutput {
     /// Zero-based output index (`vout`).
     pub vout: u32,
     /// Raw output flags byte (`0x00..=0x05`).
@@ -322,7 +322,7 @@ pub struct LotusV2Output {
     pub paths: Vec<Vec<u8>>,
 }
 
-impl LotusV2Output {
+impl LotusOutput {
     /// Whether this output is a native `IS_BURN` commitment output (`flags == 0x02`, no token, no state).
     pub fn is_native_burn(&self) -> bool {
         self.flags == OUTPUT_FLAG_IS_BURN
@@ -384,7 +384,7 @@ pub struct BurnCommitmentOutput<'a> {
 
 /// A strictly decoded and identity-computed Lotus v7 transaction.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DecodedLotusV2Tx {
+pub struct DecodedLotusTx {
     /// P01 `ChainID` used to compute `txid` and `txhash`.
     pub chain_id: [u8; 32],
     /// 32-byte BLAKE3 `TxID` in wire (digest) order.
@@ -396,17 +396,17 @@ pub struct DecodedLotusV2Tx {
     /// 56-bit lock value.
     pub lock_value: u64,
     /// Decoded inputs (`1..=256`).
-    pub inputs: Vec<LotusV2Input>,
+    pub inputs: Vec<LotusInput>,
     /// Decoded outputs (`0..=256`).
-    pub outputs: Vec<LotusV2Output>,
+    pub outputs: Vec<LotusOutput>,
 }
 
-impl DecodedLotusV2Tx {
+impl DecodedLotusTx {
     /// Whether this transaction is a coinbase transaction.
     pub fn is_coinbase(&self) -> bool {
         matches!(
             self.inputs.first().map(|i| &i.kind),
-            Some(LotusV2InputKind::Coinbase { .. })
+            Some(LotusInputKind::Coinbase { .. })
         )
     }
 
@@ -414,14 +414,12 @@ impl DecodedLotusV2Tx {
     pub fn spendable_native_outputs(&self) -> impl Iterator<Item = SpendableNativeOutput> + '_ {
         self.outputs
             .iter()
-            .filter_map(LotusV2Output::as_spendable_native)
+            .filter_map(LotusOutput::as_spendable_native)
     }
 
     /// Iterate all native `IS_BURN` commitment outputs (`flags == 0x02`, `paths == []`).
     pub fn native_burn_outputs(&self) -> impl Iterator<Item = BurnCommitmentOutput<'_>> + '_ {
-        self.outputs
-            .iter()
-            .filter_map(LotusV2Output::as_native_burn)
+        self.outputs.iter().filter_map(LotusOutput::as_native_burn)
     }
 
     /// Sum the value of all plain spendable native outputs paying `branch_root`, and return
@@ -448,7 +446,7 @@ impl DecodedLotusV2Tx {
     pub fn extract_forum_burn(
         &self,
         t7_commitment: &[u8; 32],
-    ) -> Result<Option<(VoteDirection, u64)>, LotusV2Error> {
+    ) -> Result<Option<(VoteDirection, u64)>, LotusError> {
         let down_tag = lotus_topic_vote_down_tag();
         let mut found_direction: Option<VoteDirection> = None;
         let mut total_atoms: u64 = 0;
@@ -465,7 +463,7 @@ impl DecodedLotusV2Tx {
             };
             if let Some(prev) = found_direction {
                 if prev != dir {
-                    return Err(LotusV2Error::MalformedOutput(
+                    return Err(LotusError::MalformedOutput(
                         "conflicting forum burn directions in one transaction",
                     ));
                 }
@@ -474,7 +472,7 @@ impl DecodedLotusV2Tx {
             }
             total_atoms = total_atoms
                 .checked_add(burn.value_atoms)
-                .ok_or(LotusV2Error::MalformedOutput("burn value overflow"))?;
+                .ok_or(LotusError::MalformedOutput("burn value overflow"))?;
         }
         Ok(found_direction.map(|dir| (dir, total_atoms)))
     }
@@ -501,54 +499,50 @@ impl DecodedLotusV2Tx {
     }
 }
 
-/// Strictly decode a Lotus v7 transaction for `network` (`"lotus-v2-testnet"` or
-/// `"lotus-v2-regtest"`), rejecting non-canonical encodings, trailing bytes, and oversized inputs.
-pub fn decode_lotus_v2_tx_for_network(
+/// Strictly decode a Lotus v7 transaction for `network` (`"lotus-testnet"` or
+/// `"lotus-regtest"`), rejecting non-canonical encodings, trailing bytes, and oversized inputs.
+pub fn decode_lotus_tx_for_network(
     raw: &[u8],
     network: &str,
-) -> Result<DecodedLotusV2Tx, LotusV2Error> {
+) -> Result<DecodedLotusTx, LotusError> {
     let chain_id = chain_id_for_network(network)
-        .ok_or(LotusV2Error::InvalidShape("unsupported lotus v2 network"))?;
-    decode_lotus_v2_tx(raw, chain_id)
+        .ok_or(LotusError::InvalidShape("unsupported lotus v2 network"))?;
+    decode_lotus_tx(raw, chain_id)
 }
 
 /// Strictly decode a Lotus v7 transaction with `chain_id` and the default relay size cap
-/// (`LOTUS_V2_MAX_TX_BYTES`).
-pub fn decode_lotus_v2_tx(
-    raw: &[u8],
-    chain_id: [u8; 32],
-) -> Result<DecodedLotusV2Tx, LotusV2Error> {
-    decode_lotus_v2_tx_with_limit(raw, chain_id, LOTUS_V2_MAX_TX_BYTES)
+/// (`LOTUS_MAX_TX_BYTES`).
+pub fn decode_lotus_tx(raw: &[u8], chain_id: [u8; 32]) -> Result<DecodedLotusTx, LotusError> {
+    decode_lotus_tx_with_limit(raw, chain_id, LOTUS_MAX_TX_BYTES)
 }
 
 /// Strictly decode a Lotus v7 transaction with `chain_id` and an explicit byte cap.
-pub fn decode_lotus_v2_tx_with_limit(
+pub fn decode_lotus_tx_with_limit(
     raw: &[u8],
     chain_id: [u8; 32],
     max_bytes: usize,
-) -> Result<DecodedLotusV2Tx, LotusV2Error> {
+) -> Result<DecodedLotusTx, LotusError> {
     if raw.len() > max_bytes {
-        return Err(LotusV2Error::Oversized {
+        return Err(LotusError::Oversized {
             actual: raw.len(),
             max: max_bytes,
         });
     }
     let mut reader = Reader::new(raw);
     let version = reader.read_u32_le("version")?;
-    if version != LOTUS_V2_VERSION {
-        return Err(LotusV2Error::UnsupportedVersion(version));
+    if version != LOTUS_VERSION {
+        return Err(LotusError::UnsupportedVersion(version));
     }
     let lock_word = reader.read_u64_le("lock")?;
     let lock_kind = (lock_word & 0xff) as u8;
     let lock_value = lock_word >> 8;
     if lock_kind > 2 || (lock_kind == 0 && lock_value != 0) {
-        return Err(LotusV2Error::InvalidLock);
+        return Err(LotusError::InvalidLock);
     }
     let input_count = reader.read_u16_le("input_count")? as usize;
     let output_count = reader.read_u16_le("output_count")? as usize;
-    if input_count == 0 || input_count > LOTUS_V2_MAX_INPUTS || output_count > LOTUS_V2_MAX_OUTPUTS
-    {
-        return Err(LotusV2Error::InvalidCount);
+    if input_count == 0 || input_count > LOTUS_MAX_INPUTS || output_count > LOTUS_MAX_OUTPUTS {
+        return Err(LotusError::InvalidCount);
     }
     let header_core = &raw[..16];
 
@@ -564,11 +558,11 @@ pub fn decode_lotus_v2_tx_with_limit(
         let full_bytes = &raw[input_start..input_end];
 
         let outpoint_key = match input.kind {
-            LotusV2InputKind::Mint => (input.prev_txid, 0u32),
+            LotusInputKind::Mint => (input.prev_txid, 0u32),
             _ => (input.prev_txid, input.prev_index),
         };
         if !seen_outpoints.insert(outpoint_key) {
-            return Err(LotusV2Error::DuplicateOutpoint);
+            return Err(LotusError::DuplicateOutpoint);
         }
 
         input_core_leaves.push(tagged_hash("inputcore", &core_bytes));
@@ -588,13 +582,13 @@ pub fn decode_lotus_v2_tx_with_limit(
     }
 
     if reader.remaining() != 0 {
-        return Err(LotusV2Error::TrailingBytes(reader.remaining()));
+        return Err(LotusError::TrailingBytes(reader.remaining()));
     }
 
     // Validate coinbase vs ordinary transaction shape (P01).
     let has_coinbase = inputs
         .iter()
-        .any(|i| matches!(i.kind, LotusV2InputKind::Coinbase { .. }));
+        .any(|i| matches!(i.kind, LotusInputKind::Coinbase { .. }));
     if has_coinbase {
         if inputs.len() != 1
             || lock_kind != 0
@@ -603,13 +597,13 @@ pub fn decode_lotus_v2_tx_with_limit(
                 .iter()
                 .any(|o| (o.flags & (OUTPUT_FLAG_HAS_TOKEN | OUTPUT_FLAG_HAS_STATE)) != 0)
         {
-            return Err(LotusV2Error::InvalidShape("invalid coinbase shape"));
+            return Err(LotusError::InvalidShape("invalid coinbase shape"));
         }
     } else if !inputs
         .iter()
-        .any(|i| matches!(i.kind, LotusV2InputKind::Spend { .. }))
+        .any(|i| matches!(i.kind, LotusInputKind::Spend { .. }))
     {
-        return Err(LotusV2Error::InvalidShape(
+        return Err(LotusError::InvalidShape(
             "ordinary transaction requires at least one spend input",
         ));
     }
@@ -628,7 +622,7 @@ pub fn decode_lotus_v2_tx_with_limit(
     preimage[48..80].copy_from_slice(&full_inputs_root);
     let txhash = tagged_hash("txhash", &preimage);
 
-    Ok(DecodedLotusV2Tx {
+    Ok(DecodedLotusTx {
         chain_id,
         txid,
         txhash,
@@ -640,10 +634,10 @@ pub fn decode_lotus_v2_tx_with_limit(
 }
 
 fn valid_spend_sequence(sequence: u32) -> bool {
-    sequence == LOTUS_V2_SEQUENCE_FINAL || (sequence & !0x0040_ffff) == 0
+    sequence == LOTUS_SEQUENCE_FINAL || (sequence & !0x0040_ffff) == 0
 }
 
-fn read_input(reader: &mut Reader<'_>) -> Result<(LotusV2Input, Vec<u8>), LotusV2Error> {
+fn read_input(reader: &mut Reader<'_>) -> Result<(LotusInput, Vec<u8>), LotusError> {
     let prefix_start = reader.pos;
     let prev_txid = reader.read_h32("prev_txid")?;
     let prev_index = reader.read_u32_le("prev_index")?;
@@ -657,13 +651,13 @@ fn read_input(reader: &mut Reader<'_>) -> Result<(LotusV2Input, Vec<u8>), LotusV
     match flags {
         0x01 => {
             if !valid_spend_sequence(sequence) {
-                return Err(LotusV2Error::MalformedInput("invalid spend sequence bits"));
+                return Err(LotusError::MalformedInput("invalid spend sequence bits"));
             }
             let path_index_start = reader.pos;
-            let path_index = reader.read_count(LOTUS_V2_MAX_OUTPUT_PATHS - 1, "path_index")? as u8;
-            let witness_count = reader.read_count(LOTUS_V2_MAX_OUTPUT_BRANCHES, "witness_count")?;
+            let path_index = reader.read_count(LOTUS_MAX_OUTPUT_PATHS - 1, "path_index")? as u8;
+            let witness_count = reader.read_count(LOTUS_MAX_OUTPUT_BRANCHES, "witness_count")?;
             if witness_count == 0 {
-                return Err(LotusV2Error::MalformedInput(
+                return Err(LotusError::MalformedInput(
                     "spend input requires at least one witness",
                 ));
             }
@@ -672,11 +666,11 @@ fn read_input(reader: &mut Reader<'_>) -> Result<(LotusV2Input, Vec<u8>), LotusV
                 read_witness(reader, &mut core)?;
             }
             Ok((
-                LotusV2Input {
+                LotusInput {
                     prev_txid,
                     prev_index,
                     sequence,
-                    kind: LotusV2InputKind::Spend {
+                    kind: LotusInputKind::Spend {
                         path_index,
                         witness_count,
                     },
@@ -685,18 +679,17 @@ fn read_input(reader: &mut Reader<'_>) -> Result<(LotusV2Input, Vec<u8>), LotusV
             ))
         }
         0x02 => {
-            if sequence != LOTUS_V2_SEQUENCE_FINAL {
-                return Err(LotusV2Error::MalformedInput(
+            if sequence != LOTUS_SEQUENCE_FINAL {
+                return Err(LotusError::MalformedInput(
                     "coinbase sequence must be 0xffffffff",
                 ));
             }
             let data_start = reader.pos;
             let count = reader.read_count(1, "coinbase_count")?;
             let data_len = if count == 1 {
-                let data =
-                    reader.read_bytes_prefixed(LOTUS_V2_MAX_COINBASE_DATA, "coinbase_data")?;
+                let data = reader.read_bytes_prefixed(LOTUS_MAX_COINBASE_DATA, "coinbase_data")?;
                 if data.is_empty() {
-                    return Err(LotusV2Error::MalformedInput(
+                    return Err(LotusError::MalformedInput(
                         "present coinbase data must be non-empty",
                     ));
                 }
@@ -706,64 +699,64 @@ fn read_input(reader: &mut Reader<'_>) -> Result<(LotusV2Input, Vec<u8>), LotusV
             };
             core.extend_from_slice(&reader.buf[data_start..reader.pos]);
             Ok((
-                LotusV2Input {
+                LotusInput {
                     prev_txid,
                     prev_index,
                     sequence,
-                    kind: LotusV2InputKind::Coinbase { data_len },
+                    kind: LotusInputKind::Coinbase { data_len },
                 },
                 core,
             ))
         }
         0x03 => {
-            if prev_txid == [0u8; 32] || prev_index != 0 || sequence != LOTUS_V2_SEQUENCE_FINAL {
-                return Err(LotusV2Error::MalformedInput("invalid mint pseudo-outpoint"));
+            if prev_txid == [0u8; 32] || prev_index != 0 || sequence != LOTUS_SEQUENCE_FINAL {
+                return Err(LotusError::MalformedInput("invalid mint pseudo-outpoint"));
             }
             read_witness(reader, &mut core)?;
             Ok((
-                LotusV2Input {
+                LotusInput {
                     prev_txid,
                     prev_index,
                     sequence,
-                    kind: LotusV2InputKind::Mint,
+                    kind: LotusInputKind::Mint,
                 },
                 core,
             ))
         }
-        other => Err(LotusV2Error::InvalidInputFlags(other)),
+        other => Err(LotusError::InvalidInputFlags(other)),
     }
 }
 
-fn read_witness(reader: &mut Reader<'_>, core_out: &mut Vec<u8>) -> Result<(), LotusV2Error> {
+fn read_witness(reader: &mut Reader<'_>, core_out: &mut Vec<u8>) -> Result<(), LotusError> {
     let core_start = reader.pos;
-    let _script = reader.read_bytes_prefixed(LOTUS_V2_MAX_SCRIPT_BYTES, "witness_script")?;
-    let sibling_count = reader.read_count(LOTUS_V2_MAX_PROOF_DEPTH, "sibling_count")?;
+    let _script = reader.read_bytes_prefixed(LOTUS_MAX_SCRIPT_BYTES, "witness_script")?;
+    let sibling_count = reader.read_count(LOTUS_MAX_PROOF_DEPTH, "sibling_count")?;
     for _ in 0..sibling_count {
         let _ = reader.read_h32("witness_sibling")?;
     }
     // CoreWitness = Bytes(script) || Vec(h32 sibling) (omits Vec(Bytes(arg))).
     core_out.extend_from_slice(&reader.buf[core_start..reader.pos]);
 
-    let arg_count = reader.read_count(LOTUS_V2_MAX_ARGUMENTS, "argument_count")?;
+    let arg_count = reader.read_count(LOTUS_MAX_ARGUMENTS, "argument_count")?;
     for _ in 0..arg_count {
-        let _arg = reader.read_bytes_prefixed(LOTUS_V2_MAX_ARGUMENT_BYTES, "witness_argument")?;
+        let _arg = reader.read_bytes_prefixed(LOTUS_MAX_ARGUMENT_BYTES, "witness_argument")?;
     }
     Ok(())
 }
 
-fn read_output(reader: &mut Reader<'_>, vout: u32) -> Result<LotusV2Output, LotusV2Error> {
+fn read_output(reader: &mut Reader<'_>, vout: u32) -> Result<LotusOutput, LotusError> {
     let flags = reader.read_u8("output_flags")?;
     if (flags & 0xf8) != 0 || (flags & (OUTPUT_FLAG_IS_BURN | OUTPUT_FLAG_HAS_STATE)) == 0x06 {
-        return Err(LotusV2Error::MalformedOutput("invalid output flags"));
+        return Err(LotusError::MalformedOutput("invalid output flags"));
     }
     let value = reader.read_u64_le("output_value")?;
-    if value > LOTUS_V2_MAX_MONEY {
-        return Err(LotusV2Error::MalformedOutput("value exceeds MAX_MONEY"));
+    if value > LOTUS_MAX_MONEY {
+        return Err(LotusError::MalformedOutput("value exceeds MAX_MONEY"));
     }
     let token_id = if (flags & OUTPUT_FLAG_HAS_TOKEN) != 0 {
         let id = reader.read_h32("output_token_id")?;
         if id == [0u8; 32] {
-            return Err(LotusV2Error::MalformedOutput("zero token_id"));
+            return Err(LotusError::MalformedOutput("zero token_id"));
         }
         Some(id)
     } else {
@@ -772,36 +765,36 @@ fn read_output(reader: &mut Reader<'_>, vout: u32) -> Result<LotusV2Output, Lotu
     let state_root = if (flags & OUTPUT_FLAG_HAS_STATE) != 0 {
         let root = reader.read_h32("output_state_root")?;
         if root == [0u8; 32] {
-            return Err(LotusV2Error::MalformedOutput("zero state_root"));
+            return Err(LotusError::MalformedOutput("zero state_root"));
         }
         Some(root)
     } else {
         None
     };
 
-    let branch_count = reader.read_count(LOTUS_V2_MAX_OUTPUT_BRANCHES, "branch_count")?;
+    let branch_count = reader.read_count(LOTUS_MAX_OUTPUT_BRANCHES, "branch_count")?;
     if branch_count == 0 {
-        return Err(LotusV2Error::MalformedOutput("branch_count must be >= 1"));
+        return Err(LotusError::MalformedOutput("branch_count must be >= 1"));
     }
     let mut branches = Vec::with_capacity(branch_count);
     for _ in 0..branch_count {
         let branch = reader.read_h32("output_branch")?;
         if branches.iter().any(|existing| existing == &branch) {
-            return Err(LotusV2Error::MalformedOutput("duplicate branch root"));
+            return Err(LotusError::MalformedOutput("duplicate branch root"));
         }
         branches.push(branch);
     }
 
-    let path_count = reader.read_count(LOTUS_V2_MAX_OUTPUT_PATHS, "path_count")?;
+    let path_count = reader.read_count(LOTUS_MAX_OUTPUT_PATHS, "path_count")?;
     let is_burn = (flags & OUTPUT_FLAG_IS_BURN) != 0;
     if is_burn {
         if path_count != 0 {
-            return Err(LotusV2Error::MalformedOutput(
+            return Err(LotusError::MalformedOutput(
                 "IS_BURN output must have path_count == 0",
             ));
         }
     } else if path_count == 0 {
-        return Err(LotusV2Error::MalformedOutput(
+        return Err(LotusError::MalformedOutput(
             "spendable output must have path_count >= 1",
         ));
     }
@@ -810,27 +803,27 @@ fn read_output(reader: &mut Reader<'_>, vout: u32) -> Result<LotusV2Output, Lotu
     for p in 0..path_count {
         let path_len = reader.read_count(branch_count, "path_len")?;
         if path_len == 0 {
-            return Err(LotusV2Error::MalformedOutput("empty authorization path"));
+            return Err(LotusError::MalformedOutput("empty authorization path"));
         }
         let mut path = Vec::with_capacity(path_len);
         for i in 0..path_len {
             let idx = reader.read_count(branch_count - 1, "path_branch_index")? as u8;
             if i > 0 && path[i - 1] >= idx {
-                return Err(LotusV2Error::MalformedOutput(
+                return Err(LotusError::MalformedOutput(
                     "path indices must be strictly increasing",
                 ));
             }
             path.push(idx);
         }
         if p > 0 && paths[p - 1] >= path {
-            return Err(LotusV2Error::MalformedOutput(
+            return Err(LotusError::MalformedOutput(
                 "paths must be strictly lexicographically increasing",
             ));
         }
         paths.push(path);
     }
 
-    Ok(LotusV2Output {
+    Ok(LotusOutput {
         vout,
         flags,
         value,
@@ -855,76 +848,76 @@ impl<'a> Reader<'a> {
         self.buf.len().saturating_sub(self.pos)
     }
 
-    fn read_exact(&mut self, len: usize, what: &'static str) -> Result<&'a [u8], LotusV2Error> {
+    fn read_exact(&mut self, len: usize, what: &'static str) -> Result<&'a [u8], LotusError> {
         let end = self
             .pos
             .checked_add(len)
-            .ok_or(LotusV2Error::Truncated(what))?;
+            .ok_or(LotusError::Truncated(what))?;
         if end > self.buf.len() {
-            return Err(LotusV2Error::Truncated(what));
+            return Err(LotusError::Truncated(what));
         }
         let slice = &self.buf[self.pos..end];
         self.pos = end;
         Ok(slice)
     }
 
-    fn read_u8(&mut self, what: &'static str) -> Result<u8, LotusV2Error> {
+    fn read_u8(&mut self, what: &'static str) -> Result<u8, LotusError> {
         Ok(self.read_exact(1, what)?[0])
     }
 
-    fn read_u16_le(&mut self, what: &'static str) -> Result<u16, LotusV2Error> {
+    fn read_u16_le(&mut self, what: &'static str) -> Result<u16, LotusError> {
         let bytes = self.read_exact(2, what)?;
         Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
     }
 
-    fn read_u32_le(&mut self, what: &'static str) -> Result<u32, LotusV2Error> {
+    fn read_u32_le(&mut self, what: &'static str) -> Result<u32, LotusError> {
         let bytes = self.read_exact(4, what)?;
         Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
-    fn read_u64_le(&mut self, what: &'static str) -> Result<u64, LotusV2Error> {
+    fn read_u64_le(&mut self, what: &'static str) -> Result<u64, LotusError> {
         let bytes = self.read_exact(8, what)?;
         Ok(u64::from_le_bytes(bytes.try_into().expect("8 bytes")))
     }
 
-    fn read_h32(&mut self, what: &'static str) -> Result<[u8; 32], LotusV2Error> {
+    fn read_h32(&mut self, what: &'static str) -> Result<[u8; 32], LotusError> {
         let bytes = self.read_exact(32, what)?;
         Ok(bytes.try_into().expect("32 bytes"))
     }
 
     /// Strict shortest CompactSize reader (C04).
-    fn read_compact_size(&mut self, what: &'static str) -> Result<u64, LotusV2Error> {
+    fn read_compact_size(&mut self, what: &'static str) -> Result<u64, LotusError> {
         let first = self.read_u8(what)?;
         match first {
             0..=252 => Ok(first as u64),
             0xfd => {
                 let v = self.read_u16_le(what)? as u64;
                 if v < 253 {
-                    return Err(LotusV2Error::NonCanonicalVarint);
+                    return Err(LotusError::NonCanonicalVarint);
                 }
                 Ok(v)
             }
             0xfe => {
                 let v = self.read_u32_le(what)? as u64;
                 if v <= u16::MAX as u64 {
-                    return Err(LotusV2Error::NonCanonicalVarint);
+                    return Err(LotusError::NonCanonicalVarint);
                 }
                 Ok(v)
             }
             0xff => {
                 let v = self.read_u64_le(what)?;
                 if v <= u32::MAX as u64 {
-                    return Err(LotusV2Error::NonCanonicalVarint);
+                    return Err(LotusError::NonCanonicalVarint);
                 }
                 Ok(v)
             }
         }
     }
 
-    fn read_count(&mut self, cap: usize, what: &'static str) -> Result<usize, LotusV2Error> {
+    fn read_count(&mut self, cap: usize, what: &'static str) -> Result<usize, LotusError> {
         let v = self.read_compact_size(what)?;
         if v > cap as u64 {
-            return Err(LotusV2Error::InvalidCount);
+            return Err(LotusError::InvalidCount);
         }
         Ok(v as usize)
     }
@@ -933,7 +926,7 @@ impl<'a> Reader<'a> {
         &mut self,
         cap: usize,
         what: &'static str,
-    ) -> Result<&'a [u8], LotusV2Error> {
+    ) -> Result<&'a [u8], LotusError> {
         let len = self.read_count(cap, what)?;
         self.read_exact(len, what)
     }
@@ -951,7 +944,7 @@ pub(crate) mod test_builder {
         outputs: &[TestOutput],
     ) -> Vec<u8> {
         let mut out = Vec::new();
-        out.extend_from_slice(&LOTUS_V2_VERSION.to_le_bytes());
+        out.extend_from_slice(&LOTUS_VERSION.to_le_bytes());
         out.extend_from_slice(&0u64.to_le_bytes()); // lock = 0
         out.extend_from_slice(&1u16.to_le_bytes()); // input_count = 1
         out.extend_from_slice(&(outputs.len() as u16).to_le_bytes());
@@ -959,7 +952,7 @@ pub(crate) mod test_builder {
         // Single spend input with a dummy 37-byte keyhash script and 64B+32B witness args.
         out.extend_from_slice(&prev_txid);
         out.extend_from_slice(&prev_index.to_le_bytes());
-        out.extend_from_slice(&LOTUS_V2_SEQUENCE_FINAL.to_le_bytes());
+        out.extend_from_slice(&LOTUS_SEQUENCE_FINAL.to_le_bytes());
         out.push(0x01); // flags = spend
         push_compact_size(&mut out, 0); // path_index = 0
         push_compact_size(&mut out, 1); // witness_count = 1
@@ -1035,7 +1028,7 @@ mod tests {
         compressed[0] = 0x04;
         assert_eq!(
             keyhash_branch_root_from_compressed(&compressed),
-            Err(LotusV2Error::InvalidPublicKey)
+            Err(LotusError::InvalidPublicKey)
         );
     }
 
@@ -1051,7 +1044,7 @@ mod tests {
             "02881300000000000001111111111111111111111111111111111111111111111111111111111111111100",
         ))
         .unwrap();
-        let testnet = decode_lotus_v2_tx_for_network(&raw, "lotus-v2-testnet").unwrap();
+        let testnet = decode_lotus_tx_for_network(&raw, "lotus-testnet").unwrap();
         assert_eq!(
             testnet.txid,
             hex!("fd4dc3315f0e2aa7b172d9fd91ba4f1df1d62e5998c41a285c37defca3aa8470")
@@ -1075,7 +1068,7 @@ mod tests {
         assert_eq!(burns[0].value_atoms, 5_000);
         assert_eq!(burns[0].branches, &[[0x11; 32]]);
 
-        let regtest = decode_lotus_v2_tx_for_network(&raw, "lotus-v2-regtest").unwrap();
+        let regtest = decode_lotus_tx_for_network(&raw, "lotus-regtest").unwrap();
         assert_eq!(
             regtest.txid,
             hex!("757c77de129af760292465c1ecfd5ae08ce68f3f3f1900c48cdd29eb6c41efa2")
@@ -1111,7 +1104,7 @@ mod tests {
             "02b80b00000000000001333333333333333333333333333333333333333333333333333333333333333300",
         ))
         .unwrap();
-        let decoded = decode_lotus_v2_tx_for_network(&raw3, "lotus-v2-testnet").unwrap();
+        let decoded = decode_lotus_tx_for_network(&raw3, "lotus-testnet").unwrap();
         assert_eq!(decoded.lock_kind, 1);
         assert_eq!(decoded.lock_value, 42);
         assert_eq!(
@@ -1144,7 +1137,7 @@ mod tests {
             ))
             .unwrap(),
         );
-        let decoded = decode_lotus_v2_tx(&raw, LOTUS_V2_REGTEST_CHAIN_ID).unwrap();
+        let decoded = decode_lotus_tx(&raw, LOTUS_REGTEST_CHAIN_ID).unwrap();
         assert_eq!(
             decoded.txid,
             hex!("3aa542c01ec4dc328791cf2dd5155108ccbac14650ef0b2b5f88acda62aeb657")
@@ -1161,28 +1154,28 @@ mod tests {
                 branch_root: [0x11; 32],
             }],
         );
-        assert!(decode_lotus_v2_tx(&valid, LOTUS_V2_TESTNET_CHAIN_ID).is_ok());
+        assert!(decode_lotus_tx(&valid, LOTUS_TESTNET_CHAIN_ID).is_ok());
 
         // Trailing byte rejected.
         let mut trailing = valid.clone();
         trailing.push(0x00);
         assert_eq!(
-            decode_lotus_v2_tx(&trailing, LOTUS_V2_TESTNET_CHAIN_ID),
-            Err(LotusV2Error::TrailingBytes(1))
+            decode_lotus_tx(&trailing, LOTUS_TESTNET_CHAIN_ID),
+            Err(LotusError::TrailingBytes(1))
         );
 
         // Wrong version rejected.
         let mut wrong_ver = valid.clone();
         wrong_ver[0] = 2;
         assert_eq!(
-            decode_lotus_v2_tx(&wrong_ver, LOTUS_V2_TESTNET_CHAIN_ID),
-            Err(LotusV2Error::UnsupportedVersion(2))
+            decode_lotus_tx(&wrong_ver, LOTUS_TESTNET_CHAIN_ID),
+            Err(LotusError::UnsupportedVersion(2))
         );
 
         // Oversized rejected.
         assert_eq!(
-            decode_lotus_v2_tx_with_limit(&valid, LOTUS_V2_TESTNET_CHAIN_ID, valid.len() - 1),
-            Err(LotusV2Error::Oversized {
+            decode_lotus_tx_with_limit(&valid, LOTUS_TESTNET_CHAIN_ID, valid.len() - 1),
+            Err(LotusError::Oversized {
                 actual: valid.len(),
                 max: valid.len() - 1,
             })
@@ -1192,8 +1185,8 @@ mod tests {
         // Offset 16 (header) + 32 (prev_txid) + 4 (prev_index) + 4 (seq) + 1 (flags) = 57.
         valid.splice(57..58, [0xfd, 0x00, 0x00]);
         assert_eq!(
-            decode_lotus_v2_tx(&valid, LOTUS_V2_TESTNET_CHAIN_ID),
-            Err(LotusV2Error::NonCanonicalVarint)
+            decode_lotus_tx(&valid, LOTUS_TESTNET_CHAIN_ID),
+            Err(LotusError::NonCanonicalVarint)
         );
     }
 
@@ -1210,7 +1203,7 @@ mod tests {
                 branches: vec![commitment],
             }],
         );
-        let decoded_up = decode_lotus_v2_tx(&up_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+        let decoded_up = decode_lotus_tx(&up_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
         assert_eq!(
             decoded_up.extract_forum_burn(&commitment).unwrap(),
             Some((VoteDirection::Up, 12_345))
@@ -1225,7 +1218,7 @@ mod tests {
                 branches: vec![commitment, down_tag],
             }],
         );
-        let decoded_down = decode_lotus_v2_tx(&down_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+        let decoded_down = decode_lotus_tx(&down_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
         assert_eq!(
             decoded_down.extract_forum_burn(&commitment).unwrap(),
             Some((VoteDirection::Down, 6_789))
@@ -1234,5 +1227,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "lotus_v2_admission_tests.rs"]
+#[path = "lotus_admission_tests.rs"]
 mod admission_tests;

@@ -153,9 +153,9 @@ import {
 import {
   deriveLotusStampBranchRoot,
   freezeLotusPaidDirectMessage,
-  type LotusV2StampPayer,
-} from '../lotus-v2/stamp-payer'
-import { LOTUS_V2_DUST_ATOMS } from '../lotus-v2/wallet'
+  type LotusStampPayer,
+} from '../lotus/stamp-payer'
+import { LOTUS_DUST_ATOMS } from '../lotus/wallet'
 import type { EvmStampPayer, StampClaim, StampPayment } from '../evm-stamp-payer'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
 import { ChainUnreachableError } from '../evm-block-watcher'
@@ -3225,16 +3225,16 @@ async function send(
     }
     if (stampValueWei !== undefined && (stampValueWei <= 0n || stampValueWei >= 1n << 256n))
       throw new Error('canonical-wallet:economics-invalid')
-    // Lotus v7 paid DM stamp path: when the caller supplies a `LotusV2StampPayer` (selected
-    // because the relay's `GET /chains` advertised `lotus-v2-testnet` or `lotus-v2-regtest`
+    // Lotus v7 paid DM stamp path: when the caller supplies a `LotusStampPayer` (selected
+    // because the relay's `GET /chains` advertised `lotus-testnet` or `lotus-regtest`
     // and the user's Lotus wallet is active), build & submit a Lotus v7 stamp transaction
     // without touching EVM gas/account pools.
     if (params.lotusStampPayer) {
       const lotusPayer = params.lotusStampPayer
       const lotusNetwork = lotusPayer.chainIdentifier
-      const lotusStampAtoms = stampValueWei ?? LOTUS_V2_DUST_ATOMS
-      if (lotusStampAtoms < LOTUS_V2_DUST_ATOMS)
-        throw new DirectMessageStampBelowFeeError(lotusStampAtoms, LOTUS_V2_DUST_ATOMS)
+      const lotusStampAtoms = stampValueWei ?? LOTUS_DUST_ATOMS
+      if (lotusStampAtoms < LOTUS_DUST_ATOMS)
+        throw new DirectMessageStampBelowFeeError(lotusStampAtoms, LOTUS_DUST_ATOMS)
       attempted = true
       const senderCurrent = await directory.selfCurrent()
       const recipient = await directory.peerCurrent({ subject: peer.subject })
@@ -3871,8 +3871,8 @@ export function projectOutboxMessageRecord(
  * settles on the delivery network (README S3); a member naming another network is dropped, so the
  * stamp coin the wallet records (`recordStampPayments`, derived for the same network) and the
  * payment it reports are always the same account. */
-function isLotusV2StampNetwork(network: string): boolean {
-  return network === 'lotus-v2-testnet' || network === 'lotus-v2-regtest'
+function isLotusStampNetwork(network: string): boolean {
+  return network === 'lotus-testnet' || network === 'lotus-regtest'
 }
 
 export function paymentsToSelf<
@@ -3888,7 +3888,7 @@ export function paymentsToSelf<
   )
   return payments.filter(member => {
     if (member.childIndex === undefined) return false
-    const isLotus = isLotusV2StampNetwork(member.network)
+    const isLotus = isLotusStampNetwork(member.network)
     if (!isLotus && member.network !== network) return false
     return keys.some(stampKey => {
       try {
@@ -4297,11 +4297,11 @@ async function readMailbox(
               {
                 network: member.network,
                 childIndex: member.childIndex,
-                ...(isLotusV2StampNetwork(member.network)
+                ...(isLotusStampNetwork(member.network)
                   ? { vout: member.vout ?? 0 }
                   : {}),
                 ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
-                txHash: isLotusV2StampNetwork(member.network)
+                txHash: isLotusStampNetwork(member.network)
                   ? toHex(member.transactionId)
                   : hexlify(member.transactionId),
                 destinationAddress:
@@ -4791,11 +4791,11 @@ export function canonicalDirectMessages(
                         {
                           network: member.network,
                           childIndex: member.childIndex,
-                          ...(isLotusV2StampNetwork(member.network)
+                          ...(isLotusStampNetwork(member.network)
                             ? { vout: member.vout ?? 0 }
                             : {}),
                           ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
-                          txHash: isLotusV2StampNetwork(member.network)
+                          txHash: isLotusStampNetwork(member.network)
                             ? toHex(member.transactionId)
                             : hexlify(member.transactionId),
                           destinationAddress:

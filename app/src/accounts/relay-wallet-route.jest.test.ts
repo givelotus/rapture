@@ -184,21 +184,21 @@ it("reads each family's operator checkpoint in that family's hash spelling", asy
   const lotusHash = 'cd'.repeat(32)
   const { relay } = fixture([
     {
-      ...route('lotus-v2-regtest'),
+      ...route('lotus-regtest'),
       operator_checkpoint: { block_number: 1, block_hash: lotusHash },
     },
   ])
   await expect(
-    requireRelayOperatorCheckpoint(relay, 'lotus-v2-regtest'),
+    requireRelayOperatorCheckpoint(relay, 'lotus-regtest'),
   ).resolves.toEqual({ blockNumber: 1, blockHash: lotusHash })
   const prefixed = fixture([
     {
-      ...route('lotus-v2-regtest'),
+      ...route('lotus-regtest'),
       operator_checkpoint: { block_number: 1, block_hash: '0x' + lotusHash },
     },
   ])
   await expect(
-    requireRelayOperatorCheckpoint(prefixed.relay, 'lotus-v2-regtest'),
+    requireRelayOperatorCheckpoint(prefixed.relay, 'lotus-regtest'),
   ).rejects.toBeInstanceOf(RelayOperatorCheckpointUnavailableError)
 })
 

@@ -619,7 +619,7 @@ fn default_lotus_group_write_min_price_atoms() -> u64 {
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LotusPaymentConf {
-    /// Canonical Lotus v2 chain identifier (`lotus-v2-testnet` or `lotus-v2-regtest`).
+    /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: String,
     /// Minimum DM stamp payment value in Lotus atoms (default: 546).
     #[serde(default = "default_lotus_min_value_atoms")]
@@ -659,13 +659,11 @@ impl LotusPaymentConf {
     /// in `[registry.bitcoin_proxy]` and valid atom bounds.
     pub fn validate(&self, bitcoin_proxy: &BitcoinProxyConf) -> Result<(), RegistryConfigError> {
         const LOTUS_MAX_MONEY: u64 = 1u64 << 62;
-        if !matches!(
-            self.network.as_str(),
-            "lotus-v2-testnet" | "lotus-v2-regtest"
-        ) || protocol_chain(&self.network).is_none()
+        if !matches!(self.network.as_str(), "lotus-testnet" | "lotus-regtest")
+            || protocol_chain(&self.network).is_none()
         {
             return Err(RegistryConfigError::InvalidLotusPayment(format!(
-                "network {:?} must be \"lotus-v2-testnet\" or \"lotus-v2-regtest\"",
+                "network {:?} must be \"lotus-testnet\" or \"lotus-regtest\"",
                 self.network
             )));
         }
@@ -2969,7 +2967,7 @@ continuity_file = "/var/lib/frank/continuity"
         let lotus_testnet = registry
             .chains
             .iter()
-            .find(|chain| chain.id == "lotus-v2-testnet")
+            .find(|chain| chain.id == "lotus-testnet")
             .expect("commissioned Lotus testnet");
         assert_eq!(
             lotus_testnet.allowed_proxy_capabilities,
@@ -4485,7 +4483,7 @@ min_value_wei = "0"
         let mut bitcoin_proxy = super::BitcoinProxyConf {
             enabled: true,
             chains: vec![super::BitcoinProxyChainConf {
-                id: "lotus-v2-testnet".into(),
+                id: "lotus-testnet".into(),
                 rpc_upstream_env: None,
                 rpc_upstream_envs: vec![],
                 chronik_upstream_env: Some("LOTUS_CHRONIK_URL".into()),
@@ -4500,7 +4498,7 @@ min_value_wei = "0"
         };
         let conf: super::LotusPaymentConf = toml::from_str(
             r#"
-            network = "lotus-v2-testnet"
+            network = "lotus-testnet"
             min_value_atoms = 1000
             group_writes_payee_branch_root = "1111111111111111111111111111111111111111111111111111111111111111"
             group_writes_min_price_atoms = 2000

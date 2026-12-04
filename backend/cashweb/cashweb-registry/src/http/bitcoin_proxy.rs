@@ -2589,7 +2589,7 @@ mod tests {
                 )
                 .route("/block/:id", routing::get(|| async { "block" })),
         );
-        let lotus = "lotus-v2-testnet";
+        let lotus = "lotus-testnet";
         let ecash = "xec-regtest";
         let lotus_chain =
             BitcoinChainAdapter::assume_verified(lotus, vec![], vec![upstream.parse().unwrap()]);

@@ -143,7 +143,7 @@ pub fn canonical_stamp_lotus_branch_root(
     child_index: u32,
 ) -> Result<[u8; 32]> {
     let (compressed, _) = canonical_stamp_destination(network, stamp_key, shared, child_index)?;
-    crate::lotus_v2::keyhash_branch_root_from_compressed(&compressed)
+    crate::lotus::keyhash_branch_root_from_compressed(&compressed)
         .map_err(|_| CanonicalStampError::Cryptographic)
 }
 
@@ -381,7 +381,7 @@ pub fn verify_canonical_stamp(input: CanonicalStampCheckInput<'_>) -> Result<Can
         if member.stealth.is_some() || member.commitment.is_none() || member.network != *network {
             return Err(CanonicalStampError::Encoding);
         }
-        let address_matches = if crate::lotus_v2::is_lotus_v2_network(network) {
+        let address_matches = if crate::lotus::is_lotus_network(network) {
             let root =
                 canonical_stamp_lotus_branch_root(network, destination, shared_point, child_index)?;
             member.address.as_slice() == root

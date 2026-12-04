@@ -13,15 +13,15 @@ import {
   NativeTransactionSubmissionError,
 } from "../chain/chain-wallet";
 import { nodeSuiteReady } from "../node-binaries.testutil";
-import { createLotusV2Chain } from "./chain";
-import { chronikLotusV2Indexer, type LotusV2Indexer } from "./chronik";
+import { createLotusChain } from "./chain";
+import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { keyhashPaymentSize } from "./network";
 import {
-  browserLotusV2WalletStore,
-  LotusV2Wallet,
-  memoryLotusV2WalletStore,
-  type LotusV2WalletStore,
+  browserLotusWalletStore,
+  LotusWallet,
+  memoryLotusWalletStore,
+  type LotusWalletStore,
 } from "./wallet";
 
 const lotusd = findLotusd();
@@ -30,10 +30,10 @@ const XPI = 1_000_000n;
 
 suite("Lotus v2 wallet on a real regtest node", () => {
   let node: LotusRegtest;
-  let indexer: LotusV2Indexer;
-  const open = (seed: Uint8Array, store: LotusV2WalletStore, using: LotusV2Indexer = indexer) =>
-    LotusV2Wallet.create({
-      chainIdentifier: "lotus-v2-regtest",
+  let indexer: LotusIndexer;
+  const open = (seed: Uint8Array, store: LotusWalletStore, using: LotusIndexer = indexer) =>
+    LotusWallet.create({
+      chainIdentifier: "lotus-regtest",
       seed,
       indexer: using,
       storeFor: () => store,
@@ -41,13 +41,13 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     });
   const fresh = async () => {
     const seed = Uint8Array.from(randomBytes(32));
-    const store = memoryLotusV2WalletStore();
+    const store = memoryLotusWalletStore();
     return { seed, store, wallet: await open(seed, store) };
   };
 
   beforeAll(async () => {
     node = await startLotusRegtest(lotusd!);
-    indexer = chronikLotusV2Indexer({ url: node.chronikUrl });
+    indexer = chronikLotusIndexer({ url: node.chronikUrl });
   }, 120_000);
   afterAll(async () => {
     await node?.stop();
@@ -55,11 +55,11 @@ suite("Lotus v2 wallet on a real regtest node", () => {
 
   it("refuses a node that is not on the checkpoint chain", async () => {
     await expect(
-      LotusV2Wallet.create({
-        chainIdentifier: "lotus-v2-regtest",
+      LotusWallet.create({
+        chainIdentifier: "lotus-regtest",
         seed: Uint8Array.from(randomBytes(32)),
         indexer,
-        storeFor: () => memoryLotusV2WalletStore(),
+        storeFor: () => memoryLotusWalletStore(),
         checkpoint: { height: 1, hash: "ab".repeat(32) },
       })
     ).rejects.toThrow(/not on the checkpoint chain/);
@@ -101,7 +101,7 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     const bob = await fresh();
     await node.fund((await alice.wallet.getReceiveAddress()).raw, 10n * XPI);
     // The broadcast never reaches the node: a transport failure, not a refusal.
-    const lost: LotusV2Indexer = {
+    const lost: LotusIndexer = {
       ...indexer,
       broadcast: async () => {
         throw new Error("socket hang up");
@@ -163,8 +163,8 @@ suite("Lotus v2 wallet on a real regtest node", () => {
 
   it("a send the node refuses (another device spent the coin first) frees its claim and pays nothing", async () => {
     const seed = Uint8Array.from(randomBytes(32));
-    const deviceOne = await open(seed, memoryLotusV2WalletStore());
-    const deviceTwo = await open(seed, memoryLotusV2WalletStore());
+    const deviceOne = await open(seed, memoryLotusWalletStore());
+    const deviceTwo = await open(seed, memoryLotusWalletStore());
     const bob = await fresh();
     await node.fund((await deviceOne.getReceiveAddress()).raw, 2n * XPI);
     expect(await deviceTwo.getBalance()).toBe(2n * XPI);
@@ -194,8 +194,8 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     // Another run: another checkpoint block. The same record must not carry over.
     const otherRun = { height: 2, hash: await node.rpc<string>("getblockhash", [2]) };
     await expect(
-      LotusV2Wallet.create({
-        chainIdentifier: "lotus-v2-regtest",
+      LotusWallet.create({
+        chainIdentifier: "lotus-regtest",
         seed: alice.seed,
         indexer,
         storeFor: () => alice.store,
@@ -210,10 +210,10 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     };
     try {
       const browserStore = (checkpoint: { height: number; hash: string }) => (firstAddress: string) =>
-        browserLotusV2WalletStore({ chainIdentifier: "lotus-v2-regtest", checkpointHash: checkpoint.hash, firstAddress });
+        browserLotusWalletStore({ chainIdentifier: "lotus-regtest", checkpointHash: checkpoint.hash, firstAddress });
       const seed = Uint8Array.from(randomBytes(32));
-      const first = await LotusV2Wallet.create({
-        chainIdentifier: "lotus-v2-regtest",
+      const first = await LotusWallet.create({
+        chainIdentifier: "lotus-regtest",
         seed,
         indexer,
         storeFor: browserStore(node.checkpoint),
@@ -222,8 +222,8 @@ suite("Lotus v2 wallet on a real regtest node", () => {
       await node.fund((await first.getReceiveAddress()).raw, 2n * XPI);
       await first.sendNative({ recipient: await (await fresh()).wallet.getReceiveAddress(), value: XPI });
       expect((await first.getNativeTransfers()).some((row) => row.direction === "sent")).toBe(true);
-      const second = await LotusV2Wallet.create({
-        chainIdentifier: "lotus-v2-regtest",
+      const second = await LotusWallet.create({
+        chainIdentifier: "lotus-regtest",
         seed,
         indexer,
         storeFor: browserStore(otherRun),
@@ -328,11 +328,11 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     const bob = await fresh();
     for (let i = 0; i < 3; i++) await node.fund((await alice.wallet.getReceiveAddress()).raw, XPI);
     const recipient = await bob.wallet.getReceiveAddress();
-    const quote = await createLotusV2Chain({
-      chainIdentifier: "lotus-v2-regtest",
+    const quote = await createLotusChain({
+      chainIdentifier: "lotus-regtest",
       indexer,
       checkpoint: node.checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     }).nativeTransfers.estimateLegacyFee!({ wallet: alice.wallet, recipient, value: (5n * XPI) / 2n });
     const fee = BigInt(keyhashPaymentSize(3, 2));
     expect(quote).toEqual({ totalFee: fee, inputCount: 3, deliveryFee: fee });
@@ -349,11 +349,11 @@ suite("Lotus v2 wallet on a real regtest node", () => {
   }, 120_000);
 
   it("the chain adapter (what openRelayUtxoChain hands the app) reads, sends and reports status", async () => {
-    const chain = createLotusV2Chain({
-      chainIdentifier: "lotus-v2-regtest",
+    const chain = createLotusChain({
+      chainIdentifier: "lotus-regtest",
       indexer,
       checkpoint: node.checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
     const wallet = await chain.createWallet(Uint8Array.from(randomBytes(32)));
     const bob = await fresh();

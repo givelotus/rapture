@@ -1,11 +1,11 @@
 /**
  * Host-level Lotus v7 DM stamp support for Frank bots.
  *
- * When the relay's `GET /chains` advertises `lotus-v2-testnet` or `lotus-v2-regtest` in
+ * When the relay's `GET /chains` advertises `lotus-testnet` or `lotus-regtest` in
  * `accepted_payment_networks` (or the operator configures `FRANK_PAYMENT_NETWORK` /
- * `LOTUS_PAYMENT_NETWORK`), each registered bot opens a persistent `LotusV2Wallet` backed
- * by the relay's Chronik proxy, installs its on-demand custody `LotusV2StampKeyDeriver`
- * (never persisting raw private keys), pays outgoing DM stamps via `LotusV2StampPayer`,
+ * `LOTUS_PAYMENT_NETWORK`), each registered bot opens a persistent `LotusWallet` backed
+ * by the relay's Chronik proxy, installs its on-demand custody `LotusStampKeyDeriver`
+ * (never persisting raw private keys), pays outgoing DM stamps via `LotusStampPayer`,
  * and claims/credits incoming Lotus DM stamps.
  *
  * When running against an EVM-only relay, discovery returns `undefined` so bots stay cleanly
@@ -18,17 +18,17 @@ import type { MessagePayment, ReceivedPayment } from "@frank/wallet/chain";
 import type { StampPaymentInfo } from "@frank/wallet/chain/active-chain";
 import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
 import { openRelayUtxoChain } from "@frank/wallet/chain/utxo-family";
-import type { LotusV2Indexer } from "@frank/wallet/lotus-v2/chronik";
-import { fromHex } from "@frank/wallet/lotus-v2/network";
-import { LotusV2StampPayer } from "@frank/wallet/lotus-v2/stamp-payer";
+import type { LotusIndexer } from "@frank/wallet/lotus/chronik";
+import { fromHex } from "@frank/wallet/lotus/network";
+import { LotusStampPayer } from "@frank/wallet/lotus/stamp-payer";
 import {
-  LOTUS_V2_DUST_ATOMS,
-  LotusV2Wallet,
-  type LotusV2StampKeyDeriver,
-  type LotusV2WalletStore,
-} from "@frank/wallet/lotus-v2/wallet";
+  LOTUS_DUST_ATOMS,
+  LotusWallet,
+  type LotusStampKeyDeriver,
+  type LotusWalletStore,
+} from "@frank/wallet/lotus/wallet";
 
-export type BotLotusPaymentNetwork = "lotus-v2-testnet" | "lotus-v2-regtest";
+export type BotLotusPaymentNetwork = "lotus-testnet" | "lotus-regtest";
 
 /** Default reply stamp ceiling in Lotus atoms (0.01 XPI) when Lotus stamps are active. */
 export const LOTUS_DEFAULT_REPLY_STAMP_ATOMS = 10_000n;
@@ -43,14 +43,14 @@ export const LOTUS_REPLY_FEE_HEADROOM_ATOMS = 500n;
 export function isBotLotusPaymentNetwork(
   value: string
 ): value is BotLotusPaymentNetwork {
-  return value === "lotus-v2-testnet" || value === "lotus-v2-regtest";
+  return value === "lotus-testnet" || value === "lotus-regtest";
 }
 
 /**
  * Parse an explicit payment-network override (`FRANK_PAYMENT_NETWORK` / `LOTUS_PAYMENT_NETWORK`
  * or `BotHostOptions.lotusPaymentNetwork`).
  * - `undefined` / blank: auto-discover from relay `GET /chains`.
- * - `"lotus-v2-testnet"` | `"lotus-v2-regtest"`: force Lotus stamps on that canonical network.
+ * - `"lotus-testnet"` | `"lotus-regtest"`: force Lotus stamps on that canonical network.
  * - `"evm"` | `"none"` | `"monad-testnet"` | `"monad-mainnet"` | `"monad-regtest"`: force EVM-only.
  * - Any other value: rejected explicitly at the boundary.
  */
@@ -71,7 +71,7 @@ export function parseConfiguredLotusPaymentNetwork(
     return "evm";
   }
   throw new Error(
-    `Unsupported payment network "${raw}" (expected lotus-v2-testnet, lotus-v2-regtest, monad-testnet, or evm)`
+    `Unsupported payment network "${raw}" (expected lotus-testnet, lotus-regtest, monad-testnet, or evm)`
   );
 }
 
@@ -128,8 +128,8 @@ export async function discoverRelayLotusPaymentConfig(params: {
 
   // Testnet has a protocol-pinned checkpoint in the chain registry; if explicitly forced,
   // we don't need to block on `/chains`.
-  if (params.configured === "lotus-v2-testnet") {
-    return { network: "lotus-v2-testnet" };
+  if (params.configured === "lotus-testnet") {
+    return { network: "lotus-testnet" };
   }
 
   let doc: RelayChainsDoc | undefined;
@@ -152,9 +152,9 @@ export async function discoverRelayLotusPaymentConfig(params: {
     doc = undefined;
   }
 
-  if (params.configured === "lotus-v2-regtest") {
-    const checkpoint = doc ? extractOperatorCheckpoint(doc.chains, "lotus-v2-regtest") : undefined;
-    return { network: "lotus-v2-regtest", ...(checkpoint ? { checkpoint } : {}) };
+  if (params.configured === "lotus-regtest") {
+    const checkpoint = doc ? extractOperatorCheckpoint(doc.chains, "lotus-regtest") : undefined;
+    return { network: "lotus-regtest", ...(checkpoint ? { checkpoint } : {}) };
   }
 
   if (!doc || !Array.isArray(doc.accepted_payment_networks)) return undefined;
@@ -164,8 +164,8 @@ export async function discoverRelayLotusPaymentConfig(params: {
   const network = accepted.find(isBotLotusPaymentNetwork);
   if (!network) return undefined;
 
-  if (network === "lotus-v2-regtest") {
-    const checkpoint = extractOperatorCheckpoint(doc.chains, "lotus-v2-regtest");
+  if (network === "lotus-regtest") {
+    const checkpoint = extractOperatorCheckpoint(doc.chains, "lotus-regtest");
     if (!checkpoint) return undefined;
     return { network, checkpoint };
   }
@@ -173,15 +173,15 @@ export async function discoverRelayLotusPaymentConfig(params: {
 }
 
 /**
- * Atomic file-backed durable store for a bot's `LotusV2Wallet`.
- * Persists only `LotusV2Wallet`'s public `StoredState` (never any raw private keys).
+ * Atomic file-backed durable store for a bot's `LotusWallet`.
+ * Persists only `LotusWallet`'s public `StoredState` (never any raw private keys).
  */
-export function fileLotusV2WalletStore(params: {
+export function fileLotusWalletStore(params: {
   readonly botStateDir: string;
   readonly chainIdentifier: string;
   readonly checkpointHash: string;
   readonly firstAddress: string;
-}): LotusV2WalletStore {
+}): LotusWalletStore {
   const lotusDir = join(params.botStateDir, "lotus");
   const filePath = join(
     lotusDir,
@@ -200,15 +200,15 @@ export function fileLotusV2WalletStore(params: {
 
 export interface BotLotusRuntime {
   readonly network: BotLotusPaymentNetwork;
-  readonly wallet: LotusV2Wallet;
-  readonly payer: LotusV2StampPayer;
+  readonly wallet: LotusWallet;
+  readonly payer: LotusStampPayer;
   close(): Promise<void>;
 }
 
 /**
- * Open a bot's `LotusV2Wallet` (backed by the relay's Chronik proxy, or an injected `indexer`
- * in tests), install its on-demand custody `LotusV2StampKeyDeriver`, and wrap it in a
- * `LotusV2StampPayer`.
+ * Open a bot's `LotusWallet` (backed by the relay's Chronik proxy, or an injected `indexer`
+ * in tests), install its on-demand custody `LotusStampKeyDeriver`, and wrap it in a
+ * `LotusStampPayer`.
  */
 export async function openBotLotusRuntime(params: {
   readonly network: BotLotusPaymentNetwork;
@@ -216,8 +216,8 @@ export async function openBotLotusRuntime(params: {
   readonly relayBaseUrl: string;
   readonly botStateDir: string;
   readonly bitcoinRoot: Uint8Array;
-  readonly deriveStampKey: LotusV2StampKeyDeriver | undefined;
-  readonly indexer?: LotusV2Indexer;
+  readonly deriveStampKey: LotusStampKeyDeriver | undefined;
+  readonly indexer?: LotusIndexer;
 }): Promise<BotLotusRuntime> {
   const entry = getChainRegistryEntry(params.network);
   const pinned = entry?.identityProbes.find(
@@ -232,14 +232,14 @@ export async function openBotLotusRuntime(params: {
   }
 
   if (params.indexer) {
-    const wallet = await LotusV2Wallet.create({
+    const wallet = await LotusWallet.create({
       chainIdentifier: params.network,
       seed: params.bitcoinRoot,
       indexer: params.indexer,
       checkpoint,
       deriveStampKey: params.deriveStampKey,
       storeFor: (firstAddress, run) =>
-        fileLotusV2WalletStore({
+        fileLotusWalletStore({
           botStateDir: params.botStateDir,
           chainIdentifier: params.network,
           checkpointHash: run.hash,
@@ -249,7 +249,7 @@ export async function openBotLotusRuntime(params: {
     return {
       network: params.network,
       wallet,
-      payer: new LotusV2StampPayer(wallet),
+      payer: new LotusStampPayer(wallet),
       close: async () => undefined,
     };
   }
@@ -259,7 +259,7 @@ export async function openBotLotusRuntime(params: {
     relayBaseUrl: params.relayBaseUrl,
     checkpoint,
     lotusStoreFor: (chainIdentifier, firstAddress) =>
-      fileLotusV2WalletStore({
+      fileLotusWalletStore({
         botStateDir: params.botStateDir,
         chainIdentifier,
         checkpointHash: checkpoint.hash,
@@ -268,14 +268,14 @@ export async function openBotLotusRuntime(params: {
   });
   try {
     const nativeWallet = await relayChain.createWallet(params.bitcoinRoot);
-    if (!(nativeWallet instanceof LotusV2Wallet)) {
-      throw new Error(`Expected LotusV2Wallet for ${params.network}`);
+    if (!(nativeWallet instanceof LotusWallet)) {
+      throw new Error(`Expected LotusWallet for ${params.network}`);
     }
     nativeWallet.setStampKeyDeriver(params.deriveStampKey);
     return {
       network: params.network,
       wallet: nativeWallet,
-      payer: new LotusV2StampPayer(nativeWallet),
+      payer: new LotusStampPayer(nativeWallet),
       close: () => relayChain.close(),
     };
   } catch (error) {
@@ -286,12 +286,12 @@ export async function openBotLotusRuntime(params: {
 
 /**
  * Claim any incoming Lotus v7 DM stealth stamps on a received message into the bot's
- * `LotusV2Wallet` (verifying ownership via the installed `LotusV2StampKeyDeriver` and
+ * `LotusWallet` (verifying ownership via the installed `LotusStampKeyDeriver` and
  * persisting only public metadata) and return the corresponding verified `ReceivedPayment`
  * entries so `confirmedPaidWei` and bot handlers (`checkStampPayments`) credit them.
  */
 export async function claimBotIncomingLotusStamps(params: {
-  readonly lotusWallet: LotusV2Wallet;
+  readonly lotusWallet: LotusWallet;
   readonly digest: string;
   readonly stampSharedPoint?: string;
   readonly stampPayments: readonly StampPaymentInfo[];
@@ -305,7 +305,7 @@ export async function claimBotIncomingLotusStamps(params: {
     } =>
       payment.network === params.lotusWallet.chainIdentifier &&
       payment.childIndex !== undefined &&
-      payment.valueWei >= LOTUS_V2_DUST_ATOMS
+      payment.valueWei >= LOTUS_DUST_ATOMS
   );
   if (lotusPayments.length === 0 || !params.stampSharedPoint) return [];
 

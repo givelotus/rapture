@@ -33,7 +33,7 @@ import {
   type NativeBurnOutput,
   toHex,
 } from "./network";
-import type { LotusV2Wallet } from "./wallet";
+import type { LotusWallet } from "./wallet";
 
 const OUTPOINT_DEDUP_PREFIX = new TextEncoder().encode("frank/lotus-outpoint-dedup/v1\0");
 
@@ -78,19 +78,19 @@ export function buildLotusForumBurnOutput(params: {
   };
 }
 
-export interface CreateLotusV2TopicOperationsParams {
-  readonly wallet: LotusV2Wallet;
+export interface CreateLotusTopicOperationsParams {
+  readonly wallet: LotusWallet;
   readonly relayBaseUrl: string;
   readonly author?: TopicAuthor;
   readonly fetch?: typeof fetch;
 }
 
 /**
- * Bind a {@link LotusV2Wallet} and relay base URL to the chain-neutral
+ * Bind a {@link LotusWallet} and relay base URL to the chain-neutral
  * {@link TopicOperationCapability} interface for Forum posts and votes.
  */
-export function createLotusV2TopicOperations(
-  params: CreateLotusV2TopicOperationsParams
+export function createLotusTopicOperations(
+  params: CreateLotusTopicOperationsParams
 ): TopicOperationCapability {
   const { wallet, author } = params;
   const chainIdentifier = wallet.chainIdentifier;

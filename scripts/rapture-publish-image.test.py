@@ -72,7 +72,7 @@ print("build log line")
 
     def register_network(self, registered):
         chains = (
-            [{"id": "lotus-v2-testnet"}, {"id": "monad-testnet"}]
+            [{"id": "lotus-testnet"}, {"id": "monad-testnet"}]
             if registered
             else []
         )
@@ -141,8 +141,8 @@ print("build log line")
 
     def test_pwa_wallet_profiles(self):
         for network, base_chain in (
-            (None, "lotus-v2-testnet"),
-            ("lotus-v2-testnet", "lotus-v2-testnet"),
+            (None, "lotus-testnet"),
+            ("lotus-testnet", "lotus-testnet"),
             ("monad-testnet", "monad-testnet"),
         ):
             with self.subTest(network=network):
@@ -165,7 +165,7 @@ print("build log line")
         self.commit_fixture()
         for inputs in (
             {"component": "pwa"},
-            {"component": "pwa", "network": "lotus-v2-testnet"},
+            {"component": "pwa", "network": "lotus-testnet"},
             {"component": "pwa", "network": "monad-testnet"},
             {"component": "pwa", "network": "unknown"},
             {"component": "pwa", "network": ""},

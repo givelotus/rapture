@@ -1,20 +1,20 @@
 import {
   keyhashPaymentSize,
-  lotusV2AddressRoot,
-  lotusV2KeyhashDestination,
-  LotusV2UnsupportedNetworkError,
-  lotusV2XOnlyKey,
-  requireLotusV2Network,
+  lotusAddressRoot,
+  lotusKeyhashDestination,
+  LotusUnsupportedNetworkError,
+  lotusXOnlyKey,
+  requireLotusNetwork,
   signKeyhashPayment,
   toHex,
 } from "./network";
 import {
-  LOTUS_V2_DUST_ATOMS,
-  type LotusV2Coin,
-  LotusV2Wallet,
-  lotusV2NetworkOf,
-  memoryLotusV2WalletStore,
-  planLotusV2Send,
+  LOTUS_DUST_ATOMS,
+  type LotusCoin,
+  LotusWallet,
+  lotusNetworkOf,
+  memoryLotusWalletStore,
+  planLotusSend,
 } from "./wallet";
 
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -38,26 +38,26 @@ const scalar = (n: number) => {
 
 describe("Lotus v2 wallet boundary over @frank/nakamoto", () => {
   it("reproduces the type-1 address vector of docs/lotus-v2/addresses.md (public scalar 1)", () => {
-    const xOnly = lotusV2XOnlyKey(scalar(1));
+    const xOnly = lotusXOnlyKey(scalar(1));
     expect(toHex(xOnly)).toBe("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
-    const destination = lotusV2KeyhashDestination("regtest", xOnly);
+    const destination = lotusKeyhashDestination("regtest", xOnly);
     expect(destination.root).toBe("84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb");
     expect(destination.address).toBe("rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u");
-    expect(lotusV2AddressRoot("regtest", destination.address)).toBe(destination.root);
-    expect(lotusV2AddressRoot("regtest", destination.address.toUpperCase())).toBe(destination.root);
+    expect(lotusAddressRoot("regtest", destination.address)).toBe(destination.root);
+    expect(lotusAddressRoot("regtest", destination.address.toUpperCase())).toBe(destination.root);
   });
 
   it("rejects malformed addresses with the reference reasons", () => {
     const good = "rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u";
-    expect(() => lotusV2AddressRoot("regtest", good.slice(0, 10) + good.slice(10).toUpperCase())).toThrow("mixed case");
-    expect(() => lotusV2AddressRoot("regtest", "ecregtest:qq")).toThrow("unknown prefix");
-    expect(() => lotusV2AddressRoot("regtest", good.slice(0, -1))).toThrow("bad length");
+    expect(() => lotusAddressRoot("regtest", good.slice(0, 10) + good.slice(10).toUpperCase())).toThrow("mixed case");
+    expect(() => lotusAddressRoot("regtest", "ecregtest:qq")).toThrow("unknown prefix");
+    expect(() => lotusAddressRoot("regtest", good.slice(0, -1))).toThrow("bad length");
     const flipped = good.slice(0, 20) + (good[20] === "q" ? "p" : "q") + good.slice(21);
-    expect(() => lotusV2AddressRoot("regtest", flipped)).toThrow("bad checksum");
+    expect(() => lotusAddressRoot("regtest", flipped)).toThrow("bad checksum");
   });
 
   it("the signed size is exactly what the fee is computed from", () => {
-    const root = lotusV2KeyhashDestination("regtest", lotusV2XOnlyKey(scalar(2))).root;
+    const root = lotusKeyhashDestination("regtest", lotusXOnlyKey(scalar(2))).root;
     const tx = signKeyhashPayment({
       network: "regtest",
       inputs: [
@@ -77,16 +77,16 @@ describe("Lotus v2 wallet boundary over @frank/nakamoto", () => {
 describe("Supported Lotus v2 networks", () => {
   it("the codec refuses any other network explicitly", () => {
     for (const network of ["mainnet", "devnet", ""]) {
-      expect(() => requireLotusV2Network(network)).toThrow(LotusV2UnsupportedNetworkError);
+      expect(() => requireLotusNetwork(network)).toThrow(LotusUnsupportedNetworkError);
       expect(() =>
         signKeyhashPayment({
           network: network as "regtest",
           inputs: [{ txid: "11".repeat(32), outIdx: 0, value: 1_000_000n, secret: scalar(1) }],
           outputs: [{ value: 900_000n, root: "22".repeat(32) }],
         })
-      ).toThrow(LotusV2UnsupportedNetworkError);
-      expect(() => lotusV2KeyhashDestination(network as "regtest", lotusV2XOnlyKey(scalar(1)))).toThrow(
-        LotusV2UnsupportedNetworkError
+      ).toThrow(LotusUnsupportedNetworkError);
+      expect(() => lotusKeyhashDestination(network as "regtest", lotusXOnlyKey(scalar(1)))).toThrow(
+        LotusUnsupportedNetworkError
       );
     }
   });
@@ -94,23 +94,23 @@ describe("Supported Lotus v2 networks", () => {
   it("a well-formed mainnet or testnet address is unsupported; a malformed one is malformed", () => {
     // Mainnet type-0 example from addresses.md.
     const mainnet = "xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx";
-    expect(() => lotusV2AddressRoot("regtest", mainnet)).toThrow(LotusV2UnsupportedNetworkError);
+    expect(() => lotusAddressRoot("regtest", mainnet)).toThrow(LotusUnsupportedNetworkError);
     // The testnet address of the scalar-1 key: the regtest vector's body under the testnet
     // checksum constant (the checksum is the data polymod XOR the prefix's constant).
     const testnet = withPrefix("rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u", "txpi");
-    expect(() => lotusV2AddressRoot("regtest", testnet)).toThrow(LotusV2UnsupportedNetworkError);
+    expect(() => lotusAddressRoot("regtest", testnet)).toThrow(LotusUnsupportedNetworkError);
     // Bodies whose checksum does not hold are malformed whatever their prefix.
-    expect(() => lotusV2AddressRoot("regtest", "txpi1" + "q".repeat(61))).toThrow("bad checksum");
-    expect(() => lotusV2AddressRoot("regtest", mainnet.slice(0, -1) + (mainnet.endsWith("x") ? "q" : "x"))).toThrow(
+    expect(() => lotusAddressRoot("regtest", "txpi1" + "q".repeat(61))).toThrow("bad checksum");
+    expect(() => lotusAddressRoot("regtest", mainnet.slice(0, -1) + (mainnet.endsWith("x") ? "q" : "x"))).toThrow(
       "bad checksum"
     );
   });
 
   it("the wallet recognizes the commissioned Lotus v2 testnet and regtest registry rows", async () => {
-    expect(lotusV2NetworkOf("lotus-v2-regtest")).toBe("regtest");
-    expect(lotusV2NetworkOf("lotus-v2-testnet")).toBe("testnet");
+    expect(lotusNetworkOf("lotus-regtest")).toBe("regtest");
+    expect(lotusNetworkOf("lotus-testnet")).toBe("testnet");
     for (const chainIdentifier of ["xpi-mainnet", "xpi-testnet", "xpi-regtest", "xec-regtest", "monad-regtest", "lotus-v2-mainnet", "evm"]) {
-      expect(() => lotusV2NetworkOf(chainIdentifier)).toThrow(LotusV2UnsupportedNetworkError);
+      expect(() => lotusNetworkOf(chainIdentifier)).toThrow(LotusUnsupportedNetworkError);
       const indexer = {
         listUnspent: jest.fn(),
         hasHistory: jest.fn(),
@@ -119,14 +119,14 @@ describe("Supported Lotus v2 networks", () => {
         blockHash: jest.fn(),
       };
       await expect(
-        LotusV2Wallet.create({
+        LotusWallet.create({
           chainIdentifier,
           seed: new Uint8Array(32).fill(9),
           indexer,
-          storeFor: () => memoryLotusV2WalletStore(),
+          storeFor: () => memoryLotusWalletStore(),
           checkpoint: { height: 1, hash: "00".repeat(32) },
         })
-      ).rejects.toThrow(LotusV2UnsupportedNetworkError);
+      ).rejects.toThrow(LotusUnsupportedNetworkError);
       // Refused before anything was read or derived.
       expect(indexer.blockHash).not.toHaveBeenCalled();
     }
@@ -135,7 +135,7 @@ describe("Supported Lotus v2 networks", () => {
     const blockHash = jest.fn().mockResolvedValue("00".repeat(32));
     const storeFor = jest.fn();
     const params = {
-      chainIdentifier: "lotus-v2-testnet",
+      chainIdentifier: "lotus-testnet",
       seed: new Uint8Array(32).fill(9),
       indexer: {
         listUnspent: jest.fn(),
@@ -146,13 +146,13 @@ describe("Supported Lotus v2 networks", () => {
       },
       storeFor,
     };
-    await expect(LotusV2Wallet.create({
+    await expect(LotusWallet.create({
       ...params,
       checkpoint: { height: 1, hash: "00".repeat(32) },
     })).rejects.toThrow("must match the registry");
     expect(blockHash).not.toHaveBeenCalled();
 
-    await expect(LotusV2Wallet.create({
+    await expect(LotusWallet.create({
       ...params,
       checkpoint: {
         height: 1,
@@ -165,8 +165,8 @@ describe("Supported Lotus v2 networks", () => {
 
 });
 
-describe("planLotusV2Send", () => {
-  const coin = (value: bigint, n: number, state: "unspent" | "pending" = "unspent"): LotusV2Coin => ({
+describe("planLotusSend", () => {
+  const coin = (value: bigint, n: number, state: "unspent" | "pending" = "unspent"): LotusCoin => ({
     txid: n.toString(16).padStart(64, "0"),
     outIdx: 0,
     value,
@@ -178,25 +178,25 @@ describe("planLotusV2Send", () => {
   const value = 1_000_000n;
 
   it("pays change when the remainder is at least dust", () => {
-    const plan = planLotusV2Send([coin(value + fee(1, 2) + LOTUS_V2_DUST_ATOMS, 1)], value);
-    expect(plan).toMatchObject({ fee: fee(1, 2), change: LOTUS_V2_DUST_ATOMS });
+    const plan = planLotusSend([coin(value + fee(1, 2) + LOTUS_DUST_ATOMS, 1)], value);
+    expect(plan).toMatchObject({ fee: fee(1, 2), change: LOTUS_DUST_ATOMS });
   });
 
   it("sends without change when the coin covers value and the one-output fee exactly", () => {
-    const plan = planLotusV2Send([coin(value + fee(1, 1), 1)], value);
+    const plan = planLotusSend([coin(value + fee(1, 1), 1)], value);
     expect(plan.change).toBeUndefined();
     expect(plan.fee).toBe(fee(1, 1));
   });
 
   it("gives a remainder below dust to the fee instead of making a dust output", () => {
-    const total = value + fee(1, 2) + LOTUS_V2_DUST_ATOMS - 1n;
-    const plan = planLotusV2Send([coin(total, 1)], value);
+    const total = value + fee(1, 2) + LOTUS_DUST_ATOMS - 1n;
+    const plan = planLotusSend([coin(total, 1)], value);
     expect(plan.change).toBeUndefined();
     expect(plan.fee).toBe(total - value);
   });
 
   it("gathers several coins, largest first, and never a claimed one", () => {
-    const plan = planLotusV2Send(
+    const plan = planLotusSend(
       [coin(400_000n, 1), coin(900_000n, 2, "pending"), coin(700_000n, 3), coin(300_000n, 4)],
       value
     );
@@ -206,8 +206,8 @@ describe("planLotusV2Send", () => {
   });
 
   it("refuses a value below dust and an amount the coins cannot cover", () => {
-    expect(() => planLotusV2Send([coin(10n * value, 1)], LOTUS_V2_DUST_ATOMS - 1n)).toThrow(RangeError);
-    expect(() => planLotusV2Send([coin(value, 1)], value)).toThrow(/Insufficient funds/);
-    expect(() => planLotusV2Send([coin(10n * value, 1, "pending")], value)).toThrow(/Insufficient funds/);
+    expect(() => planLotusSend([coin(10n * value, 1)], LOTUS_DUST_ATOMS - 1n)).toThrow(RangeError);
+    expect(() => planLotusSend([coin(value, 1)], value)).toThrow(/Insufficient funds/);
+    expect(() => planLotusSend([coin(10n * value, 1, "pending")], value)).toThrow(/Insufficient funds/);
   });
 });

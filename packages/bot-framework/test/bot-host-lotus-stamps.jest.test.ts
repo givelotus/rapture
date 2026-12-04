@@ -1,13 +1,13 @@
 /**
  * Focused tests for hosted bot Lotus v7 DM stamp support:
- * - Relay `/chains` discovery opens `LotusV2Wallet` with on-demand `LotusV2StampKeyDeriver`
+ * - Relay `/chains` discovery opens `LotusWallet` with on-demand `LotusStampKeyDeriver`
  *   (never persisting raw private keys to disk).
- * - Incoming Lotus DM stamps are claimed into the bot's `LotusV2Wallet`, credited via
+ * - Incoming Lotus DM stamps are claimed into the bot's `LotusWallet`, credited via
  *   `ctx.checkMessagePayment` / `checkStampPayments`, and immediately spendable for reply stamps.
- * - Outgoing replies pass `LotusV2StampPayer` to `directMessages.send`.
- * - Restarting the host reopens the persisted `LotusV2Wallet` with `setStampKeyDeriver` installed
+ * - Outgoing replies pass `LotusStampPayer` to `directMessages.send`.
+ * - Restarting the host reopens the persisted `LotusWallet` with `setStampKeyDeriver` installed
  *   so previously-claimed stamps remain immediately spendable.
- * - EVM-only relays cleanly fall back to the existing EVM stamp path with no `LotusV2Wallet`.
+ * - EVM-only relays cleanly fall back to the existing EVM stamp path with no `LotusWallet`.
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
@@ -16,15 +16,15 @@ import { Wallet } from "ethers";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { privateKeyFromBytes, publicFromPrivate } from "@frank/nakamoto";
 import type { MonadRootBundle } from "@frank/wallet/evm-wallet-material";
-import type { LotusV2Indexer } from "@frank/wallet/lotus-v2/chronik";
-import { toHex } from "@frank/wallet/lotus-v2/network";
-import { LotusV2StampPayer } from "@frank/wallet/lotus-v2/stamp-payer";
+import type { LotusIndexer } from "@frank/wallet/lotus/chronik";
+import { toHex } from "@frank/wallet/lotus/network";
+import { LotusStampPayer } from "@frank/wallet/lotus/stamp-payer";
 import {
   deriveLotusStampSecret,
-  LotusV2Wallet,
-  memoryLotusV2WalletStore,
-  type LotusV2StampKeyDeriver,
-} from "@frank/wallet/lotus-v2/wallet";
+  LotusWallet,
+  memoryLotusWalletStore,
+  type LotusStampKeyDeriver,
+} from "@frank/wallet/lotus/wallet";
 
 import { checkStampPayments } from "../src/claims";
 import { FrankBotHost } from "../src/bot-host";
@@ -119,7 +119,7 @@ function createMockIndexer(initialUnspent: {
   txid: string;
   outIdx: number;
   value: bigint;
-}[] = []): LotusV2Indexer {
+}[] = []): LotusIndexer {
   let fundedRoot: string | undefined;
   return {
     listUnspent: async (root) => {
@@ -145,12 +145,12 @@ function createMockIndexer(initialUnspent: {
 
 function createStampKeyDeriverForSecret(
   stampSecret: Uint8Array
-): LotusV2StampKeyDeriver {
+): LotusStampKeyDeriver {
   return ({ network, sharedPoint, childIndex, branchRoot }) => {
     try {
       return deriveLotusStampSecret({
         network,
-        lotusNetwork: network === "lotus-v2-testnet" ? "testnet" : "regtest",
+        lotusNetwork: network === "lotus-testnet" ? "testnet" : "regtest",
         stampSecret,
         sharedPoint,
         childIndex,
@@ -172,7 +172,7 @@ function mockChainsFetch(acceptedPaymentNetworks: string[]): typeof fetch {
           accepted_payment_networks: acceptedPaymentNetworks,
           chains: [
             {
-              id: "lotus-v2-regtest",
+              id: "lotus-regtest",
               family: "bitcoin",
               network: "regtest",
               caip2: null,
@@ -223,7 +223,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     rmSync(stateDir, { recursive: true, force: true });
   });
 
-  it("claims incoming Lotus DM stamps, credits them to handlers, pays Lotus reply stamps via LotusV2StampPayer, and spends claimed stamps after restart", async () => {
+  it("claims incoming Lotus DM stamps, credits them to handlers, pays Lotus reply stamps via LotusStampPayer, and spends claimed stamps after restart", async () => {
     const botStampSecret = new Uint8Array(32).fill(0x55);
     const botStampKey = {
       keyType: 1,
@@ -236,18 +236,18 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     };
 
     // Build a real incoming Lotus v7 DM stamp payment from a funded sender wallet.
-    const senderWallet = await LotusV2Wallet.create({
-      chainIdentifier: "lotus-v2-regtest",
+    const senderWallet = await LotusWallet.create({
+      chainIdentifier: "lotus-regtest",
       seed: new Uint8Array(32).fill(0x21),
       indexer: createMockIndexer([
         { txid: "cc".repeat(32), outIdx: 0, value: 50_000n },
       ]),
       checkpoint: { height: 1, hash: CHECKPOINT_HASH },
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
-    const senderPayer = new LotusV2StampPayer(senderWallet);
+    const senderPayer = new LotusStampPayer(senderWallet);
     const incomingProof = createCanonicalStampProof({
-      network: "lotus-v2-regtest",
+      network: "lotus-regtest",
       stampKey: botStampKey,
     });
     const incomingPaid = await senderPayer.payStamp({
@@ -259,23 +259,23 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
 
     const sentCalls: Array<{
       stampValue?: bigint;
-      lotusStampPayer?: LotusV2StampPayer;
+      lotusStampPayer?: LotusStampPayer;
     }> = [];
     let signedReplyTxid: string | undefined;
     mockSend.mockImplementation(
       async (params: {
         stampValue?: bigint;
-        lotusStampPayer?: LotusV2StampPayer;
+        lotusStampPayer?: LotusStampPayer;
         onAttemptCreated?: (digest: string) => Promise<void>;
       }) => {
         sentCalls.push({
           stampValue: params.stampValue,
           lotusStampPayer: params.lotusStampPayer,
         });
-        // Actually exercise the bot's LotusV2StampPayer to spend the claimed incoming stamp!
+        // Actually exercise the bot's LotusStampPayer to spend the claimed incoming stamp!
         if (params.lotusStampPayer && params.stampValue && params.stampValue > 0n) {
           const replyProof = createCanonicalStampProof({
-            network: "lotus-v2-regtest",
+            network: "lotus-regtest",
             stampKey: peerStampKey,
           });
           const replyPaid = await params.lotusStampPayer.payStamp({
@@ -303,7 +303,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       watchRegistrations: false,
       pollIntervalMs: 50,
       unrefTimers: true,
-      lotusFetch: mockChainsFetch(["lotus-v2-regtest"]),
+      lotusFetch: mockChainsFetch(["lotus-regtest"]),
       lotusIndexer: createMockIndexer(),
       lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(botStampSecret),
     });
@@ -325,7 +325,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     await host.register(bot);
     const botLotusWallet = host.lotusWalletOf("lotus-qwen");
     expect(botLotusWallet).toBeDefined();
-    expect(botLotusWallet!.chainIdentifier).toBe("lotus-v2-regtest");
+    expect(botLotusWallet!.chainIdentifier).toBe("lotus-regtest");
 
     // Deliver the Lotus-stamped inbound DM to the bot's mailbox.
     const inboundDigest = "ee".repeat(32);
@@ -343,7 +343,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
         stampSharedPoint: toHex(incomingProof.sharedPoint),
         stampPayments: [
           {
-            network: "lotus-v2-regtest",
+            network: "lotus-regtest",
             txHash: incomingPaid.txid,
             vout: 0,
             destinationAddress: incomingPaid.branchRootHex,
@@ -360,9 +360,9 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
 
     // 1. Handler saw the claimed Lotus stamp via checkStampPayments!
     expect(handlerVerifiedAtoms).toBe(3_500n);
-    // 2. Reply was sent via LotusV2StampPayer and actually spent the claimed stamp UTXO
+    // 2. Reply was sent via LotusStampPayer and actually spent the claimed stamp UTXO
     //    (with 500 atoms fee headroom reserved out of the 3,500-atom incoming stamp)!
-    expect(sentCalls[0]!.lotusStampPayer).toBeInstanceOf(LotusV2StampPayer);
+    expect(sentCalls[0]!.lotusStampPayer).toBeInstanceOf(LotusStampPayer);
     expect(sentCalls[0]!.stampValue).toBe(3_000n);
     expect(signedReplyTxid).toMatch(/^[0-9a-f]{64}$/);
 
@@ -373,7 +373,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     const persisted = readFileSync(join(lotusDir, files[0]!), "utf8");
     const derivedChildSecretHex = toHex(
       deriveLotusStampSecret({
-        network: "lotus-v2-regtest",
+        network: "lotus-regtest",
         lotusNetwork: "regtest",
         stampSecret: botStampSecret,
         sharedPoint: incomingProof.sharedPoint,
@@ -386,7 +386,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     // 4. Claim a second stamp, stop host, reopen a fresh host on the same stateDir, and verify
     //    the previously-claimed stamp is immediately spendable after restart with no new DM!
     const secondProof = createCanonicalStampProof({
-      network: "lotus-v2-regtest",
+      network: "lotus-regtest",
       stampKey: botStampKey,
     });
     const secondPaid = await senderPayer.payStamp({
@@ -397,7 +397,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       skipSync: true,
     });
     await botLotusWallet!.claimReceivedStamp({
-      network: "lotus-v2-regtest",
+      network: "lotus-regtest",
       sharedPoint: secondProof.sharedPoint,
       childIndex: 0,
       txid: secondPaid.txid,
@@ -414,16 +414,16 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       watchRegistrations: false,
       pollIntervalMs: 50,
       unrefTimers: true,
-      lotusFetch: mockChainsFetch(["lotus-v2-regtest"]),
+      lotusFetch: mockChainsFetch(["lotus-regtest"]),
       lotusIndexer: createMockIndexer(),
       lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(botStampSecret),
     });
     hosts.push(reopenedHost);
     await reopenedHost.register(bot);
     const reopenedLotus = reopenedHost.lotusWalletOf("lotus-qwen")!;
-    const afterRestartPayer = new LotusV2StampPayer(reopenedLotus);
+    const afterRestartPayer = new LotusStampPayer(reopenedLotus);
     const afterRestartProof = createCanonicalStampProof({
-      network: "lotus-v2-regtest",
+      network: "lotus-regtest",
       stampKey: peerStampKey,
     });
     const spentAfterRestart = await afterRestartPayer.payStamp({
@@ -439,12 +439,12 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
   it("preserves EVM fallback cleanly when the relay is EVM-only", async () => {
     const sentCalls: Array<{
       stampValue?: bigint;
-      lotusStampPayer?: LotusV2StampPayer;
+      lotusStampPayer?: LotusStampPayer;
     }> = [];
     mockSend.mockImplementation(
       async (params: {
         stampValue?: bigint;
-        lotusStampPayer?: LotusV2StampPayer;
+        lotusStampPayer?: LotusStampPayer;
         onAttemptCreated?: (digest: string) => Promise<void>;
       }) => {
         sentCalls.push({
@@ -504,11 +504,11 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
 
   it("validates explicit payment network configuration at the boundary", () => {
     expect(parseConfiguredLotusPaymentNetwork(undefined)).toBeUndefined();
-    expect(parseConfiguredLotusPaymentNetwork("lotus-v2-testnet")).toBe(
-      "lotus-v2-testnet"
+    expect(parseConfiguredLotusPaymentNetwork("lotus-testnet")).toBe(
+      "lotus-testnet"
     );
-    expect(parseConfiguredLotusPaymentNetwork("lotus-v2-regtest")).toBe(
-      "lotus-v2-regtest"
+    expect(parseConfiguredLotusPaymentNetwork("lotus-regtest")).toBe(
+      "lotus-regtest"
     );
     expect(parseConfiguredLotusPaymentNetwork("monad-testnet")).toBe("evm");
     expect(parseConfiguredLotusPaymentNetwork("evm")).toBe("evm");

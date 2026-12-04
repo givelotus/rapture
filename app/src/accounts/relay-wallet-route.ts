@@ -82,12 +82,12 @@ async function routes(relay: string): Promise<unknown[]> {
   return (await fetchDiscovery(relay)).chains
 }
 
-export type LotusPaymentNetwork = 'lotus-v2-testnet' | 'lotus-v2-regtest'
+export type LotusPaymentNetwork = 'lotus-testnet' | 'lotus-regtest'
 
 export function isLotusPaymentNetwork(
   network: string,
 ): network is LotusPaymentNetwork {
-  return network === 'lotus-v2-testnet' || network === 'lotus-v2-regtest'
+  return network === 'lotus-testnet' || network === 'lotus-regtest'
 }
 
 /**
@@ -106,7 +106,7 @@ export async function relayAcceptedPaymentNetworks(
 }
 
 /**
- * Return the canonical Lotus v2 payment network (`lotus-v2-testnet` or `lotus-v2-regtest`)
+ * Return the canonical Lotus v2 payment network (`lotus-testnet` or `lotus-regtest`)
  * advertised by the relay's `GET /chains` `accepted_payment_networks`, or `undefined` when the
  * relay only accepts EVM payments.
  */

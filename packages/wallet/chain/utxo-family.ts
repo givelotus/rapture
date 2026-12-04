@@ -28,9 +28,9 @@ import { createUtxoChain } from "./utxo-chain";
 import { browserUtxoWalletStore } from "../utxo-wallet";
 import type { UtxoStealthCustody } from "../utxo-stealth";
 import type { UtxoWalletStore } from "../utxo-wallet";
-import { createLotusV2Chain } from "../lotus-v2/chain";
-import { chronikLotusV2Indexer } from "../lotus-v2/chronik";
-import { browserLotusV2WalletStore, type LotusV2WalletStore } from "../lotus-v2/wallet";
+import { createLotusChain } from "../lotus/chain";
+import { chronikLotusIndexer } from "../lotus/chronik";
+import { browserLotusWalletStore, type LotusWalletStore } from "../lotus/wallet";
 
 export interface RelayUtxoChain {
   readonly chain: Omit<NativeAssetChain, "createWallet">;
@@ -84,7 +84,7 @@ export function openRelayUtxoChain(params: {
   /** Where a Chronik wallet records a send before broadcasting it; browser storage when omitted. */
   nativeAttemptStore?: NativeTransactionAttemptStore;
   /** Durable storage for one Lotus v2 wallet; browser storage when omitted. */
-  lotusStoreFor?: (chainIdentifier: string, firstAddress: string) => LotusV2WalletStore;
+  lotusStoreFor?: (chainIdentifier: string, firstAddress: string) => LotusWalletStore;
 }): RelayUtxoChain {
   const { chainIdentifier } = params;
   const entry = getChainRegistryEntry(chainIdentifier);
@@ -107,15 +107,15 @@ export function openRelayUtxoChain(params: {
     const requireOpen = () => {
       if (closed) throw new Error("UTXO wallet is closed");
     };
-    const chain = createLotusV2Chain({
+    const chain = createLotusChain({
       chainIdentifier,
-      indexer: chronikLotusV2Indexer({
+      indexer: chronikLotusIndexer({
         url: `${relay}/chain-rpc/${chainIdentifier}/chronik`,
       }),
       checkpoint,
       storeFor: (firstAddress, run) =>
         params.lotusStoreFor?.(chainIdentifier, firstAddress) ??
-        browserLotusV2WalletStore({ chainIdentifier, checkpointHash: run.hash, firstAddress }),
+        browserLotusWalletStore({ chainIdentifier, checkpointHash: run.hash, firstAddress }),
     });
     return {
       chain,

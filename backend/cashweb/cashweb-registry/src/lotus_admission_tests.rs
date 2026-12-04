@@ -54,10 +54,10 @@ use crate::{
         groups::{GroupWritePaymentWire, GroupWriteRefusal, GroupWriteRuntime},
         server::RegistryServer,
     },
-    lotus_v2::{
-        decode_lotus_v2_tx, lotus_topic_vote_down_tag,
+    lotus::{
+        decode_lotus_tx, lotus_topic_vote_down_tag,
         test_builder::{build_v7_tx, TestOutput},
-        LOTUS_V2_REGTEST_CHAIN_ID, LOTUS_V2_TESTNET_CHAIN_ID,
+        LOTUS_REGTEST_CHAIN_ID, LOTUS_TESTNET_CHAIN_ID,
     },
     store::{
         evm_direct_messages::Claim,
@@ -274,8 +274,7 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
 async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utxos() {
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
-    let adapter =
-        BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url.clone()]);
+    let adapter = BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![url.clone()]);
 
     // 1. Accepted broadcast
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept([0xab; 32]);
@@ -350,7 +349,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
     let adapter = Arc::new(BitcoinChainAdapter::assume_verified(
-        "lotus-v2-testnet",
+        "lotus-testnet",
         vec![],
         vec![url],
     ));
@@ -378,11 +377,11 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
         epoch: envelope.epoch,
         signing_digest: digest,
     };
-    let commitment = group_write_commitment("lotus-v2-testnet", host_origin, &target);
+    let commitment = group_write_commitment("lotus-testnet", host_origin, &target);
 
     let policy = LotusGroupWritePolicy {
-        network: "lotus-v2-testnet".into(),
-        chain_id: LOTUS_V2_TESTNET_CHAIN_ID,
+        network: "lotus-testnet".into(),
+        chain_id: LOTUS_TESTNET_CHAIN_ID,
         host_origin: host_origin.into(),
         payee_branch_root: payee_root,
         min_price_atoms: 2_000,
@@ -403,9 +402,9 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
             },
         ],
     );
-    let decoded = decode_lotus_v2_tx(&valid_raw, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let decoded = decode_lotus_tx(&valid_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let verified =
-        verify_lotus_group_write_payment(&policy, 2_000, &target, "lotus-v2-testnet", &valid_raw)
+        verify_lotus_group_write_payment(&policy, 2_000, &target, "lotus-testnet", &valid_raw)
             .unwrap();
     assert_eq!(verified.txid.0, decoded.txid);
     assert_eq!(verified.value_atoms, 2_500);
@@ -430,7 +429,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
             &policy,
             2_000,
             &target,
-            "lotus-v2-testnet",
+            "lotus-testnet",
             &wrong_payee_raw
         ),
         Err(GroupPaymentError::WrongLotusPayee { .. })
@@ -456,7 +455,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
             &policy,
             2_000,
             &target,
-            "lotus-v2-testnet",
+            "lotus-testnet",
             &wrong_commit_raw
         ),
         Err(GroupPaymentError::WrongCommitment)
@@ -478,13 +477,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
         ],
     );
     assert!(matches!(
-        verify_lotus_group_write_payment(
-            &policy,
-            2_000,
-            &target,
-            "lotus-v2-testnet",
-            &underpaid_raw
-        ),
+        verify_lotus_group_write_payment(&policy, 2_000, &target, "lotus-testnet", &underpaid_raw),
         Err(GroupPaymentError::Underpaid {
             required: 2_000,
             actual: 1_999,
@@ -503,7 +496,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
             .with_lotus(Arc::clone(&adapter), payee_root, 2_000)
             .unwrap();
     let wire = GroupWritePaymentWire {
-        network: "lotus-v2-testnet".into(),
+        network: "lotus-testnet".into(),
         raw_transaction: hex::encode(&valid_raw),
     };
     let runtime_verified = runtime.verify(&group_id, &envelope, &wire, None).unwrap();
@@ -613,13 +606,12 @@ fn encode_topic_vote_submission(
 async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
-    let adapter =
-        BitcoinChainAdapter::assume_verified("lotus-v2-testnet", vec![], vec![url.clone()]);
+    let adapter = BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![url.clone()]);
     let policy = crate::forum::policy(0, Address([0; 20]));
 
     let probe_frame =
-        encode_topic_post_submission("lotus-v2-testnet", "lotus", b"hello v7", vec![vec![0x07]]);
-    let probe_event = parse_topic_event(&probe_frame, "lotus-v2-testnet").unwrap();
+        encode_topic_post_submission("lotus-testnet", "lotus", b"hello v7", vec![vec![0x07]]);
+    let probe_event = parse_topic_event(&probe_frame, "lotus-testnet").unwrap();
     let post_hash = *probe_event.target_hash();
     let commitment = *probe_event.commitment();
 
@@ -632,14 +624,14 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
             branches: vec![commitment],
         }],
     );
-    let up_decoded = decode_lotus_v2_tx(&up_burn_raw, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let up_decoded = decode_lotus_tx(&up_burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let post_frame = encode_topic_post_submission(
-        "lotus-v2-testnet",
+        "lotus-testnet",
         "lotus",
         b"hello v7",
         vec![up_burn_raw.clone()],
     );
-    let post_event = parse_topic_event(&post_frame, "lotus-v2-testnet").unwrap();
+    let post_event = parse_topic_event(&post_frame, "lotus-testnet").unwrap();
     let checked = check_topic_burn_before_broadcast(&post_event, &policy).unwrap();
     assert_eq!(checked.direction, VoteDirection::Up);
     assert_eq!(checked.value_wei, 5_000);
@@ -655,12 +647,12 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
         }],
     );
     let bad_post_frame = encode_topic_post_submission(
-        "lotus-v2-testnet",
+        "lotus-testnet",
         "lotus",
         b"hello v7",
         vec![down_burn_raw.clone()],
     );
-    let bad_post_event = parse_topic_event(&bad_post_frame, "lotus-v2-testnet").unwrap();
+    let bad_post_event = parse_topic_event(&bad_post_frame, "lotus-testnet").unwrap();
     assert!(matches!(
         check_topic_burn_before_broadcast(&bad_post_event, &policy)
             .unwrap_err()
@@ -677,13 +669,9 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
             branches: vec![[0xee; 32]],
         }],
     );
-    let wrong_frame = encode_topic_post_submission(
-        "lotus-v2-testnet",
-        "lotus",
-        b"hello v7",
-        vec![wrong_burn_raw],
-    );
-    let wrong_event = parse_topic_event(&wrong_frame, "lotus-v2-testnet").unwrap();
+    let wrong_frame =
+        encode_topic_post_submission("lotus-testnet", "lotus", b"hello v7", vec![wrong_burn_raw]);
+    let wrong_event = parse_topic_event(&wrong_frame, "lotus-testnet").unwrap();
     assert!(matches!(
         check_topic_burn_before_broadcast(&wrong_event, &policy)
             .unwrap_err()
@@ -701,25 +689,22 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     // Accepted post
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(up_decoded.txid);
     let status_bytes = owner
-        .submit_lotus("lotus-v2-testnet", policy, &post_frame, &adapter)
+        .submit_lotus("lotus-testnet", policy, &post_frame, &adapter)
         .await
         .unwrap();
     assert!(!status_bytes.is_empty());
+    assert!(owner.contains("lotus-testnet", policy, &post_hash).unwrap());
     assert!(owner
-        .contains("lotus-v2-testnet", policy, &post_hash)
-        .unwrap());
-    assert!(owner
-        .view("lotus-v2-testnet", policy, &post_hash)
+        .view("lotus-testnet", policy, &post_hash)
         .unwrap()
         .is_some());
 
     // Down-vote on that post, accepted idempotently via txn-already-in-mempool
-    let vote_frame =
-        encode_topic_vote_submission("lotus-v2-testnet", &post_hash, vec![down_burn_raw]);
+    let vote_frame = encode_topic_vote_submission("lotus-testnet", &post_hash, vec![down_burn_raw]);
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-in-mempool");
     owner
-        .submit_lotus("lotus-v2-testnet", policy, &vote_frame, &adapter)
+        .submit_lotus("lotus-testnet", policy, &vote_frame, &adapter)
         .await
         .unwrap();
 
@@ -733,11 +718,11 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
         }],
     );
     let conflict_vote_frame =
-        encode_topic_vote_submission("lotus-v2-testnet", &post_hash, vec![conflict_burn_raw]);
+        encode_topic_vote_submission("lotus-testnet", &post_hash, vec![conflict_burn_raw]);
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
     let refused = owner
-        .submit_lotus("lotus-v2-testnet", policy, &conflict_vote_frame, &adapter)
+        .submit_lotus("lotus-testnet", policy, &conflict_vote_frame, &adapter)
         .await;
     assert!(
         matches!(refused, Err(ForumError::Refused(msg)) if msg.contains("txn-mempool-conflict"))
@@ -750,7 +735,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
         block_hash: [0x88; 32],
     };
     let report = owner
-        .reconcile_lotus("lotus-v2-testnet", policy, &adapter, crate::forum::now())
+        .reconcile_lotus("lotus-testnet", policy, &adapter, crate::forum::now())
         .await
         .unwrap();
     assert_eq!(report.confirmed, 1);
@@ -767,18 +752,18 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(up_decoded.txid);
     registry
         .lotus_forum()
-        .submit_lotus("lotus-v2-testnet", policy, &post_frame, &adapter)
+        .submit_lotus("lotus-testnet", policy, &post_frame, &adapter)
         .await
         .unwrap();
     let chains = Arc::new(
         RelayChains::for_test("monad-testnet")
             .with_bitcoin(BitcoinChainAdapter::assume_verified(
-                "lotus-v2-testnet",
+                "lotus-testnet",
                 vec![],
                 vec![url],
             ))
             .with_lotus_payment(LotusPaymentPolicy {
-                network: "lotus-v2-testnet",
+                network: "lotus-testnet",
                 min_value_atoms: 546,
                 group_writes_payee_branch_root: None,
                 group_writes_min_price_atoms: 1_000,
@@ -807,7 +792,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     let list_resp = router
         .clone()
         .oneshot(
-            Request::get("/topics?topic=lotus&network=lotus-v2-testnet")
+            Request::get("/topics?topic=lotus&network=lotus-testnet")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::empty())
                 .unwrap(),
@@ -855,7 +840,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
 
 #[tokio::test]
 async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
-    let network = "lotus-v2-testnet";
+    let network = "lotus-testnet";
     let secp = Secp256k1::new();
     let recip_sk = SecretKey::from_slice(&[0x31; 32]).unwrap();
     let recip_pk = PublicKey::from_secret_key(&secp, &recip_sk).serialize();
@@ -901,7 +886,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     dleq_proof.extend_from_slice(&challenge);
     dleq_proof.extend_from_slice(&response[..]);
 
-    // Build recipient directory statement (schema v4) + attestation on lotus-v2-testnet by adapting
+    // Build recipient directory statement (schema v4) + attestation on lotus-testnet by adapting
     // the checked-in dm-runtime.json statement template.
     let corpus: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../docs/protocol/cbor/vectors/dm-runtime.json"
@@ -1154,7 +1139,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             branch_root: expected_root,
         }],
     );
-    let decoded = decode_lotus_v2_tx(&valid_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let decoded = decode_lotus_tx(&valid_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let req = build_dm_request(valid_tx.clone(), decoded.txid, expected_root, 1_000);
     crate::evm_dm_verify::verify_canonical_stamp(crate::evm_dm_verify::CanonicalStampCheckInput {
         delivery: req.delivery(),
@@ -1177,7 +1162,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     ));
 
     // 2. Wrong chain_id (regtest txid submitted for testnet) rejected
-    let regtest_decoded = decode_lotus_v2_tx(&valid_tx, LOTUS_V2_REGTEST_CHAIN_ID).unwrap();
+    let regtest_decoded = decode_lotus_tx(&valid_tx, LOTUS_REGTEST_CHAIN_ID).unwrap();
     let bad_chain_req =
         build_dm_request(valid_tx.clone(), regtest_decoded.txid, expected_root, 1_000);
     assert!(validate_canonical_payment_set(
@@ -1200,7 +1185,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             branch_root: [0xde; 32],
         }],
     );
-    let wrong_dest_decoded = decode_lotus_v2_tx(&wrong_dest_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let wrong_dest_decoded = decode_lotus_tx(&wrong_dest_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let bad_dest_req =
         build_dm_request(wrong_dest_tx, wrong_dest_decoded.txid, expected_root, 1_000);
     assert!(validate_canonical_payment_set(
@@ -1223,7 +1208,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             branch_root: expected_root,
         }],
     );
-    let low_decoded = decode_lotus_v2_tx(&low_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let low_decoded = decode_lotus_tx(&low_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let low_req = build_dm_request(low_tx, low_decoded.txid, expected_root, 500);
     assert!(validate_canonical_payment_set(
         low_req,
@@ -1315,8 +1300,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             },
         ],
     );
-    let with_change_decoded =
-        decode_lotus_v2_tx(&with_change_tx, LOTUS_V2_TESTNET_CHAIN_ID).unwrap();
+    let with_change_decoded = decode_lotus_tx(&with_change_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let with_change_req =
         build_dm_request(with_change_tx, with_change_decoded.txid, expected_root, 546);
     let with_change_input = validate_canonical_payment_set(
@@ -1514,12 +1498,12 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
     let chains = Arc::new(
         RelayChains::for_test("monad-testnet")
             .with_bitcoin(BitcoinChainAdapter::assume_verified(
-                "lotus-v2-testnet",
+                "lotus-testnet",
                 vec![],
                 vec![chronik_url],
             ))
             .with_lotus_payment(LotusPaymentPolicy {
-                network: "lotus-v2-testnet",
+                network: "lotus-testnet",
                 min_value_atoms: 546,
                 group_writes_payee_branch_root: Some([0x11; 32]),
                 group_writes_min_price_atoms: 1_000,
@@ -1566,6 +1550,6 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
         json["accepted_payment_networks"],
-        serde_json::json!(["lotus-v2-testnet"])
+        serde_json::json!(["lotus-testnet"])
     );
 }

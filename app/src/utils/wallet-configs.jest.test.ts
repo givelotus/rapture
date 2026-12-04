@@ -55,8 +55,8 @@ it('retains real metadata consumers across EVM, Solana and UTXO wallet rows', ()
 })
 
 it('shows the canonical Lotus testnet name for its deployed base-wallet row', () => {
-  const [row] = buildWalletConfigs(PROTOCOL_CHAINS['lotus-v2-testnet'])
-  expect(row.id).toBe('lotus-v2-testnet')
+  const [row] = buildWalletConfigs(PROTOCOL_CHAINS['lotus-testnet'])
+  expect(row.id).toBe('lotus-testnet')
   expect(getWalletNetworkLabel(row, true, key => key)).toBe('Lotus Testnet')
 })
 

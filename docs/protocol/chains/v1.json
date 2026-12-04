@@ -219,10 +219,10 @@
       ]
     },
     {
-      "id": "lotus-v2-regtest",
+      "id": "lotus-regtest",
       "family": "bitcoin",
       "network": "regtest",
-      "caip2": "bip122:lotus-v2-regtest",
+      "caip2": "bip122:lotus-regtest",
       "native_chain_id": null,
       "allowed_proxy_capabilities": ["json-rpc", "chronik"],
       "identity_probes": [
@@ -231,7 +231,7 @@
       ]
     },
     {
-      "id": "lotus-v2-testnet",
+      "id": "lotus-testnet",
       "family": "bitcoin",
       "network": "testnet",
       "caip2": "bip122:73385671f9a3af0b0f7d2d31b8756ab5",

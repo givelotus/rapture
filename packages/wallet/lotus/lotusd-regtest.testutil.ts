@@ -19,9 +19,9 @@ import { join } from "path";
 import type { NodeBinary } from "../node-binaries.testutil";
 import {
   keyhashPaymentSize,
-  lotusV2AddressRoot,
-  lotusV2KeyhashDestination,
-  lotusV2XOnlyKey,
+  lotusAddressRoot,
+  lotusKeyhashDestination,
+  lotusXOnlyKey,
   rpcTxid,
   signKeyhashPayment,
 } from "./network";
@@ -131,9 +131,9 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
     // Faucet: public test scalar 7. Its coinbases are the only funds on this chain.
     const faucetSecret = new Uint8Array(32);
     faucetSecret[31] = 7;
-    const { address: faucetAddress, root: faucetRoot } = lotusV2KeyhashDestination(
+    const { address: faucetAddress, root: faucetRoot } = lotusKeyhashDestination(
       "regtest",
-      lotusV2XOnlyKey(faucetSecret)
+      lotusXOnlyKey(faucetSecret)
     );
     const used = new Set<string>();
     const waitIndexed = async () => {
@@ -185,7 +185,7 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
         network: "regtest",
         inputs: [{ txid: coin.txid, outIdx: coin.out_idx, value: BigInt(coin.value), secret: faucetSecret }],
         outputs: [
-          { value: atoms, root: lotusV2AddressRoot("regtest", address) },
+          { value: atoms, root: lotusAddressRoot("regtest", address) },
           { value: BigInt(coin.value) - atoms - fee, root: faucetRoot },
         ],
       });

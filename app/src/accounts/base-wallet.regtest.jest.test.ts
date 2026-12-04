@@ -2,7 +2,7 @@
 
 /**
  * INTEGRATION: the app opens the account's main balance, Lotus v2, through the REAL relay binary
- * on a real `lotusd -regtest` with Chronik (packages/bot/demo/regtest, `lotus-v2-regtest`).
+ * on a real `lotusd -regtest` with Chronik (packages/bot/demo/regtest, `lotus-regtest`).
  *
  * The path is the app's own: the host's base-chain composition (`resolveMainWalletChain`), the
  * wallet row it makes main, `openUtxoWallet` (the relay's advertised operator checkpoint, then
@@ -70,7 +70,7 @@ suite('the app opens its Lotus v2 main balance through the real relay', () => {
     const { startRegtestStack } = await import(
       '../../../packages/bot/demo/regtest/regtest-stack'
     )
-    stack = await startRegtestStack({ chains: ['lotus-v2-regtest'] })
+    stack = await startRegtestStack({ chains: ['lotus-regtest'] })
     mockRelayUrl = stack.relayUrl
   }, 300_000)
   afterAll(async () => {
@@ -85,21 +85,21 @@ suite('the app opens its Lotus v2 main balance through the real relay', () => {
       '../components/wallet/wallet-history'
     )
 
-    const main = resolveMainWalletChain('lotus-v2-regtest', {
+    const main = resolveMainWalletChain('lotus-regtest', {
       chainIdentifier: 'monad-regtest',
       isTestnet: true,
     })!
     const mainRow = buildWalletConfigs(main).find(row => row.isMain)!
-    expect(mainRow.id).toBe('lotus-v2-regtest')
+    expect(mainRow.id).toBe('lotus-regtest')
 
     const { wallet, chain } = await openUtxoWallet(mainRow.id)
     expect(chain).toMatchObject({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: 'lotus-regtest',
       unit: 'rXPI',
     })
     expect(await openUtxoWallet(mainRow.id)).toMatchObject({ wallet })
 
-    const lotus = stack.chains['lotus-v2-regtest'] as LotusRegtest
+    const lotus = stack.chains['lotus-regtest'] as LotusRegtest
     const receive = await wallet.getReceiveAddress()
     expect(receive.raw).toMatch(/^rxpi1p/)
     const funded = await lotus.fund(receive.raw, 25n * XPI)
@@ -113,7 +113,7 @@ suite('the app opens its Lotus v2 main balance through the real relay', () => {
       recipient: { raw: payee },
       value: 4n * XPI,
     })
-    const pending = await loadNativeTransfers(wallet, 'lotus-v2-regtest')
+    const pending = await loadNativeTransfers(wallet, 'lotus-regtest')
     expect(pending.status).toBe('available')
     expect(pending.rows).toEqual(
       expect.arrayContaining([
@@ -133,7 +133,7 @@ suite('the app opens its Lotus v2 main balance through the real relay', () => {
     )
     await lotus.mine(1)
     await wallet.getBalance()
-    const confirmed = await loadNativeTransfers(wallet, 'lotus-v2-regtest')
+    const confirmed = await loadNativeTransfers(wallet, 'lotus-regtest')
     const row = confirmed.rows.find(r => r.direction === 'sent')!
     expect(row.state).toBe('confirmed')
     expect(await wallet.getBalance()).toBe(25n * XPI - 4n * XPI - row.fee!)

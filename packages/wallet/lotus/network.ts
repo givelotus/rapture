@@ -8,7 +8,7 @@
  *
  * Hex conventions: a transaction id here is the BLAKE3 output in wire order, as the node's
  * Chronik `/v2/*` routes print it. The older regtest node's JSON-RPC prints ids byte-reversed (Bitcoin
- * display order; a node bug, see {@link LOTUS_V2_RPC_REVERSES_HASHES}) and so do the legacy
+ * display order; a node bug, see {@link LOTUS_RPC_REVERSES_HASHES}) and so do the legacy
  * Chronik routes; convert with {@link rpcTxid} and {@link legacyChronikTxid} only at those
  * boundaries.
  */
@@ -30,26 +30,26 @@ import {
 } from "@frank/nakamoto/lotus-v2";
 import { randomBytes } from "@noble/hashes/utils";
 
-export type LotusV2Network = "regtest" | "testnet";
+export type LotusNetwork = "regtest" | "testnet";
 
-export class LotusV2UnsupportedNetworkError extends Error {
+export class LotusUnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
     super(
       `Lotus v2 native transactions are unavailable on ${JSON.stringify(requested)}`
     );
-    this.name = "LotusV2UnsupportedNetworkError";
+    this.name = "LotusUnsupportedNetworkError";
   }
 }
 
 /** Boundary check for any network value that reaches the wallet from outside it. */
-export function requireLotusV2Network(network: string): LotusV2Network {
-  if (network !== "regtest" && network !== "testnet") throw new LotusV2UnsupportedNetworkError(network);
+export function requireLotusNetwork(network: string): LotusNetwork {
+  if (network !== "regtest" && network !== "testnet") throw new LotusUnsupportedNetworkError(network);
   return network;
 }
 
 /** The nakamoto descriptor of a network the wallet supports. */
-export function lotusV2Chain(network: LotusV2Network): LotusV2ChainDescriptor {
-  requireLotusV2Network(network);
+export function lotusChain(network: LotusNetwork): LotusV2ChainDescriptor {
+  requireLotusNetwork(network);
   return network === "testnet" ? LOTUS_V2_TESTNET : LOTUS_V2_REGTEST;
 }
 
@@ -69,7 +69,7 @@ export function fromHex(text: string, length?: number): Uint8Array {
  * coordinator has queued a fix for (2026-11-19). Set this to `false`, and delete it with
  * {@link rpcTxid}'s reversal, once the node binary in use carries the fix.
  */
-export const LOTUS_V2_RPC_REVERSES_HASHES = true;
+export const LOTUS_RPC_REVERSES_HASHES = true;
 
 /**
  * Legacy Chronik routes (`GET /tx/:id`, `POST /broadcast-tx` replies) use Bitcoin display order
@@ -82,25 +82,25 @@ export function legacyChronikTxid(txid: string): string {
 /** Node JSON-RPC order <-> wire (digest) order; its own inverse. */
 export function rpcTxid(txid: string): string {
   const bytes = fromHex(txid, 32);
-  return toHex(LOTUS_V2_RPC_REVERSES_HASHES ? bytes.reverse() : bytes);
+  return toHex(LOTUS_RPC_REVERSES_HASHES ? bytes.reverse() : bytes);
 }
 
 /**
  * The 32-byte branch root an address locks coins to, hex. Throws the spec's rejection reason
  * (`mixed case`, `bad checksum`, …) for a malformed address, and
- * {@link LotusV2UnsupportedNetworkError} for a well-formed address of another network.
+ * {@link LotusUnsupportedNetworkError} for a well-formed address of another network.
  */
-export function lotusV2AddressRoot(network: LotusV2Network, address: string): string {
-  const decoded = decodeLotusV2Address(lotusV2Chain(network), address);
+export function lotusAddressRoot(network: LotusNetwork, address: string): string {
+  const decoded = decodeLotusV2Address(lotusChain(network), address);
   if (decoded.ok) return toHex(decoded.value.root);
   const { code, network: other } = decoded.error;
   if ((code === "network-not-defined" || code === "wrong-network") && other)
-    throw new LotusV2UnsupportedNetworkError(other);
+    throw new LotusUnsupportedNetworkError(other);
   throw new Error(code.replace(/-/g, " "));
 }
 
 /** The x-only BIP340 key of a 32-byte secret. */
-export function lotusV2XOnlyKey(secret: Uint8Array): Uint8Array {
+export function lotusXOnlyKey(secret: Uint8Array): Uint8Array {
   const key = privateKeyFromSecretBytes(secret, true);
   if (!key.ok) throw new Error(`Invalid Lotus key: ${key.error.code}`);
   const point = publicFromPrivate(key.value);
@@ -110,8 +110,8 @@ export function lotusV2XOnlyKey(secret: Uint8Array): Uint8Array {
 }
 
 /** The type-1 keyhash address, branch root and spend template of an x-only key. */
-export function lotusV2KeyhashDestination(network: LotusV2Network, xOnlyPublicKey: Uint8Array) {
-  const chain = lotusV2Chain(network);
+export function lotusKeyhashDestination(network: LotusNetwork, xOnlyPublicKey: Uint8Array) {
+  const chain = lotusChain(network);
   const template = lotusV2KeyhashTemplate(xOnlyPublicKey);
   return {
     address: encodeLotusV2KeyhashAddress(chain, lotusV2Keyhash(xOnlyPublicKey)),
@@ -125,8 +125,8 @@ export function lotusV2KeyhashDestination(network: LotusV2Network, xOnlyPublicKe
  * public key (such as a T3a-derived DM stamp child public key).
  * Matches `backend/cashweb/cashweb-registry/src/lotus_v2.rs::keyhash_branch_root_from_compressed`.
  */
-export function lotusV2KeyhashBranchRootFromCompressed(
-  network: LotusV2Network,
+export function lotusKeyhashBranchRootFromCompressed(
+  network: LotusNetwork,
   compressedPubkey: Uint8Array
 ): string {
   if (
@@ -136,7 +136,7 @@ export function lotusV2KeyhashBranchRootFromCompressed(
   ) {
     throw new Error("Invalid compressed secp256k1 public key");
   }
-  return lotusV2KeyhashDestination(network, compressedPubkey.subarray(1, 33)).root;
+  return lotusKeyhashDestination(network, compressedPubkey.subarray(1, 33)).root;
 }
 
 /**
@@ -173,7 +173,7 @@ export interface NativeBurnOutput {
 }
 
 /** Either a plain spendable native output or a native `IS_BURN` commitment output. */
-export type LotusV2OutputSpec =
+export type LotusOutputSpec =
   | ({ readonly kind?: "spendable" } & NativeOutput)
   | NativeBurnOutput;
 
@@ -204,7 +204,7 @@ const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusV2Output({
 }).length;
 
 /** Convert a wallet-level output spec into nakamoto's `LotusV2Output`. */
-export function toLotusV2Output(spec: LotusV2OutputSpec): LotusV2Output {
+export function toLotusOutput(spec: LotusOutputSpec): LotusV2Output {
   if (spec.kind === "burn") {
     if (spec.branches.length === 0 || spec.branches.length > 16)
       throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
@@ -224,11 +224,11 @@ export function toLotusV2Output(spec: LotusV2OutputSpec): LotusV2Output {
  */
 export function keyhashTransactionSize(
   inputCount: number,
-  outputs: readonly LotusV2OutputSpec[]
+  outputs: readonly LotusOutputSpec[]
 ): number {
   const baseWithOneSpendable = keyhashPaymentSize(inputCount, 1);
   const outputsBytes = outputs.reduce(
-    (sum, spec) => sum + encodeLotusV2Output(toLotusV2Output(spec)).length,
+    (sum, spec) => sum + encodeLotusV2Output(toLotusOutput(spec)).length,
     0
   );
   return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes;
@@ -239,17 +239,17 @@ export function keyhashTransactionSize(
  * (FULL signatures), and outputs may mix plain spendable outputs and `IS_BURN` commitment outputs.
  */
 export function signKeyhashTransaction(params: {
-  readonly network: LotusV2Network;
+  readonly network: LotusNetwork;
   readonly inputs: readonly KeyhashSpend[];
-  readonly outputs: readonly LotusV2OutputSpec[];
+  readonly outputs: readonly LotusOutputSpec[];
 }): SignedNativeTransaction {
-  const chain = lotusV2Chain(params.network);
+  const chain = lotusChain(params.network);
   if (params.inputs.length === 0 || params.outputs.length === 0)
     throw new Error("A transaction needs an input and an output");
   const totalIn = params.inputs.reduce((sum, input) => sum + input.value, 0n);
   const totalOut = params.outputs.reduce((sum, output) => sum + output.value, 0n);
   if (totalOut > totalIn) throw new Error("Outputs exceed inputs");
-  const encodedOutputs = params.outputs.map(toLotusV2Output);
+  const encodedOutputs = params.outputs.map(toLotusOutput);
   // Fresh BIP340 auxiliary randomness per transaction.
   const aux = randomBytes(32);
   try {
@@ -259,7 +259,7 @@ export function signKeyhashTransaction(params: {
       const signer = signingKey("schnorr", { key: key.value, aux });
       key.value.bytes.fill(0);
       if (!signer.ok) throw new Error(`Invalid Lotus key: ${signer.error.code}`);
-      const destination = lotusV2KeyhashDestination(params.network, signer.value.publicKey);
+      const destination = lotusKeyhashDestination(params.network, signer.value.publicKey);
       return {
         prevTxid: fromHex(spend.txid, 32),
         prevIndex: spend.outIdx,
@@ -293,7 +293,7 @@ export function signKeyhashTransaction(params: {
  * total.
  */
 export function signKeyhashPayment(params: {
-  readonly network: LotusV2Network;
+  readonly network: LotusNetwork;
   readonly inputs: readonly KeyhashSpend[];
   readonly outputs: readonly NativeOutput[];
 }): SignedNativeTransaction {
