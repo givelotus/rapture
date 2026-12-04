@@ -28,8 +28,8 @@ use frank_cbor::{
 use crate::{
     evm_rpc::{Address, JsonRpcTransport},
     evm_topic_cbor::{
-        check_topic_burn_before_broadcast, hand_forum_event_to_node, parse_topic_event, Handoff,
-        TopicBurnPolicy, TopicEvent,
+        check_topic_burn_before_broadcast, hand_forum_event_to_node,
+        hand_lotus_forum_event_to_node, parse_topic_event, Handoff, TopicBurnPolicy, TopicEvent,
     },
     evm_topic_verify::VoteDirection,
     store::{
@@ -117,8 +117,17 @@ impl Owner {
     /// The store beside the registry database at `registry_db`: its file name plus
     /// [`STORE_SUFFIX`].
     pub(crate) fn beside(registry_db: PathBuf, objects: Arc<dyn ObjectStore>) -> Self {
+        Self::beside_with_suffix(registry_db, STORE_SUFFIX, objects)
+    }
+
+    /// The store beside the registry database at `registry_db` with an explicit suffix.
+    pub(crate) fn beside_with_suffix(
+        registry_db: PathBuf,
+        suffix: &str,
+        objects: Arc<dyn ObjectStore>,
+    ) -> Self {
         let mut name = registry_db.as_os_str().to_owned();
-        name.push(STORE_SUFFIX);
+        name.push(suffix);
         Self {
             storage: Storage::Beside {
                 path: name.into(),
@@ -376,6 +385,62 @@ impl Owner {
         status(&op)
     }
 
+    /// Admit a Lotus v7 forum event and hand its `IS_BURN` transactions to the verified Chronik
+    /// upstream. Counts immediately when every burn is accepted (or already known); refuses when
+    /// every burn is definitively refused by Chronik.
+    pub(crate) async fn submit_lotus(
+        &self,
+        network: &str,
+        policy: TopicBurnPolicy,
+        frame: &[u8],
+        adapter: &crate::chains::BitcoinChainAdapter,
+    ) -> Result<Vec<u8>> {
+        let request = request(network, policy, frame)?;
+        if request.checked.value_wei > i64::MAX as u128 {
+            return Err(invalid("burn exceeds i64::MAX"));
+        }
+        if matches!(&request.event, TopicEvent::Post(p) if p.schema_version < 2) {
+            return Err(invalid("Forum post requires schema 2"));
+        }
+        let epoch = epoch(network, &policy);
+        let store = self
+            .store(network, policy, true)?
+            .ok_or(ForumError::Unavailable)?;
+        let op = blocking(|| store.admit(request))?;
+        let status = |op: &Observation| -> Result<Vec<u8>> {
+            let revision = blocking(|| store.read(|tx| Store::revision(tx)))?;
+            status_frame(network, &epoch, revision, op, true)
+        };
+        if op.phase != Phase::Pending {
+            return status(&op);
+        }
+        let handoffs = hand_lotus_forum_event_to_node(adapter, &op.event, HANDOFF_WAIT).await;
+        if handoffs.iter().all(|h| *h == Handoff::Accepted) {
+            let counted = blocking(|| store.count(&op, now()))?;
+            return status(&counted);
+        }
+        for (index, handoff) in handoffs.iter().enumerate() {
+            if let Handoff::Refused(reason) | Handoff::Unknown(reason) = handoff {
+                tracing::warn!(
+                    tx_hash = %hex::encode(op.checked.members[index].tx_hash.0),
+                    %reason,
+                    "Lotus forum burn not accepted by Chronik; the event stays pending"
+                );
+            }
+        }
+        if handoffs.iter().all(|h| matches!(h, Handoff::Refused(_))) {
+            let reasons: Vec<_> = handoffs
+                .iter()
+                .filter_map(|h| match h {
+                    Handoff::Refused(reason) => Some(reason.as_str()),
+                    _ => None,
+                })
+                .collect();
+            return Err(ForumError::Refused(reasons.join("; ")));
+        }
+        status(&op)
+    }
+
     /// One background pass over the events not yet confirmed or dropped. For each, the chain
     /// is read once: when every burn landed the event is confirmed; when one reverted, or its
     /// nonce was taken by another transaction, or its burns have not all landed within
@@ -421,6 +486,57 @@ impl Owner {
                             tx_hash = %hex::encode(hash),
                             %error,
                             "Forum reconciliation of an event failed; it is retried next pass"
+                        );
+                    }
+                }
+            }
+            if batch.len() < RECONCILE_BATCH {
+                break;
+            }
+            after = batch.last().copied();
+        }
+        Ok(report)
+    }
+
+    /// One background reconciliation pass over unsettled Lotus v7 forum events: confirms events
+    /// whose `IS_BURN` transactions are mined in Chronik, drops events whose burns expired or
+    /// were refused past grace, and re-hands pending burns to Chronik so they transition to
+    /// `Counted` once accepted.
+    pub(crate) async fn reconcile_lotus(
+        &self,
+        network: &str,
+        policy: TopicBurnPolicy,
+        adapter: &crate::chains::BitcoinChainAdapter,
+        now: Timestamp,
+    ) -> Result<ReconcileReport> {
+        let mut report = ReconcileReport::default();
+        let Some(store) = self.store(network, policy, false)? else {
+            return Ok(report);
+        };
+        let mut after = None;
+        loop {
+            let batch = blocking(|| store.unsettled(after.as_ref(), RECONCILE_BATCH))?;
+            for hash in &batch {
+                let Some(op) = blocking(|| store.load(hash))? else {
+                    continue;
+                };
+                if op.phase.settled() {
+                    continue;
+                }
+                let moved = reconcile_one_lotus(&store, &op, adapter, now)
+                    .await
+                    .map(|phase| phase.filter(|phase| *phase != op.phase));
+                match moved {
+                    Ok(Some(Phase::Counted { .. })) => report.counted += 1,
+                    Ok(Some(Phase::Confirmed { .. })) => report.confirmed += 1,
+                    Ok(Some(Phase::Dropped)) => report.dropped += 1,
+                    Ok(_) => report.waiting += 1,
+                    Err(error) => {
+                        report.waiting += 1;
+                        tracing::warn!(
+                            tx_hash = %hex::encode(hash),
+                            %error,
+                            "Lotus forum reconciliation of an event failed; it is retried next pass"
                         );
                     }
                 }
@@ -497,6 +613,64 @@ fn older_than(first_seen: Timestamp, now: Timestamp, age: std::time::Duration) -
     let elapsed = (now.seconds as i128 - first_seen.seconds as i128) * 1_000_000_000
         + (now.nanoseconds as i128 - first_seen.nanoseconds as i128);
     elapsed > age.as_nanos() as i128
+}
+
+async fn reconcile_one_lotus(
+    store: &Store,
+    op: &Observation,
+    adapter: &crate::chains::BitcoinChainAdapter,
+    now: Timestamp,
+) -> Result<Option<Phase>> {
+    use crate::chains::bitcoin::ChronikTxStatus;
+    let statuses = futures::future::join_all(op.checked.members.iter().map(|member| {
+        let txid = member.tx_hash.0;
+        async move {
+            tokio::time::timeout(HANDOFF_WAIT, adapter.chronik_tx_status(&txid))
+                .await
+                .map_err(|_| "Chronik tx status timed out".to_owned())
+                .and_then(|res| res)
+        }
+    }))
+    .await;
+
+    let mut landed = Vec::with_capacity(statuses.len());
+    let mut any_unknown_or_err = false;
+    for (member, status) in op.checked.members.iter().zip(statuses.iter()) {
+        match status {
+            Ok(ChronikTxStatus::Confirmed { block_height, .. }) => {
+                landed.push(crate::evm_topic_cbor::VerifiedTopicBurn {
+                    sender: member.sender,
+                    tx_hash: member.tx_hash,
+                    value_wei: member.value_wei,
+                    direction: op.checked.direction,
+                    block_number: (*block_height).max(0) as u64,
+                    transaction_index: 0,
+                });
+            }
+            Ok(ChronikTxStatus::Mempool) => {}
+            Ok(ChronikTxStatus::Unknown) | Err(_) => {
+                any_unknown_or_err = true;
+            }
+        }
+    }
+    if landed.len() == op.checked.members.len() {
+        return blocking(|| store.confirm(op, &landed, now)).map(|op| Some(op.phase));
+    }
+    if older_than(op.first_seen, now, LAND_BOUND) {
+        return blocking(|| store.drop_event(op)).map(|op| Some(op.phase));
+    }
+    if any_unknown_or_err || op.phase == Phase::Pending {
+        let handoffs = hand_lotus_forum_event_to_node(adapter, &op.event, HANDOFF_WAIT).await;
+        if op.phase == Phase::Pending && handoffs.iter().all(|h| *h == Handoff::Accepted) {
+            return blocking(|| store.count(op, now)).map(|op| Some(op.phase));
+        }
+        if older_than(op.first_seen, now, NONCE_USED_GRACE)
+            && handoffs.iter().any(|h| matches!(h, Handoff::Refused(_)))
+        {
+            return blocking(|| store.drop_event(op)).map(|op| Some(op.phase));
+        }
+    }
+    Ok(None)
 }
 
 /// Settle or advance one unsettled event; `Some` names the phase it moved to.

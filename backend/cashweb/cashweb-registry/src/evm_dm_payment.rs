@@ -18,22 +18,74 @@ use crate::{
 /// Most payments one message may carry.
 pub(crate) const MAX_STAMP_PAYMENTS: usize = 64;
 
+/// One verified direct-message stamp payment, dispatched by chain family.
+#[derive(Debug, Clone)]
+pub(crate) enum VerifiedStampPayment {
+    /// Decoded signed EVM transaction.
+    Evm(DecodedSignedTransaction),
+    /// Decoded Lotus v7 transaction paying a T3a-derived 32-byte keyhash branch root.
+    Lotus {
+        /// Wire-order BLAKE3 TxID.
+        txid: Hash32,
+        /// Matched spendable native output index.
+        #[allow(dead_code)]
+        vout: u32,
+        /// Matched 32-byte T3a keyhash branch root.
+        #[allow(dead_code)]
+        branch_root: [u8; 32],
+        /// Total atoms paid to `branch_root` in this transaction.
+        value_atoms: u64,
+    },
+}
+
+impl VerifiedStampPayment {
+    pub(crate) fn tx_hash(&self) -> Hash32 {
+        match self {
+            Self::Evm(tx) => tx.tx_hash,
+            Self::Lotus { txid, .. } => *txid,
+        }
+    }
+
+    pub(crate) fn value(&self) -> u128 {
+        match self {
+            Self::Evm(tx) => tx.value_wei,
+            Self::Lotus { value_atoms, .. } => u128::from(*value_atoms),
+        }
+    }
+
+    pub(crate) fn as_evm(&self) -> Option<&DecodedSignedTransaction> {
+        match self {
+            Self::Evm(tx) => Some(tx),
+            Self::Lotus { .. } => None,
+        }
+    }
+}
+
 /// A request that has passed every check, ready to be stored. Only this module makes one.
 pub(crate) struct CanonicalPaymentInput {
     pub(crate) request: crate::canonical_dm_request::ExactRequest,
     pub(crate) policy: crate::store::evm_direct_messages::FrozenCanonicalPolicy,
-    payments: Vec<DecodedSignedTransaction>,
+    payments: Vec<VerifiedStampPayment>,
 }
 
 impl CanonicalPaymentInput {
     /// The hash of each signed payment, which the store records so a payment pays for one
     /// message only.
     pub(crate) fn payment_hashes(&self) -> impl Iterator<Item = Hash32> + '_ {
-        self.payments.iter().map(|payment| payment.tx_hash)
+        self.payments.iter().map(VerifiedStampPayment::tx_hash)
     }
 
-    /// The signed payments as decoded, in the order the message lists them.
-    pub(crate) fn payments(&self) -> &[DecodedSignedTransaction] {
+    /// The signed EVM payments as decoded, in the order the message lists them.
+    pub(crate) fn evm_payments(&self) -> Vec<DecodedSignedTransaction> {
+        self.payments
+            .iter()
+            .filter_map(|payment| payment.as_evm().cloned())
+            .collect()
+    }
+
+    /// The verified payments across all families, in the order the message lists them.
+    #[cfg(test)]
+    pub(crate) fn verified_payments(&self) -> &[VerifiedStampPayment] {
         &self.payments
     }
 }
@@ -132,12 +184,12 @@ pub(crate) fn validate_canonical_payment_set(
     }
     let payments = canonical_signed_set(&request, &policy)?;
     // Each payment is a coin its recipient must move again: none may be below the network's
-    // payment floor (`payment_floor_multiple` x one transfer at the minimum gas price,
-    // `cashweb_config::protocol_payment_floor_wei`), so a received stamp is always worth ten
-    // moves of it. Decided from the bytes, before anything is stored or broadcast.
+    // payment floor (`payment_floor_multiple` x one transfer at the minimum gas price on EVM,
+    // or `min_value_atoms` on Lotus v2). Decided from the bytes, before anything is stored or
+    // broadcast.
     if payments
         .iter()
-        .any(|payment| payment.value_wei < payment_floor)
+        .any(|payment| payment.value() < payment_floor)
     {
         return Err(Error::Invalid);
     }
@@ -153,7 +205,7 @@ pub(crate) fn validate_canonical_payment_set(
 fn canonical_signed_set(
     request: &crate::canonical_dm_request::ExactRequest,
     policy: &crate::store::evm_direct_messages::FrozenCanonicalPolicy,
-) -> crate::evm_mailbox::Result<Vec<DecodedSignedTransaction>> {
+) -> crate::evm_mailbox::Result<Vec<VerifiedStampPayment>> {
     use crate::evm_mailbox::CanonicalError as Error;
     use frank_cbor::{
         encode_direct_message_crypto_context, payment_commitment, recipient_payload_digest,
@@ -244,6 +296,67 @@ fn canonical_signed_set(
     let mut destinations = HashSet::new();
     let mut decoded = Vec::with_capacity(payments.len());
     let mut total = 0u128;
+    if let Some(lotus_chain_id) = crate::lotus_v2::chain_id_for_network(&policy.network) {
+        let mut seen_branch_roots = HashSet::new();
+        for (position, (member, raw)) in payments.iter().zip(request.raw_transactions()).enumerate()
+        {
+            let child_index = member.child_index.ok_or(Error::Invalid)?;
+            if member.stealth.is_some()
+                || member.network != policy.network
+                || child_index as usize != position
+            {
+                return Err(Error::Invalid);
+            }
+            let signed = crate::lotus_v2::decode_lotus_v2_tx(raw, lotus_chain_id)
+                .map_err(|_| Error::Invalid)?;
+            if signed.is_coinbase() {
+                return Err(Error::Invalid);
+            }
+            let branch_root = crate::evm_dm_verify::canonical_stamp_lotus_branch_root(
+                &policy.network,
+                destination,
+                shared_point,
+                child_index,
+            )
+            .map_err(|_| Error::Invalid)?;
+            let commitment = payment_commitment(&policy.payload_hash, child_index);
+            let member_value_atoms: u64 = match &member.value {
+                frank_cbor::PaymentValue::Satoshis(s) => *s,
+                frank_cbor::PaymentValue::Quantity(b) => {
+                    if b.len() != 32 || b[..24].iter().any(|byte| *byte != 0) {
+                        return Err(Error::Invalid);
+                    }
+                    u64::from_be_bytes(b[24..].try_into().map_err(|_| Error::Invalid)?)
+                }
+            };
+            let Some((vout, paid_atoms)) = signed.value_paid_to_branch_root(&branch_root) else {
+                return Err(Error::Invalid);
+            };
+            if member.transaction_id.as_slice() != signed.txid
+                || !hashes.insert(Hash32(signed.txid))
+                || !seen_branch_roots.insert(branch_root)
+                || member.address.as_slice() != branch_root
+                || member.commitment.as_deref() != Some(commitment.as_slice())
+                || member_value_atoms == 0
+                || paid_atoms < member_value_atoms
+            {
+                return Err(Error::Invalid);
+            }
+            total = total
+                .checked_add(u128::from(paid_atoms))
+                .ok_or(Error::Invalid)?;
+            decoded.push(VerifiedStampPayment::Lotus {
+                txid: Hash32(signed.txid),
+                vout,
+                branch_root,
+                value_atoms: paid_atoms,
+            });
+        }
+        if !payments.is_empty() && total < policy.minimum {
+            return Err(Error::Invalid);
+        }
+        return Ok(decoded);
+    }
     for (position, (member, raw)) in payments.iter().zip(request.raw_transactions()).enumerate() {
         let signed = decode_signed_transaction(raw).map_err(|_| Error::Invalid)?;
         let child_index = member.child_index.ok_or(Error::Invalid)?;
@@ -287,7 +400,7 @@ fn canonical_signed_set(
         }
         destinations.insert(Address(address));
         total = total.checked_add(signed.value_wei).ok_or(Error::Invalid)?;
-        decoded.push(signed);
+        decoded.push(VerifiedStampPayment::Evm(signed));
     }
     if (!payments.is_empty() && total < policy.minimum)
         || funding.iter().any(|address| destinations.contains(address))
@@ -365,6 +478,126 @@ pub(crate) async fn broadcast_payments(
                     tx_hash = %tx_hash,
                     reason = %reason,
                     "Direct-message payment not broadcast; the message is delivered"
+                ),
+            }
+            result
+        }
+    });
+    futures::future::join_all(sends).await
+}
+
+/// Outcome of gating Lotus v7 DM admission on Chronik broadcast before durable store commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LotusDmBroadcastDecision {
+    /// Every payment was accepted by Chronik (or already known/in-mempool).
+    Accepted,
+    /// At least one payment was definitively refused by Chronik (mempool conflict or invalid
+    /// input). The DM must not be stored or delivered.
+    Refused {
+        /// Stable machine-readable dead-response reason.
+        reason: &'static str,
+        /// Human-readable Chronik refusal detail.
+        #[allow(dead_code)]
+        detail: String,
+    },
+    /// Chronik was unavailable or timed out. Retryable; the DM must not be stored or delivered.
+    Unavailable(String),
+}
+
+/// Submit every Lotus v7 payment of a new DM to the verified Chronik upstream before storing or
+/// delivering the message. Requires `Accepted` or `AlreadyKnown` for every payment.
+pub(crate) async fn admit_lotus_payments(
+    adapter: &crate::chains::BitcoinChainAdapter,
+    request: &ExactRequest,
+) -> LotusDmBroadcastDecision {
+    use crate::chains::bitcoin::ChronikBroadcastOutcome;
+    let sends = request.raw_transactions().map(|raw| async move {
+        match tokio::time::timeout(BROADCAST_TIMEOUT, adapter.chronik_broadcast_tx(raw)).await {
+            Ok(outcome) => outcome,
+            Err(_) => {
+                ChronikBroadcastOutcome::Unavailable("no answer from Chronik in time".to_owned())
+            }
+        }
+    });
+    let outcomes = futures::future::join_all(sends).await;
+    let mut first_unavailable = None;
+    for outcome in outcomes {
+        match outcome {
+            ChronikBroadcastOutcome::Accepted { .. } | ChronikBroadcastOutcome::AlreadyKnown => {}
+            ChronikBroadcastOutcome::Refused {
+                reason,
+                is_conflict,
+            } => {
+                return LotusDmBroadcastDecision::Refused {
+                    reason: if is_conflict {
+                        "mempool_conflict"
+                    } else {
+                        "payment_refused"
+                    },
+                    detail: reason,
+                };
+            }
+            ChronikBroadcastOutcome::Unavailable(reason) => {
+                first_unavailable.get_or_insert(reason);
+            }
+        }
+    }
+    if let Some(reason) = first_unavailable {
+        return LotusDmBroadcastDecision::Unavailable(reason);
+    }
+    LotusDmBroadcastDecision::Accepted
+}
+
+/// Hand every Lotus v7 payment of a delivered message to the verified Chronik upstream once,
+/// treating `txn-already-known`/`txn-already-in-mempool` idempotently and logging mempool
+/// conflicts or refusals.
+pub(crate) async fn broadcast_lotus_payments(
+    adapter: &crate::chains::BitcoinChainAdapter,
+    claim: &crate::store::evm_direct_messages::Claim,
+) -> Vec<std::result::Result<&'static str, String>> {
+    use crate::chains::bitcoin::ChronikBroadcastOutcome;
+    let payload_hash = hex::encode(claim.policy.payload_hash);
+    let chain_id = crate::lotus_v2::chain_id_for_network(&claim.policy.network);
+    let sends = claim.request.raw_transactions().map(|raw| {
+        let payload_hash = &payload_hash;
+        let tx_hash = chain_id
+            .and_then(|cid| crate::lotus_v2::decode_lotus_v2_tx(raw, cid).ok())
+            .map(|tx| hex::encode(tx.txid))
+            .unwrap_or_else(|| hex::encode(blake3::hash(raw).as_bytes()));
+        async move {
+            let result =
+                match tokio::time::timeout(BROADCAST_TIMEOUT, adapter.chronik_broadcast_tx(raw))
+                    .await
+                {
+                    Ok(ChronikBroadcastOutcome::Accepted { .. }) => Ok("accepted"),
+                    Ok(ChronikBroadcastOutcome::AlreadyKnown) => Ok("already held"),
+                    Ok(ChronikBroadcastOutcome::Refused {
+                        reason,
+                        is_conflict: true,
+                    }) => Err(format!("mempool conflict: {reason}")),
+                    Ok(ChronikBroadcastOutcome::Refused {
+                        reason,
+                        is_conflict: false,
+                    }) => Err(format!("refused by the node: {reason}")),
+                    Ok(ChronikBroadcastOutcome::Unavailable(reason)) => {
+                        Err(format!("could not be sent: {reason}"))
+                    }
+                    Err(_) => Err("no answer from the node in time".to_owned()),
+                };
+            match &result {
+                Ok(outcome) => tracing::event!(
+                    tracing::Level::DEBUG,
+                    payload_hash = %payload_hash,
+                    tx_hash = %tx_hash,
+                    outcome,
+                    "Lotus direct-message payment broadcast"
+                ),
+                Err(reason) => tracing::event!(
+                    tracing::Level::WARN,
+                    payload_hash = %payload_hash,
+                    tx_hash = %tx_hash,
+                    reason = %reason,
+                    "Lotus direct-message payment not broadcast; the message is delivered"
                 ),
             }
             result
@@ -529,9 +762,31 @@ pub(crate) fn judge_payments(
         .then_some(DeadPayment::InsufficientTotal)
 }
 
-/// Total decoded EVM payment value used by the existing wakeup policy. This is not payment
+/// Total decoded payment value paid to the recipient's stamp destinations, used by the existing
+/// wakeup policy. Excludes sender change outputs on UTXO chains (Lotus v2). This is not payment
 /// settlement evidence and does not alter the durable admitted policy or recipient amount.
 pub(crate) fn submitted_stamp_value_wei(claim: &crate::store::evm_direct_messages::Claim) -> u128 {
+    if let Some(chain_id) = crate::lotus_v2::chain_id_for_network(&claim.policy.network) {
+        use frank_cbor::{relay_context, validate_frame, TypedPayload, ValidationResult};
+        let Ok(ValidationResult::Parsed(frame)) =
+            validate_frame(claim.request.delivery(), &relay_context())
+        else {
+            return 0;
+        };
+        let Some(TypedPayload::DirectMessage { payments, .. }) = frame.typed.as_deref() else {
+            return 0;
+        };
+        return payments
+            .iter()
+            .zip(claim.request.raw_transactions())
+            .filter_map(|(member, raw)| {
+                let branch_root: [u8; 32] = member.address.as_slice().try_into().ok()?;
+                let tx = crate::lotus_v2::decode_lotus_v2_tx(raw, chain_id).ok()?;
+                let (_, paid_atoms) = tx.value_paid_to_branch_root(&branch_root)?;
+                Some(paid_atoms)
+            })
+            .fold(0u128, |acc, v| acc.saturating_add(u128::from(v)));
+    }
     claim
         .request
         .raw_transactions()

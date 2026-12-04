@@ -2854,7 +2854,10 @@ mod tests {
         let verified = test_writes(TEST_HOST)
             .verify(&id, &message, request.payment.as_ref().unwrap(), None)
             .unwrap();
-        let record = store.payment_record(&verified.tx_hash.0).unwrap().unwrap();
+        let record = store
+            .payment_record(&verified.tx_hash().0)
+            .unwrap()
+            .unwrap();
         assert_eq!(
             (record.group_id.as_str(), record.server_seq),
             (id.as_str(), a.server_seq)

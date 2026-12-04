@@ -4,7 +4,10 @@ use std::sync::Arc;
 use crate::{
     canonical_dm_request::{find, parse_boundary, ExactRequest, RequestError, MAX_REQUEST_BYTES},
     evm_dm_payment::SubmissionEcho,
-    evm_dm_payment::{broadcast_payments, precheck_payments, REBROADCAST_INTERVAL},
+    evm_dm_payment::{
+        admit_lotus_payments, broadcast_lotus_payments, broadcast_payments, precheck_payments,
+        LotusDmBroadcastDecision, REBROADCAST_INTERVAL,
+    },
     evm_mailbox::{CanonicalError, Result},
     evm_rpc::Address,
     store::notification_policy::{
@@ -67,13 +70,39 @@ pub(crate) async fn handle_put(
     .await
     .map_err(|_| CanonicalError::Unavailable)??;
     let request = ExactRequest::parse(bytes, content_type)?;
+    // Family dispatch: if the delivery frame names this relay's configured Lotus v2 payment
+    // network, validate Lotus v7 stamp transactions and broadcast via Chronik; otherwise use
+    // the relay's EVM mailbox network.
+    let delivery_network = delivery_frame_network(&request);
+    let lotus_target = server
+        .chains
+        .lotus_payment_adapter()
+        .filter(|(policy, _)| delivery_network.as_deref() == Some(policy.network));
+    let (effective_network, effective_chain_id, effective_min, effective_floor) =
+        if let Some((lotus_policy, _)) = lotus_target {
+            (
+                lotus_policy.network,
+                0u64,
+                u128::from(lotus_policy.min_value_atoms),
+                u128::from(lotus_policy.min_value_atoms),
+            )
+        } else {
+            (
+                network,
+                evm_chain_id,
+                runtime.min_value_wei(),
+                runtime.payment_floor_wei(),
+            )
+        };
     let owner = server.registry.canonical_dm();
     // An exact repeat of a stored message is answered from the store, whatever the directory
     // or the admission policy says today.
     let repeat = request.clone();
     let (claim, new) =
         if let Some(stored) = on_store(&server, move |owner| owner.find_request(&repeat)).await? {
-            if stored.policy.network != network || stored.policy.chain_id != evm_chain_id {
+            if stored.policy.network != effective_network
+                || stored.policy.chain_id != effective_chain_id
+            {
                 return Err(CanonicalError::Unavailable);
             }
             (stored, false)
@@ -81,41 +110,43 @@ pub(crate) async fn handle_put(
             if request.transaction_count() > crate::evm_dm_payment::MAX_STAMP_PAYMENTS {
                 return Err(CanonicalError::Invalid);
             }
-            let principals = request_principals(&request, network)?;
+            let principals = request_principals(&request, effective_network)?;
             // The recipient's own entry says which relay holds its mailbox. When this relay cannot
             // deliver there, say so as a final answer: nothing is stored, no payment is broadcast.
             let Some(recipient_current) =
-                deliverable_recipient(owner, network, &principals.recipient).await?
+                deliverable_recipient(owner, effective_network, &principals.recipient).await?
             else {
-                return dead_response(&request, network, &principals, "undeliverable");
+                return dead_response(&request, effective_network, &principals, "undeliverable");
             };
             // The sender is whoever the message says. The relay does not look the sender up:
             // checking who wrote a message is the job of the recipient's client, which opens it
             // with the key the sender published.
             let historical = match principals.recipient_t1 {
                 Some(t1) if recipient_current.evidence.hash != t1 => {
-                    Some(history(owner, network, &principals.recipient, t1).await?)
+                    Some(history(owner, effective_network, &principals.recipient, t1).await?)
                 }
                 _ => None,
             };
             // Everything that can refuse the message is decided from its bytes, here and in the
             // store's own checks, before anything is stored or broadcast.
-            let input = crate::evm_dm_payment::validate_canonical_payment_set(
+            match admit_and_claim_canonical_dm(
+                &server,
                 request,
                 &recipient_current,
                 historical.as_ref(),
-                network,
-                evm_chain_id,
-                runtime.min_value_wei(),
-                runtime.payment_floor_wei(),
-            )?;
-            // A payment the node can never take is refused here, before anything is stored or
-            // delivered, so the sender learns it while nothing has happened yet.
-            if let Some(dead) = precheck_payments(runtime, input.payments()).await {
-                return dead_response(&input.request, network, &principals, dead.reason());
+                &principals,
+                effective_network,
+                effective_chain_id,
+                effective_min,
+                effective_floor,
+                lotus_target.map(|(_, adapter)| adapter.as_ref()),
+                Some(runtime),
+            )
+            .await?
+            {
+                DmAdmissionOutcome::Admitted { claim, new } => (claim, new),
+                DmAdmissionOutcome::Dead(response) => return Ok(response),
             }
-            let admitted = on_store(&server, move |owner| owner.claim(input, now_ms())).await?;
-            (admitted.claim, admitted.new)
         };
     // The message is in the recipient's inbox from here on, committed in the store every
     // replica reads. Nothing below can undo that.
@@ -166,11 +197,98 @@ pub(crate) async fn handle_put(
             observe_web_push(WebPushOutcome::Ineligible);
         }
     }
-    // Payments are handed to the node only once the message is known to be stored.
+    // Payments are handed to the node only once the message is known to be stored (EVM) or on
+    // idempotent repeat (Lotus payments were already accepted by Chronik before claim).
     if owner.may_broadcast_payments(&claim.policy.payload_hash, REBROADCAST_INTERVAL) {
-        broadcast_payments(runtime, &claim).await;
+        if let Some((_, lotus_adapter)) = lotus_target {
+            if !new {
+                broadcast_lotus_payments(lotus_adapter, &claim).await;
+            }
+        } else {
+            broadcast_payments(runtime, &claim).await;
+        }
     }
     accepted_response(&claim)
+}
+
+pub(crate) enum DmAdmissionOutcome {
+    Admitted {
+        claim: crate::store::evm_direct_messages::Claim,
+        new: bool,
+    },
+    Dead(Response),
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn admit_and_claim_canonical_dm(
+    server: &super::server::RegistryServer,
+    request: ExactRequest,
+    recipient_current: &crate::directory_admission::Current,
+    historical: Option<&crate::directory_admission::HistoricalEvidence>,
+    principals: &Principals,
+    effective_network: &str,
+    effective_chain_id: u64,
+    effective_min: u128,
+    effective_floor: u128,
+    lotus_adapter: Option<&crate::chains::bitcoin::BitcoinChainAdapter>,
+    evm_runtime: Option<&crate::evm_mailbox::EnabledEvmMailboxRuntime>,
+) -> Result<DmAdmissionOutcome> {
+    let input = crate::evm_dm_payment::validate_canonical_payment_set(
+        request,
+        recipient_current,
+        historical,
+        effective_network,
+        effective_chain_id,
+        effective_min,
+        effective_floor,
+    )?;
+    // A payment the node can never take is refused here, before anything is stored or
+    // delivered, so the sender learns it while nothing has happened yet.
+    if let Some(lotus_adapter) = lotus_adapter {
+        match admit_lotus_payments(lotus_adapter, &input.request).await {
+            LotusDmBroadcastDecision::Accepted => {}
+            LotusDmBroadcastDecision::Refused { reason, .. } => {
+                return Ok(DmAdmissionOutcome::Dead(dead_response(
+                    &input.request,
+                    effective_network,
+                    principals,
+                    reason,
+                )?));
+            }
+            LotusDmBroadcastDecision::Unavailable(_) => {
+                return Err(CanonicalError::Unavailable);
+            }
+        }
+    } else if let Some(runtime) = evm_runtime {
+        if let Some(dead) = precheck_payments(runtime, &input.evm_payments()).await {
+            return Ok(DmAdmissionOutcome::Dead(dead_response(
+                &input.request,
+                effective_network,
+                principals,
+                dead.reason(),
+            )?));
+        }
+    } else {
+        return Err(CanonicalError::Unavailable);
+    }
+    let admitted = on_store(server, move |owner| owner.claim(input, now_ms())).await?;
+    Ok(DmAdmissionOutcome::Admitted {
+        claim: admitted.claim,
+        new: admitted.new,
+    })
+}
+
+fn delivery_frame_network(request: &ExactRequest) -> Option<String> {
+    use frank_cbor::{relay_context, validate_frame, TypedPayload, ValidationResult};
+    let ValidationResult::Parsed(frame) =
+        validate_frame(request.delivery(), &relay_context()).ok()?
+    else {
+        return None;
+    };
+    match frame.typed.as_deref() {
+        Some(TypedPayload::DirectMessage { network, .. }) => Some(network.clone()),
+        _ => None,
+    }
 }
 
 /// Longest the relay waits on the event bus to announce a delivered message.

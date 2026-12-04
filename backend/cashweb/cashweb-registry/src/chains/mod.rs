@@ -93,6 +93,20 @@ pub enum IdentityError {
     GenesisHashMismatch(String),
 }
 
+/// Validated Lotus v2 payment policy attached to [`RelayChains`], backed by the configured
+/// [`BitcoinChainAdapter`] Chronik upstream for `network`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LotusPaymentPolicy {
+    /// Canonical Lotus v2 chain identifier (`lotus-v2-testnet` or `lotus-v2-regtest`).
+    pub network: &'static str,
+    /// Minimum DM stamp payment in Lotus atoms.
+    pub min_value_atoms: u64,
+    /// Optional 32-byte Lotus branch root receiving paid group writes on this network.
+    pub group_writes_payee_branch_root: Option<[u8; 32]>,
+    /// Minimum group write price in Lotus atoms.
+    pub group_writes_min_price_atoms: u64,
+}
+
 /// The relay's network and the adapters of every chain it is configured for.
 #[derive(Debug)]
 pub struct RelayChains {
@@ -101,6 +115,7 @@ pub struct RelayChains {
     evm: BTreeMap<&'static str, Arc<EvmChainAdapter>>,
     bitcoin: BTreeMap<&'static str, Arc<BitcoinChainAdapter>>,
     solana: BTreeMap<&'static str, Arc<SolanaChainAdapter>>,
+    lotus_payment: Option<LotusPaymentPolicy>,
 }
 
 impl RelayChains {
@@ -116,13 +131,43 @@ impl RelayChains {
         let network = conf
             .validate_network()
             .map_err(|error| ChainsStartError::InvalidConfig(error.to_string()))?;
-        let chains = Self::from_families(
+        let mut chains = Self::from_families(
             &network.id,
             &conf.evm_rpc,
             &conf.bitcoin_proxy,
             &conf.solana_proxy,
             env,
         )?;
+        if let Some(lotus_conf) = &conf.lotus_payment {
+            let lotus_desc =
+                cashweb_config::protocol_chain(&lotus_conf.network).ok_or_else(|| {
+                    ChainsStartError::InvalidConfig(format!(
+                        "unknown lotus payment network {:?}",
+                        lotus_conf.network
+                    ))
+                })?;
+            let adapter = chains.bitcoin(&lotus_desc.id).ok_or_else(|| {
+                ChainsStartError::InvalidConfig(format!(
+                    "lotus payment network {} has no configured bitcoin_proxy row",
+                    lotus_desc.id
+                ))
+            })?;
+            if !adapter.chronik_upstreams().is_configured() {
+                return Err(ChainsStartError::InvalidConfig(format!(
+                    "lotus payment network {} requires a Chronik upstream",
+                    lotus_desc.id
+                )));
+            }
+            let payee_branch_root = lotus_conf
+                .payee_branch_root()
+                .map_err(|e| ChainsStartError::InvalidConfig(e.to_string()))?;
+            chains.lotus_payment = Some(LotusPaymentPolicy {
+                network: lotus_desc.id.as_str(),
+                min_value_atoms: lotus_conf.min_value_atoms,
+                group_writes_payee_branch_root: payee_branch_root,
+                group_writes_min_price_atoms: lotus_conf.group_writes_min_price_atoms,
+            });
+        }
         if (conf.evm_mailbox.enabled || conf.forum.is_some()) && chains.network_adapter().is_none()
         {
             let row = conf
@@ -173,6 +218,7 @@ impl RelayChains {
             evm: BTreeMap::new(),
             bitcoin: BTreeMap::new(),
             solana: BTreeMap::new(),
+            lotus_payment: None,
         };
         if evm.enabled {
             let timeout = Duration::from_millis(evm.timeout_ms);
@@ -221,6 +267,27 @@ impl RelayChains {
     pub(crate) fn with_bitcoin(mut self, adapter: BitcoinChainAdapter) -> Self {
         self.bitcoin.insert(adapter.id(), Arc::new(adapter));
         self
+    }
+
+    /// `self` with a Lotus v2 payment policy configured (for tests).
+    #[cfg(test)]
+    pub(crate) fn with_lotus_payment(mut self, policy: LotusPaymentPolicy) -> Self {
+        self.lotus_payment = Some(policy);
+        self
+    }
+
+    /// Configured Lotus v2 payment policy, if `[registry.lotus_payment]` is enabled.
+    pub fn lotus_payment(&self) -> Option<&LotusPaymentPolicy> {
+        self.lotus_payment.as_ref()
+    }
+
+    /// Configured Lotus v2 payment policy together with its backing [`BitcoinChainAdapter`].
+    pub fn lotus_payment_adapter(
+        &self,
+    ) -> Option<(&LotusPaymentPolicy, &Arc<BitcoinChainAdapter>)> {
+        let policy = self.lotus_payment.as_ref()?;
+        let adapter = self.bitcoin.get(policy.network)?;
+        Some((policy, adapter))
     }
 
     /// The network this relay's directory, mailbox, forum and profiles run on.

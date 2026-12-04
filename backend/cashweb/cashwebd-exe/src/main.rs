@@ -883,34 +883,53 @@ async fn run(
     if let Some(forum) = &forum {
         Arc::clone(forum).spawn_reconciler(Arc::clone(&registry), FORUM_RECONCILE_INTERVAL);
     }
+    if let Some((lotus_policy, lotus_adapter)) = chains.lotus_payment_adapter() {
+        cashweb_registry::http::evm_topics::spawn_lotus_forum_reconciler(
+            lotus_policy.network,
+            Arc::clone(lotus_adapter),
+            Arc::clone(&registry),
+            FORUM_RECONCILE_INTERVAL,
+        );
+    }
     // Every write to a group this relay hosts is paid; there is no free or disabled mode. The
     // host reads each payer's account through the network's upstream before accepting a write,
     // so without one it refuses every new write (retryably) rather than accept unchecked ones.
     let public_origin = conf.public_origin().wrap_err("Invalid relay url")?.clone();
-    let group_writes = Arc::new(
-        match chains.network_adapter() {
-            Some(chain) => cashweb_registry::http::groups::GroupWriteRuntime::new(
-                Arc::clone(chain),
+    let mut group_writes = match chains.network_adapter() {
+        Some(chain) => cashweb_registry::http::groups::GroupWriteRuntime::new(
+            Arc::clone(chain),
+            &conf.registry.group_writes,
+            &public_origin,
+        ),
+        None => {
+            tracing::event!(
+                tracing::Level::WARN,
+                network = chains.network().id.as_str(),
+                "Group writes are refused by this relay: registry.network has no \
+                 [[registry.evm_rpc.chains]] upstream to check payments through"
+            );
+            cashweb_registry::http::groups::GroupWriteRuntime::without_upstream(
+                &chains.network().id,
                 &conf.registry.group_writes,
                 &public_origin,
-            ),
-            None => {
-                tracing::event!(
-                    tracing::Level::WARN,
-                    network = chains.network().id.as_str(),
-                    "Group writes are refused by this relay: registry.network has no \
-                     [[registry.evm_rpc.chains]] upstream to check payments through"
-                );
-                cashweb_registry::http::groups::GroupWriteRuntime::without_upstream(
-                    &chains.network().id,
-                    &conf.registry.group_writes,
-                    &public_origin,
-                )
-            }
+            )
         }
-        .map_err(bitcoinsuite_error::Report::msg)
-        .wrap_err("Invalid registry.group_writes")?,
-    );
+    }
+    .map_err(bitcoinsuite_error::Report::msg)
+    .wrap_err("Invalid registry.group_writes")?;
+    if let Some((lotus_policy, lotus_adapter)) = chains.lotus_payment_adapter() {
+        if let Some(payee_branch_root) = lotus_policy.group_writes_payee_branch_root {
+            group_writes = group_writes
+                .with_lotus(
+                    Arc::clone(lotus_adapter),
+                    payee_branch_root,
+                    lotus_policy.group_writes_min_price_atoms,
+                )
+                .map_err(bitcoinsuite_error::Report::msg)
+                .wrap_err("Invalid registry.lotus_payment group_writes")?;
+        }
+    }
+    let group_writes = Arc::new(group_writes);
     let our_peers = conf
         .registry
         .peers

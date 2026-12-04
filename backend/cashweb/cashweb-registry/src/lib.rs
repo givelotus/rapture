@@ -33,6 +33,7 @@ pub(crate) mod forum;
 pub mod group_write_payment;
 pub mod http;
 pub mod lotus_adapter;
+pub mod lotus_v2;
 pub mod metrics;
 pub mod network_tag;
 pub mod oracle;
