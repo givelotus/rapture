@@ -71,7 +71,7 @@ function writeCashWebSignIn(distDir) {
   }
 }
 
-const RAPTURE_DEFAULT_BASE_CHAIN = 'lotus-v2-testnet'
+const RAPTURE_DEFAULT_BASE_CHAIN = 'lotus-testnet'
 
 function isMainnetRpcChain(rpcChain) {
   return typeof rpcChain === 'string' && rpcChain.trim().endsWith('-mainnet')

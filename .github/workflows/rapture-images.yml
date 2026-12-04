@@ -25,8 +25,8 @@ on:
       wallet_network:
         description: Base wallet network for the Rapture PWA image
         type: choice
-        default: lotus-v2-testnet
-        options: [lotus-v2-testnet, monad-testnet]
+        default: lotus-testnet
+        options: [lotus-testnet, monad-testnet]
 
 permissions:
   contents: read

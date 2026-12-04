@@ -3,10 +3,10 @@
  *
  *   LOTUSD_BIN=<lotus>/daemon/.build/v2-current/lotusd yarn --cwd packages/bot regtest:serve
  *
- * Starts the networks in FRANK_REGTEST_CHAINS (default `monad-regtest,lotus-v2-regtest`: solonet
+ * Starts the networks in FRANK_REGTEST_CHAINS (default `monad-regtest,lotus-regtest`: solonet
  * for identity, messages and stamps, and a Lotus v2 `lotusd -regtest` for the main balance) and
  * the real relay on them (regtest-stack.ts), then prints the app command, with
- * QCLI_FRANK_BASE_CHAIN=lotus-v2-regtest when Lotus runs, and the faucet command:
+ * QCLI_FRANK_BASE_CHAIN=lotus-regtest when Lotus runs, and the faucet command:
  *
  *   yarn --cwd packages/bot regtest:lotus-fund <stack directory> <rxpi1... address> <XPI>
  *
@@ -22,8 +22,8 @@ import { startRegtestStack } from './regtest-stack'
 
 const ATOMS_PER_XPI = 1_000_000n
 const BURN = '0x000000000000000000000000000000000000dEaD'
-type Chain = 'xec-regtest' | 'monad-regtest' | 'lotus-v2-regtest'
-const KNOWN: readonly Chain[] = ['xec-regtest', 'monad-regtest', 'lotus-v2-regtest']
+type Chain = 'xec-regtest' | 'monad-regtest' | 'lotus-regtest'
+const KNOWN: readonly Chain[] = ['xec-regtest', 'monad-regtest', 'lotus-regtest']
 
 function xpiAtoms(text: string): bigint {
   const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text.trim())
@@ -32,7 +32,7 @@ function xpiAtoms(text: string): bigint {
 }
 
 async function serve() {
-  const chains = (process.env.FRANK_REGTEST_CHAINS ?? 'monad-regtest,lotus-v2-regtest')
+  const chains = (process.env.FRANK_REGTEST_CHAINS ?? 'monad-regtest,lotus-regtest')
     .split(',')
     .map(chain => chain.trim())
     .filter(Boolean)

@@ -281,9 +281,9 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       addressPrefix: "ecash",
       networkTag: "XEC1",
     }),
-    // A local Lotus v2 node in regtest mode (packages/wallet/lotus-v2). Native v7 transactions,
+    // A local Lotus v2 node in regtest mode (packages/wallet/lotus). Native v7 transactions,
     // 1 XPI = 1,000,000 atoms. Each run is a new chain: no public endpoint, operator checkpoint.
-    "lotus-v2-regtest": Object.freeze({
+    "lotus-regtest": Object.freeze({
       wallet: Object.freeze({ indexer: "chronik" }),
       kind: "lotus",
       curve: "secp256k1",
@@ -294,7 +294,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       addressPrefix: "rxpi",
       networkTag: "XP2R",
     }),
-    "lotus-v2-testnet": Object.freeze({
+    "lotus-testnet": Object.freeze({
       wallet: Object.freeze({ indexer: "chronik" }),
       kind: "lotus",
       curve: "secp256k1",

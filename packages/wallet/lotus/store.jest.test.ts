@@ -2,15 +2,15 @@
  * The Lotus v2 wallet's browser record: one key per chain, regtest run (checkpoint block) and
  * account; a stage 1-2 (`v1`) record of the same account is refused with the reset.
  */
-import { browserLotusV2WalletStore, LOTUS_V2_STORE_RESET, lotusV2StoreKey } from "./wallet";
+import { browserLotusWalletStore, LOTUS_STORE_RESET, lotusStoreKey } from "./wallet";
 
 const params = {
-  chainIdentifier: "lotus-v2-regtest",
+  chainIdentifier: "lotus-regtest",
   checkpointHash: "ab".repeat(32),
   firstAddress: "rxpi1pexample",
 };
 
-describe("browserLotusV2WalletStore", () => {
+describe("browserLotusWalletStore", () => {
   const storage = new Map<string, string>();
   beforeAll(() => {
     (globalThis as { localStorage?: unknown }).localStorage = {
@@ -24,21 +24,21 @@ describe("browserLotusV2WalletStore", () => {
   beforeEach(() => storage.clear());
 
   it("names the record by chain, run checkpoint and first address under the v2 prefix", () => {
-    expect(lotusV2StoreKey(params)).toBe(
-      `frank:lotus-v2-wallet:v2:lotus-v2-regtest:${"ab".repeat(32)}:rxpi1pexample`
+    expect(lotusStoreKey(params)).toBe(
+      `frank:lotus-v2-wallet:v2:lotus-regtest:${"ab".repeat(32)}:rxpi1pexample`
     );
-    const store = browserLotusV2WalletStore(params);
+    const store = browserLotusWalletStore(params);
     store.save("{}");
-    expect(storage.get(lotusV2StoreKey(params))).toBe("{}");
+    expect(storage.get(lotusStoreKey(params))).toBe("{}");
     expect(store.load()).toBe("{}");
     // Another run of the chain is another record.
-    expect(browserLotusV2WalletStore({ ...params, checkpointHash: "cd".repeat(32) }).load()).toBeUndefined();
+    expect(browserLotusWalletStore({ ...params, checkpointHash: "cd".repeat(32) }).load()).toBeUndefined();
   });
 
   it("refuses to open while a stage 1-2 record of the same account exists", () => {
-    storage.set("frank:lotus-v2-wallet:v1:lotus-v2-regtest:rxpi1pexample", "{}");
-    expect(() => browserLotusV2WalletStore(params).load()).toThrow(LOTUS_V2_STORE_RESET);
+    storage.set("frank:lotus-v2-wallet:v1:lotus-regtest:rxpi1pexample", "{}");
+    expect(() => browserLotusWalletStore(params).load()).toThrow(LOTUS_STORE_RESET);
     // Another account's old record is not this account's concern.
-    expect(browserLotusV2WalletStore({ ...params, firstAddress: "rxpi1pother" }).load()).toBeUndefined();
+    expect(browserLotusWalletStore({ ...params, firstAddress: "rxpi1pother" }).load()).toBeUndefined();
   });
 });

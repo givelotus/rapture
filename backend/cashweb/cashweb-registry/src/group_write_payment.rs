@@ -401,7 +401,7 @@ pub fn verify_group_write_payment(
 /// The hosting relay's Lotus v2 terms for paid group writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LotusGroupWritePolicy {
-    /// Canonical Lotus v2 chain identifier (`lotus-v2-testnet` or `lotus-v2-regtest`).
+    /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: String,
     /// P01 32-byte `ChainID` for `network`.
     pub chain_id: [u8; 32],
@@ -447,7 +447,7 @@ pub fn verify_lotus_group_write_payment(
             actual: network.to_owned(),
         });
     }
-    let decoded = crate::lotus_v2::decode_lotus_v2_tx_with_limit(
+    let decoded = crate::lotus::decode_lotus_tx_with_limit(
         raw_transaction,
         policy.chain_id,
         MAX_GROUP_PAYMENT_BYTES,

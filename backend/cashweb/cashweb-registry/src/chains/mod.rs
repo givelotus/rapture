@@ -97,7 +97,7 @@ pub enum IdentityError {
 /// [`BitcoinChainAdapter`] Chronik upstream for `network`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LotusPaymentPolicy {
-    /// Canonical Lotus v2 chain identifier (`lotus-v2-testnet` or `lotus-v2-regtest`).
+    /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: &'static str,
     /// Minimum DM stamp payment in Lotus atoms.
     pub min_value_atoms: u64,

@@ -18,7 +18,7 @@ import { openRelayUtxoChain } from "../chain/utxo-family";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { findLotusd, freePort, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { keyhashPaymentSize } from "./network";
-import { memoryLotusV2WalletStore } from "./wallet";
+import { memoryLotusWalletStore } from "./wallet";
 
 const lotusd = findLotusd();
 const cashwebd = process.env.CASHWEBD_BIN && existsSync(process.env.CASHWEBD_BIN) ? process.env.CASHWEBD_BIN : undefined;
@@ -72,8 +72,8 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
         "enabled = true",
         "",
         "[[registry.bitcoin_proxy.chains]]",
-        'id = "lotus-v2-regtest"',
-        'chronik_upstream_env = "LOTUS_V2_REGTEST_CHRONIK_URL"',
+        'id = "lotus-regtest"',
+        'chronik_upstream_env = "LOTUS_REGTEST_CHRONIK_URL"',
         `checkpoint_height = ${node.checkpoint.height}`,
         `checkpoint_hash = "${node.checkpoint.hash}"`,
         "",
@@ -85,7 +85,7 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
     );
     relay = spawn(cashwebd!, [config], {
       cwd: dir,
-      env: { ...process.env, LOTUS_V2_REGTEST_CHRONIK_URL: node.chronikUrl },
+      env: { ...process.env, LOTUS_REGTEST_CHRONIK_URL: node.chronikUrl },
       stdio: ["ignore", "pipe", "pipe"],
     });
     relay.stdout?.on("data", (chunk) => log.push(String(chunk)));
@@ -93,7 +93,7 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
     const deadline = Date.now() + 60_000;
     for (;;) {
       try {
-        const response = await fetch(`${relayUrl}/chain-rpc/lotus-v2-regtest/chronik/v2/status`);
+        const response = await fetch(`${relayUrl}/chain-rpc/lotus-regtest/chronik/v2/status`);
         if (response.ok) break;
       } catch {
         // not listening yet
@@ -119,16 +119,16 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
     const document = (await (await fetch(`${relayUrl}/chains`)).json()) as {
       chains: { id: string; operator_checkpoint?: { block_number: number; block_hash: string } }[];
     };
-    const row = document.chains.find((chain) => chain.id === "lotus-v2-regtest");
+    const row = document.chains.find((chain) => chain.id === "lotus-regtest");
     if (!row?.operator_checkpoint) throw new Error("the relay names no Lotus checkpoint");
     return { height: row.operator_checkpoint.block_number, hash: row.operator_checkpoint.block_hash };
   };
   const openWallet = async () => {
     const opened = openRelayUtxoChain({
-      chainIdentifier: "lotus-v2-regtest",
+      chainIdentifier: "lotus-regtest",
       relayBaseUrl: relayUrl,
       checkpoint: await checkpointFromRelay(),
-      lotusStoreFor: () => memoryLotusV2WalletStore(),
+      lotusStoreFor: () => memoryLotusWalletStore(),
     });
     const wallet = await opened.createWallet(Uint8Array.from(randomBytes(32)));
     return { chain: opened.chain, wallet, close: opened.close };
@@ -155,10 +155,10 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
 
   it("a wallet given a checkpoint the relay's chain does not have is refused", async () => {
     const opened = openRelayUtxoChain({
-      chainIdentifier: "lotus-v2-regtest",
+      chainIdentifier: "lotus-regtest",
       relayBaseUrl: relayUrl,
       checkpoint: { height: 1, hash: "ab".repeat(32) },
-      lotusStoreFor: () => memoryLotusV2WalletStore(),
+      lotusStoreFor: () => memoryLotusWalletStore(),
     });
     await expect(opened.createWallet(Uint8Array.from(randomBytes(32)))).rejects.toThrow(/not on the checkpoint chain/);
     await opened.close();

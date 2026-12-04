@@ -21,7 +21,7 @@
 //! lotusd/bitcoind binary just to stand up the regtest node in the first place, and that binary
 //! is unavailable both in CI (lotusd's upstream download bucket is permanently gone -- see
 //! `ensure-bitcoind.sh`) and in most local dev environments. `#[ignore]`d for the same reason as
-//! `lotus_adapter::tests::test_lotus_adapter` et al.
+//! `legacy_lotus_adapter::tests::test_legacy_lotus_adapter` et al.
 
 use std::ffi::OsString;
 

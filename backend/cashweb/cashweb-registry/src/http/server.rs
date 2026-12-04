@@ -1520,7 +1520,7 @@ mod spa_tests {
             enabled: true,
             chains: vec![
                 // An operator may write the hash in either case; it is advertised lowercase.
-                row("lotus-v2-regtest", 1, &lotus_hash.to_ascii_uppercase()),
+                row("lotus-regtest", 1, &lotus_hash.to_ascii_uppercase()),
                 row("xec-regtest", 101, &xec_regtest_hash),
                 row(
                     "xec-testnet",
@@ -1549,10 +1549,7 @@ mod spa_tests {
         let document: serde_json::Value =
             serde_json::from_slice(&response_bytes(response).await).unwrap();
         let chains = document["chains"].as_array().unwrap();
-        let lotus = chains
-            .iter()
-            .find(|c| c["id"] == "lotus-v2-regtest")
-            .unwrap();
+        let lotus = chains.iter().find(|c| c["id"] == "lotus-regtest").unwrap();
         assert_eq!(
             lotus["operator_checkpoint"],
             serde_json::json!({ "block_number": 1, "block_hash": lotus_hash })

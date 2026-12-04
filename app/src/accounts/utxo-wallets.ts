@@ -14,7 +14,7 @@ import {
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
 import { xecHtlcKeysOf, type XecHtlcKeys } from '@frank/wallet/ecash-wallet'
-import { LotusV2Wallet } from '@frank/wallet/lotus-v2/wallet'
+import { LotusWallet } from '@frank/wallet/lotus/wallet'
 import {
   requireRelayOperatorCheckpoint,
   requireRelayWalletRoute,
@@ -74,7 +74,7 @@ export function openUtxoWallet(
     })
     const wallet = await accountSession.createUtxoWallet(relayChain)
     if (sessionScope() !== scope) throw new Error('Account changed')
-    if (wallet instanceof LotusV2Wallet) {
+    if (wallet instanceof LotusWallet) {
       // Install the on-demand custody stamp key deriver at wallet open so previously-claimed
       // Lotus DM stamps loaded from storage are immediately spendable after an app reload.
       const messagingWallet = await accountSession

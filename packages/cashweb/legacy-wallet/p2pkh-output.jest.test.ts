@@ -1,19 +1,19 @@
 import { pubkeyHashFromOutputScript } from '@frank/nakamoto'
 
-import { LotusAdapter } from './lotus-adapter'
+import { LegacyLotusAdapter } from './legacy-lotus-adapter'
 
 // lotusd src/test/descriptor_tests.cpp descriptor_test.
 const LOTUSD_P2PKH = '76a9149a1c78a507689f6f54b847ad1cef1e614ee23f1e88ac'
 const LOTUSD_HASH = '9a1c78a507689f6f54b847ad1cef1e614ee23f1e'
 
-function adapter(): LotusAdapter {
+function adapter(): LegacyLotusAdapter {
   const chronikWs: { onMessage?: unknown } = {}
-  return new LotusAdapter({
+  return new LegacyLotusAdapter({
     chronikClient: {} as ConstructorParameters<
-      typeof LotusAdapter
+      typeof LegacyLotusAdapter
     >[0]['chronikClient'],
     chronikWs: chronikWs as ConstructorParameters<
-      typeof LotusAdapter
+      typeof LegacyLotusAdapter
     >[0]['chronikWs'],
   })
 }

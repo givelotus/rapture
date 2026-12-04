@@ -412,7 +412,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn local_quota_key_includes_the_resolved_chain() {
         let quota = FixedHourQuota::new(1);
-        let lotus = cashweb_config::protocol_chain("lotus-v2-testnet").unwrap();
+        let lotus = cashweb_config::protocol_chain("lotus-testnet").unwrap();
         let ecash = cashweb_config::protocol_chain("xec-regtest").unwrap();
         quota.charge_for_chain(lotus, "payer", 1, 0).await.unwrap();
         assert!(matches!(

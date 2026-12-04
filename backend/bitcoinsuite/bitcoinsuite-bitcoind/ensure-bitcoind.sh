@@ -138,7 +138,7 @@ linuxlotusd() {
 # is closed (`UserProjectAccountProblem`), not a transient outage. This repo
 # never needs a real `lotusd` (constraint 1 in PLAN.md: no self-hosted chain
 # infra for anything Frank actually ships) -- the only consumers are the
-# pre-existing Lotus-path integration tests (`lotus_adapter::tests::*`,
+# pre-existing Lotus-path integration tests (`legacy_lotus_adapter::tests::*`,
 # `registry::tests::test_registry_metadata*`, `test_registy_topics`), which
 # already fail in every environment without a populated lotusd binary and are
 # treated as known-unrelated failures throughout this port. Don't let that

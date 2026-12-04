@@ -296,7 +296,7 @@ fn canonical_signed_set(
     let mut destinations = HashSet::new();
     let mut decoded = Vec::with_capacity(payments.len());
     let mut total = 0u128;
-    if let Some(lotus_chain_id) = crate::lotus_v2::chain_id_for_network(&policy.network) {
+    if let Some(lotus_chain_id) = crate::lotus::chain_id_for_network(&policy.network) {
         let mut seen_branch_roots = HashSet::new();
         for (position, (member, raw)) in payments.iter().zip(request.raw_transactions()).enumerate()
         {
@@ -307,8 +307,8 @@ fn canonical_signed_set(
             {
                 return Err(Error::Invalid);
             }
-            let signed = crate::lotus_v2::decode_lotus_v2_tx(raw, lotus_chain_id)
-                .map_err(|_| Error::Invalid)?;
+            let signed =
+                crate::lotus::decode_lotus_tx(raw, lotus_chain_id).map_err(|_| Error::Invalid)?;
             if signed.is_coinbase() {
                 return Err(Error::Invalid);
             }
@@ -557,11 +557,11 @@ pub(crate) async fn broadcast_lotus_payments(
 ) -> Vec<std::result::Result<&'static str, String>> {
     use crate::chains::bitcoin::ChronikBroadcastOutcome;
     let payload_hash = hex::encode(claim.policy.payload_hash);
-    let chain_id = crate::lotus_v2::chain_id_for_network(&claim.policy.network);
+    let chain_id = crate::lotus::chain_id_for_network(&claim.policy.network);
     let sends = claim.request.raw_transactions().map(|raw| {
         let payload_hash = &payload_hash;
         let tx_hash = chain_id
-            .and_then(|cid| crate::lotus_v2::decode_lotus_v2_tx(raw, cid).ok())
+            .and_then(|cid| crate::lotus::decode_lotus_tx(raw, cid).ok())
             .map(|tx| hex::encode(tx.txid))
             .unwrap_or_else(|| hex::encode(blake3::hash(raw).as_bytes()));
         async move {
@@ -766,7 +766,7 @@ pub(crate) fn judge_payments(
 /// wakeup policy. Excludes sender change outputs on UTXO chains (Lotus v2). This is not payment
 /// settlement evidence and does not alter the durable admitted policy or recipient amount.
 pub(crate) fn submitted_stamp_value_wei(claim: &crate::store::evm_direct_messages::Claim) -> u128 {
-    if let Some(chain_id) = crate::lotus_v2::chain_id_for_network(&claim.policy.network) {
+    if let Some(chain_id) = crate::lotus::chain_id_for_network(&claim.policy.network) {
         use frank_cbor::{relay_context, validate_frame, TypedPayload, ValidationResult};
         let Ok(ValidationResult::Parsed(frame)) =
             validate_frame(claim.request.delivery(), &relay_context())
@@ -781,7 +781,7 @@ pub(crate) fn submitted_stamp_value_wei(claim: &crate::store::evm_direct_message
             .zip(claim.request.raw_transactions())
             .filter_map(|(member, raw)| {
                 let branch_root: [u8; 32] = member.address.as_slice().try_into().ok()?;
-                let tx = crate::lotus_v2::decode_lotus_v2_tx(raw, chain_id).ok()?;
+                let tx = crate::lotus::decode_lotus_tx(raw, chain_id).ok()?;
                 let (_, paid_atoms) = tx.value_paid_to_branch_root(&branch_root)?;
                 Some(paid_atoms)
             })

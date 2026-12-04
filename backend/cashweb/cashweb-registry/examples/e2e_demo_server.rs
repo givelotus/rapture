@@ -5,9 +5,9 @@
 //! modules), not a replacement for `cashwebd-exe`. It differs from `cashwebd-exe`'s `main.rs` in
 //! exactly one way: the `ChainAdapter` it wires in.
 //!
-//! ## Why not `cashwebd-exe`/`LotusAdapter` as-is
+//! ## Why not `cashwebd-exe`/`LegacyLotusAdapter` as-is
 //!
-//! `cashwebd-exe` always wires `Registry` up to a real `LotusAdapter`, which needs a real,
+//! `cashwebd-exe` always wires `Registry` up to a real `LegacyLotusAdapter`, which needs a real,
 //! reachable `lotusd`-compatible bitcoind RPC endpoint (see `cashwebd-exe/src/main.rs`,
 //! `RegistryTestInstance::setup` in `src/test_instance.rs`, and every `tests/*.rs` live/http test
 //! in this crate, all of which spin up a real regtest `bitcoind` via `BITCOINSUITE_BIN_DIR`). No
@@ -21,7 +21,7 @@
 //! regardless of POP's payment gate being disabled (ticket #35). `validate_burn_tx`/
 //! `validate_burn_txs` (`src/registry.rs`) unconditionally call `self.chain_adapter.{get_tx,
 //! test_accept,submit_tx}` for that burn tx, chain-adapter-agnostic in principle but, via
-//! `LotusAdapter`, backed by a real bitcoind RPC call in practice.
+//! `LegacyLotusAdapter`, backed by a real bitcoind RPC call in practice.
 //!
 //! [`DemoChainAdapter`] below is a permissive stand-in for exactly that: it accepts any raw tx
 //! unconditionally and never reports one as already-known, so `put_metadata` proceeds without

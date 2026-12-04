@@ -366,7 +366,7 @@ pub enum TopicBurnError {
     Undecodable(EvmTxError),
     /// The Lotus v7 burn transaction failed strict P01 decoding or verification.
     #[error("the Lotus v7 burn transaction is invalid: {0}")]
-    LotusTx(crate::lotus_v2::LotusV2Error),
+    LotusTx(crate::lotus::LotusError),
     /// Two burns in the same set have the same transaction ID.
     #[error("the burn set repeats a transaction ID")]
     DuplicateBurnTx,
@@ -472,7 +472,7 @@ pub fn check_topic_burn_before_broadcast(
     event: &TopicEvent,
     policy: &TopicBurnPolicy,
 ) -> Result<CheckedTopicBurn, TopicBurnError> {
-    if let Some(lotus_chain_id) = crate::lotus_v2::chain_id_for_network(event.network()) {
+    if let Some(lotus_chain_id) = crate::lotus::chain_id_for_network(event.network()) {
         return check_lotus_topic_burn_before_broadcast(event, policy, lotus_chain_id);
     }
     let mut members = Vec::with_capacity(event.burn_txs().len());
@@ -518,11 +518,11 @@ fn check_lotus_topic_burn_before_broadcast(
             index,
             reason: Box::new(reason),
         };
-        let decoded = crate::lotus_v2::decode_lotus_v2_tx(raw, chain_id)
+        let decoded = crate::lotus::decode_lotus_tx(raw, chain_id)
             .map_err(|err| member(TopicBurnError::LotusTx(err)))?;
         if decoded.is_coinbase() {
             return Err(member(TopicBurnError::LotusTx(
-                crate::lotus_v2::LotusV2Error::InvalidShape("coinbase cannot fund a forum burn"),
+                crate::lotus::LotusError::InvalidShape("coinbase cannot fund a forum burn"),
             )));
         }
         if !seen_txids.insert(decoded.txid) {

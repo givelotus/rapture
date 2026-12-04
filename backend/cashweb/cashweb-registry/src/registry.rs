@@ -59,7 +59,7 @@ pub struct Registry {
     /// Ecc for verifying secp256k1 signatures.
     ecc: EccSecp256k1,
     /// Chain boundary used for testing and broadcasting burn txs. Lotus-backed today (see
-    /// [`crate::lotus_adapter::LotusAdapter`]), but abstracted behind [`ChainAdapter`] so a
+    /// [`crate::legacy_lotus_adapter::LegacyLotusAdapter`]), but abstracted behind [`ChainAdapter`] so a
     /// different chain can be substituted without touching this struct.
     chain_adapter: Arc<dyn ChainAdapter>,
     /// Whether server is running on a mainnet or regtest network.
@@ -1041,7 +1041,7 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        lotus_adapter::LotusAdapter,
+        legacy_lotus_adapter::LegacyLotusAdapter,
         proto,
         registry::{
             GetMetadataRangeResult, PutBlockchainAction, PutMessageResult, PutMetadataResult,
@@ -1056,7 +1056,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     // Needs a real bitcoind/lotusd binary under `BITCOINSUITE_BIN_DIR` -- see
-    // `lotus_adapter::tests::test_lotus_adapter`'s comment for why this is unavailable in CI and
+    // `legacy_lotus_adapter::tests::test_legacy_lotus_adapter`'s comment for why this is unavailable in CI and
     // intentionally not chased down right now.
     #[ignore = "requires a real bitcoind/lotusd binary; see comment above"]
     async fn test_registry_metadata() -> Result<()> {
@@ -1075,7 +1075,7 @@ mod tests {
 
         let registry = Registry::new(
             db,
-            Arc::new(LotusAdapter::new(bitcoind.clone())),
+            Arc::new(LegacyLotusAdapter::new(bitcoind.clone())),
             Net::Regtest,
         );
 
@@ -1469,7 +1469,7 @@ mod tests {
 
         let registry = Registry::new(
             db,
-            Arc::new(LotusAdapter::new(bitcoind.clone())),
+            Arc::new(LegacyLotusAdapter::new(bitcoind.clone())),
             Net::Regtest,
         );
 
@@ -1620,7 +1620,7 @@ mod tests {
 
         let registry = Registry::new(
             db,
-            Arc::new(LotusAdapter::new(bitcoind.clone())),
+            Arc::new(LegacyLotusAdapter::new(bitcoind.clone())),
             Net::Regtest,
         );
 

@@ -22,7 +22,7 @@ import {
 
 import { fromHex, legacyChronikTxid, toHex } from "./network";
 
-export interface LotusV2IndexedCoin {
+export interface LotusIndexedCoin {
   /** Wire-order txid. */
   readonly txid: string;
   readonly outIdx: number;
@@ -35,23 +35,23 @@ export interface LotusV2IndexedCoin {
 }
 
 /** The node answered and refused the transaction; it was not accepted by this call. */
-export class LotusV2BroadcastRefused extends Error {
+export class LotusBroadcastRefused extends Error {
   constructor(readonly reason?: string) {
     super(reason ? `The network refused the transaction: ${reason}` : "The network refused the transaction");
-    this.name = "LotusV2BroadcastRefused";
+    this.name = "LotusBroadcastRefused";
   }
 }
 
-export interface LotusV2Indexer {
+export interface LotusIndexer {
   /** Confirmed unspent native coins locked to exactly `root` (one branch, path `[[0]]`). */
-  listUnspent(root: string): Promise<readonly LotusV2IndexedCoin[]>;
+  listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** True once a confirmed output was ever locked to `root`. */
   hasHistory(root: string): Promise<boolean>;
   /** Every confirmed native output ever locked to exactly `root`, spent or not (History). */
-  listOutputs(root: string): Promise<readonly LotusV2IndexedCoin[]>;
+  listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
-  /** Throws {@link LotusV2BroadcastRefused} when the node says no; any other error is unknown. */
+  /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
   broadcast(rawHex: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
@@ -73,11 +73,11 @@ interface V2Record {
 
 const ZERO_TOKEN = "00".repeat(32);
 
-export function chronikLotusV2Indexer(params: {
+export function chronikLotusIndexer(params: {
   /** Chronik base URL, without a trailing slash. */
   readonly url: string;
   readonly fetch?: typeof fetch;
-}): LotusV2Indexer {
+}): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
   const isProtobuf = (response: Response) =>
@@ -116,7 +116,7 @@ export function chronikLotusV2Indexer(params: {
     record.branches[0] === root &&
     JSON.stringify(record.paths) === "[[0]]";
   const list = async (route: string, root: string, unspentOnly: boolean) => {
-    const coins: LotusV2IndexedCoin[] = [];
+    const coins: LotusIndexedCoin[] = [];
     let cursor: string | null = null;
     // Bounded: 100 pages of 100 outputs per address is far more than a wallet address holds.
     for (let page = 0; page < 100; page++) {
@@ -185,7 +185,7 @@ export function chronikLotusV2Indexer(params: {
         // Keep its journal until confirmation, even if another indexer does not see it yet.
         if (/^(?:transaction already in (?:the )?block ?chain|txn-already-(?:known|in-mempool))\b/i.test(reason))
           return;
-        if (reason && reason !== "upstream Chronik error") throw new LotusV2BroadcastRefused(reason);
+        if (reason && reason !== "upstream Chronik error") throw new LotusBroadcastRefused(reason);
       }
       throw new Error(`Lotus Chronik /broadcast-tx: HTTP ${response.status}`);
     },

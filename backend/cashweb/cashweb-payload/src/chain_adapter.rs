@@ -1,7 +1,7 @@
 //! Module defining the [`ChainAdapter`] boundary: the abstraction between cashweb's
 //! chain-agnostic protocol logic and a specific underlying blockchain.
 //!
-//! Today the only implementation is Lotus (see `cashweb_registry::lotus_adapter::LotusAdapter`,
+//! Today the only implementation is Lotus (see `cashweb_registry::legacy_lotus_adapter::LegacyLotusAdapter`,
 //! which wraps `bitcoinsuite_bitcoind::rpc_client::BitcoindRpcClient`). The trait exists so a
 //! future chain (e.g. Monad) can be supported by adding a new impl of this trait, instead of a
 //! rewrite of the protocol-level code (registry, HTTP handlers) that depends on it.

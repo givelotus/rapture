@@ -254,7 +254,7 @@ export interface DirectMessageReceived {
 }
 
 export interface StampPaymentInfo {
-  /** Canonical payment network (`lotus-v2-testnet`, `lotus-v2-regtest`, `monad-testnet`, etc.). */
+  /** Canonical payment network (`lotus-testnet`, `lotus-regtest`, `monad-testnet`, etc.). */
   network?: string;
   txHash: string;
   /** Output index (`vout`) for UTXO-family stamps (0 for Lotus v7 DM stamps). */
@@ -532,7 +532,7 @@ export interface DirectMessageClient {
     /** Raw native-chain value attached as the mandatory stamp payment. */
     stampValue?: bigint;
     /** Optional Lotus v7 stamp payer when the relay advertises a Lotus payment network. */
-    lotusStampPayer?: import("../lotus-v2/stamp-payer").LotusV2StampPayer;
+    lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
     onPreparationProgress?: (
       progress: DirectMessagePreparationProgress
     ) => void;

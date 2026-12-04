@@ -94,11 +94,11 @@ pub const PROTOCOL_NETWORK_TAGS: &[ProtocolNetworkTagEntry] = &[
     },
     ProtocolNetworkTagEntry {
         network_tag: b"XP2T",
-        chain_id: "lotus-v2-testnet",
+        chain_id: "lotus-testnet",
     },
     ProtocolNetworkTagEntry {
         network_tag: b"XP2R",
-        chain_id: "lotus-v2-regtest",
+        chain_id: "lotus-regtest",
     },
     ProtocolNetworkTagEntry {
         network_tag: b"SOL1",

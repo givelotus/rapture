@@ -1,46 +1,46 @@
 /**
  * The Lotus v2 network as a `NativeAssetChain`: amounts, addresses and native transfers over a
- * {@link LotusV2Wallet} using the Lotus v2 network selected by the protocol registry.
+ * {@link LotusWallet} using the Lotus v2 network selected by the protocol registry.
  */
 import type { NativeAssetChain } from "../chain/active-chain";
 import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
 import type { ChainTransaction, NativeWalletHandle } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
-import type { LotusV2Indexer } from "./chronik";
-import { lotusV2AddressRoot } from "./network";
-import { LotusV2Wallet, lotusV2NetworkOf, type LotusV2WalletStore } from "./wallet";
+import type { LotusIndexer } from "./chronik";
+import { lotusAddressRoot } from "./network";
+import { LotusWallet, lotusNetworkOf, type LotusWalletStore } from "./wallet";
 
-export interface LotusV2ChainConfig {
+export interface LotusChainConfig {
   readonly chainIdentifier: string;
-  readonly indexer: LotusV2Indexer;
+  readonly indexer: LotusIndexer;
   /** The block that identifies the network in the configured indexer. */
   readonly checkpoint: { readonly height: number; readonly hash: string };
   readonly storeFor: (
     firstAddress: string,
     checkpoint: { readonly height: number; readonly hash: string }
-  ) => LotusV2WalletStore;
+  ) => LotusWalletStore;
 }
 
-export interface LotusV2Chain extends Omit<NativeAssetChain, "createWallet"> {
+export interface LotusChain extends Omit<NativeAssetChain, "createWallet"> {
   /** `seed`: the `ecash-bch-wallet` domain root32 or the original BIP39 seed64. */
-  createWallet(seed: Uint8Array): Promise<LotusV2Wallet>;
+  createWallet(seed: Uint8Array): Promise<LotusWallet>;
 }
 
-function requireLotusWallet(wallet: NativeWalletHandle, chainIdentifier: string): LotusV2Wallet {
-  if (!(wallet instanceof LotusV2Wallet) || wallet.chainIdentifier !== chainIdentifier)
+function requireLotusWallet(wallet: NativeWalletHandle, chainIdentifier: string): LotusWallet {
+  if (!(wallet instanceof LotusWallet) || wallet.chainIdentifier !== chainIdentifier)
     throw new Error(`Expected a Lotus v2 wallet on ${chainIdentifier}, got ${wallet.chainIdentifier}`);
   return wallet;
 }
 
-export function createLotusV2Chain(config: LotusV2ChainConfig): LotusV2Chain {
-  const network = lotusV2NetworkOf(config.chainIdentifier);
+export function createLotusChain(config: LotusChainConfig): LotusChain {
+  const network = lotusNetworkOf(config.chainIdentifier);
   const entry = getChainRegistryEntry(config.chainIdentifier)!;
   const decimals = entry.nativeDecimals ?? 6;
   const { chainIdentifier } = config;
   const parse = (input: string) => {
     try {
       const text = input.trim().toLowerCase();
-      lotusV2AddressRoot(network, text);
+      lotusAddressRoot(network, text);
       return { raw: text };
     } catch {
       return undefined;
@@ -62,7 +62,7 @@ export function createLotusV2Chain(config: LotusV2ChainConfig): LotusV2Chain {
     formatAddress: (address) => address.raw,
     parseAddress: parse,
     createWallet: (seed) =>
-      LotusV2Wallet.create({
+      LotusWallet.create({
         chainIdentifier,
         seed,
         indexer: config.indexer,

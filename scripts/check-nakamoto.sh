@@ -34,4 +34,4 @@ done
 
 printf '%s\n' 'Checking CashWeb and Wallet integration against the published SDK'
 yarn --cwd packages/cashweb jest --watchman=false --runInBand
-yarn --cwd packages/wallet jest --watchman=false --runInBand 'evm-identity|sdk-registry|lotus-v2/(network|chronik)'
+yarn --cwd packages/wallet jest --watchman=false --runInBand 'evm-identity|sdk-registry|lotus/(network|chronik)'

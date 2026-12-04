@@ -2,7 +2,7 @@
  * `ChainAdapter` is the boundary between `Wallet`'s logic (key derivation, coin selection,
  * transaction building, UTXO bookkeeping) and a specific underlying blockchain.
  *
- * Today the only implementation is Lotus (see `./lotus-adapter.ts`, which wraps
+ * Today the only implementation is Lotus (see `./legacy-lotus-adapter.ts`, which wraps
  * `bitcore-lib-xpi` for script decoding and `chronik-client` for chain reads/writes). The
  * interface exists so a future chain (e.g. Monad) can be supported by adding a new
  * implementation of `ChainAdapter`, instead of a rewrite of `Wallet`.

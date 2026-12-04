@@ -27,7 +27,7 @@ import {
 } from "@frank/wallet/chain/evm-chain";
 import type { ReceivedPayment } from "@frank/wallet/chain";
 import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
-import { LOTUS_V2_DUST_ATOMS } from "@frank/wallet/lotus-v2/wallet";
+import { LOTUS_DUST_ATOMS } from "@frank/wallet/lotus/wallet";
 
 import {
   fetchMonadProfilesSince,
@@ -866,7 +866,7 @@ export class FrankBotHost {
 
         lookupPeer: (addr: string) => directory.lookupPeer(addr),
         minimumStampWei: async () => {
-          if (openedLotus) return LOTUS_V2_DUST_ATOMS;
+          if (openedLotus) return LOTUS_DUST_ATOMS;
           return (
             (await this.chain.directMessages
               .minimumStamp?.({ wallet })
@@ -2233,7 +2233,7 @@ export class FrankBotHost {
       message.stampPayments.some((p) => p.network === instance.lotus?.network);
     if (
       isLotus
-        ? message.stampValueWei < LOTUS_V2_DUST_ATOMS
+        ? message.stampValueWei < LOTUS_DUST_ATOMS
         : message.stampValueWei <= this.options.minStampValueWei
     )
       return 0n;
@@ -2298,7 +2298,7 @@ export class FrankBotHost {
       // without paying out more than came in; a small receipt that cannot cover a dust reply
       // plus fee gets a free reply.
       const netAvailable = paidWei - LOTUS_REPLY_FEE_HEADROOM_ATOMS;
-      if (netAvailable < LOTUS_V2_DUST_ATOMS) return 0n;
+      if (netAvailable < LOTUS_DUST_ATOMS) return 0n;
       const ceiling =
         this.options.lotusStampValueAtoms ?? LOTUS_DEFAULT_REPLY_STAMP_ATOMS;
       return netAvailable < ceiling ? netAvailable : ceiling;
@@ -2926,7 +2926,7 @@ export class FrankBotHost {
   ): Promise<bigint> {
     if (valueWei <= 0n) return 0n;
     if (instance.lotus) {
-      return valueWei < LOTUS_V2_DUST_ATOMS ? 0n : valueWei;
+      return valueWei < LOTUS_DUST_ATOMS ? 0n : valueWei;
     }
     const floor = await this.chain.directMessages
       .minimumStamp?.({ wallet: instance.wallet })

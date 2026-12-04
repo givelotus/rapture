@@ -6,7 +6,7 @@
  * and does not implement any part of the Monad HTTP JSON-RPC path (`./monad-http.ts`, a
  * sibling ticket's file). It's a standalone building block: whoever assembles the eventual
  * `MonadAdapter` (tracked in the parent ticket) can wrap `subscribeMonadNewBlocks` to implement
- * `ChainAdapter.subscribeNewBlocks`, mirroring `LotusAdapter`'s block-listener shape.
+ * `ChainAdapter.subscribeNewBlocks`, mirroring `LegacyLotusAdapter`'s block-listener shape.
  *
  * Reconnect behavior: on a dropped connection (close or error), this automatically reconnects
  * with exponential backoff (capped) and re-issues `eth_subscribe("newHeads")` on every

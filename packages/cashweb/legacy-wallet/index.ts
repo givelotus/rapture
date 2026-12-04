@@ -10,7 +10,7 @@ import { WalletInput, WalletOutput, WalletTransaction } from './wallet-tx'
 import { Utxo, utxoPrivateKeyFromSecret, type UtxoPrivateKey } from '../types/utxo'
 import { ChronikClient, WsEndpoint } from 'chronik-client'
 import { AddressEvent, ChainAdapter } from './chain-adapter'
-import { LotusAdapter } from './lotus-adapter'
+import { LegacyLotusAdapter } from './legacy-lotus-adapter'
 import {
   lotusFromPrivateKey,
   p2pkhHashFromPublicKey,
@@ -308,7 +308,7 @@ export class Wallet {
   }) {
     this.chronikClient = chronikClient
     this.chronikWs = chronikWs
-    this.chainAdapter = new LotusAdapter({ chronikClient, chronikWs })
+    this.chainAdapter = new LegacyLotusAdapter({ chronikClient, chronikWs })
   }
 
   setXPrivKey(xPrivKey: HdPrivateSource) {

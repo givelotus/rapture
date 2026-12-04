@@ -37,8 +37,8 @@ export const DEFAULT_CHAIN_STATIC_STAMP_COIN: Readonly<Record<string, string>> =
     "xec-mainnet": "100",
     "doge-testnet": "1",
     "doge-mainnet": "1",
-    "lotus-v2-testnet": "1",
-    "lotus-v2-regtest": "1",
+    "lotus-testnet": "1",
+    "lotus-regtest": "1",
   });
 
 export function defaultStaticStampForChain(chainIdentifier: string): string {

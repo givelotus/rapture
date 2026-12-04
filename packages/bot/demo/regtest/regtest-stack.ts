@@ -32,8 +32,8 @@
  * chain ID 20143; one long-running chain shared by every run, see monad-regtest.ts). With
  * `monad-regtest` the relay's message mailbox and EVM proxy run on it, so wallets can message and
  * pay stamps: monad-wallets.ts opens them.
- * `lotus-v2-regtest` (a Lotus v2 `lotusd -regtest` with Chronik, LOTUSD_BIN; see lotus-regtest.ts) is a third:
- * the Lotus v2 base wallet reads and sends through `${relayUrl}/chain-rpc/lotus-v2-regtest/chronik`.
+ * `lotus-regtest` (a Lotus v2 `lotusd -regtest` with Chronik, LOTUSD_BIN; see lotus-regtest.ts) is a third:
+ * the Lotus v2 base wallet reads and sends through `${relayUrl}/chain-rpc/lotus-regtest/chronik`.
  * `regtest:serve` (serve.ts) keeps a stack running for the app (`yarn dev`).
  */
 import { execFile } from 'child_process'
@@ -231,7 +231,7 @@ export async function startRegtestStack(
   options: {
     env?: Record<string, string | undefined>
     /** Which networks to run (default eCash only). */
-    chains?: ReadonlyArray<'xec-regtest' | 'monad-regtest' | 'lotus-v2-regtest'>
+    chains?: ReadonlyArray<'xec-regtest' | 'monad-regtest' | 'lotus-regtest'>
     /** How often eCash and Lotus make a block without being asked (default 3000 ms). */
     blockIntervalMs?: number
     /** How many independent relays to run on the same networks (default 1). */
@@ -306,7 +306,7 @@ export async function startRegtestStack(
     if (wanted.includes('xec-regtest')) {
       chains.push(await startEcashRegtest({ stateDir, blockIntervalMs: options.blockIntervalMs, env }))
     }
-    if (wanted.includes('lotus-v2-regtest')) {
+    if (wanted.includes('lotus-regtest')) {
       chains.push(await startLotusRegtest({ stateDir, blockIntervalMs: options.blockIntervalMs, env }))
     }
 

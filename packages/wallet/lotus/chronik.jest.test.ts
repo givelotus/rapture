@@ -5,12 +5,12 @@ import {
   Tx,
 } from "chronik-client/dist/proto/chronik";
 
-import { chronikLotusV2Indexer, LotusV2BroadcastRefused } from "./chronik";
+import { chronikLotusIndexer, LotusBroadcastRefused } from "./chronik";
 import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
-import { LotusV2Wallet } from "./wallet";
+import { LotusWallet } from "./wallet";
 
 const txid = "0123456789abcdef".repeat(4);
-const base = "https://relay.example/chain-rpc/lotus-v2-testnet/chronik";
+const base = "https://relay.example/chain-rpc/lotus-testnet/chronik";
 const protobuf = (bytes: Uint8Array, status = 200) =>
   new Response(Uint8Array.from(bytes), {
     status,
@@ -21,7 +21,7 @@ test("looks up the legacy txid and recognizes the relay's redacted 404", async (
   const fetch = jest.fn().mockResolvedValue(
     protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
   );
-  const indexer = chronikLotusV2Indexer({ url: base, fetch });
+  const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.transactionState(txid)).resolves.toBe("unknown");
   expect(fetch).toHaveBeenCalledWith(`${base}/tx/${legacyChronikTxid(txid)}`);
@@ -36,7 +36,7 @@ test("distinguishes a mempool transaction, confirmation, and a failed upstream",
     .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).finish()))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValueOnce(new Response(null, { status: 502 }));
-  const indexer = chronikLotusV2Indexer({ url: base, fetch });
+  const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.transactionState(txid)).resolves.toBe("pending");
   await expect(indexer.transactionState(txid)).resolves.toBe("confirmed");
@@ -52,7 +52,7 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
       protobuf(ChronikError.encode({ msg: "min relay fee not met" }).finish(), 400)
     )
     .mockResolvedValueOnce(new Response(null, { status: 502 }));
-  const indexer = chronikLotusV2Indexer({ url: base, fetch });
+  const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.broadcast("0123")).resolves.toBeUndefined();
   const [path, request] = fetch.mock.calls[0];
@@ -62,12 +62,12 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
     headers: { "content-type": "application/x-protobuf" },
   });
   expect(BroadcastTxRequest.decode(request.body).rawTx).toEqual(fromHex("0123"));
-  await expect(indexer.broadcast("0123")).rejects.toBeInstanceOf(LotusV2BroadcastRefused);
+  await expect(indexer.broadcast("0123")).rejects.toBeInstanceOf(LotusBroadcastRefused);
   await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
 });
 
 test("a restart keeps the original input claimed when the node already knows the payment", async () => {
-  const chainIdentifier = "lotus-v2-testnet";
+  const chainIdentifier = "lotus-testnet";
   const checkpoint = {
     height: 1,
     hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8",
@@ -100,12 +100,12 @@ test("a restart keeps the original input claimed when the node already knows the
         )
       : protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
   );
-  const wallet = await LotusV2Wallet.create({
+  const wallet = await LotusWallet.create({
     chainIdentifier,
     checkpoint,
     seed: new Uint8Array(32).fill(9),
     indexer: {
-      ...chronikLotusV2Indexer({ url: base, fetch }),
+      ...chronikLotusIndexer({ url: base, fetch }),
       blockHash: async () => checkpoint.hash,
       hasHistory: async () => false,
     },

@@ -2,7 +2,7 @@
 
 /**
  * The Wallet page when the host configures Lotus v2 as the account's main balance
- * (QCLI_FRANK_BASE_CHAIN=lotus-v2-regtest, accounts/base-wallet.ts): `/wallet` is the Lotus
+ * (QCLI_FRANK_BASE_CHAIN=lotus-regtest, accounts/base-wallet.ts): `/wallet` is the Lotus
  * wallet, its receive address and History come from the session's Lotus wallet (opened through
  * `openUtxoWallet`, as Send and the balance open it), and Send goes to its canonical network.
  * The messaging chain (Monad) is not consulted for any of it.
@@ -13,7 +13,7 @@ import type { NativeTransferRecord } from '@frank/wallet/chain'
 
 enableAutoUnmount(afterEach)
 
-const LOTUS = 'lotus-v2-regtest'
+const LOTUS = 'lotus-regtest'
 const ADDRESS =
   'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u'
 const TXID_SENT = 'aa'.repeat(32)
@@ -23,7 +23,7 @@ jest.mock('src/accounts/base-wallet', () => ({
   BASE_CHAIN_SETTING: 'QCLI_FRANK_BASE_CHAIN',
   MAIN_WALLET_CHAIN: jest
     .requireActual('@frank/wallet/chain/chains-registry')
-    .getChainRegistryEntry('lotus-v2-regtest'),
+    .getChainRegistryEntry('lotus-regtest'),
 }))
 
 const mockTransfers = jest.fn(
