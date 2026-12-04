@@ -86,6 +86,18 @@ pub(crate) async fn handle_put(
                 u128::from(lotus_policy.min_value_atoms),
                 u128::from(lotus_policy.min_value_atoms),
             )
+        } else if let Some(lotus_policy) = server
+            .chains
+            .lotus_payment()
+            .filter(|policy| policy.exclusive)
+        {
+            return match delivery_network.as_deref() {
+                Some(net) if net == lotus_policy.network => Err(CanonicalError::Unavailable),
+                Some(_) => Err(CanonicalError::UnsupportedPaymentNetwork {
+                    expected: lotus_policy.network,
+                }),
+                None => Err(CanonicalError::Invalid),
+            };
         } else {
             (
                 network,
@@ -233,6 +245,17 @@ pub(crate) async fn admit_and_claim_canonical_dm(
     lotus_adapter: Option<&crate::chains::bitcoin::BitcoinChainAdapter>,
     evm_runtime: Option<&crate::evm_mailbox::EnabledEvmMailboxRuntime>,
 ) -> Result<DmAdmissionOutcome> {
+    if let Some(lotus_policy) = server
+        .chains
+        .lotus_payment()
+        .filter(|policy| policy.exclusive)
+    {
+        if effective_network != lotus_policy.network || lotus_adapter.is_none() {
+            return Err(CanonicalError::UnsupportedPaymentNetwork {
+                expected: lotus_policy.network,
+            });
+        }
+    }
     let input = crate::evm_dm_payment::validate_canonical_payment_set(
         request,
         recipient_current,
@@ -574,6 +597,17 @@ impl IntoResponse for CanonicalError {
             )
                 .into_response();
         }
+        if let Self::UnsupportedPaymentNetwork { expected } = self {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "version": 1,
+                    "error": "unsupported_payment_network",
+                    "expected_network": expected,
+                })),
+            )
+                .into_response();
+        }
         let (status, error) = match self {
             Self::Invalid => (StatusCode::BAD_REQUEST, "invalid_canonical_submission"),
             Self::TooLarge => (
@@ -589,7 +623,7 @@ impl IntoResponse for CanonicalError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 "canonical_mailbox_unavailable",
             ),
-            Self::Capacity => unreachable!(),
+            Self::Capacity | Self::UnsupportedPaymentNetwork { .. } => unreachable!(),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "mailbox_auth_failed"),
         };
         (status, Json(serde_json::json!({"version":1,"error":error}))).into_response()

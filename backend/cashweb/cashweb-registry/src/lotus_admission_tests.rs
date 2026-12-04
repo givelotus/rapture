@@ -764,6 +764,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
             ))
             .with_lotus_payment(LotusPaymentPolicy {
                 network: "lotus-testnet",
+                exclusive: false,
                 min_value_atoms: 546,
                 group_writes_payee_branch_root: None,
                 group_writes_min_price_atoms: 1_000,
@@ -1340,6 +1341,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             ))
             .with_lotus_payment(LotusPaymentPolicy {
                 network,
+                exclusive: false,
                 min_value_atoms: 546,
                 group_writes_payee_branch_root: None,
                 group_writes_min_price_atoms: 1_000,
@@ -1504,6 +1506,7 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
             ))
             .with_lotus_payment(LotusPaymentPolicy {
                 network: "lotus-testnet",
+                exclusive: false,
                 min_value_atoms: 546,
                 group_writes_payee_branch_root: Some([0x11; 32]),
                 group_writes_min_price_atoms: 1_000,
@@ -1551,5 +1554,954 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
     assert_eq!(
         json["accepted_payment_networks"],
         serde_json::json!(["lotus-testnet"])
+    );
+}
+
+#[tokio::test]
+async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
+    let dir = tempdir::TempDir::new("chains-lotus-exclusive-test").unwrap();
+    let db = crate::store::db::Db::open(dir.path().join("db.rocksdb")).unwrap();
+    let registry = Arc::new(crate::registry::Registry::new(
+        db,
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+    ));
+    let event_bus = registry.event_bus().clone();
+    let evm_url: url::Url = "http://127.0.0.1:48212".parse().unwrap();
+    let chronik_url: url::Url = "http://127.0.0.1:48213".parse().unwrap();
+    let monad_adapter = Arc::new(crate::chains::EvmChainAdapter::assume_verified(
+        "monad-testnet",
+        vec![evm_url.clone()],
+    ));
+    let forum = Arc::new(
+        crate::http::evm_topics::ForumRuntime::new(
+            Arc::clone(&monad_adapter),
+            &cashweb_config::ForumConf {
+                burn_address: format!("0x{}", "00".repeat(19) + "01"),
+            },
+        )
+        .unwrap(),
+    );
+    let session = crate::evm_mailbox::SessionSecret::random();
+    let vapid = crate::store::notification_policy::VapidKeyPair::generate();
+    let mailbox = crate::evm_mailbox::EvmMailboxRuntime::enabled(
+        Arc::clone(&monad_adapter),
+        crate::evm_mailbox::MailboxConfig::default(),
+        1_000_000_000_000_000,
+        &session,
+        vapid,
+    );
+    let conf = cashweb_config::GroupWritesConf {
+        min_price_wei: "1000".into(),
+        payee: "0x000000000000000000000000000000000000dEaD".into(),
+    };
+    let group_writes = Arc::new(
+        GroupWriteRuntime::without_upstream(
+            "monad-testnet",
+            &conf,
+            &"https://relay.example".parse().unwrap(),
+        )
+        .unwrap(),
+    );
+
+    // 1. exclusive = true -> ONLY ["lotus-testnet"], even with EVM mailbox and forum enabled.
+    let exclusive_chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_evm(crate::chains::EvmChainAdapter::assume_verified(
+                "monad-testnet",
+                vec![evm_url.clone()],
+            ))
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-testnet",
+                vec![],
+                vec![chronik_url.clone()],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-testnet",
+                exclusive: true,
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: Some([0x11; 32]),
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let exclusive_server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry: Arc::clone(&registry),
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: mailbox.clone(),
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains: exclusive_chains,
+        forum: Some(Arc::clone(&forum)),
+        group_writes: Some(Arc::clone(&group_writes)),
+        spa_dir: None,
+        event_bus: event_bus.clone(),
+    };
+    let resp = exclusive_server
+        .into_router()
+        .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(resp.into_body()).await.unwrap()).unwrap();
+    assert_eq!(
+        json["accepted_payment_networks"],
+        serde_json::json!(["lotus-testnet"])
+    );
+
+    // 2. exclusive = false (default) -> preserves dual ["monad-testnet", "lotus-testnet"].
+    let dual_chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_evm(crate::chains::EvmChainAdapter::assume_verified(
+                "monad-testnet",
+                vec![evm_url],
+            ))
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-testnet",
+                vec![],
+                vec![chronik_url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-testnet",
+                exclusive: false,
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: Some([0x11; 32]),
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let dual_server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry,
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: mailbox,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains: dual_chains,
+        forum: Some(forum),
+        group_writes: Some(group_writes),
+        spa_dir: None,
+        event_bus,
+    };
+    let resp = dual_server
+        .into_router()
+        .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(resp.into_body()).await.unwrap()).unwrap();
+    assert_eq!(
+        json["accepted_payment_networks"],
+        serde_json::json!(["monad-testnet", "lotus-testnet"])
+    );
+}
+
+#[tokio::test]
+async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
+    let state = MockChronikState::default();
+    let chronik_url = spawn_mock_chronik(state.clone()).await;
+    let adapter =
+        BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![chronik_url.clone()]);
+    let evm_url: url::Url = "http://127.0.0.1:48214".parse().unwrap();
+    let monad_adapter = Arc::new(crate::chains::EvmChainAdapter::assume_verified(
+        "monad-testnet",
+        vec![evm_url.clone()],
+    ));
+    let session = crate::evm_mailbox::SessionSecret::random();
+    let vapid = crate::store::notification_policy::VapidKeyPair::generate();
+    let mailbox = crate::evm_mailbox::EvmMailboxRuntime::enabled(
+        Arc::clone(&monad_adapter),
+        crate::evm_mailbox::MailboxConfig::default(),
+        1_000_000_000_000_000,
+        &session,
+        vapid,
+    );
+
+    let dir = tempdir::TempDir::new("dm-lotus-exclusive-test").unwrap();
+    let db = crate::store::db::Db::open(dir.path().join("db.rocksdb")).unwrap();
+    let registry = Arc::new(crate::registry::Registry::new(
+        db,
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+    ));
+    let event_bus = registry.event_bus().clone();
+    let chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_evm(crate::chains::EvmChainAdapter::assume_verified(
+                "monad-testnet",
+                vec![evm_url],
+            ))
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-testnet",
+                vec![],
+                vec![chronik_url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-testnet",
+                exclusive: true,
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: None,
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry: Arc::clone(&registry),
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: mailbox,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains,
+        forum: None,
+        group_writes: None,
+        spa_dir: None,
+        event_bus,
+    };
+
+    let secp = Secp256k1::new();
+    let recip_sk = SecretKey::from_slice(&[0x31; 32]).unwrap();
+    let recip_pk = PublicKey::from_secret_key(&secp, &recip_sk).serialize();
+    let msg_sk = SecretKey::from_slice(&[0x32; 32]).unwrap();
+    let msg_pk = PublicKey::from_secret_key(&secp, &msg_sk).serialize();
+    let stamp_sk = SecretKey::from_slice(&[0x33; 32]).unwrap();
+    let stamp_pk = PublicKey::from_secret_key(&secp, &stamp_sk).serialize();
+    let eph_sk = SecretKey::from_slice(&[0x34; 32]).unwrap();
+    let eph_pk = PublicKey::from_secret_key(&secp, &eph_sk).serialize();
+    let mut shared_pk_obj = PublicKey::from_slice(&stamp_pk).unwrap();
+    shared_pk_obj.mul_assign(&secp, &eph_sk[..]).unwrap();
+    let shared_pk = shared_pk_obj.serialize();
+
+    let make_proof = |target_network: &str| -> Vec<u8> {
+        let nonce_sk = SecretKey::from_slice(&[0x35; 32]).unwrap();
+        let r1 = PublicKey::from_secret_key(&secp, &nonce_sk);
+        let mut r2 = PublicKey::from_slice(&stamp_pk).unwrap();
+        r2.mul_assign(&secp, &nonce_sk[..]).unwrap();
+        let mut one = [0u8; 32];
+        one[31] = 1;
+        let gen = PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&one).unwrap());
+        let mut transcript = Vec::new();
+        let domain = b"frank/stamp-dleq/v1";
+        transcript.extend_from_slice(&(domain.len() as u16).to_be_bytes());
+        transcript.extend_from_slice(domain);
+        transcript.extend_from_slice(&(target_network.len() as u16).to_be_bytes());
+        transcript.extend_from_slice(target_network.as_bytes());
+        for q in [
+            gen.serialize(),
+            stamp_pk,
+            eph_pk,
+            shared_pk,
+            r1.serialize(),
+            r2.serialize(),
+        ] {
+            transcript.extend_from_slice(&q);
+        }
+        let challenge: [u8; 32] = Sha256::digest(&transcript).into();
+        let mut response = SecretKey::from_slice(&challenge).unwrap();
+        response.mul_assign(&eph_sk[..]).unwrap();
+        response.add_assign(&nonce_sk[..]).unwrap();
+        let mut dleq_proof = Vec::with_capacity(64);
+        dleq_proof.extend_from_slice(&challenge);
+        dleq_proof.extend_from_slice(&response[..]);
+        dleq_proof
+    };
+
+    let acct = |pk: &[u8; 33]| {
+        cbor_map(vec![
+            (mf::account_ref::KEY_TYPE, CborValue::Int(1)),
+            (mf::account_ref::KEY_BYTES, CborValue::Bytes(pk.to_vec())),
+        ])
+    };
+    let acct_ref = |pk: &[u8; 33]| AccountRef {
+        key_type: 1,
+        key_bytes: pk.to_vec(),
+    };
+
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../docs/protocol/cbor/vectors/dm-runtime.json"
+    ))
+    .unwrap();
+    let template_stmt = hex::decode(corpus["runtime_case"]["statement"].as_str().unwrap()).unwrap();
+    let ValidationResult::Parsed(parsed_stmt) =
+        validate_frame(&template_stmt, &frank_cbor::preview_directory_context()).unwrap()
+    else {
+        panic!("expected parsed template statement");
+    };
+    let mut stmt_payload = parsed_stmt.payload;
+    let set_field = |val: &mut CborValue, key: u64, new_v: CborValue| {
+        let CborValue::Map(entries) = val else {
+            panic!("map")
+        };
+        if let Some((_, slot)) = entries.iter_mut().find(|(k, _)| *k == key) {
+            *slot = new_v;
+        } else {
+            entries.push((key, new_v));
+            entries.sort_by_key(|(k, _)| *k);
+        }
+    };
+    set_field(
+        &mut stmt_payload,
+        0,
+        CborValue::Text("lotus-testnet".into()),
+    );
+    set_field(&mut stmt_payload, 1, acct(&recip_pk));
+    set_field(&mut stmt_payload, 2, CborValue::Int(0));
+    set_field(
+        &mut stmt_payload,
+        3,
+        CborValue::Map(vec![(0, CborValue::Int(100)), (1, CborValue::Int(0))]),
+    );
+    set_field(
+        &mut stmt_payload,
+        6,
+        CborValue::Map(vec![(0, CborValue::Int(3500)), (1, CborValue::Int(0))]),
+    );
+    set_field(&mut stmt_payload, 8, acct(&stamp_pk));
+    set_field(&mut stmt_payload, 10, acct(&msg_pk));
+    set_field(&mut stmt_payload, 11, CborValue::Int(0));
+    set_field(&mut stmt_payload, 12, CborValue::Int(0));
+    set_field(&mut stmt_payload, 13, CborValue::Null);
+    let stmt_frame = make_frame(mt::TYPE_DIRECTORY_STATEMENT, 4, &stmt_payload);
+    let stmt_parsed =
+        match validate_frame(&stmt_frame, &frank_cbor::preview_directory_context()).unwrap() {
+            ValidationResult::Parsed(p) => p,
+            _ => panic!("expected parsed statement"),
+        };
+    let stmt_hash = frank_cbor::content_hash(&stmt_parsed).unwrap();
+    let sig_digest = directory_signature_digest("lotus-testnet", &stmt_frame).unwrap();
+    let sig = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(&sig_digest).unwrap(),
+            &recip_sk,
+        )
+        .serialize_der()
+        .to_vec();
+    let att_payload = CborValue::Map(vec![
+        (0, CborValue::Bytes(stmt_frame.clone())),
+        (
+            1,
+            CborValue::Array(vec![CborValue::Map(vec![
+                (0, CborValue::Int(1)),
+                (1, acct(&recip_pk)),
+                (2, CborValue::Bytes(sig)),
+            ])]),
+        ),
+    ]);
+    let att_frame = make_frame(mt::TYPE_DIRECTORY_ATTESTATION, 1, &att_payload);
+    let evidence = HistoricalEvidence {
+        hash: stmt_hash,
+        statement: stmt_frame,
+        attestation: att_frame,
+    };
+    let now_ts = Timestamp {
+        seconds: 200,
+        nanoseconds: 0,
+    };
+    let recipient_current = Current {
+        evidence: evidence.clone(),
+        message_key: acct_ref(&msg_pk),
+        stamp_key: acct_ref(&stamp_pk),
+        previous_stamp: None,
+        relay: RelayBinding {
+            relay_id: vec![],
+            endpoint: "https://relay.example".into(),
+            identity: acct_ref(&recip_pk),
+            expiry: Timestamp {
+                seconds: 3500,
+                nanoseconds: 0,
+            },
+            unknown: vec![],
+        },
+        revision: 0,
+        generations: [0, 0],
+        status: Status {
+            checkpoint: Checkpoint {
+                kind: CheckpointKind::CommittedPrefix,
+                identity: [0; 32],
+                anchor: evidence.hash,
+                head: Some(evidence.hash),
+                accepted: 1,
+                retained: 1,
+                evidence_digest: [0; 32],
+                checked_time: (now_ts.seconds, now_ts.nanoseconds),
+                forked: false,
+            },
+            head: Some(evidence.hash),
+            revision: Some(0),
+            generations: Some([0, 0]),
+            current_stamp: Some(acct_ref(&stamp_pk)),
+            previous_stamp: None,
+            accepted: 1,
+            retained: 1,
+            charged_bytes: evidence.statement.len() + evidence.attestation.len(),
+            forked: false,
+            checked_time: now_ts,
+        },
+    };
+
+    let build_dm_for_network = |target_network: &str,
+                                raw_tx: Vec<u8>,
+                                txid: [u8; 32],
+                                addr_bytes: Vec<u8>,
+                                value_atoms: u64|
+     -> (ExactRequest, Vec<u8>, String) {
+        let proof = make_proof(target_network);
+        let recip_payload = cbor_map(vec![
+            (
+                mf::recipient_encrypted_payload_v2::NETWORK,
+                CborValue::Text(target_network.into()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::RECIPIENT,
+                acct(&recip_pk),
+            ),
+            (mf::recipient_encrypted_payload_v2::SUITE, CborValue::Int(1)),
+            (
+                mf::recipient_encrypted_payload_v2::EPHEMERAL_POINT,
+                CborValue::Bytes(eph_pk.to_vec()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::SHARED_POINT,
+                CborValue::Bytes(shared_pk.to_vec()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::DLEQ_PROOF,
+                CborValue::Bytes(proof.clone()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::CRYPTO_BOX_ENVELOPE,
+                CborValue::Bytes(vec![0xaa; 32]),
+            ),
+        ]);
+        let recip_frame = make_frame(mt::TYPE_RECIPIENT_ENCRYPTED_PAYLOAD, 2, &recip_payload);
+        let payload_digest = recipient_payload_digest(target_network, &recip_frame).unwrap();
+        let commitment = payment_commitment(&payload_digest, 0);
+        let member = cbor_map(vec![
+            (
+                mf::payment_member::NETWORK,
+                CborValue::Text(target_network.into()),
+            ),
+            (
+                mf::payment_member::TRANSACTION_ID,
+                CborValue::Bytes(txid.to_vec()),
+            ),
+            (
+                mf::payment_member::VALUE,
+                CborValue::Int(value_atoms.into()),
+            ),
+            (mf::payment_member::ADDRESS, CborValue::Bytes(addr_bytes)),
+            (mf::payment_member::CHILD_INDEX, CborValue::Int(0)),
+            (
+                mf::payment_member::COMMITMENT,
+                CborValue::Bytes(commitment.to_vec()),
+            ),
+        ]);
+        let dm_payload = cbor_map(vec![
+            (
+                mf::direct_message_delivery::NETWORK,
+                CborValue::Text(target_network.into()),
+            ),
+            (mf::direct_message_delivery::DESTINATION, acct(&stamp_pk)),
+            (
+                mf::direct_message_delivery::PAYLOAD_FRAME,
+                CborValue::Bytes(recip_frame),
+            ),
+            (
+                mf::direct_message_delivery::PAYLOAD_DIGEST,
+                CborValue::Bytes(payload_digest.to_vec()),
+            ),
+            (
+                mf::direct_message_delivery::PAYMENTS,
+                CborValue::Array(vec![member]),
+            ),
+        ]);
+        let delivery = make_frame(mt::TYPE_DIRECT_MESSAGE_DELIVERY, 1, &dm_payload);
+        let context = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
+            network: target_network,
+            sender: None,
+            recipient: &acct_ref(&recip_pk),
+            sender_directory_hash: None,
+            recipient_directory_hash: &stmt_hash,
+            sender_message_key: None,
+            recipient_message_key: &acct_ref(&msg_pk),
+            stamp_key: &acct_ref(&stamp_pk),
+            ephemeral_point: &eph_pk,
+            shared_point: &shared_pk,
+            dleq_proof: &proof,
+        })
+        .unwrap();
+        let txs_cbor =
+            frank_cbor::encode_canonical(&CborValue::Array(vec![CborValue::Bytes(raw_tx)]))
+                .unwrap();
+        let boundary = "lotus-exclusive-dm";
+        let mut body = Vec::new();
+        for (name, ct, data) in [
+            (
+                "delivery",
+                "application/vnd.frank.cbor",
+                delivery.as_slice(),
+            ),
+            ("context", "application/cbor", context.as_slice()),
+            ("transactions", "application/cbor", txs_cbor.as_slice()),
+        ] {
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\nContent-Type: {ct}\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(data);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let content_type = format!("multipart/form-data; boundary={boundary}");
+        let req = ExactRequest::parse(body.clone(), content_type.clone()).unwrap();
+        (req, body, content_type)
+    };
+
+    // 1. EVM ("monad-testnet") DM submitted over HTTP PUT /message is rejected explicitly.
+    let (evm_req, evm_body, evm_ct) = build_dm_for_network(
+        "monad-testnet",
+        vec![0x02, 0xc0],
+        [0xaa; 32],
+        vec![0x11; 20],
+        1_000,
+    );
+    let router = axum::Router::new()
+        .route(
+            "/message",
+            axum::routing::put(crate::http::evm_direct_messages::handle_put),
+        )
+        .layer(axum::Extension(server.clone()));
+    let evm_resp = router
+        .oneshot(
+            Request::put("/message")
+                .header(header::CONTENT_TYPE, evm_ct)
+                .body(Body::from(evm_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(evm_resp.status(), StatusCode::BAD_REQUEST);
+    let evm_json: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(evm_resp.into_body()).await.unwrap())
+            .unwrap();
+    assert_eq!(evm_json["error"], "unsupported_payment_network");
+    assert_eq!(evm_json["expected_network"], "lotus-testnet");
+
+    // 2. Direct admit_and_claim_canonical_dm also rejects EVM in exclusive mode.
+    let evm_principals = crate::http::evm_direct_messages::Principals {
+        recipient: recip_pk.to_vec(),
+        sender_t1: None,
+        recipient_t1: None,
+        payload_hash: evm_req.submission_identity(),
+    };
+    let evm_err = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &server,
+        evm_req,
+        &recipient_current,
+        None,
+        &evm_principals,
+        "monad-testnet",
+        10143,
+        1_000,
+        1_000,
+        None,
+        server.evm_mailbox.as_enabled(),
+    )
+    .await
+    .err()
+    .expect("EVM DM must be rejected in Lotus-exclusive mode");
+    assert!(matches!(
+        evm_err,
+        crate::evm_mailbox::CanonicalError::UnsupportedPaymentNetwork {
+            expected: "lotus-testnet"
+        }
+    ));
+
+    // 3. Valid Lotus ("lotus-testnet") DM succeeds in exclusive mode.
+    let expected_root = canonical_stamp_lotus_branch_root(
+        "lotus-testnet",
+        &AccountRef {
+            key_type: 1,
+            key_bytes: stamp_pk.to_vec(),
+        },
+        &shared_pk,
+        0,
+    )
+    .unwrap();
+    let valid_lotus_tx = build_v7_tx(
+        [0x88; 32],
+        0,
+        &[TestOutput::SpendableNative {
+            value: 1_000,
+            branch_root: expected_root,
+        }],
+    );
+    let decoded_lotus = decode_lotus_tx(&valid_lotus_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let (lotus_req, _, _) = build_dm_for_network(
+        "lotus-testnet",
+        valid_lotus_tx,
+        decoded_lotus.txid,
+        expected_root.to_vec(),
+        1_000,
+    );
+    let lotus_principals = crate::http::evm_direct_messages::Principals {
+        recipient: recip_pk.to_vec(),
+        sender_t1: None,
+        recipient_t1: None,
+        payload_hash: lotus_req.submission_identity(),
+    };
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_lotus.txid);
+    let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &server,
+        lotus_req.clone(),
+        &recipient_current,
+        None,
+        &lotus_principals,
+        "lotus-testnet",
+        0,
+        546,
+        546,
+        Some(&adapter),
+        server.evm_mailbox.as_enabled(),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        ok_res,
+        crate::http::evm_direct_messages::DmAdmissionOutcome::Admitted { new: true, .. }
+    ));
+    assert!(registry
+        .canonical_dm()
+        .find_request(&lotus_req)
+        .unwrap()
+        .is_some());
+}
+
+#[tokio::test]
+async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_lotus() {
+    let state = MockChronikState::default();
+    let chronik_url = spawn_mock_chronik(state.clone()).await;
+    let evm_url: url::Url = "http://127.0.0.1:48215".parse().unwrap();
+    let monad_adapter = Arc::new(crate::chains::EvmChainAdapter::assume_verified(
+        "monad-testnet",
+        vec![evm_url.clone()],
+    ));
+    let forum = Arc::new(
+        crate::http::evm_topics::ForumRuntime::new(
+            Arc::clone(&monad_adapter),
+            &cashweb_config::ForumConf {
+                burn_address: format!("0x{}", "00".repeat(19) + "01"),
+            },
+        )
+        .unwrap(),
+    );
+    let dir = tempdir::TempDir::new("forum-lotus-exclusive-test").unwrap();
+    let db = crate::store::db::Db::open(dir.path().join("db.rocksdb")).unwrap();
+    let registry = Arc::new(crate::registry::Registry::new(
+        db,
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+    ));
+    let event_bus = registry.event_bus().clone();
+    let chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_evm(crate::chains::EvmChainAdapter::assume_verified(
+                "monad-testnet",
+                vec![evm_url],
+            ))
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-testnet",
+                vec![],
+                vec![chronik_url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-testnet",
+                exclusive: true,
+                min_value_atoms: 546,
+                group_writes_payee_branch_root: None,
+                group_writes_min_price_atoms: 1_000,
+            }),
+    );
+    let server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry,
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: crate::evm_mailbox::EvmMailboxRuntime::Disabled,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains,
+        forum: Some(forum),
+        group_writes: None,
+        spa_dir: None,
+        event_bus,
+    };
+    let router = server.into_router();
+
+    // 1. EVM ("monad-testnet") forum post is rejected with 400 invalid_forum_request.
+    let evm_post = encode_topic_post_submission(
+        "monad-testnet",
+        "general",
+        b"monad post should fail",
+        vec![vec![0x02, 0xc0]],
+    );
+    let evm_post_resp = router
+        .clone()
+        .oneshot(
+            Request::put("/topics")
+                .header(header::CONTENT_TYPE, "application/cbor")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::from(evm_post))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(evm_post_resp.status(), StatusCode::BAD_REQUEST);
+    let evm_post_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(evm_post_resp.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(evm_post_json["error"], "invalid_forum_request");
+    assert!(
+        evm_post_json["detail"]
+            .as_str()
+            .unwrap_or("")
+            .contains("lotus-testnet"),
+        "expected network mismatch detail mentioning lotus-testnet, got: {evm_post_json}"
+    );
+
+    // 2. EVM ("monad-testnet") forum vote is also rejected with 400.
+    let evm_vote =
+        encode_topic_vote_submission("monad-testnet", &[0x11; 32], vec![vec![0x02, 0xc0]]);
+    let evm_vote_resp = router
+        .clone()
+        .oneshot(
+            Request::put("/topics/vote")
+                .header(header::CONTENT_TYPE, "application/cbor")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::from(evm_vote))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(evm_vote_resp.status(), StatusCode::BAD_REQUEST);
+
+    // 3. Valid Lotus ("lotus-testnet") forum post is accepted via Chronik.
+    let probe_frame = encode_topic_post_submission(
+        "lotus-testnet",
+        "lotus-only",
+        b"exclusive lotus post",
+        vec![vec![0x07]],
+    );
+    let probe_event = parse_topic_event(&probe_frame, "lotus-testnet").unwrap();
+    let commitment = *probe_event.commitment();
+    let up_burn_raw = build_v7_tx(
+        [0x91; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 5_000,
+            branches: vec![commitment],
+        }],
+    );
+    let up_decoded = decode_lotus_tx(&up_burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let lotus_post = encode_topic_post_submission(
+        "lotus-testnet",
+        "lotus-only",
+        b"exclusive lotus post",
+        vec![up_burn_raw],
+    );
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(up_decoded.txid);
+    let ok_post_resp = router
+        .clone()
+        .oneshot(
+            Request::put("/topics")
+                .header(header::CONTENT_TYPE, "application/cbor")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::from(lotus_post))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_post_resp.status(), StatusCode::OK);
+
+    // 4. Default GET /topics (without &network=) reads from lotus_forum.
+    let list_resp = router
+        .clone()
+        .oneshot(
+            Request::get("/topics?topic=lotus-only")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_bytes = hyper::body::to_bytes(list_resp.into_body()).await.unwrap();
+    let ValidationResult::Parsed(list_parsed) =
+        validate_frame(&list_bytes, &frank_cbor::relay_context()).unwrap()
+    else {
+        panic!("expected parsed ForumTopicPage");
+    };
+    match list_parsed.typed.as_deref() {
+        Some(frank_cbor::TypedPayload::ForumTopicPage(page)) => {
+            assert_eq!(page.rows.len(), 1);
+        }
+        other => panic!("expected ForumTopicPage, got {other:?}"),
+    }
+
+    // 5. Default GET /topics/discover (without &network=) reads from lotus_forum.
+    let discover_resp = router
+        .clone()
+        .oneshot(
+            Request::get("/topics/discover")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(discover_resp.status(), StatusCode::OK);
+    let discover_bytes = hyper::body::to_bytes(discover_resp.into_body())
+        .await
+        .unwrap();
+    let ValidationResult::Parsed(discover_parsed) =
+        validate_frame(&discover_bytes, &frank_cbor::relay_context()).unwrap()
+    else {
+        panic!("expected parsed ForumDiscoveryPage");
+    };
+    match discover_parsed.typed.as_deref() {
+        Some(frank_cbor::TypedPayload::ForumDiscoveryPage(page)) => {
+            assert_eq!(page.entries.len(), 1);
+            assert_eq!(page.entries[0].topic, "lotus-only");
+        }
+        other => panic!("expected ForumDiscoveryPage, got {other:?}"),
+    }
+
+    // 6. Explicitly requesting ?network=monad-testnet is rejected.
+    let monad_list_resp = router
+        .oneshot(
+            Request::get("/topics?topic=lotus-only&network=monad-testnet")
+                .header(header::ACCEPT, "application/cbor")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(monad_list_resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn exclusive_mode_group_writes_reject_evm_and_accept_lotus() {
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = Arc::new(BitcoinChainAdapter::assume_verified(
+        "lotus-testnet",
+        vec![],
+        vec![url],
+    ));
+    let secp = Secp256k1::new();
+    let write_sk = SecretKey::from_slice(&[0x22; 32]).unwrap();
+    let write_pk = PublicKey::from_secret_key(&secp, &write_sk).serialize();
+    let group_id_bytes = derive_group_id(&write_pk);
+    let group_id = hex::encode(group_id_bytes);
+    let mut envelope = GroupMessageEnvelope {
+        group_id: group_id.clone(),
+        epoch: 1,
+        ciphertext: "deadbeef".into(),
+        nonce: "000000000000000000000000".into(),
+        write_sig: String::new(),
+    };
+    let digest = envelope.signing_digest().unwrap();
+    let msg = secp256k1_abc::Message::from_slice(&digest).unwrap();
+    envelope.write_sig = hex::encode(secp.sign(&msg, &write_sk).serialize_compact());
+
+    let host_origin = "https://relay.example";
+    let payee_root = [0x66; 32];
+    let target = GroupWriteTarget {
+        group_id: group_id_bytes,
+        epoch: envelope.epoch,
+        signing_digest: digest,
+    };
+    let commitment = group_write_commitment("lotus-testnet", host_origin, &target);
+    let valid_lotus_raw = build_v7_tx(
+        [0x77; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 2_000,
+                branch_root: payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![commitment],
+            },
+        ],
+    );
+    let decoded = decode_lotus_tx(&valid_lotus_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+
+    let conf = cashweb_config::GroupWritesConf {
+        min_price_wei: "1000".into(),
+        payee: "0x000000000000000000000000000000000000dEaD".into(),
+    };
+    let runtime =
+        GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
+            .unwrap()
+            .with_lotus(Arc::clone(&adapter), payee_root, 2_000)
+            .unwrap()
+            .with_lotus_exclusive("lotus-testnet")
+            .unwrap();
+
+    // 1. Lotus ("lotus-testnet") group write payment verifies and passes check_funded.
+    let lotus_wire = GroupWritePaymentWire {
+        network: "lotus-testnet".into(),
+        raw_transaction: hex::encode(&valid_lotus_raw),
+    };
+    let verified = runtime
+        .verify(&group_id, &envelope, &lotus_wire, None)
+        .unwrap();
+    assert_eq!(verified.tx_hash().0, decoded.txid);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
+    runtime.check_funded(&verified).await.unwrap();
+
+    // 2. EVM ("monad-testnet") group write payment is rejected with WrongNetwork.
+    let evm_wire = GroupWritePaymentWire {
+        network: "monad-testnet".into(),
+        raw_transaction: "02c0".into(),
+    };
+    assert_eq!(
+        runtime.verify(&group_id, &envelope, &evm_wire, None),
+        Err(GroupWriteRefusal::Payment(
+            GroupPaymentError::WrongNetwork {
+                expected: "lotus-testnet".into(),
+                actual: "monad-testnet".into(),
+            }
+        ))
     );
 }

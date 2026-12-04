@@ -879,5 +879,7 @@ pub(crate) enum CanonicalError {
     Capacity,
     #[error("mailbox authentication failed")]
     Unauthorized,
+    #[error("payment network is not accepted by this relay; expected {expected}")]
+    UnsupportedPaymentNetwork { expected: &'static str },
 }
 pub(crate) type Result<T> = std::result::Result<T, CanonicalError>;
