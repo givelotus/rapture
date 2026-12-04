@@ -26,6 +26,7 @@ import {
 import { generateAvatarPng } from "../../bot-directory";
 import { ACCOUNT_TYPE_BOT, BOT_ROLE_GAME } from "@frank/codec";
 import {
+  bankReserveForContext,
   feeFloorWei,
   Outbox,
   refuse,
@@ -33,9 +34,6 @@ import {
   type Received,
   readSpendableWei,
 } from "./money";
-
-/** Kept back from the dealer's balance when it works out the largest bet it can cover. */
-const RESERVE_WEI = 20_000_000_000_000_000n;
 
 function serializeEvents(events: HandEvent[]): string {
   return JSON.stringify(events, (_key, val) =>
@@ -139,7 +137,8 @@ export class BlackjackDealerBot implements FrankBotDefinition {
     if (held === undefined) return { balance: undefined, maxBet: undefined, minBet };
     const owed = await this.outbox.owedWei(ctx);
     const balance = held > owed ? held - owed : 0n;
-    const free = balance > RESERVE_WEI ? balance - RESERVE_WEI : 0n;
+    const reserve = bankReserveForContext(ctx);
+    const free = balance > reserve ? balance - reserve : 0n;
     const cover = free / DEALER_COVER_MULTIPLE;
     // The table minimum is never below what the chain charges to move a stamp, so a real
     // bet's payout or refund always clears the fee floor.
@@ -277,7 +276,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
       // The offer names the table limits, so the app refuses a bet outside them before paying.
       minBetWei: minBet,
       spendableWei: balance,
-      reserveWei: RESERVE_WEI,
+      reserveWei: bankReserveForContext(ctx),
       seed,
     });
     if (!("item" in built)) return;
@@ -439,7 +438,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
           ? buildAccept({
               state,
               spendableWei: balance,
-              reserveWei: RESERVE_WEI,
+              reserveWei: bankReserveForContext(ctx),
               seed,
               wantedMaxBetWei: wanted,
               minBetWei: minBet,

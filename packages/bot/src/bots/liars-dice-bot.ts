@@ -59,6 +59,7 @@ import {
   DEFAULT_GAMES_TOPIC,
 } from "./table-announcements";
 
+export const LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS = 100_000n; // 0.1 tXPI
 export type LiarsDiceTableEscrowRecord = TableEscrowRecord;
 export type { TableEscrowRecord };
 const LIARS_DICE_PROFILE = botProfileSpec("liars-dice");
@@ -83,9 +84,18 @@ export class LiarsDiceBot implements FrankBotDefinition {
   /** Every table's escrow terms as opened, kept after the escrow forgets a settled table: a
    * player whose lock was never seated still needs them on the table's card to refund it. */
   private readonly openedEscrows = new Map<string, Readonly<TableEscrowRecord>>();
+  private readonly defaultBuyInWei?: bigint;
 
-  constructor(options: { escrows?: TableEscrowBook } = {}) {
+  constructor(options: { escrows?: TableEscrowBook; defaultBuyInWei?: bigint } = {}) {
     this.escrows = options.escrows ?? new TableEscrows("liars-dice");
+    this.defaultBuyInWei = options.defaultBuyInWei;
+  }
+
+  private buyInFor(ctx: BotContext): bigint {
+    if (this.defaultBuyInWei !== undefined) return this.defaultBuyInWei;
+    return ctx.decimals === 6
+      ? LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS
+      : DEFAULT_BUY_IN_WEI;
   }
 
   getTableEscrow(tableId: string): Readonly<LiarsDiceTableEscrowRecord> | undefined {
@@ -343,7 +353,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
       const sub = cmd === "/table" ? parts[1]?.toLowerCase() : cmd.slice(1);
       if (sub === "create") {
         const buyInStr = parts[cmd === "/table" ? 2 : 1];
-        let buyInWei = DEFAULT_BUY_IN_WEI;
+        let buyInWei = this.buyInFor(ctx);
         if (buyInStr) {
           try {
             buyInWei = ctx.parseAmount(buyInStr);

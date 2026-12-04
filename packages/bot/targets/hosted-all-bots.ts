@@ -122,16 +122,17 @@ export function hostedBotOptions(env: NodeJS.ProcessEnv) {
       "E2E_DEMO_MAIN_WALLET_JSON must identify a mounted funding wallet JSON"
     );
   }
-  const lotusPaymentNetwork = parseConfiguredLotusPaymentNetwork(
-    env.FRANK_PAYMENT_NETWORK ?? env.LOTUS_PAYMENT_NETWORK
-  );
+  const lotusPaymentNetwork =
+    parseConfiguredLotusPaymentNetwork(
+      env.FRANK_PAYMENT_NETWORK ?? env.LOTUS_PAYMENT_NETWORK
+    ) ?? "lotus-testnet";
   return {
     stateDir,
     rpcUrl,
     relayBaseUrl,
     fundingPrivateKeyHex,
     qwenKey,
-    ...(lotusPaymentNetwork ? { lotusPaymentNetwork } : {}),
+    lotusPaymentNetwork,
   };
 }
 

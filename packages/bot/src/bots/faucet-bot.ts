@@ -12,6 +12,10 @@ import { Outbox, replyFree, sendFree } from "./money";
 
 export const FAUCET_DEFAULT_AMOUNT_WEI = 50_000_000_000_000_000n; // 0.05 MON
 export const FAUCET_DEFAULT_MIN_RESERVE_WEI = 100_000_000_000_000_000n; // 0.1 MON
+/** Default starter grant in 6-decimal Lotus atoms (1 tXPI). */
+export const FAUCET_LOTUS_DEFAULT_AMOUNT_ATOMS = 1_000_000n;
+/** Default faucet reserve in 6-decimal Lotus atoms (10 tXPI). */
+export const FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS = 10_000_000n;
 /** The most one grant may be configured to: a misconfigured amount must not empty the wallet. */
 export const MAX_AMOUNT_WEI = 1_000_000_000_000_000_000n; // 1 MON
 
@@ -21,7 +25,7 @@ const WAITING = "waiting_for_grant";
 const TOLD_LOW = "told_low:";
 /** What a new account is told, once, when the faucet is too low to grant it yet. */
 export const FAUCET_LOW_WELCOME =
-  "This is the Frank faucet. It is low right now, so your starter coins could not be sent yet. They are sent to you as soon as the faucet is topped up; you do not need to ask.";
+  "This is the Rapture faucet. It is low right now, so your starter coins could not be sent yet. They are sent to you as soon as the faucet is topped up; you do not need to ask.";
 
 export interface FaucetBotOptions {
   /** What each profile is granted, once (`FAUCET_AMOUNT_WEI`). */
@@ -33,7 +37,7 @@ export interface FaucetBotOptions {
 /** Grants each account once, as the payment carried by its welcome message. */
 export class FaucetBot implements FrankBotDefinition {
   readonly id = "faucet";
-  readonly label = "Monad Faucet";
+  readonly label = "Rapture Faucet";
   readonly defaultIdentityPath =
     process.env.FAUCET_BOT_IDENTITY_JSON ?? "/tmp/faucet-bot-identity.json";
 
@@ -52,6 +56,8 @@ export class FaucetBot implements FrankBotDefinition {
 
   private readonly amountWei: bigint;
   private readonly minReserveWei: bigint;
+  private readonly hasExplicitAmount: boolean;
+  private readonly hasExplicitReserve: boolean;
   /** Grants are decided one at a time: two for one profile never both pass the check. */
   private turn: Promise<unknown> = Promise.resolve();
   /** The waiting list changes one write at a time. */
@@ -64,6 +70,8 @@ export class FaucetBot implements FrankBotDefinition {
   }
 
   constructor(options?: FaucetBotOptions) {
+    this.hasExplicitAmount =
+      options?.amountWei !== undefined || Boolean(process.env.FAUCET_AMOUNT_WEI);
     this.amountWei =
       options?.amountWei ??
       (process.env.FAUCET_AMOUNT_WEI
@@ -71,13 +79,30 @@ export class FaucetBot implements FrankBotDefinition {
         : FAUCET_DEFAULT_AMOUNT_WEI);
     if (this.amountWei <= 0n || this.amountWei > MAX_AMOUNT_WEI)
       throw new Error(
-        `Faucet grant must be between 1 wei and ${MAX_AMOUNT_WEI} wei, got ${this.amountWei}`
+        `Faucet grant must be between 1 and ${MAX_AMOUNT_WEI}, got ${this.amountWei}`
       );
+    this.hasExplicitReserve =
+      options?.minReserveWei !== undefined ||
+      Boolean(process.env.FAUCET_MIN_RESERVE_WEI);
     this.minReserveWei =
       options?.minReserveWei ??
       (process.env.FAUCET_MIN_RESERVE_WEI
         ? BigInt(process.env.FAUCET_MIN_RESERVE_WEI)
         : FAUCET_DEFAULT_MIN_RESERVE_WEI);
+  }
+
+  private amountFor(ctx: BotContext): bigint {
+    if (this.hasExplicitAmount) return this.amountWei;
+    return ctx.decimals === 6
+      ? FAUCET_LOTUS_DEFAULT_AMOUNT_ATOMS
+      : this.amountWei;
+  }
+
+  private minReserveFor(ctx: BotContext): bigint {
+    if (this.hasExplicitReserve) return this.minReserveWei;
+    return ctx.decimals === 6
+      ? FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS
+      : this.minReserveWei;
   }
 
   get paidMessageFunding(): { belowWei: bigint; toWei: bigint } {
@@ -87,7 +112,7 @@ export class FaucetBot implements FrankBotDefinition {
 
   getProfile(): BotProfile {
     return {
-      name: "Monad Faucet",
+      name: "Rapture Faucet",
       bio: "Automated testnet faucet. Grants starter testnet coins to newly registered accounts.",
       avatarPng: generateAvatarPng("faucet", [40, 160, 220]),
       bot: true,
@@ -116,11 +141,13 @@ export class FaucetBot implements FrankBotDefinition {
           : ("queued" as const);
       }
       if (record !== undefined) return "already" as const;
+      const grantAmount = this.amountFor(ctx);
+      const minReserve = this.minReserveFor(ctx);
       const spoken = await this.outbox.owedWei(ctx);
       const fee = (await ctx.minimumStampWei?.()) ?? 0n;
       if (
         (await ctx.getBalance()) <
-        spoken + this.amountWei + this.minReserveWei + fee
+        spoken + grantAmount + minReserve + fee
       )
         return "low" as const;
       await this.outbox.owe(
@@ -132,12 +159,12 @@ export class FaucetBot implements FrankBotDefinition {
           items: [
             {
               type: "text",
-              text: `This is the Frank faucet. This message includes ${ctx.formatAmount(
-                this.amountWei
+              text: `This is the Rapture faucet. This message includes ${ctx.formatAmount(
+                grantAmount
               )} for you to start messaging.`,
             },
           ],
-          valueWei: this.amountWei,
+          valueWei: grantAmount,
         },
         { writes: [{ type: "put", key, value: id }] }
       );

@@ -9,7 +9,7 @@ import {
   loadMonadChainConfigFromEnv,
 } from "@frank/wallet/chain/evm-chain";
 import { registrySpendRule } from "@frank/wallet/chain/evm-spend-rule";
-import { chainAmounts } from "../src/amounts";
+import { chainAmounts, registryChainAmounts } from "../src/amounts";
 
 const chainOf = (chainIdentifier: string) => {
   const entry = getChainRegistryEntry(chainIdentifier)!;
@@ -58,5 +58,20 @@ describe("a bot's amounts are written in its chain's unit", () => {
     expect(amounts.formatAmount(245_000_000_000_000_000n, { round: "up" })).toBe("0.245 MONT");
     expect(amounts.formatAmount(0n, { round: "down" })).toBe("0 MONT");
     expect(amounts.formatAmount(1n, { round: "up" })).toBe("0.000000000000000001 MONT");
+  });
+
+  it.each([
+    ["lotus-testnet", "tXPI"],
+    ["lotus-regtest", "rXPI"],
+  ])("%s formats and parses 6-decimal %s atoms via registryChainAmounts", (chainIdentifier, unit) => {
+    const amounts = registryChainAmounts(chainIdentifier);
+    expect(amounts.paymentChainIdentifier).toBe(chainIdentifier);
+    expect(amounts.unit).toBe(unit);
+    expect(amounts.decimals).toBe(6);
+    expect(amounts.formatAmount(1_000_000n)).toBe(`1 ${unit}`);
+    expect(amounts.formatAmount(10_000n)).toBe(`0.01 ${unit}`);
+    expect(amounts.formatAmount(1n)).toBe(`0.000001 ${unit}`);
+    expect(amounts.parseAmount("1.5")).toBe(1_500_000n);
+    expect(() => amounts.parseAmount("0.0000001")).toThrow();
   });
 });

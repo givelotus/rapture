@@ -111,25 +111,30 @@ function extractOperatorCheckpoint(
   return { height: blockNumber, hash: blockHash };
 }
 
+export type LotusDiscoveryResult =
+  | { readonly ok: true; readonly config: DiscoveredLotusPaymentConfig | undefined }
+  | { readonly ok: false };
+
 /**
  * Discover whether Lotus v7 stamps are enabled for this relay via `GET /chains`
- * (`accepted_payment_networks`), honoring an explicit `configured` override when provided.
- * Returns `undefined` when the relay is EVM-only or `/chains` is unavailable during auto-discovery.
+ * (`accepted_payment_networks`), distinguishing an authoritative EVM-only response
+ * (`{ ok: true, config: undefined }`) from a transient fetch/parse failure (`{ ok: false }`)
+ * so callers do not cache failed discovery forever.
  */
-export async function discoverRelayLotusPaymentConfig(params: {
+export async function discoverRelayLotusPaymentStatus(params: {
   readonly relayBaseUrl: string;
   readonly configured?: BotLotusPaymentNetwork | "evm";
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
-}): Promise<DiscoveredLotusPaymentConfig | undefined> {
-  if (params.configured === "evm") return undefined;
+}): Promise<LotusDiscoveryResult> {
+  if (params.configured === "evm") return { ok: true, config: undefined };
   const doFetch = params.fetch ?? fetch;
   const relay = params.relayBaseUrl.replace(/\/+$/, "");
 
   // Testnet has a protocol-pinned checkpoint in the chain registry; if explicitly forced,
   // we don't need to block on `/chains`.
   if (params.configured === "lotus-testnet") {
-    return { network: "lotus-testnet" };
+    return { ok: true, config: { network: "lotus-testnet" } };
   }
 
   let doc: RelayChainsDoc | undefined;
@@ -154,22 +159,46 @@ export async function discoverRelayLotusPaymentConfig(params: {
 
   if (params.configured === "lotus-regtest") {
     const checkpoint = doc ? extractOperatorCheckpoint(doc.chains, "lotus-regtest") : undefined;
-    return { network: "lotus-regtest", ...(checkpoint ? { checkpoint } : {}) };
+    if (!doc) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      config: { network: "lotus-regtest", ...(checkpoint ? { checkpoint } : {}) },
+    };
   }
 
-  if (!doc || !Array.isArray(doc.accepted_payment_networks)) return undefined;
+  if (!doc) return { ok: false };
+  if (!Array.isArray(doc.accepted_payment_networks)) {
+    return { ok: true, config: undefined };
+  }
   const accepted = doc.accepted_payment_networks.filter(
     (item): item is string => typeof item === "string" && item.length > 0
   );
   const network = accepted.find(isBotLotusPaymentNetwork);
-  if (!network) return undefined;
+  if (!network) return { ok: true, config: undefined };
 
   if (network === "lotus-regtest") {
     const checkpoint = extractOperatorCheckpoint(doc.chains, "lotus-regtest");
-    if (!checkpoint) return undefined;
-    return { network, checkpoint };
+    if (!checkpoint) return { ok: true, config: undefined };
+    return { ok: true, config: { network, checkpoint } };
   }
-  return { network };
+  return { ok: true, config: { network } };
+}
+
+/**
+ * Discover whether Lotus v7 stamps are enabled for this relay via `GET /chains`
+ * (`accepted_payment_networks`), honoring an explicit `configured` override when provided.
+ * Returns `undefined` when the relay is EVM-only or `/chains` is unavailable during auto-discovery.
+ */
+export async function discoverRelayLotusPaymentConfig(params: {
+  readonly relayBaseUrl: string;
+  readonly configured?: BotLotusPaymentNetwork | "evm";
+  readonly fetch?: typeof fetch;
+  readonly timeoutMs?: number;
+}): Promise<DiscoveredLotusPaymentConfig | undefined> {
+  const result = await discoverRelayLotusPaymentStatus(params);
+  return result.ok ? result.config : undefined;
 }
 
 /**
@@ -216,9 +245,14 @@ export async function openBotLotusRuntime(params: {
   readonly relayBaseUrl: string;
   readonly botStateDir: string;
   readonly bitcoinRoot: Uint8Array;
-  readonly deriveStampKey: LotusStampKeyDeriver | undefined;
+  readonly deriveStampKey: LotusStampKeyDeriver;
   readonly indexer?: LotusIndexer;
 }): Promise<BotLotusRuntime> {
+  if (typeof params.deriveStampKey !== "function") {
+    throw new Error(
+      `${params.network} requires a custody LotusStampKeyDeriver to claim and spend DM stamps`
+    );
+  }
   const entry = getChainRegistryEntry(params.network);
   const pinned = entry?.identityProbes.find(
     (probe) => probe.kind === "block-hash" && probe.capability === "chronik"
