@@ -3040,9 +3040,12 @@ export default defineComponent({
     'accountStatus.status'() {
       void this.refreshMinimumStamp()
     },
-    'oracle.current'() {
-      setLotusStampOracleRate(this.oracle?.current?.rates?.lotus)
-      void this.refreshMinimumStamp()
+    'oracle.current': {
+      immediate: true,
+      handler(_next: unknown, prev: unknown) {
+        setLotusStampOracleRate(this.oracle?.current?.rates?.lotus)
+        if (prev !== undefined) void this.refreshMinimumStamp()
+      },
     },
     'activeStampCurrency.chainIdentifier'() {
       void this.refreshMinimumStamp()

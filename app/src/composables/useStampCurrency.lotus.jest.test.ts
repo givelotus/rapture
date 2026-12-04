@@ -196,6 +196,7 @@ import {
 import {
   resetStampCurrencyStateForTest,
   setStampCurrencyStateForTest,
+  useStampCurrency,
 } from './useStampCurrency'
 import ChatPage from '../pages/Chat.vue'
 import ChatInput from '../components/chat/ChatInput.vue'
@@ -448,6 +449,7 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
     expect(wrapper.text()).toContain('tXPI')
     expect(wrapper.text()).not.toContain('MONT')
     expect((wrapper.vm as any).stampWei).toBe(10_000n)
+    wrapper.unmount()
   })
 
   it('ChatList.vue Screener pill displays tXPI when lotus-testnet is active', async () => {
@@ -500,6 +502,7 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
     expect(screenerChip.text()).toContain('0.1 tXPI')
     expect(screenerChip.text()).not.toContain('MONT')
 
+    wrapper.unmount()
     delete mockChatConversations['stranger-1']
   })
 
@@ -554,5 +557,44 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
         topic: 'general',
       }),
     )
+    wrapper.unmount()
+  })
+
+  it('clears stale Lotus balance on last consumer unmount so switching accounts never leaks Account A balance to Account B', async () => {
+    const { accountStatus } = jest.requireMock('../accounts/session') as {
+      accountStatus: { revision: number; status: string }
+    }
+    const Consumer = defineComponent({
+      setup() {
+        const state = useStampCurrency()
+        return { state }
+      },
+      render() {
+        return h('div')
+      },
+    })
+
+    // Account A mounts with a 500_000n atom balance
+    accountStatus.revision = 1
+    setStampCurrencyStateForTest({
+      lotusNetwork: 'lotus-testnet',
+      lotusBalanceAtomic: 500_000n,
+    })
+    const wrapperA = mount(Consumer)
+    expect((wrapperA.vm as any).state.lotusBalanceAtomic.value).toBe(500_000n)
+
+    // Last consumer unmounts: balance must be cleared immediately
+    wrapperA.unmount()
+    expect(useStampCurrency().lotusBalanceAtomic.value).toBeNull()
+
+    // Account switches to Account B while no consumer is mounted
+    accountStatus.revision = 2
+
+    // Account B mounts: must never observe Account A's stale 500_000n balance
+    const wrapperB = mount(Consumer)
+    expect((wrapperB.vm as any).state.lotusBalanceAtomic.value).toBeNull()
+
+    wrapperB.unmount()
+    accountStatus.revision = 1
   })
 })

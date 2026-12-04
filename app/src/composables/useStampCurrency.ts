@@ -34,6 +34,10 @@ const lotusOracleRate = ref<number | undefined>(undefined)
 
 let consumers = 0
 let refreshGeneration = 0
+let inFlightRefresh: {
+  readonly revision: number
+  readonly promise: Promise<StampCurrencyDescriptor>
+} | null = null
 let stopSessionWatch: (() => void) | undefined
 
 function currentSessionRevision(): number {
@@ -69,43 +73,54 @@ export function setLotusStampOracleRate(rate: number | undefined): void {
 async function refreshStampCurrency(options?: {
   readonly openWalletIfNeeded?: boolean
 }): Promise<StampCurrencyDescriptor> {
-  const generation = ++refreshGeneration
   const revision = currentSessionRevision()
-  let network: LotusPaymentNetwork | undefined
-  try {
-    network = await resolveActiveLotusStampNetwork()
-  } catch {
-    network = undefined
+  if (inFlightRefresh && inFlightRefresh.revision === revision) {
+    return inFlightRefresh.promise
   }
-  if (
-    generation !== refreshGeneration ||
-    revision !== currentSessionRevision()
-  ) {
-    return stampCurrency.value
-  }
-  activeLotusNetwork.value = network ?? null
-  discoveryResolved.value = true
-
-  if (!network) {
-    lotusBalanceAtomic.value = null
-    return stampCurrency.value
-  }
-
-  if (currentSessionStatus() === 'ready') {
-    const balance = await readLotusStampBalanceAtomic(network, {
-      openIfNeeded: options?.openWalletIfNeeded ?? true,
-    })
-    if (
-      generation === refreshGeneration &&
-      revision === currentSessionRevision() &&
-      balance !== undefined
-    ) {
-      lotusBalanceAtomic.value = balance
+  const generation = ++refreshGeneration
+  const promise = (async (): Promise<StampCurrencyDescriptor> => {
+    let network: LotusPaymentNetwork | undefined
+    try {
+      network = await resolveActiveLotusStampNetwork()
+    } catch {
+      network = undefined
     }
-  } else {
-    lotusBalanceAtomic.value = null
-  }
-  return stampCurrency.value
+    if (
+      generation !== refreshGeneration ||
+      revision !== currentSessionRevision()
+    ) {
+      return stampCurrency.value
+    }
+    activeLotusNetwork.value = network ?? null
+    discoveryResolved.value = true
+
+    if (!network) {
+      lotusBalanceAtomic.value = null
+      return stampCurrency.value
+    }
+
+    if (currentSessionStatus() === 'ready') {
+      const balance = await readLotusStampBalanceAtomic(network, {
+        openIfNeeded: options?.openWalletIfNeeded ?? true,
+      })
+      if (
+        generation === refreshGeneration &&
+        revision === currentSessionRevision() &&
+        balance !== undefined
+      ) {
+        lotusBalanceAtomic.value = balance
+      }
+    } else {
+      lotusBalanceAtomic.value = null
+    }
+    return stampCurrency.value
+  })().finally(() => {
+    if (inFlightRefresh?.promise === promise) {
+      inFlightRefresh = null
+    }
+  })
+  inFlightRefresh = { revision, promise }
+  return promise
 }
 
 function acquire() {
@@ -116,6 +131,8 @@ function acquire() {
       ([newRev, newStatus], oldValue) => {
         const [oldRev, oldStatus] = oldValue ?? []
         if (newRev !== oldRev || newStatus !== oldStatus) {
+          refreshGeneration += 1
+          inFlightRefresh = null
           lotusBalanceAtomic.value = null
           void refreshStampCurrency()
         }
@@ -123,7 +140,9 @@ function acquire() {
       { flush: 'sync' },
     )
   }
-  void refreshStampCurrency()
+  if (consumers === 1 || !discoveryResolved.value) {
+    void refreshStampCurrency()
+  }
 }
 
 function release() {
@@ -131,11 +150,16 @@ function release() {
   if (consumers > 0) return
   stopSessionWatch?.()
   stopSessionWatch = undefined
+  refreshGeneration += 1
+  inFlightRefresh = null
+  lotusBalanceAtomic.value = null
+  discoveryResolved.value = false
 }
 
 /** Test-only reset for deterministic unit tests. */
 export function resetStampCurrencyStateForTest(): void {
   refreshGeneration += 1
+  inFlightRefresh = null
   activeLotusNetwork.value = null
   lotusBalanceAtomic.value = null
   discoveryResolved.value = false
@@ -149,6 +173,7 @@ export function setStampCurrencyStateForTest(state: {
   readonly oracleRate?: number
 }): void {
   refreshGeneration += 1
+  inFlightRefresh = null
   activeLotusNetwork.value = state.lotusNetwork
   lotusBalanceAtomic.value = state.lotusBalanceAtomic ?? null
   lotusOracleRate.value = state.oracleRate

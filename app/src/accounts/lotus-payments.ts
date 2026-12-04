@@ -124,20 +124,20 @@ export function createEvmStampCurrencyDescriptor(
     'chainIdentifier' | 'unit' | 'fromDisplayAmount' | 'toDisplayAmount'
   > & { readonly defaultTopicVoteValue?: bigint } = activeChain,
 ): StampCurrencyDescriptor {
-  const entry = chain?.chainIdentifier
+  const entry = chain.chainIdentifier
     ? getChainRegistryEntry(chain.chainIdentifier)
     : undefined
   const decimals = entry?.nativeDecimals ?? 18
   return {
     kind: 'evm',
-    chainIdentifier: chain?.chainIdentifier ?? 'monad-testnet',
-    unit: chain?.unit ?? 'MON',
+    chainIdentifier: chain.chainIdentifier,
+    unit: chain.unit,
     decimals,
     fromDisplayAmount: (amount: string) => chain.fromDisplayAmount(amount),
     toDisplayAmount: (raw: bigint) => chain.toDisplayAmount(raw),
     minimumStamp: 0n,
     defaultStamp: 0n,
-    defaultTopicVoteValue: chain?.defaultTopicVoteValue ?? 0n,
+    defaultTopicVoteValue: chain.defaultTopicVoteValue ?? 0n,
   }
 }
 
