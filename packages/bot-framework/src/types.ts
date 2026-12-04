@@ -368,4 +368,26 @@ export interface BotHostOptions {
   lotusStampKeyDeriver?: (
     wallet: import("@frank/wallet/evm-wallet-handle").EvmChainWalletHandle
   ) => import("@frank/wallet/lotus/wallet").LotusStampKeyDeriver | undefined;
+  /** Optional explicit 32–64-byte root seed (bytes or hex, or `LOTUS_FUNDER_SEED`) for the
+   * shared Lotus treasury wallet. When omitted, deterministically derived via HKDF-SHA256 from
+   * `fundingPrivateKeyHex` (`E2E_DEMO_MAIN_WALLET_JSON` / `FRANK_DEMO_FAUCET_WALLET_JSON`). */
+  lotusFundingRoot?: Uint8Array | string;
+  /** Non-faucet bot Lotus balance threshold below which the shared treasury tops it up
+   * (default `2_000_000n` = 2 tXPI, or `FRANK_LOTUS_TOP_UP_BELOW_ATOMS`). */
+  lotusTopUpBelowAtoms?: bigint;
+  /** Non-faucet bot Lotus top-up target balance
+   * (default `5_000_000n` = 5 tXPI, or `FRANK_LOTUS_TOP_UP_TO_ATOMS`). */
+  lotusTopUpToAtoms?: bigint;
+  /** Faucet bot Lotus balance threshold below which the shared treasury tops it up
+   * (default `15_000_000n` = 15 tXPI, or `FRANK_LOTUS_FAUCET_TOP_UP_BELOW_ATOMS`). */
+  lotusFaucetTopUpBelowAtoms?: bigint;
+  /** Faucet bot Lotus top-up target balance
+   * (default `25_000_000n` = 25 tXPI, or `FRANK_LOTUS_FAUCET_TOP_UP_TO_ATOMS`). */
+  lotusFaucetTopUpToAtoms?: bigint;
+  /** Non-faucet bot Lotus balance ceiling above which excess over `lotusTopUpToAtoms` is swept
+   * back to the shared treasury (default `25_000_000n` = 25 tXPI, or `FRANK_LOTUS_SWEEP_ABOVE_ATOMS`). */
+  lotusSweepAboveAtoms?: bigint;
+  /** Minimum reserve kept in the shared Lotus treasury for transaction fees
+   * (default `500_000n` = 0.5 tXPI, or `FRANK_LOTUS_TREASURY_RESERVE_ATOMS`). */
+  lotusTreasuryReserveAtoms?: bigint;
 }
