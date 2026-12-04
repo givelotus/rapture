@@ -33,6 +33,7 @@ import {
   selectOutgoingDmStampRoute,
   trySubmitLotusForumPost,
   trySubmitLotusForumVote,
+  wrapDirectMessagesWithLotusPayer,
 } from './lotus-payments'
 import {
   relayAcceptedPaymentNetworks,
@@ -159,6 +160,72 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       getWallet: async () => wallet,
     })
     expect(evmFallback).toEqual({ kind: 'evm' })
+  })
+
+  it('wires outgoing DM sends through wrapDirectMessagesWithLotusPayer to attach LotusV2StampPayer when advertised and preserve EVM fallback', async () => {
+    const wallet = await createMockLotusWallet(0x19, 50_000n)
+    const seenPayers: Array<LotusV2StampPayer | undefined> = []
+    const baseDirectMessages = {
+      async send(params: {
+        wallet: unknown
+        recipient: { raw: string }
+        items: unknown[]
+        stampValue?: bigint
+        lotusStampPayer?: LotusV2StampPayer
+      }) {
+        seenPayers.push(params.lotusStampPayer)
+        return {
+          payloadDigest: 'cc'.repeat(32),
+          stampValueWei: params.stampValue ?? 0n,
+          stampPayments: [],
+          preparationTxHashes: [],
+        }
+      },
+    }
+
+    // 1. Relay advertises Lotus -> outgoing paid DM receives LotusV2StampPayer
+    const lotusWrapped = wrapDirectMessagesWithLotusPayer(
+      baseDirectMessages as never,
+      {
+        relayBaseUrl: 'https://relay.example',
+        resolveNetwork: async () => 'lotus-v2-regtest',
+        getWallet: async () => wallet,
+      },
+    )
+    await lotusWrapped.send({
+      wallet: {} as never,
+      recipient: { raw: '0x' + '11'.repeat(20) },
+      items: [],
+      stampValue: 1_500n,
+    })
+    expect(seenPayers[0]).toBeInstanceOf(LotusV2StampPayer)
+    expect(seenPayers[0]?.chainIdentifier).toBe('lotus-v2-regtest')
+
+    // 2. Free DM (stampValue === 0n) does NOT attach LotusV2StampPayer
+    await lotusWrapped.send({
+      wallet: {} as never,
+      recipient: { raw: '0x' + '11'.repeat(20) },
+      items: [],
+      stampValue: 0n,
+    })
+    expect(seenPayers[1]).toBeUndefined()
+
+    // 3. EVM-only relay -> outgoing DM falls back cleanly without LotusV2StampPayer
+    const evmWrapped = wrapDirectMessagesWithLotusPayer(
+      baseDirectMessages as never,
+      {
+        relayBaseUrl: 'https://relay.example',
+        resolveNetwork: async () => undefined,
+        getWallet: async () => wallet,
+      },
+    )
+    await evmWrapped.send({
+      wallet: {} as never,
+      recipient: { raw: '0x' + '11'.repeat(20) },
+      items: [],
+      stampValue: 1_500n,
+    })
+    expect(seenPayers[2]).toBeUndefined()
   })
 
   it('dispatches Forum posts and votes to Lotus IS_BURN when active and falls back when EVM-only', async () => {

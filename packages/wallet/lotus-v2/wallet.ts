@@ -155,20 +155,40 @@ interface PendingSend {
   readonly inputs: readonly Outpoint[];
   /** Self-change outputs of this pending transaction, tracked locally while `/v2` is confirmed-only. */
   readonly changeOutputs?: readonly PendingChangeOutput[];
+  /**
+   * True while the transaction is owned by a relay submission flow (`broadcast: false`) and must
+   * not be directly broadcast or dropped by `finishPending()` until the caller marks it submitted
+   * (`markRelaySubmitted`) or definitively refused (`releaseIfUnknown`).
+   */
+  readonly relayManaged?: boolean;
 }
 
-/** A claimed incoming stealth DM stamp coin persisted until spent on-chain. */
+/**
+ * A claimed incoming stealth DM stamp coin persisted until confirmed spent on-chain.
+ * Holds ONLY public derivation metadata (NEVER any private key material); the one-time spending
+ * secret is derived on demand via custody (`LotusV2StampKeyDeriver`) only when signing a spend.
+ */
 export interface ClaimedStampRecord {
+  readonly network: string;
   readonly txid: string;
   readonly outIdx: number;
   /** Atoms, decimal string. */
   readonly value: string;
   /** 32-byte keyhash branch root (lowercase hex). */
   readonly branchRoot: string;
-  /** One-time 32-byte secp256k1 secret scalar (lowercase hex). */
-  readonly secretHex: string;
+  /** 33-byte compressed ECDH shared point (lowercase hex). */
+  readonly sharedPointHex: string;
+  readonly childIndex: number;
   readonly claimedAt: number;
 }
+
+/** On-demand custody callback deriving the 32-byte one-time secret for a claimed stealth stamp. */
+export type LotusV2StampKeyDeriver = (input: {
+  readonly network: string;
+  readonly sharedPoint: Uint8Array;
+  readonly childIndex: number;
+  readonly branchRoot: string;
+}) => Uint8Array | undefined;
 
 /** What one send paid, for History. Kept after it is mined; removed if it never went out. */
 interface SendRecord {
@@ -231,6 +251,8 @@ function validClaimedStamp(o: unknown): o is ClaimedStampRecord {
   return (
     typeof v === "object" &&
     v !== null &&
+    typeof v.network === "string" &&
+    v.network.length > 0 &&
     typeof v.txid === "string" &&
     /^[0-9a-f]{64}$/.test(v.txid) &&
     Number.isInteger(v.outIdx) &&
@@ -239,8 +261,10 @@ function validClaimedStamp(o: unknown): o is ClaimedStampRecord {
     /^[0-9]+$/.test(v.value) &&
     typeof v.branchRoot === "string" &&
     /^[0-9a-f]{64}$/.test(v.branchRoot) &&
-    typeof v.secretHex === "string" &&
-    /^[0-9a-f]{64}$/.test(v.secretHex) &&
+    typeof v.sharedPointHex === "string" &&
+    /^(?:02|03)[0-9a-f]{64}$/.test(v.sharedPointHex) &&
+    Number.isSafeInteger(v.childIndex) &&
+    v.childIndex >= 0 &&
     Number.isSafeInteger(v.claimedAt)
   );
 }
@@ -281,7 +305,8 @@ function parseState(
         Array.isArray(send.inputs) &&
         send.inputs.every(validOutpoint) &&
         (send.changeOutputs === undefined ||
-          (Array.isArray(send.changeOutputs) && send.changeOutputs.every(validPendingChangeOutput)))
+          (Array.isArray(send.changeOutputs) && send.changeOutputs.every(validPendingChangeOutput))) &&
+        (send.relayManaged === undefined || typeof send.relayManaged === "boolean")
     ) ||
     !Array.isArray(state.consumedInputs) ||
     !state.consumedInputs.every(validOutpoint) ||
@@ -311,7 +336,7 @@ function parseState(
   };
 }
 
-/** One spendable coin with the key that spends it. */
+/** One spendable coin with either its HD key or public stealth-stamp derivation metadata. */
 export interface LotusV2Coin {
   readonly txid: string;
   readonly outIdx: number;
@@ -321,8 +346,15 @@ export interface LotusV2Coin {
   readonly state: "unspent" | "pending";
   /** True when this coin is a local unconfirmed self-change output (or unconfirmed claimed stamp). */
   readonly unconfirmed?: boolean;
-  /** The key that spends it, carried on the coin (owner wallet model: never reused). */
-  readonly secret: Uint8Array;
+  /** The HD key that spends it (present for `receive`/`change` coins; omitted for `stamp` coins whose key is derived on demand at sign time). */
+  readonly secret?: Uint8Array;
+  /** Public derivation metadata for a claimed stealth stamp coin (never holds secret material). */
+  readonly stampMeta?: {
+    readonly network: string;
+    readonly sharedPointHex: string;
+    readonly childIndex: number;
+    readonly branchRoot: string;
+  };
 }
 
 export interface LotusV2SendPlan {
@@ -351,8 +383,13 @@ export interface SignedLotusV2WalletTransaction {
 export interface ClaimLotusStampParams {
   /** Canonical Lotus network (`lotus-v2-testnet` or `lotus-v2-regtest`). */
   readonly network: string;
-  /** Recipient's 32-byte secp256k1 stamp secret scalar. */
-  readonly stampSecret: Uint8Array;
+  /**
+   * Optional recipient 32-byte secp256k1 stamp secret scalar (used to verify derivation and
+   * compute `sharedPoint` from `ephemeralPoint`, then immediately wiped; NEVER persisted).
+   * When omitted, `sharedPoint` must be provided and verification uses the wallet's installed
+   * `LotusV2StampKeyDeriver` (or `expectedBranchRoot`).
+   */
+  readonly stampSecret?: Uint8Array;
   /** Sender's 33-byte compressed ephemeral point (used with `stampSecret` to compute `sharedPoint`). */
   readonly ephemeralPoint?: Uint8Array;
   /** 33-byte compressed shared point `stampSecret * ephemeralPoint`. */
@@ -407,7 +444,12 @@ export function deriveLotusStampSecret(params: {
   readonly sharedPoint?: Uint8Array;
   readonly childIndex: number;
   readonly expectedBranchRoot?: string | Uint8Array;
-}): { readonly secret: Uint8Array; readonly xOnly: Uint8Array; readonly branchRoot: string } {
+}): {
+  readonly secret: Uint8Array;
+  readonly xOnly: Uint8Array;
+  readonly branchRoot: string;
+  readonly sharedPointHex: string;
+} {
   if (!(params.stampSecret instanceof Uint8Array) || params.stampSecret.length !== 32)
     throw new Error("Invalid Lotus stamp secret");
   const secretScalar = bytesToBigint(params.stampSecret);
@@ -476,7 +518,7 @@ export function deriveLotusStampSecret(params: {
       );
     }
   }
-  return { secret, xOnly, branchRoot };
+  return { secret, xOnly, branchRoot, sharedPointHex: toHex(sharedPoint) };
 }
 
 const ZERO_ROOT_HEX = "00".repeat(32);
@@ -546,6 +588,8 @@ export class LotusV2Wallet implements NativeWalletHandle {
   private readonly inFlight = new Set<string>();
   private discovered = false;
   private state: StoredState;
+  /** In-memory custody callback for deriving one-time stamp secrets at sign time (never persisted). */
+  private stampKeyDeriver: LotusV2StampKeyDeriver | undefined;
 
   private constructor(
     readonly network: LotusV2Network,
@@ -553,11 +597,18 @@ export class LotusV2Wallet implements NativeWalletHandle {
     private readonly account: HdPrivateNode,
     private readonly indexer: LotusV2Indexer,
     private store: LotusV2WalletStore,
-    private readonly checkpoint: { readonly height: number; readonly hash: string }
+    private readonly checkpoint: { readonly height: number; readonly hash: string },
+    deriveStampKey?: LotusV2StampKeyDeriver
   ) {
     this.chainIdentifier = chainIdentifier;
     this.networkId = chainIdentifier;
     this.state = parseState(undefined, chainIdentifier, checkpoint);
+    this.stampKeyDeriver = deriveStampKey;
+  }
+
+  /** Install or replace the in-memory custody callback for spending claimed stealth stamps. */
+  setStampKeyDeriver(deriver: LotusV2StampKeyDeriver | undefined): void {
+    this.stampKeyDeriver = deriver;
   }
 
   /**
@@ -576,6 +627,8 @@ export class LotusV2Wallet implements NativeWalletHandle {
     ) => LotusV2WalletStore;
     /** The checkpoint identifying the chain; the node must have this block. */
     checkpoint: { readonly height: number; readonly hash: string };
+    /** Optional in-memory custody callback to derive one-time stamp secrets on demand at sign time. */
+    deriveStampKey?: LotusV2StampKeyDeriver;
   }): Promise<LotusV2Wallet> {
     const network = lotusV2NetworkOf(params.chainIdentifier);
     const pinned = getChainRegistryEntry(params.chainIdentifier)?.identityProbes.find(
@@ -599,7 +652,8 @@ export class LotusV2Wallet implements NativeWalletHandle {
       account.value,
       params.indexer,
       memoryLotusV2WalletStore(),
-      params.checkpoint
+      params.checkpoint,
+      params.deriveStampKey
     );
     wallet.store = params.storeFor(wallet.addressAt(0, 0), params.checkpoint);
     wallet.reload();
@@ -751,16 +805,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
         outputs.push({ value: plan.change, root: this.rootAt(1, changeIndex) });
         changeOutputs.push({ outIdx: 1, value: plan.change.toString(), changeIndex });
       }
-      const tx = signKeyhashPayment({
-        network: this.network,
-        inputs: plan.inputs.map((coin) => ({
-          txid: coin.txid,
-          outIdx: coin.outIdx,
-          value: coin.value,
-          secret: coin.secret,
-        })),
-        outputs,
-      });
+      const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
+        signKeyhashPayment({
+          network: this.network,
+          inputs,
+          outputs,
+        })
+      );
       // Recorded before any byte leaves: after a crash the same bytes are sent again and the
       // inputs stay claimed. The change address is consumed with it, never reused.
       this.persist({
@@ -860,16 +911,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
         changeOutputs.push({ outIdx, value: plan.change.toString(), changeIndex });
         changeOutput = { outIdx, value: plan.change, root: changeRoot, changeIndex };
       }
-      const tx = signKeyhashTransaction({
-        network: this.network,
-        inputs: plan.inputs.map((coin) => ({
-          txid: coin.txid,
-          outIdx: coin.outIdx,
-          value: coin.value,
-          secret: coin.secret,
-        })),
-        outputs: finalOutputs,
-      });
+      const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
+        signKeyhashTransaction({
+          network: this.network,
+          inputs,
+          outputs: finalOutputs,
+        })
+      );
       const recordValue =
         params.recordValue ??
         params.outputs.reduce((sum, out) => sum + out.value, 0n);
@@ -883,6 +931,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
             raw: tx.raw,
             inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
             ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
+            ...(!params.broadcast ? { relayManaged: true } : {}),
           },
         ],
         sends: [
@@ -943,6 +992,23 @@ export class LotusV2Wallet implements NativeWalletHandle {
   }
 
   /**
+   * Transition a `broadcast: false` relay-managed pending transaction to normal Chronik
+   * reconciliation once the relay has accepted it.
+   */
+  async markRelaySubmitted(txid: string): Promise<void> {
+    await this.exclusive(async () => {
+      const target = this.state.pending.find((row) => row.txid === txid);
+      if (!target || !target.relayManaged) return;
+      this.persist({
+        ...this.state,
+        pending: this.state.pending.map((row) =>
+          row.txid === txid ? { ...row, relayManaged: false } : row
+        ),
+      });
+    });
+  }
+
+  /**
    * Release a pending transaction (and any descendants chained off its unconfirmed change) ONLY if
    * the node confirms it is unknown (`GET /tx/:id` returns 404). Never releases a transaction that
    * is in the mempool or confirmed.
@@ -965,10 +1031,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
   }
 
   /**
-   * Claim an incoming Lotus DM stealth stamp output: derives the one-time x-only secret from
-   * `stampSecret` + `ephemeralPoint` (or `sharedPoint`) + `childIndex`, verifies the derived
-   * 32-byte keyhash branch root matches `expectedBranchRoot` (if provided), persists it in the
-   * durable store, and adds it to the wallet's spendable coin list immediately.
+   * Claim an incoming Lotus DM stealth stamp output: verifies the one-time key derivation
+   * against `expectedBranchRoot` (if provided), persists ONLY public derivation metadata
+   * (`network`, `sharedPointHex`, `childIndex`, `branchRoot`, `txid`, `outIdx`, `value`) —
+   * NEVER any private key material — and adds the coin to the wallet's coin list immediately.
+   *
+   * Spending a claimed stamp derives the one-time private key on demand from the installed
+   * {@link LotusV2StampKeyDeriver} and wipes the secret buffer right after signing.
    *
    * Idempotent: claiming the same `(txid, vout)` more than once is a no-op.
    */
@@ -987,70 +1056,61 @@ export class LotusV2Wallet implements NativeWalletHandle {
         : toHex(params.txid);
     if (!/^[0-9a-f]{64}$/.test(txidHex))
       throw new Error("Invalid Lotus stamp txid (expected 32-byte hex)");
-    const derived = deriveLotusStampSecret({
-      network: params.network,
-      lotusNetwork: this.network,
-      stampSecret: params.stampSecret,
-      ephemeralPoint: params.ephemeralPoint,
-      sharedPoint: params.sharedPoint,
-      childIndex: params.childIndex,
-      expectedBranchRoot: params.expectedBranchRoot,
-    });
-    try {
-      return await this.claimDerivedStamp({
-        network: params.network,
-        secret: derived.secret,
-        txid: txidHex,
-        vout: params.vout,
-        value: params.value,
-        expectedBranchRoot: derived.branchRoot,
-      });
-    } finally {
-      derived.secret.fill(0);
-    }
-  }
 
-  /**
-   * Claim an incoming Lotus DM stealth stamp output using an already-derived 32-byte one-time
-   * secp256k1 secret (e.g. from custody's `stampChildPrivateKey`). Verifies the derived 32-byte
-   * keyhash branch root matches `expectedBranchRoot` (when provided), persists the coin, and
-   * makes it immediately spendable.
-   */
-  async claimDerivedStamp(params: {
-    readonly network: string;
-    readonly secret: Uint8Array;
-    readonly txid: string | Uint8Array;
-    readonly vout: number;
-    readonly value: bigint;
-    readonly expectedBranchRoot?: string | Uint8Array;
-  }): Promise<ClaimedLotusStamp> {
-    if (params.network !== this.chainIdentifier)
-      throw new Error(
-        `Lotus stamp network ${JSON.stringify(params.network)} does not match wallet chain ${JSON.stringify(this.chainIdentifier)}`
-      );
-    if (!Number.isInteger(params.vout) || params.vout < 0)
-      throw new RangeError("Invalid Lotus stamp vout");
-    if (params.value < LOTUS_V2_DUST_ATOMS)
-      throw new RangeError(`Lotus stamp value ${params.value} is below dust (${LOTUS_V2_DUST_ATOMS})`);
-    const txidHex =
-      typeof params.txid === "string"
-        ? params.txid.toLowerCase()
-        : toHex(params.txid);
-    if (!/^[0-9a-f]{64}$/.test(txidHex))
-      throw new Error("Invalid Lotus stamp txid (expected 32-byte hex)");
-    const xOnly = lotusV2XOnlyKey(params.secret);
-    const branchRoot = lotusV2KeyhashDestination(this.network, xOnly).root;
-    if (params.expectedBranchRoot !== undefined) {
-      const expected =
+    let branchRoot: string;
+    let sharedPointHex: string;
+    if (params.stampSecret) {
+      const derived = deriveLotusStampSecret({
+        network: params.network,
+        lotusNetwork: this.network,
+        stampSecret: params.stampSecret,
+        ephemeralPoint: params.ephemeralPoint,
+        sharedPoint: params.sharedPoint,
+        childIndex: params.childIndex,
+        expectedBranchRoot: params.expectedBranchRoot,
+      });
+      branchRoot = derived.branchRoot;
+      sharedPointHex = derived.sharedPointHex;
+      derived.secret.fill(0);
+    } else {
+      if (
+        !params.sharedPoint ||
+        params.sharedPoint.length !== 33 ||
+        (params.sharedPoint[0] !== 0x02 && params.sharedPoint[0] !== 0x03)
+      )
+        throw new Error("Lotus stamp claiming without stampSecret requires a 33-byte sharedPoint");
+      sharedPointHex = toHex(params.sharedPoint);
+      if (params.expectedBranchRoot === undefined)
+        throw new Error("Lotus stamp claiming without stampSecret requires expectedBranchRoot");
+      branchRoot =
         typeof params.expectedBranchRoot === "string"
           ? params.expectedBranchRoot.toLowerCase()
           : toHex(params.expectedBranchRoot);
-      if (branchRoot !== expected)
-        throw new Error(
-          `Derived Lotus stamp branch root ${branchRoot} does not match expected ${expected}`
-        );
+      fromHex(branchRoot, 32);
+      if (this.stampKeyDeriver) {
+        const checkSecret = this.stampKeyDeriver({
+          network: params.network,
+          sharedPoint: params.sharedPoint,
+          childIndex: params.childIndex,
+          branchRoot,
+        });
+        if (!checkSecret)
+          throw new Error(`Custody could not derive Lotus stamp key for branch root ${branchRoot}`);
+        try {
+          const derivedRoot = lotusV2KeyhashDestination(
+            this.network,
+            lotusV2XOnlyKey(checkSecret)
+          ).root;
+          if (derivedRoot !== branchRoot)
+            throw new Error(
+              `Derived Lotus stamp branch root ${derivedRoot} does not match expected ${branchRoot}`
+            );
+        } finally {
+          checkSecret.fill(0);
+        }
+      }
     }
-    const secretHex = toHex(params.secret);
+
     await this.exclusive(async () => {
       const key = outpointKey({ txid: txidHex, outIdx: params.vout });
       const existing = (this.state.claimedStamps ?? []).find(
@@ -1062,11 +1122,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
           claimedStamps: [
             ...(this.state.claimedStamps ?? []),
             {
+              network: params.network,
               txid: txidHex,
               outIdx: params.vout,
               value: params.value.toString(),
               branchRoot,
-              secretHex,
+              sharedPointHex,
+              childIndex: params.childIndex,
               claimedAt: Date.now(),
             },
           ],
@@ -1083,9 +1145,74 @@ export class LotusV2Wallet implements NativeWalletHandle {
   }
 
   /**
+   * Resolve input secrets on demand for signing (deriving one-time secrets for claimed stealth
+   * stamps via custody and wiping those ephemeral buffers immediately after signing).
+   */
+  private withResolvedInputSecrets<T>(
+    coins: readonly LotusV2Coin[],
+    sign: (
+      inputs: readonly {
+        readonly txid: string;
+        readonly outIdx: number;
+        readonly value: bigint;
+        readonly secret: Uint8Array;
+      }[]
+    ) => T
+  ): T {
+    const ephemeralSecrets: Uint8Array[] = [];
+    try {
+      const resolved = coins.map((coin) => {
+        if (coin.origin === "stamp") {
+          if (!coin.stampMeta)
+            throw new Error("Claimed Lotus stamp coin is missing derivation metadata");
+          if (!this.stampKeyDeriver)
+            throw new Error(
+              "Cannot spend claimed Lotus stamp without an installed custody key deriver"
+            );
+          const derived = this.stampKeyDeriver({
+            network: coin.stampMeta.network,
+            sharedPoint: fromHex(coin.stampMeta.sharedPointHex, 33),
+            childIndex: coin.stampMeta.childIndex,
+            branchRoot: coin.stampMeta.branchRoot,
+          });
+          if (!derived || derived.length !== 32)
+            throw new Error(
+              `Custody key deriver did not return a valid secret for stamp ${coin.txid}:${coin.outIdx}`
+            );
+          ephemeralSecrets.push(derived);
+          const root = lotusV2KeyhashDestination(this.network, lotusV2XOnlyKey(derived)).root;
+          if (root !== coin.stampMeta.branchRoot)
+            throw new Error(
+              `Derived Lotus stamp key does not match branch root ${coin.stampMeta.branchRoot}`
+            );
+          return {
+            txid: coin.txid,
+            outIdx: coin.outIdx,
+            value: coin.value,
+            secret: derived,
+          };
+        }
+        if (!coin.secret)
+          throw new Error(`Missing signing secret for Lotus coin ${coin.txid}:${coin.outIdx}`);
+        return {
+          txid: coin.txid,
+          outIdx: coin.outIdx,
+          value: coin.value,
+          secret: coin.secret,
+        };
+      });
+      return sign(resolved);
+    } finally {
+      for (const secret of ephemeralSecrets) secret.fill(0);
+    }
+  }
+
+  /**
    * Settle every recorded send not being broadcast right now. Mined: its inputs become
    * consumed and the record goes. In the mempool: it stays (claims held) until mined. Unknown
-   * to the node: the same bytes are sent again; a refusal then means its inputs went some other
+   * to the node: if `relayManaged` (signed with `broadcast: false` for a relay admission flow),
+   * leave it untouched (never directly broadcast or drop it until the relay flow resolves);
+   * otherwise the same bytes are sent again, and a refusal then means its inputs went some other
    * way, so the claim is released. A send whose outcome cannot be learned stays claimed.
    */
   private async finishPending(): Promise<void> {
@@ -1103,6 +1230,9 @@ export class LotusV2Wallet implements NativeWalletHandle {
           continue;
         }
         if (state === "pending") continue;
+        // Relay-managed transactions (`broadcast: false`) must NOT be directly broadcast or
+        // dropped by `finishPending()` while the relay flow owns exposure/refusal.
+        if (send.relayManaged) continue;
         try {
           await this.indexer.broadcast(send.raw);
         } catch (reason) {
@@ -1231,7 +1361,12 @@ export class LotusV2Wallet implements NativeWalletHandle {
         origin: "stamp",
         state: claimed.has(key) ? "pending" : "unspent",
         unconfirmed: true,
-        secret: fromHex(stamp.secretHex, 32),
+        stampMeta: {
+          network: stamp.network,
+          sharedPointHex: stamp.sharedPointHex,
+          childIndex: stamp.childIndex,
+          branchRoot: stamp.branchRoot,
+        },
       });
     }
     this.coinList = [...byKey.values()];
@@ -1325,10 +1460,20 @@ export class LotusV2Wallet implements NativeWalletHandle {
     for (let index = 0; index <= receiveIndex; index++)
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
-    // Reconcile claimed incoming stamps against Chronik `/v2`: add confirmed unspent ones and
-    // identify confirmed-spent ones so they can be pruned from storage.
+    // Reconcile claimed incoming stamps against Chronik `/v2`:
+    // - Add confirmed unspent stamps to `coins` (with public derivation metadata only).
+    // - NEVER prune a claimed stamp merely because `/v2/branches/utxos` misses it while
+    //   `GET /tx/:id` returns `"confirmed"` (Chronik `/v2` can lag `GET /tx/:id`!).
+    // - ONLY prune when `(txid, outIdx)` is in `consumedInputs` OR `/v2/branches/outputs`
+    //   explicitly indexes that exact `(txid, outIdx)` with `spent === true`.
+    const consumedKeys = new Set(this.state.consumedInputs.map(outpointKey));
     const spentStampKeys = new Set<string>();
     for (const stamp of claimedStamps) {
+      const stampKey = outpointKey(stamp);
+      if (consumedKeys.has(stampKey)) {
+        spentStampKeys.add(stampKey);
+        continue;
+      }
       const found = await this.indexer.listUnspent(stamp.branchRoot);
       const match = found.find(
         (coin) => coin.txid === stamp.txid && coin.outIdx === stamp.outIdx
@@ -1340,12 +1485,20 @@ export class LotusV2Wallet implements NativeWalletHandle {
           value: match.value,
           origin: "stamp",
           state: "unspent",
-          secret: fromHex(stamp.secretHex, 32),
+          stampMeta: {
+            network: stamp.network,
+            sharedPointHex: stamp.sharedPointHex,
+            childIndex: stamp.childIndex,
+            branchRoot: stamp.branchRoot,
+          },
         });
       } else {
-        const txState = await this.indexer.transactionState(stamp.txid).catch(() => "unknown");
-        if (txState === "confirmed") {
-          spentStampKeys.add(outpointKey(stamp));
+        const outputs = await this.indexer.listOutputs(stamp.branchRoot).catch(() => []);
+        const indexed = outputs.find(
+          (coin) => coin.txid === stamp.txid && coin.outIdx === stamp.outIdx
+        );
+        if (indexed?.spent === true) {
+          spentStampKeys.add(stampKey);
         }
       }
     }

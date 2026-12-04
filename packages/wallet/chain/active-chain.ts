@@ -531,6 +531,8 @@ export interface DirectMessageClient {
     paymentOperationId?: string;
     /** Raw native-chain value attached as the mandatory stamp payment. */
     stampValue?: bigint;
+    /** Optional Lotus v7 stamp payer when the relay advertises a Lotus payment network. */
+    lotusStampPayer?: import("../lotus-v2/stamp-payer").LotusV2StampPayer;
     onPreparationProgress?: (
       progress: DirectMessagePreparationProgress
     ) => void;

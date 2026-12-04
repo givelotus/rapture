@@ -29,6 +29,7 @@ import {
   decodeGroupItems,
 } from '../utils/group-message-items'
 import { fetchContactProfile } from '../utils/directory-peer'
+import { wrapDirectMessagesWithLotusPayer } from '../accounts/lotus-payments'
 import { directoryAddress } from '@frank/cashweb/relay/open-directory'
 import assert from 'assert'
 import { defineStore } from 'pinia'
@@ -2800,7 +2801,9 @@ function createChatOutgoingExecution(owner: ExecutionOwner) {
         chainIdentifier: messagingChain.chainIdentifier,
         current: () => current(),
         parseAddress: address => messagingChain.parseAddress(address),
-        directMessages: messagingChain.directMessages,
+        directMessages: wrapDirectMessagesWithLotusPayer(
+          messagingChain.directMessages,
+        ),
       }
     },
     captureFinancialScope(

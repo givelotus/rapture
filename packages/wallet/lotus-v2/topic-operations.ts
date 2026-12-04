@@ -187,6 +187,7 @@ export function createLotusV2TopicOperations(
           status
         );
       }
+      await wallet.markRelaySubmitted(signed.txid);
       return {
         transactionSetHash: signed.txid,
         transactionHashes: [signed.txid],

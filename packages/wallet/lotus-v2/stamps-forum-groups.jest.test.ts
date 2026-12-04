@@ -48,6 +48,7 @@ import {
   lotusOutpointDedupSender,
 } from "./topic-operations";
 import {
+  deriveLotusStampSecret,
   LOTUS_V2_DUST_ATOMS,
   LotusV2Wallet,
   memoryLotusV2WalletStore,
@@ -71,6 +72,7 @@ function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
 
 function makeMockIndexer() {
   const utxosByRoot = new Map<string, LotusV2IndexedCoin[]>();
+  const outputsByRoot = new Map<string, LotusV2IndexedCoin[]>();
   const txStates = new Map<string, "confirmed" | "pending" | "unknown">();
   const broadcastRefusals = new Map<string, string>();
   const broadcasted: string[] = [];
@@ -83,6 +85,7 @@ function makeMockIndexer() {
       return (utxosByRoot.get(root)?.length ?? 0) > 0;
     },
     async listOutputs(root) {
+      if (outputsByRoot.has(root)) return [...(outputsByRoot.get(root) ?? [])];
       return [...(utxosByRoot.get(root) ?? [])];
     },
     async transactionState(txid) {
@@ -106,7 +109,7 @@ function makeMockIndexer() {
     },
   };
 
-  return { indexer, utxosByRoot, txStates, broadcastRefusals, broadcasted };
+  return { indexer, utxosByRoot, outputsByRoot, txStates, broadcastRefusals, broadcasted };
 }
 
 async function createFundedWallet(params: {
@@ -286,7 +289,9 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(reopened.pendingSends().map((s) => s.txid)).toEqual([p1.txid]);
     expect(await reopened.getBalance()).toBe(100_000n - 2_000n - p1.feeAtoms);
 
-    // Also test reconcilePending() rolling back a refused pending tx (`txn-mempool-conflict`).
+    // Also test reconcilePending() rolling back a refused pending tx (`txn-mempool-conflict`)
+    // once the relay flow has handed it over (`markRelaySubmitted`).
+    await reopened.markRelaySubmitted(p1.txid);
     mock.txStates.set(p1.txid, "unknown");
     mock.broadcastRefusals.set(p1.txid, "txn-mempool-conflict");
     await reopened.reconcilePending();
@@ -294,8 +299,41 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(await reopened.getBalance()).toBe(100_000n);
   });
 
-  it("claims an incoming stealth DM stamp and spends it with a valid BIP340 Schnorr signature", async () => {
-    const sender = await createFundedWallet({ seedFill: 0x31, initialAtoms: 50_000n });
+  it("never directly broadcasts or drops an in-flight relay-managed (broadcast: false) tx during finishPending/sync", async () => {
+    const { wallet, mock } = await createFundedWallet({
+      seedFill: 0x29,
+      initialAtoms: 50_000n,
+    });
+    const payer = new LotusV2StampPayer(wallet);
+    const stampKey = { keyType: 1, keyBytes: compressedPubkeyOf(new Uint8Array(32).fill(0x49)) };
+    const proof = createCanonicalStampProof({ network: "lotus-v2-regtest", stampKey });
+
+    // Sign with broadcast: false (relay-managed). Node does not know it yet AND would refuse if broadcast.
+    const payment = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 2_000n,
+      broadcast: false,
+    });
+    mock.broadcastRefusals.set(payment.txid, "txn-mempool-conflict");
+
+    // reconcilePending() and getBalance() MUST NOT directly broadcast or drop the relay-managed tx!
+    await wallet.reconcilePending();
+    expect(mock.broadcasted).toEqual([]);
+    expect(wallet.pendingSends().map((s) => s.txid)).toEqual([payment.txid]);
+    expect(await wallet.getBalance()).toBe(50_000n - 2_000n - payment.feeAtoms);
+
+    // Once marked relay-submitted, normal Chronik reconciliation applies.
+    await payer.markRelaySubmitted(payment.txid);
+    await wallet.reconcilePending();
+    expect(mock.broadcasted).toHaveLength(1);
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(await wallet.getBalance()).toBe(50_000n);
+  });
+
+  it("claims incoming stealth DM stamps for BOTH even-Y (0x02) and odd-Y (0x03) child keys, stores ZERO private keys in localStorage, and spends both with valid BIP340 Schnorr signatures", async () => {
+    const sender = await createFundedWallet({ seedFill: 0x31, initialAtoms: 100_000n });
     const recipient = await createFundedWallet({ seedFill: 0x32, initialAtoms: 0n });
 
     const recipientStampSecret = new Uint8Array(32).fill(0x55);
@@ -305,89 +343,191 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       stampKey: recipientStampKey,
     });
 
-    // Sender pays 10_000 atoms to recipient's T3a branch root (childIndex 0).
-    const payer = new LotusV2StampPayer(sender.wallet);
-    const stampPayment = await payer.payStamp({
-      stampKey: recipientStampKey,
-      sharedPoint: proof.sharedPoint,
-      childIndex: 0,
-      valueAtoms: 10_000n,
+    // Install on-demand custody key deriver on recipient wallet (never persisted).
+    recipient.wallet.setStampKeyDeriver(({ network, sharedPoint, childIndex, branchRoot }) => {
+      const derived = deriveLotusStampSecret({
+        network,
+        lotusNetwork: "regtest",
+        stampSecret: recipientStampSecret,
+        sharedPoint,
+        childIndex,
+        expectedBranchRoot: branchRoot,
+      });
+      return derived.secret;
     });
 
-    // Wrong expectedBranchRoot is rejected.
-    await expect(
-      recipient.wallet.claimReceivedStamp({
+    // Find one childIndex with even-Y (0x02) and one with odd-Y (0x03) compressed pubkey.
+    let evenIndex: number | undefined;
+    let oddIndex: number | undefined;
+    for (let idx = 0; idx < 64 && (evenIndex === undefined || oddIndex === undefined); idx++) {
+      const dest = canonicalStampDestination({
+        network: "lotus-v2-regtest",
+        stampKey: recipientStampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: idx,
+      });
+      if (dest.publicKey[0] === 0x02 && evenIndex === undefined) evenIndex = idx;
+      if (dest.publicKey[0] === 0x03 && oddIndex === undefined) oddIndex = idx;
+    }
+    expect(evenIndex).toBeDefined();
+    expect(oddIndex).toBeDefined();
+
+    const payer = new LotusV2StampPayer(sender.wallet);
+    const chain = lotusV2Chain("regtest");
+    const destRoot = lotusV2KeyhashDestination(
+      "regtest",
+      lotusV2XOnlyKey(new Uint8Array(32).fill(0x77))
+    ).root;
+
+    for (const childIndex of [evenIndex!, oddIndex!]) {
+      const stampPayment = await payer.payStamp({
+        stampKey: recipientStampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex,
+        valueAtoms: 10_000n,
+      });
+
+      // Wrong expectedBranchRoot is rejected.
+      await expect(
+        recipient.wallet.claimReceivedStamp({
+          network: "lotus-v2-regtest",
+          stampSecret: recipientStampSecret,
+          ephemeralPoint: proof.ephemeralPoint,
+          childIndex,
+          txid: stampPayment.txid,
+          vout: 0,
+          value: 10_000n,
+          expectedBranchRoot: "ff".repeat(32),
+        })
+      ).rejects.toThrow(/does not match expected/i);
+
+      // Claim the received stamp.
+      const claimed = await recipient.wallet.claimReceivedStamp({
         network: "lotus-v2-regtest",
         stampSecret: recipientStampSecret,
         ephemeralPoint: proof.ephemeralPoint,
-        childIndex: 0,
+        childIndex,
         txid: stampPayment.txid,
         vout: 0,
         value: 10_000n,
-        expectedBranchRoot: "ff".repeat(32),
-      })
-    ).rejects.toThrow(/does not match expected/i);
+        expectedBranchRoot: stampPayment.branchRootHex,
+      });
+      expect(claimed.branchRoot).toBe(stampPayment.branchRootHex);
+      expect(claimed.value).toBe(10_000n);
 
-    // Claim the received stamp using ephemeralPoint + stampSecret.
-    const claimed = await recipient.wallet.claimReceivedStamp({
+      // Idempotent duplicate claim succeeds without duplicating the coin.
+      await recipient.wallet.claimReceivedStamp({
+        network: "lotus-v2-regtest",
+        stampSecret: recipientStampSecret,
+        ephemeralPoint: proof.ephemeralPoint,
+        childIndex,
+        txid: stampPayment.txid,
+        vout: 0,
+        value: 10_000n,
+        expectedBranchRoot: stampPayment.branchRootHex,
+      });
+
+      // CRITICAL SECURITY INVARIANT: serialized StoredState / localStorage JSON MUST contain
+      // ZERO private key material (no secretHex, no root stampSecret, no derived child secret).
+      const persistedJson = recipient.store.load() ?? "";
+      const checkDerived = deriveLotusStampSecret({
+        network: "lotus-v2-regtest",
+        lotusNetwork: "regtest",
+        stampSecret: recipientStampSecret,
+        ephemeralPoint: proof.ephemeralPoint,
+        childIndex,
+      });
+      const childSecretHex = toHex(checkDerived.secret);
+      checkDerived.secret.fill(0);
+      expect(persistedJson).not.toContain("secretHex");
+      expect(persistedJson).not.toContain(toHex(recipientStampSecret));
+      expect(persistedJson).not.toContain(childSecretHex);
+
+      // Spend the claimed stealth stamp coin and cryptographically verify BIP340 Schnorr signature!
+      const spend = await recipient.wallet.signCustomTransaction({
+        outputs: [{ kind: "spendable", value: 4_000n, root: destRoot }],
+        skipSync: true,
+      });
+      const stampTx = decodeLotusV2Transaction(chain, stampPayment.rawBytes);
+      const spendTx = decodeLotusV2Transaction(chain, spend.rawBytes);
+      const stampInputIdx = spendTx.inputs.findIndex(
+        (inp) => inp.kind === "spend" && toHex(inp.prevTxid) === stampPayment.txid
+      );
+      expect(stampInputIdx).toBeGreaterThanOrEqual(0);
+      const spendInput = spendTx.inputs[stampInputIdx]!;
+      if (spendInput.kind === "spend") {
+        const witness = spendInput.witnesses[0]!;
+        expect(witness.arguments).toHaveLength(2);
+        const [signature, xOnlyPubkey] = witness.arguments;
+        expect(
+          verifyLotusV2Signature(
+            chain,
+            spendTx,
+            spendTx.inputs.map((inp) => {
+              if (inp.kind === "spend" && toHex(inp.prevTxid) === stampPayment.txid) {
+                return stampTx.outputs[0]!;
+              }
+              throw new Error("unexpected input");
+            }),
+            { inputIndex: stampInputIdx, witnessIndex: 0 },
+            signature!,
+            xOnlyPubkey!
+          )
+        ).toBe(true);
+      }
+      // Mark the spend confirmed so the next iteration cleanly spends only the next parity stamp.
+      recipient.mock.txStates.set(spend.txid, "confirmed");
+      await recipient.wallet.reconcilePending();
+    }
+  });
+
+  it("does NOT prune a claimed stealth stamp when Chronik /v2 lags behind GET /tx/:id === confirmed, and prunes only once /v2/branches/outputs confirms spend", async () => {
+    const sender = await createFundedWallet({ seedFill: 0x35, initialAtoms: 50_000n });
+    const recipient = await createFundedWallet({ seedFill: 0x36, initialAtoms: 0n });
+    const recipientStampSecret = new Uint8Array(32).fill(0x59);
+    const recipientStampKey = { keyType: 1, keyBytes: compressedPubkeyOf(recipientStampSecret) };
+    const proof = createCanonicalStampProof({
       network: "lotus-v2-regtest",
-      stampSecret: recipientStampSecret,
-      ephemeralPoint: proof.ephemeralPoint,
-      childIndex: 0,
-      txid: stampPayment.txid,
-      vout: 0,
-      value: 10_000n,
-      expectedBranchRoot: stampPayment.branchRootHex,
+      stampKey: recipientStampKey,
     });
-    expect(claimed.branchRoot).toBe(stampPayment.branchRootHex);
-    expect(claimed.value).toBe(10_000n);
+    const payer = new LotusV2StampPayer(sender.wallet);
+    const paid = await payer.payStamp({
+      stampKey: recipientStampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 8_000n,
+    });
 
-    // Idempotent duplicate claim succeeds without duplicating the coin.
     await recipient.wallet.claimReceivedStamp({
       network: "lotus-v2-regtest",
       stampSecret: recipientStampSecret,
       ephemeralPoint: proof.ephemeralPoint,
       childIndex: 0,
-      txid: stampPayment.txid,
+      txid: paid.txid,
       vout: 0,
-      value: 10_000n,
-      expectedBranchRoot: stampPayment.branchRootHex,
+      value: 8_000n,
+      expectedBranchRoot: paid.branchRootHex,
     });
+
+    // Simulate Chronik /v2 lag: GET /tx/:id says "confirmed", but /v2/branches/utxos and
+    // /v2/branches/outputs have NOT indexed the block yet.
+    recipient.mock.txStates.set(paid.txid, "confirmed");
+    expect(await recipient.wallet.getBalance()).toBe(8_000n);
     expect(recipient.wallet.coins().filter((c) => c.origin === "stamp")).toHaveLength(1);
-    expect(await recipient.wallet.getBalance()).toBe(10_000n);
 
-    // Recipient spends the claimed stealth stamp coin to another destination!
-    const destRoot = lotusV2KeyhashDestination(
-      "regtest",
-      lotusV2XOnlyKey(new Uint8Array(32).fill(0x77))
-    ).root;
-    const spend = await recipient.wallet.signCustomTransaction({
-      outputs: [{ kind: "spendable", value: 4_000n, root: destRoot }],
-      skipSync: true,
-    });
-    expect(spend.inputs).toEqual([{ txid: stampPayment.txid, outIdx: 0, value: 10_000n }]);
-
-    // Cryptographically verify the BIP340 Schnorr signature on the spend input against the stamp output!
-    const chain = lotusV2Chain("regtest");
-    const stampTx = decodeLotusV2Transaction(chain, stampPayment.rawBytes);
-    const spendTx = decodeLotusV2Transaction(chain, spend.rawBytes);
-    const spendInput = spendTx.inputs[0]!;
-    expect(spendInput.kind).toBe("spend");
-    if (spendInput.kind === "spend") {
-      const witness = spendInput.witnesses[0]!;
-      expect(witness.arguments).toHaveLength(2);
-      const [signature, xOnlyPubkey] = witness.arguments;
-      expect(
-        verifyLotusV2Signature(
-          chain,
-          spendTx,
-          [stampTx.outputs[0]!],
-          { inputIndex: 0, witnessIndex: 0 },
-          signature!,
-          xOnlyPubkey!
-        )
-      ).toBe(true);
-    }
+    // Now simulate /v2/branches/outputs indexing the exact (txid, vout) with spend !== null (spent: true).
+    recipient.mock.outputsByRoot.set(paid.branchRootHex, [
+      {
+        txid: paid.txid,
+        outIdx: 0,
+        value: 8_000n,
+        height: 100,
+        coinbase: false,
+        spent: true,
+      },
+    ]);
+    expect(await recipient.wallet.getBalance()).toBe(0n);
+    expect(recipient.wallet.coins().filter((c) => c.origin === "stamp")).toHaveLength(0);
   });
 
   it("constructs Forum IS_BURN Up/Down outputs and submits via createLotusV2TopicOperations", async () => {

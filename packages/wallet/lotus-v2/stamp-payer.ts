@@ -11,7 +11,22 @@ import {
   canonicalStampDestination,
   paymentCommitment,
 } from "@frank/cashweb/relay/canonical-dm-stamp";
-import type { AccountRef } from "@frank/codec";
+import {
+  freezeCanonicalRequest,
+  type CanonicalExactRequest,
+} from "@frank/cashweb/relay/canonical-dm-transport";
+import {
+  ACCOUNT_REF,
+  cborMap,
+  DIRECT_MESSAGE_DELIVERY,
+  encodeFrame,
+  KEY_TYPE,
+  PAYMENT_MEMBER,
+  TYPE_DIRECT_MESSAGE_DELIVERY,
+  type AccountRef,
+  type Encodable,
+} from "@frank/codec";
+import { randomBytes } from "@noble/hashes/utils";
 
 import {
   fromHex,
@@ -164,6 +179,11 @@ export class LotusV2StampPayer {
     };
   }
 
+  /** Mark a relay-submitted stamp transaction as handed to the relay for normal reconciliation. */
+  async markRelaySubmitted(txid: string): Promise<void> {
+    await this.wallet.markRelaySubmitted(txid);
+  }
+
   /** Release a refused stamp transaction ONLY if Chronik confirms it is unknown. */
   async releaseIfUnknown(txid: string): Promise<boolean> {
     return this.wallet.releaseIfUnknown(txid);
@@ -173,6 +193,69 @@ export class LotusV2StampPayer {
   async reconcile(): Promise<void> {
     await this.wallet.reconcilePending();
   }
+}
+
+/**
+ * Freeze a Lotus-paid canonical direct message into the exact multipart `CanonicalExactRequest`
+ * expected by `backend/cashweb/cashweb-registry/src/http/evm_direct_messages.rs` & `lotus_v2.rs`.
+ */
+export function freezeLotusPaidDirectMessage(params: {
+  readonly network: string;
+  readonly sealed: { readonly payload: Uint8Array; readonly context: Uint8Array };
+  readonly digest: Uint8Array;
+  readonly recipientAccount: AccountRef;
+  readonly recipientStampKey: AccountRef;
+  readonly dleqProof: Uint8Array;
+  readonly stampPayments: readonly LotusV2StampPayment[];
+  readonly stableBoundary?: string;
+}): CanonicalExactRequest {
+  const M = PAYMENT_MEMBER;
+  const payments = params.stampPayments.map((payment, index) => {
+    const entries: [number, Encodable][] = [
+      [M.network, params.network],
+      [M.transactionId, payment.paymentMember.transactionId],
+      [M.value, payment.paymentMember.value],
+      [M.address, payment.paymentMember.address],
+      [M.commitment, payment.paymentMember.commitment ?? paymentCommitment(params.digest, index)],
+      [M.vout, payment.paymentMember.vout],
+      [M.rawTx, payment.paymentMember.rawTx],
+      [M.childIndex, payment.paymentMember.childIndex],
+    ];
+    return cborMap(entries);
+  });
+  const D = DIRECT_MESSAGE_DELIVERY;
+  const delivery = encodeFrame(
+    { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 1, minReaderVersion: 1 },
+    cborMap([
+      [D.network, params.network],
+      [
+        D.destination,
+        cborMap([
+          [ACCOUNT_REF.keyType, KEY_TYPE.secp256k1],
+          [ACCOUNT_REF.keyBytes, params.recipientStampKey.keyBytes],
+        ]),
+      ],
+      [D.payloadFrame, params.sealed.payload],
+      [D.payloadDigest, params.digest],
+      [D.payments, payments],
+      [
+        D.recipient,
+        cborMap([
+          [ACCOUNT_REF.keyType, params.recipientAccount.keyType],
+          [ACCOUNT_REF.keyBytes, params.recipientAccount.keyBytes],
+        ]),
+      ],
+      [D.dleqProof, params.dleqProof],
+    ])
+  );
+  return freezeCanonicalRequest(
+    {
+      delivery,
+      context: params.sealed.context,
+      transactions: params.stampPayments.map((payment) => payment.rawBytes),
+    },
+    params.stableBoundary ?? `frank-${toHex(randomBytes(24))}`
+  );
 }
 
 export { toHex };

@@ -11,6 +11,7 @@
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
 import type {
+  DirectMessageClient,
   DirectMessageReceived,
   WalletHandle,
 } from '@frank/wallet/chain/active-chain'
@@ -137,6 +138,45 @@ export async function selectOutgoingDmStampRoute(options?: {
     wallet: active.wallet,
     payer: new LotusV2StampPayer(active.wallet),
     relayBaseUrl: active.relayBaseUrl,
+  }
+}
+
+/**
+ * Wrap a `DirectMessageClient` so outgoing paid DM sends automatically select `LotusV2StampPayer`
+ * when the relay's `GET /chains` advertises `lotus-v2-testnet` or `lotus-v2-regtest` in
+ * `accepted_payment_networks` and the user's Lotus wallet is active — preserving the EVM fallback
+ * cleanly when an EVM-only relay is used or for free (`stampValue === 0n`) messages.
+ */
+export function wrapDirectMessagesWithLotusPayer<
+  T extends Pick<DirectMessageClient, 'send'>,
+>(
+  directMessages: T,
+  options?: {
+    readonly relayBaseUrl?: string
+    readonly openIfNeeded?: boolean
+    readonly resolveNetwork?: (
+      relayBaseUrl: string,
+    ) => Promise<LotusPaymentNetwork | undefined>
+    readonly getWallet?: (
+      network: LotusPaymentNetwork,
+    ) => Promise<LotusV2Wallet | undefined>
+  },
+): T {
+  return {
+    ...directMessages,
+    async send(params) {
+      if (params.lotusStampPayer || params.stampValue === 0n) {
+        return directMessages.send(params)
+      }
+      const route = await selectOutgoingDmStampRoute(options)
+      if (route.kind === 'lotus') {
+        return directMessages.send({
+          ...params,
+          lotusStampPayer: route.payer,
+        })
+      }
+      return directMessages.send(params)
+    },
   }
 }
 
@@ -362,26 +402,26 @@ export async function claimIncomingLotusDmStamps(params: {
       })
       claimed.push(result)
     } else if (params.deriveChildSecret && sharedPoint) {
-      const childSecret = params.deriveChildSecret({
+      const deriveChildSecret = params.deriveChildSecret
+      wallet.setStampKeyDeriver(
+        ({ network, sharedPoint: sp, childIndex, branchRoot }) =>
+          deriveChildSecret({
+            network,
+            sharedPoint: sp,
+            childIndex,
+            branchRootHex: branchRoot,
+          }),
+      )
+      const result = await wallet.claimReceivedStamp({
         network: payment.network,
         sharedPoint,
         childIndex: payment.childIndex,
-        branchRootHex: expectedBranchRoot,
+        txid,
+        vout: payment.vout ?? 0,
+        value: payment.valueWei,
+        expectedBranchRoot,
       })
-      if (!childSecret) continue
-      try {
-        const result = await wallet.claimDerivedStamp({
-          network: payment.network,
-          secret: childSecret,
-          txid,
-          vout: payment.vout ?? 0,
-          value: payment.valueWei,
-          expectedBranchRoot,
-        })
-        claimed.push(result)
-      } finally {
-        childSecret.fill(0)
-      }
+      claimed.push(result)
     }
   }
   return claimed
