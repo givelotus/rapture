@@ -44,6 +44,7 @@
           :suffix="chainUnit"
           :rules="[validateOffering]"
           lazy-rules
+          @update:model-value="offeringEdited = true"
         />
         <q-select
           :label="$t('forum.topic')"
@@ -355,6 +356,14 @@ import {
 } from 'src/utils/post-editor'
 import { useForumStore } from 'src/stores/forum'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
+import {
+  currentStampCurrency,
+  useStampCurrency,
+} from 'src/composables/useStampCurrency'
+import {
+  createEvmStampCurrencyDescriptor,
+  type StampCurrencyDescriptor,
+} from '../accounts/lotus-payments'
 import { activeChain } from '@frank/wallet/chain'
 import type { WalletHandle } from '@frank/wallet/chain'
 import { displayToRawAmount } from 'src/utils/chain-amount'
@@ -399,8 +408,10 @@ export default defineComponent({
       },
     )
     const { topics, getMessage, selectedTopic } = storeToRefs(forum)
+    const { stampCurrency } = useStampCurrency()
     return {
       topicStore: useTopicStore(),
+      stampCurrency,
       getMessage: getMessage,
       availableTopics: topics,
       selectedTopic,
@@ -432,10 +443,12 @@ export default defineComponent({
       !parentDigest && savedDraft?.topLevelTopicWasEdited && savedDraft.topic
         ? savedDraft.topic
         : forum.selectedTopic
+    const currency = currentStampCurrency()
     return {
       offering:
         savedDraft?.offering ||
-        activeChain.toDisplayAmount(activeChain.defaultTopicVoteValue),
+        currency.toDisplayAmount(currency.defaultTopicVoteValue),
+      offeringEdited: Boolean(savedDraft?.offering),
       topic: parentDigest
         ? forum.getMessage(parentDigest)?.topic ?? ''
         : topLevelTopic,
@@ -448,7 +461,6 @@ export default defineComponent({
       url: savedDraft?.url ?? null,
       message: savedDraft?.message ?? '',
       parentDigest,
-      chainUnit: activeChain.unit,
       posting: false,
       attachingImage: false,
       outcomeUnknown: false,
@@ -486,6 +498,12 @@ export default defineComponent({
     this.parentFocusHandoffId = null
   },
   computed: {
+    effectiveStampCurrency(): StampCurrencyDescriptor {
+      return this.stampCurrency ?? createEvmStampCurrencyDescriptor(activeChain)
+    },
+    chainUnit(): string {
+      return this.effectiveStampCurrency.unit
+    },
     currentReservationStatus(): ForumPostReservationStatus | undefined {
       if (!this.activeWallet) return undefined
       return this.getPostReservationStatus({
@@ -613,6 +631,13 @@ export default defineComponent({
     'topic'() {
       this.persistDraft()
     },
+    'effectiveStampCurrency.chainIdentifier'() {
+      if (!this.offeringEdited) {
+        this.offering = this.effectiveStampCurrency.toDisplayAmount(
+          this.effectiveStampCurrency.defaultTopicVoteValue,
+        )
+      }
+    },
     'offering'() {
       this.persistDraft()
     },
@@ -673,7 +698,7 @@ export default defineComponent({
       try {
         const str = String(value ?? '').trim()
         if (!str) return invalid
-        const amount = displayToRawAmount(activeChain, str)
+        const amount = displayToRawAmount(this.effectiveStampCurrency, str)
         return (amount > 0n && amount <= 9223372036854775807n) || invalid
       } catch {
         return invalid
@@ -921,7 +946,7 @@ export default defineComponent({
       let submittedOffering: bigint
       try {
         submittedOffering = displayToRawAmount(
-          activeChain,
+          this.effectiveStampCurrency,
           this.offering.toString(),
         )
       } catch (err) {

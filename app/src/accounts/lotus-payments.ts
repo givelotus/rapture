@@ -9,9 +9,12 @@
  * cleanly fall back to the existing EVM paths.
  */
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
-import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
+import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
 import type {
+  ActiveChain,
   DirectMessageClient,
   DirectMessageReceived,
   WalletHandle,
@@ -25,7 +28,15 @@ import {
 } from '@frank/wallet/lotus/network'
 import { LotusStampPayer } from '@frank/wallet/lotus/stamp-payer'
 import { createLotusTopicOperations } from '@frank/wallet/lotus/topic-operations'
-import { LotusWallet, type ClaimedLotusStamp } from '@frank/wallet/lotus/wallet'
+import {
+  LOTUS_DUST_ATOMS,
+  LotusWallet,
+  type ClaimedLotusStamp,
+} from '@frank/wallet/lotus/wallet'
+import {
+  avuToRawCeil,
+  DEFAULT_STAMP_TARGET_AVU,
+} from '@frank/wallet/oracle/stamp-policy'
 import type { TopicAuthor } from '@frank/wallet/topic-operations'
 import {
   TopicPostAbandonedError,
@@ -33,13 +44,176 @@ import {
 } from '@frank/wallet/topic-post-client'
 import { TopicVoteClient } from '@frank/wallet/topic-vote-client'
 
+import { MAIN_WALLET_CHAIN } from './base-wallet'
 import {
   isLotusPaymentNetwork,
+  relayAcceptedPaymentNetworks,
   resolveRelayLotusPaymentNetwork,
   type LotusPaymentNetwork,
 } from './relay-wallet-route'
 import { accountSession } from './session'
 import { openUtxoWallet, peekOpenedUtxoWallets } from './utxo-wallets'
+
+/** Minimum Lotus DM stamp (node candidate dust limit in atoms = 0.000546 tXPI). */
+export const LOTUS_MINIMUM_STAMP_ATOMS = LOTUS_DUST_ATOMS
+/** Sensible fallback default Lotus DM stamp when no oracle rate is available (0.001 tXPI). */
+export const LOTUS_DEFAULT_STAMP_ATOMS = 1_000n
+/** Sensible default Lotus Forum post/vote offering (0.01 tXPI). */
+export const LOTUS_DEFAULT_FORUM_OFFERING_ATOMS = 10_000n
+
+/**
+ * Unified descriptor for the active stamp/offering currency (either the active Lotus
+ * payment network in 6-decimal atoms or the fallback EVM `activeChain` in 18-decimal wei).
+ */
+export interface StampCurrencyDescriptor {
+  readonly kind: 'lotus' | 'evm'
+  readonly chainIdentifier: string
+  readonly unit: string
+  readonly decimals: number
+  fromDisplayAmount(amount: string): bigint
+  toDisplayAmount(raw: bigint): string
+  readonly minimumStamp: bigint
+  readonly defaultStamp: bigint
+  readonly defaultTopicVoteValue: bigint
+}
+
+export function createLotusStampCurrencyDescriptor(
+  network: LotusPaymentNetwork,
+  options?: {
+    readonly oracleRate?: number
+    readonly targetAvu?: string
+  },
+): StampCurrencyDescriptor {
+  const entry = getChainRegistryEntry(network)
+  const decimals = entry?.nativeDecimals ?? 6
+  const unit = entry?.unit ?? (network === 'lotus-testnet' ? 'tXPI' : 'rXPI')
+  const minimumStamp = LOTUS_MINIMUM_STAMP_ATOMS
+  let defaultStamp = LOTUS_DEFAULT_STAMP_ATOMS
+  if (
+    options?.oracleRate !== undefined &&
+    Number.isFinite(options.oracleRate) &&
+    options.oracleRate > 0
+  ) {
+    try {
+      const quoted = avuToRawCeil(
+        options.targetAvu ?? DEFAULT_STAMP_TARGET_AVU,
+        options.oracleRate,
+        decimals,
+      )
+      defaultStamp = quoted > minimumStamp ? quoted : minimumStamp
+    } catch {
+      defaultStamp = LOTUS_DEFAULT_STAMP_ATOMS
+    }
+  }
+  return {
+    kind: 'lotus',
+    chainIdentifier: network,
+    unit,
+    decimals,
+    fromDisplayAmount: (amount: string) => parseBaseUnit(amount, decimals),
+    toDisplayAmount: (raw: bigint) => formatBaseUnit(raw, decimals),
+    minimumStamp,
+    defaultStamp,
+    defaultTopicVoteValue: LOTUS_DEFAULT_FORUM_OFFERING_ATOMS,
+  }
+}
+
+export function createEvmStampCurrencyDescriptor(
+  chain: Pick<
+    ActiveChain,
+    'chainIdentifier' | 'unit' | 'fromDisplayAmount' | 'toDisplayAmount'
+  > & { readonly defaultTopicVoteValue?: bigint } = activeChain,
+): StampCurrencyDescriptor {
+  const entry = chain.chainIdentifier
+    ? getChainRegistryEntry(chain.chainIdentifier)
+    : undefined
+  const decimals = entry?.nativeDecimals ?? 18
+  return {
+    kind: 'evm',
+    chainIdentifier: chain.chainIdentifier,
+    unit: chain.unit,
+    decimals,
+    fromDisplayAmount: (amount: string) => chain.fromDisplayAmount(amount),
+    toDisplayAmount: (raw: bigint) => chain.toDisplayAmount(raw),
+    minimumStamp: 0n,
+    defaultStamp: 0n,
+    defaultTopicVoteValue: chain.defaultTopicVoteValue ?? 0n,
+  }
+}
+
+/**
+ * Resolve the active Lotus stamp network advertised by the relay's `GET /chains`
+ * `accepted_payment_networks`. Prefers `MAIN_WALLET_CHAIN.id` when it is an accepted Lotus
+ * network; returns `undefined` on EVM-only relays so callers fall back to `activeChain`.
+ */
+export async function resolveActiveLotusStampNetwork(options?: {
+  readonly relayBaseUrl?: string
+  readonly resolveNetwork?: (
+    relayBaseUrl: string,
+  ) => Promise<LotusPaymentNetwork | undefined>
+  readonly mainWalletChainId?: string
+}): Promise<LotusPaymentNetwork | undefined> {
+  const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
+  if (!relayBaseUrl) return undefined
+  if (options?.resolveNetwork) {
+    return options.resolveNetwork(relayBaseUrl)
+  }
+  const accepted = await relayAcceptedPaymentNetworks(relayBaseUrl)
+  const mainId = options?.mainWalletChainId ?? MAIN_WALLET_CHAIN?.id
+  if (mainId && isLotusPaymentNetwork(mainId) && accepted.includes(mainId)) {
+    return mainId
+  }
+  return accepted.find(isLotusPaymentNetwork)
+}
+
+/**
+ * Read the spendable Lotus wallet balance in 6-decimal atoms for `network`.
+ * Returns `undefined` when no account is open, the wallet cannot be opened, or the read fails.
+ */
+export async function readLotusStampBalanceAtomic(
+  network: LotusPaymentNetwork,
+  options?: {
+    readonly openIfNeeded?: boolean
+    readonly getWallet?: (network: LotusPaymentNetwork) => Promise<
+      | {
+          getBalance(): Promise<bigint | { readonly spendable: bigint }>
+        }
+      | undefined
+    >
+  },
+): Promise<bigint | undefined> {
+  if (
+    !options?.getWallet &&
+    (accountSession.state.status !== 'ready' || !accountSession.state.account)
+  ) {
+    return undefined
+  }
+  let wallet:
+    | { getBalance(): Promise<bigint | { readonly spendable: bigint }> }
+    | undefined
+  if (options?.getWallet) {
+    wallet = await options.getWallet(network)
+  } else {
+    wallet = peekLotusWallet(network)
+    if (!wallet && options?.openIfNeeded !== false) {
+      try {
+        const opened = await openUtxoWallet(network)
+        if (opened.wallet instanceof LotusWallet) wallet = opened.wallet
+      } catch {
+        wallet = undefined
+      }
+    }
+  }
+  if (!wallet) return undefined
+  try {
+    const raw = await wallet.getBalance()
+    if (typeof raw === 'bigint') return raw
+    if (raw && typeof raw.spendable === 'bigint') return raw.spendable
+    return undefined
+  } catch {
+    return undefined
+  }
+}
 
 export interface ActiveLotusPaymentContext {
   readonly network: LotusPaymentNetwork

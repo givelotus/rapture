@@ -1,0 +1,200 @@
+/**
+ * Shared, ref-counted reactive source for the active stamp/offering currency and live Lotus
+ * spendable balance.
+ *
+ * When the relay's `GET /chains` advertises a Lotus payment network (`lotus-testnet` or
+ * `lotus-regtest`, preferring `MAIN_WALLET_CHAIN` when matched), `stampCurrency` resolves to a
+ * 6-decimal `tXPI`/`rXPI` descriptor and `lotusBalanceAtomic` tracks the open `LotusWallet`'s
+ * live balance in atoms. On EVM-only relays, `stampCurrency` falls back cleanly to `activeChain`.
+ */
+import {
+  computed,
+  getCurrentInstance,
+  onMounted,
+  onUnmounted,
+  readonly,
+  ref,
+  watch,
+} from 'vue'
+import { activeChain } from '@frank/wallet/chain'
+import {
+  createEvmStampCurrencyDescriptor,
+  createLotusStampCurrencyDescriptor,
+  readLotusStampBalanceAtomic,
+  resolveActiveLotusStampNetwork,
+  type StampCurrencyDescriptor,
+} from '../accounts/lotus-payments'
+import type { LotusPaymentNetwork } from '../accounts/relay-wallet-route'
+import { accountSession, accountStatus } from '../accounts/session'
+
+const activeLotusNetwork = ref<LotusPaymentNetwork | null>(null)
+const lotusBalanceAtomic = ref<bigint | null>(null)
+const discoveryResolved = ref(false)
+const lotusOracleRate = ref<number | undefined>(undefined)
+
+let consumers = 0
+let refreshGeneration = 0
+let inFlightRefresh: {
+  readonly revision: number
+  readonly promise: Promise<StampCurrencyDescriptor>
+} | null = null
+let stopSessionWatch: (() => void) | undefined
+
+function currentSessionRevision(): number {
+  return accountStatus?.revision ?? accountSession?.state?.revision ?? 0
+}
+
+function currentSessionStatus(): string {
+  return (
+    accountStatus?.status ?? accountSession?.state?.status ?? 'uninitialized'
+  )
+}
+
+const isLotusStamp = computed(() => activeLotusNetwork.value !== null)
+
+const stampCurrency = computed<StampCurrencyDescriptor>(() => {
+  const network = activeLotusNetwork.value
+  if (network) {
+    return createLotusStampCurrencyDescriptor(network, {
+      oracleRate: lotusOracleRate.value,
+    })
+  }
+  return createEvmStampCurrencyDescriptor(activeChain)
+})
+
+/** Update the observed Lotus AVU oracle rate used to quote dynamic Lotus default stamps. */
+export function setLotusStampOracleRate(rate: number | undefined): void {
+  lotusOracleRate.value =
+    typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+      ? rate
+      : undefined
+}
+
+async function refreshStampCurrency(options?: {
+  readonly openWalletIfNeeded?: boolean
+}): Promise<StampCurrencyDescriptor> {
+  const revision = currentSessionRevision()
+  if (inFlightRefresh && inFlightRefresh.revision === revision) {
+    return inFlightRefresh.promise
+  }
+  const generation = ++refreshGeneration
+  const promise = (async (): Promise<StampCurrencyDescriptor> => {
+    let network: LotusPaymentNetwork | undefined
+    try {
+      network = await resolveActiveLotusStampNetwork()
+    } catch {
+      network = undefined
+    }
+    if (
+      generation !== refreshGeneration ||
+      revision !== currentSessionRevision()
+    ) {
+      return stampCurrency.value
+    }
+    activeLotusNetwork.value = network ?? null
+    discoveryResolved.value = true
+
+    if (!network) {
+      lotusBalanceAtomic.value = null
+      return stampCurrency.value
+    }
+
+    if (currentSessionStatus() === 'ready') {
+      const balance = await readLotusStampBalanceAtomic(network, {
+        openIfNeeded: options?.openWalletIfNeeded ?? true,
+      })
+      if (
+        generation === refreshGeneration &&
+        revision === currentSessionRevision() &&
+        balance !== undefined
+      ) {
+        lotusBalanceAtomic.value = balance
+      }
+    } else {
+      lotusBalanceAtomic.value = null
+    }
+    return stampCurrency.value
+  })().finally(() => {
+    if (inFlightRefresh?.promise === promise) {
+      inFlightRefresh = null
+    }
+  })
+  inFlightRefresh = { revision, promise }
+  return promise
+}
+
+function acquire() {
+  consumers += 1
+  if (consumers === 1) {
+    stopSessionWatch = watch(
+      () => [currentSessionRevision(), currentSessionStatus()] as const,
+      ([newRev, newStatus], oldValue) => {
+        const [oldRev, oldStatus] = oldValue ?? []
+        if (newRev !== oldRev || newStatus !== oldStatus) {
+          refreshGeneration += 1
+          inFlightRefresh = null
+          lotusBalanceAtomic.value = null
+          void refreshStampCurrency()
+        }
+      },
+      { flush: 'sync' },
+    )
+  }
+  if (consumers === 1 || !discoveryResolved.value) {
+    void refreshStampCurrency()
+  }
+}
+
+function release() {
+  consumers = Math.max(0, consumers - 1)
+  if (consumers > 0) return
+  stopSessionWatch?.()
+  stopSessionWatch = undefined
+  refreshGeneration += 1
+  inFlightRefresh = null
+  lotusBalanceAtomic.value = null
+  discoveryResolved.value = false
+}
+
+/** Test-only reset for deterministic unit tests. */
+export function resetStampCurrencyStateForTest(): void {
+  refreshGeneration += 1
+  inFlightRefresh = null
+  activeLotusNetwork.value = null
+  lotusBalanceAtomic.value = null
+  discoveryResolved.value = false
+  lotusOracleRate.value = undefined
+}
+
+/** Test-only helper to prime an active Lotus stamp network and balance directly. */
+export function setStampCurrencyStateForTest(state: {
+  readonly lotusNetwork: LotusPaymentNetwork | null
+  readonly lotusBalanceAtomic?: bigint | null
+  readonly oracleRate?: number
+}): void {
+  refreshGeneration += 1
+  inFlightRefresh = null
+  activeLotusNetwork.value = state.lotusNetwork
+  lotusBalanceAtomic.value = state.lotusBalanceAtomic ?? null
+  lotusOracleRate.value = state.oracleRate
+  discoveryResolved.value = true
+}
+
+export function currentStampCurrency(): StampCurrencyDescriptor {
+  return stampCurrency.value
+}
+
+export function useStampCurrency() {
+  if (getCurrentInstance()) {
+    onMounted(acquire)
+    onUnmounted(release)
+  }
+  return {
+    stampCurrency,
+    isLotusStamp,
+    activeLotusNetwork: readonly(activeLotusNetwork),
+    lotusBalanceAtomic: readonly(lotusBalanceAtomic),
+    discoveryResolved: readonly(discoveryResolved),
+    refresh: refreshStampCurrency,
+  }
+}
