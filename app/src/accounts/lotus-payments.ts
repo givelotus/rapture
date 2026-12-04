@@ -8,6 +8,7 @@
  * no Lotus wallet is active), every helper returns `undefined` / `{ handled: false }` so callers
  * cleanly fall back to the existing EVM paths.
  */
+import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
 import type {
   DirectMessageReceived,
@@ -15,7 +16,11 @@ import type {
 } from '@frank/wallet/chain/active-chain'
 import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
 import type { ForumMessageEntry } from '@frank/wallet/forum-model'
-import { fromHex } from '@frank/wallet/lotus-v2/network'
+import {
+  fromHex,
+  lotusV2KeyhashBranchRootFromCompressed,
+  toHex,
+} from '@frank/wallet/lotus-v2/network'
 import { LotusV2StampPayer } from '@frank/wallet/lotus-v2/stamp-payer'
 import { createLotusV2TopicOperations } from '@frank/wallet/lotus-v2/topic-operations'
 import {
@@ -397,6 +402,7 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
     params.wallet as {
       walletMaterial?: {
         canonicalRoles?: {
+          publicGenerationZeroPoints?: () => { stamp: Uint8Array }
           stampChildPrivateKey?: (input: {
             network: string
             sharedPoint: Uint8Array
@@ -408,7 +414,9 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
     }
   ).walletMaterial?.canonicalRoles
   const derive = roles?.stampChildPrivateKey
-  if (!derive) return []
+  const getPoints = roles?.publicGenerationZeroPoints
+  if (!derive || !getPoints) return []
+  const stampPub = getPoints().stamp
   return claimIncomingLotusDmStamps({
     message: params.message,
     deriveChildSecret: ({
@@ -417,11 +425,24 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
       childIndex,
       branchRootHex,
     }) => {
+      const lotusNet = network === 'lotus-v2-testnet' ? 'testnet' : 'regtest'
+      const dest = canonicalStampDestination({
+        network,
+        stampKey: { keyType: 1, keyBytes: stampPub },
+        sharedPoint,
+        childIndex,
+      })
+      if (
+        lotusV2KeyhashBranchRootFromCompressed(lotusNet, dest.publicKey) !==
+        branchRootHex
+      ) {
+        return undefined
+      }
       const hex = derive({
         network,
         sharedPoint,
         childIndex,
-        address: branchRootHex,
+        address: '0x' + toHex(dest.address),
       })
       if (!hex) return undefined
       return fromHex(hex.replace(/^0x/i, ''), 32)

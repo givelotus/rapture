@@ -4,10 +4,6 @@ import {
 } from './storage/stamp-attempt-journal'
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
 import {
-  lotusV2KeyhashDestination,
-  lotusV2XOnlyKey,
-} from './lotus-v2/network'
-import {
   bytesToBigint,
   privateKeyFromSecretBytes,
   signEcdsa,
@@ -474,29 +470,11 @@ function roleOwner(
         0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
       if (tweak <= 0n || tweak >= order) return undefined
       return leaves.stamp.useSecret(secret => {
-        const childHex = ((bytesToBigint(secret) * tweak) % order)
-          .toString(16)
-          .padStart(64, '0')
-        const child = '0x' + childHex
-        if (
-          input.network === 'lotus-v2-testnet' ||
-          input.network === 'lotus-v2-regtest'
-        ) {
-          const lotusNet =
-            input.network === 'lotus-v2-testnet' ? 'testnet' : 'regtest'
-          const childBytes = getBytes(child)
-          try {
-            const root = lotusV2KeyhashDestination(
-              lotusNet,
-              lotusV2XOnlyKey(childBytes),
-            ).root
-            return root === input.address.replace(/^0x/i, '').toLowerCase()
-              ? child
-              : undefined
-          } finally {
-            childBytes.fill(0)
-          }
-        }
+        const child =
+          '0x' +
+          ((bytesToBigint(secret) * tweak) % order)
+            .toString(16)
+            .padStart(64, '0')
         return computeAddress(
           SigningKey.computePublicKey(child, false),
         ).toLowerCase() === input.address.toLowerCase()
