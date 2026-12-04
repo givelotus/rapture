@@ -1,4 +1,14 @@
 import { findNonceConsumer } from '../evm-nonce-consumer';
+import { canonicalStampDestination } from "@frank/cashweb/relay/canonical-dm-stamp";
+import {
+  fromHex as lotusFromHex,
+  lotusV2KeyhashBranchRootFromCompressed,
+  toHex as lotusToHex,
+} from "../lotus-v2/network";
+import {
+  lotusV2NetworkOf,
+  type LotusV2StampKeyDeriver,
+} from "../lotus-v2/wallet";
 import { EVM_FAILURE_CONFIRMATIONS } from './evm-settlement';
 import { transactionSetFinancialCompletionReceipt, transactionSetCancellationReceipt } from '../evm-operation-completion';
 import { DERIVATION_REGISTRY_ID } from "../../domain-roots/src";
@@ -767,6 +777,51 @@ export function tableSecretCapabilityOf(
       return live.material.canonicalRoles.tablePreimage(input);
     },
   });
+}
+/**
+ * On-demand custody callback deriving the 32-byte one-time private key for a claimed Lotus v7
+ * stealth DM stamp (`LotusV2StampKeyDeriver`). Never exposes the root stamp secret; verifies
+ * the derived T3a keyhash branch root matches `branchRoot` and returns `undefined` once the
+ * wallet is closed or lacks typed canonical roles.
+ */
+export function lotusStampKeyDeriverOf(
+  wallet: NativeWalletHandle | WalletHandle
+): LotusV2StampKeyDeriver | undefined {
+  const internals = evmWalletInternals(wallet);
+  if (!internals.material?.canonicalRoles || !internals.typed || internals.closed)
+    return undefined;
+  return ({ network, sharedPoint, childIndex, branchRoot }) => {
+    const live = evmWalletInternals(wallet);
+    if (live.closed || !live.material?.canonicalRoles) return undefined;
+    let lotusNet: ReturnType<typeof lotusV2NetworkOf>;
+    try {
+      lotusNet = lotusV2NetworkOf(network);
+    } catch {
+      return undefined;
+    }
+    const stampPub =
+      live.material.canonicalRoles.publicGenerationZeroPoints().stamp;
+    const dest = canonicalStampDestination({
+      network,
+      stampKey: { keyType: 1, keyBytes: stampPub },
+      sharedPoint,
+      childIndex,
+    });
+    if (
+      lotusV2KeyhashBranchRootFromCompressed(lotusNet, dest.publicKey) !==
+      branchRoot
+    ) {
+      return undefined;
+    }
+    const hex = live.material.canonicalRoles.stampChildPrivateKey({
+      network,
+      sharedPoint,
+      childIndex,
+      address: "0x" + lotusToHex(dest.address),
+    });
+    if (!hex) return undefined;
+    return lotusFromHex(hex.replace(/^0x/i, ""), 32);
+  };
 }
 /**
  * The live wallet's table-join signer: its main account (the account `sendContractCall` sends

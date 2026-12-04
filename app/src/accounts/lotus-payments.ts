@@ -10,6 +10,7 @@
  */
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
 import type {
   DirectMessageClient,
   DirectMessageReceived,
@@ -447,6 +448,24 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
     'outbound' | 'stampPayments' | 'stampSharedPoint'
   >
 }): Promise<readonly ClaimedLotusStamp[]> {
+  const deriver = lotusStampKeyDeriverOf(params.wallet)
+  if (deriver) {
+    return claimIncomingLotusDmStamps({
+      message: params.message,
+      deriveChildSecret: ({
+        network,
+        sharedPoint,
+        childIndex,
+        branchRootHex,
+      }) =>
+        deriver({
+          network,
+          sharedPoint,
+          childIndex,
+          branchRoot: branchRootHex,
+        }),
+    })
+  }
   const roles = (
     params.wallet as {
       walletMaterial?: {

@@ -23,8 +23,11 @@ import {
 import {
   installCanonicalDirectory,
   loadMonadChainConfigFromEnv,
+  lotusStampKeyDeriverOf,
 } from "@frank/wallet/chain/evm-chain";
+import type { ReceivedPayment } from "@frank/wallet/chain";
 import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
+import { LOTUS_V2_DUST_ATOMS } from "@frank/wallet/lotus-v2/wallet";
 
 import {
   fetchMonadProfilesSince,
@@ -83,6 +86,17 @@ import { LoopGuard } from "./loop-guard";
 import { PeerLaneQueue } from "./peer-queue";
 import { LevelSubscriptionManager } from "./subscription-manager";
 import { BotScheduler } from "./scheduler";
+import {
+  LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
+  LOTUS_REPLY_FEE_HEADROOM_ATOMS,
+  claimBotIncomingLotusStamps,
+  discoverRelayLotusPaymentConfig,
+  mergeLotusMessagePayment,
+  openBotLotusRuntime,
+  parseConfiguredLotusPaymentNetwork,
+  type BotLotusRuntime,
+  type DiscoveredLotusPaymentConfig,
+} from "./lotus-stamps";
 
 // A retained message that fetches stop returning is never dropped on a guess; it waits. Twenty
 // default poll intervals is past any brief relay or directory lapse and soon enough to act on.
@@ -327,6 +341,10 @@ interface ActiveBotInstance {
   /** Direct replies waiting for this bot's next poll pass before they are sent again. */
   pollWaiters: Set<() => void>;
   evmMainPrivateKey?: string;
+  /** Active Lotus v2 wallet + stamp payer when the relay accepts Lotus stamps. */
+  lotus?: BotLotusRuntime;
+  /** Claimed incoming Lotus DM stamp receipts keyed by normalized payload digest. */
+  lotusReceipts: Map<string, readonly ReceivedPayment[]>;
 }
 
 interface MailboxRead {
@@ -339,18 +357,35 @@ export class FrankBotHost {
   private readonly options: Required<
     Omit<
       BotHostOptions,
-      "maxRepliesPerPeer" | "stampValueWei" | "createMessageItemRegistry" | "fundingAlertAddress"
+      | "maxRepliesPerPeer"
+      | "stampValueWei"
+      | "createMessageItemRegistry"
+      | "fundingAlertAddress"
+      | "lotusPaymentNetwork"
+      | "lotusStampValueAtoms"
+      | "lotusIndexer"
+      | "lotusFetch"
+      | "lotusStampKeyDeriver"
     >
   > &
     Pick<
       BotHostOptions,
-      "maxRepliesPerPeer" | "stampValueWei" | "createMessageItemRegistry" | "fundingAlertAddress"
+      | "maxRepliesPerPeer"
+      | "stampValueWei"
+      | "createMessageItemRegistry"
+      | "fundingAlertAddress"
+      | "lotusPaymentNetwork"
+      | "lotusStampValueAtoms"
+      | "lotusIndexer"
+      | "lotusFetch"
+      | "lotusStampKeyDeriver"
     >;
   private readonly provider: JsonRpcProvider;
   private readonly chain: ActiveChain;
   private readonly fundingWallet?: Wallet;
   private readonly nonceSequencer?: EVMNonceSequencer;
   private readonly instances = new Map<string, ActiveBotInstance>();
+  private lotusDiscovery?: Promise<DiscoveredLotusPaymentConfig | undefined>;
   /** Bots whose wallet-wide retry is failing; warned when it starts failing, not every poll. */
   private readonly walletRetryWarned = new Set<string>();
   /** Bots whose kept forum operations failed to reconcile, warned once until one pass succeeds. */
@@ -381,6 +416,24 @@ export class FrankBotHost {
 
   get fundingWalletAddress(): string | undefined {
     return this.fundingWallet?.address;
+  }
+
+  /** The bot's active Lotus v2 stamp wallet when the relay accepts Lotus stamps. */
+  lotusWalletOf(botId: string): BotLotusRuntime["wallet"] | undefined {
+    return this.instances.get(botId)?.lotus?.wallet;
+  }
+
+  private resolveLotusPaymentConfig(): Promise<
+    DiscoveredLotusPaymentConfig | undefined
+  > {
+    if (!this.lotusDiscovery) {
+      this.lotusDiscovery = discoverRelayLotusPaymentConfig({
+        relayBaseUrl: this.options.relayBaseUrl,
+        configured: this.options.lotusPaymentNetwork,
+        fetch: this.options.lotusFetch,
+      });
+    }
+    return this.lotusDiscovery;
   }
 
   constructor(options: BotHostOptions) {
@@ -470,6 +523,19 @@ export class FrankBotHost {
         ),
       fundingAlertCooldownMs:
         options.fundingAlertCooldownMs ?? FUNDING_ALERT_COOLDOWN_MS,
+      lotusPaymentNetwork: parseConfiguredLotusPaymentNetwork(
+        options.lotusPaymentNetwork ??
+          process.env.FRANK_PAYMENT_NETWORK ??
+          process.env.LOTUS_PAYMENT_NETWORK
+      ),
+      lotusStampValueAtoms:
+        options.lotusStampValueAtoms ??
+        (process.env.LOTUS_STAMP_VALUE_ATOMS
+          ? BigInt(process.env.LOTUS_STAMP_VALUE_ATOMS)
+          : undefined),
+      lotusIndexer: options.lotusIndexer,
+      lotusFetch: options.lotusFetch,
+      lotusStampKeyDeriver: options.lotusStampKeyDeriver,
     };
 
     if (this.options.topUpToWei <= this.options.topUpBelowWei)
@@ -564,7 +630,7 @@ export class FrankBotHost {
     const network = canonicalNetworkDescriptor(this.options.networkTag).network;
     if (this.chain.chainIdentifier !== network)
       throw new Error("Bot canonical network mismatch");
-    const { botStateDir, state, operations, roots } = await admitBotProfile({
+    const { botStateDir, state, operations, roots, bitcoinRoot } = await admitBotProfile({
       stateDir: this.options.stateDir,
       botId: definition.id,
       identityPath: definition.defaultIdentityPath,
@@ -572,6 +638,7 @@ export class FrankBotHost {
     });
     let negotiation: BotNegotiationRecovery | undefined;
     let openedWallet: EvmChainWalletHandle | undefined;
+    let openedLotus: BotLotusRuntime | undefined;
     let openedDirectory: DirectoryManager | undefined;
     let uninstall: (() => void) | undefined;
     try {
@@ -592,6 +659,28 @@ export class FrankBotHost {
         roots.evm,
         "evm-wallet"
       ).derivePath(MONAD_IDENTITY_DERIVATION_PATH).privateKey;
+
+      // Open Lotus v2 stamp wallet when the relay advertises a Lotus payment network
+      // (or configured via FRANK_PAYMENT_NETWORK / LOTUS_PAYMENT_NETWORK).
+      const lotusConfig = await this.resolveLotusPaymentConfig();
+      if (lotusConfig && bitcoinRoot) {
+        const deriveStampKey = this.options.lotusStampKeyDeriver
+          ? this.options.lotusStampKeyDeriver(wallet)
+          : lotusStampKeyDeriverOf(wallet);
+        openedLotus = await openBotLotusRuntime({
+          network: lotusConfig.network,
+          checkpoint: lotusConfig.checkpoint,
+          relayBaseUrl: this.options.relayBaseUrl,
+          botStateDir,
+          bitcoinRoot: bitcoinRoot.bytes,
+          deriveStampKey,
+          indexer: this.options.lotusIndexer,
+        });
+        console.log(
+          `[bot-host] Bot "${definition.id}" Lotus stamp wallet ready on ${openedLotus.network} (${openedLotus.wallet.identity.displayAddress})`
+        );
+      }
+      bitcoinRoot?.bytes.fill(0);
 
       // 4. Open and publish Open Directory entry
       const directory = DirectoryManager.create({
@@ -741,6 +830,7 @@ export class FrankBotHost {
 
       // Handler tasks and side tasks of this bot (`runInBackground`): stop waits for all of them.
       const tasks = new Set<Promise<unknown>>();
+      const lotusReceipts = new Map<string, readonly ReceivedPayment[]>();
       const context: BotContext = {
         botId: definition.id,
         address: botAddress,
@@ -749,6 +839,14 @@ export class FrankBotHost {
         networkTag: this.options.networkTag,
         ...chainAmounts(this.chain),
         checkMessagePayment: async (digest) => {
+          const normalized = digest.replace(/^0x/i, "").toLowerCase();
+          const lotusPayments = lotusReceipts.get(normalized) ?? [];
+          if (lotusPayments.length > 0) {
+            const base = wallet.checkMessagePayment
+              ? await wallet.checkMessagePayment(digest).catch(() => undefined)
+              : undefined;
+            return mergeLotusMessagePayment(base, lotusPayments);
+          }
           if (!wallet.checkMessagePayment)
             throw new Error(
               "Wallet does not support received-payment evidence"
@@ -767,10 +865,14 @@ export class FrankBotHost {
         tableSecrets: botTableSecretsOf(wallet),
 
         lookupPeer: (addr: string) => directory.lookupPeer(addr),
-        minimumStampWei: async () =>
-          (await this.chain.directMessages
-            .minimumStamp?.({ wallet })
-            .catch(() => 0n)) ?? 0n,
+        minimumStampWei: async () => {
+          if (openedLotus) return LOTUS_V2_DUST_ATOMS;
+          return (
+            (await this.chain.directMessages
+              .minimumStamp?.({ wallet })
+              .catch(() => 0n)) ?? 0n
+          );
+        },
 
         sendMessage: async (
           recipientAddress: string,
@@ -1072,6 +1174,8 @@ export class FrankBotHost {
         nextTopUpMs: Date.now() + TOP_UP_CHECK_MS,
         pollWaiters: new Set(),
         evmMainPrivateKey,
+        lotus: openedLotus,
+        lotusReceipts,
         lastActiveMs: Date.now(),
         nextPollMs: 0,
         wakes: 0,
@@ -1102,6 +1206,7 @@ export class FrankBotHost {
         `[bot-host] Bot "${definition.id}" is ready at address ${botAddress}`
       );
     } catch (error) {
+      bitcoinRoot?.bytes.fill(0);
       const added = this.instances.get(definition.id);
       if (added) this.closeMailboxPush(added);
       this.instances.delete(definition.id);
@@ -1110,6 +1215,7 @@ export class FrankBotHost {
         negotiation?.stop(),
         operations.close(),
         openedDirectory?.close(),
+        openedLotus?.close(),
         openedWallet?.close(),
       ]);
       await state.close();
@@ -1588,6 +1694,14 @@ export class FrankBotHost {
     // failing (one whose value is spread over too many coins, say) may need the merge itself.
     if ((await this.reconcileTopicOperations(id, instance)) === "running") held = true;
     if (this.closing) return;
+    if (instance.lotus) {
+      void instance.lotus.wallet.reconcilePending().catch((error) =>
+        console.warn(
+          `[bot-host] [${id}] Lotus wallet reconciliation failed:`,
+          error instanceof Error ? error.message : error
+        )
+      );
+    }
     // Idle (no reply being handled or asked about): the wallet may merge the small coins
     // stamps and payouts left (owner, 2026-10-26). Not awaited; its failure is not this
     // poll's, and the next idle poll tries again. A handle without it has nothing to do.
@@ -1739,6 +1853,7 @@ export class FrankBotHost {
           stampValueWei: bigint;
           paymentTxHashes: string[];
           stampPayments: readonly StampPaymentInfo[];
+          stampSharedPoint?: string;
         }[] = [];
         for (const msg of messages) {
           // The scan also returns what this bot wrote: what it sent, and its notes to self (a
@@ -1758,6 +1873,9 @@ export class FrankBotHost {
                 (payment) => payment.txHash
               ),
               stampPayments: structuredClone(msg.stampPayments ?? []),
+              ...(msg.stampSharedPoint
+                ? { stampSharedPoint: msg.stampSharedPoint }
+                : {}),
             });
           } catch {
             const refused =
@@ -1843,6 +1961,32 @@ export class FrankBotHost {
           // committed the handler runs, even if stop() landed meanwhile: stop() drains it.
           void this.track(instance, row, async () => {
             if (this.closing) return;
+            // Claim any incoming Lotus v7 DM stealth stamps into this bot's Lotus wallet so
+            // they are verified, credited to this message, and immediately spendable for replies.
+            if (
+              instance.lotus &&
+              match.stampPayments.some((p) => p.network === instance.lotus?.network)
+            ) {
+              try {
+                const claimed = await claimBotIncomingLotusStamps({
+                  lotusWallet: instance.lotus.wallet,
+                  digest: match.identity.digest,
+                  stampSharedPoint: match.stampSharedPoint,
+                  stampPayments: match.stampPayments,
+                });
+                if (claimed.length > 0) {
+                  instance.lotusReceipts.set(
+                    match.identity.digest.replace(/^0x/i, "").toLowerCase(),
+                    claimed
+                  );
+                }
+              } catch (claimErr) {
+                console.warn(
+                  `[bot-host] [${id}] Failed claiming incoming Lotus DM stamp for ${match.identity.digest}:`,
+                  claimErr instanceof Error ? claimErr.message : claimErr
+                );
+              }
+            }
             // What a reply may carry is settled before the handler starts and kept with the
             // row, so a reply owed after a restart is stamped the same.
             const paidWei = await this.confirmedPaidWei(instance, match);
@@ -2084,7 +2228,15 @@ export class FrankBotHost {
       stampPayments: readonly StampPaymentInfo[];
     }
   ): Promise<bigint> {
-    if (message.stampValueWei <= this.options.minStampValueWei) return 0n;
+    const isLotus =
+      instance.lotus !== undefined &&
+      message.stampPayments.some((p) => p.network === instance.lotus?.network);
+    if (
+      isLotus
+        ? message.stampValueWei < LOTUS_V2_DUST_ATOMS
+        : message.stampValueWei <= this.options.minStampValueWei
+    )
+      return 0n;
     const known = instance.confirmedPaid.get(message.identity.digest);
     if (known !== undefined) return known;
     try {
@@ -2140,13 +2292,23 @@ export class FrankBotHost {
     return quote.amount;
   }
 
-  private async replyStampWei(wallet: EvmChainWalletHandle, paidWei: bigint): Promise<bigint> {
+  private async replyStampWei(instance: ActiveBotInstance, paidWei: bigint): Promise<bigint> {
+    if (instance.lotus) {
+      // Reserve network fee headroom so the bot can spend the incoming stamp UTXO directly
+      // without paying out more than came in; a small receipt that cannot cover a dust reply
+      // plus fee gets a free reply.
+      const netAvailable = paidWei - LOTUS_REPLY_FEE_HEADROOM_ATOMS;
+      if (netAvailable < LOTUS_V2_DUST_ATOMS) return 0n;
+      const ceiling =
+        this.options.lotusStampValueAtoms ?? LOTUS_DEFAULT_REPLY_STAMP_ATOMS;
+      return netAvailable < ceiling ? netAvailable : ceiling;
+    }
     if (paidWei <= 0n || paidWei < this.options.minStampValueWei) return 0n;
     // A small receipt which cannot pay its own transfer still gets a free reply, without
     // needing an oracle. The adapter owns this floor; it is never an added payment.
-    const floor = await this.chain.directMessages.minimumStamp?.({ wallet });
+    const floor = await this.chain.directMessages.minimumStamp?.({ wallet: instance.wallet });
     if (floor !== undefined && paidWei < floor) return 0n;
-    const ceiling = await this.defaultStampWei(wallet);
+    const ceiling = await this.defaultStampWei(instance.wallet);
     return paidWei < ceiling ? paidWei : ceiling;
   }
 
@@ -2159,7 +2321,7 @@ export class FrankBotHost {
     text: string,
     paidWei: bigint
   ): Promise<void> {
-    const stamp = (await this.replyStampWei(instance.wallet, paidWei)).toString();
+    const stamp = (await this.replyStampWei(instance, paidWei)).toString();
     try {
       await instance.operations.stageReply(digest, text, stamp, Date.now());
     } catch {
@@ -2220,6 +2382,11 @@ export class FrankBotHost {
       // and the retry pass. The call left behind cannot lead to a second payment: the next
       // send carries the same message identity, the wallet runs sends one at a time, and it
       // answers the repeat with the first attempt or refuses it while that one is unresolved.
+      // Paid only if what it carries is at or above the chain's fee floor right now.
+      const stampValue = await this.atLeastTheFloor(
+        instance,
+        BigInt(row.reply.stampValue)
+      );
       await bounded(
         this.chain.directMessages.send({
           wallet: instance.wallet,
@@ -2229,17 +2396,16 @@ export class FrankBotHost {
           sealedSender: true,
           conversationId: row.conversationId,
           messageId,
-          // Paid only if what it carries is at or above the chain's fee floor right now.
-          stampValue: await this.atLeastTheFloor(
-            instance.wallet,
-            BigInt(row.reply.stampValue)
-          ),
+          stampValue,
+          ...(instance.lotus && stampValue > 0n
+            ? { lotusStampPayer: instance.lotus.payer }
+            : {}),
           onAttemptCreated: (outbound) =>
             // The row may be finished by the time an abandoned call reports.
             instance.operations.linkReply(digest, outbound).catch(() => {}),
         }),
         "Sending a reply",
-          this.options.callTimeoutMs
+        this.options.callTimeoutMs
       );
     } catch (error) {
       instance.operations.assertOpen(); // a failed journal write holds everything
@@ -2662,7 +2828,7 @@ export class FrankBotHost {
           items: structuredClone(items),
       };
       const reply = (async () => this.sendReply(instance, identity,
-        { ...captured, stampValue: captured.stampValue ?? await this.replyStampWei(instance.wallet, paidWei) },
+        { ...captured, stampValue: captured.stampValue ?? await this.replyStampWei(instance, paidWei) },
         async () => {
           linked = true;
           await instance.operations.markReplied(identity.digest);
@@ -2755,12 +2921,15 @@ export class FrankBotHost {
    * sent as no stamp at all. An unreadable floor changes nothing here; the wallet still refuses a dust stamp.
    */
   private async atLeastTheFloor(
-    wallet: EvmChainWalletHandle,
+    instance: ActiveBotInstance,
     valueWei: bigint
   ): Promise<bigint> {
     if (valueWei <= 0n) return 0n;
+    if (instance.lotus) {
+      return valueWei < LOTUS_V2_DUST_ATOMS ? 0n : valueWei;
+    }
     const floor = await this.chain.directMessages
-      .minimumStamp?.({ wallet })
+      .minimumStamp?.({ wallet: instance.wallet })
       .catch(() => 0n);
     return valueWei < (floor ?? 0n) ? 0n : valueWei;
   }
@@ -2782,13 +2951,17 @@ export class FrankBotHost {
       throw new Error("Bot send admission unavailable");
     instance.operations.assertOpen();
     void namedAmount;
-    const wanted = options?.stampValueWei ?? await this.defaultStampWei(wallet);
+    const wanted =
+      options?.stampValueWei ??
+      (instance.lotus
+        ? (this.options.lotusStampValueAtoms ?? LOTUS_DEFAULT_REPLY_STAMP_ATOMS)
+        : await this.defaultStampWei(wallet));
     // Money the bot owes (the outbox settling a payout or a refund) is paid whatever its size.
     // Anything else below the chain's fee floor (a reply stamp) goes out with no stamp.
     const settlement = options?.settlement === true && wanted > 0n;
     const stampValue = settlement
       ? wanted
-      : await this.atLeastTheFloor(wallet, wanted);
+      : await this.atLeastTheFloor(instance, wanted);
     return this.chain.directMessages.send({
       wallet,
       recipient: toChainAddress(recipientAddress),
@@ -2801,6 +2974,9 @@ export class FrankBotHost {
           ? undefined
           : conversationIdentity(conversationId),
       stampValue,
+      ...(instance.lotus && stampValue > 0n
+        ? { lotusStampPayer: instance.lotus.payer }
+        : {}),
       ...(settlement ? { settlement: true } : {}),
       ...(options?.messageId ? { messageId: options.messageId } : {}),
       onAttemptCreated,
@@ -2876,6 +3052,7 @@ export class FrankBotHost {
         await Promise.all([
           attempt(`${id}: directory.close`, () => instance.directory.close()),
           attempt(`${id}: state.close`, () => instance.state.close()),
+          attempt(`${id}: lotus.close`, () => instance.lotus?.close()),
           attempt(`${id}: wallet.close`, () => instance.wallet.close()),
         ]);
       }

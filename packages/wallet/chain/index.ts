@@ -36,6 +36,7 @@ export {
   createEvmChain,
   installCanonicalDirectory,
   loadMonadChainConfigFromEnv,
+  lotusStampKeyDeriverOf,
   CUSTOM_RELAY_STORAGE_KEY,
   getCustomRelayBaseUrl,
   setCustomRelayBaseUrl,
