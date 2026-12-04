@@ -9,15 +9,16 @@
  *   so previously-claimed stamps remain immediately spendable.
  * - EVM-only relays cleanly fall back to the existing EVM stamp path with no `LotusWallet`.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Wallet } from "ethers";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { privateKeyFromBytes, publicFromPrivate } from "@frank/nakamoto";
+import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
 import type { MonadRootBundle } from "@frank/wallet/evm-wallet-material";
 import type { LotusIndexer } from "@frank/wallet/lotus/chronik";
-import { toHex } from "@frank/wallet/lotus/network";
+import { lotusAddressRoot, toHex } from "@frank/wallet/lotus/network";
 import { LotusStampPayer } from "@frank/wallet/lotus/stamp-payer";
 import {
   deriveLotusStampSecret,
@@ -28,7 +29,10 @@ import {
 
 import { checkStampPayments } from "../src/claims";
 import { FrankBotHost } from "../src/bot-host";
-import { parseConfiguredLotusPaymentNetwork } from "../src/lotus-stamps";
+import {
+  deriveLotusTreasuryRoot,
+  parseConfiguredLotusPaymentNetwork,
+} from "../src/lotus-stamps";
 import type { FrankBotDefinition } from "../src/types";
 import { until } from "./helpers/until";
 
@@ -595,5 +599,306 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       onMessage: async () => undefined,
     };
     await expect(host.register(bot)).rejects.toThrow(/LotusStampKeyDeriver/);
+  });
+
+  it("derives a deterministic shared Lotus treasury with a single txpi1 address and zero secrets on disk", async () => {
+    const funderKeyHex = "0x" + "42".repeat(32);
+    const derivedA = deriveLotusTreasuryRoot({ fundingPrivateKeyHex: funderKeyHex })!;
+    const derivedB = deriveLotusTreasuryRoot({ fundingPrivateKeyHex: funderKeyHex })!;
+    expect(derivedA).toHaveLength(32);
+    expect(toHex(derivedA)).toBe(toHex(derivedB));
+
+    const explicitSeedHex = "99".repeat(32);
+    expect(toHex(deriveLotusTreasuryRoot({ lotusFundingRoot: explicitSeedHex })!)).toBe(
+      explicitSeedHex
+    );
+    expect(() => deriveLotusTreasuryRoot({ lotusFundingRoot: "not-hex" })).toThrow(
+      /Invalid LOTUS_FUNDER_SEED/
+    );
+
+    const testnetEntry = getChainRegistryEntry("lotus-testnet");
+    const testnetProbe = testnetEntry?.identityProbes.find(
+      (probe) => probe.kind === "block-hash" && probe.capability === "chronik"
+    );
+    expect(testnetProbe?.kind).toBe("block-hash");
+    const testnetHash =
+      testnetProbe?.kind === "block-hash" ? testnetProbe.expected : CHECKPOINT_HASH;
+
+    const testnetIndexer: LotusIndexer = {
+      listUnspent: async () => [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => "pending",
+      broadcast: async () => undefined,
+      blockHash: async () => testnetHash,
+      tipHeight: async () => 500,
+    };
+
+    const logSpy = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const host1 = new FrankBotHost({
+        stateDir,
+        watchRegistrations: false,
+        pollIntervalMs: 50,
+        unrefTimers: true,
+        fundingPrivateKeyHex: funderKeyHex,
+        lotusPaymentNetwork: "lotus-testnet",
+        lotusIndexer: testnetIndexer,
+        lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(new Uint8Array(32).fill(0x33)),
+      });
+      hosts.push(host1);
+      await host1.register({
+        id: "treasury-probe",
+        getProfile: () => ({ name: "Treasury Probe" }),
+        onMessage: async () => undefined,
+      });
+
+      const addr1 = host1.lotusTreasuryAddress;
+      expect(addr1).toMatch(/^txpi1/);
+      expect(logSpy).toHaveBeenCalledWith(
+        `[bot-host] Shared Lotus treasury ready on lotus-testnet (${addr1})`
+      );
+
+      // Persist state and confirm zero raw private key or derived treasury root hex on disk.
+      const treasuryDir = join(stateDir, "lotus-treasury", "lotus");
+      if (existsSync(treasuryDir)) {
+        for (const file of readdirSync(treasuryDir)) {
+          const contents = readFileSync(join(treasuryDir, file), "utf8");
+          expect(contents).not.toContain("42".repeat(32));
+          expect(contents).not.toContain(toHex(derivedA));
+        }
+      }
+
+      // A second host with the same funder key derives the exact same txpi1... treasury address.
+      const stateDir2 = mkdtempSync(join(tmpdir(), "frank-bot-lotus-treasury-2-"));
+      try {
+        const host2 = new FrankBotHost({
+          stateDir: stateDir2,
+          watchRegistrations: false,
+          pollIntervalMs: 50,
+          unrefTimers: true,
+          fundingPrivateKeyHex: funderKeyHex,
+          lotusPaymentNetwork: "lotus-testnet",
+          lotusIndexer: testnetIndexer,
+          lotusStampKeyDeriver: () =>
+            createStampKeyDeriverForSecret(new Uint8Array(32).fill(0x33)),
+        });
+        hosts.push(host2);
+        await host2.register({
+          id: "treasury-probe-2",
+          getProfile: () => ({ name: "Treasury Probe 2" }),
+          onMessage: async () => undefined,
+        });
+        expect(host2.lotusTreasuryAddress).toBe(addr1);
+        await host2.stop();
+        hosts.pop();
+      } finally {
+        rmSync(stateDir2, { recursive: true, force: true });
+      }
+    } finally {
+      logSpy.mockRestore();
+      derivedA.fill(0);
+      derivedB.fill(0);
+    }
+  });
+
+  it("auto-tops up bots sequentially from one shared Lotus treasury UTXO (including faucet higher target)", async () => {
+    const funderKeyHex = "0x" + "51".repeat(32);
+    const treasurySeed = deriveLotusTreasuryRoot({ fundingPrivateKeyHex: funderKeyHex })!;
+    // Pre-compute the treasury's first receive branch root so the mock indexer funds only the treasury.
+    const probeWallet = await LotusWallet.create({
+      chainIdentifier: "lotus-regtest",
+      seed: treasurySeed,
+      indexer: createMockIndexer(),
+      checkpoint: { height: 1, hash: CHECKPOINT_HASH },
+      storeFor: () => memoryLotusWalletStore(),
+    });
+    const treasuryRootHex = lotusAddressRoot("regtest", probeWallet.identity.displayAddress);
+    treasurySeed.fill(0);
+
+    const broadcasts: string[] = [];
+    const routedIndexer: LotusIndexer = {
+      listUnspent: async (root) => {
+        if (root === treasuryRootHex) {
+          return [
+            {
+              txid: "aa".repeat(32),
+              outIdx: 0,
+              value: 100_000_000n, // 100 rXPI single UTXO
+              height: 10,
+              coinbase: false,
+            },
+          ];
+        }
+        return [];
+      },
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => "pending",
+      broadcast: async (raw) => {
+        broadcasts.push(raw);
+      },
+      blockHash: async () => CHECKPOINT_HASH,
+      tipHeight: async () => 200,
+    };
+
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      fundingPrivateKeyHex: funderKeyHex,
+      lotusFetch: mockChainsFetch(["lotus-regtest"]),
+      lotusIndexer: routedIndexer,
+      lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(new Uint8Array(32).fill(0x55)),
+    });
+    hosts.push(host);
+
+    await host.register({
+      id: "faucet",
+      getProfile: () => ({ name: "Faucet" }),
+      onMessage: async () => undefined,
+    });
+    await host.register({
+      id: "qwen",
+      getProfile: () => ({ name: "Qwen" }),
+      onMessage: async () => undefined,
+    });
+
+    await host.start();
+    await until(() => broadcasts.length === 2, 5000);
+
+    const treasuryWallet = host.lotusTreasuryWallet!;
+    const transfers = await treasuryWallet.getNativeTransfers();
+    const sent = transfers.filter((t) => t.direction === "sent");
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.value).toBe(25_000_000n); // faucet topped up to 25 rXPI
+    expect(sent[1]!.value).toBe(5_000_000n); // qwen topped up to 5 rXPI
+    expect(sent[0]!.recipient).toBe(
+      host.lotusWalletOf("faucet")!.identity.displayAddress.toLowerCase()
+    );
+    expect(sent[1]!.recipient).toBe(
+      host.lotusWalletOf("qwen")!.identity.displayAddress.toLowerCase()
+    );
+
+    // Remaining treasury balance reflects both chained top-ups minus ~500-atom fees.
+    const remaining = await treasuryWallet.getBalance();
+    expect(remaining).toBeLessThan(70_000_000n);
+    expect(remaining).toBeGreaterThan(69_990_000n);
+  });
+
+  it("auto-sweeps excess Lotus balance from non-faucet bots back to the shared treasury while leaving faucet unswept", async () => {
+    const funderKeyHex = "0x" + "61".repeat(32);
+    const fundedRoots = new Map<string, bigint>();
+    const broadcasts: string[] = [];
+
+    const routedIndexer: LotusIndexer = {
+      listUnspent: async (root) => {
+        const value = fundedRoots.get(root);
+        if (value === undefined) return [];
+        return [
+          {
+            txid: "bb".repeat(32),
+            outIdx: 0,
+            value,
+            height: 10,
+            coinbase: false,
+          },
+        ];
+      },
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => "pending",
+      broadcast: async (raw) => {
+        broadcasts.push(raw);
+      },
+      blockHash: async () => CHECKPOINT_HASH,
+      tipHeight: async () => 200,
+    };
+
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      fundingPrivateKeyHex: funderKeyHex,
+      lotusFetch: mockChainsFetch(["lotus-regtest"]),
+      lotusIndexer: routedIndexer,
+      lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(new Uint8Array(32).fill(0x55)),
+    });
+    hosts.push(host);
+
+    await host.register({
+      id: "blackjack",
+      getProfile: () => ({ name: "Blackjack" }),
+      onMessage: async () => undefined,
+    });
+    await host.register({
+      id: "faucet",
+      getProfile: () => ({ name: "Faucet" }),
+      onMessage: async () => undefined,
+    });
+
+    // Fund both bots with 40 rXPI (above default 25 rXPI sweep ceiling).
+    const blackjackRoot = lotusAddressRoot(
+      "regtest",
+      host.lotusWalletOf("blackjack")!.identity.displayAddress
+    );
+    const faucetRoot = lotusAddressRoot(
+      "regtest",
+      host.lotusWalletOf("faucet")!.identity.displayAddress
+    );
+    fundedRoots.set(blackjackRoot, 40_000_000n);
+    fundedRoots.set(faucetRoot, 40_000_000n);
+
+    await host.start();
+    await until(() => broadcasts.length === 1, 5000);
+
+    const bjTransfers = await host.lotusWalletOf("blackjack")!.getNativeTransfers();
+    const bjSent = bjTransfers.filter((t) => t.direction === "sent");
+    expect(bjSent).toHaveLength(1);
+    expect(bjSent[0]!.value).toBe(35_000_000n); // 40 rXPI - 5 rXPI target
+    expect(bjSent[0]!.recipient).toBe(host.lotusTreasuryAddress!.toLowerCase());
+
+    // Blackjack keeps ~5 rXPI (minus tx fee); faucet is never swept back.
+    const bjRemaining = await host.lotusWalletOf("blackjack")!.getBalance();
+    expect(bjRemaining).toBeLessThan(5_000_000n);
+    expect(bjRemaining).toBeGreaterThan(4_990_000n);
+    const faucetTransfers = await host.lotusWalletOf("faucet")!.getNativeTransfers();
+    expect(faucetTransfers.filter((t) => t.direction === "sent")).toHaveLength(0);
+  });
+
+  it("keeps EVM fundingWallet mode untouched when Lotus payment mode is off", async () => {
+    const funderKeyHex = "0x" + "71".repeat(32);
+    const expectedEvmAddress = new Wallet(funderKeyHex).address;
+
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      fundingPrivateKeyHex: funderKeyHex,
+      lotusFetch: mockChainsFetch(["monad-testnet"]),
+    });
+    hosts.push(host);
+
+    // Avoid real RPC calls during register's fundBot check by stubbing provider.getBalance.
+    const provider = (host as unknown as { provider: { getBalance: jest.Mock } }).provider;
+    const balanceSpy = jest
+      .spyOn(provider, "getBalance")
+      .mockResolvedValue(10_000_000_000_000_000_000n);
+
+    await host.register({
+      id: "evm-funded-bot",
+      getProfile: () => ({ name: "EVM Funded Bot" }),
+      onMessage: async () => undefined,
+    });
+
+    expect(host.fundingWalletAddress).toBe(expectedEvmAddress);
+    expect(host.lotusTreasuryAddress).toBeUndefined();
+    expect(host.lotusTreasuryWallet).toBeUndefined();
+    expect(existsSync(join(stateDir, "lotus-treasury"))).toBe(false);
+    // EVM fundBot checked the bot's EVM account balance during registration.
+    expect(balanceSpy).toHaveBeenCalled();
   });
 });
