@@ -928,6 +928,12 @@ async fn run(
                 .map_err(bitcoinsuite_error::Report::msg)
                 .wrap_err("Invalid registry.lotus_payment group_writes")?;
         }
+        if lotus_policy.exclusive {
+            group_writes = group_writes
+                .with_lotus_exclusive(lotus_policy.network)
+                .map_err(bitcoinsuite_error::Report::msg)
+                .wrap_err("Invalid registry.lotus_payment exclusive group_writes")?;
+        }
     }
     let group_writes = Arc::new(group_writes);
     let our_peers = conf

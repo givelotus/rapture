@@ -99,6 +99,9 @@ pub enum IdentityError {
 pub struct LotusPaymentPolicy {
     /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: &'static str,
+    /// When `true`, payments (DM stamps, forum burns, group writes) are accepted ONLY on
+    /// `network`, and EVM payments on `registry.network` are rejected.
+    pub exclusive: bool,
     /// Minimum DM stamp payment in Lotus atoms.
     pub min_value_atoms: u64,
     /// Optional 32-byte Lotus branch root receiving paid group writes on this network.
@@ -163,6 +166,7 @@ impl RelayChains {
                 .map_err(|e| ChainsStartError::InvalidConfig(e.to_string()))?;
             chains.lotus_payment = Some(LotusPaymentPolicy {
                 network: lotus_desc.id.as_str(),
+                exclusive: lotus_conf.exclusive,
                 min_value_atoms: lotus_conf.min_value_atoms,
                 group_writes_payee_branch_root: payee_branch_root,
                 group_writes_min_price_atoms: lotus_conf.group_writes_min_price_atoms,
@@ -279,6 +283,13 @@ impl RelayChains {
     /// Configured Lotus v2 payment policy, if `[registry.lotus_payment]` is enabled.
     pub fn lotus_payment(&self) -> Option<&LotusPaymentPolicy> {
         self.lotus_payment.as_ref()
+    }
+
+    /// Whether this relay is in Lotus-exclusive payment mode (`[registry.lotus_payment].exclusive`).
+    pub fn is_lotus_payment_exclusive(&self) -> bool {
+        self.lotus_payment
+            .as_ref()
+            .is_some_and(|policy| policy.exclusive)
     }
 
     /// Configured Lotus v2 payment policy together with its backing [`BitcoinChainAdapter`].

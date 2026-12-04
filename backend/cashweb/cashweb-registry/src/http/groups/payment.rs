@@ -134,6 +134,9 @@ pub struct GroupWriteRuntime {
     node: PaymentNode,
     policy: GroupWritePolicy,
     lotus: Option<LotusGroupPaymentRuntime>,
+    /// When `Some(network)`, group write payments are accepted ONLY on that Lotus network;
+    /// EVM payments on `self.policy.network` are rejected with `GroupPaymentError::WrongNetwork`.
+    lotus_exclusive_network: Option<String>,
 }
 
 /// Where the host reads a payer's account and sends a payment.
@@ -210,6 +213,7 @@ impl GroupWriteRuntime {
                 min_price_wei,
             },
             lotus: None,
+            lotus_exclusive_network: None,
         })
     }
 
@@ -233,6 +237,16 @@ impl GroupWriteRuntime {
                 min_price_atoms,
             },
         });
+        Ok(self)
+    }
+
+    /// Restrict group write payments exclusively to the configured Lotus v2 `network`, rejecting
+    /// EVM payments on `registry.network` with `GroupPaymentError::WrongNetwork`.
+    pub fn with_lotus_exclusive(mut self, network: &str) -> Result<Self, String> {
+        if crate::lotus::chain_id_for_network(network).is_none() {
+            return Err(format!("{network} is not a Lotus v2 network"));
+        }
+        self.lotus_exclusive_network = Some(network.to_owned());
         Ok(self)
     }
 
@@ -290,6 +304,19 @@ impl GroupWriteRuntime {
                 .map_err(GroupWriteRefusal::Payment);
             }
         }
+        if let Some(expected_lotus) = &self.lotus_exclusive_network {
+            if &payment.network == expected_lotus {
+                return Err(GroupWriteRefusal::CheckUnavailable(
+                    "Lotus group write payee is not configured".into(),
+                ));
+            }
+            return Err(GroupWriteRefusal::Payment(
+                GroupPaymentError::WrongNetwork {
+                    expected: expected_lotus.clone(),
+                    actual: payment.network.clone(),
+                },
+            ));
+        }
         verify_group_write_payment(
             &self.policy,
             self.policy.price_wei(creator),
@@ -343,7 +370,17 @@ impl GroupWriteRuntime {
         payment: &VerifiedGroupWritePayment,
     ) -> Result<(), GroupWriteRefusal> {
         let payment = match payment {
-            VerifiedGroupWritePayment::Evm(evm) => evm,
+            VerifiedGroupWritePayment::Evm(evm) => {
+                if let Some(expected_lotus) = &self.lotus_exclusive_network {
+                    return Err(GroupWriteRefusal::Payment(
+                        GroupPaymentError::WrongNetwork {
+                            expected: expected_lotus.clone(),
+                            actual: self.policy.network.clone(),
+                        },
+                    ));
+                }
+                evm
+            }
             VerifiedGroupWritePayment::Lotus(lotus_payment) => {
                 use crate::chains::bitcoin::ChronikBroadcastOutcome;
                 let Some(lotus) = &self.lotus else {
@@ -438,7 +475,12 @@ impl GroupWriteRuntime {
     /// nothing over.
     pub async fn broadcast(&self, group_id: &str, payment: &VerifiedGroupWritePayment) {
         let payment = match payment {
-            VerifiedGroupWritePayment::Evm(evm) => evm,
+            VerifiedGroupWritePayment::Evm(evm) => {
+                if self.lotus_exclusive_network.is_some() {
+                    return;
+                }
+                evm
+            }
             VerifiedGroupWritePayment::Lotus(lotus_payment) => {
                 use crate::chains::bitcoin::ChronikBroadcastOutcome;
                 let tx_hash = hex::encode(lotus_payment.txid.0);

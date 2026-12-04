@@ -621,6 +621,11 @@ fn default_lotus_group_write_min_price_atoms() -> u64 {
 pub struct LotusPaymentConf {
     /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: String,
+    /// When `true`, this relay accepts payments (DM stamps, forum burns, group writes) ONLY on
+    /// `network` and rejects EVM payments on `registry.network`. `registry.network` remains valid
+    /// for identity, directory, and mailbox authentication. Defaults to `false`.
+    #[serde(default)]
+    pub exclusive: bool,
     /// Minimum DM stamp payment value in Lotus atoms (default: 546).
     #[serde(default = "default_lotus_min_value_atoms")]
     pub min_value_atoms: u64,
@@ -4505,8 +4510,21 @@ min_value_wei = "0"
             "#,
         )
         .unwrap();
+        assert!(!conf.exclusive, "exclusive must default to false");
         assert_eq!(conf.validate(&bitcoin_proxy), Ok(()));
         assert_eq!(conf.payee_branch_root().unwrap(), Some([0x11; 32]));
+
+        // Exclusive mode parses and requires valid Lotus network + Chronik upstream.
+        let exclusive_conf: super::LotusPaymentConf = toml::from_str(
+            r#"
+            network = "lotus-testnet"
+            exclusive = true
+            min_value_atoms = 1000
+            "#,
+        )
+        .unwrap();
+        assert!(exclusive_conf.exclusive);
+        assert_eq!(exclusive_conf.validate(&bitcoin_proxy), Ok(()));
 
         // Rejects non-Lotus network.
         let mut bad_net = conf.clone();
@@ -4532,10 +4550,14 @@ min_value_wei = "0"
             Err(super::RegistryConfigError::InvalidLotusPayment(_))
         ));
 
-        // Rejects missing Chronik upstream.
+        // Rejects missing Chronik upstream (including in exclusive mode).
         bitcoin_proxy.chains[0].chronik_upstream_env = None;
         assert!(matches!(
             conf.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
+        assert!(matches!(
+            exclusive_conf.validate(&bitcoin_proxy),
             Err(super::RegistryConfigError::InvalidLotusPayment(_))
         ));
     }

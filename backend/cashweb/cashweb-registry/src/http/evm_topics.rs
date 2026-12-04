@@ -374,37 +374,48 @@ async fn put_forum(
         return response;
     }
     // Family dispatch: if a Lotus v2 payment network is configured and the CBOR frame targets it,
-    // verify Lotus v7 IS_BURN transaction(s) and broadcast via Chronik.
+    // verify Lotus v7 IS_BURN transaction(s) and broadcast via Chronik. When
+    // `[registry.lotus_payment].exclusive = true`, EVM submissions are rejected explicitly.
     if let Some((lotus_policy, lotus_adapter)) = server.chains.lotus_payment_adapter() {
-        if let Ok(event) = parse_topic_event(&body, lotus_policy.network) {
-            let policy = lotus_forum_policy();
-            match &event {
-                TopicEvent::Post(value) if post && value.schema_version >= 2 => (),
-                TopicEvent::Vote(value) if !post => {
-                    match server.registry.lotus_forum().contains(
-                        lotus_policy.network,
-                        policy,
-                        &value.target_hash,
-                    ) {
-                        Ok(true) => (),
-                        Ok(false) => return forum_error(ForumError::NotFound),
-                        Err(error) => return forum_error(error),
+        match parse_topic_event(&body, lotus_policy.network) {
+            Ok(event) => {
+                let policy = lotus_forum_policy();
+                match &event {
+                    TopicEvent::Post(value) if post && value.schema_version >= 2 => (),
+                    TopicEvent::Vote(value) if !post => {
+                        match server.registry.lotus_forum().contains(
+                            lotus_policy.network,
+                            policy,
+                            &value.target_hash,
+                        ) {
+                            Ok(true) => (),
+                            Ok(false) => return forum_error(ForumError::NotFound),
+                            Err(error) => return forum_error(error),
+                        }
+                    }
+                    _ => {
+                        return forum_error(invalid(
+                            "request does not match the canonical Forum route",
+                        ))
                     }
                 }
-                _ => {
-                    return forum_error(invalid("request does not match the canonical Forum route"))
-                }
+                return match server
+                    .registry
+                    .lotus_forum()
+                    .submit_lotus(lotus_policy.network, policy, &body, lotus_adapter)
+                    .await
+                {
+                    Ok(frame) => forum_bytes(frame),
+                    Err(error) => forum_error(error),
+                };
             }
-            return match server
-                .registry
-                .lotus_forum()
-                .submit_lotus(lotus_policy.network, policy, &body, lotus_adapter)
-                .await
-            {
-                Ok(frame) => forum_bytes(frame),
-                Err(error) => forum_error(error),
-            };
+            Err(error) if lotus_policy.exclusive => {
+                return forum_error(invalid(error));
+            }
+            Err(_) => {}
         }
+    } else if server.chains.is_lotus_payment_exclusive() {
+        return forum_error(ForumError::Unavailable);
     }
     let Some(forum) = server.forum.as_deref() else {
         return forum_error(ForumError::Unavailable);
@@ -462,6 +473,21 @@ pub async fn handle_get_forum_post(
         Some(hash) => hash,
         None => return forum_error(invalid("target hash must be 32 decoded bytes")),
     };
+    if let Some(lotus_policy) = server
+        .chains
+        .lotus_payment()
+        .filter(|policy| policy.exclusive)
+    {
+        return match server.registry.lotus_forum().view(
+            lotus_policy.network,
+            lotus_forum_policy(),
+            &hash,
+        ) {
+            Ok(Some(frame)) => forum_bytes(frame),
+            Ok(None) => forum_error(ForumError::NotFound),
+            Err(error) => forum_error(error),
+        };
+    }
     if let Some(forum) = server.forum.as_deref() {
         match server
             .registry
@@ -501,18 +527,24 @@ pub async fn handle_forum_status(
         return response;
     }
     if let Some(lotus_policy) = server.chains.lotus_payment() {
-        if let Ok(event) = parse_topic_event(&body, lotus_policy.network) {
-            if matches!(event, TopicEvent::Post(post) if post.schema_version < 2) {
-                return forum_error(invalid("historical Forum operation is unsupported"));
+        match parse_topic_event(&body, lotus_policy.network) {
+            Ok(event) => {
+                if matches!(event, TopicEvent::Post(post) if post.schema_version < 2) {
+                    return forum_error(invalid("historical Forum operation is unsupported"));
+                }
+                return match server.registry.lotus_forum().status(
+                    lotus_policy.network,
+                    lotus_forum_policy(),
+                    &body,
+                ) {
+                    Ok(frame) => forum_bytes(frame),
+                    Err(error) => forum_error(error),
+                };
             }
-            return match server.registry.lotus_forum().status(
-                lotus_policy.network,
-                lotus_forum_policy(),
-                &body,
-            ) {
-                Ok(frame) => forum_bytes(frame),
-                Err(error) => forum_error(error),
-            };
+            Err(error) if lotus_policy.exclusive => {
+                return forum_error(invalid(error));
+            }
+            Err(_) => {}
         }
     }
     let Some(forum) = server.forum.as_deref() else {
@@ -669,6 +701,9 @@ fn forum_page(server: &RegistryServer, raw: Option<&str>, discovery: bool) -> Re
                     Err(error) => forum_error(error),
                 };
             }
+            if lotus_policy.exclusive {
+                return forum_error(invalid("requested forum network is not configured"));
+            }
         }
         if let Some(forum) = evm {
             if requested == forum.network() {
@@ -686,6 +721,7 @@ fn forum_page(server: &RegistryServer, raw: Option<&str>, discovery: bool) -> Re
         return forum_error(invalid("requested forum network is not configured"));
     }
     let prefer_lotus = match (evm, lotus) {
+        (_, Some(lotus_policy)) if lotus_policy.exclusive => true,
         (None, Some(_)) => true,
         (Some(_), Some(_)) if cursor.is_none() => {
             let evm_count = server
