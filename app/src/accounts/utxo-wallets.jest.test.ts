@@ -7,13 +7,20 @@ const mockState = {
   revision: 1,
 }
 const mockSessionCreateWallet = jest.fn()
+const mockSessionGetWallet = jest.fn()
 jest.mock('./session', () => ({
   accountSession: {
     get state() {
       return mockState
     },
     createUtxoWallet: (relay: unknown) => mockSessionCreateWallet(relay),
+    getWallet: () => mockSessionGetWallet(),
   },
+}))
+const mockLotusStampKeyDeriverOf = jest.fn()
+jest.mock('@frank/wallet/chain/evm-chain', () => ({
+  lotusStampKeyDeriverOf: (wallet: unknown) =>
+    mockLotusStampKeyDeriverOf(wallet),
 }))
 const mockCreateWallet = jest.fn()
 const mockClose = jest.fn(async () => undefined)
@@ -125,4 +132,152 @@ it('retries after a failed open instead of caching the failure', async () => {
 it('needs an open account', () => {
   mockState.status = 'locked'
   expect(() => openUtxoWallet('btc-testnet')).toThrow('No account is open')
+})
+
+it('installs setStampKeyDeriver on LotusV2Wallet open so previously-claimed stamps are immediately spendable after reload', async () => {
+  const { createCanonicalStampProof } = await import(
+    '@frank/cashweb/relay/canonical-dm-stamp'
+  )
+  const { privateKeyFromBytes, publicFromPrivate } = await import(
+    '@frank/nakamoto'
+  )
+  const { LotusV2StampPayer } = await import(
+    '@frank/wallet/lotus-v2/stamp-payer'
+  )
+  const { deriveLotusStampSecret, LotusV2Wallet, memoryLotusV2WalletStore } =
+    await import('@frank/wallet/lotus-v2/wallet')
+
+  const checkpoint = { height: 1, hash: 'cd'.repeat(32) }
+  const persistedStore = memoryLotusV2WalletStore()
+  const stampSecret = new Uint8Array(32).fill(0x44)
+  const priv = privateKeyFromBytes(stampSecret, true)
+  if (!priv.ok) throw new Error('bad secret')
+  const pub = publicFromPrivate(priv.value)
+  if (!pub.ok) throw new Error('bad pub')
+  const stampPub = pub.value.compressed
+  const stampKey = { keyType: 1, keyBytes: stampPub }
+
+  const makeIndexer = (funded = false) => {
+    let fundedRoot: string | undefined
+    return {
+      listUnspent: async (root: string) => {
+        if (!funded) return []
+        if (fundedRoot === undefined) fundedRoot = root
+        if (root !== fundedRoot) return []
+        return [
+          {
+            txid: 'aa'.repeat(32),
+            outIdx: 0,
+            value: 50_000n,
+            height: 10,
+            coinbase: false,
+          },
+        ]
+      },
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'pending' as const,
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+    }
+  }
+
+  // 1. Before reload: receive & claim an incoming Lotus DM stamp into persistedStore.
+  const senderWallet = await LotusV2Wallet.create({
+    chainIdentifier: 'lotus-v2-regtest',
+    seed: new Uint8Array(32).fill(0x11),
+    indexer: makeIndexer(true),
+    checkpoint,
+    storeFor: () => memoryLotusV2WalletStore(),
+  })
+  const proof = createCanonicalStampProof({
+    network: 'lotus-v2-regtest',
+    stampKey,
+  })
+  const paid = await new LotusV2StampPayer(senderWallet).payStamp({
+    stampKey,
+    sharedPoint: proof.sharedPoint,
+    childIndex: 0,
+    valueAtoms: 4_000n,
+  })
+  const beforeReload = await LotusV2Wallet.create({
+    chainIdentifier: 'lotus-v2-regtest',
+    seed: new Uint8Array(32).fill(0x22),
+    indexer: makeIndexer(false),
+    checkpoint,
+    storeFor: () => persistedStore,
+  })
+  await beforeReload.claimReceivedStamp({
+    network: 'lotus-v2-regtest',
+    stampSecret,
+    sharedPoint: proof.sharedPoint,
+    childIndex: 0,
+    txid: paid.txid,
+    vout: 0,
+    value: 4_000n,
+    expectedBranchRoot: paid.branchRootHex,
+  })
+
+  // 2. Simulate app reload: fresh session revision + fresh LotusV2Wallet opened via openUtxoWallet
+  //    BEFORE any new incoming DM arrives.
+  mockState.revision += 1
+  const fakeMessagingWallet = { id: 'messaging-wallet' }
+  mockSessionGetWallet.mockResolvedValue(fakeMessagingWallet)
+  mockLotusStampKeyDeriverOf.mockReturnValue(
+    ({
+      network,
+      sharedPoint,
+      childIndex,
+      branchRoot,
+    }: {
+      network: string
+      sharedPoint: Uint8Array
+      childIndex: number
+      branchRoot: string
+    }) => {
+      try {
+        return deriveLotusStampSecret({
+          network,
+          lotusNetwork: 'regtest',
+          stampSecret,
+          sharedPoint,
+          childIndex,
+          expectedBranchRoot: branchRoot,
+        }).secret
+      } catch {
+        return undefined
+      }
+    },
+  )
+  mockCreateWallet.mockImplementationOnce(async () =>
+    LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: new Uint8Array(32).fill(0x22),
+      indexer: makeIndexer(false),
+      checkpoint,
+      storeFor: () => persistedStore,
+    }),
+  )
+
+  const opened = await openUtxoWallet('lotus-v2-regtest')
+  expect(mockLotusStampKeyDeriverOf).toHaveBeenCalledWith(fakeMessagingWallet)
+  expect(opened.wallet).toBeInstanceOf(LotusV2Wallet)
+
+  // 3. Immediately spend the previously-claimed stamp without receiving any new DM!
+  const spendProof = createCanonicalStampProof({
+    network: 'lotus-v2-regtest',
+    stampKey,
+  })
+  const spent = await new LotusV2StampPayer(
+    opened.wallet as InstanceType<typeof LotusV2Wallet>,
+  ).payStamp({
+    stampKey,
+    sharedPoint: spendProof.sharedPoint,
+    childIndex: 0,
+    valueAtoms: 2_000n,
+    skipSync: true,
+  })
+  expect(spent.txid).toMatch(/^[0-9a-f]{64}$/)
+  expect(spent.valueAtoms).toBe(2_000n)
 })

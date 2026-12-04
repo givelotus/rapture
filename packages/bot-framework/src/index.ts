@@ -10,6 +10,7 @@ export * from "./peer-queue";
 export * from "./subscription-manager";
 export * from "./scheduler";
 export * from "./bot-host";
+export * from "./lotus-stamps";
 export * from "./bot-profile-admission";
 export * from "./contract-calls";
 export * from "./reserved-usernames";

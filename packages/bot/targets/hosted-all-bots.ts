@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute } from "node:path";
+import { parseConfiguredLotusPaymentNetwork } from "@frank/bot-framework";
 import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
 import { runAllBots } from "./all-bots";
 
@@ -121,7 +122,17 @@ export function hostedBotOptions(env: NodeJS.ProcessEnv) {
       "E2E_DEMO_MAIN_WALLET_JSON must identify a mounted funding wallet JSON"
     );
   }
-  return { stateDir, rpcUrl, relayBaseUrl, fundingPrivateKeyHex, qwenKey };
+  const lotusPaymentNetwork = parseConfiguredLotusPaymentNetwork(
+    env.FRANK_PAYMENT_NETWORK ?? env.LOTUS_PAYMENT_NETWORK
+  );
+  return {
+    stateDir,
+    rpcUrl,
+    relayBaseUrl,
+    fundingPrivateKeyHex,
+    qwenKey,
+    ...(lotusPaymentNetwork ? { lotusPaymentNetwork } : {}),
+  };
 }
 
 async function verifyHostedRoutes(rpcUrl: string) {

@@ -231,9 +231,11 @@ function validateRow(value: unknown): InboundDispatch {
             p !== null &&
             keys(p, ["txHash", "destinationAddress", "valueWei"]) &&
             typeof p.txHash === "string" &&
-            /^0x[0-9a-fA-F]{64}$/.test(p.txHash) &&
+            /^(?:0x)?[0-9a-fA-F]{64}$/.test(p.txHash) &&
             typeof p.destinationAddress === "string" &&
-            /^0x[0-9a-fA-F]{40}$/.test(p.destinationAddress) &&
+            /^(?:0x[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(
+              p.destinationAddress
+            ) &&
             typeof p.valueWei === "string" &&
             /^(0|[1-9][0-9]{0,77})$/.test(p.valueWei)
           );

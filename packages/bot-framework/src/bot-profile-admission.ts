@@ -8,7 +8,7 @@ import {
 import { join } from "path";
 import { randomBytes } from "crypto";
 
-import { deriveDomainRoot } from "@frank/domain-roots";
+import { deriveDomainRoot, type DomainRoot } from "@frank/domain-roots";
 import { MonadIdentity } from "@frank/wallet/evm-identity";
 import type { MonadRootBundle } from "@frank/wallet/evm-wallet-material";
 import { canonicalNetworkDescriptor } from "@frank/cashweb/relay/canonical-dm-transport";
@@ -29,6 +29,7 @@ export interface AdmittedBotProfile {
   state: LevelBotStateStore;
   operations: InboundOperationStore;
   roots: MonadRootBundle;
+  bitcoinRoot: DomainRoot<"ecash-bch-wallet">;
 }
 
 /** Opens a bot profile for the canonical network `network`, creating it only when nothing of it
@@ -79,6 +80,7 @@ export async function admitBotProfile(
       authentication: deriveDomainRoot(accountRoot, "identity-authentication"),
       messaging: deriveDomainRoot(accountRoot, "messaging-encryption"),
     };
+    const bitcoinRoot = deriveDomainRoot(accountRoot, "ecash-bch-wallet");
     accountRoot.fill(0);
     const expected = MonadIdentity.fromDomainRoot(roots.authentication);
     operations = await InboundOperationStore.open(
@@ -91,7 +93,7 @@ export async function admitBotProfile(
       },
       fresh
     );
-    return { botStateDir, state, operations, roots };
+    return { botStateDir, state, operations, roots, bitcoinRoot };
   } catch (error) {
     await operations?.close();
     await state.close();
@@ -107,13 +109,14 @@ export async function admitBotProfile(
 export async function provisionBotProfile(
   location: BotProfileLocation & { networkTag: string }
 ): Promise<MonadIdentity> {
-  const { state, operations, roots } = await admitBotProfile({
+  const { state, operations, roots, bitcoinRoot } = await admitBotProfile({
     ...location,
     network: canonicalNetworkDescriptor(location.networkTag).network,
   });
   try {
     return MonadIdentity.fromDomainRoot(roots.authentication);
   } finally {
+    bitcoinRoot.bytes.fill(0);
     await operations.close();
     await state.close();
   }

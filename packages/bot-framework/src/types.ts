@@ -348,4 +348,18 @@ export interface BotHostOptions {
   /** The longest one relay or wallet call of a bot's poll, or one send of a stored reply, may
    * take before the host stops waiting for it. Default: 30 seconds. */
   callTimeoutMs?: number;
+  /** Optional Lotus v2 payment network override (`lotus-v2-testnet`, `lotus-v2-regtest`, or
+   * `"evm"` to disable Lotus stamps). When omitted, reads `FRANK_PAYMENT_NETWORK` /
+   * `LOTUS_PAYMENT_NETWORK` or auto-discovers from the relay's `GET /chains`. */
+  lotusPaymentNetwork?: "lotus-v2-testnet" | "lotus-v2-regtest" | "evm";
+  /** Optional Lotus DM reply stamp ceiling in atoms (default `10_000n` = 0.01 XPI). */
+  lotusStampValueAtoms?: bigint;
+  /** Optional custom Chronik indexer for Lotus wallets (primarily for tests). */
+  lotusIndexer?: import("@frank/wallet/lotus-v2/chronik").LotusV2Indexer;
+  /** Optional custom `fetch` used for relay `GET /chains` discovery (primarily for tests). */
+  lotusFetch?: typeof fetch;
+  /** Optional override for deriving Lotus stamp keys when using mock wallets in tests. */
+  lotusStampKeyDeriver?: (
+    wallet: import("@frank/wallet/evm-wallet-handle").EvmChainWalletHandle
+  ) => import("@frank/wallet/lotus-v2/wallet").LotusV2StampKeyDeriver | undefined;
 }

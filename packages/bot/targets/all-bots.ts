@@ -109,6 +109,7 @@ export async function runAllBots(hosted?: {
   relayBaseUrl: string;
   rpcUrl: string;
   fundingPrivateKeyHex: string;
+  lotusPaymentNetwork?: "lotus-v2-testnet" | "lotus-v2-regtest" | "evm";
   onReady: () => void;
 }) {
   const stateDir =
@@ -128,6 +129,9 @@ export async function runAllBots(hosted?: {
       process.env.MONAD_TESTNET_HTTP_RPC_URL ??
       process.env.MONAD_RPC_URL,
     fundingPrivateKeyHex: hosted?.fundingPrivateKeyHex,
+    ...(hosted?.lotusPaymentNetwork
+      ? { lotusPaymentNetwork: hosted.lotusPaymentNetwork }
+      : {}),
   });
 
   // One at a time, through the host's own `registerAll`: it reports a bot that cannot be built or
