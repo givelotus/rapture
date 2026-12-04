@@ -47,6 +47,7 @@ import {
   recoverSecondaryEvmWallets,
 } from '../accounts/evm-wallets'
 import { peekOpenedUtxoWallets } from '../accounts/utxo-wallets'
+import { claimIncomingLotusDmStampsForWallet } from '../accounts/lotus-payments'
 import { createFinancialOperationRecovery } from '../stealth-payments/recovery'
 import { createFinancialEnvelopeRecovery } from '../stealth-payments/financial-envelope-recovery'
 import { captureOutgoingFinancialOperations } from '../stealth-payments/outgoing'
@@ -411,6 +412,12 @@ export function startDirectMessagePolling({
         timestampGroups.set(receivedTime, group)
         const wrapper = await toReceivedMessageWrapper(record)
         if (stopped) return
+        void claimIncomingLotusDmStampsForWallet({
+          wallet,
+          message: record,
+        }).catch(err =>
+          console.warn('direct-message lotus stamp claim failed', err),
+        )
         if (wrapper !== undefined) {
           wrappers.push(wrapper)
           group.durableCandidates += 1
@@ -588,6 +595,12 @@ export function startDirectMessagePolling({
       wallet,
       onRecord: async record => {
         if (stopped) return
+        void claimIncomingLotusDmStampsForWallet({
+          wallet,
+          message: record,
+        }).catch(err =>
+          console.warn('direct-message stream lotus stamp claim failed', err),
+        )
         const wrapper = await toReceivedMessageWrapper(record)
         if (wrapper && !stopped) {
           await chats.receiveMessages([wrapper])

@@ -150,6 +150,7 @@ import {
   MonadStampTerminalError,
   StampBlockedError,
 } from '../evm-stamp-client'
+import { deriveLotusStampBranchRoot } from '../lotus-v2/stamp-payer'
 import type { EvmStampPayer, StampClaim, StampPayment } from '../evm-stamp-payer'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
 import { ChainUnreachableError } from '../evm-block-watcher'
@@ -3773,6 +3774,10 @@ export function projectOutboxMessageRecord(
  * settles on the delivery network (README S3); a member naming another network is dropped, so the
  * stamp coin the wallet records (`recordStampPayments`, derived for the same network) and the
  * payment it reports are always the same account. */
+function isLotusV2StampNetwork(network: string): boolean {
+  return network === 'lotus-v2-testnet' || network === 'lotus-v2-regtest'
+}
+
 export function paymentsToSelf<
   T extends { address: Uint8Array; childIndex?: number; network: string },
 >(
@@ -3785,10 +3790,21 @@ export function paymentsToSelf<
     (key): key is NonNullable<typeof key> => !!key,
   )
   return payments.filter(member => {
-    if (member.childIndex === undefined || member.network !== network)
-      return false
+    if (member.childIndex === undefined) return false
+    const isLotus = isLotusV2StampNetwork(member.network)
+    if (!isLotus && member.network !== network) return false
     return keys.some(stampKey => {
       try {
+        if (isLotus) {
+          return (
+            deriveLotusStampBranchRoot({
+              network: member.network,
+              stampKey,
+              sharedPoint,
+              childIndex: member.childIndex!,
+            }).branchRootHex === toHex(member.address)
+          )
+        }
         return (
           toHex(
             canonicalStampDestination({
@@ -4182,10 +4198,17 @@ async function readMailbox(
           ? []
           : [
               {
+                network: member.network,
                 childIndex: member.childIndex,
+                ...(isLotusV2StampNetwork(member.network) ? { vout: 0 } : {}),
                 ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
-                txHash: hexlify(member.transactionId),
-                destinationAddress: getAddress(hexlify(member.address)),
+                txHash: isLotusV2StampNetwork(member.network)
+                  ? toHex(member.transactionId)
+                  : hexlify(member.transactionId),
+                destinationAddress:
+                  member.address.length === 20
+                    ? getAddress(hexlify(member.address))
+                    : toHex(member.address),
                 valueWei:
                   typeof member.value === 'bigint'
                     ? member.value
@@ -4667,8 +4690,17 @@ export function canonicalDirectMessages(
                     ? []
                     : [
                         {
-                          txHash: hexlify(member.transactionId),
-                          destinationAddress: getAddress(hexlify(member.address)),
+                          network: member.network,
+                          childIndex: member.childIndex,
+                          ...(isLotusV2StampNetwork(member.network) ? { vout: 0 } : {}),
+                          ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
+                          txHash: isLotusV2StampNetwork(member.network)
+                            ? toHex(member.transactionId)
+                            : hexlify(member.transactionId),
+                          destinationAddress:
+                            member.address.length === 20
+                              ? getAddress(hexlify(member.address))
+                              : toHex(member.address),
                           valueWei:
                             typeof member.value === 'bigint'
                               ? member.value

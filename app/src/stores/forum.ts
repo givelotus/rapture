@@ -9,6 +9,11 @@ import type { ForumMessage, ForumMessageEntry } from '@frank/wallet/forum-model'
 import { refreshAfterBurn } from 'src/utils/burn-refresh-error'
 import { DEFAULT_TOPIC_NAMES } from 'src/stores/default-topics'
 import { accountStatus } from 'src/accounts/session'
+import {
+  tryReconcileLotusForum,
+  trySubmitLotusForumPost,
+  trySubmitLotusForumVote,
+} from 'src/accounts/lotus-payments'
 import { SortMode } from 'src/utils/sorting'
 import { notifyOwnAddressesChanged } from 'src/utils/own-address'
 import { prefetchAuthorDisplayProfiles } from 'src/utils/author-display-profile'
@@ -494,7 +499,10 @@ export const useForumStore = defineStore('forum', {
       }
     },
     async refreshOperationStatus({ wallet }: { wallet: WalletHandle }) {
-      await activeChain.topics.reconcileOperations({ wallet })
+      const lotusHandled = await tryReconcileLotusForum().catch(() => false)
+      if (!lotusHandled) {
+        await activeChain.topics.reconcileOperations({ wallet })
+      }
     },
     async putMessage({
       wallet,
@@ -511,14 +519,25 @@ export const useForumStore = defineStore('forum', {
     }) {
       if (satoshis <= 0n || satoshis > 9223372036854775807n)
         throw new Error('Invalid Forum post amount')
-      const { payloadDigest } = await activeChain.topics.post({
+      const lotusResult = await trySubmitLotusForumPost({
         wallet,
         topic,
         entries: [entry],
-        direction: satoshis >= 0n ? 'up' : 'down',
-        voteWeightWei: satoshis < 0n ? -satoshis : satoshis,
+        amountAtomic: satoshis,
         parentDigest,
       })
+      const payloadDigest = lotusResult.handled
+        ? lotusResult.payloadDigest
+        : (
+            await activeChain.topics.post({
+              wallet,
+              topic,
+              entries: [entry],
+              direction: satoshis >= 0n ? 'up' : 'down',
+              voteWeightWei: satoshis < 0n ? -satoshis : satoshis,
+              parentDigest,
+            })
+          ).payloadDigest
       this.recordOwnPost(payloadDigest)
       notifyOwnAddressesChanged()
       await refreshAfterBurn('post', () => this.fetchMessage({ payloadDigest }))
@@ -614,12 +633,21 @@ export const useForumStore = defineStore('forum', {
       satoshis: bigint
     }) {
       console.log('voting towards message', payloadDigest, satoshis)
-      await activeChain.topics.vote({
-        wallet,
+      const direction = satoshis >= 0n ? 'up' : 'down'
+      const amountAtomic = satoshis < 0n ? -satoshis : satoshis
+      const lotusResult = await trySubmitLotusForumVote({
         payloadDigest,
-        direction: satoshis >= 0n ? 'up' : 'down',
-        voteWeightWei: satoshis < 0n ? -satoshis : satoshis,
+        direction,
+        amountAtomic,
       })
+      if (!lotusResult.handled) {
+        await activeChain.topics.vote({
+          wallet,
+          payloadDigest,
+          direction,
+          voteWeightWei: amountAtomic,
+        })
+      }
       await refreshAfterBurn('vote', () => this.fetchMessage({ payloadDigest }))
     },
   },

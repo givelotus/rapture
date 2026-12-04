@@ -1,0 +1,564 @@
+/**
+ * Focused unit tests for Wave 3A Lotus v7 client capabilities:
+ * - DM stamp construction & T3a branch-root agreement with `lotus_v2.rs`
+ * - Local unconfirmed-change chaining (3 rapid consecutive DMs from 1 confirmed UTXO) & cascade rollback
+ * - Recipient stealth stamp claiming (deriving one-time x-only secret & spending the received stamp)
+ * - Forum `IS_BURN` Up/Down + `createLotusV2TopicOperations`
+ * - Group write payment tx construction (`payee_branch_root` + `IS_BURN` `[group_write_commitment]`)
+ */
+import { groupWriteCommitment } from "@frank/cashweb/groups/group-write-payment";
+import {
+  canonicalStampDestination,
+  createCanonicalStampProof,
+  paymentCommitment,
+} from "@frank/cashweb/relay/canonical-dm-stamp";
+import {
+  cborMap,
+  encodeForumPost,
+  encodeFrame,
+  FORUM_OPERATION_STATUS,
+  topicBurnCommitment,
+  topicVoteCommitment,
+  TYPE_FORUM_OPERATION_STATUS,
+} from "@frank/codec";
+import { privateKeyFromSecretBytes, publicFromPrivate } from "@frank/nakamoto";
+import {
+  blake3Hash,
+  decodeLotusV2Transaction,
+  encodeLotusV2Output,
+  verifyLotusV2Signature,
+} from "@frank/nakamoto/lotus-v2";
+
+import { LotusV2BroadcastRefused, type LotusV2IndexedCoin, type LotusV2Indexer } from "./chronik";
+import { buildLotusGroupWritePayment } from "./group-write-payer";
+import {
+  fromHex,
+  LOTUS_TOPIC_VOTE_DOWN_TAG,
+  LOTUS_TOPIC_VOTE_DOWN_TAG_HEX,
+  lotusV2Chain,
+  lotusV2KeyhashBranchRootFromCompressed,
+  lotusV2KeyhashDestination,
+  lotusV2XOnlyKey,
+  toHex,
+} from "./network";
+import { deriveLotusStampBranchRoot, LotusV2StampPayer } from "./stamp-payer";
+import {
+  buildLotusForumBurnOutput,
+  createLotusV2TopicOperations,
+  lotusOutpointDedupSender,
+} from "./topic-operations";
+import {
+  LOTUS_V2_DUST_ATOMS,
+  LotusV2Wallet,
+  memoryLotusV2WalletStore,
+  type LotusV2WalletStore,
+} from "./wallet";
+
+const REGTEST_CHECKPOINT = { height: 1, hash: "11".repeat(32) };
+
+function makeSeed(fill: number): Uint8Array {
+  return new Uint8Array(32).fill(fill);
+}
+
+function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
+  const priv = privateKeyFromSecretBytes(secret, true);
+  if (!priv.ok) throw new Error("bad secret");
+  const pub = publicFromPrivate(priv.value);
+  priv.value.bytes.fill(0);
+  if (!pub.ok) throw new Error("bad pub");
+  return Uint8Array.from(pub.value.compressed);
+}
+
+function makeMockIndexer() {
+  const utxosByRoot = new Map<string, LotusV2IndexedCoin[]>();
+  const txStates = new Map<string, "confirmed" | "pending" | "unknown">();
+  const broadcastRefusals = new Map<string, string>();
+  const broadcasted: string[] = [];
+
+  const indexer: LotusV2Indexer = {
+    async listUnspent(root) {
+      return [...(utxosByRoot.get(root) ?? [])];
+    },
+    async hasHistory(root) {
+      return (utxosByRoot.get(root)?.length ?? 0) > 0;
+    },
+    async listOutputs(root) {
+      return [...(utxosByRoot.get(root) ?? [])];
+    },
+    async transactionState(txid) {
+      return txStates.get(txid) ?? "unknown";
+    },
+    async broadcast(rawHex) {
+      broadcasted.push(rawHex);
+      const decoded = decodeLotusV2Transaction(lotusV2Chain("regtest"), fromHex(rawHex));
+      const { lotusV2TransactionIdentities } = await import("@frank/nakamoto/lotus-v2");
+      const txid = toHex(lotusV2TransactionIdentities(lotusV2Chain("regtest"), decoded).txid);
+      const refusal = broadcastRefusals.get(txid);
+      if (refusal) throw new LotusV2BroadcastRefused(refusal);
+      txStates.set(txid, "pending");
+    },
+    async blockHash(height) {
+      if (height === REGTEST_CHECKPOINT.height) return REGTEST_CHECKPOINT.hash;
+      return "00".repeat(32);
+    },
+    async tipHeight() {
+      return 200;
+    },
+  };
+
+  return { indexer, utxosByRoot, txStates, broadcastRefusals, broadcasted };
+}
+
+async function createFundedWallet(params: {
+  seedFill: number;
+  initialAtoms: bigint;
+  store?: LotusV2WalletStore;
+  mock?: ReturnType<typeof makeMockIndexer>;
+}) {
+  const mock = params.mock ?? makeMockIndexer();
+  const store = params.store ?? memoryLotusV2WalletStore();
+  const wallet = await LotusV2Wallet.create({
+    chainIdentifier: "lotus-v2-regtest",
+    seed: makeSeed(params.seedFill),
+    indexer: mock.indexer,
+    checkpoint: REGTEST_CHECKPOINT,
+    storeFor: () => store,
+  });
+  const receiveAddr = wallet.localReceiveAddress().raw;
+  const { lotusV2AddressRoot } = await import("./network");
+  const root = lotusV2AddressRoot("regtest", receiveAddr);
+  if (params.initialAtoms > 0n) {
+    mock.utxosByRoot.set(root, [
+      {
+        txid: "aa".repeat(32),
+        outIdx: 0,
+        value: params.initialAtoms,
+        height: 50,
+        coinbase: false,
+      },
+    ]);
+  }
+  return { wallet, mock, store, root };
+}
+
+describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Group payers", () => {
+  it("constructs a Lotus DM stamp matching T3a branch root and PaymentMember contract", async () => {
+    const { wallet } = await createFundedWallet({ seedFill: 0x11, initialAtoms: 100_000n });
+    const payer = new LotusV2StampPayer(wallet);
+
+    const stampSecret = new Uint8Array(32).fill(0x33);
+    const stampPub = compressedPubkeyOf(stampSecret);
+    const stampKey = { keyType: 1, keyBytes: stampPub };
+    const proof = createCanonicalStampProof({
+      network: "lotus-v2-regtest",
+      stampKey,
+    });
+    const payloadDigest = new Uint8Array(32).fill(0x42);
+
+    const expectedDest = canonicalStampDestination({
+      network: "lotus-v2-regtest",
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+    });
+    const expectedRootHex = lotusV2KeyhashBranchRootFromCompressed("regtest", expectedDest.publicKey);
+    expect(
+      deriveLotusStampBranchRoot({
+        network: "lotus-v2-regtest",
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 0,
+      }).branchRootHex
+    ).toBe(expectedRootHex);
+
+    const payment = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 2_500n,
+      payloadDigest,
+    });
+
+    expect(payment.network).toBe("lotus-v2-regtest");
+    expect(payment.vout).toBe(0);
+    expect(payment.valueAtoms).toBe(2_500n);
+    expect(payment.branchRootHex).toBe(expectedRootHex);
+    expect(payment.paymentMember.network).toBe("lotus-v2-regtest");
+    expect(payment.paymentMember.vout).toBe(0);
+    expect(payment.paymentMember.value).toBe(2_500n);
+    expect(payment.paymentMember.childIndex).toBe(0);
+    expect(toHex(payment.paymentMember.transactionId)).toBe(payment.txid);
+    expect(toHex(payment.paymentMember.address)).toBe(expectedRootHex);
+    expect(toHex(payment.paymentMember.commitment!)).toBe(
+      toHex(paymentCommitment(payloadDigest, 0))
+    );
+
+    // Strictly decode raw v7 tx and confirm output 0 pays the exact T3a branch root.
+    const decoded = decodeLotusV2Transaction(lotusV2Chain("regtest"), payment.rawBytes);
+    expect(decoded.outputs.length).toBe(2); // stamp + self-change
+    expect(decoded.outputs[0]!.burn).toBeFalsy();
+    expect(decoded.outputs[0]!.value).toBe(2_500n);
+    expect(decoded.outputs[0]!.paths).toEqual([[0]]);
+    expect(decoded.outputs[0]!.branches.map(toHex)).toEqual([expectedRootHex]);
+
+    // Below dust is explicitly refused.
+    await expect(
+      payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 1,
+        valueAtoms: LOTUS_V2_DUST_ATOMS - 1n,
+      })
+    ).rejects.toThrow(/dust/i);
+  });
+
+  it("chains 3 rapid consecutive DM stamps off local unconfirmed self-change and rolls back cleanly on conflict", async () => {
+    const { wallet, mock, store } = await createFundedWallet({
+      seedFill: 0x22,
+      initialAtoms: 100_000n,
+    });
+    const payer = new LotusV2StampPayer(wallet);
+    const stampKey = { keyType: 1, keyBytes: compressedPubkeyOf(new Uint8Array(32).fill(0x44)) };
+    const proof = createCanonicalStampProof({ network: "lotus-v2-regtest", stampKey });
+
+    // Send 3 consecutive stamps without mining a block (Chronik /v2 stays confirmed-only!).
+    const p1 = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 2_000n,
+    });
+    mock.txStates.set(p1.txid, "pending");
+
+    const p2 = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 1,
+      valueAtoms: 3_000n,
+    });
+    mock.txStates.set(p2.txid, "pending");
+
+    const p3 = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 2,
+      valueAtoms: 4_000n,
+    });
+    mock.txStates.set(p3.txid, "pending");
+
+    // Verify exact chaining: TX1 spent aa..aa:0, TX2 spent TX1:1, TX3 spent TX2:1.
+    const d1 = decodeLotusV2Transaction(lotusV2Chain("regtest"), p1.rawBytes);
+    const d2 = decodeLotusV2Transaction(lotusV2Chain("regtest"), p2.rawBytes);
+    const d3 = decodeLotusV2Transaction(lotusV2Chain("regtest"), p3.rawBytes);
+    expect(d1.inputs[0]!.kind).toBe("spend");
+    expect(toHex(d1.inputs[0]!.prevTxid)).toBe("aa".repeat(32));
+    expect(d2.inputs[0]!.kind).toBe("spend");
+    expect(toHex(d2.inputs[0]!.prevTxid)).toBe(p1.txid);
+    expect(d2.inputs[0]!.prevIndex).toBe(1);
+    expect(d3.inputs[0]!.kind).toBe("spend");
+    expect(toHex(d3.inputs[0]!.prevTxid)).toBe(p2.txid);
+    expect(d3.inputs[0]!.prevIndex).toBe(1);
+
+    // Remaining balance reflects all 3 deductions immediately via unconfirmed self-change.
+    expect(await wallet.getBalance()).toBe(
+      100_000n - 2_000n - p1.feeAtoms - 3_000n - p2.feeAtoms - 4_000n - p3.feeAtoms
+    );
+
+    // Restart from the same durable store: pending sends and unconfirmed change survive.
+    const reopened = await LotusV2Wallet.create({
+      chainIdentifier: "lotus-v2-regtest",
+      seed: makeSeed(0x22),
+      indexer: mock.indexer,
+      checkpoint: REGTEST_CHECKPOINT,
+      storeFor: () => store,
+    });
+    expect(reopened.pendingSends().map((s) => s.txid)).toEqual([p1.txid, p2.txid, p3.txid]);
+
+    // While p2 is still in mempool ("pending"), releaseIfUnknown MUST NOT release it.
+    expect(await reopened.releaseIfUnknown(p2.txid)).toBe(false);
+    expect(reopened.pendingSends().length).toBe(3);
+
+    // Now simulate p2 being evicted/conflicted ("unknown" on GET /tx/:id):
+    // cascade rollback drops BOTH p2 AND its descendant p3, while keeping p1 and restoring p1:1!
+    mock.txStates.set(p2.txid, "unknown");
+    mock.txStates.set(p3.txid, "unknown");
+    expect(await reopened.releaseIfUnknown(p2.txid)).toBe(true);
+    expect(reopened.pendingSends().map((s) => s.txid)).toEqual([p1.txid]);
+    expect(await reopened.getBalance()).toBe(100_000n - 2_000n - p1.feeAtoms);
+
+    // Also test reconcilePending() rolling back a refused pending tx (`txn-mempool-conflict`).
+    mock.txStates.set(p1.txid, "unknown");
+    mock.broadcastRefusals.set(p1.txid, "txn-mempool-conflict");
+    await reopened.reconcilePending();
+    expect(reopened.pendingSends()).toEqual([]);
+    expect(await reopened.getBalance()).toBe(100_000n);
+  });
+
+  it("claims an incoming stealth DM stamp and spends it with a valid BIP340 Schnorr signature", async () => {
+    const sender = await createFundedWallet({ seedFill: 0x31, initialAtoms: 50_000n });
+    const recipient = await createFundedWallet({ seedFill: 0x32, initialAtoms: 0n });
+
+    const recipientStampSecret = new Uint8Array(32).fill(0x55);
+    const recipientStampKey = { keyType: 1, keyBytes: compressedPubkeyOf(recipientStampSecret) };
+    const proof = createCanonicalStampProof({
+      network: "lotus-v2-regtest",
+      stampKey: recipientStampKey,
+    });
+
+    // Sender pays 10_000 atoms to recipient's T3a branch root (childIndex 0).
+    const payer = new LotusV2StampPayer(sender.wallet);
+    const stampPayment = await payer.payStamp({
+      stampKey: recipientStampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 10_000n,
+    });
+
+    // Wrong expectedBranchRoot is rejected.
+    await expect(
+      recipient.wallet.claimReceivedStamp({
+        network: "lotus-v2-regtest",
+        stampSecret: recipientStampSecret,
+        ephemeralPoint: proof.ephemeralPoint,
+        childIndex: 0,
+        txid: stampPayment.txid,
+        vout: 0,
+        value: 10_000n,
+        expectedBranchRoot: "ff".repeat(32),
+      })
+    ).rejects.toThrow(/does not match expected/i);
+
+    // Claim the received stamp using ephemeralPoint + stampSecret.
+    const claimed = await recipient.wallet.claimReceivedStamp({
+      network: "lotus-v2-regtest",
+      stampSecret: recipientStampSecret,
+      ephemeralPoint: proof.ephemeralPoint,
+      childIndex: 0,
+      txid: stampPayment.txid,
+      vout: 0,
+      value: 10_000n,
+      expectedBranchRoot: stampPayment.branchRootHex,
+    });
+    expect(claimed.branchRoot).toBe(stampPayment.branchRootHex);
+    expect(claimed.value).toBe(10_000n);
+
+    // Idempotent duplicate claim succeeds without duplicating the coin.
+    await recipient.wallet.claimReceivedStamp({
+      network: "lotus-v2-regtest",
+      stampSecret: recipientStampSecret,
+      ephemeralPoint: proof.ephemeralPoint,
+      childIndex: 0,
+      txid: stampPayment.txid,
+      vout: 0,
+      value: 10_000n,
+      expectedBranchRoot: stampPayment.branchRootHex,
+    });
+    expect(recipient.wallet.coins().filter((c) => c.origin === "stamp")).toHaveLength(1);
+    expect(await recipient.wallet.getBalance()).toBe(10_000n);
+
+    // Recipient spends the claimed stealth stamp coin to another destination!
+    const destRoot = lotusV2KeyhashDestination(
+      "regtest",
+      lotusV2XOnlyKey(new Uint8Array(32).fill(0x77))
+    ).root;
+    const spend = await recipient.wallet.signCustomTransaction({
+      outputs: [{ kind: "spendable", value: 4_000n, root: destRoot }],
+      skipSync: true,
+    });
+    expect(spend.inputs).toEqual([{ txid: stampPayment.txid, outIdx: 0, value: 10_000n }]);
+
+    // Cryptographically verify the BIP340 Schnorr signature on the spend input against the stamp output!
+    const chain = lotusV2Chain("regtest");
+    const stampTx = decodeLotusV2Transaction(chain, stampPayment.rawBytes);
+    const spendTx = decodeLotusV2Transaction(chain, spend.rawBytes);
+    const spendInput = spendTx.inputs[0]!;
+    expect(spendInput.kind).toBe("spend");
+    if (spendInput.kind === "spend") {
+      const witness = spendInput.witnesses[0]!;
+      expect(witness.arguments).toHaveLength(2);
+      const [signature, xOnlyPubkey] = witness.arguments;
+      expect(
+        verifyLotusV2Signature(
+          chain,
+          spendTx,
+          [stampTx.outputs[0]!],
+          { inputIndex: 0, witnessIndex: 0 },
+          signature!,
+          xOnlyPubkey!
+        )
+      ).toBe(true);
+    }
+  });
+
+  it("constructs Forum IS_BURN Up/Down outputs and submits via createLotusV2TopicOperations", async () => {
+    // 1. Verify exact down-vote tag matches BLAKE3("frank/lotus-topic-vote/v1\0down").
+    expect(LOTUS_TOPIC_VOTE_DOWN_TAG_HEX).toBe(
+      toHex(blake3Hash(new TextEncoder().encode("frank/lotus-topic-vote/v1\0down")))
+    );
+    expect(LOTUS_TOPIC_VOTE_DOWN_TAG.length).toBe(32);
+
+    const { wallet } = await createFundedWallet({ seedFill: 0x61, initialAtoms: 100_000n });
+    const postFrame = encodeForumPost({
+      network: "lotus-v2-regtest",
+      topic: "lotus",
+      authored: { seconds: 100n, nanoseconds: 0 },
+      entries: [{ kind: "post", title: "Hello Lotus v7", message: "Native IS_BURN!" }],
+    });
+    const postHash = topicBurnCommitment(postFrame).hash;
+    const commitment = topicVoteCommitment("lotus-v2-regtest", postHash);
+
+    // Check Up (43-byte output) and Down (75-byte output) burn shapes directly.
+    const upOut = buildLotusForumBurnOutput({ direction: "up", commitment, amountAtomic: 5_000n });
+    const downOut = buildLotusForumBurnOutput({ direction: "down", commitment, amountAtomic: 1_500n });
+    expect(upOut.branches).toEqual([toHex(commitment)]);
+    expect(downOut.branches).toEqual([toHex(commitment), LOTUS_TOPIC_VOTE_DOWN_TAG_HEX]);
+    expect(
+      encodeLotusV2Output({ value: 5_000n, burn: true, branches: [commitment], paths: [] }).length
+    ).toBe(43);
+    expect(
+      encodeLotusV2Output({
+        value: 1_500n,
+        burn: true,
+        branches: [commitment, LOTUS_TOPIC_VOTE_DOWN_TAG],
+        paths: [],
+      }).length
+    ).toBe(75);
+
+    // Mock relay accepting PUT /topics and PUT /topics/vote and echoing ForumOperationStatus.
+    const receivedUrls: string[] = [];
+    const seenBurnTxs: Uint8Array[] = [];
+    const mockFetch: typeof fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      receivedUrls.push(String(url));
+      const body = new Uint8Array(init!.body as Uint8Array);
+      const { defaultContext, TYPE_TOPIC_POST_SUBMISSION, validateFrame } = await import(
+        "@frank/codec"
+      );
+      const parsed = validateFrame(body, defaultContext());
+      if (parsed.kind !== "parsed" || !parsed.typed) throw new Error("bad frame");
+      const burnRaw =
+        "burnTxs" in parsed.typed ? parsed.typed.burnTxs[0]! : new Uint8Array();
+      seenBurnTxs.push(burnRaw);
+      const decoded = decodeLotusV2Transaction(lotusV2Chain("regtest"), burnRaw);
+      const { lotusV2TransactionIdentities } = await import("@frank/nakamoto/lotus-v2");
+      const txid = lotusV2TransactionIdentities(lotusV2Chain("regtest"), decoded).txid;
+      const firstIn = decoded.inputs[0]!;
+      const sender = lotusOutpointDedupSender(toHex(firstIn.prevTxid), firstIn.prevIndex);
+      const burn = decoded.outputs.find((o) => o.burn)!;
+      const dir = burn.branches.length === 2 ? 0 : 1;
+      const target =
+        parsed.typed.type === TYPE_TOPIC_POST_SUBMISSION
+          ? topicBurnCommitment(parsed.typed.postFrame.frame).hash
+          : (parsed.typed as { targetHash: Uint8Array }).targetHash;
+      const statusFrame = encodeFrame(
+        { typeId: TYPE_FORUM_OPERATION_STATUS, schemaVersion: 1, minReaderVersion: 1 },
+        cborMap([
+          [FORUM_OPERATION_STATUS.network, "lotus-v2-regtest"],
+          [FORUM_OPERATION_STATUS.submittedFrame, body],
+          [FORUM_OPERATION_STATUS.targetHash, target],
+          [FORUM_OPERATION_STATUS.transactionHash, txid],
+          [FORUM_OPERATION_STATUS.sender, sender],
+          [FORUM_OPERATION_STATUS.direction, dir],
+          [FORUM_OPERATION_STATUS.value, burn.value],
+          [FORUM_OPERATION_STATUS.state, 4], // Counted
+          [FORUM_OPERATION_STATUS.revision, 1],
+          [FORUM_OPERATION_STATUS.epoch, new Uint8Array(16)],
+        ])
+      );
+      return new Response(Uint8Array.from(statusFrame), {
+        status: 200,
+        headers: { "content-type": "application/cbor" },
+      });
+    }) as typeof fetch;
+
+    const ops = createLotusV2TopicOperations({
+      wallet,
+      relayBaseUrl: "https://relay.example",
+      fetch: mockFetch,
+    });
+
+    // Submit Forum post (Up burn).
+    const postRes = await ops.submit({
+      kind: "post",
+      target: postHash,
+      direction: "up",
+      amountAtomic: 5_000n,
+      postFrame,
+    });
+    expect(postRes.transactionHashes).toHaveLength(1);
+    expect(receivedUrls[0]).toBe("https://relay.example/topics");
+
+    // Submit Forum Down-vote right away (chaining off unconfirmed change!).
+    const voteRes = await ops.submit({
+      kind: "vote",
+      target: postHash,
+      direction: "down",
+      amountAtomic: 1_500n,
+    });
+    expect(voteRes.transactionHashes).toHaveLength(1);
+    expect(receivedUrls[1]).toBe("https://relay.example/topics/vote");
+
+    // Verify decoded raw burn transactions match lotus_v2.rs byte-for-byte.
+    const decodedPostTx = decodeLotusV2Transaction(lotusV2Chain("regtest"), seenBurnTxs[0]!);
+    expect(decodedPostTx.outputs[0]!.burn).toBe(true);
+    expect(decodedPostTx.outputs[0]!.paths).toEqual([]);
+    expect(decodedPostTx.outputs[0]!.value).toBe(5_000n);
+    expect(decodedPostTx.outputs[0]!.branches.map(toHex)).toEqual([toHex(commitment)]);
+
+    const decodedVoteTx = decodeLotusV2Transaction(lotusV2Chain("regtest"), seenBurnTxs[1]!);
+    expect(decodedVoteTx.outputs[0]!.burn).toBe(true);
+    expect(decodedVoteTx.outputs[0]!.paths).toEqual([]);
+    expect(decodedVoteTx.outputs[0]!.value).toBe(1_500n);
+    expect(decodedVoteTx.outputs[0]!.branches.map(toHex)).toEqual([
+      toHex(commitment),
+      LOTUS_TOPIC_VOTE_DOWN_TAG_HEX,
+    ]);
+  });
+
+  it("constructs a Lotus v7 Group write payment with payee_branch_root and IS_BURN commitment", async () => {
+    const { wallet } = await createFundedWallet({ seedFill: 0x71, initialAtoms: 100_000n });
+    const payeeBranchRoot = "91".repeat(32);
+    const groupIdHex = "22".repeat(32);
+    const signingDigest = new Uint8Array(32).fill(0x88);
+    const hostOrigin = "https://relay.example";
+
+    const result = await buildLotusGroupWritePayment({
+      wallet,
+      hostOrigin,
+      groupIdHex,
+      epoch: 3,
+      signingDigest,
+      payeeBranchRoot,
+      priceAtoms: 2_500n,
+    });
+
+    const expectedCommitment = groupWriteCommitment({
+      network: "lotus-v2-regtest",
+      hostOrigin,
+      groupIdHex,
+      epoch: 3,
+      signingDigest,
+    });
+
+    expect(result.network).toBe("lotus-v2-regtest");
+    expect(result.wire).toEqual({
+      network: "lotus-v2-regtest",
+      raw_transaction: result.raw,
+    });
+    expect(result.commitmentHex).toBe(toHex(expectedCommitment));
+
+    const decoded = decodeLotusV2Transaction(lotusV2Chain("regtest"), result.rawBytes);
+    // Output 0: spendable native output to payee_branch_root
+    expect(decoded.outputs[0]!.burn).toBeFalsy();
+    expect(decoded.outputs[0]!.value).toBe(2_500n);
+    expect(decoded.outputs[0]!.paths).toEqual([[0]]);
+    expect(decoded.outputs[0]!.branches.map(toHex)).toEqual([payeeBranchRoot]);
+    // Output 1: 0-value IS_BURN carrying [group_write_commitment]
+    expect(decoded.outputs[1]!.burn).toBe(true);
+    expect(decoded.outputs[1]!.value).toBe(0n);
+    expect(decoded.outputs[1]!.paths).toEqual([]);
+    expect(decoded.outputs[1]!.branches.map(toHex)).toEqual([toHex(expectedCommitment)]);
+    // Output 2: self-change
+    expect(decoded.outputs[2]!.burn).toBeFalsy();
+    expect(decoded.outputs[2]!.value).toBe(100_000n - 2_500n - result.feeAtoms);
+  });
+});

@@ -1,0 +1,334 @@
+import { createCanonicalStampProof } from '@frank/cashweb/relay/canonical-dm-stamp'
+import {
+  cborMap,
+  encodeFrame,
+  FORUM_OPERATION_STATUS,
+  topicBurnCommitment,
+  TYPE_FORUM_OPERATION_STATUS,
+} from '@frank/codec'
+import { privateKeyFromSecretBytes, publicFromPrivate } from '@frank/nakamoto'
+import {
+  decodeLotusV2Transaction,
+  lotusV2TransactionIdentities,
+} from '@frank/nakamoto/lotus-v2'
+import type {
+  LotusV2IndexedCoin,
+  LotusV2Indexer,
+} from '@frank/wallet/lotus-v2/chronik'
+import {
+  fromHex,
+  lotusV2AddressRoot,
+  lotusV2Chain,
+  toHex,
+} from '@frank/wallet/lotus-v2/network'
+import { LotusV2StampPayer } from '@frank/wallet/lotus-v2/stamp-payer'
+import { lotusOutpointDedupSender } from '@frank/wallet/lotus-v2/topic-operations'
+import {
+  LotusV2Wallet,
+  memoryLotusV2WalletStore,
+} from '@frank/wallet/lotus-v2/wallet'
+
+import {
+  claimIncomingLotusDmStamps,
+  selectOutgoingDmStampRoute,
+  trySubmitLotusForumPost,
+  trySubmitLotusForumVote,
+} from './lotus-payments'
+import {
+  relayAcceptedPaymentNetworks,
+  resolveRelayLotusPaymentNetwork,
+} from './relay-wallet-route'
+
+const CHECKPOINT = { height: 1, hash: '22'.repeat(32) }
+
+function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
+  const priv = privateKeyFromSecretBytes(secret, true)
+  if (!priv.ok) throw new Error('bad secret')
+  const pub = publicFromPrivate(priv.value)
+  priv.value.bytes.fill(0)
+  if (!pub.ok) throw new Error('bad pub')
+  return Uint8Array.from(pub.value.compressed)
+}
+
+async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
+  const utxosByRoot = new Map<string, LotusV2IndexedCoin[]>()
+  const indexer: LotusV2Indexer = {
+    async listUnspent(root) {
+      return [...(utxosByRoot.get(root) ?? [])]
+    },
+    async hasHistory(root) {
+      return (utxosByRoot.get(root)?.length ?? 0) > 0
+    },
+    async listOutputs(root) {
+      return [...(utxosByRoot.get(root) ?? [])]
+    },
+    async transactionState() {
+      return 'unknown'
+    },
+    async broadcast() {
+      return
+    },
+    async blockHash(height) {
+      return height === CHECKPOINT.height ? CHECKPOINT.hash : '00'.repeat(32)
+    },
+    async tipHeight() {
+      return 200
+    },
+  }
+  const store = memoryLotusV2WalletStore()
+  const wallet = await LotusV2Wallet.create({
+    chainIdentifier: 'lotus-v2-regtest',
+    seed: new Uint8Array(32).fill(seedFill),
+    indexer,
+    checkpoint: CHECKPOINT,
+    storeFor: () => store,
+  })
+  if (initialAtoms > 0n) {
+    const root = lotusV2AddressRoot('regtest', wallet.localReceiveAddress().raw)
+    utxosByRoot.set(root, [
+      {
+        txid: 'bb'.repeat(32),
+        outIdx: 0,
+        value: initialAtoms,
+        height: 40,
+        coinbase: false,
+      },
+    ])
+  }
+  return wallet
+}
+
+describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp claiming', () => {
+  const originalFetch = global.fetch
+
+  afterEach(() => {
+    global.fetch = originalFetch
+  })
+
+  it('reads accepted_payment_networks from GET /chains and preserves EVM fallback', async () => {
+    global.fetch = jest.fn(async (url: string | URL | Request) => {
+      const target = String(url)
+      if (target.startsWith('https://lotus-relay.test')) {
+        return new Response(
+          JSON.stringify({
+            schema_version: 1,
+            chains: [],
+            accepted_payment_networks: ['lotus-v2-testnet'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          schema_version: 1,
+          chains: [],
+          accepted_payment_networks: ['monad-testnet'],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }) as typeof fetch
+
+    expect(
+      await relayAcceptedPaymentNetworks('https://lotus-relay.test'),
+    ).toEqual(['lotus-v2-testnet'])
+    expect(
+      await resolveRelayLotusPaymentNetwork('https://lotus-relay.test'),
+    ).toBe('lotus-v2-testnet')
+    expect(
+      await resolveRelayLotusPaymentNetwork('https://evm-relay.test'),
+    ).toBeUndefined()
+  })
+
+  it('selects Lotus DM stamp route when relay advertises Lotus and falls back to EVM otherwise', async () => {
+    const wallet = await createMockLotusWallet(0x12, 50_000n)
+
+    const lotusRoute = await selectOutgoingDmStampRoute({
+      relayBaseUrl: 'https://relay.example',
+      resolveNetwork: async () => 'lotus-v2-regtest',
+      getWallet: async () => wallet,
+    })
+    expect(lotusRoute.kind).toBe('lotus')
+    if (lotusRoute.kind === 'lotus') {
+      expect(lotusRoute.network).toBe('lotus-v2-regtest')
+      expect(lotusRoute.payer).toBeInstanceOf(LotusV2StampPayer)
+    }
+
+    const evmFallback = await selectOutgoingDmStampRoute({
+      relayBaseUrl: 'https://relay.example',
+      resolveNetwork: async () => undefined,
+      getWallet: async () => wallet,
+    })
+    expect(evmFallback).toEqual({ kind: 'evm' })
+  })
+
+  it('dispatches Forum posts and votes to Lotus IS_BURN when active and falls back when EVM-only', async () => {
+    const wallet = await createMockLotusWallet(0x13, 50_000n)
+
+    const evmPost = await trySubmitLotusForumPost({
+      topic: 'lotus',
+      entries: [{ kind: 'post', title: 'EVM fallback', message: 'hi' }],
+      amountAtomic: 2_000n,
+      relayBaseUrl: 'https://relay.example',
+      resolveNetwork: async () => undefined,
+      getWallet: async () => wallet,
+    })
+    expect(evmPost).toEqual({ handled: false })
+
+    const mockFetch: typeof fetch = (async (
+      _url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const body = new Uint8Array(init!.body as Uint8Array)
+      const { defaultContext, TYPE_TOPIC_POST_SUBMISSION, validateFrame } =
+        await import('@frank/codec')
+      const parsed = validateFrame(body, defaultContext())
+      if (parsed.kind !== 'parsed' || !parsed.typed)
+        throw new Error('bad frame')
+      const burnRaw =
+        'burnTxs' in parsed.typed ? parsed.typed.burnTxs[0]! : new Uint8Array()
+      const decoded = decodeLotusV2Transaction(lotusV2Chain('regtest'), burnRaw)
+      const txid = lotusV2TransactionIdentities(
+        lotusV2Chain('regtest'),
+        decoded,
+      ).txid
+      const firstIn = decoded.inputs[0]!
+      const sender = lotusOutpointDedupSender(
+        toHex(firstIn.prevTxid),
+        firstIn.prevIndex,
+      )
+      const burn = decoded.outputs.find(o => o.burn)!
+      const dir = burn.branches.length === 2 ? 0 : 1
+      const target =
+        parsed.typed.type === TYPE_TOPIC_POST_SUBMISSION
+          ? topicBurnCommitment(parsed.typed.postFrame.frame).hash
+          : (parsed.typed as { targetHash: Uint8Array }).targetHash
+      const statusFrame = encodeFrame(
+        {
+          typeId: TYPE_FORUM_OPERATION_STATUS,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
+        cborMap([
+          [FORUM_OPERATION_STATUS.network, 'lotus-v2-regtest'],
+          [FORUM_OPERATION_STATUS.submittedFrame, body],
+          [FORUM_OPERATION_STATUS.targetHash, target],
+          [FORUM_OPERATION_STATUS.transactionHash, txid],
+          [FORUM_OPERATION_STATUS.sender, sender],
+          [FORUM_OPERATION_STATUS.direction, dir],
+          [FORUM_OPERATION_STATUS.value, burn.value],
+          [FORUM_OPERATION_STATUS.state, 4],
+          [FORUM_OPERATION_STATUS.revision, 1],
+          [FORUM_OPERATION_STATUS.epoch, new Uint8Array(16)],
+        ]),
+      )
+      return new Response(Uint8Array.from(statusFrame), {
+        status: 200,
+        headers: { 'content-type': 'application/cbor' },
+      })
+    }) as typeof fetch
+
+    const lotusPost = await trySubmitLotusForumPost({
+      topic: 'lotus',
+      entries: [{ kind: 'post', title: 'Lotus post', message: 'hello' }],
+      amountAtomic: 2_000n,
+      relayBaseUrl: 'https://relay.example',
+      fetch: mockFetch,
+      resolveNetwork: async () => 'lotus-v2-regtest',
+      getWallet: async () => wallet,
+    })
+    expect(lotusPost.handled).toBe(true)
+    if (lotusPost.handled) {
+      expect(lotusPost.payloadDigest).toMatch(/^[0-9a-f]{64}$/)
+      const lotusVote = await trySubmitLotusForumVote({
+        payloadDigest: lotusPost.payloadDigest,
+        direction: 'down',
+        amountAtomic: 1_000n,
+        relayBaseUrl: 'https://relay.example',
+        fetch: mockFetch,
+        resolveNetwork: async () => 'lotus-v2-regtest',
+        getWallet: async () => wallet,
+      })
+      expect(lotusVote).toEqual({ handled: true })
+    }
+  })
+
+  it('claims incoming Lotus DM stamps into the active Lotus wallet and ignores EVM/outbound messages', async () => {
+    const senderWallet = await createMockLotusWallet(0x14, 50_000n)
+    const recipientWallet = await createMockLotusWallet(0x15, 0n)
+    const recipientStampSecret = new Uint8Array(32).fill(0x66)
+    const recipientStampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(recipientStampSecret),
+    }
+    const proof = createCanonicalStampProof({
+      network: 'lotus-v2-regtest',
+      stampKey: recipientStampKey,
+    })
+    const payer = new LotusV2StampPayer(senderWallet)
+    const paid = await payer.payStamp({
+      stampKey: recipientStampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 3_500n,
+    })
+
+    // Outbound messages and EVM stamps are ignored cleanly.
+    expect(
+      await claimIncomingLotusDmStamps({
+        message: {
+          outbound: true,
+          stampSharedPoint: toHex(proof.sharedPoint),
+          stampPayments: [
+            {
+              network: 'lotus-v2-regtest',
+              txHash: paid.txid,
+              vout: 0,
+              destinationAddress: paid.branchRootHex,
+              valueWei: 3_500n,
+              childIndex: 0,
+            },
+          ],
+        },
+        stampSecret: recipientStampSecret,
+        getWallet: async () => recipientWallet,
+      }),
+    ).toEqual([])
+
+    // Incoming Lotus DM stamp is claimed and added to recipientWallet balance.
+    const claimed = await claimIncomingLotusDmStamps({
+      message: {
+        outbound: false,
+        stampSharedPoint: toHex(proof.sharedPoint),
+        stampPayments: [
+          {
+            network: 'monad-testnet',
+            txHash: '0x' + '11'.repeat(32),
+            destinationAddress: '0x' + '22'.repeat(20),
+            valueWei: 1_000n,
+            childIndex: 0,
+          },
+          {
+            network: 'lotus-v2-regtest',
+            txHash: paid.txid,
+            vout: 0,
+            destinationAddress: paid.branchRootHex,
+            valueWei: 3_500n,
+            childIndex: 0,
+          },
+        ],
+      },
+      stampSecret: recipientStampSecret,
+      ephemeralPoint: proof.ephemeralPoint,
+      getWallet: async () => recipientWallet,
+    })
+    expect(claimed).toHaveLength(1)
+    expect(claimed[0]).toEqual({
+      txid: paid.txid,
+      outIdx: 0,
+      value: 3_500n,
+      branchRoot: paid.branchRootHex,
+    })
+    expect(await recipientWallet.getBalance()).toBe(3_500n)
+    expect(fromHex(claimed[0]!.branchRoot, 32)).toHaveLength(32)
+  })
+})
