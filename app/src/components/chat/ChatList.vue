@@ -273,6 +273,7 @@ import { useMailboxStatusStore } from '../../stores/mailbox-status'
 
 import { openChat } from '../../utils/routes'
 import { useQueryState } from '../../composables/useQueryState'
+import { useStampCurrency } from '../../composables/useStampCurrency'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { isNarrowWidth } from '../../utils/layout'
@@ -338,6 +339,7 @@ export default defineComponent({
 
     const contactStore = useContactStore()
     const mailboxStatus = useMailboxStatusStore()
+    const { stampCurrency } = useStampCurrency()
 
     // The search and the All/Screener filter are in the address (`?q=`, `?filter=`) on the
     // Messages tab: Back, Forward and a reload keep them, the list on the page and the one in
@@ -377,7 +379,7 @@ export default defineComponent({
       const list = listedConversations.value
       return summarizeScreenerQueue(list, {
         isContact: isContactFn,
-        chain: activeChain,
+        chain: stampCurrency.value,
       })
     })
 
@@ -496,7 +498,7 @@ export default defineComponent({
           conversation,
           chatStore.activeConversationId ?? null,
           {
-            stampChainIdentifier: activeChain.chainIdentifier,
+            stampChainIdentifier: stampCurrency.value.chainIdentifier,
             verifiedReceipts: verifiedReceipts.value,
             toAvu: nativeAmountAvu,
           },
@@ -612,7 +614,7 @@ export default defineComponent({
           return ''
         }
         return formatScreenerStampValue(pendingWei, {
-          chain: activeChain,
+          chain: stampCurrency.value,
         }).nativeDisplay
       },
     }

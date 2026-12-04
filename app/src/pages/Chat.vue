@@ -207,6 +207,7 @@
         :stamp-status="stampPreparationStatus"
         :recipient-address="recipientAddress"
         v-model:stamp-amount="stampAmount"
+        :stamp-currency="activeStampCurrency"
         :minimum-stamp-wei="minimumStampWei"
         :default-stamp-wei="defaultStampWei"
         :available-balance-wei="availableBalanceWei"
@@ -463,6 +464,7 @@
         v-model:message="message"
         v-model:attachments="attachments"
         v-model:stamp-amount="stampAmount"
+        :stamp-currency="activeStampCurrency"
         :minimum-stamp-wei="minimumStampWei"
         :default-stamp-wei="defaultStampWei"
         :suggested-stamp-wei="suggestedStampWei"
@@ -622,6 +624,14 @@ import type { OutgoingOutcome } from 'src/stores/chats'
 import { groupWritePriceViewLabel } from 'src/utils/group-write-price'
 import { useBalance } from 'src/composables/useBalance'
 import {
+  setLotusStampOracleRate,
+  useStampCurrency,
+} from 'src/composables/useStampCurrency'
+import {
+  createEvmStampCurrencyDescriptor,
+  type StampCurrencyDescriptor,
+} from '../accounts/lotus-payments'
+import {
   approveScreenerConversation,
   dismissScreenerConversation,
   formatScreenerStampValue,
@@ -635,6 +645,12 @@ import {
 } from '@frank/wallet/stamp-suggestion'
 
 const scrollDuration = 0
+
+function stampCurrencyOf(vm?: {
+  stampCurrency?: StampCurrencyDescriptor
+}): StampCurrencyDescriptor {
+  return vm?.stampCurrency ?? createEvmStampCurrencyDescriptor(activeChain)
+}
 
 export default defineComponent({
   components: {
@@ -772,6 +788,12 @@ export default defineComponent({
     const myProfile = useProfileStore()
     const { refresh: refreshBalance, balance: activeWalletBalance } =
       useBalance()
+    const {
+      stampCurrency,
+      isLotusStamp,
+      lotusBalanceAtomic,
+      refresh: refreshStampCurrency,
+    } = useStampCurrency()
 
     return {
       notificationOfferReady,
@@ -780,6 +802,10 @@ export default defineComponent({
       messagingState,
       refreshBalance,
       activeWalletBalance,
+      stampCurrency,
+      isLotusStamp,
+      lotusBalanceAtomic,
+      refreshStampCurrency,
       getAcceptancePrice: contacts.getAcceptancePrice,
       getContactVuex: contacts.getContact,
       contactStore: contacts,
@@ -1324,6 +1350,26 @@ export default defineComponent({
       const revision = accountStatus.revision
       this.defaultStampWei = undefined
       this.defaultStampBasisNote = ''
+      if (typeof this.refreshStampCurrency === 'function') {
+        try {
+          await this.refreshStampCurrency()
+        } catch {
+          // Discovery failure falls back cleanly to the EVM path below.
+        }
+        if (
+          sequence !== this.stampQuoteSequence ||
+          revision !== accountStatus.revision
+        )
+          return
+      }
+      const currency = stampCurrencyOf(this)
+      if (currency.kind === 'lotus') {
+        this.minimumStampWei = currency.minimumStamp
+        this.defaultStampWei = currency.defaultStamp
+        this.defaultStampFailure = ''
+        this.defaultStampBasisNote = ''
+        return
+      }
       let wallet: ReturnType<typeof useMonadWallet> | undefined
       try {
         wallet = useMonadWallet()
@@ -1411,10 +1457,11 @@ export default defineComponent({
       }
       const wallet = useMonadWallet()
       const recipient = this.recipientAddress || this.address
+      const currency = stampCurrencyOf(this)
       const stampValue =
         this.conversation?.kind === 'group'
           ? 0n
-          : activeChain.fromDisplayAmount(this.stampAmount)
+          : currency.fromDisplayAmount(this.stampAmount)
       // The composer's default stamp is only the delivery fee; a stamp the user set is theirs.
       const stampIsDeliveryFee = this.isDefaultStampMode
       if (
@@ -1423,13 +1470,9 @@ export default defineComponent({
         stampValue > this.availableBalanceWei
       ) {
         const text = this.$t('chatInput.insufficientBalanceForStamp', {
-          unit: activeChain.unit,
-          need: formatDisplayNumber(activeChain, stampValue, 'up'),
-          have: formatDisplayNumber(
-            activeChain,
-            this.availableBalanceWei,
-            'down',
-          ),
+          unit: currency.unit,
+          need: formatDisplayNumber(currency, stampValue, 'up'),
+          have: formatDisplayNumber(currency, this.availableBalanceWei, 'down'),
         })
         errorNotify(new Error(text), { safeMessage: text })
         return
@@ -1524,6 +1567,12 @@ export default defineComponent({
           this.stampPreparationStatus = null
           this.sendingMessage = false
         }
+        if (
+          this.isLotusStamp &&
+          typeof this.refreshStampCurrency === 'function'
+        ) {
+          void this.refreshStampCurrency()
+        }
       }
       // After message send, scroll to bottom if not already there
       if (!this.bottom) {
@@ -1565,7 +1614,8 @@ export default defineComponent({
         })
         return
       }
-      const stampValue = activeChain.fromDisplayAmount(this.stampAmount)
+      const currency = stampCurrencyOf(this)
+      const stampValue = currency.fromDisplayAmount(this.stampAmount)
       // The composer's default stamp is only the delivery fee; a stamp the user set is theirs.
       const stampIsDeliveryFee = this.isDefaultStampMode
       if (
@@ -1574,13 +1624,9 @@ export default defineComponent({
         stampValue > this.availableBalanceWei
       ) {
         const text = this.$t('chatInput.insufficientBalanceForStamp', {
-          unit: activeChain.unit,
-          need: formatDisplayNumber(activeChain, stampValue, 'up'),
-          have: formatDisplayNumber(
-            activeChain,
-            this.availableBalanceWei,
-            'down',
-          ),
+          unit: currency.unit,
+          need: formatDisplayNumber(currency, stampValue, 'up'),
+          have: formatDisplayNumber(currency, this.availableBalanceWei, 'down'),
         })
         errorNotify(new Error(text), { safeMessage: text })
         return
@@ -1660,7 +1706,7 @@ export default defineComponent({
                 this.$t('outgoing.reasonBlocked')
               : reason === 'insufficient-funds'
               ? this.$t('chatInput.emailSendInsufficientFunds', {
-                  unit: activeChain.unit,
+                  unit: currency.unit,
                 })
               : reason === 'stamp-below-fee'
               ? this.$t('chatInput.emailSendStampBelowFee')
@@ -1679,6 +1725,12 @@ export default defineComponent({
         if (this.activeSendCount === 0) {
           this.stampPreparationStatus = null
           this.sendingMessage = false
+        }
+        if (
+          this.isLotusStamp &&
+          typeof this.refreshStampCurrency === 'function'
+        ) {
+          void this.refreshStampCurrency()
         }
       }
     },
@@ -1737,9 +1789,10 @@ export default defineComponent({
       }
       this.stealthQuote = { status: 'pending' }
       try {
+        const currency = stampCurrencyOf(this)
         let stampValue = 0n
         try {
-          stampValue = activeChain.fromDisplayAmount(this.stampAmount || '0')
+          stampValue = currency.fromDisplayAmount(this.stampAmount || '0')
         } catch {
           stampValue = this.defaultStampWei ?? 0n
         }
@@ -1771,10 +1824,11 @@ export default defineComponent({
           maxNativeFeeAtomic: captured.maxNativeFeeAtomic,
           stampValueAtomic: captured.stampValue,
           stampFeeAtomic: captured.stampFeeAtomic,
-          stampUnit: activeChain.unit,
-          stampDecimals: nativeDecimals(value =>
-            activeChain.fromDisplayAmount(value),
-          ),
+          stampUnit: currency.unit,
+          stampDecimals:
+            currency.kind === 'lotus'
+              ? currency.decimals
+              : nativeDecimals(value => currency.fromDisplayAmount(value)),
         }
       } catch (error) {
         // Reviewing only reads (quotes, balances, fees): nothing is signed or handed to anyone.
@@ -1906,11 +1960,12 @@ export default defineComponent({
     // only when a background on-chain funding transaction is genuinely in-flight.
     showStampPreparation(progress: DirectMessagePreparationProgress) {
       if (progress.stage === 'funding') {
+        const currency = stampCurrencyOf(this)
         this.stampPreparationStatus = this.$t('chat.stampPreparationFunding', {
           completed: progress.completed,
           total: progress.total,
-          feeReserve: formatDisplayNumber(activeChain, progress.feeReserveWei),
-          unit: activeChain.unit,
+          feeReserve: formatDisplayNumber(currency, progress.feeReserveWei),
+          unit: currency.unit,
         })
       } else if (progress.stage === 'waiting-for-chain') {
         // The chain's node cannot be reached: a visible warning, and the send is queued.
@@ -1996,9 +2051,10 @@ export default defineComponent({
           appAuthoredFailure = this.$t('chat.groupPaymentsUnsupported')
           throw new Error(appAuthoredFailure)
         }
+        const currency = stampCurrencyOf(this)
         const stampValue = groupConversation
           ? 0n
-          : stampValueWei ?? activeChain.fromDisplayAmount(this.stampAmount)
+          : stampValueWei ?? currency.fromDisplayAmount(this.stampAmount)
         // Content a person writes is stamped like typed text: at the composer's default, only
         // the delivery fee. An amount the renderer or game names is the message's own.
         const stampIsDeliveryFee =
@@ -2334,7 +2390,7 @@ export default defineComponent({
             // Free recovery still proceeds; no new default is invented.
             ordinaryStampWei: this.stampUnavailable
               ? 0n
-              : activeChain.fromDisplayAmount(this.stampAmount),
+              : stampCurrencyOf(this).fromDisplayAmount(this.stampAmount),
           })
         } finally {
           this.resumingHand = false
@@ -2586,9 +2642,14 @@ export default defineComponent({
     activeNativeDecimals(): number {
       return getChainConfig(activeChain.chainIdentifier)?.nativeDecimals ?? 18
     },
+    activeStampCurrency(): StampCurrencyDescriptor {
+      return stampCurrencyOf(this)
+    },
     swapStampValue(): string {
       try {
-        return activeChain.fromDisplayAmount(this.stampAmount || '0').toString()
+        return stampCurrencyOf(this)
+          .fromDisplayAmount(this.stampAmount || '0')
+          .toString()
       } catch {
         return ''
       }
@@ -2611,10 +2672,14 @@ export default defineComponent({
       const totalWei = this.conversation
         ? getPendingScreenerStampValueWei(this.conversation)
         : 0n
-      return formatScreenerStampValue(
-        totalWei,
-        this.oracle?.current?.rates.monad,
-      )
+      const currency = stampCurrencyOf(this)
+      return formatScreenerStampValue(totalWei, {
+        chain: currency,
+        avuRate:
+          currency.kind === 'lotus'
+            ? this.oracle?.current?.rates.lotus
+            : this.oracle?.current?.rates.monad,
+      })
     },
     isDefaultStampMode(): boolean {
       const target = this.conversation?.id || this.recipientAddress
@@ -2628,11 +2693,13 @@ export default defineComponent({
         explicit !== undefined &&
         explicit > 0n &&
         explicit < this.minimumStampWei
-      )
+      ) {
+        const currency = stampCurrencyOf(this)
         return this.$t('chatInput.stampBelowMinimum', {
-          amount: activeChain.toDisplayAmount(this.minimumStampWei),
-          unit: activeChain.unit,
+          amount: currency.toDisplayAmount(this.minimumStampWei),
+          unit: currency.unit,
         })
+      }
       if (!this.isDefaultStampMode || this.defaultStampWei !== undefined)
         return ''
       // A fresh quote can be pending before it has supplied a failure reason.
@@ -2867,9 +2934,13 @@ export default defineComponent({
       }
       return null
     },
-    /** What the wallet reports as its balance (its own send checks use it); undefined while
-     * unknown. */
+    /** What the active stamp wallet reports as its balance (its own send checks use it);
+     * undefined while unknown. Uses the open Lotus wallet balance when Lotus is the active
+     * stamp network, and falls back to the EVM balance on EVM-only relays. */
     availableBalanceWei(): bigint | undefined {
+      if (this.isLotusStamp) {
+        return this.lotusBalanceAtomic ?? undefined
+      }
       return this.activeWalletBalance ?? undefined
     },
     peerStampSuggestion(): PeerStampSuggestionResult | undefined {
@@ -2905,9 +2976,10 @@ export default defineComponent({
         // An empty box or half-typed text is not an amount: the last valid one stands.
         const text = String(stampAmount ?? '').trim()
         if (!text) return
+        const currency = stampCurrencyOf(this)
         let rawAmount: bigint
         try {
-          rawAmount = activeChain.fromDisplayAmount(text)
+          rawAmount = currency.fromDisplayAmount(text)
         } catch {
           return
         }
@@ -2923,7 +2995,9 @@ export default defineComponent({
         const target = this.conversation?.id || this.recipientAddress
         const explicit = target ? this.chatStore.getStampWei(target) : undefined
         const chosen = explicit ?? this.suggestedStampWei
-        return chosen === undefined ? '' : activeChain.toDisplayAmount(chosen)
+        return chosen === undefined
+          ? ''
+          : stampCurrencyOf(this).toDisplayAmount(chosen)
       },
     },
   },
@@ -2967,6 +3041,10 @@ export default defineComponent({
       void this.refreshMinimumStamp()
     },
     'oracle.current'() {
+      setLotusStampOracleRate(this.oracle?.current?.rates?.lotus)
+      void this.refreshMinimumStamp()
+    },
+    'activeStampCurrency.chainIdentifier'() {
       void this.refreshMinimumStamp()
     },
     'chatStore.composeFocusRequest': {
