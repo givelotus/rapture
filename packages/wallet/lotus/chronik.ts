@@ -57,6 +57,11 @@ export interface LotusIndexer {
   blockHash(height: number): Promise<string>;
   /** Height of the tip the confirmed `/v2` index has reached. */
   tipHeight(): Promise<number>;
+  /** Snapshot-pinned Lotus Explorer API used only for verified payment-code recovery. */
+  readonly paymentCodeApi?: {
+    readonly base: string;
+    readonly fetcher: typeof fetch;
+  };
 }
 
 interface V2Record {
@@ -142,6 +147,7 @@ export function chronikLotusIndexer(params: {
     throw new Error("Lotus Chronik returned too many pages of outputs for one address");
   };
   return {
+    paymentCodeApi: { base, fetcher: doFetch },
     listUnspent: (root) => list("/v2/branches/utxos", root, true),
     listOutputs: (root) => list("/v2/branches/outputs", root, false),
     async hasHistory(root) {
