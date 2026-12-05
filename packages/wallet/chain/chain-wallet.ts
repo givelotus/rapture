@@ -83,6 +83,17 @@ export class NativeFeeExceededError extends Error {
   }
 }
 
+/**
+ * This wallet family cannot add a commitment output to a native transfer. Raised before any
+ * custody, state or network effect, so nothing was signed or reserved.
+ */
+export class NativeCommitmentUnsupportedError extends Error {
+  constructor(readonly family: ChainFamily) {
+    super("A commitment output is unsupported by this wallet");
+    this.name = "NativeCommitmentUnsupportedError";
+  }
+}
+
 /** A budgeted native transfer would leave less unreserved value than its authorized floor. */
 export class NativeReserveExceededError extends Error {
   constructor(readonly available: bigint, readonly required: bigint) {
@@ -338,6 +349,15 @@ export interface NativeWalletHandle {
     minimumRemainingBalance?: bigint;
     /** Invoked after signing and before broadcast so callers can durably record the exact id. */
     onSigned?: (signed: ChainTransaction) => Promise<void>;
+    /**
+     * A 32-byte commitment the transfer must carry in one extra zero-value output that nobody can
+     * spend (Lotus v2: a native `IS_BURN` output whose only branch is this word, placed right
+     * after the recipient output at index 0). The wallet counts that output in the transfer's size
+     * and fee, so `maxFee` and the fee estimate must have been made with the same commitment.
+     * Families that cannot carry one throw {@link NativeCommitmentUnsupportedError} before any
+     * custody, state or network effect.
+     */
+    commitment?: Uint8Array;
     /** While an earlier payment from the main account has not been seen on chain this send
      * waits its turn, however long that takes. With this it gives up after so many
      * milliseconds, having signed nothing. Wallets with no such account ignore it. */
