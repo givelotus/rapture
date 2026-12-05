@@ -286,6 +286,7 @@ export type {
 
 export { electrumIndexer, relayElectrumUrl } from "./electrum-indexer";
 export {
+  NativeCommitmentUnsupportedError,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
 } from "./chain-wallet";

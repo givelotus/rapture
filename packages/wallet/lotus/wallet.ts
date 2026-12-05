@@ -44,6 +44,7 @@ import {
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import { recordWalletFailure } from "../wallet-failure";
 import { LotusBroadcastRefused, type LotusIndexer } from "./chronik";
+import { lotusCommitmentOutput, lotusPaymentOutputs } from "./commitment";
 import {
   fromHex,
   keyhashPaymentSize,
@@ -55,7 +56,6 @@ import {
   type LotusNetwork,
   type LotusOutputSpec,
   lotusXOnlyKey,
-  signKeyhashPayment,
   signKeyhashTransaction,
   toHex,
 } from "./network";
@@ -570,11 +570,21 @@ export function planLotusOutputs(
   });
 }
 
-/** Largest coins first until value and fee are covered. Only `unspent` coins are considered. */
-export function planLotusSend(coins: readonly LotusCoin[], value: bigint): LotusSendPlan {
+/**
+ * Largest coins first until value and fee are covered. Only `unspent` coins are considered. With
+ * `commitment` the plan pays for the zero-value commitment output too ({@link lotusPaymentOutputs}).
+ */
+export function planLotusSend(
+  coins: readonly LotusCoin[],
+  value: bigint,
+  commitment?: Uint8Array
+): LotusSendPlan {
   if (value < LOTUS_DUST_ATOMS)
     throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
-  return planLotusOutputs(coins, [{ kind: "spendable", value, root: ZERO_ROOT_HEX }]);
+  return planLotusOutputs(
+    coins,
+    lotusPaymentOutputs({ recipientRoot: ZERO_ROOT_HEX, value, commitment })
+  );
 }
 
 export class LotusWallet implements NativeWalletHandle {
@@ -754,15 +764,27 @@ export class LotusWallet implements NativeWalletHandle {
     return this.coinList.reduce((sum, coin) => (coin.state === "unspent" ? sum + coin.value : sum), 0n);
   }
 
-  async estimateFee(params: { recipient: ChainAddress; value: bigint }): Promise<bigint> {
+  async estimateFee(params: {
+    recipient: ChainAddress;
+    value: bigint;
+    commitment?: Uint8Array;
+  }): Promise<bigint> {
     return (await this.planSend(params)).fee;
   }
 
-  /** The plan a send of `value` would use now: its fee and the coins it spends. */
-  async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusSendPlan> {
+  /**
+   * The plan a send of `value` would use now: its fee and the coins it spends. Pass the same
+   * `commitment` that `sendNative` will carry, so the fee covers the commitment output.
+   */
+  async planSend(params: {
+    recipient: ChainAddress;
+    value: bigint;
+    commitment?: Uint8Array;
+  }): Promise<LotusSendPlan> {
     this.recipientRoot(params.recipient.raw);
+    if (params.commitment !== undefined) lotusCommitmentOutput(params.commitment);
     await this.sync();
-    return planLotusSend(this.coinList, params.value);
+    return planLotusSend(this.coinList, params.value, params.commitment);
   }
 
   /** `confirmed`/`pending` from the node; `unknown` while it lacks the transaction. */
@@ -779,34 +801,45 @@ export class LotusWallet implements NativeWalletHandle {
   /**
    * One payment. `maxFee` is the fee the user reviewed: the send may pay less, never more.
    * `onSigned` runs after the bytes are durably recorded and before they are broadcast.
+   *
+   * The recipient output is always index 0. With `commitment` the transaction also carries one
+   * zero-value `IS_BURN` output at index 1 whose only branch is that word, and no other burn
+   * output; change, if any, follows it.
    */
   async sendNative(params: {
     recipient: ChainAddress;
     value: bigint;
     maxFee?: bigint;
     minimumRemainingBalance?: bigint;
+    commitment?: Uint8Array;
     onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
       throw new Error("Minimum native reserve is unsupported by this wallet");
     if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
     const recipientRoot = this.recipientRoot(params.recipient.raw);
+    const paymentOutputs = lotusPaymentOutputs({
+      recipientRoot,
+      value: params.value,
+      commitment: params.commitment,
+    });
     // Earlier sends are finished or stay claimed; either way their coins are not chosen again.
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusSend(this.coinList, params.value);
+      const plan = planLotusSend(this.coinList, params.value, params.commitment);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
       const changeIndex = this.state.changeIndex;
-      const outputs = [{ value: params.value, root: recipientRoot }];
+      const outputs: LotusOutputSpec[] = [...paymentOutputs];
       const changeOutputs: PendingChangeOutput[] = [];
       if (plan.change !== undefined) {
-        outputs.push({ value: plan.change, root: this.rootAt(1, changeIndex) });
-        changeOutputs.push({ outIdx: 1, value: plan.change.toString(), changeIndex });
+        const outIdx = outputs.length;
+        outputs.push({ kind: "spendable", value: plan.change, root: this.rootAt(1, changeIndex) });
+        changeOutputs.push({ outIdx, value: plan.change.toString(), changeIndex });
       }
       const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
-        signKeyhashPayment({
+        signKeyhashTransaction({
           network: this.network,
           inputs,
           outputs,

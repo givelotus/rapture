@@ -67,6 +67,7 @@ import type {
 import {
   ChainAddress,
   ChainTransaction,
+  NativeCommitmentUnsupportedError,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
   NativeTransactionSubmissionError,
@@ -1292,12 +1293,15 @@ export class UtxoWallet implements NativeWalletHandle {
   async sendNative(params: {
     recipient: ChainAddress;
     minimumRemainingBalance?: bigint;
+    commitment?: Uint8Array;
     value: bigint;
     maxFee?: bigint;
     onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
       throw new Error("Minimum native reserve is unsupported by this wallet");
+    if (params.commitment !== undefined)
+      throw new NativeCommitmentUnsupportedError("bitcoin");
     if (params.value <= 0n) {
       throw new RangeError("Transfer value must be greater than zero");
     }

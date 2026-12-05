@@ -16,7 +16,8 @@ import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusChain } from "./chain";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
-import { keyhashPaymentSize } from "./network";
+import { lotusPaymentOutputs } from "./commitment";
+import { keyhashPaymentSize, keyhashTransactionSize, lotusAddressRoot, toHex } from "./network";
 import {
   browserLotusWalletStore,
   LotusWallet,
@@ -380,4 +381,40 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     expect(alice.wallet.pendingSends()).toEqual([]);
     expect(await alice.wallet.getBalance()).toBe(2n * XPI);
   }, 60_000);
+  it("a commitment output (x402 lotus-xpi, C-17) is accepted by the node and indexed as the transaction's one IS_BURN branch", async () => {
+    const alice = await fresh();
+    const bob = await fresh();
+    await node.fund((await alice.wallet.getReceiveAddress()).raw, 2n * XPI);
+    const recipient = await bob.wallet.getReceiveAddress();
+    const commitment = Uint8Array.from(randomBytes(32));
+    const value = 1_500n;
+    const fee = await alice.wallet.estimateFee({ recipient, value, commitment });
+    expect(fee).toBe(
+      BigInt(keyhashTransactionSize(1, [
+        ...lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value, commitment }),
+        { kind: "spendable", value: 0n, root: "00".repeat(32) },
+      ]))
+    );
+    const sent = await alice.wallet.sendNative({ recipient, value, commitment, maxFee: fee });
+    expect(await indexer.transactionState(sent.txHash)).toBe("pending");
+    await node.mine(1);
+    expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
+    expect(await bob.wallet.getBalance()).toBe(value);
+    expect(await alice.wallet.getBalance()).toBe(2n * XPI - value - fee);
+    // What x402-lotus's ExplorerVerifier reads: the outputs of the transaction, by TxID.
+    const response = await fetch(
+      `${node.chronikUrl}/v2/explorer/v1/transactions/by-id/${sent.txHash}/outputs?page_size=100`
+    );
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as {
+      data: { items: { out_idx: string; flags: string; is_burn: boolean; value: string; branches: string[] }[] };
+    };
+    const burns = data.items.filter((item) => item.is_burn);
+    expect(burns).toEqual([
+      expect.objectContaining({ out_idx: "1", flags: "2", value: "0", branches: [toHex(commitment)], paths: [] }),
+    ]);
+    const paid = data.items.find((item) => item.out_idx === "0")!;
+    expect(paid).toMatchObject({ flags: "0", is_burn: false, value: value.toString(), paths: [["0"]] });
+    expect(paid.branches).toEqual([lotusAddressRoot("regtest", recipient.raw)]);
+  }, 90_000);
 });
