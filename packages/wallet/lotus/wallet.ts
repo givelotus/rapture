@@ -93,6 +93,33 @@ export function lotusNetworkOf(chainIdentifier: string): LotusNetwork {
   return requireLotusNetwork(entry.network);
 }
 
+/**
+ * Derive the lead type-1 receive address (`m/44'/10605'/0'/0/0`) for an admitted Lotus v2
+ * network purely from key material, without contacting Chronik. Matches
+ * `LotusWallet.localReceiveAddress()` at index 0 so the Wallet page can always display a
+ * canonical `txpi1...` / `rxpi1...` receive address even when relay discovery is unavailable.
+ */
+export function deriveLotusLeadReceiveAddress(
+  chainIdentifier: string,
+  seed: Uint8Array
+): string {
+  const network = lotusNetworkOf(chainIdentifier);
+  const master = hdPrivateFromSeed(seed);
+  if (!master.ok) throw new Error("Invalid wallet seed");
+  const account = deriveHdPath(master.value, LOTUS_ACCOUNT_PATH);
+  if (!account.ok) throw new Error("Invalid account path");
+  const branch = deriveHdPrivate(account.value, 0);
+  if (!branch.ok) throw new Error("Derivation failed");
+  const node = deriveHdPrivate(branch.value, 0);
+  if (!node.ok) throw new Error("Derivation failed");
+  const secret = Uint8Array.from(node.value.privateKey.bytes);
+  try {
+    return lotusKeyhashDestination(network, lotusXOnlyKey(secret)).address;
+  } finally {
+    secret.fill(0);
+  }
+}
+
 export interface LotusWalletStore {
   load(): string | undefined;
   /** Must not return before the text is durable. */

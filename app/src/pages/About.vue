@@ -70,11 +70,11 @@
             />
           </div>
           <div class="text-subtitle1 text-grey-8 q-mt-xs">
-            {{ $t('about.tagline') }}
+            {{ $t('about.tagline', { network: primaryNetworkName }) }}
           </div>
           <div class="row q-gutter-xs q-mt-sm justify-center">
             <q-chip dense outline color="primary" icon="bolt">
-              {{ $t('about.badgeMonad') }}
+              {{ $t(networkBadgeKey) }}
             </q-chip>
             <q-chip dense outline color="secondary" icon="mail">
               {{ $t('about.badgeStamp') }}
@@ -99,7 +99,7 @@
           <q-card-section>
             <div class="text-h6 q-mb-sm">{{ $t('about.frankTitle') }}</div>
             <p class="text-body2 text-grey-9 q-mb-sm">
-              {{ $t('about.frankIntro') }}
+              {{ $t('about.frankIntro', { network: primaryNetworkName }) }}
             </p>
             <p class="text-body2 text-grey-9 q-mb-none">
               {{ $t('about.frankAccounts') }}
@@ -145,7 +145,7 @@
                     {{ $t('about.stampTopicsTitle') }}
                   </div>
                   <div class="text-caption text-grey-8">
-                    {{ $t('about.stampTopicsDesc') }}
+                    {{ $t('about.stampTopicsDesc', { unit: stampUnit }) }}
                   </div>
                 </div>
               </div>
@@ -190,14 +190,24 @@
 
           <h3 class="text-subtitle1">{{ $t('about.licenseHeading') }}</h3>
           <p>{{ $t('about.licenseIntro') }}</p>
-          <pre
+          <div
             data-test="dkls-license"
             class="about-license"
             lang="en"
             tabindex="0"
             :aria-label="$t('about.licenseHeading')"
-            >{{ license }}</pre
           >
+            <p
+              v-for="(paragraph, pIndex) in licenseParagraphs"
+              :key="pIndex"
+              class="about-license__paragraph"
+            >
+              <template v-for="(segment, sIndex) in paragraph" :key="sIndex">
+                <strong v-if="segment.bold">{{ segment.text }}</strong>
+                <span v-else>{{ segment.text }}</span>
+              </template>
+            </p>
+          </div>
         </section>
       </q-page>
     </q-page-container>
@@ -205,11 +215,12 @@
 </template>
 
 <script lang="ts">
-import { defineAsyncComponent, defineComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, ref } from 'vue'
 import { Dialog, Notify } from 'quasar'
 import { version as appVersion } from '../../package.json'
 
 import { getActiveBrand } from '../config/brand'
+import { useStampCurrency } from '../composables/useStampCurrency'
 import lightIcon from '@brand-light-icon.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
@@ -234,6 +245,46 @@ import {
  */
 /** Taps on the version line that show the Developer section (an ordinary hidden menu). */
 const DEVELOPER_TAPS = 7
+
+interface LicenseSegment {
+  readonly text: string
+  readonly bold?: boolean
+}
+
+/**
+ * Render the verbatim Silence Laboratories LICENSE.md text into clean paragraphs and bold
+ * runs without mutating the canonical shipped string constant or using `v-html`.
+ */
+function parseLicenseMarkdown(raw: string): LicenseSegment[][] {
+  const normalized = raw
+    .replace(/\u00a0/g, ' ')
+    .replace(/\*\*\*\*/g, '')
+    .replace(/\*\*Indemnity\*\*You\b/, '**Indemnity**\n\nYou')
+    .replace(/\\([\\[\]@:_*.])/g, '$1')
+    .replace(/_(\.)_/g, '$1')
+
+  return normalized
+    .split(/\n{2,}/)
+    .map(block => block.trim())
+    .filter(Boolean)
+    .map(block => {
+      const segments: LicenseSegment[] = []
+      const pattern = /\*\*([^*]+)\*\*/g
+      let lastIndex = 0
+      let match: RegExpExecArray | null
+      while ((match = pattern.exec(block)) !== null) {
+        if (match.index > lastIndex) {
+          segments.push({ text: block.slice(lastIndex, match.index) })
+        }
+        segments.push({ text: match[1] ?? '', bold: true })
+        lastIndex = pattern.lastIndex
+      }
+      if (lastIndex < block.length) {
+        segments.push({ text: block.slice(lastIndex) })
+      }
+      return segments
+    })
+}
 
 export default defineComponent({
   components: {
@@ -329,7 +380,20 @@ export default defineComponent({
       }
     }
 
+    const { stampCurrency, isLotusStamp } = useStampCurrency()
+    const primaryNetworkName = computed(() =>
+      isLotusStamp.value ? 'Lotus' : 'Monad',
+    )
+    const networkBadgeKey = computed(() =>
+      isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
+    )
+    const stampUnit = computed(() => stampCurrency.value.unit)
+    const licenseParagraphs = parseLicenseMarkdown(SILENCE_LABORATORIES_LICENSE)
+
     return {
+      primaryNetworkName,
+      networkBadgeKey,
+      stampUnit,
       lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       pageStyle: viewportPageStyle,
       appVersion,
@@ -337,6 +401,7 @@ export default defineComponent({
       myDrawerOpen: useMyDrawerOpen(),
       notice: SILENCE_LABORATORIES_NOTICE,
       license: SILENCE_LABORATORIES_LICENSE,
+      licenseParagraphs,
       sourcePath: SILENCE_LABORATORIES_SOURCE_PATH,
       changedOn: SILENCE_LABORATORIES_CHANGED_ON,
       checkingForUpdate,
@@ -367,13 +432,20 @@ export default defineComponent({
   color: var(--q-color-text);
 }
 .about-license {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 60vh;
   overflow-y: auto;
   padding: 0.75rem;
   border: 1px solid currentColor;
   border-radius: 4px;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.about-license__paragraph {
+  margin: 0 0 0.75em;
+  white-space: pre-line;
+}
+.about-license__paragraph:last-child {
+  margin-bottom: 0;
 }
 </style>

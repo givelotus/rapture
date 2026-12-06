@@ -13,6 +13,10 @@ jest.mock('./extension-download-env', () => ({
 
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
+import {
+  resetStampCurrencyStateForTest,
+  setStampCurrencyStateForTest,
+} from 'src/composables/useStampCurrency'
 
 type Messages = Record<string, unknown>
 
@@ -69,6 +73,21 @@ describe('Welcome: landing page for visitors without an account', () => {
     )
     expect(hero).toContain('Monad')
     expect(hero).toContain('Permissionless Identity')
+  })
+
+  it('uses Lotus copy and badge when Lotus stamps are active', () => {
+    setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet' })
+    try {
+      const wrapper = mountWelcome(enUS)
+      const hero = text(wrapper, 'welcome-hero')
+      expect(hero).toContain(
+        'Private, economically spam-resistant messaging on Lotus.',
+      )
+      expect(hero).toContain('Lotus')
+      expect(hero).not.toContain('Monad')
+    } finally {
+      resetStampCurrencyStateForTest()
+    }
   })
 
   it('offers a signed-in user no new account, only the forum and the docs', () => {

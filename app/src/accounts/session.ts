@@ -1523,6 +1523,12 @@ export function createAccountSession(deps: {
         const material = await session.getActiveFamilyMaterial(purpose)
         const root = 'seed' in material ? material.seed : material.bytes
         try {
+          if (entry.kind === 'lotus') {
+            const { deriveLotusLeadReceiveAddress } = await import(
+              '@frank/wallet/lotus/wallet'
+            )
+            return deriveLotusLeadReceiveAddress(netId, root)
+          }
           const adapter = resolveChainAdapter(netId)
           if (adapter) {
             const accountIndex = entry?.family === 'evm' ? 1 : 0
@@ -1531,6 +1537,9 @@ export function createAccountSession(deps: {
               accountIndex,
             })
             return chainWallet.address
+          }
+          if (entry.family !== 'evm') {
+            throw new AccountAddressUnavailableError('unknown-network')
           }
           const { HDNodeWallet } = await import('ethers')
           // The wallet's receive address; m/44'/60'/0'/0/0 is stamp-pool account 0.

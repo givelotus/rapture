@@ -141,8 +141,7 @@
               <q-tab-panels
                 v-if="selectedHasNativeCoin || walletStatus !== 'available'"
                 v-model="activeTab"
-                animated
-                class="bg-transparent col column"
+                class="bg-transparent col"
                 data-testid="wallet-tab-panels"
               >
                 <q-tab-panel name="balance" class="q-pa-none">

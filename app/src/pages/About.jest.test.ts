@@ -24,6 +24,10 @@ import {
   SILENCE_LABORATORIES_LICENSE,
   SILENCE_LABORATORIES_NOTICE,
 } from 'src/licenses/silence-laboratories'
+import {
+  resetStampCurrencyStateForTest,
+  setStampCurrencyStateForTest,
+} from 'src/composables/useStampCurrency'
 
 type Messages = Record<string, unknown>
 
@@ -105,7 +109,7 @@ describe('About: Silence Laboratories notices', () => {
     )
   })
 
-  it('shows the full licence text, identical to the file shipped with the source', () => {
+  it('shows the full licence text formatted cleanly without raw Markdown syntax', () => {
     const shipped = fs.readFileSync(
       path.join(
         __dirname,
@@ -114,13 +118,21 @@ describe('About: Silence Laboratories notices', () => {
       'utf8',
     )
     expect(SILENCE_LABORATORIES_LICENSE).toBe(shipped)
-    const shown = mountAbout(enUS).find('[data-test="dkls-license"]').element
-      .textContent
-    expect(shown).toBe(shipped)
+    const licenseEl = mountAbout(enUS).find('[data-test="dkls-license"]')
+    const shown = licenseEl.text()
+    // Rendered without raw Markdown bold/escape markers while preserving legal content.
+    expect(shown).not.toContain('**')
+    expect(shown).not.toContain('\\[')
+    expect(shown).not.toContain('\\@')
+    expect(shown).not.toContain('\\:')
+    expect(shown).not.toContain('_._')
+    expect(licenseEl.findAll('strong').length).toBeGreaterThan(5)
     // The parts the licence names explicitly: its conditions and disclaimer.
     expect(shown).toContain('NON-COMMERCIAL USE LICENSE AGREEMENT')
     expect(shown).toContain('Grant of License')
     expect(shown).toContain('DISCLAIMER')
+    expect(shown).toContain('info@silencelaboratories.com')
+    expect(shown).toContain('https://silencelaboratories.com.')
   })
 })
 
@@ -171,6 +183,24 @@ describe('About: Frank & Stamp protocol overview', () => {
     expect(text(fr, 'about-stamp')).toContain(
       'Le protocole Stamp : la liberté d’expression n’est pas gratuite',
     )
+  })
+
+  it('uses Lotus and tXPI copy with zero Monad/MON leaks when Lotus stamps are active', () => {
+    setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet' })
+    try {
+      const en = mountAbout(enUS)
+      expect(text(en, 'about-hero')).toContain(
+        'Private, economically spam-resistant messaging for Lotus.',
+      )
+      expect(text(en, 'about-hero')).toContain('Lotus')
+      expect(text(en, 'about-hero')).not.toContain('Monad')
+      expect(text(en, 'about-frank')).toContain('built for Lotus')
+      expect(text(en, 'about-frank')).not.toContain('Monad')
+      expect(text(en, 'about-stamp')).toContain('burn tXPI')
+      expect(text(en, 'about-stamp')).not.toContain('burn MON')
+    } finally {
+      resetStampCurrencyStateForTest()
+    }
   })
 })
 
