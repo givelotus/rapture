@@ -17,4 +17,5 @@
   - Edit generated artifacts through their authoritative source and generator.
 
 ## Local Gates & CI
-- Run the repo's workspace Rust/TypeScript/PWA unit, build, and browser verification gates before merging; TeamCity CI only.
+- `yarn typecheck:fast`, `yarn test:unit`, `yarn test:browser`, `yarn build:pwa`, and workspace Rust checks as applicable.
+- GitHub Actions (`.github/workflows/`).
