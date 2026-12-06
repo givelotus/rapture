@@ -28,7 +28,16 @@ import {
   pointMultiply,
   type HdPrivateNode,
 } from "@frank/nakamoto";
+import {
+  createLotusPaymentCodeOutputs,
+  deriveLotusPaymentCodeKeys,
+  encodeLotusPaymentCodeAddress,
+  fetchLotusPaymentCodeRecovery,
+  recoverLotusPaymentCodeSpendKey,
+  type LotusPaymentCode,
+} from "@frank/nakamoto/lotus-v2";
 import { sha256 } from "@noble/hashes/sha2";
+import { randomBytes } from "@noble/hashes/utils";
 
 import {
   type ChainAddress,
@@ -52,6 +61,8 @@ import {
   lotusAddressRoot,
   requireLotusNetwork,
   lotusKeyhashDestination,
+  lotusChain,
+  parseLotusRecipient,
   LotusUnsupportedNetworkError,
   type LotusNetwork,
   type LotusOutputSpec,
@@ -216,6 +227,17 @@ interface StoredState {
   readonly sends: readonly SendRecord[];
   /** Claimed incoming stealth DM stamps owned by this wallet. */
   readonly claimedStamps?: readonly ClaimedStampRecord[];
+  /** Public, locally recognized payment-code derivation targets; never contains private keys. */
+  readonly paymentCodeTargets?: readonly StoredPaymentCodeTarget[];
+  readonly activePaymentCodeNotifications?: readonly string[];
+  readonly paymentCodeSnapshot?: string;
+}
+
+interface StoredPaymentCodeTarget {
+  readonly notificationOutpoint: string;
+  readonly ephemeralPublicKeyHex: string;
+  readonly destinationRoot: string;
+  readonly destinationAddress: string;
 }
 
 const outpointKey = (o: Outpoint) => `${o.txid}:${o.outIdx}`;
@@ -320,7 +342,17 @@ function parseState(
         Number.isSafeInteger(send.recordedAt)
     ) ||
     (state.claimedStamps !== undefined &&
-      (!Array.isArray(state.claimedStamps) || !state.claimedStamps.every(validClaimedStamp)))
+      (!Array.isArray(state.claimedStamps) || !state.claimedStamps.every(validClaimedStamp))) ||
+    (state.paymentCodeTargets !== undefined &&
+      (!Array.isArray(state.paymentCodeTargets) || !state.paymentCodeTargets.every((target) =>
+        typeof target.notificationOutpoint === "string" && /^[0-9a-f]{64}:[0-9]+$/.test(target.notificationOutpoint) &&
+        typeof target.ephemeralPublicKeyHex === "string" && /^[0-9a-f]{64}$/.test(target.ephemeralPublicKeyHex) &&
+        typeof target.destinationRoot === "string" && /^[0-9a-f]{64}$/.test(target.destinationRoot) &&
+        typeof target.destinationAddress === "string"
+      ))) ||
+    (state.activePaymentCodeNotifications !== undefined &&
+      (!Array.isArray(state.activePaymentCodeNotifications) || !state.activePaymentCodeNotifications.every((value) => typeof value === "string" && /^[0-9a-f]{64}:[0-9]+$/.test(value)))) ||
+    (state.paymentCodeSnapshot !== undefined && typeof state.paymentCodeSnapshot !== "string")
   )
     throw new Error(`Unsupported Lotus wallet record; ${LOTUS_STORE_RESET}`);
   if (state.chainIdentifier !== chainIdentifier)
@@ -333,6 +365,8 @@ function parseState(
   return {
     ...state,
     claimedStamps: state.claimedStamps ?? [],
+    paymentCodeTargets: state.paymentCodeTargets ?? [],
+    activePaymentCodeNotifications: state.activePaymentCodeNotifications ?? [],
   };
 }
 
@@ -341,7 +375,7 @@ export interface LotusCoin {
   readonly txid: string;
   readonly outIdx: number;
   readonly value: bigint;
-  readonly origin: "receive" | "change" | "stamp";
+  readonly origin: "receive" | "change" | "stamp" | "payment-code";
   /** `pending` while a recorded send of this wallet claims it. */
   readonly state: "unspent" | "pending";
   /** True when this coin is a local unconfirmed self-change output (or unconfirmed claimed stamp). */
@@ -354,6 +388,11 @@ export interface LotusCoin {
     readonly sharedPointHex: string;
     readonly childIndex: number;
     readonly branchRoot: string;
+  };
+  /** Public metadata used to derive a payment-code key just in time for signing. */
+  readonly paymentCodeMeta?: {
+    readonly ephemeralPublicKeyHex: string;
+    readonly destinationRoot: string;
   };
 }
 
@@ -597,9 +636,14 @@ export class LotusWallet implements NativeWalletHandle {
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
   private readonly inFlight = new Set<string>();
   private discovered = false;
+  private paymentCodeScanKey: string | undefined;
+  private recoveredPaymentCodeCoins: LotusCoin[] = [];
   private state: StoredState;
   /** In-memory custody callback for deriving one-time stamp secrets at sign time (never persisted). */
   private stampKeyDeriver: LotusStampKeyDeriver | undefined;
+  private paymentCode: LotusPaymentCode;
+  private paymentCodeScanSecret: Uint8Array;
+  private paymentCodeSpendSecret: Uint8Array;
 
   private constructor(
     readonly network: LotusNetwork,
@@ -608,12 +652,16 @@ export class LotusWallet implements NativeWalletHandle {
     private readonly indexer: LotusIndexer,
     private store: LotusWalletStore,
     private readonly checkpoint: { readonly height: number; readonly hash: string },
+    paymentCodeKeys: { readonly code: LotusPaymentCode; readonly scanSecret: Uint8Array; readonly spendSecret: Uint8Array },
     deriveStampKey?: LotusStampKeyDeriver
   ) {
     this.chainIdentifier = chainIdentifier;
     this.networkId = chainIdentifier;
     this.state = parseState(undefined, chainIdentifier, checkpoint);
     this.stampKeyDeriver = deriveStampKey;
+    this.paymentCode = paymentCodeKeys.code;
+    this.paymentCodeScanSecret = paymentCodeKeys.scanSecret;
+    this.paymentCodeSpendSecret = paymentCodeKeys.spendSecret;
   }
 
   /** Install or replace the in-memory custody callback for spending claimed stealth stamps. */
@@ -656,6 +704,7 @@ export class LotusWallet implements NativeWalletHandle {
     if (!master.ok) throw new Error("Invalid wallet seed");
     const account = deriveHdPath(master.value, LOTUS_ACCOUNT_PATH);
     if (!account.ok) throw new Error("Invalid account path");
+    const paymentCodeKeys = deriveLotusPaymentCodeKeys(params.seed);
     const wallet = new LotusWallet(
       network,
       params.chainIdentifier,
@@ -663,6 +712,7 @@ export class LotusWallet implements NativeWalletHandle {
       params.indexer,
       memoryLotusWalletStore(),
       params.checkpoint,
+      paymentCodeKeys,
       params.deriveStampKey
     );
     wallet.store = params.storeFor(wallet.addressAt(0, 0), params.checkpoint);
@@ -677,6 +727,20 @@ export class LotusWallet implements NativeWalletHandle {
   get identity(): NativeWalletHandle["identity"] {
     const address = this.addressAt(0, 0);
     return { address: { raw: address }, displayAddress: address };
+  }
+
+  /** The reusable type-2 receive descriptor derived from the wallet's recovery seed. */
+  getPaymentCodeAddress(): ChainAddress {
+    return { raw: encodeLotusPaymentCodeAddress(lotusChain(this.network), this.paymentCode) };
+  }
+
+  /** Parse only valid Lotus addresses for this wallet's network, including payment-code descriptors. */
+  parseRecipient(raw: string): ChainAddress | undefined {
+    try {
+      return { raw: parseLotusRecipient(this.network, raw).raw };
+    } catch {
+      return undefined;
+    }
   }
 
   /** The coin list as last synced, with claims applied. */
@@ -705,6 +769,7 @@ export class LotusWallet implements NativeWalletHandle {
     // Settle what the node has mined first, so a mined send is not shown as pending.
     await this.finishPending().catch(() => undefined);
     await this.ensureDiscovered();
+    await this.recoverPaymentCodeOutputs();
     const { sends, pending, receiveIndex, changeIndex } = await this.exclusive(async () => this.state);
     const unmined = new Set(pending.map((send) => send.txid));
     const own = new Set(sends.map((send) => send.txid));
@@ -716,6 +781,15 @@ export class LotusWallet implements NativeWalletHandle {
     const received = new Map<string, { value: bigint; height: number }>();
     for (let index = 0; index <= receiveIndex; index++)
       for (const output of await this.indexer.listOutputs(this.rootAt(0, index))) {
+        if (own.has(output.txid)) continue;
+        const row = received.get(output.txid);
+        received.set(output.txid, {
+          value: (row?.value ?? 0n) + output.value,
+          height: output.height,
+        });
+      }
+    for (const root of new Set((this.state.paymentCodeTargets ?? []).map((target) => target.destinationRoot)))
+      for (const output of await this.indexer.listOutputs(root)) {
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
         received.set(output.txid, {
@@ -781,7 +855,13 @@ export class LotusWallet implements NativeWalletHandle {
     value: bigint;
     commitment?: Uint8Array;
   }): Promise<LotusSendPlan> {
-    this.recipientRoot(params.recipient.raw);
+    const parsed = parseLotusRecipient(this.network, params.recipient.raw);
+    if (parsed.paymentCode) {
+      if (params.commitment !== undefined)
+        throw new Error("Commitment output is not supported for payment-code recipients");
+      await this.sync();
+      return planLotusOutputs(this.coinList, this.paymentCodeOutputSpecs(parsed.paymentCode, params.value));
+    }
     if (params.commitment !== undefined) lotusCommitmentOutput(params.commitment);
     await this.sync();
     return planLotusSend(this.coinList, params.value, params.commitment);
@@ -817,9 +897,14 @@ export class LotusWallet implements NativeWalletHandle {
     if (params.minimumRemainingBalance !== undefined)
       throw new Error("Minimum native reserve is unsupported by this wallet");
     if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
-    const recipientRoot = this.recipientRoot(params.recipient.raw);
+    const parsed = parseLotusRecipient(this.network, params.recipient.raw);
+    if (parsed.paymentCode) {
+      if (params.commitment !== undefined)
+        throw new Error("Commitment output is not supported for payment-code recipients");
+      return this.sendPaymentCode({ ...params, recipient: { raw: parsed.raw } });
+    }
     const paymentOutputs = lotusPaymentOutputs({
-      recipientRoot,
+      recipientRoot: parsed.root!,
       value: params.value,
       commitment: params.commitment,
     });
@@ -904,6 +989,34 @@ export class LotusWallet implements NativeWalletHandle {
     return transaction;
   }
 
+  /** Send atomically to a Lotus payment code: indexed notification burn plus one-time keyhash output. */
+  async sendPaymentCode(params: {
+    readonly recipient: ChainAddress;
+    readonly value: bigint;
+    readonly maxFee?: bigint;
+    readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+  }): Promise<ChainTransaction> {
+    if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
+    const parsed = parseLotusRecipient(this.network, params.recipient.raw);
+    if (!parsed.paymentCode) throw new Error("Recipient is not a valid Lotus payment code");
+    const ephemeral = randomBytes(32);
+    let outputs: readonly LotusOutputSpec[];
+    try {
+      outputs = this.paymentCodeOutputSpecs(parsed.paymentCode, params.value, ephemeral);
+    } finally {
+      ephemeral.fill(0);
+    }
+    const signed = await this.signCustomTransaction({
+      outputs,
+      label: parsed.raw,
+      recordValue: params.value,
+      broadcast: true,
+      maxFee: params.maxFee,
+      onSigned: params.onSigned,
+    });
+    return { txHash: signed.txid, rawTransactions: [signed.raw] };
+  }
+
   /**
    * Build, sign, and durably record a Lotus v7 transaction with arbitrary native spendable and/or
    * `IS_BURN` commitment outputs (used for DM stamps, Forum burns, and Group write payments).
@@ -921,6 +1034,7 @@ export class LotusWallet implements NativeWalletHandle {
     readonly broadcast?: boolean;
     readonly maxFee?: bigint;
     readonly skipSync?: boolean;
+    readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<SignedLotusWalletTransaction> {
     if (params.outputs.length === 0) throw new RangeError("At least one output is required");
     if (!params.skipSync) {
@@ -997,6 +1111,7 @@ export class LotusWallet implements NativeWalletHandle {
         rawTransactions: [result.raw],
       };
       try {
+        await params.onSigned?.(transaction);
         await this.indexer.broadcast(result.raw);
       } catch (reason) {
         if (!(reason instanceof LotusBroadcastRefused)) {
@@ -1195,6 +1310,23 @@ export class LotusWallet implements NativeWalletHandle {
     const ephemeralSecrets: Uint8Array[] = [];
     try {
       const resolved = coins.map((coin) => {
+        if (coin.origin === "payment-code") {
+          if (!coin.paymentCodeMeta)
+            throw new Error("Payment-code coin is missing public derivation metadata");
+          const recovered = recoverLotusPaymentCodeSpendKey(
+            lotusChain(this.network),
+            this.paymentCodeBinding(),
+            this.paymentCode,
+            this.paymentCodeScanSecret,
+            this.paymentCodeSpendSecret,
+            fromHex(coin.paymentCodeMeta.ephemeralPublicKeyHex, 32),
+          );
+          ephemeralSecrets.push(recovered.bytes);
+          const root = lotusKeyhashDestination(this.network, lotusXOnlyKey(recovered.bytes)).root;
+          if (root !== coin.paymentCodeMeta.destinationRoot)
+            throw new Error("Recovered Lotus payment-code key does not match its output root");
+          return { txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: recovered.bytes };
+        }
         if (coin.origin === "stamp") {
           if (!coin.stampMeta)
             throw new Error("Claimed Lotus stamp coin is missing derivation metadata");
@@ -1441,6 +1573,125 @@ export class LotusWallet implements NativeWalletHandle {
     }
   }
 
+  private paymentCodeOutputSpecs(
+    code: LotusPaymentCode,
+    value: bigint,
+    ephemeralSecret?: Uint8Array
+  ): readonly LotusOutputSpec[] {
+    if (ephemeralSecret) {
+      const outputs = createLotusPaymentCodeOutputs(
+        lotusChain(this.network),
+        this.paymentCodeBinding(),
+        code,
+        ephemeralSecret,
+        value
+      );
+      return [
+        {
+          kind: "burn",
+          value: outputs.notification.value,
+          branches: outputs.notification.branches.map(toHex),
+        },
+        { value: outputs.payment.value, root: toHex(outputs.payment.branches[0]!) },
+      ];
+    }
+    // Planning needs exact output structure and size, not a derived destination.
+    return [
+      { kind: "burn", value: 0n, branches: ["01".repeat(32), "02".repeat(32), "03".repeat(32)] },
+      { value, root: "00".repeat(32) },
+    ];
+  }
+
+  private paymentCodeBinding() {
+    const chain = lotusChain(this.network);
+    return { chainId: chain.chainId, genesis: chain.genesisHash };
+  }
+
+  private async recoverPaymentCodeOutputs(): Promise<void> {
+    const api = this.indexer.paymentCodeApi;
+    if (!api) return;
+    const tip = await this.indexer.tipHeight();
+    const hash = await this.indexer.blockHash(tip);
+    const scanKey = `${tip}:${hash}`;
+    if (this.paymentCodeScanKey === scanKey) return;
+    const recovered = await fetchLotusPaymentCodeRecovery(
+      api.base,
+      lotusChain(this.network),
+      this.paymentCodeBinding(),
+      this.paymentCode,
+      this.paymentCodeScanSecret,
+      this.paymentCodeSpendSecret,
+      api.fetcher,
+    );
+    const active = new Set(recovered.activeNotificationOutpoints);
+    const targets = new Map<string, StoredPaymentCodeTarget>();
+    for (const target of this.state.paymentCodeTargets ?? [])
+      if (active.has(target.notificationOutpoint)) targets.set(target.notificationOutpoint, target);
+    for (const target of recovered.targets) {
+      targets.set(target.notificationOutpoint, {
+        notificationOutpoint: target.notificationOutpoint,
+        ephemeralPublicKeyHex: toHex(target.ephemeralPublicKey),
+        destinationRoot: toHex(target.destinationRoot),
+        destinationAddress: target.destinationAddress,
+      });
+    }
+    const targetsByRoot = new Map<string, StoredPaymentCodeTarget>();
+    for (const target of targets.values()) targetsByRoot.set(target.destinationRoot, target);
+    const parsedCoins = new Map<string, LotusCoin>();
+    for (const item of recovered.outputs) {
+      const record = item.record as {
+        txid?: unknown; out_idx?: unknown; value?: unknown; flags?: unknown;
+        token_id?: unknown; branches?: unknown; paths?: unknown; spend?: unknown;
+        creation?: { height?: unknown; tx_index?: unknown };
+      } | undefined;
+      const outIdx = typeof record?.out_idx === "number"
+        ? record.out_idx
+        : typeof record?.out_idx === "string" && /^(0|[1-9]\d*)$/.test(record.out_idx)
+          ? Number(record.out_idx)
+          : Number.NaN;
+      const isPlainFlags = record?.flags === 0 || record?.flags === "0";
+      const isSingleKeyhashPath =
+        Array.isArray(record?.paths) &&
+        record.paths.length === 1 &&
+        Array.isArray(record.paths[0]) &&
+        record.paths[0].length === 1 &&
+        (record.paths[0][0] === 0 || record.paths[0][0] === "0");
+      if (!record || typeof record.txid !== "string" || !/^[0-9a-f]{64}$/.test(record.txid) ||
+          !Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx > 0xffffffff || typeof record.value !== "string" || !/^\d+$/.test(record.value) ||
+          !isPlainFlags || record.token_id !== "00".repeat(32) || record.spend !== null ||
+          !Array.isArray(record.branches) || record.branches.length !== 1 || typeof record.branches[0] !== "string" ||
+          !isSingleKeyhashPath || !record.creation ||
+          !Number.isSafeInteger(Number(record.creation.height))) continue;
+      const target = targetsByRoot.get(record.branches[0]);
+      if (!target) continue;
+      const height = Number(record.creation.height);
+      const coinbase = Number(record.creation.tx_index) === 0;
+      if (coinbase && tip + 1 - height < LOTUS_COINBASE_MATURITY) continue;
+      const coin: LotusCoin = {
+        txid: record.txid,
+        outIdx,
+        value: BigInt(record.value),
+        origin: "payment-code",
+        state: "unspent",
+        paymentCodeMeta: {
+          ephemeralPublicKeyHex: target.ephemeralPublicKeyHex,
+          destinationRoot: target.destinationRoot,
+        },
+      };
+      parsedCoins.set(outpointKey(coin), coin);
+    }
+    await this.exclusive(async () => {
+      this.persist({
+        ...this.state,
+        paymentCodeTargets: [...targets.values()],
+        activePaymentCodeNotifications: [...active].sort(),
+        paymentCodeSnapshot: recovered.snapshotToken,
+      });
+    });
+    this.recoveredPaymentCodeCoins = [...parsedCoins.values()];
+    this.paymentCodeScanKey = scanKey;
+  }
+
   private async ensureDiscovered(): Promise<void> {
     if (this.discovered) return;
     const next = async (chain: 0 | 1, from: number) => {
@@ -1493,6 +1744,8 @@ export class LotusWallet implements NativeWalletHandle {
     for (let index = 0; index <= receiveIndex; index++)
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
+    await this.recoverPaymentCodeOutputs();
+    coins.push(...this.recoveredPaymentCodeCoins);
     // Reconcile claimed incoming stamps against Chronik `/v2`:
     // - Add confirmed unspent stamps to `coins` (with public derivation metadata only).
     // - NEVER prune a claimed stamp merely because `/v2/branches/utxos` misses it while

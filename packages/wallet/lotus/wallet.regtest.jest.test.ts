@@ -417,4 +417,27 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     expect(paid).toMatchObject({ flags: "0", is_burn: false, value: value.toString(), paths: [["0"]] });
     expect(paid.branches).toEqual([lotusAddressRoot("regtest", recipient.raw)]);
   }, 90_000);
+
+  it("payment-code send atomically notifies, pays the one-time root, then seed recovery restores it", async () => {
+    const sender = await fresh();
+    const receiver = await fresh();
+    await node.fund((await sender.wallet.getReceiveAddress()).raw, 5n * XPI);
+    const paymentCode = receiver.wallet.getPaymentCodeAddress();
+    expect(paymentCode.raw).toMatch(/^rxpi1/);
+    expect(receiver.wallet.parseRecipient(paymentCode.raw)).toEqual(paymentCode);
+    expect(receiver.wallet.parseRecipient(`${paymentCode.raw.slice(0, -1)}q`)).toBeUndefined();
+    const amount = 2n * XPI;
+    const review = await sender.wallet.planSend({ recipient: paymentCode, value: amount });
+    const sent = await sender.wallet.sendNative({ recipient: paymentCode, value: amount, maxFee: review.fee });
+    expect(await indexer.transactionState(sent.txHash)).toBe("pending");
+    await node.mine(1);
+    expect(await receiver.wallet.getBalance()).toBe(amount);
+    const incoming = (await receiver.wallet.getNativeTransfers()).filter((row) => row.txid === sent.txHash);
+    expect(incoming).toHaveLength(1);
+    expect(incoming[0]).toMatchObject({ direction: "received", value: amount, state: "confirmed" });
+
+    const restored = await open(receiver.seed, receiver.store);
+    expect(await restored.getBalance()).toBe(amount);
+    expect(restored.coins().filter((coin) => coin.origin === "payment-code")).toHaveLength(1);
+  }, 120_000);
 });

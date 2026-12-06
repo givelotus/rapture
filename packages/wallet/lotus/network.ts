@@ -16,6 +16,7 @@ import { privateKeyFromSecretBytes, publicFromPrivate, signingKey } from "@frank
 import {
   blake3Hash,
   decodeLotusV2Address,
+  decodeLotusPaymentCodeAddress,
   encodeLotusV2KeyhashAddress,
   encodeLotusV2Output,
   LOTUS_V2_REGTEST,
@@ -28,6 +29,7 @@ import {
   type LotusV2ChainDescriptor,
   type LotusV2Output,
 } from "@frank/nakamoto/lotus-v2";
+import type { LotusPaymentCode } from "@frank/nakamoto/lotus-v2";
 import { randomBytes } from "@noble/hashes/utils";
 
 export type LotusNetwork = "regtest" | "testnet";
@@ -92,11 +94,34 @@ export function rpcTxid(txid: string): string {
  */
 export function lotusAddressRoot(network: LotusNetwork, address: string): string {
   const decoded = decodeLotusV2Address(lotusChain(network), address);
-  if (decoded.ok) return toHex(decoded.value.root);
+  if (decoded.ok) {
+    if (decoded.value.type === 1) return toHex(decoded.value.root);
+    throw new Error("payment-code address is not a spend destination");
+  }
   const { code, network: other } = decoded.error;
   if ((code === "network-not-defined" || code === "wrong-network") && other)
     throw new LotusUnsupportedNetworkError(other);
   throw new Error(code.replace(/-/g, " "));
+}
+
+/** Validate either a spendable type-1 address or a non-spendable type-2 payment code. */
+export function parseLotusRecipient(network: LotusNetwork, address: string): {
+  readonly raw: string;
+  readonly root?: string;
+  readonly paymentCode?: LotusPaymentCode;
+} {
+  const input = address.trim();
+  try {
+    return { raw: input.toLowerCase(), root: lotusAddressRoot(network, input) };
+  } catch (addressError) {
+    if (addressError instanceof LotusUnsupportedNetworkError) throw addressError;
+    try {
+      const paymentCode = decodeLotusPaymentCodeAddress(lotusChain(network), input);
+      return { raw: input.toLowerCase(), paymentCode };
+    } catch {
+      throw addressError;
+    }
+  }
 }
 
 /** The x-only BIP340 key of a 32-byte secret. */

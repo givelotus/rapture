@@ -7,7 +7,7 @@ import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
 import type { ChainTransaction, NativeWalletHandle } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import type { LotusIndexer } from "./chronik";
-import { lotusAddressRoot } from "./network";
+import { parseLotusRecipient } from "./network";
 import { LotusWallet, lotusNetworkOf, type LotusWalletStore } from "./wallet";
 
 export interface LotusChainConfig {
@@ -39,9 +39,8 @@ export function createLotusChain(config: LotusChainConfig): LotusChain {
   const { chainIdentifier } = config;
   const parse = (input: string) => {
     try {
-      const text = input.trim().toLowerCase();
-      lotusAddressRoot(network, text);
-      return { raw: text };
+      const text = input.trim();
+      return { raw: parseLotusRecipient(network, text).raw };
     } catch {
       return undefined;
     }
