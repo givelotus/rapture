@@ -2053,7 +2053,7 @@ export const rawEnUS = {
     messagingNetwork: 'messages and stamps on {network}',
     messagingNetworkOnly: 'messages on {network}',
     testnetActiveBanner:
-      'Testnet is active across Monad and all secondary settlement networks.',
+      'Testnet is active across {network} and all secondary settlement networks.',
     mainnetActiveBanner:
       'Mainnet is active. Real assets are used for transactions and settlements.',
     mainnetLockedBanner: 'Mainnet switching is locked for now.',
