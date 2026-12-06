@@ -29,3 +29,50 @@ it('opening the profile only reports the tap; the owner decides where it goes', 
   expect(wrapper.emitted('open-profile')).toHaveLength(1)
   expect(push).not.toHaveBeenCalled()
 })
+
+it('uses theme-aware light/dark surface and avoids nested interactive controls (#2187)', () => {
+  const wrapper = shallowMount(ContactCard, {
+    props: {
+      name: 'Ada',
+      address: '0x1111111111111111111111111111111111111111',
+    },
+    global: {
+      mocks: { $t: (key: string) => key },
+      stubs: {
+        QCard: { template: '<div v-bind="$attrs"><slot /></div>' },
+        QList: { template: '<div v-bind="$attrs"><slot /></div>' },
+        QItem: {
+          emits: ['click'],
+          template:
+            '<button type="button" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+        },
+        QItemSection: { template: '<div><slot /></div>' },
+        QItemLabel: { template: '<span><slot /></span>' },
+        QAvatar: { template: '<div><slot /></div>' },
+        QBtn: {
+          emits: ['click'],
+          template:
+            '<button type="button" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+        },
+      },
+    },
+  })
+
+  const card = wrapper.get('[data-test="sidebar-profile-card"]')
+  expect(card.classes()).toContain('sidebar-profile-card')
+  expect(card.classes()).not.toContain('bg-secondary')
+
+  const profileTrigger = wrapper.get('[data-test="contact-card-open-profile"]')
+  expect(profileTrigger.attributes('aria-label')).toContain(
+    'SettingPanel.profile',
+  )
+  // Copy button must be a sibling, never nested inside the profile trigger button.
+  expect(
+    profileTrigger.find('[data-test="contact-card-copy-address"]').exists(),
+  ).toBe(false)
+
+  const copyBtn = wrapper.get('[data-test="contact-card-copy-address"]')
+  expect(copyBtn.attributes('aria-label')).toBe('a11y.copyAddress')
+  expect(wrapper.get('img').attributes('alt')).toBe('')
+  wrapper.unmount()
+})

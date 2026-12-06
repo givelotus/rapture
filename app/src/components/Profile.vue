@@ -29,13 +29,7 @@
         </q-tabs>
       </template>
       <template #after>
-        <q-tab-panels
-          v-model="tab"
-          animated
-          transition-prev="jump-up"
-          transition-next="jump-up"
-          class="bg-transparent"
-        >
+        <q-tab-panels v-model="tab" class="profile-tab-panels">
           <q-tab-panel name="profile" class="q-pa-md">
             <div class="row profile-edit-row">
               <div class="col-12 col-sm-8 profile-fields-col">
@@ -299,6 +293,7 @@
                     outlined
                     readonly
                     v-model="resolvedIdentityAddress"
+                    class="identity-address-input"
                     data-test="profile-identity-address-input"
                   >
                     <template #append>
@@ -784,22 +779,53 @@ export default defineComponent({
 }
 
 .profile-component-root :deep(.q-tab-panels) {
+  position: relative;
   min-width: 0;
   max-width: 100%;
   height: auto !important;
   min-height: 100%;
   overflow: visible !important;
+  background: var(--q-color-background);
 }
 
 .profile-component-root :deep(.q-tab-panels .q-panel) {
   height: auto !important;
   overflow: visible !important;
+  background: var(--q-color-background);
 }
 
 .profile-component-root :deep(.q-tab-panel) {
   height: auto !important;
   overflow: visible !important;
   padding-bottom: 24px;
+  background: var(--q-color-background);
+}
+
+.identity-address-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.identity-address-input :deep(.q-field__control) {
+  gap: 8px;
+}
+
+.identity-address-input :deep(.q-field__control-container) {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.identity-address-input :deep(.q-field__native) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 4px;
+}
+
+.identity-address-input :deep(.q-field__append) {
+  flex: 0 0 auto;
+  padding-left: 4px;
 }
 
 .identity-layout {
