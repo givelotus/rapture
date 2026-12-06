@@ -1716,11 +1716,13 @@ export class FrankBotHost {
     })();
 
     this.lotusTreasuryOpening = opening;
-    void opening.finally(() => {
-      if (this.lotusTreasuryOpening === opening) {
-        this.lotusTreasuryOpening = undefined;
-      }
-    });
+    void opening
+      .finally(() => {
+        if (this.lotusTreasuryOpening === opening) {
+          this.lotusTreasuryOpening = undefined;
+        }
+      })
+      .catch(() => undefined);
     return opening;
   }
 

@@ -31,6 +31,7 @@ import { checkStampPayments } from "../src/claims";
 import { FrankBotHost } from "../src/bot-host";
 import {
   deriveLotusTreasuryRoot,
+  openLotusTreasuryRuntime,
   parseConfiguredLotusPaymentNetwork,
 } from "../src/lotus-stamps";
 import type { FrankBotDefinition } from "../src/types";
@@ -900,5 +901,45 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     expect(existsSync(join(stateDir, "lotus-treasury"))).toBe(false);
     // EVM fundBot checked the bot's EVM account balance during registration.
     expect(balanceSpy).toHaveBeenCalled();
+  });
+
+  it("derives a deterministic 32-byte treasury root from a 64-byte LOTUS_FUNDER_SEED and always zeros treasuryRoot", async () => {
+    const seed64Hex = "ab".repeat(64);
+    const seed64Bytes = new Uint8Array(64).fill(0xab);
+
+    const rootFromHex = deriveLotusTreasuryRoot({ lotusFundingRoot: seed64Hex })!;
+    const rootFromBytes = deriveLotusTreasuryRoot({ lotusFundingRoot: seed64Bytes })!;
+
+    // Must be an exact 32-byte root so openRelayUtxoChain(...).createWallet(treasuryRoot) accepts it.
+    expect(rootFromHex).toHaveLength(32);
+    expect(rootFromBytes).toHaveLength(32);
+    expect(toHex(rootFromHex)).toBe(toHex(rootFromBytes));
+    // Caller's input Uint8Array is untouched.
+    expect(seed64Bytes.every((b) => b === 0xab)).toBe(true);
+
+    // Opening the treasury runtime succeeds and zeros the caller's treasuryRoot buffer.
+    const runtime = await openLotusTreasuryRuntime({
+      network: "lotus-regtest",
+      checkpoint: { height: 1, hash: CHECKPOINT_HASH },
+      relayBaseUrl: "http://127.0.0.1:8098",
+      stateDir,
+      treasuryRoot: rootFromHex,
+      indexer: createMockIndexer(),
+    });
+    expect(runtime.address).toMatch(/^rxpi1/);
+    expect(rootFromHex.every((b) => b === 0)).toBe(true);
+    await runtime.close();
+
+    // Even when resolveLotusCheckpoint throws (missing regtest checkpoint), treasuryRoot is zeroed.
+    await expect(
+      openLotusTreasuryRuntime({
+        network: "lotus-regtest",
+        relayBaseUrl: "http://127.0.0.1:8098",
+        stateDir,
+        treasuryRoot: rootFromBytes,
+        indexer: createMockIndexer(),
+      })
+    ).rejects.toThrow(/requires an operator checkpoint/);
+    expect(rootFromBytes.every((b) => b === 0)).toBe(true);
   });
 });

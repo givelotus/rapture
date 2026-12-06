@@ -245,6 +245,7 @@ export interface LotusTreasuryRuntime {
 
 const LOTUS_TREASURY_HKDF_SALT = Buffer.from("frank/bot-lotus-treasury/v1", "utf8");
 const LOTUS_TREASURY_HKDF_INFO = Buffer.from("lotus-treasury-root", "utf8");
+const LOTUS_TREASURY_SEED_HKDF_INFO = Buffer.from("lotus-treasury-seed-root", "utf8");
 
 function resolveLotusCheckpoint(
   network: BotLotusPaymentNetwork,
@@ -265,10 +266,11 @@ function resolveLotusCheckpoint(
 }
 
 /**
- * Derive a deterministic 32-byte (or explicit 32–64-byte) Lotus treasury seed root from either
- * an explicit `lotusFundingRoot` (`LOTUS_FUNDER_SEED` / `BotHostOptions.lotusFundingRoot`) or
- * the existing EVM funder private key (`E2E_DEMO_MAIN_WALLET_JSON` / `FRANK_DEMO_FAUCET_WALLET_JSON`)
- * via domain-separated HKDF-SHA256. Temporary key buffers are zeroed immediately.
+ * Derive a deterministic 32-byte Lotus treasury root (compatible with `openRelayUtxoChain`)
+ * from either an explicit `lotusFundingRoot` (`LOTUS_FUNDER_SEED` / `BotHostOptions.lotusFundingRoot`)
+ * or the existing EVM funder private key (`E2E_DEMO_MAIN_WALLET_JSON` / `FRANK_DEMO_FAUCET_WALLET_JSON`).
+ * Exact 32-byte explicit roots pass through unchanged; 33–64-byte explicit seeds and EVM private
+ * keys are reduced via domain-separated HKDF-SHA256. Temporary key buffers are zeroed immediately.
  *
  * Caller owns the returned buffer and MUST zero it immediately after opening the wallet.
  */
@@ -283,7 +285,21 @@ export function deriveLotusTreasuryRoot(params: {
           `Invalid lotusFundingRoot length ${params.lotusFundingRoot.length} (expected 32 to 64 bytes)`
         );
       }
-      return Uint8Array.from(params.lotusFundingRoot);
+      const seedBytes = Uint8Array.from(params.lotusFundingRoot);
+      if (seedBytes.length === 32) return seedBytes;
+      try {
+        return new Uint8Array(
+          hkdfSync(
+            "sha256",
+            seedBytes,
+            LOTUS_TREASURY_HKDF_SALT,
+            LOTUS_TREASURY_SEED_HKDF_INFO,
+            32
+          )
+        );
+      } finally {
+        seedBytes.fill(0);
+      }
     }
     const trimmed = params.lotusFundingRoot.trim();
     if (trimmed.length > 0) {
@@ -293,7 +309,21 @@ export function deriveLotusTreasuryRoot(params: {
           "Invalid LOTUS_FUNDER_SEED / lotusFundingRoot (expected 32 to 64 bytes of hex)"
         );
       }
-      return fromHex(hex.toLowerCase());
+      const seedBytes = fromHex(hex.toLowerCase());
+      if (seedBytes.length === 32) return seedBytes;
+      try {
+        return new Uint8Array(
+          hkdfSync(
+            "sha256",
+            seedBytes,
+            LOTUS_TREASURY_HKDF_SALT,
+            LOTUS_TREASURY_SEED_HKDF_INFO,
+            32
+          )
+        );
+      } finally {
+        seedBytes.fill(0);
+      }
     }
   }
 
@@ -332,9 +362,9 @@ export async function openLotusTreasuryRuntime(params: {
   readonly treasuryRoot: Uint8Array;
   readonly indexer?: LotusIndexer;
 }): Promise<LotusTreasuryRuntime> {
-  const checkpoint = resolveLotusCheckpoint(params.network, params.checkpoint);
   const treasuryStateDir = join(params.stateDir, "lotus-treasury");
   try {
+    const checkpoint = resolveLotusCheckpoint(params.network, params.checkpoint);
     if (params.indexer) {
       const wallet = await LotusWallet.create({
         chainIdentifier: params.network,
