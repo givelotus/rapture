@@ -1,6 +1,11 @@
 body.body--dark {
   --q-color-background: #130f0e;
   --q-color-text: #f4ede8;
+  --q-color-text-secondary: color-mix(
+    in srgb,
+    var(--q-color-text, #f4ede8) 76%,
+    transparent
+  );
   --q-color-bg-active: #2a201c;
   --q-message-color-sent: #e25732;
   --q-message-color: #221a17;

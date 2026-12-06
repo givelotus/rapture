@@ -467,3 +467,26 @@ test('renders non-truncating avatar upload toolbar title in en-us and fr-fr (#21
     wrapper.unmount()
   }
 })
+
+test('uses opaque non-overlapping tab panels and ellipsized identity address input (#2187)', () => {
+  const wrapper = mount(ProfileComponent, {
+    props: {
+      avatar: 'data:image/webp;base64,EXISTING',
+      identityAddress: '0x1234567890abcdef1234567890abcdef12345678',
+    },
+    global: { mocks: { $t: (key: string) => key }, stubs: defaultStubs },
+  })
+  const tabPanels = wrapper.get('[data-test="tab-panels"]')
+  expect(tabPanels.classes()).toContain('profile-tab-panels')
+  expect(tabPanels.classes()).not.toContain('bg-transparent')
+  expect(tabPanels.attributes('animated')).toBeUndefined()
+
+  const addressInput = wrapper.get(
+    '[data-test="profile-identity-address-input"]',
+  )
+  expect(addressInput.classes()).toContain('identity-address-input')
+  expect(wrapper.find('[data-test="profile-copy-identity-btn"]').exists()).toBe(
+    true,
+  )
+  wrapper.unmount()
+})

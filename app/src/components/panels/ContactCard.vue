@@ -1,45 +1,54 @@
 <template>
   <q-card
-    class="bg-secondary q-pa-sm full-width"
-    style="height: 130px"
+    class="sidebar-profile-card q-pa-sm full-width"
     flat
     square
+    data-test="sidebar-profile-card"
   >
     <q-list class="bg-transparent q-pa-none">
-      <q-item
-        clickable
-        v-ripple
-        data-test="contact-card-open-profile"
-        @click="openProfile()"
-      >
-        <q-item-section>
-          <q-avatar rounded>
-            <img :src="profileAvatar(avatar, address)" />
-          </q-avatar>
-        </q-item-section>
-      </q-item>
-
-      <q-item clickable v-ripple @click="openProfile()">
-        <q-item-section>
-          <q-item-label class="text-weight-bold text-white" lines="1">{{
+      <div class="sidebar-profile-row row items-center no-wrap">
+        <q-item
+          clickable
+          v-ripple
+          class="col sidebar-profile-trigger"
+          :aria-label="
             name
-          }}</q-item-label>
-          <q-item-label class="text-white" caption lines="1">{{
-            displayAddress
-          }}</q-item-label>
-        </q-item-section>
-        <q-item-section side>
+              ? `${name} — ${$t('SettingPanel.profile')}`
+              : $t('SettingPanel.profile')
+          "
+          data-test="contact-card-open-profile"
+          @click="openProfile()"
+        >
+          <q-item-section avatar>
+            <q-avatar rounded>
+              <img :src="profileAvatar(avatar, address)" alt="" />
+            </q-avatar>
+          </q-item-section>
+          <q-item-section>
+            <q-item-label
+              class="text-weight-bold sidebar-profile-name"
+              lines="1"
+              >{{ name || $t('SettingPanel.profile') }}</q-item-label
+            >
+            <q-item-label class="sidebar-profile-address" caption lines="1">{{
+              displayAddress
+            }}</q-item-label>
+          </q-item-section>
+        </q-item>
+        <div class="q-pr-xs row no-wrap items-center">
           <q-btn
             flat
+            round
             dense
-            color="white"
             icon="file_copy"
+            class="sidebar-profile-copy-btn"
             :aria-label="$t('a11y.copyAddress')"
             size="sm"
-            @click.stop="copyAddress()"
+            data-test="contact-card-copy-address"
+            @click="copyAddress()"
           />
-        </q-item-section>
-      </q-item>
+        </div>
+      </div>
     </q-list>
   </q-card>
 </template>
@@ -104,3 +113,38 @@ export default defineComponent({
   },
 })
 </script>
+
+<style lang="scss" scoped>
+.sidebar-profile-card {
+  background: var(--q-color-bg-surface, var(--q-color-background));
+  color: var(--q-color-text);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--q-color-text, #1f1612) 12%, transparent);
+}
+
+.sidebar-profile-row {
+  min-width: 0;
+}
+
+.sidebar-profile-trigger {
+  min-width: 0;
+}
+
+.sidebar-profile-name {
+  color: var(--q-color-text);
+}
+
+.sidebar-profile-address {
+  color: var(
+    --q-color-text-secondary,
+    color-mix(in srgb, var(--q-color-text, #1f1612) 74%, transparent)
+  );
+}
+
+.sidebar-profile-copy-btn {
+  color: var(
+    --q-color-text-secondary,
+    color-mix(in srgb, var(--q-color-text, #1f1612) 74%, transparent)
+  );
+}
+</style>
