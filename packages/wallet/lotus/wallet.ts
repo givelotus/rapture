@@ -1635,6 +1635,8 @@ export class LotusWallet implements NativeWalletHandle {
         destinationAddress: target.destinationAddress,
       });
     }
+    const targetsByRoot = new Map<string, StoredPaymentCodeTarget>();
+    for (const target of targets.values()) targetsByRoot.set(target.destinationRoot, target);
     const parsedCoins = new Map<string, LotusCoin>();
     for (const item of recovered.outputs) {
       const record = item.record as {
@@ -1647,19 +1649,24 @@ export class LotusWallet implements NativeWalletHandle {
         : typeof record?.out_idx === "string" && /^(0|[1-9]\d*)$/.test(record.out_idx)
           ? Number(record.out_idx)
           : Number.NaN;
+      const isPlainFlags = record?.flags === 0 || record?.flags === "0";
+      const isSingleKeyhashPath =
+        Array.isArray(record?.paths) &&
+        record.paths.length === 1 &&
+        Array.isArray(record.paths[0]) &&
+        record.paths[0].length === 1 &&
+        (record.paths[0][0] === 0 || record.paths[0][0] === "0");
       if (!record || typeof record.txid !== "string" || !/^[0-9a-f]{64}$/.test(record.txid) ||
           !Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx > 0xffffffff || typeof record.value !== "string" || !/^\d+$/.test(record.value) ||
-          record.flags !== 0 || record.token_id !== "00".repeat(32) || record.spend !== null ||
-          !Array.isArray(record.branches) || !Array.isArray(record.paths) ||
-          JSON.stringify(record.paths) !== "[[0]]" || !record.creation ||
+          !isPlainFlags || record.token_id !== "00".repeat(32) || record.spend !== null ||
+          !Array.isArray(record.branches) || record.branches.length !== 1 || typeof record.branches[0] !== "string" ||
+          !isSingleKeyhashPath || !record.creation ||
           !Number.isSafeInteger(Number(record.creation.height))) continue;
-      const root = (record.branches as unknown[]).find((entry) => typeof entry === "string" &&
-        [...targets.values()].some((target) => target.destinationRoot === entry));
-      if (typeof root !== "string") continue;
+      const target = targetsByRoot.get(record.branches[0]);
+      if (!target) continue;
       const height = Number(record.creation.height);
       const coinbase = Number(record.creation.tx_index) === 0;
       if (coinbase && tip + 1 - height < LOTUS_COINBASE_MATURITY) continue;
-      const target = [...targets.values()].find((value) => value.destinationRoot === root)!;
       const coin: LotusCoin = {
         txid: record.txid,
         outIdx,

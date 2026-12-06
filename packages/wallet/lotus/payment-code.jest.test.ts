@@ -142,14 +142,14 @@ describe("Lotus wallet payment-code support", () => {
     };
     const output = {
       txid: "44".repeat(32),
-      out_idx: 1,
+      out_idx: "1",
       value: "3000000",
-      flags: 0,
+      flags: "0",
       token_id: "00".repeat(32),
       branches: [toHex(oneTime.payment.branches[0]!)],
-      paths: [[0]],
+      paths: [["0"]],
       spend: null,
-      creation: { height: "1", tx_index: 1 },
+      creation: { height: "1", tx_index: "1" },
     };
     let notifications: unknown[] = [{ record: burn }];
     let tipHash = "55".repeat(32);
@@ -237,6 +237,93 @@ describe("Lotus wallet payment-code support", () => {
     tipHash = "66".repeat(32);
     expect(await wallet.getBalance()).toBe(0n);
     expect(JSON.parse(stored).paymentCodeTargets).toEqual([]);
+    keys.scanSecret.fill(0);
+    keys.spendSecret.fill(0);
+  });
+
+  it("rejects a multi-branch output [attackerRoot, victimDestinationRoot] with paths [[0]]", async () => {
+    const checkpoint = { height: 0, hash: "33".repeat(32) };
+    const walletSeed = bytes(71);
+    const keys = deriveLotusPaymentCodeKeys(walletSeed);
+    const oneTime = createLotusPaymentCodeOutputs(
+      LOTUS_V2_REGTEST,
+      {
+        chainId: LOTUS_V2_REGTEST.chainId,
+        genesis: LOTUS_V2_REGTEST.genesisHash,
+      },
+      keys.code,
+      bytes(11),
+      5_000_000n
+    );
+    const burn = {
+      is_burn: true,
+      txid: "77".repeat(32),
+      out_idx: "0",
+      branches: oneTime.notification.branches.map(toHex),
+    };
+    const spoofedMultiBranchOutput = {
+      txid: "77".repeat(32),
+      out_idx: "1",
+      value: "5000000",
+      flags: "0",
+      token_id: "00".repeat(32),
+      branches: ["aa".repeat(32), toHex(oneTime.payment.branches[0]!)],
+      paths: [["0"]],
+      spend: null,
+      creation: { height: "1", tx_index: "1" },
+    };
+    const base = "https://chronik.example";
+    const binding = {
+      chainId: LOTUS_V2_REGTEST.chainId,
+      genesis: LOTUS_V2_REGTEST.genesisHash,
+    };
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/v2/explorer/v1/status"))
+        return new Response(
+          JSON.stringify({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: { chain_id: binding.chainId, genesis: binding.genesis },
+          })
+        );
+      const query = JSON.parse(String(init?.body ?? "{}")) as {
+        any_branch?: string[];
+      };
+      const items =
+        query.any_branch?.[0] ===
+        toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
+          ? [{ record: burn }]
+          : query.any_branch?.includes(toHex(oneTime.payment.branches[0]!))
+          ? [{ record: spoofedMultiBranchOutput }]
+          : [];
+      return new Response(
+        JSON.stringify({
+          snapshot_token: "snapshot-spoof",
+          data: { items, next_cursor: null, exhausted: true },
+        })
+      );
+    };
+    const indexer: LotusIndexer = {
+      paymentCodeApi: { base, fetcher },
+      listUnspent: async () => [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => "unknown",
+      broadcast: async () => undefined,
+      blockHash: async (height) =>
+        height === checkpoint.height ? checkpoint.hash : "88".repeat(32),
+      tipHeight: async () => 200,
+    };
+    const wallet = await LotusWallet.create({
+      chainIdentifier: "lotus-regtest",
+      seed: walletSeed,
+      indexer,
+      checkpoint,
+      storeFor: () => memoryLotusWalletStore(),
+    });
+    expect(await wallet.getBalance()).toBe(0n);
+    expect(wallet.coins()).toEqual([]);
     keys.scanSecret.fill(0);
     keys.spendSecret.fill(0);
   });
