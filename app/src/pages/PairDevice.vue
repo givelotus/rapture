@@ -30,12 +30,7 @@
           <template #avatar>
             <q-icon name="devices" color="primary" size="28px" />
           </template>
-          <div
-            class="text-caption text-weight-bold text-primary text-uppercase"
-          >
-            {{ $t('pairDevice.directionSendBadge') }}
-          </div>
-          <div class="text-subtitle2 text-weight-medium">
+          <div class="text-subtitle2 text-weight-bold text-primary">
             {{ $t('pairDevice.directionSendHeadline') }}
           </div>
           <div

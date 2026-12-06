@@ -7,7 +7,9 @@
           dense
           no-caps
           icon="menu"
-          :aria-label="$t('accountRecovery.open_navigation')"
+          :aria-label="$t('a11y.openNavigation')"
+          :aria-expanded="drawerExpanded"
+          data-test="onboard-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
         <q-toolbar-title>{{ $t('onboard.toolbarTitle') }}</q-toolbar-title>
@@ -234,6 +236,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getActiveBrand } from 'src/config/brand'
 import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
+import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { accountSession, accountStatus as account } from '../accounts/session'
 import {
   createAccountCeremony,
@@ -266,8 +269,12 @@ import {
   type ParsedClaimLink,
 } from '../../../packages/wallet/claim-link'
 
-defineProps<{ myDrawerOpen?: boolean }>()
+const props = defineProps<{ myDrawerOpen?: boolean }>()
 const emit = defineEmits(['toggleMyDrawerOpen', 'setupCompleted'])
+const injectedDrawerOpen = useMyDrawerOpen()
+const drawerExpanded = computed(
+  () => props.myDrawerOpen ?? injectedDrawerOpen.value,
+)
 
 const route = useRoute()
 const router = useRouter()

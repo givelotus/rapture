@@ -30,7 +30,7 @@ function render() {
       stubs: {
         QScrollArea: { template: '<div><slot /></div>' },
         QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<button><slot /></button>' },
+        QItem: { template: '<div class="q-item"><slot /></div>' },
         QItemSection: {
           props: ['avatar', 'side'],
           template:
@@ -412,6 +412,47 @@ test('preserves every supported balance presentation without mutating observatio
       ).toEqual(names)
       expect(snapshot(presentation)).toBe(before)
     }
+  } finally {
+    view.unmount()
+  }
+})
+
+test('places mailbox status indicator button as a sibling rather than nested inside the wallet row button', async () => {
+  const view = mount(Panel, {
+    global: {
+      mocks: { $t: t, $router: { push: mockRouterPush } },
+      stubs: {
+        QScrollArea: { template: '<div><slot /></div>' },
+        QList: { template: '<div><slot /></div>' },
+        QItem: { template: '<div class="q-item"><slot /></div>' },
+        QItemSection: {
+          props: ['avatar', 'side'],
+          template:
+            "<span :class=\"{ 'q-item-section--side': side, 'q-item-section--avatar': avatar }\"><slot /></span>",
+        },
+        QItemLabel: { template: '<span><slot /></span>' },
+        QSeparator: { template: '<hr />' },
+        QIcon: true,
+        QTooltip: true,
+        QBadge: true,
+        MailboxStatusIndicator: {
+          template:
+            '<button type="button" data-testid="mailbox-status-indicator">Warning</button>',
+        },
+      },
+      directives: { ripple: {} },
+    },
+  })
+  try {
+    const rowButton = view.get('[data-test="wallet-row"]')
+    expect(rowButton.element.tagName).toBe('BUTTON')
+    expect(rowButton.attributes('type')).toBe('button')
+    expect(rowButton.findAll('button')).toHaveLength(0)
+    expect(view.findAll('button button')).toHaveLength(0)
+    const statusButton = view.get('[data-testid="mailbox-status-indicator"]')
+    expect(rowButton.element.contains(statusButton.element)).toBe(false)
+    await rowButton.trigger('click')
+    expect(mockRouterPush).toHaveBeenCalledWith('/wallet')
   } finally {
     view.unmount()
   }

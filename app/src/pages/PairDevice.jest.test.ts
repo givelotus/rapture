@@ -116,9 +116,11 @@ describe('PairDevice (signed-in sender flow)', () => {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
 
-    expect(wrapper.get('[data-test="pair-direction-send"]').text()).toContain(
+    const bannerText = wrapper.get('[data-test="pair-direction-send"]').text()
+    expect(bannerText).toContain(
       'Send your account from this device → new device',
     )
+    expect(bannerText).not.toContain('This device (signed in) → New device')
     expect(
       wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
     ).toBe(enUS.pairDevice.directionSendSubtext)

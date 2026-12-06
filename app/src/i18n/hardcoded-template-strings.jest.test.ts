@@ -31,7 +31,6 @@ const BASELINE: Record<string, number> = {
   'components/panels/ForumDrawer.vue': 3,
   'components/panels/LeftDrawer.vue': 0,
   'layouts/ForumLayout.vue': 0,
-  'pages/AddContact.vue': 2,
   'pages/Chat.vue': 1,
   'components/chat/messages/ChatMessageChannel.vue': 28,
   'components/chat/messages/ChatMessageLiarsDice.vue': 20,

@@ -7,10 +7,8 @@
         </q-card-section>
         <q-card-section>
           <q-input
-            class="text-bold text-h6"
-            valid
             v-model="topic"
-            filled
+            outlined
             dense
             reactive-rules
             :rules="[
@@ -21,19 +19,25 @@
             ]"
             :placeholder="$t('newTopicDialog.enterTopic')"
             ref="topicInput"
+            data-test="add-topic-input"
             @keydown.enter.prevent="addTopic()"
           />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
+            flat
+            no-caps
             :label="$t('newTopicDialog.cancel')"
-            color="negative"
+            data-test="add-topic-cancel-btn"
             @click="cancel"
           />
           <q-btn
             :disable="topic === ''"
+            unelevated
+            no-caps
             :label="$t('newTopicDialog.add')"
             color="primary"
+            data-test="add-topic-submit-btn"
             @click="addTopic()"
           />
         </q-card-actions>

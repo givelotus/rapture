@@ -24,12 +24,6 @@
         data-test="new-group-page"
       >
         <template v-if="invalidMembers || unavailableReason">
-          <q-btn
-            flat
-            icon="arrow_back"
-            :label="$t('groupChat.cancel')"
-            @click="cancel"
-          />
           <q-banner class="text-negative" role="alert">{{
             $t(invalidMembers ? 'groupChat.invalidMembers' : unavailableReason)
           }}</q-banner>

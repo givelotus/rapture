@@ -823,4 +823,62 @@ describe('Onboard.vue & /onboard route', () => {
     expect(mockCreateDirect).not.toHaveBeenCalled()
     continued.unmount()
   })
+
+  it('uses unified navigation menu aria-label and aria-expanded on the hamburger button', () => {
+    const closed = mount(Onboard, {
+      props: { myDrawerOpen: false },
+      global: {
+        mocks: { $t: (key: string) => key },
+        stubs: {
+          QHeader: { template: '<header><slot /></header>' },
+          QToolbar: { template: '<div><slot /></div>' },
+          QToolbarTitle: { template: '<div><slot /></div>' },
+          QPageContainer: { template: '<div><slot /></div>' },
+          QPage: { template: '<div><slot /></div>' },
+          QCard: { template: '<div><slot /></div>' },
+          QCardSection: { template: '<div><slot /></div>' },
+          QCardActions: { template: '<div><slot /></div>' },
+          QBadge: true,
+          QBanner: true,
+          QInput: true,
+          QBtn: {
+            props: ['label'],
+            template: '<button v-bind="$attrs">{{ label }}</button>',
+          },
+        },
+      },
+    })
+    const btnClosed = closed.get('[data-test="onboard-menu"]')
+    expect(btnClosed.attributes('aria-label')).toBe('a11y.openNavigation')
+    expect(btnClosed.attributes('aria-expanded')).toBe('false')
+    closed.unmount()
+
+    const open = mount(Onboard, {
+      props: { myDrawerOpen: true },
+      global: {
+        mocks: { $t: (key: string) => key },
+        stubs: {
+          QHeader: { template: '<header><slot /></header>' },
+          QToolbar: { template: '<div><slot /></div>' },
+          QToolbarTitle: { template: '<div><slot /></div>' },
+          QPageContainer: { template: '<div><slot /></div>' },
+          QPage: { template: '<div><slot /></div>' },
+          QCard: { template: '<div><slot /></div>' },
+          QCardSection: { template: '<div><slot /></div>' },
+          QCardActions: { template: '<div><slot /></div>' },
+          QBadge: true,
+          QBanner: true,
+          QInput: true,
+          QBtn: {
+            props: ['label'],
+            template: '<button v-bind="$attrs">{{ label }}</button>',
+          },
+        },
+      },
+    })
+    const btnOpen = open.get('[data-test="onboard-menu"]')
+    expect(btnOpen.attributes('aria-label')).toBe('a11y.openNavigation')
+    expect(btnOpen.attributes('aria-expanded')).toBe('true')
+    open.unmount()
+  })
 })

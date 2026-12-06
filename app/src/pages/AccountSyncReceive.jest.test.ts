@@ -99,6 +99,7 @@ afterEach(() => {
 describe('full-page account receiver', () => {
   it('restores only after the typed PIN pairs, then offers only Done without redirecting early', async () => {
     const wrapper = render()
+    expect(wrapper.findAll('main main')).toHaveLength(0)
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(mockRestore).not.toHaveBeenCalled()
     mockReceive.mockResolvedValue({ ok: true, bundle })

@@ -1581,4 +1581,54 @@ describe('AddContact latest lookup', () => {
       expect(wrapper.find('[data-test="username-handle"]').text()).toBe('bee')
     })
   })
+
+  describe('localization (fr-fr)', () => {
+    const translateFr = (key: string): string => {
+      const value = key
+        .split('.')
+        .reduce<unknown>(
+          (acc, part) => (acc as Record<string, unknown> | undefined)?.[part],
+          frFR,
+        )
+      return typeof value === 'string' ? value : key
+    }
+
+    it('localizes Cancel and Add buttons on /add-contact', () => {
+      wrapper = mount(AddContact, {
+        global: {
+          components: quasarStubs,
+          mocks: {
+            $t: translateFr,
+            $router: mockRouter,
+            $route: { path: '/add-contact', query: {} },
+          },
+        },
+      })
+      expect(wrapper.get('[data-test="add-contact-cancel-btn"]').text()).toBe(
+        frFR.newContactDialog.cancel,
+      )
+      expect(wrapper.get('[data-test="add-contact-btn"]').text()).toBe(
+        frFR.newContactDialog.add,
+      )
+    })
+
+    it('localizes Cancel button on /new-conversation', () => {
+      wrapper = mount(AddContact, {
+        global: {
+          components: quasarStubs,
+          mocks: {
+            $t: translateFr,
+            $router: mockRouter,
+            $route: { path: '/new-conversation', query: {} },
+          },
+        },
+      })
+      expect(wrapper.get('[data-test="add-contact-cancel-btn"]').text()).toBe(
+        frFR.newContactDialog.cancel,
+      )
+      expect(wrapper.get('[data-test="start-conversation-btn"]').text()).toBe(
+        frFR.newContactDialog.startConversationBtn,
+      )
+    })
+  })
 })

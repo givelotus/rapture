@@ -1621,6 +1621,8 @@ export const rawEnUS = {
         'Your own account is still being published. Contacts can be added once messaging is on.',
     },
     newContact: 'New Contact',
+    add: 'Add',
+    cancel: 'Cancel',
     startConversation: 'Start Conversation',
     startConversationBtn: 'Start Conversation',
     addContact: 'Add Contact',
@@ -1714,6 +1716,8 @@ export const rawEnUS = {
   },
   SettingPanel: {
     newContact: 'New Contact',
+    add: 'Add',
+    cancel: 'Cancel',
     contacts: 'Contacts',
     sendMonad: 'Send MON',
     receiveMonad: 'Receive MON',
@@ -2670,7 +2674,6 @@ export const rawEnUS = {
     menuLabel: 'Pair / Add Device',
     title: 'Pair / Add Device',
     receiveTitle: 'Pair This Device',
-    directionSendBadge: 'This device (signed in) → New device',
     directionSendHeadline: 'Send your account from this device → new device',
     directionSendSubtext:
       'Scan the QR code shown on your new device, or paste its pairing code. Your account key and app preferences are end-to-end encrypted.',
