@@ -11,6 +11,7 @@
  * When running against an EVM-only relay, discovery returns `undefined` so bots stay cleanly
  * on their existing EVM stamp path.
  */
+import { hkdfSync } from "crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { join } from "path";
 
@@ -234,6 +235,190 @@ export interface BotLotusRuntime {
   close(): Promise<void>;
 }
 
+export interface LotusTreasuryRuntime {
+  readonly network: BotLotusPaymentNetwork;
+  readonly wallet: LotusWallet;
+  /** Single canonical public treasury address (`txpi1...` / `rxpi1...`). */
+  readonly address: string;
+  close(): Promise<void>;
+}
+
+const LOTUS_TREASURY_HKDF_SALT = Buffer.from("frank/bot-lotus-treasury/v1", "utf8");
+const LOTUS_TREASURY_HKDF_INFO = Buffer.from("lotus-treasury-root", "utf8");
+const LOTUS_TREASURY_SEED_HKDF_INFO = Buffer.from("lotus-treasury-seed-root", "utf8");
+
+function resolveLotusCheckpoint(
+  network: BotLotusPaymentNetwork,
+  override?: { readonly height: number; readonly hash: string }
+): { readonly height: number; readonly hash: string } {
+  const entry = getChainRegistryEntry(network);
+  const pinned = entry?.identityProbes.find(
+    (probe) => probe.kind === "block-hash" && probe.capability === "chronik"
+  );
+  const checkpoint =
+    pinned?.kind === "block-hash"
+      ? { height: pinned.height, hash: pinned.expected }
+      : override;
+  if (!checkpoint) {
+    throw new Error(`${network} requires an operator checkpoint from the relay`);
+  }
+  return checkpoint;
+}
+
+/**
+ * Derive a deterministic 32-byte Lotus treasury root (compatible with `openRelayUtxoChain`)
+ * from either an explicit `lotusFundingRoot` (`LOTUS_FUNDER_SEED` / `BotHostOptions.lotusFundingRoot`)
+ * or the existing EVM funder private key (`E2E_DEMO_MAIN_WALLET_JSON` / `FRANK_DEMO_FAUCET_WALLET_JSON`).
+ * Exact 32-byte explicit roots pass through unchanged; 33–64-byte explicit seeds and EVM private
+ * keys are reduced via domain-separated HKDF-SHA256. Temporary key buffers are zeroed immediately.
+ *
+ * Caller owns the returned buffer and MUST zero it immediately after opening the wallet.
+ */
+export function deriveLotusTreasuryRoot(params: {
+  readonly fundingPrivateKeyHex?: string;
+  readonly lotusFundingRoot?: Uint8Array | string;
+}): Uint8Array | undefined {
+  if (params.lotusFundingRoot !== undefined) {
+    if (params.lotusFundingRoot instanceof Uint8Array) {
+      if (params.lotusFundingRoot.length < 32 || params.lotusFundingRoot.length > 64) {
+        throw new Error(
+          `Invalid lotusFundingRoot length ${params.lotusFundingRoot.length} (expected 32 to 64 bytes)`
+        );
+      }
+      const seedBytes = Uint8Array.from(params.lotusFundingRoot);
+      if (seedBytes.length === 32) return seedBytes;
+      try {
+        return new Uint8Array(
+          hkdfSync(
+            "sha256",
+            seedBytes,
+            LOTUS_TREASURY_HKDF_SALT,
+            LOTUS_TREASURY_SEED_HKDF_INFO,
+            32
+          )
+        );
+      } finally {
+        seedBytes.fill(0);
+      }
+    }
+    const trimmed = params.lotusFundingRoot.trim();
+    if (trimmed.length > 0) {
+      const hex = trimmed.replace(/^0x/i, "");
+      if (hex.length < 64 || hex.length > 128 || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
+        throw new Error(
+          "Invalid LOTUS_FUNDER_SEED / lotusFundingRoot (expected 32 to 64 bytes of hex)"
+        );
+      }
+      const seedBytes = fromHex(hex.toLowerCase());
+      if (seedBytes.length === 32) return seedBytes;
+      try {
+        return new Uint8Array(
+          hkdfSync(
+            "sha256",
+            seedBytes,
+            LOTUS_TREASURY_HKDF_SALT,
+            LOTUS_TREASURY_SEED_HKDF_INFO,
+            32
+          )
+        );
+      } finally {
+        seedBytes.fill(0);
+      }
+    }
+  }
+
+  const rawKey = params.fundingPrivateKeyHex?.trim();
+  if (!rawKey) return undefined;
+  const hex = rawKey.replace(/^0x/i, "");
+  if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
+    throw new Error("Invalid fundingPrivateKeyHex for Lotus treasury derivation");
+  }
+  const keyBytes = fromHex(hex.toLowerCase(), 32);
+  try {
+    return new Uint8Array(
+      hkdfSync(
+        "sha256",
+        keyBytes,
+        LOTUS_TREASURY_HKDF_SALT,
+        LOTUS_TREASURY_HKDF_INFO,
+        32
+      )
+    );
+  } finally {
+    keyBytes.fill(0);
+  }
+}
+
+/**
+ * Open the shared Lotus treasury `LotusWallet` for hosted bots.
+ * Persists only public `LotusWalletStore` state under `<stateDir>/lotus-treasury` (zero private
+ * keys on disk) and immediately zeros `params.treasuryRoot` once opened.
+ */
+export async function openLotusTreasuryRuntime(params: {
+  readonly network: BotLotusPaymentNetwork;
+  readonly checkpoint?: { readonly height: number; readonly hash: string };
+  readonly relayBaseUrl: string;
+  readonly stateDir: string;
+  readonly treasuryRoot: Uint8Array;
+  readonly indexer?: LotusIndexer;
+}): Promise<LotusTreasuryRuntime> {
+  const treasuryStateDir = join(params.stateDir, "lotus-treasury");
+  try {
+    const checkpoint = resolveLotusCheckpoint(params.network, params.checkpoint);
+    if (params.indexer) {
+      const wallet = await LotusWallet.create({
+        chainIdentifier: params.network,
+        seed: params.treasuryRoot,
+        indexer: params.indexer,
+        checkpoint,
+        storeFor: (firstAddress, run) =>
+          fileLotusWalletStore({
+            botStateDir: treasuryStateDir,
+            chainIdentifier: params.network,
+            checkpointHash: run.hash,
+            firstAddress,
+          }),
+      });
+      return {
+        network: params.network,
+        wallet,
+        address: wallet.identity.displayAddress,
+        close: async () => undefined,
+      };
+    }
+
+    const relayChain = openRelayUtxoChain({
+      chainIdentifier: params.network,
+      relayBaseUrl: params.relayBaseUrl,
+      checkpoint,
+      lotusStoreFor: (chainIdentifier, firstAddress) =>
+        fileLotusWalletStore({
+          botStateDir: treasuryStateDir,
+          chainIdentifier,
+          checkpointHash: checkpoint.hash,
+          firstAddress,
+        }),
+    });
+    try {
+      const nativeWallet = await relayChain.createWallet(params.treasuryRoot);
+      if (!(nativeWallet instanceof LotusWallet)) {
+        throw new Error(`Expected LotusWallet for ${params.network}`);
+      }
+      return {
+        network: params.network,
+        wallet: nativeWallet,
+        address: nativeWallet.identity.displayAddress,
+        close: () => relayChain.close(),
+      };
+    } catch (error) {
+      await relayChain.close().catch(() => undefined);
+      throw error;
+    }
+  } finally {
+    params.treasuryRoot.fill(0);
+  }
+}
+
 /**
  * Open a bot's `LotusWallet` (backed by the relay's Chronik proxy, or an injected `indexer`
  * in tests), install its on-demand custody `LotusStampKeyDeriver`, and wrap it in a
@@ -253,17 +438,7 @@ export async function openBotLotusRuntime(params: {
       `${params.network} requires a custody LotusStampKeyDeriver to claim and spend DM stamps`
     );
   }
-  const entry = getChainRegistryEntry(params.network);
-  const pinned = entry?.identityProbes.find(
-    (probe) => probe.kind === "block-hash" && probe.capability === "chronik"
-  );
-  const checkpoint =
-    pinned?.kind === "block-hash"
-      ? { height: pinned.height, hash: pinned.expected }
-      : params.checkpoint;
-  if (!checkpoint) {
-    throw new Error(`${params.network} requires an operator checkpoint from the relay`);
-  }
+  const checkpoint = resolveLotusCheckpoint(params.network, params.checkpoint);
 
   if (params.indexer) {
     const wallet = await LotusWallet.create({

@@ -90,13 +90,16 @@ import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
   LOTUS_REPLY_FEE_HEADROOM_ATOMS,
   claimBotIncomingLotusStamps,
+  deriveLotusTreasuryRoot,
   discoverRelayLotusPaymentStatus,
   mergeLotusMessagePayment,
   openBotLotusRuntime,
+  openLotusTreasuryRuntime,
   parseConfiguredLotusPaymentNetwork,
   type BotLotusPaymentNetwork,
   type BotLotusRuntime,
   type DiscoveredLotusPaymentConfig,
+  type LotusTreasuryRuntime,
 } from "./lotus-stamps";
 
 // A retained message that fetches stop returning is never dropped on a guess; it waits. Twenty
@@ -209,6 +212,13 @@ const FUNDING_RESERVE_WEI = 100_000_000_000_000_000n;
 // The account a bot's wallet pays message stamps from spends far less.
 const STAMP_TOP_UP_BELOW_WEI = 100_000_000_000_000_000n;
 const STAMP_TOP_UP_TO_WEI = 500_000_000_000_000_000n;
+// Shared Lotus (6-decimal tXPI / rXPI atoms) treasury top-up & sweep-back defaults.
+const LOTUS_TOP_UP_BELOW_ATOMS = 2_000_000n; // 2 tXPI
+const LOTUS_TOP_UP_TO_ATOMS = 5_000_000n; // 5 tXPI
+const LOTUS_FAUCET_TOP_UP_BELOW_ATOMS = 15_000_000n; // 15 tXPI (above faucet's 10 tXPI reserve)
+const LOTUS_FAUCET_TOP_UP_TO_ATOMS = 25_000_000n; // 25 tXPI
+const LOTUS_SWEEP_ABOVE_ATOMS = 25_000_000n; // 25 tXPI
+const LOTUS_TREASURY_RESERVE_ATOMS = 500_000n; // 0.5 tXPI
 // How long a look at a message's payment transactions may take before the reply is stamped as
 // if nothing was confirmed. Short: the reply does not wait for a slow node.
 const PAYMENT_CHECK_MS = 3_000;
@@ -369,6 +379,7 @@ export class FrankBotHost {
       | "lotusIndexer"
       | "lotusFetch"
       | "lotusStampKeyDeriver"
+      | "lotusFundingRoot"
     >
   > &
     Pick<
@@ -382,6 +393,7 @@ export class FrankBotHost {
       | "lotusIndexer"
       | "lotusFetch"
       | "lotusStampKeyDeriver"
+      | "lotusFundingRoot"
     >;
   private readonly provider: JsonRpcProvider;
   private readonly chain: ActiveChain;
@@ -389,6 +401,9 @@ export class FrankBotHost {
   private readonly nonceSequencer?: EVMNonceSequencer;
   private readonly instances = new Map<string, ActiveBotInstance>();
   private lotusDiscovery?: Promise<DiscoveredLotusPaymentConfig | undefined>;
+  private lotusTreasury?: LotusTreasuryRuntime;
+  private lotusTreasuryOpening?: Promise<LotusTreasuryRuntime | undefined>;
+  private lotusTreasuryQueue: Promise<unknown> = Promise.resolve();
   /** Bots whose wallet-wide retry is failing; warned when it starts failing, not every poll. */
   private readonly walletRetryWarned = new Set<string>();
   /** Bots whose kept forum operations failed to reconcile, warned once until one pass succeeds. */
@@ -419,6 +434,16 @@ export class FrankBotHost {
 
   get fundingWalletAddress(): string | undefined {
     return this.fundingWallet?.address;
+  }
+
+  /** Single public `txpi1...` / `rxpi1...` address of the shared Lotus treasury, when active. */
+  get lotusTreasuryAddress(): string | undefined {
+    return this.lotusTreasury?.address;
+  }
+
+  /** The shared Lotus treasury wallet, when active in Lotus payment mode. */
+  get lotusTreasuryWallet(): LotusTreasuryRuntime["wallet"] | undefined {
+    return this.lotusTreasury?.wallet;
   }
 
   /** The bot's active Lotus v2 stamp wallet when the relay accepts Lotus stamps. */
@@ -559,11 +584,72 @@ export class FrankBotHost {
       lotusIndexer: options.lotusIndexer,
       lotusFetch: options.lotusFetch,
       lotusStampKeyDeriver: options.lotusStampKeyDeriver,
+      lotusFundingRoot:
+        options.lotusFundingRoot ??
+        (process.env.LOTUS_FUNDER_SEED?.trim() || undefined),
+      lotusTopUpBelowAtoms:
+        options.lotusTopUpBelowAtoms ??
+        BigInt(
+          process.env.FRANK_LOTUS_TOP_UP_BELOW_ATOMS || LOTUS_TOP_UP_BELOW_ATOMS
+        ),
+      lotusTopUpToAtoms:
+        options.lotusTopUpToAtoms ??
+        BigInt(process.env.FRANK_LOTUS_TOP_UP_TO_ATOMS || LOTUS_TOP_UP_TO_ATOMS),
+      lotusFaucetTopUpBelowAtoms:
+        options.lotusFaucetTopUpBelowAtoms ??
+        BigInt(
+          process.env.FRANK_LOTUS_FAUCET_TOP_UP_BELOW_ATOMS ||
+            LOTUS_FAUCET_TOP_UP_BELOW_ATOMS
+        ),
+      lotusFaucetTopUpToAtoms:
+        options.lotusFaucetTopUpToAtoms ??
+        BigInt(
+          process.env.FRANK_LOTUS_FAUCET_TOP_UP_TO_ATOMS ||
+            LOTUS_FAUCET_TOP_UP_TO_ATOMS
+        ),
+      lotusSweepAboveAtoms:
+        options.lotusSweepAboveAtoms ??
+        BigInt(
+          process.env.FRANK_LOTUS_SWEEP_ABOVE_ATOMS || LOTUS_SWEEP_ABOVE_ATOMS
+        ),
+      lotusTreasuryReserveAtoms:
+        options.lotusTreasuryReserveAtoms ??
+        BigInt(
+          process.env.FRANK_LOTUS_TREASURY_RESERVE_ATOMS ||
+            LOTUS_TREASURY_RESERVE_ATOMS
+        ),
     };
 
     if (this.options.topUpToWei <= this.options.topUpBelowWei)
       throw new Error(
         `Bot top-up target (${this.options.topUpToWei} wei, FRANK_BOT_TOP_UP_TO_WEI) must be greater than its threshold (${this.options.topUpBelowWei} wei, FRANK_BOT_TOP_UP_BELOW_WEI)`
+      );
+    if (this.options.lotusTopUpBelowAtoms < 0n)
+      throw new Error(
+        `Lotus top-up threshold (${this.options.lotusTopUpBelowAtoms} atoms, FRANK_LOTUS_TOP_UP_BELOW_ATOMS) must be non-negative`
+      );
+    if (this.options.lotusTopUpToAtoms <= this.options.lotusTopUpBelowAtoms)
+      throw new Error(
+        `Lotus top-up target (${this.options.lotusTopUpToAtoms} atoms, FRANK_LOTUS_TOP_UP_TO_ATOMS) must be greater than its threshold (${this.options.lotusTopUpBelowAtoms} atoms, FRANK_LOTUS_TOP_UP_BELOW_ATOMS)`
+      );
+    if (this.options.lotusFaucetTopUpBelowAtoms < 0n)
+      throw new Error(
+        `Lotus faucet top-up threshold (${this.options.lotusFaucetTopUpBelowAtoms} atoms) must be non-negative`
+      );
+    if (
+      this.options.lotusFaucetTopUpToAtoms <=
+      this.options.lotusFaucetTopUpBelowAtoms
+    )
+      throw new Error(
+        `Lotus faucet top-up target (${this.options.lotusFaucetTopUpToAtoms} atoms) must be greater than its threshold (${this.options.lotusFaucetTopUpBelowAtoms} atoms)`
+      );
+    if (this.options.lotusSweepAboveAtoms <= this.options.lotusTopUpToAtoms)
+      throw new Error(
+        `Lotus sweep ceiling (${this.options.lotusSweepAboveAtoms} atoms, FRANK_LOTUS_SWEEP_ABOVE_ATOMS) must be greater than the top-up target (${this.options.lotusTopUpToAtoms} atoms, FRANK_LOTUS_TOP_UP_TO_ATOMS)`
+      );
+    if (this.options.lotusTreasuryReserveAtoms < 0n)
+      throw new Error(
+        `Lotus treasury reserve (${this.options.lotusTreasuryReserveAtoms} atoms, FRANK_LOTUS_TREASURY_RESERVE_ATOMS) must be non-negative`
       );
 
     const cursorFile = join(this.options.stateDir, "registration-cursor.json");
@@ -707,6 +793,7 @@ export class FrankBotHost {
         console.log(
           `[bot-host] Bot "${definition.id}" Lotus stamp wallet ready on ${openedLotus.network} (${openedLotus.wallet.identity.displayAddress})`
         );
+        await this.ensureLotusTreasury(lotusConfig);
       }
       bitcoinRoot?.bytes.fill(0);
 
@@ -1312,6 +1399,11 @@ export class FrankBotHost {
     // Start background event scheduler
     this.scheduler.start();
 
+    // Run initial shared Lotus treasury top-up & sweep-back pass sequentially across all bots.
+    if ([...this.instances.values()].some((inst) => inst.lotus !== undefined)) {
+      void this.rebalanceLotusTreasury();
+    }
+
     console.log(
       `[bot-host] FrankBotHost started (${this.instances.size} bots running)`
     );
@@ -1589,12 +1681,192 @@ export class FrankBotHost {
     return outcome;
   }
 
+  private ensureLotusTreasury(
+    config?: DiscoveredLotusPaymentConfig
+  ): Promise<LotusTreasuryRuntime | undefined> {
+    if (this.closing) return Promise.resolve(undefined);
+    if (this.lotusTreasury) return Promise.resolve(this.lotusTreasury);
+    if (this.lotusTreasuryOpening) return this.lotusTreasuryOpening;
+
+    const opening = (async (): Promise<LotusTreasuryRuntime | undefined> => {
+      const lotusConfig = config ?? (await this.resolveLotusPaymentConfig());
+      if (!lotusConfig || this.closing) return undefined;
+      const treasuryRoot = deriveLotusTreasuryRoot({
+        fundingPrivateKeyHex: this.options.fundingPrivateKeyHex,
+        lotusFundingRoot: this.options.lotusFundingRoot,
+      });
+      if (!treasuryRoot) return undefined;
+      const opened = await openLotusTreasuryRuntime({
+        network: lotusConfig.network,
+        checkpoint: lotusConfig.checkpoint,
+        relayBaseUrl: this.options.relayBaseUrl,
+        stateDir: this.options.stateDir,
+        treasuryRoot,
+        indexer: this.options.lotusIndexer,
+      });
+      if (this.closing) {
+        await opened.close().catch(() => undefined);
+        return undefined;
+      }
+      this.lotusTreasury = opened;
+      console.log(
+        `[bot-host] Shared Lotus treasury ready on ${opened.network} (${opened.address})`
+      );
+      return opened;
+    })();
+
+    this.lotusTreasuryOpening = opening;
+    void opening
+      .finally(() => {
+        if (this.lotusTreasuryOpening === opening) {
+          this.lotusTreasuryOpening = undefined;
+        }
+      })
+      .catch(() => undefined);
+    return opening;
+  }
+
+  private enqueueLotusTreasury<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.lotusTreasuryQueue.then(work, work);
+    this.lotusTreasuryQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  private lotusThresholdsFor(id: string): {
+    readonly belowAtoms: bigint;
+    readonly toAtoms: bigint;
+  } {
+    if (id === "faucet") {
+      return {
+        belowAtoms: this.options.lotusFaucetTopUpBelowAtoms,
+        toAtoms: this.options.lotusFaucetTopUpToAtoms,
+      };
+    }
+    return {
+      belowAtoms: this.options.lotusTopUpBelowAtoms,
+      toAtoms: this.options.lotusTopUpToAtoms,
+    };
+  }
+
+  /**
+   * Rebalance one bot's Lotus wallet against the shared Lotus treasury (MUST run inside
+   * `enqueueLotusTreasury` so all treasury `sendNative` calls chain sequentially on local
+   * unconfirmed change without mempool conflicts).
+   */
+  private async rebalanceLotusBotSerialized(
+    id: string,
+    instance: ActiveBotInstance
+  ): Promise<"sent" | "idle" | "failed"> {
+    const treasury = this.lotusTreasury;
+    const botLotus = instance.lotus;
+    if (this.closing || !treasury || !botLotus) return "idle";
+    try {
+      const botBal = await botLotus.wallet.getBalance();
+      const { belowAtoms, toAtoms } = this.lotusThresholdsFor(id);
+
+      if (botBal < belowAtoms) {
+        const treasuryBal = await treasury.wallet.getBalance();
+        const wanted = toAtoms - botBal;
+        const spare = treasuryBal - this.options.lotusTreasuryReserveAtoms;
+        const fundAmount = wanted < spare ? wanted : spare;
+        if (fundAmount < LOTUS_DUST_ATOMS) {
+          console.error(
+            `[bot-host] LOTUS TREASURY EXHAUSTED: ${treasury.address} holds ${treasuryBal} atoms (reserve ${this.options.lotusTreasuryReserveAtoms} atoms). Bot "${id}" was not topped up`
+          );
+          return "failed";
+        }
+        const recipient = botLotus.wallet.localReceiveAddress();
+        const tx = await treasury.wallet.sendNative({
+          recipient,
+          value: fundAmount,
+        });
+        console.log(
+          `[bot-host] Topped up Lotus wallet of bot "${id}" (${recipient.raw}) with ${fundAmount} atoms (tx ${tx.txHash})`
+        );
+        return "sent";
+      }
+
+      if (id !== "faucet" && botBal > this.options.lotusSweepAboveAtoms) {
+        const sweepAmount = botBal - toAtoms;
+        if (sweepAmount >= LOTUS_DUST_ATOMS) {
+          const tx = await botLotus.wallet.sendNative({
+            recipient: { raw: treasury.address },
+            value: sweepAmount,
+          });
+          console.log(
+            `[bot-host] Swept ${sweepAmount} atoms from bot "${id}" back to shared Lotus treasury (${treasury.address}) (tx ${tx.txHash})`
+          );
+          return "sent";
+        }
+      }
+
+      return "idle";
+    } catch (error) {
+      console.warn(
+        `[bot-host] Failed Lotus treasury rebalance for bot "${id}"; it is tried again on a later poll:`,
+        error instanceof Error ? error.message : error
+      );
+      return "failed";
+    }
+  }
+
+  /**
+   * Run one sequential top-up & sweep-back pass over all registered Lotus bots against the
+   * shared Lotus treasury. Safe to call on startup or periodically; strictly serialized.
+   */
+  async rebalanceLotusTreasury(): Promise<void> {
+    if (this.closing) return;
+    const treasury = await this.ensureLotusTreasury().catch((error) => {
+      console.warn(
+        "[bot-host] Shared Lotus treasury could not be opened:",
+        error instanceof Error ? error.message : error
+      );
+      return undefined;
+    });
+    if (!treasury || this.closing) return;
+    await this.enqueueLotusTreasury(async () => {
+      for (const [id, instance] of this.instances) {
+        if (this.closing) return;
+        if (!instance.lotus || instance.toppingUp) continue;
+        instance.toppingUp = true;
+        let outcome: "sent" | "idle" | "failed" = "failed";
+        try {
+          outcome = await this.rebalanceLotusBotSerialized(id, instance);
+        } finally {
+          instance.toppingUp = false;
+          instance.nextTopUpMs =
+            Date.now() +
+            (outcome === "sent" ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS);
+        }
+      }
+    });
+  }
+
   /** The poll's top-up: every reply is paid from the bot's own account, so a bot funded only at
    * registration runs dry. Not awaited. One at a time for a bot, balances read at most every
    * `TOP_UP_CHECK_MS`, and nothing sent for `TOP_UP_INTERVAL_MS` after a top-up went out. */
   private topUp(id: string, instance: ActiveBotInstance): void {
+    if (instance.lotus) {
+      if (
+        !this.lotusTreasury ||
+        instance.toppingUp ||
+        Date.now() < instance.nextTopUpMs
+      )
+        return;
+      instance.toppingUp = true;
+      void this.enqueueLotusTreasury(() =>
+        this.rebalanceLotusBotSerialized(id, instance)
+      )
+        .catch(() => "failed" as const)
+        .then((outcome) => {
+          instance.toppingUp = false;
+          instance.nextTopUpMs =
+            Date.now() +
+            (outcome === "sent" ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS);
+        });
+      return;
+    }
     if (
-      instance.lotus ||
       instance.fundingTargets.length === 0 ||
       !this.fundingWallet ||
       instance.toppingUp ||
@@ -3048,7 +3320,8 @@ export class FrankBotHost {
     if (this.shutdownCompletion) return this.shutdownCompletion;
     if (
       !this.running && this.instances.size === 0 &&
-      this.registrations.size === 0 && !this.registrationPolling
+      this.registrations.size === 0 && !this.registrationPolling &&
+      !this.lotusTreasury && !this.lotusTreasuryOpening
     ) return Promise.resolve();
     this.closing = true;
     this.running = false;
@@ -3099,6 +3372,10 @@ export class FrankBotHost {
           instance.topicReconcile,
         ])
       );
+      await Promise.allSettled([
+        this.lotusTreasuryOpening,
+        this.lotusTreasuryQueue,
+      ]);
       for (const [id, instance] of this.instances) {
         while (instance.tasks.size)
           await Promise.allSettled([...instance.tasks]);
@@ -3111,6 +3388,11 @@ export class FrankBotHost {
           attempt(`${id}: lotus.close`, () => instance.lotus?.close()),
           attempt(`${id}: wallet.close`, () => instance.wallet.close()),
         ]);
+      }
+      const treasuryToClose = this.lotusTreasury;
+      this.lotusTreasury = undefined;
+      if (treasuryToClose) {
+        await attempt("lotusTreasury.close", () => treasuryToClose.close());
       }
       this.instances.clear();
       if (failures.length)
