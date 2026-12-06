@@ -1,6 +1,8 @@
 # CashWeb Dual-Protocol Domain DNS Routing Specification (SRV + MX)
 
-- **Status**: Standard Draft (Parent Epic #821, Issue #973, Commit `21ef1bea`)
+> **Deprecation Notice**: This specification is superseded by **[Open Handle Discovery (`open-handle/1`)](/protocol/open-handle-discovery)**. The legacy `_frank._tcp.<domain>` SRV label and `/.well-known/frank-relay` path are formally deprecated and retired; new deployments MUST publish `TXT _handle.<domain>`, optional `SRV _handle._tcp.<domain>`, and/or `/.well-known/handle.json` (with `/.well-known/cashweb.json` retained solely as a read-only transition fallback).
+
+- **Status**: Superseded by [Open Handle Discovery (`open-handle/1`)](/protocol/open-handle-discovery) (Historical Parent Epic #821, Issue #973, Commit `21ef1bea`)
 - **Scope**: DNS standards and client resolution algorithms enabling `user@domain` handles to function simultaneously as native CashWeb cryptographic direct-message endpoints and standard RFC 5321/5322 email addresses.
 
 ---

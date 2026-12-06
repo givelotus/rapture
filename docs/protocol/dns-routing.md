@@ -1,6 +1,8 @@
 # Single-Record Domain Discovery (`/.well-known/cashweb.json`) & External Naming Proofs (`.eth` / `.sol`)
 
-- **Status**: Standard Specification (Parent Epic #821, Issue #973)
+> **Transition Notice**: Domain-level discovery is superseded by the brand-neutral **[Open Handle Discovery (`open-handle/1`)](open-handle-discovery.md)** specification (`TXT _handle.<domain>`, optional `SRV _handle._tcp.<domain>`, and `/.well-known/handle.json`). `/.well-known/cashweb.json` is retained solely as a read-only transition fallback; `_frank._tcp` is formally retired.
+
+- **Status**: Transition Fallback — superseded by [`open-handle-discovery.md`](open-handle-discovery.md) (Historical Parent Epic #821, Issue #973)
 - **Scope**: $O(1)$ domain-level discovery via `GET /.well-known/cashweb.json` (plus optional single-domain `_cashweb._tcp.<domain>` SRV and `MX` records) and bi-directional cryptographic proofs for external naming systems (ENS `.eth` and Solana Name Service `.sol`).
 
 ---
