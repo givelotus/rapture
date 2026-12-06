@@ -1666,6 +1666,8 @@ export const rawFrFR = {
         'Votre propre compte est encore en cours de publication. Les contacts pourront être ajoutés une fois la messagerie activée.',
     },
     newContact: 'Nouveau contact',
+    add: 'Ajouter',
+    cancel: 'Annuler',
     startConversation: 'Démarrer une conversation',
     startConversationBtn: 'Démarrer la conversation',
     addContact: 'Ajouter le contact',
@@ -1751,8 +1753,8 @@ export const rawFrFR = {
     hideQuotedText: 'Masquer le texte cité',
   },
   newTopicDialog: {
-    newTopic: 'Créer un nouveau topic',
-    enterTopic: 'Entrez le nom du topic...',
+    newTopic: 'Créer un nouveau sujet',
+    enterTopic: 'Entrez le nom du sujet...',
     topicNameMinLength: 'Minimum 3 caractères',
     topicNameRules:
       'Seuls sont autorisés les caractères alphanumériques et les points',
@@ -1761,6 +1763,8 @@ export const rawFrFR = {
   },
   SettingPanel: {
     newContact: 'Nouveau contact',
+    add: 'Ajouter',
+    cancel: 'Annuler',
     contacts: 'Contacts',
     sendMonad: 'Envoyer des MON',
     receiveMonad: 'Recevoir des MON',
@@ -2753,7 +2757,6 @@ export const rawFrFR = {
     menuLabel: 'Associer / Ajouter un appareil',
     title: 'Associer / Ajouter un appareil',
     receiveTitle: 'Associer cet appareil',
-    directionSendBadge: 'Cet appareil (connecté) → Nouvel appareil',
     directionSendHeadline:
       'Envoyer votre compte depuis cet appareil → nouvel appareil',
     directionSendSubtext:

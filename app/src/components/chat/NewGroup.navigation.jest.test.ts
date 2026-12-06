@@ -556,3 +556,17 @@ it('tells the creator when the group was created but its relay refused the price
     wrapper.unmount()
   }
 })
+
+it('does not render a redundant inline back/cancel button when unavailable', async () => {
+  mockMessaging.status = 'offline'
+  const { wrapper } = await start('/new-group')
+  try {
+    expect(wrapper.find('[data-test="new-group-back"]').exists()).toBe(true)
+    const page = wrapper.get('[data-test="new-group-page"]')
+    expect(page.findAll('button')).toHaveLength(0)
+    expect(page.text()).toContain('groupChat.messagingNotReady')
+  } finally {
+    mockMessaging.status = 'ready'
+    wrapper.unmount()
+  }
+})

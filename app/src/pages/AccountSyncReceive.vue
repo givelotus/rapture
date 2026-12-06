@@ -5,7 +5,7 @@
       :style-fn="viewportPageStyle"
       data-test="account-sync-receive"
     >
-      <main class="account-sync-content">
+      <div class="account-sync-content">
         <template v-if="complete">
           <q-icon name="check_circle" color="positive" size="48px" />
           <h1 class="text-h5">{{ $t('accountSync.received') }}</h1>
@@ -79,7 +79,7 @@
             @click="returnTo(router, backTarget)"
           />
         </template>
-      </main>
+      </div>
     </q-page>
   </q-page-container>
 </template>

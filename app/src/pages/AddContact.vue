@@ -273,10 +273,11 @@
           />
           <div class="row items-center q-gutter-sm">
             <q-btn
-              label="Cancel"
+              :label="$t('newContactDialog.cancel')"
               color="negative"
               flat
               no-caps
+              data-test="add-contact-cancel-btn"
               @click="cancel()"
             />
             <template v-if="isEmailRecipient">
@@ -302,7 +303,7 @@
             <template v-else>
               <q-btn
                 :disable="!canAdd"
-                label="Add"
+                :label="$t('newContactDialog.add')"
                 no-caps
                 color="primary"
                 data-test="add-contact-btn"
