@@ -16,7 +16,8 @@ import {
   ref,
   watch,
 } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
+import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import { MAIN_WALLET_CHAIN } from '../accounts/base-wallet'
 import {
   createEvmStampCurrencyDescriptor,
   createLotusStampCurrencyDescriptor,
@@ -24,10 +25,21 @@ import {
   resolveActiveLotusStampNetwork,
   type StampCurrencyDescriptor,
 } from '../accounts/lotus-payments'
-import type { LotusPaymentNetwork } from '../accounts/relay-wallet-route'
+import {
+  isLotusPaymentNetwork,
+  relayAcceptedPaymentNetworks,
+  type LotusPaymentNetwork,
+} from '../accounts/relay-wallet-route'
 import { accountSession, accountStatus } from '../accounts/session'
 
-const activeLotusNetwork = ref<LotusPaymentNetwork | null>(null)
+function defaultInitialLotusNetwork(): LotusPaymentNetwork | null {
+  const id = MAIN_WALLET_CHAIN?.id
+  return id && isLotusPaymentNetwork(id) ? id : null
+}
+
+const activeLotusNetwork = ref<LotusPaymentNetwork | null>(
+  defaultInitialLotusNetwork(),
+)
 const lotusBalanceAtomic = ref<bigint | null>(null)
 const discoveryResolved = ref(false)
 const lotusOracleRate = ref<number | undefined>(undefined)
@@ -80,8 +92,16 @@ async function refreshStampCurrency(options?: {
   const generation = ++refreshGeneration
   const promise = (async (): Promise<StampCurrencyDescriptor> => {
     let network: LotusPaymentNetwork | undefined
+    let relayAdvertisedNonLotusOnly = false
     try {
       network = await resolveActiveLotusStampNetwork()
+      if (!network) {
+        const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl?.trim()
+        if (relayBaseUrl) {
+          const accepted = await relayAcceptedPaymentNetworks(relayBaseUrl)
+          relayAdvertisedNonLotusOnly = accepted.length > 0
+        }
+      }
     } catch {
       network = undefined
     }
@@ -91,7 +111,9 @@ async function refreshStampCurrency(options?: {
     ) {
       return stampCurrency.value
     }
-    activeLotusNetwork.value = network ?? null
+    activeLotusNetwork.value =
+      network ??
+      (relayAdvertisedNonLotusOnly ? null : defaultInitialLotusNetwork())
     discoveryResolved.value = true
 
     if (!network) {
@@ -160,7 +182,7 @@ function release() {
 export function resetStampCurrencyStateForTest(): void {
   refreshGeneration += 1
   inFlightRefresh = null
-  activeLotusNetwork.value = null
+  activeLotusNetwork.value = defaultInitialLotusNetwork()
   lotusBalanceAtomic.value = null
   discoveryResolved.value = false
   lotusOracleRate.value = undefined

@@ -683,7 +683,8 @@ export const rawFrFR = {
   welcome: {
     title: 'Bienvenue sur Frank',
     tagline: "La liberté d'expression n'est pas gratuite.",
-    subtitle: 'Messagerie privée et résistante au spam économique sur Monad.',
+    subtitle:
+      'Messagerie privée et résistante au spam économique sur {network}.',
     introText:
       'Frank combine des identités cryptographiques sans permission avec de véritables enjeux économiques. Les expéditeurs paient pour capter l’attention, les publications publiques brûlent de la valeur et la vie privée est préservée par des transactions furtives ambiantes.',
     createAccount: 'Créer un compte',
@@ -2099,6 +2100,7 @@ export const rawFrFR = {
     testnetMode: 'Mode Testnet',
     mainBalanceNetwork: 'Solde principal',
     messagingNetwork: 'messages et timbres sur {network}',
+    messagingNetworkOnly: 'messages sur {network}',
     testnetActiveBanner:
       'Le réseau de test est actif sur Monad et tous les réseaux de règlement secondaires.',
     mainnetActiveBanner:
@@ -2141,9 +2143,10 @@ export const rawFrFR = {
     coldVaultChainEvm: 'EVM',
     coldVaultChainSolana: 'Solana',
     coldVaultConfirmCancel: 'Annuler',
-    coldVaultMaxHotBalanceLabel: 'Plafond maximal du portefeuille chaud (MON)',
+    coldVaultMaxHotBalanceLabel:
+      'Plafond maximal du portefeuille chaud ({unit})',
     coldVaultMaxHotBalanceHint:
-      'Par défaut : 1 500 MON (~150 AVU, déclenchement avec hystérésis +20 % à 1 800 MON)',
+      'Par défaut : 1 500 {unit} (~150 AVU, déclenchement avec hystérésis +20 % à 1 800 {unit})',
     profileRowCaption: 'Profil, identité et QR',
     invalidRefreshInterval: 'Saisissez un nombre de minutes supérieur à 0.',
     invalidNotificationFeeThreshold:
@@ -2374,7 +2377,8 @@ export const rawFrFR = {
     appName: 'Frank',
     title: 'À propos',
     menu: 'À propos et licences',
-    tagline: 'Messagerie privée et résistante au spam économique pour Monad.',
+    tagline:
+      'Messagerie privée et résistante au spam économique pour {network}.',
     checkForUpdates: 'Vérifier les mises à jour',
     checkingForUpdates: 'Vérification des mises à jour…',
     alreadyLatestVersion: 'Vous utilisez la dernière version.',
@@ -2384,7 +2388,7 @@ export const rawFrFR = {
     clearCacheConfirm: 'Voulez-vous vraiment vider le cache et recharger ?',
     frankTitle: 'À propos de Frank',
     frankIntro:
-      'Frank est une messagerie cryptographique décentralisée et souveraine conçue pour la blockchain Monad, prolongeant et faisant évoluer le protocole Stamp. Elle combine des identités cryptographiques sans permission avec une résistance économique réelle au spam.',
+      'Frank est une messagerie cryptographique décentralisée et souveraine conçue pour {network}, prolongeant et faisant évoluer le protocole Stamp. Elle combine des identités cryptographiques sans permission avec une résistance économique réelle au spam.',
     frankAccounts:
       'Les comptes sont des paires de clés secp256k1 générées localement sur votre appareil. Frank ne requiert aucun numéro de téléphone, adresse courriel ou fournisseur centralisé.',
     stampTitle:
@@ -2396,11 +2400,12 @@ export const rawFrFR = {
       'Chaque message direct transporte une transaction de timbre sur la chaîne qui rémunère directement le destinataire via des adresses éphémères dérivées. Les expéditeurs paient pour votre attention, éliminant ainsi le spam indésirable.',
     stampTopicsTitle: 'Diffusion de sujets et pondération par combustion',
     stampTopicsDesc:
-      'Les publications publiques et les votes brûlent du MON vers une adresse irrécupérable, conférant un poids économique prouvable aux débats publics sans modération centrale.',
+      'Les publications publiques et les votes brûlent du {unit} vers une adresse irrécupérable, conférant un poids économique prouvable aux débats publics sans modération centrale.',
     stampPrivacyTitle: 'Chiffrement de bout en bout',
     stampPrivacyDesc:
       'Tous les contenus des messages sont chiffrés de bout en bout. Les relais fédérés CashWeb valident les transactions de timbre et acheminent les enveloppes sans jamais avoir accès au texte en clair.',
     badgeMonad: 'Monad',
+    badgeLotus: 'Lotus',
     badgeStamp: 'Protocole Stamp',
     badgeEncrypted: 'Chiffré de bout en bout',
     badgePermissionless: 'Identité sans permission',

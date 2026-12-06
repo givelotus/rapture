@@ -57,11 +57,11 @@
             {{ $t('welcome.tagline') }}
           </div>
           <div class="text-subtitle1 text-grey-8 q-mt-xs">
-            {{ $t('welcome.subtitle') }}
+            {{ $t('welcome.subtitle', { network: primaryNetworkName }) }}
           </div>
           <div class="row q-gutter-xs q-mt-sm justify-center">
             <q-chip dense outline color="primary" icon="bolt">
-              {{ $t('about.badgeMonad') }}
+              {{ $t(networkBadgeKey) }}
             </q-chip>
             <q-chip dense outline color="secondary" icon="mail">
               {{ $t('about.badgeStamp') }}
@@ -317,6 +317,7 @@
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
 import { getActiveBrand } from '../config/brand'
+import { useStampCurrency } from '../composables/useStampCurrency'
 import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import {
@@ -361,7 +362,16 @@ export default defineComponent({
     ]
 
     const brand = getActiveBrand()
+    const { isLotusStamp } = useStampCurrency()
+    const primaryNetworkName = computed(() =>
+      isLotusStamp.value ? 'Lotus' : 'Monad',
+    )
+    const networkBadgeKey = computed(() =>
+      isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
+    )
     return {
+      primaryNetworkName,
+      networkBadgeKey,
       showBrandWordmark: Boolean(brand.wordmark),
       lightWordmark: brand.lightArtwork ? lightWordmark : undefined,
       myDrawerOpen: useMyDrawerOpen(),

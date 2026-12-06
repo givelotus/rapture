@@ -119,6 +119,7 @@ const SAME_IN_FRENCH = new Set([
   'profile.badgeService',
   'about.appName',
   'about.badgeMonad',
+  'about.badgeLotus',
   'forum.editor.code',
   'forum.url',
   'forum.message',

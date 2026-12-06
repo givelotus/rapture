@@ -665,7 +665,7 @@ export const rawEnUS = {
   welcome: {
     title: 'Welcome to Frank',
     tagline: 'Free speech is not free.',
-    subtitle: 'Private, economically spam-resistant messaging on Monad.',
+    subtitle: 'Private, economically spam-resistant messaging on {network}.',
     introText:
       'Frank combines permissionless cryptographic identities with real economic stakes. Senders pay for attention, public broadcasts burn value, and privacy is preserved through ambient stealth transactions.',
     createAccount: 'Create Account',
@@ -2047,6 +2047,7 @@ export const rawEnUS = {
     testnetMode: 'Testnet Mode',
     mainBalanceNetwork: 'Main balance',
     messagingNetwork: 'messages and stamps on {network}',
+    messagingNetworkOnly: 'messages on {network}',
     testnetActiveBanner:
       'Testnet is active across Monad and all secondary settlement networks.',
     mainnetActiveBanner:
@@ -2088,9 +2089,9 @@ export const rawEnUS = {
     coldVaultChainEvm: 'EVM',
     coldVaultChainSolana: 'Solana',
     coldVaultConfirmCancel: 'Cancel',
-    coldVaultMaxHotBalanceLabel: 'Max Hot-Wallet Float Ceiling (MON)',
+    coldVaultMaxHotBalanceLabel: 'Max Hot-Wallet Float Ceiling ({unit})',
     coldVaultMaxHotBalanceHint:
-      'Default: 1,500 MON (~150 AVU, +20% hysteresis trigger at 1,800 MON)',
+      'Default: 1,500 {unit} (~150 AVU, +20% hysteresis trigger at 1,800 {unit})',
     profileRowCaption: 'Profile, Identity & QR',
     invalidRefreshInterval: 'Enter a number of minutes greater than 0.',
     invalidNotificationFeeThreshold: 'Enter an amount of 0 or more.',
@@ -2312,7 +2313,7 @@ export const rawEnUS = {
     appName: 'Frank',
     title: 'About',
     menu: 'About and licences',
-    tagline: 'Private, economically spam-resistant messaging for Monad.',
+    tagline: 'Private, economically spam-resistant messaging for {network}.',
     checkForUpdates: 'Check for update',
     checkingForUpdates: 'Checking for updates…',
     alreadyLatestVersion: 'You are on the latest version.',
@@ -2321,7 +2322,7 @@ export const rawEnUS = {
     clearCacheConfirm: 'Are you sure you want to clear cache and reload?',
     frankTitle: 'About Frank',
     frankIntro:
-      'Frank is a decentralized, sovereign cryptomessenger designed for the Monad blockchain, continuing and evolving the Stamp protocol. It combines permissionless cryptographic identities with real economic spam resistance.',
+      'Frank is a decentralized, sovereign cryptomessenger built for {network}, continuing and evolving the Stamp protocol. It combines permissionless cryptographic identities with real economic spam resistance.',
     frankAccounts:
       'Accounts are permissionless secp256k1 keypairs generated entirely on your device. Frank requires no phone numbers, email addresses, or central account providers.',
     stampTitle: 'The Stamp Protocol: Free Speech Is Not Free',
@@ -2332,11 +2333,12 @@ export const rawEnUS = {
       'Every direct message carries an on-chain stamp transaction that pays the recipient directly via derived one-time stealth destinations. Senders pay for your attention, completely eliminating cold spam.',
     stampTopicsTitle: 'Topic Broadcasts & Burn Weights',
     stampTopicsDesc:
-      'Public topic posts and community votes burn MON to an unspendable address, giving provable economic weight to public discourse without central moderation.',
+      'Public topic posts and community votes burn {unit} to an unspendable address, giving provable economic weight to public discourse without central moderation.',
     stampPrivacyTitle: 'End-to-End Encryption',
     stampPrivacyDesc:
       'All message payloads are end-to-end encrypted. Federated CashWeb relays validate stamp transactions and store envelopes without ever seeing the plaintext content.',
     badgeMonad: 'Monad',
+    badgeLotus: 'Lotus',
     badgeStamp: 'Stamp Protocol',
     badgeEncrypted: 'End-to-End Encrypted',
     badgePermissionless: 'Permissionless Identity',

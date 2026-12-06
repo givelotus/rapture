@@ -212,9 +212,14 @@
                   <template v-if="mainBalanceNetwork.messaging">
                     ·
                     {{
-                      $t('settings.messagingNetwork', {
-                        network: mainBalanceNetwork.messaging,
-                      })
+                      $t(
+                        isLotusStamp
+                          ? 'settings.messagingNetworkOnly'
+                          : 'settings.messagingNetwork',
+                        {
+                          network: mainBalanceNetwork.messaging,
+                        },
+                      )
                     }}
                   </template>
                 </div>
@@ -343,8 +348,16 @@
                 </div>
                 <q-input
                   v-model="coldVaultMaxHotBalanceInput"
-                  :label="$t('settings.coldVaultMaxHotBalanceLabel')"
-                  :hint="$t('settings.coldVaultMaxHotBalanceHint')"
+                  :label="
+                    $t('settings.coldVaultMaxHotBalanceLabel', {
+                      unit: stampCurrency.unit,
+                    })
+                  "
+                  :hint="
+                    $t('settings.coldVaultMaxHotBalanceHint', {
+                      unit: stampCurrency.unit,
+                    })
+                  "
                   type="number"
                   dense
                   outlined
@@ -788,6 +801,7 @@ import {
 } from 'src/accounts/relay-wallet-route'
 import { profileAvatar } from 'src/utils/avatar'
 import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
+import { useStampCurrency } from 'src/composables/useStampCurrency'
 import {
   SETTINGS_SECTIONS,
   SETTINGS_ROW_GROUPS,
@@ -1285,16 +1299,27 @@ export default defineComponent({
         : status
     }
 
-    // The stamp amount in the running network's own unit, from the registry; no amount when
-    // the network has no configured default stamp.
-    const emailGatewayFee = (() => {
+    // The stamp amount in the active stamp currency (Lotus tXPI/rXPI when active, else
+    // the messaging chain's configured static default stamp).
+    const { stampCurrency, isLotusStamp } = useStampCurrency()
+    const emailGatewayFee = computed(() => {
+      if (stampCurrency.value.kind === 'lotus') {
+        return {
+          amount: stampCurrency.value.toDisplayAmount(
+            stampCurrency.value.defaultStamp,
+          ),
+          unit: stampCurrency.value.unit,
+        }
+      }
       const amount =
         DEFAULT_CHAIN_STATIC_STAMP_COIN[activeChain.chainIdentifier]
       const unit = getChainRegistryEntry(activeChain.chainIdentifier)?.unit
       return amount && unit ? { amount, unit } : undefined
-    })()
+    })
 
     return {
+      stampCurrency,
+      isLotusStamp,
       emailGatewayFee,
       appearanceStore,
       settingsStore,

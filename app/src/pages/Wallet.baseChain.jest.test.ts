@@ -63,13 +63,15 @@ jest.mock('src/accounts/utxo-wallets', () => ({
   openUtxoWallet: (chainIdentifier: string) =>
     mockOpenUtxoWallet(chainIdentifier),
 }))
-const mockGetChainAddress = jest.fn(async () => '0xmessaging')
+const mockGetChainAddress = jest.fn(async (chain: string) =>
+  chain === LOTUS ? ADDRESS : '0xmessaging',
+)
 jest.mock('../accounts/session', () => ({
   accountStatus: jest
     .requireActual('vue')
     .reactive({ status: 'ready', revision: 1 }),
   accountSession: {
-    getChainAddress: () => mockGetChainAddress(),
+    getChainAddress: (chain: string) => mockGetChainAddress(chain),
     getCachedChainAddress: () => undefined,
   },
 }))
@@ -274,5 +276,39 @@ describe('Wallet page with Lotus v2 as the main balance', () => {
     expect(history.findAll('[data-testid="native-transfer-row"]')).toHaveLength(
       2,
     )
+  })
+
+  it('keeps the canonical Lotus receive address when Chronik discovery fails', async () => {
+    mockOpenUtxoWallet.mockRejectedValueOnce(
+      new Error('Relay wallet discovery failed'),
+    )
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    try {
+      const wrapper = mountWallet()
+      await flush()
+      expect(mockGetChainAddress).toHaveBeenCalledWith(LOTUS)
+      const shownAddress = wrapper.get('[data-testid="wallet-address"]').text()
+      expect(shownAddress).toContain(ADDRESS)
+      expect(shownAddress.includes('0x')).toBe(false)
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
+  it('keeps Instant Swap panel free of animated transition stacking from History', async () => {
+    const wrapper = mountWallet()
+    await flush()
+    const panels = wrapper.get('[data-testid="wallet-tab-panels"]')
+    expect(panels.attributes('animated')).toBeUndefined()
+    expect(panels.classes()).not.toContain('column')
+    const swapPanel = panels.get('[name="swap"]')
+    expect(
+      swapPanel.find('[data-testid="native-transfer-history"]').exists(),
+    ).toBe(false)
+    expect(
+      swapPanel.find('[data-testid="wallet-native-operations"]').exists(),
+    ).toBe(false)
   })
 })

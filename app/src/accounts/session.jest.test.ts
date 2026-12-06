@@ -748,6 +748,16 @@ test('resolves and isolates testnet vs mainnet addresses by canonical network ID
   expect(xecTestnet.startsWith('ectest:')).toBe(true)
   expect(xecMainnet.startsWith('ecash:')).toBe(true)
   expect(xecTestnet).not.toBe(xecMainnet)
+
+  const lotusTestnet = await f.session.getChainAddress('lotus-testnet')
+  const lotusRegtest = await f.session.getChainAddress('lotus-regtest')
+  expect(lotusTestnet.startsWith('txpi1')).toBe(true)
+  expect(lotusRegtest.startsWith('rxpi1')).toBe(true)
+  expect(lotusTestnet.startsWith('0x')).toBe(false)
+  expect(lotusRegtest.startsWith('0x')).toBe(false)
+  expect(lotusTestnet).not.toBe(lotusRegtest)
+  expect(f.session.getCachedChainAddress('lotus-testnet')).toBe(lotusTestnet)
+  expect(f.session.getCachedChainAddress('lotus-regtest')).toBe(lotusRegtest)
 })
 
 test('getCurvePublicKey and getCachedCurvePublicKey derive and cache public keys for secp256k1 and ed25519', async () => {
