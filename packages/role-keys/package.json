@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@frank/domain-roots": "*",
-    "@frank/nakamoto": "https://raw.githubusercontent.com/givelotus/lotus/c09eb15db790ce4d35582f9efcdaab49e24532ba/frank-nakamoto-0.0.2.tgz"
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3"
   },
   "devDependencies": {
     "@types/jest": "^29",

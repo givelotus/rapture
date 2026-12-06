@@ -51,7 +51,7 @@
     "docs:dist": "DOCS_BASE=/docs/ yarn docs:build"
   },
   "devDependencies": {
-    "@frank/nakamoto": "https://raw.githubusercontent.com/givelotus/lotus/c09eb15db790ce4d35582f9efcdaab49e24532ba/frank-nakamoto-0.0.2.tgz",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
     "@types/bluebird": "^3.5.42",
     "@typescript/native-preview": "^7.0.0-dev.20260707.2"
   }

@@ -1596,9 +1596,10 @@
     "@foundry-rs/anvil-linux-arm64" "1.7.1"
     "@foundry-rs/anvil-win32-amd64" "1.7.1"
 
-"@frank/nakamoto@https://raw.githubusercontent.com/givelotus/lotus/c09eb15db790ce4d35582f9efcdaab49e24532ba/frank-nakamoto-0.0.2.tgz":
-  version "0.0.2"
-  resolved "https://raw.githubusercontent.com/givelotus/lotus/c09eb15db790ce4d35582f9efcdaab49e24532ba/frank-nakamoto-0.0.2.tgz#1c50f6486ad1bd8e1f7489f8ec3c18ae952b5111"
+"@frank/nakamoto@npm:@givelotus/nakamoto@0.0.3":
+  version "0.0.3"
+  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.0.3.tgz#f8f5d5df3660ac1064a117ab742be7e6be650826"
+  integrity sha512-jKfBr3Yer9ihMUMZsdh/9NY/ZgeE5w+bY/056FlXAdR3S1gtAxnlfquys6bWpgrKFil7hhZpLrck+eM1t0nrUA==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"

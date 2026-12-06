@@ -60,7 +60,7 @@
     "@capacitor/core": "2.5.0",
     "@electron/remote": "^2.0.8",
     "@frank/cashweb": "*",
-    "@frank/nakamoto": "https://raw.githubusercontent.com/givelotus/lotus/c09eb15db790ce4d35582f9efcdaab49e24532ba/frank-nakamoto-0.0.2.tgz",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
     "@frank/wallet": "*",
     "@quasar/extras": "^1.15.11",
     "@solana/codecs-strings": "8.4.0",
