@@ -180,11 +180,16 @@
                 dense
                 rounded
                 class="settings-mode-banner settings-mode-banner--testnet q-mb-md"
+                data-test="testnet-active-banner"
               >
                 <template #avatar>
                   <q-icon name="info" color="warning" />
                 </template>
-                {{ $t('settings.testnetActiveBanner') }}
+                {{
+                  $t('settings.testnetActiveBanner', {
+                    network: primaryNetworkName,
+                  })
+                }}
               </q-banner>
               <q-banner
                 v-else
@@ -1302,6 +1307,9 @@ export default defineComponent({
     // The stamp amount in the active stamp currency (Lotus tXPI/rXPI when active, else
     // the messaging chain's configured static default stamp).
     const { stampCurrency, isLotusStamp } = useStampCurrency()
+    const primaryNetworkName = computed(() =>
+      isLotusStamp.value ? 'Lotus' : 'Monad',
+    )
     const emailGatewayFee = computed(() => {
       if (stampCurrency.value.kind === 'lotus') {
         return {
@@ -1320,6 +1328,7 @@ export default defineComponent({
     return {
       stampCurrency,
       isLotusStamp,
+      primaryNetworkName,
       emailGatewayFee,
       appearanceStore,
       settingsStore,

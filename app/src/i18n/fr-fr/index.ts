@@ -2106,7 +2106,7 @@ export const rawFrFR = {
     messagingNetwork: 'messages et timbres sur {network}',
     messagingNetworkOnly: 'messages sur {network}',
     testnetActiveBanner:
-      'Le réseau de test est actif sur Monad et tous les réseaux de règlement secondaires.',
+      'Le réseau de test est actif sur {network} et tous les réseaux de règlement secondaires.',
     mainnetActiveBanner:
       'Le réseau principal est actif. De vrais actifs sont utilisés pour les transactions et règlements.',
     mainnetLockedBanner:

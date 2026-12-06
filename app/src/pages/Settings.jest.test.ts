@@ -210,6 +210,33 @@ jest.mock('src/utils/apply-locale', () => ({
 }))
 
 import SettingsPage from './Settings.vue'
+import enUS from 'src/i18n/en-us'
+import frFR from 'src/i18n/fr-fr'
+import {
+  resetStampCurrencyStateForTest,
+  setStampCurrencyStateForTest,
+} from 'src/composables/useStampCurrency'
+
+type LocaleMessages = Record<string, unknown>
+
+function makeTranslator(messages: LocaleMessages) {
+  return (key: string, params?: Record<string, unknown>) => {
+    const value = key
+      .split('.')
+      .reduce<unknown>(
+        (acc, part) =>
+          acc && typeof acc === 'object'
+            ? (acc as LocaleMessages)[part]
+            : undefined,
+        messages,
+      )
+    if (typeof value !== 'string') return key
+    if (!params) return value
+    return value.replace(/\{(\w+)\}/g, (_m, k: string) =>
+      k in params ? String(params[k]) : `{${k}}`,
+    )
+  }
+}
 
 const Blank = { render: () => null }
 
@@ -236,6 +263,8 @@ function mountSettings(
   router: Router,
   qMocks: Record<string, any> = WIDE,
   renderSections = false,
+  translate: (key: string, params?: Record<string, unknown>) => string = key =>
+    key,
 ) {
   return shallowMount(SettingsPage, {
     global: {
@@ -249,6 +278,7 @@ function mountSettings(
                 'q-item',
                 'q-item-section',
                 'q-item-label',
+                'q-banner',
               ].map(name => [name, { template: '<div><slot /></div>' }]),
             )
           : {}),
@@ -282,7 +312,7 @@ function mountSettings(
         },
       },
       mocks: {
-        $t: (key: string) => key,
+        $t: translate,
         $q: { dark: { set: jest.fn() }, notify: jest.fn(), ...qMocks },
         $i18n: { locale: 'en-us' },
         $router: router,
@@ -728,6 +758,33 @@ describe('Network Environment & Chains Section', () => {
     expect(captions).toContain('Solana Devnet')
     expect(captions).toContain('walletPanel.monadTestnet')
     wrapper.unmount()
+  })
+
+  it('parameterizes the testnet active banner for Lotus vs EVM-only Monad builds in en-us and fr-fr', async () => {
+    const router = await openAt('/settings/networking')
+    try {
+      setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet' })
+      const enLotus = mountSettings(router, WIDE, true, makeTranslator(enUS))
+      expect(enLotus.get('[data-test="testnet-active-banner"]').text()).toBe(
+        'Testnet is active across Lotus and all secondary settlement networks.',
+      )
+      enLotus.unmount()
+
+      const frLotus = mountSettings(router, WIDE, true, makeTranslator(frFR))
+      expect(frLotus.get('[data-test="testnet-active-banner"]').text()).toBe(
+        'Le réseau de test est actif sur Lotus et tous les réseaux de règlement secondaires.',
+      )
+      frLotus.unmount()
+
+      setStampCurrencyStateForTest({ lotusNetwork: null })
+      const enMonad = mountSettings(router, WIDE, true, makeTranslator(enUS))
+      expect(enMonad.get('[data-test="testnet-active-banner"]').text()).toBe(
+        'Testnet is active across Monad and all secondary settlement networks.',
+      )
+      enMonad.unmount()
+    } finally {
+      resetStampCurrencyStateForTest()
+    }
   })
 
   it('states the main-balance network (the messaging chain when none is configured)', async () => {
