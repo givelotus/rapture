@@ -435,6 +435,23 @@ export default defineComponent({
       return candidate?.kind === 'group' ? candidate : null
     })
 
+    watch(
+      () => props.conversationId,
+      id => {
+        const candidate = chatStore.conversations[id]
+        const isDirect =
+          (candidate && candidate.kind !== 'group') ||
+          (!candidate && isChainAddress(id))
+        if (isDirect && typeof router?.replace === 'function') {
+          void router.replace({
+            path: `/chat/${encodeURIComponent(id)}`,
+            query: { info: 'true' },
+          })
+        }
+      },
+      { immediate: true },
+    )
+
     const currentEpoch = computed<number>(() => {
       return conversation.value?.groupState?.epoch ?? 0
     })

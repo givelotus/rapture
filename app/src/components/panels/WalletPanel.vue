@@ -338,7 +338,11 @@ function openBackup() {
   align-items: center;
   gap: 12px;
   flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   padding: 10px 12px;
   border: 0;
   background: transparent;
@@ -374,11 +378,15 @@ function openBackup() {
 }
 .wallet-row-content {
   min-width: 0;
+  overflow: hidden;
 }
 .wallet-row-name {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
   font-size: 15px;
   line-height: 20px;
   min-height: 20px;
@@ -386,9 +394,14 @@ function openBackup() {
 .wallet-row-name > span {
   min-width: 0;
   flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wallet-network-badge {
   flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 10px;
   line-height: 12px;
   padding: 2px 4px;

@@ -107,8 +107,9 @@
             >
               <span data-testid="chat-timestamp-date">{{
                 timestampParts.date
-              }}</span>
-              <span data-testid="chat-timestamp-time">{{
+              }}</span
+              >{{ ' '
+              }}<span data-testid="chat-timestamp-time">{{
                 timestampParts.time
               }}</span>
             </div>
@@ -702,11 +703,10 @@ export default defineComponent({
 
 .chat-list-metadata {
   display: none;
-  flex: 0 0 72px;
-  width: 72px;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
-  max-width: 72px;
-  padding-left: 4px;
+  padding-left: 8px;
 }
 
 .chat-list-metadata-unread {
@@ -724,9 +724,7 @@ export default defineComponent({
     font-size: 32px;
   }
   .chat-list-metadata {
-    flex-basis: 64px;
-    width: 64px;
-    max-width: 64px;
+    padding-left: 4px;
   }
 }
 

@@ -10,7 +10,15 @@
           :style="contactNameColorStyle"
           data-test="info-contact-name"
         >
-          {{ contact?.profile?.name || $t('chatRightDrawer.unknownContact') }}
+          {{
+            (contact?.profile?.name &&
+            contact.profile.name.trim() &&
+            contact.profile.name.trim() !== 'Loading...'
+              ? contact.profile.name
+              : null) ||
+            displayAddress ||
+            $t('chatRightDrawer.unknownContact')
+          }}
         </div>
         <div
           v-if="contact?.profile?.username"
