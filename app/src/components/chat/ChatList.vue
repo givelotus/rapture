@@ -23,14 +23,21 @@
               v-model="searchQuery"
               type="search"
               class="chat-search-native-input col"
-              :placeholder="
+              :placeholder="$t('chatList.searchPlaceholder')"
+              :title="
                 hasFinePointer
                   ? $t('chatList.searchShortcut', {
                       placeholder: $t('chatList.searchPlaceholder'),
                     })
                   : $t('chatList.searchPlaceholder')
               "
-              :aria-label="$t('chatList.searchPlaceholder')"
+              :aria-label="
+                hasFinePointer
+                  ? $t('chatList.searchShortcut', {
+                      placeholder: $t('chatList.searchPlaceholder'),
+                    })
+                  : $t('chatList.searchPlaceholder')
+              "
               data-test="chat-search-input"
               data-testid="chat-search-input"
               @keydown.esc="clearSearch"
