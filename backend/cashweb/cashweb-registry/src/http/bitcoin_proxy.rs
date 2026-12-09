@@ -917,6 +917,57 @@ fn validate_history_query(path: &str, query: Option<&str>) -> Result<(), RpcReje
     Ok(())
 }
 
+const MAX_EXPLORER_SNAPSHOT_TOKEN_LEN: usize = 256;
+const MAX_EXPLORER_RAW_QUERY_LEN: usize = 512;
+
+fn is_valid_snapshot_token(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_EXPLORER_SNAPSHOT_TOKEN_LEN
+        && value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(byte, b'-' | b'_' | b'.' | b':' | b'+' | b'/' | b'=')
+        })
+}
+
+fn validate_explorer_query(path: &str, query: Option<&str>) -> Result<(), RpcRejection> {
+    match path {
+        "v2/explorer/v1/status" => {
+            if query.is_some_and(|q| !q.is_empty()) {
+                return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query"));
+            }
+            Ok(())
+        }
+        "v2/explorer/v1/branches/outputs" => {
+            let Some(query) = query.filter(|q| !q.is_empty()) else {
+                return Ok(());
+            };
+            if query.len() > MAX_EXPLORER_RAW_QUERY_LEN || query.contains('&') {
+                return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query"));
+            }
+            let mut snapshot_token = false;
+            for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+                match key.as_ref() {
+                    "snapshot_token" if !snapshot_token => {
+                        if !is_valid_snapshot_token(value.as_ref()) {
+                            return Err(rpc_error(
+                                StatusCode::BAD_REQUEST,
+                                "invalid_indexer_query",
+                            ));
+                        }
+                        snapshot_token = true;
+                    }
+                    _ => return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query")),
+                }
+            }
+            if !snapshot_token {
+                return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query"));
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 fn invalid_indexer_body() -> RpcRejection {
     rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_body")
 }
@@ -1081,14 +1132,20 @@ fn chronik_policy(method: &Method, path: &str) -> Option<(bool, bool)> {
             ]
         ));
     // Lotus v2 Chronik's confirmed-only JSON routes (`/v2/*`), which a Lotus v2 wallet reads its
-    // coins and address history from. Other Chronik nodes answer them 404.
+    // coins, address history, and payment-code recovery snapshots from. Other Chronik nodes answer
+    // them 404.
     let public_get = public_get
         || (method == Method::GET
-            && matches!(parts.as_slice(), ["v2", "status"] | ["v2", "utxos", _, _]));
+            && matches!(
+                parts.as_slice(),
+                ["v2", "status"] | ["v2", "utxos", _, _] | ["v2", "explorer", "v1", "status"]
+            ));
     let public_post = method == Method::POST
         && matches!(
             parts.as_slice(),
-            ["script", "batch", "utxos" | "summary"] | ["v2", "branches", "utxos" | "outputs"]
+            ["script", "batch", "utxos" | "summary"]
+                | ["v2", "branches", "utxos" | "outputs"]
+                | ["v2", "explorer", "v1", "branches", "outputs"]
         );
     let broadcast =
         method == Method::POST && matches!(parts.as_slice(), ["broadcast-tx"] | ["broadcast-txs"]);
@@ -1177,6 +1234,7 @@ pub(crate) async fn issue_chronik_challenge(
     if chronik_policy(&method, &path).is_none() {
         return Err(rpc_error(StatusCode::FORBIDDEN, "indexer_endpoint_denied"));
     }
+    validate_explorer_query(&path, uri.query())?;
     let customer = parse_customer(&headers)?
         .ok_or_else(|| rpc_error(StatusCode::UNAUTHORIZED, "rpc_auth_failed"))?;
     challenge(
@@ -1253,6 +1311,7 @@ async fn proxy_chronik_inner(
     let path = canonical_chronik_path(&path)?;
     let (public, broadcast) = chronik_policy(&method, &path)
         .ok_or_else(|| rpc_error(StatusCode::FORBIDDEN, "indexer_endpoint_denied"))?;
+    validate_explorer_query(&path, uri.query())?;
     require_verified(chain.chronik_upstreams())
         .map_err(|error| preflight_broadcast_error(error, broadcast))?;
     if body.len() > runtime.max_request_bytes {
@@ -1666,7 +1725,25 @@ mod tests {
             chronik_policy(&Method::POST, "v2/branches/outputs"),
             Some((true, false))
         );
+        // Lotus v2 Explorer v1 payment-code recovery routes (strictly allowlisted).
+        assert_eq!(
+            chronik_policy(&Method::GET, "v2/explorer/v1/status"),
+            Some((true, false))
+        );
+        assert_eq!(chronik_policy(&Method::POST, "v2/explorer/v1/status"), None);
+        assert_eq!(
+            chronik_policy(&Method::POST, "v2/explorer/v1/branches/outputs"),
+            Some((true, false))
+        );
+        assert_eq!(
+            chronik_policy(&Method::GET, "v2/explorer/v1/branches/outputs"),
+            None
+        );
         assert_eq!(chronik_policy(&Method::GET, "v2/explorer/v1/blocks"), None);
+        assert_eq!(
+            chronik_policy(&Method::GET, "v2/explorer/v1/transactions/by-id/aa/outputs"),
+            None
+        );
         assert_eq!(chronik_policy(&Method::POST, "v2/status"), None);
     }
 
@@ -1684,6 +1761,81 @@ mod tests {
         );
         assert!(validate_history_query("script/p2pkh/aa/history", Some("page_size=201")).is_err());
         assert!(validate_history_query("script/p2pkh/aa/history", Some("page=0&page=1")).is_err());
+
+        assert!(validate_explorer_query("v2/explorer/v1/status", None).is_ok());
+        assert!(validate_explorer_query("v2/explorer/v1/status", Some("")).is_ok());
+        assert!(validate_explorer_query("v2/explorer/v1/status", Some("foo=bar")).is_err());
+
+        assert!(validate_explorer_query("v2/explorer/v1/branches/outputs", None).is_ok());
+        assert!(validate_explorer_query("v2/explorer/v1/branches/outputs", Some("")).is_ok());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=snapshot-5555")
+        )
+        .is_ok());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some(&format!(
+                "snapshot_token={}",
+                "a".repeat(MAX_EXPLORER_SNAPSHOT_TOKEN_LEN)
+            ))
+        )
+        .is_ok());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some(&format!(
+                "snapshot_token={}",
+                "a".repeat(MAX_EXPLORER_SNAPSHOT_TOKEN_LEN + 1)
+            ))
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=")
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=a&snapshot_token=b")
+        )
+        .is_err());
+        assert!(
+            validate_explorer_query("v2/explorer/v1/branches/outputs", Some("unknown=1")).is_err()
+        );
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=ok&unknown=1")
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=bad%26value")
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=bad%20value")
+        )
+        .is_err());
+        assert!(validate_explorer_query("v2/explorer/v1/branches/outputs", Some("&")).is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some(&"&".repeat(MAX_EXPLORER_RAW_QUERY_LEN + 10))
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=snapshot-5555&")
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some(&format!(
+                "snapshot_token={}",
+                "%61".repeat(MAX_EXPLORER_SNAPSHOT_TOKEN_LEN)
+            ))
+        )
+        .is_err());
 
         let body = ScriptBatchRequestWire {
             params: Some(ScriptBatchParamsWire {
@@ -2570,6 +2722,381 @@ mod tests {
             json_resp["result"],
             "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
         );
+    }
+
+    #[tokio::test]
+    async fn chronik_explorer_v1_payment_code_routes_are_strictly_allowlisted() {
+        let upstream_calls = Arc::new(AtomicUsize::new(0));
+        let status_calls = Arc::clone(&upstream_calls);
+        let outputs_calls = Arc::clone(&upstream_calls);
+        let blocks_calls = Arc::clone(&upstream_calls);
+
+        let upstream = Router::new()
+            .route(
+                "/v2/explorer/v1/status",
+                routing::get(move || {
+                    let calls = Arc::clone(&status_calls);
+                    async move {
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        Json(json!({
+                            "ready": true,
+                            "capabilities": { "branches": true, "outputs": true }
+                        }))
+                    }
+                }),
+            )
+            .route(
+                "/v2/explorer/v1/branches/outputs",
+                routing::post(
+                    move |OriginalUri(uri): OriginalUri, headers: HeaderMap, body: Bytes| {
+                        let calls = Arc::clone(&outputs_calls);
+                        async move {
+                            calls.fetch_add(1, Ordering::SeqCst);
+                            assert_eq!(
+                                headers
+                                    .get(axum::http::header::CONTENT_TYPE)
+                                    .and_then(|v| v.to_str().ok()),
+                                Some("application/json")
+                            );
+                            let parsed: Value = serde_json::from_slice(&body).unwrap();
+                            Json(json!({
+                                "query": uri.query(),
+                                "echo": parsed,
+                                "data": { "items": [], "next_cursor": null, "exhausted": true }
+                            }))
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/v2/explorer/v1/blocks",
+                routing::get(move || {
+                    let calls = Arc::clone(&blocks_calls);
+                    async move {
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        Json(json!({ "blocks": [] }))
+                    }
+                }),
+            );
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        serve(listener, upstream);
+
+        let upstream_url: Url = format!("http://{addr}").parse().unwrap();
+        let runtime = Arc::new(BitcoinProxyRuntime {
+            chains: Arc::new(RelayChains::for_test("monad-testnet").with_bitcoin(
+                BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![upstream_url]),
+            )),
+            client: reqwest::Client::new(),
+            auth: RpcAuthState::new(),
+            network_tag: vec![],
+            permits: Arc::new(Semaphore::new(4)),
+            ingress_permits: Arc::new(Semaphore::new(4)),
+            max_request_bytes: 1024,
+            max_response_bytes: 4096,
+            timeout: Duration::from_secs(2),
+            chronik_quota: FixedHourQuota::new(100),
+            capability_ttl: Duration::from_secs(60 * 60),
+            cooldowns: UpstreamCooldownTracker::default(),
+            customer_quota: Arc::new(FixedHourQuota::new(10_000)),
+        });
+        let (capability, _) = runtime.auth.issue_capability(
+            Address([9; 20]),
+            "lotus-testnet",
+            now_ms(),
+            60 * 60 * 1000,
+        );
+        let (router, _keep) = relay_with(runtime);
+        let ip: IpAddr = "192.0.2.10".parse().unwrap();
+
+        // 1. GET v2/explorer/v1/status is allowed (public read).
+        let status_ok = router
+            .clone()
+            .oneshot(
+                Request::get("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status")
+                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(status_ok.status(), StatusCode::OK);
+        assert_eq!(
+            status_ok
+                .headers()
+                .get(axum::http::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/json")
+        );
+        let status_body: Value =
+            serde_json::from_slice(&hyper::body::to_bytes(status_ok.into_body()).await.unwrap())
+                .unwrap();
+        assert_eq!(status_body["ready"], true);
+
+        // 2. POST v2/explorer/v1/status is denied with 403.
+        let status_post_denied = router
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/status"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(status_post_denied.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            error_code(status_post_denied).await,
+            "indexer_endpoint_denied"
+        );
+
+        // 3. POST v2/explorer/v1/branches/outputs without query param is allowed.
+        let req_body = json!({
+            "any_branch": ["aa"],
+            "page_size": 50,
+            "include_burn": false,
+            "cursor": null
+        });
+        let outputs_no_query = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/branches/outputs")
+                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outputs_no_query.status(), StatusCode::OK);
+        assert_eq!(
+            outputs_no_query
+                .headers()
+                .get(axum::http::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/json")
+        );
+        let outputs_no_query_body: Value = serde_json::from_slice(
+            &hyper::body::to_bytes(outputs_no_query.into_body())
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(outputs_no_query_body["query"], Value::Null);
+        assert_eq!(outputs_no_query_body["echo"], req_body);
+
+        // 4. POST v2/explorer/v1/branches/outputs with valid ?snapshot_token=... is allowed.
+        let outputs_with_token = router
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(req_body.to_string()))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outputs_with_token.status(), StatusCode::OK);
+        let outputs_with_token_body: Value = serde_json::from_slice(
+            &hyper::body::to_bytes(outputs_with_token.into_body())
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            outputs_with_token_body["query"],
+            "snapshot_token=snapshot-5555"
+        );
+        assert_eq!(outputs_with_token_body["echo"], req_body);
+
+        // 5. GET v2/explorer/v1/branches/outputs is denied with 403.
+        let outputs_get_denied = router
+            .clone()
+            .oneshot(
+                Request::get(format!(
+                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outputs_get_denied.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            error_code(outputs_get_denied).await,
+            "indexer_endpoint_denied"
+        );
+
+        // 6. Unknown query param on POST v2/explorer/v1/branches/outputs is rejected with 400.
+        let outputs_unknown_query = router
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs?unknown=1"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(req_body.to_string()))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outputs_unknown_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            error_code(outputs_unknown_query).await,
+            "invalid_indexer_query"
+        );
+
+        // 7. Unknown query param alongside valid snapshot_token is also rejected with 400.
+        let outputs_extra_query = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&extra=1")
+                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outputs_extra_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            error_code(outputs_extra_query).await,
+            "invalid_indexer_query"
+        );
+
+        // 8. GET v2/explorer/v1/blocks remains denied with 403 and never reaches upstream.
+        let blocks_denied = router
+            .clone()
+            .oneshot(
+                Request::get(format!(
+                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/blocks"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(blocks_denied.status(), StatusCode::FORBIDDEN);
+        assert_eq!(error_code(blocks_denied).await, "indexer_endpoint_denied");
+
+        // 9. GET v2/explorer/v1/status?foo=bar is rejected with 400 and never reaches upstream.
+        let status_bad_query = router
+            .clone()
+            .oneshot(
+                Request::get("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status?foo=bar")
+                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(status_bad_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error_code(status_bad_query).await, "invalid_indexer_query");
+
+        // 10. Raw `&`, repeated `&`, and trailing `&` queries on branches/outputs are rejected with 400.
+        let repeated_amp = format!("?{}", "&".repeat(MAX_EXPLORER_RAW_QUERY_LEN + 10));
+        for bad_query in [
+            "?&",
+            repeated_amp.as_str(),
+            "?snapshot_token=snapshot-5555&",
+        ] {
+            let bad_resp = router
+                .clone()
+                .oneshot(
+                    Request::post(format!(
+                        "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs{bad_query}"
+                    ))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST, "{bad_query}");
+            assert_eq!(error_code(bad_resp).await, "invalid_indexer_query");
+        }
+
+        // 11. Signed challenge endpoint (`POST .../chronik-auth/v2/explorer/...`) enforces the same policy & query rules.
+        let customer = Address([9; 20]).to_hex();
+        let auth_ok = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555")
+                    .header(PROXY_METHOD_HEADER, "POST")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_ok.status(), StatusCode::OK);
+
+        let auth_status_ok = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
+                    .header(PROXY_METHOD_HEADER, "GET")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_status_ok.status(), StatusCode::OK);
+
+        let auth_wrong_method = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
+                    .header(PROXY_METHOD_HEADER, "POST")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_wrong_method.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            error_code(auth_wrong_method).await,
+            "indexer_endpoint_denied"
+        );
+
+        let auth_wrong_route = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/blocks")
+                    .header(PROXY_METHOD_HEADER, "GET")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_wrong_route.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            error_code(auth_wrong_route).await,
+            "indexer_endpoint_denied"
+        );
+
+        let auth_bad_query = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&")
+                    .header(PROXY_METHOD_HEADER, "POST")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_bad_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error_code(auth_bad_query).await, "invalid_indexer_query");
+
+        assert_eq!(upstream_calls.load(Ordering::SeqCst), 3);
     }
     #[tokio::test]
     #[ignore = "requires explicitly approved FRANK_QUOTA_TEST_REDIS_URL"]
