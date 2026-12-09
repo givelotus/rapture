@@ -12,6 +12,7 @@
       v-if="parsed"
       class="ui-icon__svg"
       :viewBox="parsed.viewBox"
+      fill="currentColor"
       focusable="false"
       aria-hidden="true"
     >

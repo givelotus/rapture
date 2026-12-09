@@ -294,6 +294,32 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
       expect(clickSpy).toHaveBeenCalledTimes(1)
       fileWrapper.unmount()
     })
+
+    it('assigns unique ids to multiple UiInput instances and links each label', () => {
+      const Host = defineComponent({
+        components: { UiInput },
+        template: `
+          <div>
+            <UiInput label="Display name" model-value="" />
+            <UiInput label="Location" model-value="" />
+          </div>
+        `,
+      })
+      const wrapper = mount(Host)
+      const labels = wrapper.findAll('label.ui-input__label')
+      const inputs = wrapper.findAll('input.ui-input__native')
+      expect(labels).toHaveLength(2)
+      expect(inputs).toHaveLength(2)
+
+      const firstId = inputs[0].attributes('id')
+      const secondId = inputs[1].attributes('id')
+      expect(firstId).toBeTruthy()
+      expect(secondId).toBeTruthy()
+      expect(firstId).not.toBe(secondId)
+      expect(labels[0].attributes('for')).toBe(firstId)
+      expect(labels[1].attributes('for')).toBe(secondId)
+      wrapper.unmount()
+    })
   })
 
   describe('UiScrollArea (C10)', () => {

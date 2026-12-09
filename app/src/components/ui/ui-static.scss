@@ -219,12 +219,25 @@
     color: var(--q-warning);
   }
 
-  &--disabled {
-    opacity: 0.55;
+  &--disabled,
+  &:disabled {
+    opacity: 0.45;
+    filter: saturate(0.35);
     cursor: not-allowed;
 
     &.ui-btn--filled-primary {
-      opacity: 0.72;
+      opacity: 0.48;
+      filter: saturate(0.25);
+      background: color-mix(
+        in srgb,
+        var(--q-primary) 45%,
+        var(--q-color-bg-active, #6b7280)
+      );
+      color: color-mix(
+        in srgb,
+        var(--q-on-primary-color-text, #ffffff) 82%,
+        transparent
+      );
     }
   }
 }
@@ -356,10 +369,6 @@
   &--disabled {
     opacity: 0.55;
     cursor: not-allowed;
-
-    &.ui-btn--filled-primary {
-      opacity: 0.72;
-    }
   }
 
   &__avatar {
@@ -456,6 +465,15 @@
   &--focused &__control {
     border-color: var(--q-primary);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-primary) 22%, transparent);
+  }
+
+  &__control input:focus,
+  &__control input:focus-visible,
+  &__control textarea:focus,
+  &__control textarea:focus-visible {
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
   }
 
   &--error &__control {
@@ -698,10 +716,6 @@
   &--disabled {
     opacity: 0.55;
     cursor: not-allowed;
-
-    &.ui-btn--filled-primary {
-      opacity: 0.72;
-    }
   }
 
   &__remove {
