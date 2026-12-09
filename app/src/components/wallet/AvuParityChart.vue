@@ -301,6 +301,7 @@
 </template>
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import { UiButton, UiCard } from 'src/components/ui'
 import { isDarkTheme } from 'src/utils/theme'
 import {
@@ -337,13 +338,28 @@ const activeLocale = computed(() => {
       | { $i18n?: { locale?: string | { value?: string } } }
       | undefined
   )?.$i18n?.locale
-  const raw =
+  const rawProxy =
     typeof proxyLocale === 'string'
       ? proxyLocale
       : typeof proxyLocale?.value === 'string'
       ? proxyLocale.value
       : undefined
-  return raw || undefined
+  if (rawProxy) return rawProxy
+
+  try {
+    const pinia = getActivePinia()
+    const storeLocale = pinia?.state?.value?.appearance?.locale
+    if (typeof storeLocale === 'string' && storeLocale) {
+      return storeLocale
+    }
+  } catch {
+    // Ignore when Pinia is not active in standalone unit tests.
+  }
+
+  if (typeof document !== 'undefined' && document.documentElement?.lang) {
+    return document.documentElement.lang
+  }
+  return undefined
 })
 
 const isDark = computed(() => isDarkTheme.value)

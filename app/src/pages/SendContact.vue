@@ -193,8 +193,9 @@
           <UiCardActions align="right" class="wrap">
             <UiButton
               :label="$t('sendContactDialog.cancel')"
-              color="negative"
               flat
+              no-caps
+              class="send-contact-cancel-btn"
               data-test="send-contact-cancel-button"
               @click="cancelEdit"
             />

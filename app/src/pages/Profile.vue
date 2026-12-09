@@ -595,6 +595,20 @@ export default defineComponent({
 .profile-body :deep(.profile-tab-panel) {
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
+.profile-body :deep(.profile-splitter--horizontal .ui-tabs__list) {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.profile-body :deep(.profile-splitter--horizontal .ui-tabs__trigger) {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+}
 .profile-actions {
   flex: 0 0 auto;
   flex-shrink: 0;
