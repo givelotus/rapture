@@ -10,6 +10,11 @@
         <UiSeparator />
         <UiListItem class="wallet-header-item">
           <span>{{ $t('walletPanel.title') }}</span>
+          <template #side>
+            <div class="wallet-row-status-section">
+              <mailbox-status-indicator class="wallet-row-status-indicator" />
+            </div>
+          </template>
         </UiListItem>
         <UiSeparator />
 
@@ -67,11 +72,6 @@
                 </span>
               </span>
             </button>
-            <template v-if="wallet.isMessaging" #side>
-              <div class="wallet-row-status-section">
-                <mailbox-status-indicator class="wallet-row-status-indicator" />
-              </div>
-            </template>
           </UiListItem>
         </template>
         <!-- Networks this relay does not serve: listed once, folded away, not one row each. -->
@@ -484,6 +484,8 @@ function openBackup() {
 }
 
 .active-chat-list-item {
+  width: 100%;
+  box-sizing: border-box;
   background: var(--q-color-bg-active);
   color: var(--q-theme-primary-text, var(--q-primary));
 }

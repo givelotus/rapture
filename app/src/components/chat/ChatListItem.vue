@@ -756,11 +756,15 @@ export default defineComponent({
 @container (min-width: 240px) {
   .chat-list-metadata {
     display: flex;
+    flex-shrink: 0;
   }
   .chat-list-timestamp {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 }
 </style>

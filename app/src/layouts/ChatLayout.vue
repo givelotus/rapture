@@ -71,7 +71,7 @@
             :aria-label="$t('a11y.openNavigation')"
             :aria-expanded="myDrawerOpen"
           />
-          <div class="ui-toolbar__title h6">
+          <div class="ui-toolbar__title h6 ellipsis chat-header-nowrap">
             {{ $t('chatList.directMessages') }}
           </div>
           <div class="col" />
@@ -995,7 +995,14 @@ export default defineComponent({
 }
 .group-info-layer {
   position: absolute;
-  inset: 0;
+  top: var(--ui-header-height, 50px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.chat-header-nowrap {
+  white-space: nowrap;
 }
 
 .chat-view-shell > :deep(.chat-container) {

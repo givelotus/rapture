@@ -1526,13 +1526,22 @@ export default defineComponent({
         })
         return
       }
-      const wallet = useMonadWallet()
-      const recipient = this.recipientAddress || this.address
-      const currency = stampCurrencyOf(this)
-      const stampValue =
-        this.conversation?.kind === 'group'
-          ? 0n
-          : currency.fromDisplayAmount(this.stampAmount)
+      let wallet: ReturnType<typeof useMonadWallet>
+      let recipient: string
+      let currency: ReturnType<typeof stampCurrencyOf>
+      let stampValue: bigint
+      try {
+        wallet = useMonadWallet()
+        recipient = this.recipientAddress || this.address
+        currency = stampCurrencyOf(this)
+        stampValue =
+          this.conversation?.kind === 'group'
+            ? 0n
+            : currency.fromDisplayAmount(this.stampAmount)
+      } catch (err) {
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+        return
+      }
       // The composer's default stamp is only the delivery fee; a stamp the user set is theirs.
       const stampIsDeliveryFee = this.isDefaultStampMode
       if (
