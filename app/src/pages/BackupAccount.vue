@@ -1,8 +1,8 @@
 <template>
   <div class="backup-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           flat
           dense
           class="q-px-sm"
@@ -11,12 +11,12 @@
           data-test="backup-back"
           @click="cancel"
         />
-        <q-toolbar-title class="h6">
+        <div class="col ellipsis h6 q-ml-sm">
           {{ $t('accountRecovery.backup_account_codex32') }}
-        </q-toolbar-title>
+        </div>
         <extension-popout-btn />
         <!-- Phones: back only; the navigation menu belongs to top-level pages. -->
-        <q-btn
+        <UiButton
           v-if="!narrow"
           flat
           dense
@@ -26,19 +26,19 @@
           data-test="backup-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-      </q-toolbar>
-    </q-header>
-    <q-page-container
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer
       class="backup-page-container col full-height overflow-hidden"
     >
-      <q-page
+      <UiPage
         class="backup-page q-ma-none col full-height"
         data-test="backup-account-page"
       >
-        <q-card flat class="backup-card bg-transparent">
-          <q-card-section class="backup-section">
+        <UiCard flat class="backup-card bg-transparent">
+          <UiCardSection class="backup-section">
             <div v-if="!backupUnavailable" class="backup-controls">
-              <q-btn
+              <UiButton
                 outline
                 no-caps
                 size="sm"
@@ -50,25 +50,23 @@
                 data-test="codex32-scheme-btn"
                 @click="cyclePreset"
               />
-              <q-btn
+              <UiButton
                 flat
                 round
                 dense
                 size="sm"
                 icon="tune"
                 color="primary"
+                :tooltip="$t('accountRecovery.configure_scheme')"
+                :aria-label="$t('accountRecovery.configure_scheme')"
                 :disable="backupLoading"
                 data-test="codex32-custom-scheme-btn"
                 @click="toggleCustomConfig"
-              >
-                <q-tooltip>{{
-                  $t('accountRecovery.configure_scheme')
-                }}</q-tooltip>
-              </q-btn>
+              />
             </div>
             <div
               v-if="backupShares.length > 0"
-              class="text-caption text-grey-8 q-mt-xs"
+              class="text-caption backup-muted q-mt-xs"
               data-test="backup-explainer"
             >
               {{
@@ -79,9 +77,9 @@
               }}
               {{ $t('accountRecovery.codex32_backup_sets_do_not_mix') }}
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section
+          <UiCardSection
             v-if="showCustomConfig && !backupUnavailable"
             class="backup-section"
             data-test="custom-scheme-section"
@@ -92,7 +90,7 @@
               </div>
               <div class="backup-custom-controls">
                 <div class="backup-custom-input">
-                  <q-input
+                  <UiInput
                     v-model.number="customThreshold"
                     type="number"
                     dense
@@ -104,7 +102,7 @@
                   />
                 </div>
                 <div class="backup-custom-input">
-                  <q-input
+                  <UiInput
                     v-model.number="customCount"
                     type="number"
                     dense
@@ -116,7 +114,7 @@
                   />
                 </div>
                 <div class="col-auto">
-                  <q-btn
+                  <UiButton
                     unelevated
                     no-caps
                     size="sm"
@@ -127,7 +125,7 @@
                     @click="applyCustom"
                   />
                 </div>
-                <q-btn
+                <UiButton
                   flat
                   no-caps
                   :label="$t('accountRecovery.cancel_scheme')"
@@ -136,15 +134,15 @@
                 />
               </div>
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section class="backup-section">
+          <UiCardSection class="backup-section">
             <div
               v-if="backupLoading"
               class="text-center q-pa-lg"
               data-test="backup-loading"
             >
-              <q-spinner color="primary" size="2.5em" />
+              <UiSpinner color="primary" size="2.5em" />
               <div class="q-mt-md text-body2">
                 {{ $t('accountRecovery.generating_codex32_backup_shares') }}
               </div>
@@ -165,7 +163,7 @@
               {{ backupError }}
             </div>
             <div v-else class="q-gutter-y-sm" data-test="backup-shares-list">
-              <div class="text-caption text-grey-8" data-test="backup-privacy">
+              <div class="text-caption backup-muted" data-test="backup-privacy">
                 {{ $t('accountRecovery.recovery_shares_privacy') }}
               </div>
               <div
@@ -181,7 +179,7 @@
                       }`
                     }}
                   </div>
-                  <q-btn
+                  <UiButton
                     flat
                     dense
                     no-caps
@@ -210,24 +208,22 @@
                 {{ copyStatus }}
               </div>
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section
+          <UiCardSection
             v-if="!backupUnavailable"
             class="backup-section q-pt-none"
           >
-            <q-expansion-item
+            <UiAccordion
               v-model="showVerifySection"
-              icon="verified"
               :label="$t('accountRecovery.verify_shards_title')"
-              header-class="text-weight-medium text-grey-8"
               data-test="verify-shards-expansion"
             >
               <div class="verify-shards-box q-pa-sm rounded-borders q-mt-xs">
-                <div class="text-caption text-grey-8 q-mb-sm">
+                <div class="text-caption backup-muted q-mb-sm">
                   {{ $t('accountRecovery.verify_shards_explainer') }}
                 </div>
-                <q-input
+                <UiInput
                   v-model="verifyInput"
                   type="textarea"
                   outlined
@@ -237,12 +233,10 @@
                   "
                   :maxlength="7000"
                   autocomplete="off"
-                  autocorrect="off"
-                  :spellcheck="false"
                   data-test="verify-shards-input"
                 />
                 <div class="row q-gutter-sm q-mt-sm items-center">
-                  <q-btn
+                  <UiButton
                     unelevated
                     no-caps
                     size="sm"
@@ -255,7 +249,7 @@
                     :loading="verifyLoading"
                     @click="verifyShards"
                   />
-                  <q-btn
+                  <UiButton
                     v-if="verifyInput"
                     flat
                     no-caps
@@ -282,11 +276,11 @@
                   {{ verifyError }}
                 </div>
               </div>
-            </q-expansion-item>
-          </q-card-section>
+            </UiAccordion>
+          </UiCardSection>
 
-          <q-card-actions align="right" class="q-pa-none">
-            <q-btn
+          <UiCardActions align="right" class="q-pa-none">
+            <UiButton
               flat
               no-caps
               :label="$t('settings.back')"
@@ -294,10 +288,10 @@
               data-test="backup-done"
               @click="cancel"
             />
-          </q-card-actions>
-        </q-card>
-      </q-page>
-    </q-page-container>
+          </UiCardActions>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -305,6 +299,19 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import ExtensionPopoutBtn from '../components/navigation/ExtensionPopoutBtn.vue'
+import {
+  UiAccordion,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiHeader,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiSpinner,
+  UiToolbar,
+} from 'src/components/ui'
 import { useCodex32Backup } from '../composables/useCodex32Backup'
 import { goBack } from '../utils/navigation'
 import {
@@ -508,6 +515,10 @@ onBeforeUnmount(clearShares)
 .backup-custom-input {
   flex: 1 1 120px;
   min-width: 0;
+}
+
+.backup-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
 }
 
 .share-card {

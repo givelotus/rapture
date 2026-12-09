@@ -11,27 +11,19 @@ describe('Changelog layout and rendering', () => {
           $t: (key: string) => key,
         },
         stubs: {
-          QHeader: { template: '<header><slot /></header>' },
-          QToolbar: { template: '<div><slot /></div>' },
-          QToolbarTitle: { template: '<h1><slot /></h1>' },
-          QBtn: {
-            props: ['icon', 'ariaLabel'],
-            emits: ['click'],
-            template:
-              '<button :aria-label="ariaLabel" @click="$emit(\'click\')"><slot /></button>',
-          },
-          QPageContainer: {
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: {
             template:
               '<main class="col full-height overflow-hidden"><slot /></main>',
           },
-          QPage: {
+          UiPage: {
             props: ['styleFn'],
             template: '<section><slot /></section>',
           },
-          QScrollArea: {
+          UiScrollArea: {
             template: '<div class="scroll-area-stub"><slot /></div>',
           },
-          QPageSticky: { template: '<div><slot /></div>' },
         },
       },
     })

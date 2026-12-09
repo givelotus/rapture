@@ -1,8 +1,8 @@
 <template>
   <div class="settings-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           v-if="sectionOnly"
           flat
           dense
@@ -12,7 +12,7 @@
           data-test="settings-back"
           @click="closeSection"
         />
-        <q-btn
+        <UiButton
           v-else
           flat
           dense
@@ -22,17 +22,19 @@
           data-test="settings-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-        <q-toolbar-title class="h6" data-test="settings-title">{{
-          sectionOnly && activeSectionDef
-            ? $t(activeSectionDef.labelKey)
-            : $t('settings.title')
-        }}</q-toolbar-title>
-        <q-space />
+        <div class="h6 ellipsis q-ml-sm" data-test="settings-title">
+          {{
+            sectionOnly && activeSectionDef
+              ? $t(activeSectionDef.labelKey)
+              : $t('settings.title')
+          }}
+        </div>
+        <div class="col" />
         <extension-popout-btn />
-      </q-toolbar>
-    </q-header>
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="settings-page q-ma-none q-pa-none row no-wrap col full-height overflow-hidden"
         :style-fn="pageStyle"
       >
@@ -45,37 +47,34 @@
           :aria-label="$t('settings.title')"
           data-test="settings-list"
         >
-          <q-list class="settings-group q-mb-md">
+          <UiList class="settings-group q-mb-md">
             <div class="settings-profile-row row items-center no-wrap">
-              <q-item
+              <UiListItem
                 clickable
-                v-ripple
                 class="col"
                 data-test="settings-row-profile"
                 @click="openRoute('/profile')"
               >
-                <q-item-section avatar>
-                  <q-avatar rounded size="48px">
+                <template #avatar>
+                  <UiAvatar rounded size="48px">
                     <img
                       :src="profileAvatar(myAvatar, myAddress || '')"
                       alt=""
                     />
-                  </q-avatar>
-                </q-item-section>
-                <q-item-section>
-                  <q-item-label class="text-weight-medium" lines="1">{{
-                    myName || $t('SettingPanel.profile')
-                  }}</q-item-label>
-                  <q-item-label caption lines="1">{{
-                    $t('settings.profileRowCaption')
-                  }}</q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <q-icon name="chevron_right" />
-                </q-item-section>
-              </q-item>
+                  </UiAvatar>
+                </template>
+                <div class="text-weight-medium ellipsis">
+                  {{ myName || $t('SettingPanel.profile') }}
+                </div>
+                <div class="text-caption settings-muted ellipsis">
+                  {{ $t('settings.profileRowCaption') }}
+                </div>
+                <template #side>
+                  <UiIcon name="chevron_right" />
+                </template>
+              </UiListItem>
               <div class="q-pr-sm row no-wrap items-center">
-                <q-btn
+                <UiButton
                   flat
                   round
                   dense
@@ -86,35 +85,32 @@
                 />
               </div>
             </div>
-          </q-list>
+          </UiList>
 
-          <q-list
+          <UiList
             v-for="(group, index) in rowGroups"
             :key="index"
             class="settings-group q-mb-md"
           >
             <template v-for="(row, rowIndex) in group" :key="row.id">
-              <q-separator v-if="rowIndex > 0" inset="item" />
-              <q-item
+              <UiSeparator v-if="rowIndex > 0" inset />
+              <UiListItem
                 clickable
-                v-ripple
                 :active="wide && row.section === activeSection"
                 active-class="settings-row--active"
                 :data-test="`settings-row-${row.id}`"
                 @click="openRow(row)"
               >
-                <q-item-section avatar>
-                  <q-icon :name="row.icon" color="primary" />
-                </q-item-section>
-                <q-item-section>
-                  <q-item-label>{{ $t(row.labelKey) }}</q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <q-icon name="chevron_right" />
-                </q-item-section>
-              </q-item>
+                <template #avatar>
+                  <UiIcon :name="row.icon" color="primary" />
+                </template>
+                <div>{{ $t(row.labelKey) }}</div>
+                <template #side>
+                  <UiIcon name="chevron_right" />
+                </template>
+              </UiListItem>
             </template>
-          </q-list>
+          </UiList>
         </nav>
 
         <section
@@ -134,7 +130,7 @@
             </div>
 
             <template v-if="activeSection === 'networking'">
-              <q-input
+              <UiInput
                 outlined
                 v-model="updateInterval"
                 :label="$t('settings.contactRefreshInterval')"
@@ -150,7 +146,7 @@
                 @update:model-value="updateIntervalField.schedule()"
                 @blur="updateIntervalField.commitNow()"
               />
-              <q-separator class="q-my-md" />
+              <UiSeparator class="q-my-md" />
               <div class="text-subtitle2 q-mb-sm">
                 {{ $t('settings.networkModeTitle') }}
               </div>
@@ -168,40 +164,42 @@
                     {{ $t('settings.mainnetLockedBanner') }}
                   </div>
                 </div>
-                <q-toggle
+                <UiSwitch
                   :model-value="isTestnetMode"
-                  disable
-                  color="warning"
+                  disabled
+                  :aria-label="$t('settings.testnetMode')"
                   data-test="testnet-mode-toggle"
                 />
               </div>
-              <q-banner
+              <UiBanner
                 v-if="isTestnetMode"
                 dense
                 rounded
+                tone="warning"
                 class="settings-mode-banner settings-mode-banner--testnet q-mb-md"
                 data-test="testnet-active-banner"
               >
                 <template #avatar>
-                  <q-icon name="info" color="warning" />
+                  <UiIcon name="info" color="warning" />
                 </template>
                 {{
                   $t('settings.testnetActiveBanner', {
                     network: primaryNetworkName,
                   })
                 }}
-              </q-banner>
-              <q-banner
+              </UiBanner>
+              <UiBanner
                 v-else
                 dense
                 rounded
+                tone="info"
                 class="settings-mode-banner settings-mode-banner--mainnet q-mb-md"
               >
                 <template #avatar>
-                  <q-icon name="verified" color="primary" />
+                  <UiIcon name="verified" color="primary" />
                 </template>
                 {{ $t('settings.mainnetActiveBanner') }}
-              </q-banner>
+              </UiBanner>
 
               <!-- Which network holds the main balance, and which one messages and stamps run
                 on: the build's configuration (QCLI_FRANK_BASE_CHAIN), stated, not chosen. -->
@@ -235,42 +233,40 @@
               >
                 {{ $t('settings.supportedChainsTitle') }}
               </div>
-              <q-list dense class="rounded-borders">
-                <q-item
+              <UiList dense class="rounded-borders">
+                <UiListItem
                   v-for="chain in supportedChains"
                   :key="chain.id"
                   class="settings-chain-item q-px-none"
                 >
-                  <q-item-section avatar style="min-width: 36px">
-                    <q-icon :name="chain.icon" size="20px" color="primary" />
-                  </q-item-section>
-                  <q-item-section>
-                    <q-item-label class="text-body2">
-                      {{ $t(chain.defaultNameKey) }}
-                    </q-item-label>
-                    <q-item-label caption>
-                      {{ getWalletNetworkLabel(chain, isTestnetMode, $t) }}
-                    </q-item-label>
-                  </q-item-section>
-                  <q-item-section side>
+                  <template #avatar>
+                    <UiIcon :name="chain.icon" size="20px" color="primary" />
+                  </template>
+                  <div class="text-body2">
+                    {{ $t(chain.defaultNameKey) }}
+                  </div>
+                  <div class="text-caption settings-muted">
+                    {{ getWalletNetworkLabel(chain, isTestnetMode, $t) }}
+                  </div>
+                  <template #side>
                     <!-- What the app can actually do on each network now, from the
                       chain registry. -->
-                    <q-badge
+                    <UiBadge
                       :color="
                         chainStatus(chain) === 'available'
                           ? isTestnetMode
                             ? 'warning'
                             : 'primary'
-                          : 'grey-7'
+                          : undefined
                       "
                       outline
                       :label="$t(chainStatusKey(chain))"
                       :data-test="`settings-chain-${chain.id}-status`"
                     />
-                  </q-item-section>
-                </q-item>
-              </q-list>
-              <q-separator class="q-my-md" />
+                  </template>
+                </UiListItem>
+              </UiList>
+              <UiSeparator class="q-my-md" />
               <div data-test="cold-vault-sweep-section">
                 <div class="row items-center justify-between q-mb-xs">
                   <div class="col">
@@ -284,15 +280,14 @@
                       {{ $t('settings.coldVaultSubtitle') }}
                     </div>
                   </div>
-                  <q-toggle
+                  <UiSwitch
                     v-model="coldVaultEnabled"
                     :aria-label="$t('settings.coldVaultEnabled')"
-                    color="primary"
                     data-test="cold-vault-enabled-toggle"
                     @update:model-value="toggleColdVault"
                   />
                 </div>
-                <q-input
+                <UiInput
                   v-model="coldVaultAddressInput"
                   :label="$t('settings.coldVaultAddressLabel')"
                   :hint="$t('settings.coldVaultAddressHint')"
@@ -315,7 +310,7 @@
                   >
                     {{ $t('settings.coldVaultAddressUnconfirmed') }}
                   </div>
-                  <q-btn
+                  <UiButton
                     unelevated
                     dense
                     no-caps
@@ -339,7 +334,7 @@
                   >
                     {{ $t('settings.coldVaultAddressStillStored') }}
                   </div>
-                  <q-btn
+                  <UiButton
                     outline
                     dense
                     no-caps
@@ -351,7 +346,7 @@
                     @click="reviewColdVaultAddressRemoval"
                   />
                 </div>
-                <q-input
+                <UiInput
                   v-model="coldVaultMaxHotBalanceInput"
                   :label="
                     $t('settings.coldVaultMaxHotBalanceLabel', {
@@ -379,7 +374,7 @@
                   {{ coldVaultError }}
                 </div>
                 <div class="row items-center justify-end q-gutter-x-sm q-mt-sm">
-                  <q-btn
+                  <UiButton
                     outline
                     dense
                     no-caps
@@ -393,12 +388,13 @@
                   />
                 </div>
               </div>
-              <q-dialog
-                v-model="coldVaultConfirmOpen"
+              <UiDialog
+                v-model:open="coldVaultConfirmOpen"
+                hide-header
                 data-test="cold-vault-confirm-dialog"
               >
-                <q-card class="cold-vault-confirm-card">
-                  <q-card-section
+                <UiCard class="cold-vault-confirm-card">
+                  <UiCardSection
                     class="text-h6"
                     data-test="cold-vault-confirm-title"
                   >
@@ -409,8 +405,8 @@
                         ? $t('settings.coldVaultConfirmTitleAndEnable')
                         : $t('settings.coldVaultConfirmTitle')
                     }}
-                  </q-card-section>
-                  <q-card-section class="q-pt-none">
+                  </UiCardSection>
+                  <UiCardSection class="q-pt-none">
                     <div class="text-caption settings-muted">
                       {{ $t('settings.coldVaultConfirmChain') }}
                     </div>
@@ -439,16 +435,16 @@
                           : $t('settings.coldVaultConfirmBody')
                       }}
                     </div>
-                  </q-card-section>
-                  <q-card-actions align="right">
-                    <q-btn
+                  </UiCardSection>
+                  <UiCardActions align="right">
+                    <UiButton
                       flat
                       no-caps
                       :label="$t('settings.coldVaultConfirmCancel')"
                       data-test="cold-vault-confirm-cancel"
                       @click="coldVaultConfirmOpen = false"
                     />
-                    <q-btn
+                    <UiButton
                       unelevated
                       no-caps
                       :color="
@@ -464,9 +460,9 @@
                       data-test="cold-vault-confirm-accept"
                       @click="confirmColdVaultDialog"
                     />
-                  </q-card-actions>
-                </q-card>
-              </q-dialog>
+                  </UiCardActions>
+                </UiCard>
+              </UiDialog>
             </template>
 
             <template v-else-if="activeSection === 'appearance'">
@@ -474,21 +470,34 @@
                 <div class="text-subtitle2 q-mb-sm">
                   {{ $t('settings.darkMode') }}
                 </div>
-                <q-btn-toggle
-                  v-model="colorScheme"
-                  no-caps
-                  unelevated
-                  toggle-color="primary"
-                  :options="colorSchemeOptions"
+                <div
+                  role="radiogroup"
+                  :aria-label="$t('settings.darkMode')"
+                  class="row q-gutter-xs"
                   data-test="color-scheme-toggle"
-                />
+                >
+                  <UiButton
+                    v-for="opt in colorSchemeOptions"
+                    :key="opt.value"
+                    :outline="colorScheme !== opt.value"
+                    :unelevated="colorScheme === opt.value"
+                    :color="colorScheme === opt.value ? 'primary' : undefined"
+                    no-caps
+                    size="sm"
+                    role="radio"
+                    :aria-checked="colorScheme === opt.value"
+                    :label="opt.label"
+                    :data-value="opt.value"
+                    @click="colorScheme = opt.value"
+                  />
+                </div>
               </div>
               <div class="q-mb-lg">
                 <div class="text-subtitle2 q-mb-sm">
                   {{ $t('settings.themeTitle') }}
                 </div>
                 <div class="row q-gutter-sm">
-                  <q-chip
+                  <UiChip
                     v-for="stone in themeOptions"
                     :key="stone.id"
                     clickable
@@ -499,13 +508,13 @@
                     class="cursor-pointer"
                     :data-test="`theme-chip-${stone.id}`"
                   >
-                    <q-avatar
+                    <UiAvatar
                       :style="stoneSwatchStyle(stone)"
                       size="18px"
                       class="q-mr-xs"
                     />
                     <span>{{ themeStoneLabel(stone) }}</span>
-                  </q-chip>
+                  </UiChip>
                 </div>
                 <div class="text-caption settings-muted q-mt-xs">
                   {{ selectedThemeDescription }}
@@ -516,7 +525,7 @@
                   {{ $t('settings.uiScaleTitle') }}
                 </div>
                 <div class="row q-gutter-sm">
-                  <q-chip
+                  <UiChip
                     v-for="opt in uiScaleOptions"
                     :key="String(opt.value)"
                     clickable
@@ -528,7 +537,7 @@
                     :data-test="`ui-scale-chip-${opt.value}`"
                   >
                     <span>{{ $t(opt.labelKey) }}</span>
-                  </q-chip>
+                  </UiChip>
                 </div>
                 <div class="text-caption settings-muted q-mt-xs">
                   {{ $t('settings.uiScaleHint') }}
@@ -546,7 +555,7 @@
                   {{ extViewLabels.sectionSubtitle }}
                 </div>
                 <div class="row q-gutter-sm">
-                  <q-chip
+                  <UiChip
                     clickable
                     outline
                     icon="web_asset"
@@ -557,8 +566,8 @@
                     @click="selectExtensionLaunchMode('popup')"
                   >
                     <span>{{ extViewLabels.popupMode }}</span>
-                  </q-chip>
-                  <q-chip
+                  </UiChip>
+                  <UiChip
                     v-if="supportsSidePanel"
                     clickable
                     outline
@@ -572,8 +581,8 @@
                     @click="selectExtensionLaunchMode('sidepanel')"
                   >
                     <span>{{ extViewLabels.sidepanelMode }}</span>
-                  </q-chip>
-                  <q-chip
+                  </UiChip>
+                  <UiChip
                     clickable
                     outline
                     icon="open_in_new"
@@ -584,7 +593,7 @@
                     @click="selectExtensionLaunchMode('window')"
                   >
                     <span>{{ extViewLabels.windowMode }}</span>
-                  </q-chip>
+                  </UiChip>
                 </div>
                 <div
                   class="text-caption settings-muted q-mt-xs"
@@ -607,7 +616,7 @@
                   {{ extLaunchModeNote }}
                 </div>
                 <div class="row items-center q-mt-sm">
-                  <q-btn
+                  <UiButton
                     outline
                     dense
                     no-caps
@@ -640,8 +649,8 @@
 
             <template v-else-if="activeSection === 'notifications'">
               <notification-permission-panel />
-              <q-separator class="q-my-md" />
-              <q-input
+              <UiSeparator class="q-my-md" />
+              <UiInput
                 outlined
                 v-model="notificationFeeThresholdAvu"
                 :label="$t('settings.notificationFeeThresholdAvu')"
@@ -662,7 +671,7 @@
                 @blur="commitNotificationFeeThresholdAndSync"
               />
               <div class="row items-center q-mt-sm">
-                <q-toggle
+                <UiSwitch
                   v-model="allowContactNotificationBypass"
                   :label="$t('settings.allowContactNotificationBypass')"
                   data-test="notification-contact-bypass-toggle"
@@ -697,7 +706,7 @@
                   {{ $t('settings.emailGatewayUnavailable') }}
                 </template>
               </div>
-              <q-input
+              <UiInput
                 v-model="emailGatewayInput"
                 :label="$t('settings.emailGatewayAddress')"
                 dense
@@ -723,7 +732,7 @@
                   style="min-width: 200px"
                   data-test="email-gateway-fee"
                 >
-                  <q-icon
+                  <UiIcon
                     name="local_post_office"
                     size="14px"
                     class="q-mr-xs text-primary"
@@ -734,7 +743,7 @@
                       : $t('settings.emailGatewayFeeNoAmount')
                   }}
                 </div>
-                <q-btn
+                <UiButton
                   outline
                   dense
                   no-caps
@@ -755,8 +764,8 @@
             </template>
           </div>
         </section>
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -791,7 +800,29 @@ import { storeToRefs } from 'pinia'
 import NotificationPermissionPanel from 'src/components/settings/NotificationPermissionPanel.vue'
 import PersistentStoragePanel from 'src/components/settings/PersistentStoragePanel.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
-import { UiSelect } from 'src/components/ui'
+import {
+  UiAvatar,
+  UiBadge,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiChip,
+  UiDialog,
+  UiHeader,
+  UiIcon,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiPage,
+  UiPageContainer,
+  UiSelect,
+  UiSeparator,
+  UiSwitch,
+  UiToolbar,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 import { activeChain, getChainRegistryEntry } from '@frank/wallet/chain'
 import { DEFAULT_CHAIN_STATIC_STAMP_COIN } from '@frank/wallet/oracle'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
@@ -889,7 +920,26 @@ export default defineComponent({
     PersistentStoragePanel,
     NotificationPermissionPanel,
     ExtensionPopoutBtn,
+    UiAvatar,
+    UiBadge,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiChip,
+    UiDialog,
+    UiHeader,
+    UiIcon,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiPage,
+    UiPageContainer,
     UiSelect,
+    UiSeparator,
+    UiSwitch,
+    UiToolbar,
   },
   emits: [
     'toggleMyDrawerOpen',
@@ -1487,7 +1537,7 @@ export default defineComponent({
     },
   },
   methods: {
-    pageStyle: viewportPageStyle,
+    pageStyle: viewportPageStyle as UiPageStyleFn,
     translateIfPresent(key: string, fallback: string): string {
       if (typeof this.$te === 'function') {
         return this.$te(key) ? String(this.$t(key)) : fallback

@@ -35,17 +35,10 @@ const mountAbout = () =>
     global: {
       mocks: { $t: t },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<h1><slot /></h1>' },
-        QBtn: { template: '<button><slot /></button>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QAvatar: { template: '<div><slot /></div>' },
-        QChip: { template: '<span><slot /></span>' },
-        QCard: { template: '<article><slot /></article>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QIcon: { template: '<i><slot /></i>' },
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
       },
     },
   })
