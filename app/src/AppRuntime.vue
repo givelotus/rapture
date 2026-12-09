@@ -9,9 +9,12 @@
       ><q-btn flat :label="$t('dappRecovery.retry')" @click="retryDappRecovery"
     /></template>
   </q-banner>
-  <q-dialog v-model="contactBookOpen">
-    <contact-book-dialog :contact-click="contactClicked" />
-  </q-dialog>
+  <UiDialog v-model:open="contactBookOpen" hide-header>
+    <contact-book-dialog
+      :contact-click="contactClicked"
+      @close="contactBookOpen = false"
+    />
+  </UiDialog>
 
   <!-- Yielded Standby Overlay -->
   <q-dialog :model-value="tabCoordinator.isYielded" persistent>
@@ -78,6 +81,7 @@ import { hasOpenOverlay, navigationPending } from 'src/utils/navigation'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
 
 import ContactBookDialog from 'src/components/dialogs/ContactBookDialog.vue'
+import { UiDialog } from 'src/components/ui'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { accountSession, accountStatus } from './accounts/session'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
@@ -230,6 +234,7 @@ async function provideSitePersonasToExtension() {
 export default defineComponent({
   components: {
     ContactBookDialog,
+    UiDialog,
   },
   setup() {
     // AVU values stand beside balances and amounts on every screen: the oracle feed is

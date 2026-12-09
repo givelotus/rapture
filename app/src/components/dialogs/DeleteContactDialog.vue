@@ -1,10 +1,10 @@
 <template>
-  <q-card
+  <UiCard
     @keydown.stop
     data-test="delete-contact-dialog"
     style="width: 100%; max-width: 480px; margin: 0 auto"
   >
-    <q-card-section>
+    <UiCardSection>
       <div class="text-h6">
         {{ $t('chatRightDrawer.deleteContactAndConversations') }}
       </div>
@@ -19,16 +19,16 @@
       >
         {{ $t('deleteContactDialog.failed') }}
       </div>
-    </q-card-section>
-    <q-card-actions align="right">
-      <q-btn
+    </UiCardSection>
+    <UiCardActions align="right">
+      <UiButton
         flat
         :label="$t('deleteContactDialog.cancel')"
         :disable="deleting"
         data-test="delete-contact-cancel"
         @click="$emit('cancel')"
       />
-      <q-btn
+      <UiButton
         flat
         color="negative"
         :label="$t('deleteContactDialog.delete')"
@@ -37,13 +37,20 @@
         data-test="delete-contact-confirm"
         @click="confirm"
       />
-    </q-card-actions>
-  </q-card>
+    </UiCardActions>
+  </UiCard>
 </template>
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useContactStore } from 'src/stores/contacts'
 import { accountSession } from 'src/accounts/session'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+} from 'src/components/ui'
+
 const props = defineProps<{ address: string; name: string }>()
 const emit = defineEmits<{
   (event: 'cancel'): void

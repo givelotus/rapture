@@ -51,26 +51,6 @@ function mountDialog() {
     global: {
       plugins: [pinia],
       mocks: { $t: (key: string) => key },
-      directives: { 'close-popup': {} },
-      stubs: {
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QSpace: { template: '<span />' },
-        QList: { template: '<div><slot /></div>' },
-        QItem: {
-          template: '<div class="q-item"><slot /></div>',
-        },
-        QItemSection: { template: '<div><slot /></div>' },
-        QItemLabel: { template: '<div><slot /></div>' },
-        QAvatar: { template: '<div><slot /></div>' },
-        QInput: {
-          props: ['modelValue'],
-          template:
-            '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-        },
-        QBtn: { template: '<button><slot /></button>' },
-      },
     },
   })
   return { page, contacts }
@@ -80,20 +60,20 @@ describe('ForwardMessageDialog production sparse contact view', () => {
   it('skips absent entries and reacts to insertion and deletion', async () => {
     const { page, contacts } = mountDialog()
     try {
-      expect(page.findAll('.q-item')).toHaveLength(2)
+      expect(page.findAll('.ui-list-item')).toHaveLength(2)
       expect(page.text()).not.toContain('absent')
       contacts.$patch({
         contacts: { '0xCarol': contact('Carol'), '0xAlice': undefined },
       })
       await nextTick()
-      expect(page.findAll('.q-item')).toHaveLength(2)
+      expect(page.findAll('.ui-list-item')).toHaveLength(2)
       expect(page.text()).toContain('Carol')
       expect(page.text()).not.toContain('Alice')
       contacts.$patch(state => {
         delete state.contacts['0xBob']
       })
       await nextTick()
-      expect(page.findAll('.q-item')).toHaveLength(1)
+      expect(page.findAll('.ui-list-item')).toHaveLength(1)
       expect(page.text()).not.toContain('Bob')
     } finally {
       page.unmount()
@@ -104,13 +84,13 @@ describe('ForwardMessageDialog production sparse contact view', () => {
     const { page } = mountDialog()
     try {
       await page.get('input').setValue('ALICE')
-      expect(page.findAll('.q-item')).toHaveLength(1)
+      expect(page.findAll('.ui-list-item')).toHaveLength(1)
       expect(page.text()).toContain('Alice')
       await page.get('input').setValue('0xbob')
-      expect(page.findAll('.q-item')).toHaveLength(1)
+      expect(page.findAll('.ui-list-item')).toHaveLength(1)
       expect(page.text()).toContain('Bob')
       await page.get('input').setValue('absent')
-      expect(page.findAll('.q-item')).toHaveLength(0)
+      expect(page.findAll('.ui-list-item')).toHaveLength(0)
       expect(page.text()).toContain('contactItem.notFound')
     } finally {
       page.unmount()
@@ -122,7 +102,7 @@ describe('ForwardMessageDialog production sparse contact view', () => {
     try {
       const before = JSON.stringify(contacts.$state)
       await page.get('input').setValue('bob')
-      await page.get('.q-item').trigger('click')
+      await page.get('.ui-list-item').trigger('click')
       expect(page.emitted('forward')).toEqual([['0xBob']])
       expect(JSON.stringify(contacts.$state)).toBe(before)
     } finally {

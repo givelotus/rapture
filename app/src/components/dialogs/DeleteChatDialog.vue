@@ -1,29 +1,27 @@
 <template>
-  <q-card>
-    <q-card-section class="row items-center">
-      <q-avatar icon="delete" color="red" text-color="white" />
+  <UiCard>
+    <UiCardSection class="row items-center">
+      <UiAvatar icon="delete" color="negative" text-color="white" />
       <span class="q-ml-sm"
         >{{ $t('deleteChatDialog.message') }} {{ name }}?</span
       >
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-actions align="right">
-      <q-btn
+    <UiCardActions align="right">
+      <UiButton
         flat
         :label="$t('deleteChatDialog.cancel')"
         color="primary"
-        v-close-popup
-        @click="$emit('cancel')"
+        @click="onCancel"
       />
-      <q-btn
+      <UiButton
         flat
         :label="$t('deleteChatDialog.delete')"
         color="negative"
-        v-close-popup
         @click="onDelete"
       />
-    </q-card-actions>
-  </q-card>
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -31,14 +29,32 @@ import { type Conversation, useChatStore } from 'src/stores/chats'
 import { defineComponent, type PropType } from 'vue'
 import { accountSession } from 'src/accounts/session'
 import { toChainDisplayAddress } from 'src/utils/chain-address'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, quasarOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
-  emits: ['cancel', 'deleted'],
+  components: {
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+  },
+  emits: ['cancel', 'deleted', 'close'],
   setup() {
     const chatStore = useChatStore()
+    const popupClose = usePopupClose()
     return {
       chatStore,
       deleteChat: chatStore.deleteChat,
+      popupClose,
     }
   },
   props: {
@@ -57,6 +73,19 @@ export default defineComponent({
   },
   // Consumers navigate only after this confirmed deletion, retaining its canonical identity.
   methods: {
+    closeDialog() {
+      if (this.popupClose) {
+        this.popupClose()
+      }
+      this.$emit('close')
+      if (!this.popupClose && quasarOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    },
+    onCancel() {
+      this.$emit('cancel')
+      this.closeDialog()
+    },
     async onDelete() {
       // Capture completion before awaiting: the filtered list can unmount this dialog.
       const afterDelete = this.afterDelete
@@ -67,13 +96,18 @@ export default defineComponent({
         try {
           conversation = this.chatStore.chats[toChainDisplayAddress(target)]
         } catch {
+          this.closeDialog()
           return
         }
       }
-      if (!conversation) return
+      if (!conversation) {
+        this.closeDialog()
+        return
+      }
       const id = conversation.id
       const { revision, account } = accountSession.state
       const conversations = this.chatStore.conversations
+      this.closeDialog()
       await this.deleteChat(id)
       if (
         accountSession.state.revision !== revision ||
