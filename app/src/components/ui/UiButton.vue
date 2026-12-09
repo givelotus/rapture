@@ -4,12 +4,7 @@
     ref="rootEl"
     class="ui-btn"
     :class="rootClasses"
-    :type="rootTag === 'button' ? type : undefined"
-    :to="to"
-    :href="href"
-    :target="target"
-    :rel="computedRel"
-    :disabled="rootTag === 'button' ? isDisabled : undefined"
+    v-bind="rootAttrs"
     :aria-disabled="isDisabled ? 'true' : undefined"
     :aria-busy="loading ? 'true' : undefined"
     :title="tooltip || undefined"
@@ -43,7 +38,7 @@
 
 <script setup lang="ts">
 import { computed, ref, useSlots } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import UiIcon from './UiIcon.vue'
 import UiSpinner from './UiSpinner.vue'
 
@@ -111,9 +106,17 @@ const isDisabled = computed(
   () => props.disable || props.disabled || props.loading,
 )
 
+const isRouterLink = computed(() => props.to !== undefined && !isDisabled.value)
+const isAnchor = computed(
+  () =>
+    !isRouterLink.value &&
+    !isDisabled.value &&
+    (props.href !== undefined || props.type === 'a'),
+)
+
 const rootTag = computed(() => {
-  if (props.to !== undefined) return 'router-link'
-  if (props.href !== undefined || props.type === 'a') return 'a'
+  if (isRouterLink.value) return RouterLink
+  if (isAnchor.value) return 'a'
   return 'button'
 })
 
@@ -121,6 +124,27 @@ const computedRel = computed(() => {
   if (props.rel) return props.rel
   if (props.target === '_blank') return 'noopener noreferrer'
   return undefined
+})
+
+const rootAttrs = computed(() => {
+  if (isRouterLink.value) {
+    return {
+      to: props.to,
+      ...(props.target ? { target: props.target } : {}),
+      ...(computedRel.value ? { rel: computedRel.value } : {}),
+    }
+  }
+  if (isAnchor.value) {
+    return {
+      ...(props.href !== undefined ? { href: props.href } : {}),
+      ...(props.target ? { target: props.target } : {}),
+      ...(computedRel.value ? { rel: computedRel.value } : {}),
+    }
+  }
+  return {
+    type: props.type === 'a' ? 'button' : props.type,
+    disabled: isDisabled.value,
+  }
 })
 
 const hasLabelOrSlot = computed(() => Boolean(props.label || slots.default))
@@ -171,7 +195,15 @@ function onClick(event: MouseEvent): void {
 }
 
 function focus(): void {
-  rootEl.value?.focus()
+  const target = rootEl.value as HTMLElement | { $el?: HTMLElement } | null
+  if (!target) return
+  if ('focus' in target && typeof target.focus === 'function') {
+    target.focus()
+    return
+  }
+  if ('$el' in target && target.$el && typeof target.$el.focus === 'function') {
+    target.$el.focus()
+  }
 }
 
 defineExpose({ focus, el: rootEl })
