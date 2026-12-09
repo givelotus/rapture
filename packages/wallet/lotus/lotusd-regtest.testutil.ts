@@ -16,6 +16,7 @@ import { createServer } from "net";
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { ChronikClient, type LotusOutputRecord } from "@lotus/chronik-client";
 import type { NodeBinary } from "../node-binaries.testutil";
 import {
   keyhashPaymentSize,
@@ -128,6 +129,7 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       }
     }
     const chronikUrl = `http://127.0.0.1:${chronikPort}`;
+    const chronik = new ChronikClient({ baseUrl: chronikUrl });
     // Faucet: public test scalar 7. Its coinbases are the only funds on this chain.
     const faucetSecret = new Uint8Array(32);
     faucetSecret[31] = 7;
@@ -139,11 +141,12 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
     const waitIndexed = async () => {
       const height = await rpc<number>("getblockcount");
       for (let i = 0; i < 200; i++) {
-        const status = (await (await fetch(`${chronikUrl}/v2/status`)).json()) as {
-          ready: boolean;
-          snapshot?: { height: string };
-        };
-        if (status.ready && Number(status.snapshot?.height) >= height) return;
+        const status = await chronik.status();
+        const indexedHeight =
+          status.indexedAnchor?.height ??
+          status.authoritativeAnchor?.height ??
+          status.coverage?.throughHeight;
+        if (status.ready && indexedHeight !== undefined && Number(indexedHeight) >= height) return;
         await sleep(100);
       }
       throw new Error("Chronik did not index the tip in time");
@@ -156,37 +159,33 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
     const checkpointHash = await rpc<string>("getblockhash", [1]);
     const fund = async (address: string, atoms: bigint) => {
       const tip = await rpc<number>("getblockcount");
-      type Rec = { txid: string; out_idx: number; value: string; creation: { height: string; tx_index: number } };
-      const records: Rec[] = [];
-      let cursor: string | null = null;
+      const records: LotusOutputRecord[] = [];
+      let cursor = "";
       do {
-        const page = (await (
-          await fetch(`${chronikUrl}/v2/branches/utxos`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ any_branch: [faucetRoot], page_size: 100, ...(cursor ? { cursor } : {}) }),
-          })
-        ).json()) as { cursor: string | null; outputs: { record: Rec }[] };
-        if (!page.outputs) throw new Error(`Chronik refused the faucet query: ${JSON.stringify(page)}`);
-        records.push(...page.outputs.map((o) => o.record));
-        cursor = page.cursor;
+        const page = await chronik.branchUtxos({
+          anyBranch: [faucetRoot],
+          pageSize: 100,
+          ...(cursor ? { cursor } : {}),
+        });
+        records.push(...page.items.map((o) => o.record));
+        cursor = page.exhausted ? "" : page.nextCursor;
       } while (cursor);
       const coin = records.find(
           (r) =>
-            r.creation.tx_index === 0 &&
+            r.creation?.txIndex === 0 &&
             Number(r.creation.height) <= tip - COINBASE_MATURITY &&
-            !used.has(`${r.txid}:${r.out_idx}`) &&
-            BigInt(r.value) >= atoms + 10_000n
+            !used.has(`${r.txid}:${r.outIdx}`) &&
+            r.value >= atoms + 10_000n
         );
       if (!coin) throw new Error("The faucet has no matured coinbase left");
-      used.add(`${coin.txid}:${coin.out_idx}`);
+      used.add(`${coin.txid}:${coin.outIdx}`);
       const fee = BigInt(keyhashPaymentSize(1, 2));
       const tx = signKeyhashPayment({
         network: "regtest",
-        inputs: [{ txid: coin.txid, outIdx: coin.out_idx, value: BigInt(coin.value), secret: faucetSecret }],
+        inputs: [{ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: faucetSecret }],
         outputs: [
           { value: atoms, root: lotusAddressRoot("regtest", address) },
-          { value: BigInt(coin.value) - atoms - fee, root: faucetRoot },
+          { value: coin.value - atoms - fee, root: faucetRoot },
         ],
       });
       const accepted = await rpc<string>("sendrawtransaction", [tx.raw]);

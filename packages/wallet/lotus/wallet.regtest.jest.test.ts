@@ -14,6 +14,7 @@ import {
 } from "../chain/chain-wallet";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusChain } from "./chain";
+import { ChronikClient } from "@lotus/chronik-client";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { lotusPaymentOutputs } from "./commitment";
@@ -402,19 +403,14 @@ suite("Lotus v2 wallet on a real regtest node", () => {
     expect(await bob.wallet.getBalance()).toBe(value);
     expect(await alice.wallet.getBalance()).toBe(2n * XPI - value - fee);
     // What x402-lotus's ExplorerVerifier reads: the outputs of the transaction, by TxID.
-    const response = await fetch(
-      `${node.chronikUrl}/v2/explorer/v1/transactions/by-id/${sent.txHash}/outputs?page_size=100`
-    );
-    expect(response.status).toBe(200);
-    const { data } = (await response.json()) as {
-      data: { items: { out_idx: string; flags: string; is_burn: boolean; value: string; branches: string[] }[] };
-    };
-    const burns = data.items.filter((item) => item.is_burn);
+    const chronik = new ChronikClient({ baseUrl: node.chronikUrl });
+    const txOutputs = await chronik.explorerTxOutputs(sent.txHash, { pageSize: 100 });
+    const burns = txOutputs.items.filter((item) => item.isBurn);
     expect(burns).toEqual([
-      expect.objectContaining({ out_idx: "1", flags: "2", value: "0", branches: [toHex(commitment)], paths: [] }),
+      expect.objectContaining({ outIdx: 1, flags: 2, value: 0n, branches: [toHex(commitment)], paths: [] }),
     ]);
-    const paid = data.items.find((item) => item.out_idx === "0")!;
-    expect(paid).toMatchObject({ flags: "0", is_burn: false, value: value.toString(), paths: [["0"]] });
+    const paid = txOutputs.items.find((item) => item.outIdx === 0)!;
+    expect(paid).toMatchObject({ flags: 0, isBurn: false, value, paths: [[0]] });
     expect(paid.branches).toEqual([lotusAddressRoot("regtest", recipient.raw)]);
   }, 90_000);
 

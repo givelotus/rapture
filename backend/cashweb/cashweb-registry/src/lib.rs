@@ -48,3 +48,9 @@ pub mod proto {
     //! Protobuf structs for SignedPayload.
     include!(concat!(env!("OUT_DIR"), "/cashweb.registry.rs"));
 }
+
+#[allow(missing_docs)]
+pub mod lotus_index_proto {
+    //! Protobuf structs generated from `lotus_index.proto`.
+    include!(concat!(env!("OUT_DIR"), "/chronik.rs"));
+}

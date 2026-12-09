@@ -8,6 +8,7 @@ fn main() -> Result<()> {
             "proto/evm_message.proto",
             "proto/topic_message.proto",
             "proto/evm_profile.proto",
+            "proto/lotus_index.proto",
         ],
         &["proto/", "../cashweb-payload/proto/"],
     )?;

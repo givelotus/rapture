@@ -32,10 +32,14 @@ import {
   createLotusPaymentCodeOutputs,
   deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
-  fetchLotusPaymentCodeRecovery,
+  lotusPaymentCodeNotificationTag,
   recoverLotusPaymentCodeSpendKey,
+  recoverLotusPaymentCodeTarget,
   type LotusPaymentCode,
 } from "@frank/nakamoto/lotus-v2";
+import { ChronikClient, type LotusOutputRecord } from "@lotus/chronik-client";
+import { secp256k1 } from "@noble/curves/secp256k1";
+import { blake3 } from "@noble/hashes/blake3";
 import { sha256 } from "@noble/hashes/sha2";
 import { randomBytes } from "@noble/hashes/utils";
 
@@ -1641,78 +1645,201 @@ export class LotusWallet implements NativeWalletHandle {
     const hash = await this.indexer.blockHash(tip);
     const scanKey = `${tip}:${hash}`;
     if (this.paymentCodeScanKey === scanKey) return;
-    const recovered = await fetchLotusPaymentCodeRecovery(
-      api.base,
-      lotusChain(this.network),
-      this.paymentCodeBinding(),
-      this.paymentCode,
-      this.paymentCodeScanSecret,
-      this.paymentCodeSpendSecret,
-      api.fetcher,
-    );
-    const active = new Set(recovered.activeNotificationOutpoints);
-    const targets = new Map<string, StoredPaymentCodeTarget>();
-    for (const target of this.state.paymentCodeTargets ?? [])
-      if (active.has(target.notificationOutpoint)) targets.set(target.notificationOutpoint, target);
-    for (const target of recovered.targets) {
-      targets.set(target.notificationOutpoint, {
-        notificationOutpoint: target.notificationOutpoint,
-        ephemeralPublicKeyHex: toHex(target.ephemeralPublicKey),
-        destinationRoot: toHex(target.destinationRoot),
-        destinationAddress: target.destinationAddress,
+    const chain = lotusChain(this.network);
+    const binding = this.paymentCodeBinding();
+    const client = new ChronikClient({ baseUrl: api.base, fetch: api.fetcher });
+    const status = await client.status();
+    if (
+      !status.ready ||
+      !status.capabilities?.branches ||
+      !status.capabilities?.outputs ||
+      status.binding?.chainId !== binding.chainId ||
+      status.binding?.genesis !== binding.genesis
+    ) {
+      throw new Error("Chronik payment-code recovery binding or capabilities mismatch");
+    }
+    const marker = toHex(lotusPaymentCodeNotificationTag(chain, binding));
+    const session = client.openSnapshot();
+    const notifications: LotusOutputRecord[] = [];
+    let cursor = "";
+    const seenCursors = new Set<string>();
+    do {
+      const page = await session.branchOutputs({
+        anyBranch: [marker],
+        pageSize: 100,
+        includeBurn: true,
+        ...(cursor ? { cursor } : {}),
       });
+      for (const item of page.items) notifications.push(item.record);
+      cursor = page.exhausted ? "" : page.nextCursor;
+      if (!page.exhausted && !cursor) {
+        throw new Error("Chronik page omitted its continuation cursor");
+      }
+      if (cursor) {
+        if (seenCursors.has(cursor)) {
+          throw new Error("Chronik repeated a payment-code scan cursor");
+        }
+        seenCursors.add(cursor);
+      }
+    } while (cursor);
+    const snapshotToken = session.snapshotToken;
+    if (!snapshotToken) {
+      throw new Error("Chronik scan did not establish a snapshot");
+    }
+
+    const active = new Set<string>();
+    const discoveredTargets = new Map<string, StoredPaymentCodeTarget>();
+    const seenEphemeral = new Set<string>();
+    for (const record of notifications) {
+      if (
+        !record.isBurn ||
+        record.branches.length !== 3 ||
+        record.branches[0] !== marker ||
+        !/^[0-9a-f]{64}$/.test(record.txid)
+      ) {
+        continue;
+      }
+      const ephemeralHex = record.branches[1]!;
+      const recognitionHex = record.branches[2]!;
+      let ephemeral: Uint8Array;
+      let recognition: Uint8Array;
+      try {
+        ephemeral = fromHex(ephemeralHex, 32);
+        recognition = fromHex(recognitionHex, 32);
+      } catch {
+        continue;
+      }
+      const outpoint = `${record.txid}:${record.outIdx}`;
+      let shared: Uint8Array;
+      try {
+        const compressed = new Uint8Array(33);
+        compressed[0] = 0x02;
+        compressed.set(ephemeral, 1);
+        shared = secp256k1.getSharedSecret(this.paymentCodeScanSecret, compressed, true);
+      } catch {
+        continue;
+      }
+      let recognized = false;
+      try {
+        const prefix = new TextEncoder().encode("Lotus/payment-code/recognize/1\0");
+        const netPrefix = new TextEncoder().encode("Lotus/payment-code/network/1\0");
+        const chainIdBytes = fromHex(binding.chainId, 32);
+        const genesisBytes = fromHex(binding.genesis, 32);
+        const input = new Uint8Array(
+          prefix.length + netPrefix.length + chainIdBytes.length + genesisBytes.length + shared.length
+        );
+        let pos = 0;
+        for (const chunk of [prefix, netPrefix, chainIdBytes, genesisBytes, shared]) {
+          input.set(chunk, pos);
+          pos += chunk.length;
+        }
+        const expected = blake3(input);
+        recognized =
+          expected.length === recognition.length &&
+          expected.every((byte, idx) => byte === recognition[idx]);
+      } finally {
+        shared.fill(0);
+      }
+      if (!recognized) continue;
+      active.add(outpoint);
+      if (!seenEphemeral.has(ephemeralHex)) {
+        seenEphemeral.add(ephemeralHex);
+        const target = recoverLotusPaymentCodeTarget(
+          chain,
+          binding,
+          this.paymentCode,
+          this.paymentCodeScanSecret,
+          this.paymentCodeSpendSecret,
+          ephemeral,
+        );
+        discoveredTargets.set(outpoint, {
+          notificationOutpoint: outpoint,
+          ephemeralPublicKeyHex: toHex(target.ephemeralPublicKey),
+          destinationRoot: toHex(target.destinationRoot),
+          destinationAddress: target.destinationAddress,
+        });
+      }
+    }
+
+    const targets = new Map<string, StoredPaymentCodeTarget>();
+    for (const target of this.state.paymentCodeTargets ?? []) {
+      if (active.has(target.notificationOutpoint)) targets.set(target.notificationOutpoint, target);
+    }
+    for (const [outpoint, target] of discoveredTargets) {
+      targets.set(outpoint, target);
     }
     const targetsByRoot = new Map<string, StoredPaymentCodeTarget>();
     for (const target of targets.values()) targetsByRoot.set(target.destinationRoot, target);
+
     const parsedCoins = new Map<string, LotusCoin>();
-    for (const item of recovered.outputs) {
-      const record = item.record as {
-        txid?: unknown; out_idx?: unknown; value?: unknown; flags?: unknown;
-        token_id?: unknown; branches?: unknown; paths?: unknown; spend?: unknown;
-        creation?: { height?: unknown; tx_index?: unknown };
-      } | undefined;
-      const outIdx = typeof record?.out_idx === "number"
-        ? record.out_idx
-        : typeof record?.out_idx === "string" && /^(0|[1-9]\d*)$/.test(record.out_idx)
-          ? Number(record.out_idx)
-          : Number.NaN;
-      const isPlainFlags = record?.flags === 0 || record?.flags === "0";
-      const isSingleKeyhashPath =
-        Array.isArray(record?.paths) &&
-        record.paths.length === 1 &&
-        Array.isArray(record.paths[0]) &&
-        record.paths[0].length === 1 &&
-        (record.paths[0][0] === 0 || record.paths[0][0] === "0");
-      if (!record || typeof record.txid !== "string" || !/^[0-9a-f]{64}$/.test(record.txid) ||
-          !Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx > 0xffffffff || typeof record.value !== "string" || !/^\d+$/.test(record.value) ||
-          !isPlainFlags || record.token_id !== "00".repeat(32) || record.spend !== null ||
-          !Array.isArray(record.branches) || record.branches.length !== 1 || typeof record.branches[0] !== "string" ||
-          !isSingleKeyhashPath || !record.creation ||
-          !Number.isSafeInteger(Number(record.creation.height))) continue;
-      const target = targetsByRoot.get(record.branches[0]);
-      if (!target) continue;
-      const height = Number(record.creation.height);
-      const coinbase = Number(record.creation.tx_index) === 0;
-      if (coinbase && tip + 1 - height < LOTUS_COINBASE_MATURITY) continue;
-      const coin: LotusCoin = {
-        txid: record.txid,
-        outIdx,
-        value: BigInt(record.value),
-        origin: "payment-code",
-        state: "unspent",
-        paymentCodeMeta: {
-          ephemeralPublicKeyHex: target.ephemeralPublicKeyHex,
-          destinationRoot: target.destinationRoot,
-        },
-      };
-      parsedCoins.set(outpointKey(coin), coin);
+    const allRoots = [...targetsByRoot.keys()];
+    for (let offset = 0; offset < allRoots.length; offset += 32) {
+      const roots = allRoots.slice(offset, offset + 32);
+      let outCursor = "";
+      const seenOutCursors = new Set<string>();
+      do {
+        const page = await session.branchOutputs({
+          anyBranch: roots,
+          pageSize: 100,
+          includeBurn: false,
+          ...(outCursor ? { cursor: outCursor } : {}),
+        });
+        for (const { record } of page.items) {
+          const isSingleKeyhashPath =
+            record.paths.length === 1 &&
+            record.paths[0]?.length === 1 &&
+            record.paths[0][0] === 0;
+          if (
+            record.isBurn ||
+            record.flags !== 0 ||
+            record.hasToken ||
+            (record.tokenId !== "" && record.tokenId !== "00".repeat(32)) ||
+            record.spend !== undefined ||
+            record.branches.length !== 1 ||
+            !isSingleKeyhashPath ||
+            !record.creation ||
+            !/^[0-9a-f]{64}$/.test(record.txid)
+          ) {
+            continue;
+          }
+          const target = targetsByRoot.get(record.branches[0]!);
+          if (!target) continue;
+          const height = Number(record.creation.height);
+          if (!Number.isSafeInteger(height)) continue;
+          const coinbase = record.creation.txIndex === 0;
+          if (coinbase && tip + 1 - height < LOTUS_COINBASE_MATURITY) continue;
+          const coin: LotusCoin = {
+            txid: record.txid,
+            outIdx: record.outIdx,
+            value: record.value,
+            origin: "payment-code",
+            state: "unspent",
+            paymentCodeMeta: {
+              ephemeralPublicKeyHex: target.ephemeralPublicKeyHex,
+              destinationRoot: target.destinationRoot,
+            },
+          };
+          parsedCoins.set(outpointKey(coin), coin);
+        }
+        outCursor = page.exhausted ? "" : page.nextCursor;
+        if (!page.exhausted && !outCursor) {
+          throw new Error("Chronik page omitted its continuation cursor");
+        }
+        if (outCursor) {
+          if (seenOutCursors.has(outCursor)) {
+            throw new Error("Chronik repeated a payment-code scan cursor");
+          }
+          seenOutCursors.add(outCursor);
+        }
+      } while (outCursor);
     }
+
     await this.exclusive(async () => {
       this.persist({
         ...this.state,
         paymentCodeTargets: [...targets.values()],
         activePaymentCodeNotifications: [...active].sort(),
-        paymentCodeSnapshot: recovered.snapshotToken,
+        paymentCodeSnapshot: snapshotToken,
       });
     });
     this.recoveredPaymentCodeCoins = [...parsedCoins.values()];
@@ -1773,11 +1900,11 @@ export class LotusWallet implements NativeWalletHandle {
     for (let index = 0; index < changeIndex; index++) await read(1, index);
     await this.recoverPaymentCodeOutputs();
     coins.push(...this.recoveredPaymentCodeCoins);
-    // Reconcile claimed incoming stamps against Chronik `/v2`:
+    // Reconcile claimed incoming stamps against Chronik confirmed index:
     // - Add confirmed unspent stamps to `coins` (with public derivation metadata only).
-    // - NEVER prune a claimed stamp merely because `/v2/branches/utxos` misses it while
-    //   `GET /tx/:id` returns `"confirmed"` (Chronik `/v2` can lag `GET /tx/:id`!).
-    // - ONLY prune when `(txid, outIdx)` is in `consumedInputs` OR `/v2/branches/outputs`
+    // - NEVER prune a claimed stamp merely because `/branches/utxos` misses it while
+    //   `GET /tx/:id` returns `"confirmed"` (the confirmed index can lag `GET /tx/:id`!).
+    // - ONLY prune when `(txid, outIdx)` is in `consumedInputs` OR `/branches/outputs`
     //   explicitly indexes that exact `(txid, outIdx)` with `spent === true`.
     const consumedKeys = new Set(this.state.consumedInputs.map(outpointKey));
     const spentStampKeys = new Set<string>();

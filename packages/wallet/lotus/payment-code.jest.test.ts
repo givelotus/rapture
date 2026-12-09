@@ -6,12 +6,14 @@ import {
   createLotusPaymentCodeOutputs,
   lotusPaymentCodeNotificationTag,
 } from "@frank/nakamoto/lotus-v2";
+import { LotusProto } from "@lotus/chronik-client";
 import {
   parseLotusRecipient,
   lotusAddressRoot,
   lotusChain,
   lotusXOnlyKey,
   lotusKeyhashDestination,
+  fromHex,
   toHex,
 } from "./network";
 import { LotusWallet, memoryLotusWalletStore } from "./wallet";
@@ -134,24 +136,53 @@ describe("Lotus wallet payment-code support", () => {
       bytes(7),
       3_000_000n
     );
+    const pb = (bytes: Uint8Array) =>
+      new Response(Uint8Array.from(bytes), {
+        status: 200,
+        headers: { "content-type": "application/x-protobuf" },
+      });
+    const baseRecord = {
+      txid: new Uint8Array(32),
+      outIdx: 0,
+      flags: 0,
+      value: 0n,
+      hasToken: false,
+      tokenId: new Uint8Array(32),
+      isBurn: false,
+      hasState: false,
+      stateRoot: new Uint8Array(32),
+      branches: [] as Uint8Array[],
+      paths: [] as { indices: number[] }[],
+      isLegacy: false,
+      legacyScript: new Uint8Array(0),
+      creation: undefined,
+      spend: undefined,
+    };
     const burn = {
-      is_burn: true,
-      txid: "44".repeat(32),
-      out_idx: "0",
-      branches: oneTime.notification.branches.map(toHex),
+      ...baseRecord,
+      isBurn: true,
+      txid: fromHex("44".repeat(32)),
+      outIdx: 0,
+      branches: oneTime.notification.branches.map((b) => Uint8Array.from(b)),
     };
     const output = {
-      txid: "44".repeat(32),
-      out_idx: "1",
-      value: "3000000",
-      flags: "0",
-      token_id: "00".repeat(32),
-      branches: [toHex(oneTime.payment.branches[0]!)],
-      paths: [["0"]],
-      spend: null,
-      creation: { height: "1", tx_index: "1" },
+      ...baseRecord,
+      txid: fromHex("44".repeat(32)),
+      outIdx: 1,
+      value: 3_000_000n,
+      flags: 0,
+      tokenId: fromHex("00".repeat(32)),
+      branches: [Uint8Array.from(oneTime.payment.branches[0]!)],
+      paths: [{ indices: [0] }],
+      creation: {
+        blockId: new Uint8Array(32),
+        height: 1n,
+        txIndex: 1,
+        txid: fromHex("44".repeat(32)),
+        txhash: new Uint8Array(32),
+      },
     };
-    let notifications: unknown[] = [{ record: burn }];
+    let notifications = [{ record: burn, matchingPositions: [0] }];
     let tipHash = "55".repeat(32);
     let broadcast = "";
     let transactionState: "unknown" | "confirmed" = "unknown";
@@ -162,30 +193,60 @@ describe("Lotus wallet payment-code support", () => {
     };
     const fetcher: typeof fetch = async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/v2/explorer/v1/status"))
-        return new Response(
-          JSON.stringify({
+      if (url.endsWith("/status")) {
+        return pb(
+          LotusProto.LotusStatusResponse.encode({
             ready: true,
-            capabilities: { branches: true, outputs: true },
-            binding: { chain_id: binding.chainId, genesis: binding.genesis },
-          })
+            reason: "ready",
+            indexedAnchor: undefined,
+            authoritativeAnchor: undefined,
+            serviceEpoch: new Uint8Array(16),
+            generation: 1n,
+            binding: {
+              chainId: fromHex(binding.chainId),
+              genesis: fromHex(binding.genesis),
+              profileId: new Uint8Array(32),
+            },
+            coverage: undefined,
+            capabilities: {
+              blocks: true,
+              transactions: true,
+              transactionWire: true,
+              outputs: true,
+              assets: true,
+              assetEvents: true,
+              branches: true,
+              acceptedPool: false,
+              detachedHistory: false,
+              finality: false,
+            },
+            limits: undefined,
+          }).finish()
         );
-      const query = JSON.parse(String(init?.body ?? "{}")) as {
-        any_branch?: string[];
-      };
+      }
+      const query = LotusProto.BranchQueryRequest.decode(
+        init?.body as Uint8Array
+      );
+      const anyBranchHex = query.anyBranch.map(toHex);
       const items =
-        query.any_branch?.[0] ===
+        anyBranchHex[0] ===
         toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
           ? notifications
           : notifications.length > 0 &&
-            query.any_branch?.includes(toHex(oneTime.payment.branches[0]!))
-          ? [{ record: output }]
+            anyBranchHex.includes(toHex(oneTime.payment.branches[0]!))
+          ? [{ record: output, matchingPositions: [0] }]
           : [];
-      return new Response(
-        JSON.stringify({
-          snapshot_token: `snapshot-${tipHash.slice(0, 4)}`,
-          data: { items, next_cursor: null, exhausted: true },
-        })
+      return pb(
+        LotusProto.BranchQueryResponse.encode({
+          snapshotToken: `snapshot-${tipHash.slice(0, 4)}`,
+          snapshot: undefined,
+          coverage: undefined,
+          items,
+          nextCursor: "",
+          exhausted: true,
+          postingReads: 0n,
+          work: 0n,
+        }).finish()
       );
     };
     const indexer: LotusIndexer = {
@@ -255,22 +316,51 @@ describe("Lotus wallet payment-code support", () => {
       bytes(11),
       5_000_000n
     );
+    const pb = (bytes: Uint8Array) =>
+      new Response(Uint8Array.from(bytes), {
+        status: 200,
+        headers: { "content-type": "application/x-protobuf" },
+      });
+    const baseRecord = {
+      txid: new Uint8Array(32),
+      outIdx: 0,
+      flags: 0,
+      value: 0n,
+      hasToken: false,
+      tokenId: new Uint8Array(32),
+      isBurn: false,
+      hasState: false,
+      stateRoot: new Uint8Array(32),
+      branches: [] as Uint8Array[],
+      paths: [] as { indices: number[] }[],
+      isLegacy: false,
+      legacyScript: new Uint8Array(0),
+      creation: undefined,
+      spend: undefined,
+    };
     const burn = {
-      is_burn: true,
-      txid: "77".repeat(32),
-      out_idx: "0",
-      branches: oneTime.notification.branches.map(toHex),
+      ...baseRecord,
+      isBurn: true,
+      txid: fromHex("77".repeat(32)),
+      outIdx: 0,
+      branches: oneTime.notification.branches.map((b) => Uint8Array.from(b)),
     };
     const spoofedMultiBranchOutput = {
-      txid: "77".repeat(32),
-      out_idx: "1",
-      value: "5000000",
-      flags: "0",
-      token_id: "00".repeat(32),
-      branches: ["aa".repeat(32), toHex(oneTime.payment.branches[0]!)],
-      paths: [["0"]],
-      spend: null,
-      creation: { height: "1", tx_index: "1" },
+      ...baseRecord,
+      txid: fromHex("77".repeat(32)),
+      outIdx: 1,
+      value: 5_000_000n,
+      flags: 0,
+      tokenId: fromHex("00".repeat(32)),
+      branches: [fromHex("aa".repeat(32)), Uint8Array.from(oneTime.payment.branches[0]!)],
+      paths: [{ indices: [0] }],
+      creation: {
+        blockId: new Uint8Array(32),
+        height: 1n,
+        txIndex: 1,
+        txid: fromHex("77".repeat(32)),
+        txhash: new Uint8Array(32),
+      },
     };
     const base = "https://chronik.example";
     const binding = {
@@ -279,29 +369,59 @@ describe("Lotus wallet payment-code support", () => {
     };
     const fetcher: typeof fetch = async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/v2/explorer/v1/status"))
-        return new Response(
-          JSON.stringify({
+      if (url.endsWith("/status")) {
+        return pb(
+          LotusProto.LotusStatusResponse.encode({
             ready: true,
-            capabilities: { branches: true, outputs: true },
-            binding: { chain_id: binding.chainId, genesis: binding.genesis },
-          })
+            reason: "ready",
+            indexedAnchor: undefined,
+            authoritativeAnchor: undefined,
+            serviceEpoch: new Uint8Array(16),
+            generation: 1n,
+            binding: {
+              chainId: fromHex(binding.chainId),
+              genesis: fromHex(binding.genesis),
+              profileId: new Uint8Array(32),
+            },
+            coverage: undefined,
+            capabilities: {
+              blocks: true,
+              transactions: true,
+              transactionWire: true,
+              outputs: true,
+              assets: true,
+              assetEvents: true,
+              branches: true,
+              acceptedPool: false,
+              detachedHistory: false,
+              finality: false,
+            },
+            limits: undefined,
+          }).finish()
         );
-      const query = JSON.parse(String(init?.body ?? "{}")) as {
-        any_branch?: string[];
-      };
+      }
+      const query = LotusProto.BranchQueryRequest.decode(
+        init?.body as Uint8Array
+      );
+      const anyBranchHex = query.anyBranch.map(toHex);
       const items =
-        query.any_branch?.[0] ===
+        anyBranchHex[0] ===
         toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
-          ? [{ record: burn }]
-          : query.any_branch?.includes(toHex(oneTime.payment.branches[0]!))
-          ? [{ record: spoofedMultiBranchOutput }]
+          ? [{ record: burn, matchingPositions: [0] }]
+          : anyBranchHex.includes(toHex(oneTime.payment.branches[0]!))
+          ? [{ record: spoofedMultiBranchOutput, matchingPositions: [1] }]
           : [];
-      return new Response(
-        JSON.stringify({
-          snapshot_token: "snapshot-spoof",
-          data: { items, next_cursor: null, exhausted: true },
-        })
+      return pb(
+        LotusProto.BranchQueryResponse.encode({
+          snapshotToken: "snapshot-spoof",
+          snapshot: undefined,
+          coverage: undefined,
+          items,
+          nextCursor: "",
+          exhausted: true,
+          postingReads: 0n,
+          work: 0n,
+        }).finish()
       );
     };
     const indexer: LotusIndexer = {

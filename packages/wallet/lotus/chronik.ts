@@ -1,26 +1,26 @@
 /**
  * What the Lotus v2 wallet reads from a Lotus node's Chronik, and the one implementation of it.
  *
- * - Unspent coins and address history come from the opt-in `/v2/*` JSON routes. They are
- *   **confirmed-only** (`confirmed_only: true`): a mempool output or spend is not there.
- * - Whether the node knows a transaction (mempool or block) and broadcasting use the legacy
- *   routes `GET /tx/:id` and `POST /broadcast-tx`, which the Lotus v2 node serves for native v7
- *   transactions too. Those routes print ids byte-reversed; this file converts, so everything
- *   above it uses wire-order ids.
- * - The checkpoint check uses legacy `GET /block/:height`.
+ * - Unspent coins, address history, and status come from the unified bare-root Lotus confirmed-index
+ *   routes (`/status`, `/branches/utxos`, `/branches/outputs`) over binary Protobuf via
+ *   `@lotus/chronik-client`. They are **confirmed-only**: a mempool output or spend is not there.
+ * - Whether the node knows a transaction (mempool or block) and broadcasting use core Chronik
+ *   `GET /tx/:id` and `POST /broadcast-tx`, which the Lotus node serves for native v7 transactions
+ *   too. Those routes print ids byte-reversed; this file converts, so everything above it uses
+ *   wire-order ids.
+ * - The checkpoint check uses core Chronik `GET /block/:height`.
  *
- * The base URL is a relay's `/chain-rpc/<chain>/chronik` proxy or, in tests, the node's own
+ * The base URL is a relay's `/api/v1/chain-rpc/<chain>/chronik` proxy or, in tests, the node's own
  * Chronik. Nothing here parses a transaction.
  */
 import {
-  Block,
-  BroadcastTxRequest,
-  BroadcastTxResponse,
-  Error as ChronikError,
-  Tx,
-} from "chronik-client/dist/proto/chronik";
+  ChronikBroadcastRefusedError,
+  ChronikClient,
+  ChronikHttpError,
+  type LotusOutputRecord,
+} from "@lotus/chronik-client";
 
-import { fromHex, legacyChronikTxid, toHex } from "./network";
+import { legacyChronikTxid } from "./network";
 
 export interface LotusIndexedCoin {
   /** Wire-order txid. */
@@ -30,7 +30,7 @@ export interface LotusIndexedCoin {
   readonly height: number;
   /** A coinbase output (the block's first transaction): spendable only once mature. */
   readonly coinbase: boolean;
-  /** True when `/v2/branches/outputs` confirms this output has a confirmed spend (`record.spend !== null`). */
+  /** True when `/branches/outputs` confirms this output has a confirmed spend (`record.spend !== undefined`). */
   readonly spent?: boolean;
 }
 
@@ -55,28 +55,29 @@ export interface LotusIndexer {
   broadcast(rawHex: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
-  /** Height of the tip the confirmed `/v2` index has reached. */
+  /** Height of the tip the confirmed index has reached. */
   tipHeight(): Promise<number>;
-  /** Snapshot-pinned Lotus Explorer API used only for verified payment-code recovery. */
+  /** Snapshot-pinned Lotus Chronik endpoint used only for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
     readonly fetcher: typeof fetch;
   };
 }
 
-interface V2Record {
-  txid: string;
-  out_idx: number;
-  flags: number;
-  value: string;
-  token_id: string;
-  branches: string[];
-  paths: number[][];
-  creation: { height: string; tx_index: number };
-  spend: unknown;
-}
-
 const ZERO_TOKEN = "00".repeat(32);
+
+function matchesSingleKeyhash(root: string, record: LotusOutputRecord): boolean {
+  return (
+    record.flags === 0 &&
+    !record.hasToken &&
+    (record.tokenId === "" || record.tokenId === ZERO_TOKEN) &&
+    record.branches.length === 1 &&
+    record.branches[0] === root &&
+    record.paths.length === 1 &&
+    record.paths[0]?.length === 1 &&
+    record.paths[0][0] === 0
+  );
+}
 
 export function chronikLotusIndexer(params: {
   /** Chronik base URL, without a trailing slash. */
@@ -85,129 +86,116 @@ export function chronikLotusIndexer(params: {
 }): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
-  const isProtobuf = (response: Response) =>
-    response.headers.get("content-type")?.split(";")[0] === "application/x-protobuf";
-  const read = async (path: string, body?: unknown): Promise<unknown> => {
-    const request = () =>
-      body === undefined
-        ? doFetch(`${base}${path}`)
-        : doFetch(`${base}${path}`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body),
-          });
-    let response = await request();
-    // Lotus v2 Chronik answers 503 `index_unavailable` at once, without waiting, while its writer
-    // holds the confirmed database (connecting a block); a relay passes that on as 502. These reads
-    // are safe to repeat.
-    for (let attempt = 1; [502, 503].includes(response.status) && attempt <= 20; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 25 * attempt));
-      response = await request();
-    }
-    if (!response.ok)
-      throw new Error(`Lotus Chronik ${path}: HTTP ${response.status}`);
-    return response.json();
-  };
-  const post = async (path: string, body: unknown) =>
-    (await read(path, body)) as {
-      confirmed_only?: boolean;
-      cursor: string | null;
-      outputs: { record: V2Record }[];
-    };
-  const matches = (root: string, record: V2Record) =>
-    record.flags === 0 &&
-    record.token_id === ZERO_TOKEN &&
-    record.branches.length === 1 &&
-    record.branches[0] === root &&
-    JSON.stringify(record.paths) === "[[0]]";
-  const list = async (route: string, root: string, unspentOnly: boolean) => {
+  const client = new ChronikClient({
+    baseUrl: base,
+    fetch: doFetch,
+  });
+
+  const list = async (unspentOnly: boolean, root: string): Promise<readonly LotusIndexedCoin[]> => {
     const coins: LotusIndexedCoin[] = [];
-    let cursor: string | null = null;
+    let cursor = "";
     // Bounded: 100 pages of 100 outputs per address is far more than a wallet address holds.
     for (let page = 0; page < 100; page++) {
-      const result = await post(route, {
-        any_branch: [root],
-        page_size: 100,
+      const query = {
+        anyBranch: [root],
+        pageSize: 100,
         ...(cursor ? { cursor } : {}),
-      });
-      for (const { record } of result.outputs) {
-        if ((unspentOnly && record.spend !== null) || !matches(root, record)) continue;
+      };
+      const result = unspentOnly
+        ? await client.branchUtxos(query)
+        : await client.branchOutputs(query);
+      for (const { record } of result.items) {
+        if ((unspentOnly && record.spend !== undefined) || !matchesSingleKeyhash(root, record)) {
+          continue;
+        }
         coins.push({
           txid: record.txid,
-          outIdx: record.out_idx,
-          value: BigInt(record.value),
-          height: Number(record.creation.height),
-          coinbase: record.creation.tx_index === 0,
-          spent: record.spend !== null,
+          outIdx: record.outIdx,
+          value: record.value,
+          height: Number(record.creation?.height ?? 0n),
+          coinbase: record.creation?.txIndex === 0,
+          spent: record.spend !== undefined,
         });
       }
-      cursor = result.cursor;
-      if (!cursor) return coins;
+      if (result.exhausted || !result.nextCursor) return coins;
+      cursor = result.nextCursor;
     }
     throw new Error("Lotus Chronik returned too many pages of outputs for one address");
   };
+
   return {
     paymentCodeApi: { base, fetcher: doFetch },
-    listUnspent: (root) => list("/v2/branches/utxos", root, true),
-    listOutputs: (root) => list("/v2/branches/outputs", root, false),
+    listUnspent: (root) => list(true, root),
+    listOutputs: (root) => list(false, root),
     async hasHistory(root) {
-      const result = await post("/v2/branches/outputs", { any_branch: [root], page_size: 1 });
-      return result.outputs.length > 0;
+      const result = await client.branchOutputs({ anyBranch: [root], pageSize: 1 });
+      return result.items.length > 0;
     },
     async transactionState(txid) {
-      const path = `/tx/${legacyChronikTxid(txid)}`;
-      const response = await doFetch(base + path);
-      // The relay redacts upstream error text but preserves the HTTP status.
-      if (response.status === 404 && isProtobuf(response)) return "unknown";
-      if (!response.ok) throw new Error(`Lotus Chronik ${path}: HTTP ${response.status}`);
-      const tx = Tx.decode(new Uint8Array(await response.arrayBuffer()));
-      if (toHex(tx.txid) !== txid) throw new Error("Lotus Chronik returned a different transaction");
-      return tx.block === undefined ? "pending" : "confirmed";
+      const legacyId = legacyChronikTxid(txid);
+      try {
+        const tx = await client.tx(legacyId);
+        if (tx.txid !== legacyId) {
+          throw new Error("Lotus Chronik returned a different transaction");
+        }
+        return tx.block === undefined ? "pending" : "confirmed";
+      } catch (err) {
+        // The relay redacts upstream error text but preserves the HTTP status and protobuf error.
+        if (
+          err instanceof ChronikHttpError &&
+          err.status === 404 &&
+          !/failed: HTTP 404$/.test(err.message)
+        ) {
+          return "unknown";
+        }
+        throw err;
+      }
     },
     async broadcast(rawHex) {
-      const request = BroadcastTxRequest.encode({
-        rawTx: fromHex(rawHex),
-        skipTokenChecks: false,
-        finalizationTimeoutSecs: 0n,
-      }).finish();
-      const response = await doFetch(base + "/broadcast-tx", {
-        method: "POST",
-        headers: { "content-type": "application/x-protobuf" },
-        body: Uint8Array.from(request),
-      });
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (response.ok) {
-        if (BroadcastTxResponse.decode(bytes).txid.length !== 32)
+      try {
+        const result = await client.broadcastTx(rawHex);
+        if (!/^[0-9a-f]{64}$/i.test(result.txid)) {
           throw new Error("Lotus Chronik returned an invalid broadcast response");
-        return;
+        }
+      } catch (err) {
+        if (err instanceof ChronikBroadcastRefusedError) {
+          const reason = err.reason
+            .replace(/^400:\s*/i, "")
+            .replace(/^broadcast failed:\s*/i, "")
+            .trim();
+          // A node that already knows these exact bytes has accepted the same payment.
+          // Keep its journal until confirmation, even if another indexer does not see it yet.
+          if (
+            /^(?:transaction already in (?:the )?block ?chain|txn-already-(?:known|in-mempool))\b/i.test(
+              reason
+            )
+          ) {
+            return;
+          }
+          if (reason && reason !== "upstream Chronik error") {
+            throw new LotusBroadcastRefused(reason);
+          }
+        }
+        throw err;
       }
-      // Only a protobuf rejection on HTTP 400 establishes that the node refused the write.
-      if (response.status === 400 && isProtobuf(response)) {
-        const reason = ChronikError.decode(bytes).msg
-          .replace(/^400:\s*/i, "")
-          .replace(/^broadcast failed:\s*/i, "")
-          .trim();
-        // A node that already knows these exact bytes has accepted the same payment.
-        // Keep its journal until confirmation, even if another indexer does not see it yet.
-        if (/^(?:transaction already in (?:the )?block ?chain|txn-already-(?:known|in-mempool))\b/i.test(reason))
-          return;
-        if (reason && reason !== "upstream Chronik error") throw new LotusBroadcastRefused(reason);
-      }
-      throw new Error(`Lotus Chronik /broadcast-tx: HTTP ${response.status}`);
     },
     async blockHash(height) {
-      const path = `/block/${height}`;
-      const response = await doFetch(base + path);
-      if (!response.ok) throw new Error(`Lotus Chronik ${path}: HTTP ${response.status}`);
-      const hash = Block.decode(new Uint8Array(await response.arrayBuffer())).blockInfo?.hash;
-      if (hash?.length !== 32) throw new Error("Lotus Chronik returned an invalid block hash");
-      return toHex(hash.slice().reverse());
+      const block = await client.block(height);
+      if (!/^[0-9a-f]{64}$/i.test(block.blockInfo.hash)) {
+        throw new Error("Lotus Chronik returned an invalid block hash");
+      }
+      return block.blockInfo.hash;
     },
     async tipHeight() {
-      const status = (await read("/v2/status")) as { ready?: boolean; snapshot?: { height?: string } };
-      const height = Number(status.snapshot?.height);
-      if (!status.ready || !Number.isSafeInteger(height))
-        throw new Error("Lotus Chronik /v2 index is not ready");
+      const status = await client.status();
+      const rawHeight =
+        status.indexedAnchor?.height ??
+        status.authoritativeAnchor?.height ??
+        status.coverage?.throughHeight;
+      const height = rawHeight !== undefined ? Number(rawHeight) : Number.NaN;
+      if (!status.ready || !Number.isSafeInteger(height)) {
+        throw new Error("Lotus Chronik confirmed index is not ready");
+      }
       return height;
     },
   };
