@@ -169,9 +169,9 @@
                 </span>
               </template>
               <div class="topic-name-section">
-                <div>{{ dappBridgeDrawerUi.openBridgeTitle }}</div>
+                <div>{{ $t('dappBridge.openBridgeTitle') }}</div>
                 <div class="text-caption drawer-empty-muted">
-                  {{ dappBridgeDrawerUi.openBridgeCaption }}
+                  {{ $t('dappBridge.openBridgeCaption') }}
                 </div>
               </div>
             </UiListItem>
@@ -421,10 +421,6 @@ export default defineComponent({
       })
     }
     const plugIcon = FA_PLUG_CIRCLE_PLUS_ICON
-    const dappBridgeDrawerUi = {
-      openBridgeTitle: 'Browser Extension & dApp Connect',
-      openBridgeCaption: 'Install extension & manage per-site personas',
-    }
 
     // "Contacts" tab's click target -- opens the currently active chat if there is one, else the
     // most recently active one from the sorted chat list, so this tab actually navigates
@@ -752,7 +748,6 @@ export default defineComponent({
       plugIcon,
       isExtension,
       openFullPage,
-      dappBridgeDrawerUi,
       isWelcomeActive,
       isDappBridgeActive,
       openWelcome,

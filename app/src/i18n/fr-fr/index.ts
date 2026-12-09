@@ -726,7 +726,7 @@ export const rawFrFR = {
     saveName: 'Enregistrer',
     cancel: 'Annuler',
     resetDefault: 'Rétablir par défaut',
-    testnet: 'Réseau de test',
+    testnet: 'Testnet',
     monad: 'Monad',
     monadTestnet: 'Monad Testnet',
     send: 'Envoyer des MON',
@@ -3083,6 +3083,8 @@ export const rawFrFR = {
     openDappBridgeBtn: 'Compagnon & Pont',
   },
   dappBridge: {
+    openBridgeTitle: 'Extension navigateur et connexion dApp',
+    openBridgeCaption: 'Installer l’extension et gérer les profils par site',
     panelAriaLabel: 'Panneau compagnon du pont dApp {brand}',
     headerTitle: 'Pont dApp & Compagnon de persona',
     installExtensionTitle: 'Installer l’extension de navigateur {brand}',

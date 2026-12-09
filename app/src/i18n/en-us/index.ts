@@ -2981,6 +2981,8 @@ export const rawEnUS = {
     openDappBridgeBtn: 'Companion & Bridge',
   },
   dappBridge: {
+    openBridgeTitle: 'Browser Extension & dApp Connect',
+    openBridgeCaption: 'Install extension & manage per-site personas',
     panelAriaLabel: '{brand} dApp Bridge Companion Panel',
     headerTitle: 'dApp Bridge & Persona Companion',
     installExtensionTitle: 'Install {brand} Browser Extension',
