@@ -5,7 +5,7 @@
     class="dapp-bridge-panel column no-wrap"
     data-testid="dapp-bridge-panel"
   >
-    <div class="row items-center justify-between">
+    <div class="dapp-bridge-header row items-center justify-between">
       <div class="row items-center q-gutter-x-xs">
         <UiIcon :name="plugIcon" size="18px" color="primary" />
         <div class="text-subtitle1 text-weight-bold">
@@ -14,6 +14,7 @@
       </div>
       <UiBadge
         color="primary"
+        class="dapp-runtime-badge"
         data-testid="dapp-runtime-mode"
         :label="runtimeBadgeLabel"
       />
@@ -203,18 +204,20 @@
         {{ fundingMessage.text }}
       </UiCardSection>
 
-      <UiCardActions align="between" class="q-px-md q-pb-md">
+      <UiCardActions class="dapp-persona-actions q-px-md q-pb-md">
         <UiButton
-          flat
-          dense
-          color="secondary"
+          outline
+          no-caps
+          size="sm"
+          color="primary"
           data-testid="dapp-create-burner-btn"
           :label="ui.createBurnerBtn"
           @click="createBurnerPersona"
         />
         <UiButton
-          flat
-          dense
+          outline
+          no-caps
+          size="sm"
           color="primary"
           data-testid="dapp-topup-persona-btn"
           :label="ui.topUpFromPoolBtn"
@@ -222,9 +225,10 @@
           :to="topUpRoute"
         />
         <UiButton
-          flat
-          dense
-          color="warning"
+          outline
+          no-caps
+          size="sm"
+          color="primary"
           data-testid="dapp-sweep-back-btn"
           :label="ui.sweepBackToPoolBtn"
           :disable="!fundingSupported || sweeping"
@@ -388,9 +392,9 @@
           />
         </div>
 
-        <UiSeparator class="q-my-sm" />
+        <UiSeparator class="dapp-section-separator" />
 
-        <div class="text-caption text-weight-bold q-mb-xs">
+        <div class="text-caption text-weight-bold dapp-connected-sites-title">
           {{ ui.connectedSitesTitle }}
         </div>
         <div
@@ -1794,6 +1798,25 @@ export default defineComponent({
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+.dapp-bridge-header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dapp-runtime-badge {
+  margin-bottom: 4px;
+}
+.dapp-persona-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.dapp-section-separator {
+  margin: 16px 0 12px;
+}
+.dapp-connected-sites-title {
+  margin-bottom: 6px;
 }
 .dapp-bridge-panel > * {
   min-width: 0;

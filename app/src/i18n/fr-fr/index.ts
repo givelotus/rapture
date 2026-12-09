@@ -475,7 +475,7 @@ export const rawFrFR = {
   },
   persistentStorage: {
     tab: 'Stockage',
-    heading: 'Stockage persistant',
+    heading: 'Stockage persistant\u00a0',
     granted: 'Accordé',
     notGranted: 'Non accordé',
     unsupported: 'Indisponible',
