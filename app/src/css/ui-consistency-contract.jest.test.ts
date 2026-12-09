@@ -355,7 +355,9 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
       for (const rel of checkedFiles) {
         const content = fs.readFileSync(path.join(APP_SRC_DIR, rel), 'utf8')
         expect(content).not.toMatch(/\bbg-(?:amber|orange|red)-1\b/)
-        expect(content).toMatch(/\bapp-banner--(?:warning|error|neutral)\b/)
+        expect(content).toMatch(
+          /(?:\bapp-banner--(?:warning|error|neutral)\b|<UiBanner\b[\s\S]*?tone="(?:warning|error|neutral)")/,
+        )
       }
     })
 

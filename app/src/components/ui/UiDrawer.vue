@@ -96,6 +96,25 @@ function closeOverlay() {
   }
 }
 
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && props.modelValue && isOverlay.value) {
+    closeOverlay()
+  }
+}
+
+watch(
+  () => props.modelValue && isOverlay.value,
+  active => {
+    if (typeof window === 'undefined') return
+    if (active) {
+      window.addEventListener('keydown', onWindowKeydown)
+    } else {
+      window.removeEventListener('keydown', onWindowKeydown)
+    }
+  },
+  { immediate: true },
+)
+
 watch(
   isOverlay,
   (nextOverlay, prevOverlay) => {
@@ -135,6 +154,9 @@ watchEffect(() => {
 })
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', onWindowKeydown)
+  }
   if (!shell) return
   if (props.side === 'left') {
     shell.setLeftDrawerWidth(0)

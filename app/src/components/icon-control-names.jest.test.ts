@@ -7,6 +7,14 @@
 
 import { readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
 import { mount, VueWrapper } from '@vue/test-utils'
 import * as quasar from 'quasar'
 import { defineComponent, h, ref } from 'vue'

@@ -7,6 +7,7 @@
 @use 'ui-primitives.scss';
 @use '../components/ui/ui-overlays.scss';
 @use '../components/ui/ui-static.scss';
+@use '../components/ui/ui-layout.scss';
 
 :root {
   --q-on-primary-color-text: white;
@@ -17,11 +18,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.ui-header,
 .q-header {
   background-color: var(--q-theme-header, var(--q-primary));
   color: var(--q-theme-header-text, var(--q-on-primary-color-text));
 }
 
+.ui-footer,
 .q-footer {
   color: var(--q-color-text);
   background: var(--q-color-background);
@@ -243,10 +246,12 @@ body.body--dark {
     scroll-behavior: auto !important;
   }
 
+  .ui-drawer,
   .q-drawer {
     transition: none !important;
   }
 
+  .ui-drawer__backdrop,
   .q-drawer__backdrop {
     transition: none !important;
   }
@@ -307,7 +312,7 @@ html.frank-keyboard-open #q-app {
   right: 0;
 }
 
-.q-layout {
+.ui-layout {
   width: var(--frank-vw, 100%) !important;
   height: 100% !important;
   height: var(--frank-vh, 100dvh) !important;
@@ -317,7 +322,7 @@ html.frank-keyboard-open #q-app {
   overflow: hidden !important;
 }
 
-.q-layout .q-footer {
+.ui-layout .ui-footer {
   bottom: var(--frank-kb-offset, 0px) !important;
 }
 
@@ -342,7 +347,7 @@ html.frank-keyboard-open #q-app {
   overflow: hidden;
 }
 
-.chat-container > .q-page-container {
+.chat-container > .ui-page-container {
   flex: 1 1 0% !important;
   min-height: 0 !important;
   height: auto !important;
@@ -350,8 +355,8 @@ html.frank-keyboard-open #q-app {
   padding-bottom: 0 !important;
 }
 
-.q-page-container.overflow-hidden > .q-page,
-.chat-container > .q-page-container > .q-page {
+.ui-page-container.overflow-hidden > .ui-page,
+.chat-container > .ui-page-container > .ui-page {
   height: 100% !important;
   max-height: 100% !important;
   min-height: 0 !important;
@@ -360,7 +365,7 @@ html.frank-keyboard-open #q-app {
 // The chat composer's in-flow placement lives in Chat.vue (`.chat-footer`) only.
 
 html.frank-keyboard-open {
-  .q-layout .q-footer .chat-input-toolbar,
+  .ui-layout .ui-footer .chat-input-toolbar,
   .chat-input-toolbar {
     min-height: 52px;
     padding-bottom: 6px !important;
@@ -369,10 +374,10 @@ html.frank-keyboard-open {
 
 // Standalone pages (Setup, Onboard, AddContact, IdentityQrPage, Send, SendContact, Receive,
 // AddTopic, ChatPlaceholder, ChatInfoView) do not place `.overflow-hidden` on their
-// `<q-page-container>`. Because `.q-layout` clamps overflow, `.q-page-container` must bound
+// `<UiPageContainer>`. Because `.ui-layout` clamps overflow, `.ui-page-container` must bound
 // its height to the viewport and scroll vertically so bottom buttons are never clipped in
 // 600px browser extension popups or short mobile viewports.
-.q-page-container {
+.ui-page-container {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -382,7 +387,7 @@ html.frank-keyboard-open {
   box-sizing: border-box;
 }
 
-.q-page-container:not(.overflow-hidden) {
+.ui-page-container:not(.overflow-hidden) {
   height: 100vh;
   height: var(--frank-vh, 100dvh);
   overflow-y: auto;
@@ -390,40 +395,40 @@ html.frank-keyboard-open {
   -webkit-overflow-scrolling: touch;
 }
 
-.column > .q-page-container:not(.overflow-hidden) {
+.column > .ui-page-container:not(.overflow-hidden) {
   flex: 1 1 0%;
   height: auto;
   max-height: 100%;
 }
 
-.q-page-container:not(.overflow-hidden) > .q-page {
+.ui-page-container:not(.overflow-hidden) > .ui-page {
   min-height: 100% !important;
   box-sizing: border-box;
 }
 
 // Ensure flex column cards (e.g. Settings.vue, Profile.vue) shrink their tab-panel body
-// so bottom <q-card-actions> (Cancel / Save) are never pushed off-screen.
-.q-card.column > .col.full-height {
+// so bottom <UiCardActions> (Cancel / Save) are never pushed off-screen.
+.ui-card.column > .col.full-height {
   height: auto !important;
   min-height: 0 !important;
 }
 
 // Reserve space for the fixed mobile/extension bottom navigation bar so it never covers
 // page content or bottom action buttons.
-.q-layout.frank-has-mobile-bottom-nav {
+.ui-layout.frank-has-mobile-bottom-nav {
   --frank-bottom-nav-offset: calc(56px + var(--frank-bottom-nav-inset, 0px));
 }
 
-.q-layout.frank-has-mobile-bottom-nav .q-page-container {
+.ui-layout.frank-has-mobile-bottom-nav .ui-page-container {
   padding-bottom: var(
     --frank-bottom-nav-offset,
     calc(56px + var(--frank-bottom-nav-inset, 0px))
   ) !important;
 }
 
-.q-layout.frank-has-mobile-bottom-nav
-  .q-page-container.overflow-hidden
-  > .q-page {
+.ui-layout.frank-has-mobile-bottom-nav
+  .ui-page-container.overflow-hidden
+  > .ui-page {
   height: 100% !important;
   max-height: 100% !important;
   min-height: 0 !important;

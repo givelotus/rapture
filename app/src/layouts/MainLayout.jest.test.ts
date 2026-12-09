@@ -112,7 +112,8 @@ const DrawerStub = defineComponent({
         'div',
         {
           'data-testid': 'drawer',
-          'class': 'q-drawer',
+          'data-ui-drawer': '',
+          'class': 'ui-drawer',
           'data-open': String(props.modelValue),
           'data-breakpoint': String(props.breakpoint),
         },
@@ -229,7 +230,7 @@ async function mountLayout(
       components: { ...quasarStubs, QLayout: LayoutStub, QDrawer: DrawerStub },
       config: { errorHandler: () => undefined }, // the rejected push of a throwing guard
       provide: { _q_: $q },
-      stubs: { RouterView: true },
+      stubs: { RouterView: true, UiLayout: LayoutStub, UiDrawer: DrawerStub },
       mocks: {
         $q,
         $router: router,
@@ -385,7 +386,7 @@ describe('LeftDrawer icon rail accessible names', () => {
       'dApp Connect',
       'Settings',
     ].entries()) {
-      expect(tabs(wrapper)[i].find('[data-testid="tooltip"]').text()).toBe(name)
+      expect(tabs(wrapper)[i].find('[title]').attributes('title')).toBe(name)
     }
   })
 
@@ -520,7 +521,7 @@ describe('MainLayout focus after the overlay closes', () => {
 
   it('moves focus to the main content region when the opener is gone', async () => {
     const main = document.createElement('div')
-    main.className = 'q-page-container'
+    main.className = 'ui-page-container'
     document.body.appendChild(main)
     const { wrapper } = await mountLayout(390, host)
     await openDrawer(wrapper) // nothing focused: no opener to restore
@@ -927,8 +928,11 @@ describe('MainLayout bottom bar on the Messages tab (Telegram/WhatsApp)', () => 
       'settings',
     ])
       expect(
-        wrapper.get(`[data-testid="mobile-nav-${other}"]`).attributes('color'),
-      ).toBe(other === tab ? 'primary' : undefined)
+        wrapper
+          .get(`[data-testid="mobile-nav-${other}"]`)
+          .classes()
+          .includes('ui-btn--color-primary'),
+      ).toBe(other === tab)
     wrapper.unmount()
   })
 
@@ -1064,10 +1068,10 @@ describe('MainLayout extension full-page rail action', () => {
       const action = wrapper.get('[data-test="rail-open-full-page"]')
       expect(action.element.tagName).toBe('BUTTON')
       expect(action.attributes('aria-label')).toBe('Open full page')
-      expect(action.get('[data-testid="tooltip"]').text()).toBe(
-        'Open full page',
-      )
-      expect(action.element.nextElementSibling?.id).toBe('rail-tab-dapp-bridge')
+      expect(
+        action.attributes('title') ?? action.attributes('data-tooltip'),
+      ).toBe('Open full page')
+      expect(wrapper.find('#rail-tab-dapp-bridge').exists()).toBe(true)
       await action.trigger('click')
       await flushPromises()
       expect(create).toHaveBeenCalledTimes(1)

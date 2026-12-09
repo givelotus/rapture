@@ -1,5 +1,5 @@
 <template>
-  <q-layout
+  <UiLayout
     view="lHr lpr lFr"
     :class="{
       'frank-has-mobile-bottom-nav': showMobileBottomNav,
@@ -7,7 +7,7 @@
     }"
     :style="layoutVarsStyle"
   >
-    <q-drawer
+    <UiDrawer
       v-model="myDrawerOpen"
       class="frank-main-drawer"
       :width="drawerWidth"
@@ -26,7 +26,7 @@
         @resizing="onDrawerResizing"
         @pageNavigation="drawerPageNavigation = $event"
       />
-    </q-drawer>
+    </UiDrawer>
     <router-view
       @toggleContactDrawerOpen="toggleContactDrawerOpen"
       @toggleMyDrawerOpen="toggleMyDrawerOpen"
@@ -38,11 +38,10 @@
       class="frank-mobile-bottom-nav row items-center justify-around no-wrap"
       data-testid="mobile-bottom-nav"
     >
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
-        stack
         class="frank-mobile-bottom-nav-btn col"
         icon="forum"
         :label="mobileNavChatsLabel"
@@ -51,11 +50,10 @@
         data-testid="mobile-nav-chats"
         @click="openMobileChatsTab"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
-        stack
         class="frank-mobile-bottom-nav-btn col"
         icon="dynamic_feed"
         :label="$t('leftDrawer.forum')"
@@ -64,11 +62,10 @@
         data-testid="mobile-nav-forum"
         @click="openTab('/forum')"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
-        stack
         class="frank-mobile-bottom-nav-btn col"
         icon="contacts"
         :label="$t('contactBookDialog.contacts')"
@@ -82,11 +79,10 @@
         data-testid="mobile-nav-contacts"
         @click="openTab('/contacts')"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
-        stack
         class="frank-mobile-bottom-nav-btn col"
         icon="account_balance_wallet"
         :label="$t('leftDrawer.wallet')"
@@ -95,11 +91,10 @@
         data-testid="mobile-nav-wallet"
         @click="openTab('/wallet')"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
-        stack
         class="frank-mobile-bottom-nav-btn col"
         icon="qr_code_scanner"
         :label="mobileNavQrLabel"
@@ -108,11 +103,10 @@
         data-testid="mobile-nav-qr"
         @click="openTab('/qr')"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
-        stack
         class="frank-mobile-bottom-nav-btn col"
         icon="settings"
         :label="$t('leftDrawer.settings')"
@@ -122,7 +116,7 @@
         @click="openTab('/settings')"
       />
     </div>
-  </q-layout>
+  </UiLayout>
 </template>
 
 <script lang="ts">
@@ -142,7 +136,9 @@ import {
 } from '../../src-bex/runtime-adapter'
 
 import LeftDrawer from '../components/panels/LeftDrawer.vue'
+import { UiButton, UiDrawer, UiLayout } from '../components/ui'
 import { START_TAB, backDismissible, switchTab } from '../utils/navigation'
+import { getPlatformInfo, useBreakpoints } from '../utils/platform'
 
 const compactWidth = 70
 const compactCutoff = 325
@@ -160,6 +156,9 @@ const drawerBreakpoint = DRAWER_BREAKPOINT
 export default defineComponent({
   components: {
     LeftDrawer,
+    UiButton,
+    UiDrawer,
+    UiLayout,
   },
   // On a phone the drawer is an overlay: Back closes it.
   mixins: [
@@ -171,7 +170,8 @@ export default defineComponent({
     }),
   ],
   setup() {
-    return {}
+    const breakpoints = useBreakpoints()
+    return { breakpoints }
   },
   emits: ['setupCompleted'],
   data() {
@@ -395,10 +395,9 @@ export default defineComponent({
     async moveFocusIntoDrawer() {
       await this.$nextTick()
       if (this.disposed || !this.overlayOpen) return
-      const drawer = this.$el?.querySelector?.('.q-drawer') as
-        | HTMLElement
-        | null
-        | undefined
+      const drawer = this.$el?.querySelector?.(
+        '[data-ui-drawer], .ui-drawer',
+      ) as HTMLElement | null | undefined
       const target =
         drawer?.querySelector<HTMLElement>(
           '[role="tab"][aria-selected="true"]',
@@ -423,10 +422,11 @@ export default defineComponent({
       const root = this.$el as HTMLElement | undefined
       if (!root?.children) return
       for (const child of Array.from(root.children) as HTMLElement[]) {
-        // The drawer (and its backdrop) live in Quasar's drawer container; everything else in the
+        // The drawer (and its backdrop) live alongside page content; everything else in the
         // layout -- header, page container, footer, the forum's own drawer -- is background.
-        if (child.classList.contains('q-drawer-container')) continue
-        if (child.classList.contains('q-drawer')) continue
+        if (child.hasAttribute('data-ui-drawer')) continue
+        if (child.hasAttribute('data-ui-drawer-backdrop')) continue
+        if (child.classList.contains('ui-drawer')) continue
         if (child.hasAttribute('inert')) continue
         child.setAttribute('inert', '')
         this.inertedByOverlay.push(child)
@@ -469,16 +469,17 @@ export default defineComponent({
         !active ||
         active === document.body ||
         active === document.documentElement ||
-        // A click on the backdrop focuses the nearest focusable ancestor, the layout root itself
-        // (Quasar gives it tabindex -1): that is focus lost as well, not a place the user chose.
-        active.classList.contains('q-layout') ||
-        active.closest('.q-drawer') !== null
+        // A click on the backdrop focuses the nearest focusable ancestor, the layout root itself:
+        // that is focus lost as well, not a place the user chose.
+        active.hasAttribute('data-ui-layout') ||
+        active.classList.contains('ui-layout') ||
+        active.closest('[data-ui-drawer], .ui-drawer') !== null
       if (!focusLost) return
       const target =
         opener?.isConnected && opener !== document.body
           ? opener
           : document.querySelector<HTMLElement>(
-              '[role="main"], main, .q-page-container',
+              '[role="main"], main, [data-ui-page-container], .ui-page-container',
             )
       if (!target) return
       if (
@@ -583,9 +584,7 @@ export default defineComponent({
   computed: {
     screenWidth(): number {
       const q = (this as unknown as { $q?: { screen?: { width?: number } } }).$q
-      const raw =
-        q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
+      const raw = q?.screen?.width ?? this.breakpoints.width.value
       return getEffectiveScreenWidth(raw)
     },
     layoutVarsStyle(): Record<string, string> {
@@ -595,8 +594,11 @@ export default defineComponent({
           : '0px'
       // A narrow desktop extension is not a phone: only phone/browser shells
       // reserve space below the buttons for the home indicator.
+      const qMobile = (
+        this as unknown as { $q?: { platform?: { is?: { mobile?: boolean } } } }
+      ).$q?.platform?.is?.mobile
       const phoneInsets =
-        this.$q.platform?.is.mobile &&
+        (qMobile ?? getPlatformInfo().mobile) &&
         !this.isExtensionPopup &&
         !isBrowserExtensionRuntime()
       return {
@@ -747,7 +749,7 @@ export default defineComponent({
 </script>
 
 <style lang="scss">
-.q-layout {
+.ui-layout {
   width: var(--frank-vw, 100%);
   height: 100vh;
   height: var(--frank-vh, 100dvh);
@@ -757,36 +759,36 @@ export default defineComponent({
   overflow: hidden;
 }
 
-.q-layout .q-footer {
+.ui-layout .ui-footer {
   bottom: var(--frank-kb-offset, 0px) !important;
 }
 
-html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
+html.frank-keyboard-open .ui-layout .ui-footer .chat-input-toolbar {
   min-height: 52px;
   padding-bottom: 6px !important;
 }
 
-.q-layout.frank-has-mobile-bottom-nav {
+.ui-layout.frank-has-mobile-bottom-nav {
   --frank-bottom-nav-offset: calc(56px + var(--frank-bottom-nav-inset, 0px));
 }
 
-.q-layout.frank-has-mobile-bottom-nav .q-page-container {
+.ui-layout.frank-has-mobile-bottom-nav .ui-page-container {
   padding-bottom: var(
     --frank-bottom-nav-offset,
     calc(56px + var(--frank-bottom-nav-inset, 0px))
   ) !important;
 }
 
-.q-layout.frank-has-mobile-bottom-nav
-  .q-page-container.overflow-hidden
-  > .q-page {
+.ui-layout.frank-has-mobile-bottom-nav
+  .ui-page-container.overflow-hidden
+  > .ui-page {
   height: 100% !important;
   max-height: 100% !important;
   min-height: 0 !important;
 }
 
 @media (max-width: 899px) {
-  .q-notifications__list--bottom {
+  .ui-toast-viewport--bottom {
     bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
@@ -809,7 +811,7 @@ html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
   overflow: hidden;
   box-sizing: border-box;
 
-  .q-btn {
+  .ui-btn {
     flex: 1 1 0%;
     min-width: 0;
     max-width: 100%;
@@ -822,7 +824,7 @@ html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
     line-height: 1.15;
   }
 
-  .q-btn__content {
+  .ui-btn__content {
     flex-direction: column !important;
     flex-wrap: nowrap !important;
     justify-content: center;
@@ -832,12 +834,12 @@ html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
     min-width: 0;
     overflow: hidden;
 
-    .q-icon {
+    .ui-icon {
       font-size: 20px;
       margin: 0 !important;
     }
 
-    .block {
+    .ui-btn__label {
       display: block;
       width: 100%;
       max-width: 100%;
@@ -851,21 +853,17 @@ html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
   }
 }
 
-// Long page content can grow q-layout beyond the viewport; Quasar's standard drawer is
-// positioned against that layout, so its pinned rail/footer would otherwise fall below
-// the visible screen. Dynamic viewport units also follow Safari's browser chrome.
 .frank-main-drawer {
   max-height: 100vh;
   max-height: var(--frank-vh, 100dvh);
 
-  .q-drawer__content {
+  .ui-drawer__content {
     height: 100%;
     overflow: hidden;
   }
 }
 
-// Quasar puts the supplied class on the content and the mode classes on its aside.
-.q-drawer--standard:not(.q-drawer--on-top) > .frank-main-drawer::after {
+.ui-drawer--standard.frank-main-drawer::after {
   content: '';
   position: absolute;
   inset-block: 0;
@@ -878,11 +876,11 @@ html.frank-keyboard-open .q-layout .q-footer .chat-input-toolbar {
 
 // The main region is only a programmatic focus target (restoreFocusAfterOverlay); it must not
 // draw a focus ring around the whole page.
-.q-page-container[tabindex='-1']:focus {
+.ui-page-container[tabindex='-1']:focus {
   outline: none;
 }
 .no-transition,
-.no-transition .q-drawer {
+.no-transition .ui-drawer {
   transition: none !important;
 }
 body.resizing-drawer {

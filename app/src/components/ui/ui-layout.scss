@@ -108,8 +108,7 @@
   }
 
   &--bordered {
-    border-inline-end: 1px solid
-      var(--q-color-border, rgba(128, 128, 128, 0.2));
+    border-inline-end: 1px solid var(--q-color-border, rgba(128, 128, 128, 0.2));
   }
 
   &--elevated {
