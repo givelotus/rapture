@@ -12,14 +12,17 @@
     <DialogPortal>
       <DialogOverlay class="ui-dialog__overlay" />
       <DialogContent
+        data-ui-overlay="dialog"
         class="ui-dialog__content"
         :class="[`ui-dialog__content--${size}`, contentClass]"
         @escape-key-down="onDismissEvent"
         @pointer-down-outside="onDismissEvent"
+        @interact-outside="onDismissEvent"
       >
         <div
           v-if="
-            !hideHeader && (title || description || $slots.title || showClose)
+            !hideHeader &&
+            (title || description || $slots.title || (showClose && dismissible))
           "
           class="ui-dialog__header"
         >
@@ -35,7 +38,7 @@
             </DialogDescription>
           </div>
           <DialogClose
-            v-if="showClose"
+            v-if="showClose && dismissible"
             class="ui-dialog__close"
             :aria-label="resolvedCloseLabel"
           >

@@ -4,7 +4,6 @@
     :title="$t('qrScanner.title')"
     :description="$t('qrScanner.network', { network: networkName })"
     size="sm"
-    content-class="qr-scanner-card"
     @update:open="onOpenChange"
   >
     <p>{{ $t('qrScanner.addressOnly') }}</p>
@@ -214,10 +213,6 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.qr-scanner-card {
-  width: 420px;
-  max-width: calc(100vw - 32px);
-}
 .qr-scanner-video {
   display: block;
   width: 100%;

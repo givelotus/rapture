@@ -7,6 +7,7 @@
     @update:model-value="val => emit('update:modelValue', String(val))"
   >
     <SelectTrigger
+      v-bind="$attrs"
       :id="id"
       class="ui-select__trigger"
       :class="triggerClass"
@@ -29,6 +30,7 @@
 
     <SelectPortal>
       <SelectContent
+        data-ui-overlay="select"
         class="ui-select__content"
         :class="contentClass"
         position="popper"
@@ -82,6 +84,12 @@
     </SelectPortal>
   </SelectRoot>
 </template>
+
+<script lang="ts">
+export default {
+  inheritAttrs: false,
+}
+</script>
 
 <script setup lang="ts">
 import { computed } from 'vue'

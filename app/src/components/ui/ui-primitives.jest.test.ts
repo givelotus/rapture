@@ -4,6 +4,11 @@ import path from 'path'
 import { defineComponent, nextTick, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { TooltipProvider } from 'reka-ui'
+import {
+  dismissTopOverlay,
+  hasOpenOverlay,
+  quasarOverlayShowing,
+} from 'src/utils/navigation'
 import { UiDialog, UiSelect, UiSwitch, UiTooltip } from './index'
 
 const originalResizeObserver = global.ResizeObserver
@@ -131,6 +136,7 @@ describe('UiDialog', () => {
 
     const persistentDialog = document.body.querySelector('[role="dialog"]')
     expect(persistentDialog).not.toBeNull()
+    expect(persistentDialog?.querySelector('.ui-dialog__close')).toBeNull()
     persistentDialog?.dispatchEvent(
       new KeyboardEvent('keydown', {
         key: 'Escape',
@@ -138,6 +144,42 @@ describe('UiDialog', () => {
         cancelable: true,
       }),
     )
+    await nextTick()
+    expect(persistentWrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('dismissTopOverlay closes dismissible UiDialog and preserves non-dismissible UiDialog', async () => {
+    const dismissibleWrapper = mountInBody(UiDialog, {
+      props: {
+        open: true,
+        title: 'Dismissible Back Test',
+        description: 'Back should close this dialog.',
+        dismissible: true,
+      },
+    })
+    await flushPromises()
+
+    expect(hasOpenOverlay()).toBe(true)
+    expect(quasarOverlayShowing()).toBe(true)
+    expect(dismissTopOverlay()).toBe(true)
+    await nextTick()
+    expect(dismissibleWrapper.emitted('update:open')).toEqual([[false]])
+    await dismissibleWrapper.setProps({ open: false })
+    await flushPromises()
+    expect(hasOpenOverlay()).toBe(false)
+
+    const persistentWrapper = mountInBody(UiDialog, {
+      props: {
+        open: true,
+        title: 'Persistent Back Test',
+        description: 'Back should keep this dialog open.',
+        dismissible: false,
+      },
+    })
+    await flushPromises()
+
+    expect(hasOpenOverlay()).toBe(true)
+    expect(dismissTopOverlay()).toBe(true)
     await nextTick()
     expect(persistentWrapper.emitted('update:open')).toBeUndefined()
   })
@@ -290,6 +332,49 @@ describe('UiSelect', () => {
     const trigger = wrapper.get('button[role="combobox"]')
     expect(trigger.attributes('disabled')).toBeDefined()
     expect(trigger.text()).toContain('Select language')
+  })
+
+  it('forwards fallthrough attributes like data-test onto the trigger button', async () => {
+    const wrapper = mountInBody(UiSelect, {
+      props: {
+        modelValue: 'en-us',
+        options,
+        ariaLabel: 'Language',
+      },
+      attrs: {
+        'data-test': 'locale-select',
+      },
+    })
+    await flushPromises()
+
+    const trigger = wrapper.get('[data-test="locale-select"]')
+    expect(trigger.attributes('role')).toBe('combobox')
+    expect(trigger.text()).toContain('English')
+  })
+
+  it('dismissTopOverlay closes an open UiSelect listbox', async () => {
+    const wrapper = mountInBody(UiSelect, {
+      props: {
+        modelValue: 'en-us',
+        options,
+        ariaLabel: 'Language',
+      },
+    })
+    await flushPromises()
+
+    const trigger = wrapper.get('button[role="combobox"]')
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull()
+    expect(hasOpenOverlay()).toBe(true)
+    expect(quasarOverlayShowing()).toBe(true)
+
+    expect(dismissTopOverlay()).toBe(true)
+    await flushPromises()
+
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull()
+    expect(hasOpenOverlay()).toBe(false)
   })
 
   it('opens listbox options and emits update:modelValue on selection', async () => {

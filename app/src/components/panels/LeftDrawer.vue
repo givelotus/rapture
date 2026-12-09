@@ -451,6 +451,7 @@ import { useTopicStore } from 'src/stores/topics'
 import { useForumStore } from 'src/stores/forum'
 import { useMainBalance } from 'src/composables/useChainBalance'
 import { legacyLotusModeEnabled } from 'src/utils/runtime-mode'
+import { hasOpenOverlay } from 'src/utils/navigation'
 import { accountStatus } from '../../accounts/session'
 import { isAccountBackedUp } from '../../accounts/backup-status'
 import { FA_PLUG_CIRCLE_PLUS_ICON } from '../../utils/extension-download'
@@ -625,7 +626,7 @@ export default defineComponent({
         await nextTick()
         if (
           !disposed &&
-          !document.querySelector('.q-dialog, .q-menu') &&
+          !hasOpenOverlay() &&
           (route.path === '/chat' || route.path.startsWith('/chat/'))
         ) {
           chatListRef.value?.focusSearchInput()

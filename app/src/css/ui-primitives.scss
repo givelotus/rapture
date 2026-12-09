@@ -10,34 +10,75 @@
   --ui-z-select: 7100;
   --ui-z-tooltip: 7200;
 
-  --ui-surface-elevated: #ffffff;
-  --ui-surface-subtle: #f5f0ec;
-  --ui-surface-muted: #e6ddd6;
+  --ui-surface-elevated: var(--q-color-bg-surface, #ffffff);
+  --ui-surface-subtle: color-mix(
+    in srgb,
+    var(--q-color-background, #faf6f3) 92%,
+    var(--q-color-text, #1f1612) 8%
+  );
+  --ui-surface-muted: color-mix(
+    in srgb,
+    var(--q-color-background, #faf6f3) 82%,
+    var(--q-color-text, #1f1612) 18%
+  );
   --ui-surface-overlay: rgba(19, 15, 14, 0.56);
-  --ui-border: rgba(31, 22, 18, 0.14);
-  --ui-border-strong: rgba(31, 22, 18, 0.28);
-  --ui-border-subtle: rgba(31, 22, 18, 0.08);
+  --ui-border: color-mix(
+    in srgb,
+    var(--q-color-text, #1f1612) 14%,
+    transparent
+  );
+  --ui-border-strong: color-mix(
+    in srgb,
+    var(--q-color-text, #1f1612) 28%,
+    transparent
+  );
+  --ui-border-subtle: color-mix(
+    in srgb,
+    var(--q-color-text, #1f1612) 8%,
+    transparent
+  );
   --ui-shadow-sm: 0 1px 2px rgba(19, 15, 14, 0.16);
   --ui-shadow-md: 0 8px 24px rgba(19, 15, 14, 0.16);
   --ui-shadow-lg: 0 18px 44px rgba(19, 15, 14, 0.24);
-  --ui-focus-ring: 2px solid var(--q-primary, #c8431e);
-  --ui-tooltip-bg: #1f1612;
-  --ui-tooltip-fg: #faf6f3;
+  --ui-focus-ring: 2px solid
+    var(--q-theme-primary-text, var(--q-primary, #c8431e));
+  --ui-tooltip-bg: var(--q-color-text, #1f1612);
+  --ui-tooltip-fg: var(--q-color-background, #faf6f3);
 }
 
 body.body--dark {
-  --ui-surface-elevated: #1e1816;
-  --ui-surface-subtle: #261f1c;
-  --ui-surface-muted: #352b27;
+  --ui-surface-elevated: var(--q-color-bg-surface, #1e1816);
+  --ui-surface-subtle: color-mix(
+    in srgb,
+    var(--q-color-background, #130f0e) 90%,
+    var(--q-color-text, #f4ede8) 10%
+  );
+  --ui-surface-muted: color-mix(
+    in srgb,
+    var(--q-color-background, #130f0e) 78%,
+    var(--q-color-text, #f4ede8) 22%
+  );
   --ui-surface-overlay: rgba(0, 0, 0, 0.68);
-  --ui-border: rgba(244, 237, 232, 0.14);
-  --ui-border-strong: rgba(244, 237, 232, 0.28);
-  --ui-border-subtle: rgba(244, 237, 232, 0.08);
+  --ui-border: color-mix(
+    in srgb,
+    var(--q-color-text, #f4ede8) 14%,
+    transparent
+  );
+  --ui-border-strong: color-mix(
+    in srgb,
+    var(--q-color-text, #f4ede8) 28%,
+    transparent
+  );
+  --ui-border-subtle: color-mix(
+    in srgb,
+    var(--q-color-text, #f4ede8) 8%,
+    transparent
+  );
   --ui-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ui-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
   --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);
-  --ui-tooltip-bg: #f4ede8;
-  --ui-tooltip-fg: #130f0e;
+  --ui-tooltip-bg: var(--q-color-text, #f4ede8);
+  --ui-tooltip-fg: var(--q-color-background, #130f0e);
 }
 
 // ============================================================================
@@ -350,7 +391,7 @@ body.body--dark {
 
   &[data-highlighted] {
     background-color: var(--q-color-bg-active, #f0e6e0);
-    color: var(--q-primary, #c8431e);
+    color: var(--q-theme-primary-text, var(--q-primary, #c8431e));
   }
 
   &[data-disabled] {
@@ -361,5 +402,5 @@ body.body--dark {
 
 .ui-select__check {
   font-weight: 700;
-  color: var(--q-primary, #c8431e);
+  color: var(--q-theme-primary-text, var(--q-primary, #c8431e));
 }
