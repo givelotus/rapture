@@ -242,7 +242,8 @@ describe('opening a chat focuses the compose box (#411)', () => {
   it('does not take focus while a dialog is open', async () => {
     setPointer(true)
     const dialog = document.createElement('div')
-    dialog.className = 'q-dialog'
+    dialog.setAttribute('data-ui-overlay', 'dialog')
+    dialog.setAttribute('data-state', 'open')
     document.body.appendChild(dialog)
     const listItem = focusInDrawer()
     const wrapper = mountChat()
@@ -254,7 +255,8 @@ describe('opening a chat focuses the compose box (#411)', () => {
   it('does not take focus while a menu is open', async () => {
     setPointer(true)
     const menu = document.createElement('div')
-    menu.className = 'q-menu'
+    menu.setAttribute('data-ui-overlay', 'menu')
+    menu.setAttribute('data-state', 'open')
     document.body.appendChild(menu)
     const listItem = focusInDrawer()
     const wrapper = mountChat()

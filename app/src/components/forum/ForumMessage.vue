@@ -247,6 +247,7 @@ import type { PropType } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { renderMarkdown } from '../../utils/markdown'
+import { isDarkTheme } from '../../utils/theme'
 import { vExternalImages } from '../../utils/external-images'
 
 import AMessageReplies from './ForumMessageReplies.vue'
@@ -454,7 +455,7 @@ export default defineComponent({
           }
         }
       }
-      return renderMarkdown(cleaned, this.$q.dark.isActive)
+      return renderMarkdown(cleaned, isDarkTheme.value)
     },
     formatAddress(address?: string): string {
       if (!address || typeof address !== 'string') {

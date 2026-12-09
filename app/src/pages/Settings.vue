@@ -771,6 +771,7 @@
 
 <script lang="ts">
 import { viewportPageStyle, isNarrowWidth } from 'src/utils/layout'
+import { useBreakpoints } from 'src/utils/platform'
 import { localeOptions } from 'src/i18n'
 import { applyLocale } from 'src/utils/apply-locale'
 import {
@@ -954,6 +955,7 @@ export default defineComponent({
     const contactStore = useContactStore()
     const settingsStore = useSettingsStore()
     const profileStore = useProfileStore()
+    const breakpoints = useBreakpoints()
     const { updateInterval: storeUpdateInterval } = storeToRefs(contactStore)
     const myAddress = useReactiveOwnCanonicalAddress()
 
@@ -1458,6 +1460,7 @@ export default defineComponent({
       myName: computed(() => profileStore.profile?.name ?? ''),
       myAvatar: computed(() => profileStore.profile?.avatar ?? ''),
       rowGroups: SETTINGS_ROW_GROUPS,
+      screenWidth: breakpoints.width,
     }
   },
   computed: {
@@ -1474,7 +1477,6 @@ export default defineComponent({
       set(value: string) {
         this.appearanceStore.locale = value
         void applyLocale({
-          $q: this.$q,
           setI18nLocale: next => {
             if (this.$i18n) {
               this.$i18n.locale = next
@@ -1493,10 +1495,7 @@ export default defineComponent({
       return this.translateIfPresent(key, def.tagline)
     },
     wide(): boolean {
-      const raw =
-        this.$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return !isNarrowWidth(getEffectiveScreenWidth(raw))
+      return !isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
     },
     routeSection(): SettingsSectionId | null {
       return settingsSectionFromParam(

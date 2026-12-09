@@ -332,6 +332,7 @@
 
 <script lang="ts">
 import { goBack } from 'src/utils/navigation'
+import { isDarkTheme } from 'src/utils/theme'
 import { defineComponent, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
@@ -547,7 +548,7 @@ export default defineComponent({
         this.message,
         this.attachments,
       )
-      return renderMarkdown(text, this.$q.dark.isActive)
+      return renderMarkdown(text, isDarkTheme.value)
     },
     parentMessage() {
       return this.parentDigest ? this.getMessage(this.parentDigest) : undefined

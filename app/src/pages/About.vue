@@ -29,7 +29,7 @@
         >
           <UiAvatar size="80px" class="q-mb-sm shadow-2">
             <img
-              v-if="lightIcon && !$q?.dark?.isActive"
+              v-if="lightIcon && !isDarkTheme"
               :src="lightIcon"
               :alt="$t('about.appName')"
             />
@@ -213,12 +213,41 @@
         </section>
       </UiPage>
     </UiPageContainer>
+    <UiDialog
+      v-model:open="clearCacheDialogOpen"
+      :dismissible="false"
+      :hide-header="true"
+      data-test="about-clear-cache-dialog"
+    >
+      <UiCard>
+        <UiCardSection>
+          <div class="text-h6">{{ $t('about.reloadAndClearCache') }}</div>
+        </UiCardSection>
+        <UiCardSection>
+          <p class="q-ma-none">{{ $t('about.clearCacheConfirm') }}</p>
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton
+            flat
+            :label="$t('cancel')"
+            data-test="about-clear-cache-cancel"
+            @click="clearCacheDialogOpen = false"
+          />
+          <UiButton
+            flat
+            color="negative"
+            :label="$t('agree')"
+            data-test="about-clear-cache-confirm"
+            @click="confirmReloadAndClearCache"
+          />
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </div>
 </template>
 
 <script lang="ts">
 import { computed, defineAsyncComponent, defineComponent, ref } from 'vue'
-import { Dialog, Notify } from 'quasar'
 import { version as appVersion } from '../../package.json'
 
 import { getActiveBrand } from '../config/brand'
@@ -242,15 +271,19 @@ import {
   UiAvatar,
   UiButton,
   UiCard,
+  UiCardActions,
   UiCardSection,
   UiChip,
+  UiDialog,
   UiHeader,
   UiIcon,
   UiPage,
   UiPageContainer,
   UiToolbar,
+  toastController,
   type UiPageStyleFn,
 } from 'src/components/ui'
+import { isDarkTheme } from 'src/utils/theme'
 
 /**
  * About: the notices Frank owes for third-party software it ships. Today
@@ -306,8 +339,10 @@ export default defineComponent({
     UiAvatar,
     UiButton,
     UiCard,
+    UiCardActions,
     UiCardSection,
     UiChip,
+    UiDialog,
     UiHeader,
     UiIcon,
     UiPage,
@@ -320,18 +355,17 @@ export default defineComponent({
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
     const developerShown = ref(false)
+    const clearCacheDialogOpen = ref(false)
     let versionTaps = 0
     function tapVersion() {
       if (developerShown.value) return
       versionTaps += 1
       if (versionTaps < DEVELOPER_TAPS) return
       developerShown.value = true
-      Notify.create({
-        message: translateMessage('walletMaintenance.developerRevealed'),
-        color: 'primary',
-        icon: 'developer_mode',
-        timeout: 2000,
-      })
+      toastController.info(
+        translateMessage('walletMaintenance.developerRevealed'),
+        { timeout: 2000 },
+      )
     }
     const rawHash = import.meta.env.QCLI_GIT_COMMIT_HASH || 'unknown'
     const commitHash = rawHash !== 'unknown' ? rawHash.substring(0, 7) : rawHash
@@ -367,14 +401,13 @@ export default defineComponent({
         }
 
         if (!updateFound) {
-          Notify.create({
+          toastController.show({
             message: translateMessage(
               checkSucceeded
                 ? 'about.alreadyLatestVersion'
                 : 'about.updateCheckUnavailable',
             ),
-            color: checkSucceeded ? 'positive' : 'warning',
-            icon: checkSucceeded ? 'check_circle' : 'cloud_off',
+            tone: checkSucceeded ? 'positive' : 'warning',
             timeout: 2500,
           })
         }
@@ -384,25 +417,12 @@ export default defineComponent({
     }
 
     function handleReloadAndClearCache() {
-      if (
-        typeof Dialog !== 'undefined' &&
-        typeof Dialog.create === 'function'
-      ) {
-        Dialog.create({
-          title: translateMessage('about.reloadAndClearCache'),
-          message: translateMessage('about.clearCacheConfirm'),
-          cancel: true,
-          persistent: true,
-          ok: {
-            label: translateMessage('agree'),
-            color: 'negative',
-          },
-        }).onOk(() => {
-          void forceCacheRefresh()
-        })
-      } else {
-        void forceCacheRefresh()
-      }
+      clearCacheDialogOpen.value = true
+    }
+
+    function confirmReloadAndClearCache() {
+      clearCacheDialogOpen.value = false
+      void forceCacheRefresh()
     }
 
     const { stampCurrency, isLotusStamp } = useStampCurrency()
@@ -430,10 +450,13 @@ export default defineComponent({
       sourcePath: SILENCE_LABORATORIES_SOURCE_PATH,
       changedOn: SILENCE_LABORATORIES_CHANGED_ON,
       checkingForUpdate,
+      clearCacheDialogOpen,
       developerShown,
+      isDarkTheme,
       tapVersion,
       handleCheckForUpdate,
       handleReloadAndClearCache,
+      confirmReloadAndClearCache,
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },

@@ -345,6 +345,41 @@
     <div class="col" v-else-if="!payloadDigest">
       {{ $t('chatMessage.noPayloadFound') }}
     </div>
+    <UiDialog
+      :open="confirmDialog !== null"
+      :dismissible="false"
+      :hide-header="true"
+      data-test="chat-message-confirm-dialog"
+      @update:open="
+        open => {
+          if (!open) confirmDialog = null
+        }
+      "
+    >
+      <UiCard v-if="confirmDialog">
+        <UiCardSection>
+          <div class="text-h6">{{ confirmDialog.title }}</div>
+        </UiCardSection>
+        <UiCardSection>
+          <p class="q-ma-none">{{ confirmDialog.message }}</p>
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton
+            flat
+            :label="$t('cancel')"
+            data-test="chat-message-confirm-cancel"
+            @click="confirmDialog = null"
+          />
+          <UiButton
+            flat
+            :color="confirmDialog.okColor || 'primary'"
+            :label="confirmDialog.okLabel"
+            data-test="chat-message-confirm-ok"
+            @click="runConfirmDialog"
+          />
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </div>
 </template>
 
@@ -400,7 +435,15 @@ import ChatMessageSuffix from './ChatMessageSuffix.vue'
 import DeleteMessageDialog from '../../dialogs/DeleteMessageDialog.vue'
 import ImageDialog from '../../dialogs/ImageDialog.vue'
 import TransactionDialog from '../../dialogs/TransactionDialog.vue'
-import { UiAvatar, UiDialog } from '../../ui'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiDialog,
+} from '../../ui'
+import { isDarkTheme } from '../../../utils/theme'
 import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
 import { activeChain } from '@frank/wallet/chain'
 import {
@@ -458,6 +501,10 @@ export default defineComponent({
     DeleteMessageDialog,
     ImageDialog,
     UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
     UiDialog,
   },
   emits: [
@@ -479,6 +526,13 @@ export default defineComponent({
       touchStartY: 0,
       touchStartTime: 0,
       touchTracking: false,
+      confirmDialog: null as {
+        title: string
+        message: string
+        okLabel: string
+        okColor?: string
+        onConfirm: () => void
+      } | null,
     }
   },
   setup(props) {
@@ -655,18 +709,17 @@ export default defineComponent({
           confirmed,
         })
         if (outcome.state === 'needs-confirmation') {
-          this.$q
-            .dialog({
-              title: this.$t('outgoing.sendAgainTitle'),
-              message:
-                outcome.reason === 'recovered'
-                  ? this.$t('outgoing.sendAgainRecovered')
-                  : this.$t('outgoing.sendAgainUnverified'),
-              ok: { label: this.$t('outgoing.sendAgain') },
-              cancel: true,
-              persistent: true,
-            })
-            .onOk(() => void this.resend(true))
+          this.confirmDialog = {
+            title: this.$t('outgoing.sendAgainTitle'),
+            message:
+              outcome.reason === 'recovered'
+                ? this.$t('outgoing.sendAgainRecovered')
+                : this.$t('outgoing.sendAgainUnverified'),
+            okLabel: this.$t('outgoing.sendAgain'),
+            onConfirm: () => {
+              void this.resend(true)
+            },
+          }
         } else if (outcome.state === 'sent') {
           // The store rekeys this bubble from its optimistic id to the final payload digest.
           // Ask the stable Chat parent to take focus after this component unmounts.
@@ -697,26 +750,26 @@ export default defineComponent({
         }
       }
 
-      if (typeof this.$q?.dialog !== 'function') {
-        void doDelete()
-        return
-      }
-
       const message = groupWrite
         ? this.$t('outgoing.discardGroupWriteConfirmMessage')
         : this.message.status === 'error'
         ? this.$t('outgoing.discardFailedConfirmMessage')
         : this.$t('outgoing.discardConfirmMessage')
 
-      this.$q
-        .dialog({
-          title: this.$t('outgoing.discardConfirmTitle'),
-          message,
-          ok: { label: this.$t('outgoing.discard'), color: 'negative' },
-          cancel: true,
-          persistent: true,
-        })
-        .onOk(doDelete)
+      this.confirmDialog = {
+        title: this.$t('outgoing.discardConfirmTitle'),
+        message,
+        okLabel: this.$t('outgoing.discard'),
+        okColor: 'negative',
+        onConfirm: () => {
+          void doDelete()
+        },
+      }
+    },
+    runConfirmDialog() {
+      const pending = this.confirmDialog
+      this.confirmDialog = null
+      pending?.onConfirm()
     },
     /** A group write is discarded through its payment: the coin comes back only after the
      * wallet read the chain; otherwise the write is kept and the reason shown. */
@@ -796,9 +849,7 @@ export default defineComponent({
     // As text the key colour keeps its hue but is shaded until it reads on the bubble.
     senderNameStyle(): Record<string, string> {
       const color = this.attribution?.sender.color
-      return color
-        ? { color: readableKeyColor(color, this.$q?.dark?.isActive === true) }
-        : {}
+      return color ? { color: readableKeyColor(color, isDarkTheme.value) } : {}
     },
     /** The items as shown, each with its index in `message.items`: consecutive text items are
      * one text. */

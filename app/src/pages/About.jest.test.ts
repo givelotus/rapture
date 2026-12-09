@@ -4,19 +4,8 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { mount } from '@vue/test-utils'
 
-const mockNotifyCreate = jest.fn()
-const mockDialogCreate = jest.fn()
-
-jest.mock('quasar', () => ({
-  Notify: {
-    create: (...args: any[]) => mockNotifyCreate(...args),
-  },
-  Dialog: {
-    create: (...args: any[]) => mockDialogCreate(...args),
-  },
-}))
-
 import About from './About.vue'
+import { toastController } from 'src/components/ui'
 import * as pwaUtils from 'src/utils/pwa'
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
@@ -198,9 +187,11 @@ describe('About: Frank & Stamp protocol overview', () => {
 })
 
 describe('About: Update and cache actions', () => {
+  let toastShowSpy: jest.SpyInstance
+
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
-    mockNotifyCreate.mockClear()
+    toastShowSpy = jest.spyOn(toastController, 'show')
     jest.spyOn(pwaUtils, 'isUpdateAvailable').mockReturnValue(false)
   })
 
@@ -229,11 +220,11 @@ describe('About: Update and cache actions', () => {
     const wrapper = mountAbout(enUS)
     await clickCheck(wrapper)
 
-    expect(mockNotifyCreate).toHaveBeenCalledTimes(1)
-    expect(mockNotifyCreate).toHaveBeenCalledWith(
+    expect(toastShowSpy).toHaveBeenCalledTimes(1)
+    expect(toastShowSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'You are on the latest version.',
-        color: 'positive',
+        tone: 'positive',
       }),
     )
     wrapper.unmount()
@@ -248,21 +239,21 @@ describe('About: Update and cache actions', () => {
       const wrapper = mountAbout(enUS)
       await clickCheck(wrapper)
 
-      expect(mockNotifyCreate).toHaveBeenCalledTimes(1)
-      expect(mockNotifyCreate).toHaveBeenCalledWith(
+      expect(toastShowSpy).toHaveBeenCalledTimes(1)
+      expect(toastShowSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           message: 'Could not check for updates. Please try again.',
-          color: 'warning',
+          tone: 'warning',
         }),
       )
       // An unsuccessful check releases the button for a real subsequent check.
       check.mockResolvedValue({ waiting: null } as ServiceWorkerRegistration)
       await clickCheck(wrapper)
       expect(check).toHaveBeenCalledTimes(2)
-      expect(mockNotifyCreate).toHaveBeenLastCalledWith(
+      expect(toastShowSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({
           message: 'You are on the latest version.',
-          color: 'positive',
+          tone: 'positive',
         }),
       )
       wrapper.unmount()
@@ -275,7 +266,7 @@ describe('About: Update and cache actions', () => {
     } as ServiceWorkerRegistration)
     const wrapper = mountAbout(enUS)
     await clickCheck(wrapper)
-    expect(mockNotifyCreate).not.toHaveBeenCalled()
+    expect(toastShowSpy).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -285,7 +276,7 @@ describe('About: Update and cache actions', () => {
     const wrapper = mountAbout(enUS)
     await clickCheck(wrapper)
     expect(check).not.toHaveBeenCalled()
-    expect(mockNotifyCreate).not.toHaveBeenCalled()
+    expect(toastShowSpy).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -297,23 +288,15 @@ describe('About: Update and cache actions', () => {
     jest.spyOn(pwaUtils, 'checkForAppUpdate').mockResolvedValue(null)
     const wrapper = mountAbout(enUS)
     await clickCheck(wrapper)
-    expect(mockNotifyCreate).not.toHaveBeenCalled()
+    expect(toastShowSpy).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
   it('triggers confirmation dialog on reload and clear cache', () => {
-    mockDialogCreate.mockClear()
-    mockDialogCreate.mockReturnValue({
-      onOk: jest.fn(),
-    })
-
     const en = mountAbout(enUS)
+    expect((en.vm as any).clearCacheDialogOpen).toBe(false)
     ;(en.vm as any).handleReloadAndClearCache()
-
-    expect(mockDialogCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Reload & clear cache',
-      }),
-    )
+    expect((en.vm as any).clearCacheDialogOpen).toBe(true)
+    en.unmount()
   })
 })

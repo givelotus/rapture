@@ -388,9 +388,13 @@ describe('App exact conversation route authority (#1237)', () => {
                 ? 'chatRightDrawer.clearHistory'
                 : 'chatRightDrawer.deleteContactAndConversations'
             const actionButton = info
-              .findAll('button')
-              .find(button => button.text() === actionKey)!
-            expect(actionButton.element.disabled).toBe(false)
+              .findAll('button, [role="button"]')
+              .find(button => button.text().includes(actionKey))!
+            expect(actionButton).toBeDefined()
+            expect(actionButton.attributes('aria-disabled')).not.toBe('true')
+            expect(
+              (actionButton.element as HTMLButtonElement).disabled,
+            ).not.toBe(true)
             await actionButton.trigger('click')
             const dialog = info.getComponent(
               action === 'clear' ? ClearHistoryDialog : DeleteContactDialog,

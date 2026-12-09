@@ -46,7 +46,7 @@ import {
   UiInput,
   usePopupClose,
 } from 'src/components/ui'
-import { dismissTopOverlay, quasarOverlayShowing } from 'src/utils/navigation'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
   props: {
@@ -79,7 +79,7 @@ export default defineComponent({
         this.popupClose()
       }
       this.$emit('close')
-      if (!this.popupClose && quasarOverlayShowing()) {
+      if (!this.popupClose && uiOverlayShowing()) {
         dismissTopOverlay()
       }
     },

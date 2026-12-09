@@ -81,7 +81,7 @@ import { computed, defineComponent, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import {
   UiButton,
   UiCard,

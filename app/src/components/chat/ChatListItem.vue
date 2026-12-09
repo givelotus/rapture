@@ -255,7 +255,7 @@ import {
 import { useContactStore } from 'src/stores/contacts'
 import { useProfileStore } from 'src/stores/my-profile'
 import { defineComponent, ref, type PropType } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { profileAvatar } from 'src/utils/avatar'
 import {
   sameCanonicalAddress,

@@ -232,13 +232,18 @@ describe('ChatMessage Retry and Discard', () => {
       reason: 'unverified',
     })
     retryOutgoing.mockResolvedValueOnce({ state: 'sent', payloadDigest: 'x' })
-    const { wrapper, dialogs } = mountFailed()
-    await (wrapper.vm as unknown as { resend: () => Promise<void> }).resend()
-    expect(dialogs).toHaveLength(1)
-    expect(dialogs[0].message).toMatch(/charge you a second time/)
+    const { wrapper } = mountFailed()
+    const vm = wrapper.vm as unknown as {
+      resend: () => Promise<void>
+      confirmDialog: { message: string } | null
+      runConfirmDialog: () => void
+    }
+    await vm.resend()
+    expect(vm.confirmDialog).not.toBeNull()
+    expect(vm.confirmDialog?.message).toMatch(/charge you a second time/)
     expect(retryOutgoing).toHaveBeenCalledTimes(1)
 
-    dialogs[0].onOk()
+    vm.runConfirmDialog()
     await Promise.resolve()
     expect(retryOutgoing).toHaveBeenCalledTimes(2)
     expect(retryOutgoing).toHaveBeenLastCalledWith(
@@ -247,10 +252,16 @@ describe('ChatMessage Retry and Discard', () => {
   })
 
   it('Discard confirms, then deletes the message durably', () => {
-    const { wrapper, dialogs } = mountFailed()
-    ;(wrapper.vm as unknown as { confirmDiscard: () => void }).confirmDiscard()
+    const { wrapper } = mountFailed()
+    const vm = wrapper.vm as unknown as {
+      confirmDiscard: () => void
+      confirmDialog: { message: string } | null
+      runConfirmDialog: () => void
+    }
+    vm.confirmDiscard()
+    expect(vm.confirmDialog).not.toBeNull()
     expect(deleteMessage).not.toHaveBeenCalled()
-    dialogs[0].onOk()
+    vm.runConfirmDialog()
     expect(deleteMessage).toHaveBeenCalledWith({
       address: '0xPEER',
       payloadDigest: 'pending:1:1:abc',
@@ -258,7 +269,7 @@ describe('ChatMessage Retry and Discard', () => {
   })
 
   it('Discard of a waiting group write goes through its payment, and a kept write says why', async () => {
-    const { wrapper, dialogs } = mountFailed()
+    const { wrapper } = mountFailed()
     await wrapper.setProps({
       payloadDigest: 'ab'.repeat(32),
       message: {
@@ -275,10 +286,11 @@ describe('ChatMessage Retry and Discard', () => {
     })
     const vm = wrapper.vm as unknown as {
       confirmDiscard: () => void
+      confirmDialog: { message: string } | null
       discardGroupWrite: (id: string) => Promise<void>
     }
     vm.confirmDiscard()
-    expect(dialogs[0].message).toBe(
+    expect(vm.confirmDialog?.message).toBe(
       t('outgoing.discardGroupWriteConfirmMessage'),
     )
     discardGroupMessage.mockResolvedValueOnce({

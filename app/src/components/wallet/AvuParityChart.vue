@@ -300,8 +300,8 @@
 </template>
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, watch } from 'vue'
-import { useQuasar } from 'quasar'
 import { UiButton, UiCard } from 'src/components/ui'
+import { isDarkTheme } from 'src/utils/theme'
 import {
   useSafeOracleStore,
   formatAge,
@@ -345,13 +345,7 @@ const activeLocale = computed(() => {
   return raw || undefined
 })
 
-let $q: ReturnType<typeof useQuasar> | null = null
-try {
-  $q = useQuasar()
-} catch {
-  $q = null
-}
-const isDark = computed(() => Boolean($q?.dark?.isActive))
+const isDark = computed(() => isDarkTheme.value)
 const cardBgClass = computed(() => (isDark.value ? 'bg-dark' : 'bg-white'))
 const cardBgHex = computed(() => (isDark.value ? '#121212' : '#ffffff'))
 const themeColors = computed(() =>

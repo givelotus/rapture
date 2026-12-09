@@ -311,7 +311,7 @@ import {
   type ArticleTableAlignment,
 } from '@frank/wallet/message-item-plugins/article'
 import { UiBadge, UiButton, UiSeparator } from 'src/components/ui'
-import { quasarOverlayShowing } from 'src/utils/navigation'
+import { uiOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
   name: 'ArticleReaderPane',
@@ -419,7 +419,7 @@ export default defineComponent({
     onWindowKeydown(event: KeyboardEvent) {
       // A dialog or menu open above the reader takes Escape (and the phone's Back, which
       // dismisses it with an Escape): the reader closes only when it is the top layer.
-      if (event.key === 'Escape' && !quasarOverlayShowing()) {
+      if (event.key === 'Escape' && !uiOverlayShowing()) {
         event.stopPropagation()
         this.emitClose()
       }

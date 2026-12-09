@@ -328,7 +328,8 @@ describe('runtime search shortcut with the real chat drawer', () => {
       expect(pressK({ isComposing: true }).defaultPrevented).toBe(false)
       expect(pressK({ repeat: true }).defaultPrevented).toBe(true)
       const dialog = document.createElement('div')
-      dialog.className = 'q-dialog'
+      dialog.setAttribute('data-ui-overlay', 'dialog')
+      dialog.setAttribute('data-state', 'open')
       document.body.append(dialog)
       expect(pressK().defaultPrevented).toBe(false)
       await flushPromises()

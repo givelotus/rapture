@@ -856,13 +856,11 @@ export default defineComponent({
     },
   },
   created() {
-    this.$q.dark.set(this.darkMode)
     applyTheme(this.theme, this.darkMode)
     // Restores the persisted locale (ticket #156) -- `appearanceStore.restored` is already
     // awaited by boot/setup-apis.ts before the app ever mounts, so `this.locale` here is already
     // the real saved value, not the store's just-initialized default.
     void applyLocale({
-      $q: this.$q,
       setI18nLocale: value => {
         if (this.$i18n) {
           this.$i18n.locale = value

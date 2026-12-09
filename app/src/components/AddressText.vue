@@ -33,7 +33,7 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { UiButton, UiTooltip } from './ui'
 import { addressCopiedNotify, errorNotify } from '../utils/notifications'
 

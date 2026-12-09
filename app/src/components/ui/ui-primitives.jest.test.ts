@@ -7,7 +7,7 @@ import { TooltipProvider } from 'reka-ui'
 import {
   dismissTopOverlay,
   hasOpenOverlay,
-  quasarOverlayShowing,
+  uiOverlayShowing,
 } from 'src/utils/navigation'
 import { UiDialog, UiSelect, UiSwitch, UiTooltip } from './index'
 
@@ -160,7 +160,7 @@ describe('UiDialog', () => {
     await flushPromises()
 
     expect(hasOpenOverlay()).toBe(true)
-    expect(quasarOverlayShowing()).toBe(true)
+    expect(uiOverlayShowing()).toBe(true)
     expect(dismissTopOverlay()).toBe(true)
     await nextTick()
     expect(dismissibleWrapper.emitted('update:open')).toEqual([[false]])
@@ -368,7 +368,7 @@ describe('UiSelect', () => {
 
     expect(document.body.querySelector('[role="listbox"]')).not.toBeNull()
     expect(hasOpenOverlay()).toBe(true)
-    expect(quasarOverlayShowing()).toBe(true)
+    expect(uiOverlayShowing()).toBe(true)
 
     expect(dismissTopOverlay()).toBe(true)
     await flushPromises()

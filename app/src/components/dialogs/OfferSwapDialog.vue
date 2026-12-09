@@ -352,7 +352,7 @@ import {
   UiInput,
   usePopupClose,
 } from 'src/components/ui'
-import { dismissTopOverlay, quasarOverlayShowing } from 'src/utils/navigation'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 /** `datetime-local` value (minutes) of a local time. */
 function localDateTime(target: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -393,7 +393,7 @@ export default defineComponent({
         popupClose()
       }
       emit('close')
-      if (!popupClose && quasarOverlayShowing()) {
+      if (!popupClose && uiOverlayShowing()) {
         dismissTopOverlay()
       }
     }

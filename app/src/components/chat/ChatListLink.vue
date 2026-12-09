@@ -11,7 +11,7 @@
       <div class="chat-list-link-avatar-section">
         <UiAvatar rounded size="32px">
           <UiIcon v-if="icon" :name="icon" size="24px" />
-          <img v-else-if="lightIcon && !$q.dark?.isActive" :src="lightIcon" />
+          <img v-else-if="lightIcon && !isDarkTheme" :src="lightIcon" />
           <img v-else src="@brand-sidebar-logo" />
         </UiAvatar>
       </div>
@@ -24,6 +24,7 @@
 import { computed, defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { UiAvatar, UiIcon, UiListItem } from 'src/components/ui'
+import { isDarkTheme } from 'src/utils/theme'
 import { getActiveBrand } from '../../config/brand'
 import lightIcon from '@brand-light-icon.png'
 
@@ -32,6 +33,7 @@ export default defineComponent({
   setup(props) {
     const router = useRouter()
     return {
+      isDarkTheme,
       lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       isActive: computed(() => {
         return router.currentRoute.value.path === props.route

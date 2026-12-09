@@ -198,11 +198,13 @@ import {
   UiPageContainer,
   UiSeparator,
   UiToolbar,
+  toastController,
   type UiPageStyleFn,
 } from 'src/components/ui'
 import { ownProfileCheck, syncOwnProfileWithRelay } from 'src/utils/own-profile'
 import { isNarrowWidth } from 'src/utils/layout'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
+import { useBreakpoints } from 'src/utils/platform'
 
 export default defineComponent({
   emits: ['toggleMyDrawerOpen'],
@@ -221,8 +223,10 @@ export default defineComponent({
   },
   setup() {
     const myProfile = useProfileStore()
+    const breakpoints = useBreakpoints()
     return {
       pageStyle: viewportPageStyle as UiPageStyleFn,
+      screenWidth: breakpoints.width,
       setRelayData: myProfile.setRelayData,
       storedRelayData: myProfile,
     }
@@ -256,14 +260,12 @@ export default defineComponent({
       botRole: myProfile.profile.botRole,
       /** What the form was last loaded with (`formFields`). */
       loadedFields: formFields(myProfile.profile as ProfileData),
+      savingProfile: false,
     }
   },
   computed: {
     narrow(): boolean {
-      const raw =
-        (this as { $q?: { screen?: { width?: number } } }).$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(getEffectiveScreenWidth(raw))
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
     },
     /** The relay has not answered for this account's published profile yet. An edit saved now
      * would replace a profile this device has not seen, so saving waits (see own-profile.ts). */
@@ -488,10 +490,7 @@ export default defineComponent({
       this.setRelayData(relayData)
 
       // Set profile on relay if wallet is available
-      this.$q.loading.show({
-        delay: 100,
-        message: this.$t('profileDialog.pushingProfile'),
-      })
+      this.savingProfile = true
 
       try {
         let wallet
@@ -535,15 +534,11 @@ export default defineComponent({
         errorNotify(err, { fallbackKey: 'profileDialog.unableContactRelay' })
         return
       } finally {
-        this.$q.loading.hide()
+        this.savingProfile = false
       }
-      if (typeof this.$q.notify === 'function') {
-        this.$q.notify({
-          type: 'positive',
-          message: this.$t('profileDialog.savedNotification'),
-          timeout: 2000,
-        })
-      }
+      toastController.positive(this.$t('profileDialog.savedNotification'), {
+        timeout: 2000,
+      })
     },
     cancel() {
       goBack(this.$router, '/settings')

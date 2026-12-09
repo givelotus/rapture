@@ -1,6 +1,26 @@
-import { Dark, setCssVar } from 'quasar'
+import { ref } from 'vue'
 import { getActiveBrand } from '../config/brand'
 import lightIcon from '@brand-light-icon.png'
+
+/** Reactive dark-mode state, kept in sync by `applyTheme` and `setDarkMode`. */
+export const isDarkTheme = ref<boolean>(false)
+
+export function setDarkMode(dark: boolean): void {
+  const darkActive = Boolean(dark)
+  isDarkTheme.value = darkActive
+  if (typeof document === 'undefined') return
+  if (document.body) {
+    document.body.classList.toggle('body--dark', darkActive)
+    document.body.classList.toggle('body--light', !darkActive)
+    document.body.setAttribute('data-theme-mode', darkActive ? 'dark' : 'light')
+  }
+  if (document.documentElement) {
+    document.documentElement.setAttribute(
+      'data-theme',
+      darkActive ? 'dark' : 'light',
+    )
+  }
+}
 
 export type SignetStone =
   | 'carnelian'
@@ -257,30 +277,13 @@ export function applyTheme(
 ): void {
   const def = getThemeDefinition(themeName)
   const darkActive = Boolean(isDark)
+  isDarkTheme.value = darkActive
   if (typeof document === 'undefined') return
 
   const favicon = document.querySelector<HTMLLinkElement>('#brand-mode-favicon')
   const icon = darkActive ? favicon?.dataset.darkHref : lightIcon
   if (favicon && icon && favicon.getAttribute('href') !== icon)
     favicon.setAttribute('href', icon)
-
-  try {
-    if (Dark && typeof Dark.set === 'function') {
-      Dark.set(darkActive)
-    }
-  } catch {
-    // safe fallback if Quasar Dark plugin is not initialized in unit tests
-  }
-
-  if (typeof setCssVar === 'function') {
-    try {
-      setCssVar('primary', def.primary)
-      setCssVar('secondary', def.secondary)
-      setCssVar('accent', def.accent)
-    } catch {
-      // safe fallback if element check fails
-    }
-  }
 
   const mode = darkActive ? def.dark : def.light
   const surfaceBg =

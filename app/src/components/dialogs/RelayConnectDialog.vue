@@ -25,7 +25,7 @@ import {
   UiCardSection,
   usePopupClose,
 } from 'src/components/ui'
-import { dismissTopOverlay, quasarOverlayShowing } from 'src/utils/navigation'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
   components: {
@@ -46,7 +46,7 @@ export default defineComponent({
         popupClose()
       }
       emit('close')
-      if (!popupClose && quasarOverlayShowing()) {
+      if (!popupClose && uiOverlayShowing()) {
         dismissTopOverlay()
       }
     }

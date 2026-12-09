@@ -104,11 +104,13 @@ describe('ContactsPanel navigation', () => {
   })
 
   function mountPanel(width = 1024) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
     const wrapper = mount(ContactsPanel, {
       global: {
-        provide: {
-          _q_: { screen: { width } },
-        },
         stubs: {
           UiMenu: defineComponent({
             name: 'UiMenu',
