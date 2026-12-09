@@ -1,0 +1,454 @@
+/** @jest-environment jsdom */
+
+import fs from 'fs'
+import path from 'path'
+import { defineComponent, h, nextTick, ref } from 'vue'
+import { mount } from '@vue/test-utils'
+import UiAvatar from './UiAvatar.vue'
+import UiBadge from './UiBadge.vue'
+import UiBanner from './UiBanner.vue'
+import UiButton from './UiButton.vue'
+import UiCard from './UiCard.vue'
+import UiCardActions from './UiCardActions.vue'
+import UiCardSection from './UiCardSection.vue'
+import UiChip from './UiChip.vue'
+import UiFooter from './UiFooter.vue'
+import UiForm from './UiForm.vue'
+import UiHeader from './UiHeader.vue'
+import UiInnerLoading from './UiInnerLoading.vue'
+import UiInput from './UiInput.vue'
+import { UI_LAYOUT_SHELL_KEY } from './UiLayoutShell'
+import UiList from './UiList.vue'
+import UiListItem from './UiListItem.vue'
+import UiPage from './UiPage.vue'
+import UiPageContainer from './UiPageContainer.vue'
+import UiPageSticky from './UiPageSticky.vue'
+import UiProgress from './UiProgress.vue'
+import UiScrollArea from './UiScrollArea.vue'
+import UiSeparator from './UiSeparator.vue'
+import UiSkeleton from './UiSkeleton.vue'
+import UiSpinner from './UiSpinner.vue'
+import UiToolbar from './UiToolbar.vue'
+
+describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
+  describe('UiButton', () => {
+    it('renders label, icons, tooltip attribute, and enforces non-pill sentence-case defaults', async () => {
+      const onClick = jest.fn()
+      const wrapper = mount(UiButton, {
+        props: {
+          label: 'Send message',
+          icon: 'send',
+          color: 'primary',
+          tooltip: 'Send now',
+        },
+        attrs: {
+          onClick,
+        },
+      })
+
+      expect(wrapper.classes()).toContain('ui-btn')
+      expect(wrapper.classes()).toContain('ui-btn--filled-primary')
+      expect(wrapper.classes()).not.toContain('ui-btn--rounded')
+      expect(wrapper.attributes('data-no-caps')).toBe('true')
+      expect(wrapper.attributes('title')).toBe('Send now')
+      expect(wrapper.find('.ui-btn__label').text()).toBe('Send message')
+      expect(wrapper.find('.ui-icon').exists()).toBe(true)
+
+      await wrapper.trigger('click')
+      expect(onClick).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    })
+
+    it('suppresses click events and renders spinner when loading or disabled', async () => {
+      const wrapper = mount(UiButton, {
+        props: { label: 'Save', loading: true },
+      })
+      expect(wrapper.find('.ui-spinner').exists()).toBe(true)
+      expect(wrapper.attributes('aria-busy')).toBe('true')
+      await wrapper.trigger('click')
+      expect(wrapper.emitted('click')).toBeUndefined()
+      wrapper.unmount()
+    })
+  })
+
+  describe('UiCard, UiList, and display primitives', () => {
+    it('renders UiCard with sections and aligned actions', () => {
+      const wrapper = mount({
+        components: { UiCard, UiCardSection, UiCardActions },
+        template: `
+          <UiCard flat bordered>
+            <UiCardSection>Body</UiCardSection>
+            <UiCardActions align="right">Action</UiCardActions>
+          </UiCard>
+        `,
+      })
+      expect(wrapper.find('.ui-card--flat.ui-card--bordered').exists()).toBe(
+        true,
+      )
+      expect(wrapper.find('.ui-card__section').text()).toBe('Body')
+      expect(wrapper.find('.ui-card__actions--align-right').text()).toBe(
+        'Action',
+      )
+      wrapper.unmount()
+    })
+
+    it('renders UiList and clickable UiListItem with keyboard activation', async () => {
+      const onClick = jest.fn()
+      const wrapper = mount({
+        components: { UiList, UiListItem },
+        setup: () => ({ onClick }),
+        template: `
+          <UiList bordered separator>
+            <UiListItem clickable active @click="onClick">
+              <template #avatar>A</template>
+              Main
+              <template #side>S</template>
+            </UiListItem>
+          </UiList>
+        `,
+      })
+
+      const item = wrapper.find('.ui-list-item')
+      expect(item.classes()).toContain('ui-list-item--active')
+      expect(item.attributes('role')).toBe('button')
+      await item.trigger('keydown.enter')
+      expect(onClick).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    })
+
+    it('renders UiBadge, UiChip (with remove), UiBanner, UiAvatar, UiSeparator, UiSkeleton, UiSpinner, UiProgress, UiInnerLoading', async () => {
+      const badge = mount(UiBadge, { props: { label: '3', rounded: true } })
+      expect(badge.text()).toBe('3')
+      expect(badge.classes()).toContain('ui-badge--rounded')
+      badge.unmount()
+
+      const chip = mount(UiChip, {
+        props: { label: 'Topic', removable: true, icon: 'forum' },
+      })
+      await chip.find('.ui-chip__remove').trigger('click')
+      expect(chip.emitted('remove')).toHaveLength(1)
+      chip.unmount()
+
+      const banner = mount(UiBanner, {
+        props: { tone: 'warning', dense: true },
+        slots: { default: 'Network offline' },
+      })
+      expect(banner.classes()).toContain('ui-banner--warning')
+      expect(banner.text()).toContain('Network offline')
+      banner.unmount()
+
+      const avatar = mount(UiAvatar, {
+        props: { icon: 'person', size: '32px' },
+      })
+      expect(avatar.find('.ui-icon').exists()).toBe(true)
+      avatar.unmount()
+
+      const sep = mount(UiSeparator, { props: { vertical: true } })
+      expect(sep.attributes('aria-orientation')).toBe('vertical')
+      sep.unmount()
+
+      const skel = mount(UiSkeleton, {
+        props: { type: 'circle', size: '40px' },
+      })
+      expect(skel.classes()).toContain('ui-skeleton--circle')
+      skel.unmount()
+
+      const spin = mount(UiSpinner, { props: { size: 'sm' } })
+      expect(spin.attributes('role')).toBe('progressbar')
+      spin.unmount()
+
+      const prog = mount(UiProgress, { props: { value: 0.45, rounded: true } })
+      expect(prog.attributes('aria-valuenow')).toBe('45')
+      prog.unmount()
+
+      const loading = mount(UiInnerLoading, {
+        props: { showing: true, label: 'Syncing...' },
+      })
+      expect(loading.find('.ui-spinner').exists()).toBe(true)
+      expect(loading.text()).toContain('Syncing...')
+      loading.unmount()
+    })
+  })
+
+  describe('UiForm & UiInput (C9)', () => {
+    it('validates :rules via provide/inject and blocks/emits submit via .submit()', async () => {
+      const onSubmit = jest.fn()
+      const nameVal = ref('')
+      const formRef = ref<{
+        submit: () => Promise<boolean>
+        resetValidation: () => void
+      } | null>(null)
+
+      const Host = defineComponent({
+        components: { UiForm, UiInput },
+        setup() {
+          const rules = [
+            (val: unknown) =>
+              (typeof val === 'string' && val.trim().length > 0) ||
+              'Name is required',
+          ]
+          return { nameVal, rules, onSubmit, formRef }
+        },
+        template: `
+          <UiForm ref="formRef" @submit="onSubmit">
+            <UiInput v-model="nameVal" label="Display name" :rules="rules" />
+          </UiForm>
+        `,
+      })
+
+      const wrapper = mount(Host)
+      const firstResult = await formRef.value?.submit()
+      await nextTick()
+
+      expect(firstResult).toBe(false)
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(wrapper.find('.ui-input__error').text()).toBe('Name is required')
+      expect(wrapper.find('input').attributes('aria-invalid')).toBe('true')
+
+      nameVal.value = 'Alice'
+      await nextTick()
+
+      const secondResult = await formRef.value?.submit()
+      await nextTick()
+
+      expect(secondResult).toBe(true)
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('.ui-input__error').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('forwards .focus(), .openPicker(), and supports autogrow textarea', async () => {
+      const textWrapper = mount(UiInput, {
+        props: {
+          modelValue: 'Line 1\nLine 2',
+          type: 'textarea',
+          autogrow: true,
+        },
+        attachTo: document.body,
+      })
+
+      const textarea = textWrapper.find('textarea')
+        .element as HTMLTextAreaElement
+      Object.defineProperty(textarea, 'scrollHeight', {
+        configurable: true,
+        value: 84,
+      })
+      await textWrapper.setProps({ modelValue: 'Line 1\nLine 2\nLine 3' })
+      await nextTick()
+      expect(textarea.style.height).toBe('84px')
+
+      const vm = textWrapper.vm as unknown as { focus: () => void }
+      vm.focus()
+      expect(document.activeElement).toBe(textarea)
+      textWrapper.unmount()
+
+      const fileWrapper = mount(UiInput, {
+        props: { type: 'file', accept: 'image/*' },
+      })
+      const fileInput = fileWrapper.find('input[type="file"]')
+        .element as HTMLInputElement
+      const clickSpy = jest.spyOn(fileInput, 'click').mockImplementation(() => {
+        // noop
+      })
+      const fileVm = fileWrapper.vm as unknown as { openPicker: () => void }
+      fileVm.openPicker()
+      expect(clickSpy).toHaveBeenCalledTimes(1)
+      fileWrapper.unmount()
+    })
+  })
+
+  describe('UiScrollArea (C10)', () => {
+    it('exposes [data-scroll-target], getScrollTarget(), setScrollPosition(), and normalized @scroll metrics', async () => {
+      const wrapper = mount(UiScrollArea, {
+        props: { dataScrollKey: 'chat-main' },
+        slots: { default: '<div class="inner">Messages</div>' },
+      })
+
+      const target = wrapper.find('[data-scroll-target]')
+      expect(target.exists()).toBe(true)
+      expect(target.attributes('data-scroll-key')).toBe('chat-main')
+
+      const vm = wrapper.vm as unknown as {
+        getScrollTarget: () => HTMLElement | null
+        setScrollPosition: (
+          axis: 'vertical' | 'horizontal',
+          offset: number,
+          duration?: number,
+        ) => void
+      }
+
+      const el = vm.getScrollTarget()
+      expect(el).toBe(target.element)
+
+      Object.defineProperty(el, 'scrollHeight', {
+        configurable: true,
+        value: 1200,
+      })
+      Object.defineProperty(el, 'clientHeight', {
+        configurable: true,
+        value: 400,
+      })
+
+      vm.setScrollPosition('vertical', 320, 0)
+      expect(el?.scrollTop).toBe(320)
+
+      await target.trigger('scroll')
+      const emitted = wrapper.emitted('scroll')
+      expect(emitted).toHaveLength(1)
+      expect(emitted?.[0][0]).toMatchObject({
+        verticalPosition: 320,
+        verticalSize: 1200,
+        verticalContainerSize: 400,
+        verticalPercentage: 0.4,
+      })
+      wrapper.unmount()
+    })
+  })
+
+  describe('Quasar-delegating structural shell wrappers (C12)', () => {
+    it('delegates to Quasar shell tags by default and forwards :style-fn on UiPage', () => {
+      const styleFn = jest.fn((offset: number, vh: number) => ({
+        height: `${vh - offset}px`,
+      }))
+
+      const qPageStub = defineComponent({
+        name: 'QPage',
+        props: {
+          padding: Boolean,
+          styleFn: Function,
+        },
+        setup(props, { slots }) {
+          return () =>
+            h(
+              'div',
+              {
+                'class': 'q-page-stub',
+                'data-has-style-fn': String(
+                  typeof props.styleFn === 'function',
+                ),
+              },
+              slots.default?.(),
+            )
+        },
+      })
+
+      const wrapper = mount(
+        {
+          components: {
+            UiHeader,
+            UiToolbar,
+            UiPageContainer,
+            UiPage,
+            UiFooter,
+            UiPageSticky,
+          },
+          setup: () => ({ styleFn }),
+          template: `
+            <div>
+              <UiHeader><UiToolbar>Header</UiToolbar></UiHeader>
+              <UiPageContainer>
+                <UiPage :style-fn="styleFn">
+                  Body
+                  <UiPageSticky position="bottom-right">FAB</UiPageSticky>
+                </UiPage>
+              </UiPageContainer>
+              <UiFooter>Footer</UiFooter>
+            </div>
+          `,
+        },
+        {
+          global: {
+            stubs: {
+              'q-header': {
+                template: '<div class="q-header-stub"><slot /></div>',
+              },
+              'q-toolbar': {
+                template: '<div class="q-toolbar-stub"><slot /></div>',
+              },
+              'q-page-container': {
+                template: '<div class="q-page-container-stub"><slot /></div>',
+              },
+              'q-page': qPageStub,
+              'q-footer': {
+                template: '<div class="q-footer-stub"><slot /></div>',
+              },
+              'q-page-sticky': {
+                template: '<div class="q-page-sticky-stub"><slot /></div>',
+              },
+            },
+          },
+        },
+      )
+
+      expect(wrapper.find('.q-header-stub').exists()).toBe(true)
+      expect(wrapper.find('.q-toolbar-stub').exists()).toBe(true)
+      expect(wrapper.find('.q-page-container-stub').exists()).toBe(true)
+      expect(wrapper.find('.q-page-stub').attributes('data-has-style-fn')).toBe(
+        'true',
+      )
+      expect(wrapper.find('.q-footer-stub').exists()).toBe(true)
+      expect(wrapper.find('.q-page-sticky-stub').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('renders semantic native elements when Wave 4 shell provides isNativeShell=true', () => {
+      const styleFn = (offset: number, vh: number) => ({
+        minHeight: `${Math.max(0, vh - offset)}px`,
+      })
+
+      const wrapper = mount(
+        {
+          components: {
+            UiHeader,
+            UiToolbar,
+            UiPageContainer,
+            UiPage,
+            UiFooter,
+          },
+          setup: () => ({ styleFn }),
+          template: `
+            <div>
+              <UiHeader><UiToolbar>Top</UiToolbar></UiHeader>
+              <UiPageContainer>
+                <UiPage :style-fn="styleFn">Main</UiPage>
+              </UiPageContainer>
+              <UiFooter>Bottom</UiFooter>
+            </div>
+          `,
+        },
+        {
+          global: {
+            provide: {
+              [UI_LAYOUT_SHELL_KEY as symbol]: {
+                headerHeight: ref(56),
+                footerHeight: ref(48),
+                isNativeShell: true,
+              },
+            },
+          },
+        },
+      )
+
+      expect(wrapper.find('header.ui-header').exists()).toBe(true)
+      expect(wrapper.find('.ui-toolbar').exists()).toBe(true)
+      expect(wrapper.find('.ui-page-container').exists()).toBe(true)
+      expect(wrapper.find('main.ui-page').exists()).toBe(true)
+      expect(wrapper.find('footer.ui-footer').exists()).toBe(true)
+      wrapper.unmount()
+    })
+  })
+
+  describe('Stylesheet & Token Hygiene (ui-static.scss)', () => {
+    it('contains zero hardcoded Carnelian hexes or Material light-mode palette classes and preserves non-pill 10px button geometry', () => {
+      const scss = fs.readFileSync(
+        path.resolve(__dirname, 'ui-static.scss'),
+        'utf8',
+      )
+      expect(scss).not.toMatch(/#c8431e|#e25732|#d24e27/i)
+      expect(scss).not.toMatch(/\bbg-(?:amber|orange|red)-1\b/)
+      expect(scss).toMatch(/\.ui-btn\s*\{[\s\S]*?border-radius:\s*10px/)
+      expect(scss).toMatch(/\.ui-btn\s*\{[\s\S]*?text-transform:\s*none/)
+      expect(scss).toContain('@media (prefers-reduced-motion: reduce)')
+    })
+  })
+})
