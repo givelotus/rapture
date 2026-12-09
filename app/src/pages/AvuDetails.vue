@@ -3,9 +3,9 @@
     data-test="avu-details-page"
     class="avu-container column full-height overflow-hidden"
   >
-    <q-header>
-      <q-toolbar>
-        <q-btn
+    <UiHeader>
+      <UiToolbar>
+        <UiButton
           flat
           round
           dense
@@ -14,23 +14,23 @@
           :aria-label="t('walletPanel.backToWallet')"
           data-test="avu-back-wallet"
         />
-        <q-toolbar-title>{{
-          t('walletPanel.avuReferenceTitle')
-        }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+        <div class="ui-toolbar__title">
+          {{ t('walletPanel.avuReferenceTitle') }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="q-pa-md avu-page col full-height overflow-y-auto"
         :style-fn="pageStyle"
       >
-        <q-card flat class="avu-details-card" data-test="avu-explainer-card">
-          <q-card-section class="row items-center q-pb-none">
+        <UiCard flat class="avu-details-card" data-test="avu-explainer-card">
+          <UiCardSection class="row items-center q-pb-none">
             <h2 class="text-h6 text-weight-bold q-my-none">
               {{ t('walletPanel.avuReferenceTitle') }}
             </h2>
-          </q-card-section>
-          <q-card-section>
+          </UiCardSection>
+          <UiCardSection>
             <div class="reference-values q-mb-sm">
               <div
                 v-for="benchmark in benchmarks"
@@ -43,7 +43,7 @@
                 <div class="text-subtitle1 text-weight-bold">
                   {{ benchmark.current }}
                 </div>
-                <div class="text-caption text-grey-7">{{ benchmark.age }}</div>
+                <div class="text-caption avu-muted">{{ benchmark.age }}</div>
               </div>
             </div>
             <p class="text-body2" data-test="avu-reference-measurement">
@@ -74,17 +74,31 @@
               </span>
             </div>
             <div class="timeframe-pill-track q-mb-sm">
-              <q-btn-toggle
-                v-model="selectedRange"
-                dense
-                no-caps
-                unelevated
-                toggle-color="primary"
-                :options="rangeOptions"
-                class="reference-ranges"
+              <div
+                class="reference-ranges row items-center"
+                role="radiogroup"
                 data-test="avu-reference-range"
-              />
-              <q-btn
+              >
+                <UiButton
+                  v-for="option in rangeOptions"
+                  :key="option.value"
+                  dense
+                  no-caps
+                  unelevated
+                  :flat="selectedRange !== option.value"
+                  :color="
+                    selectedRange === option.value ? 'primary' : undefined
+                  "
+                  role="radio"
+                  :aria-checked="
+                    selectedRange === option.value ? 'true' : 'false'
+                  "
+                  :data-range="option.value"
+                  :label="option.label"
+                  @click="selectedRange = option.value"
+                />
+              </div>
+              <UiButton
                 v-if="zoom"
                 flat
                 dense
@@ -184,10 +198,7 @@
                 {{ extent ? dateLabel(extent.max) : '' }}
               </text>
             </svg>
-            <div
-              class="text-caption text-grey-7"
-              data-test="avu-reference-note"
-            >
+            <div class="text-caption avu-muted" data-test="avu-reference-note">
               {{ historyNote }}
             </div>
             <details class="q-mt-md" data-test="avu-reference-methodology">
@@ -203,41 +214,46 @@
               <div class="text-subtitle2 text-weight-bold">
                 {{ t('walletPanel.avuRatesTitle') }}
               </div>
-              <q-markup-table
-                flat
-                bordered
-                dense
-                separator="horizontal"
-                class="coin-rates q-mt-xs"
-                data-test="avu-rates-table"
-              >
-                <thead>
-                  <tr class="text-left">
-                    <th>{{ t('walletPanel.avuRatesAsset') }}</th>
-                    <th>{{ t('walletPanel.priceHistoryHash') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in equivalencyRows"
-                    :key="row.asset"
-                    :data-test="`avu-rate-row-${row.asset}`"
-                  >
-                    <td>{{ row.label }}</td>
-                    <td>{{ row.rateFormatted }}</td>
-                  </tr>
-                </tbody>
-              </q-markup-table>
+              <div class="avu-table-wrap q-mt-xs">
+                <table class="coin-rates" data-test="avu-rates-table">
+                  <thead>
+                    <tr class="text-left">
+                      <th>{{ t('walletPanel.avuRatesAsset') }}</th>
+                      <th>{{ t('walletPanel.priceHistoryHash') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="row in equivalencyRows"
+                      :key="row.asset"
+                      :data-test="`avu-rate-row-${row.asset}`"
+                    >
+                      <td>{{ row.label }}</td>
+                      <td>{{ row.rateFormatted }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </q-card-section>
-        </q-card>
-      </q-page>
-    </q-page-container>
+          </UiCardSection>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import {
+  UiButton,
+  UiCard,
+  UiCardSection,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+  type UiPageStyleFn,
+} from '../components/ui'
 import {
   useSafeOracleStore,
   formatAge,
@@ -257,7 +273,7 @@ import { viewportPageStyle } from '../utils/layout'
 import { goBack } from '../utils/navigation'
 import { useRouter } from 'vue-router'
 
-const pageStyle = viewportPageStyle
+const pageStyle = viewportPageStyle as UiPageStyleFn
 const router = useRouter()
 const oracle = useSafeOracleStore()
 onMounted(() => {
@@ -288,7 +304,9 @@ watch(
   },
   { immediate: true },
 )
-const rangeOptions = computed(() => [
+const rangeOptions = computed<
+  Array<{ label: string; value: keyof typeof ranges }>
+>(() => [
   { label: t('walletPanel.rangeAll'), value: 'all' },
   { label: t('walletPanel.range1Y'), value: '1y' },
   { label: t('walletPanel.range30D'), value: '30d' },
@@ -607,13 +625,29 @@ useOracleHistory(() =>
   flex-wrap: wrap;
   max-width: 100%;
 }
+.avu-muted {
+  color: var(--q-color-text-secondary, currentColor);
+  opacity: 0.78;
+}
+.avu-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--q-color-border, rgba(128, 128, 128, 0.2));
+  border-radius: 8px;
+}
 .coin-rates {
   width: 100%;
+  border-collapse: collapse;
 }
-.coin-rates :deep(td),
-.coin-rates :deep(th) {
+.coin-rates th,
+.coin-rates td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--q-color-border, rgba(128, 128, 128, 0.16));
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.coin-rates tbody tr:last-child td {
+  border-bottom: none;
 }
 @media (max-width: 360px) {
   .reference-values {
@@ -643,7 +677,7 @@ useOracleHistory(() =>
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.05);
 }
-.reference-ranges :deep(.q-btn) {
+.reference-ranges :deep(.ui-btn) {
   font-size: 11.5px;
   padding: 4px 10px;
   min-height: 28px;

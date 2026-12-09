@@ -177,7 +177,7 @@ function domDriver({
     const currentIdentity =
       restarted && changeOnRestart ? '0x' + '9'.repeat(40) : identity
     document.body.innerHTML = `<div data-test="identity-address-input"><input value="${currentIdentity}"></div>
-      <div class="q-field"><input value="${receive}"><button data-testid="wallet-copy-address"></button></div>
+      <div class="ui-input"><input value="${receive}"><button data-testid="wallet-copy-address"></button></div>
       <div data-testid="wallet-balance" title="${unknown ? '' : '0 MONT'}">${
       unknown ? 'Unknown' : '0'
     }</div>
@@ -352,7 +352,7 @@ function directOnboardingPage({
         document.body.innerHTML = `<div data-test="identity-address-input"><input value="${
           missingIdentity ? '' : identity
         }"></div>
-          <div class="q-field"><input value="${receive}"><button data-testid="wallet-copy-address"></button></div>`
+          <div class="ui-input"><input value="${receive}"><button data-testid="wallet-copy-address"></button></div>`
       }
       if (!(await page.evaluate(expression)))
         throw new Error('Not ready: ' + label)

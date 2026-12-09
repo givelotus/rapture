@@ -141,36 +141,38 @@ function mountSend(messages: unknown = enUS) {
           t(messages, key, params ?? {}),
       },
       stubs: {
-        QPageContainer: { template: '<div><slot /></div>' },
-        QPage: { template: '<div><slot /></div>' },
-        QCard: { template: '<div class="q-card"><slot /></div>' },
-        QCardSection: {
-          template: '<div class="q-card-section"><slot /></div>',
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<div><slot /></div>' },
+        UiPage: { template: '<div><slot /></div>' },
+        UiCard: { template: '<div class="ui-card"><slot /></div>' },
+        UiCardSection: {
+          template: '<div class="ui-card-section"><slot /></div>',
         },
-        QCardActions: {
-          template: '<div class="q-card-actions"><slot /></div>',
+        UiCardActions: {
+          template: '<div class="ui-card-actions"><slot /></div>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue', 'placeholder', 'disable'],
           emits: ['update:modelValue'],
           inheritAttrs: false,
           template:
             '<input v-bind="$attrs" :value="modelValue" :placeholder="placeholder" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" /><slot name="append" />',
         },
-        QBtn: {
+        UiButton: {
           props: ['label', 'disable', 'loading'],
           template:
             '<button :disabled="disable || loading">{{ label }}<slot /></button>',
         },
-        QBanner: {
+        UiBanner: {
           template:
-            '<div class="q-banner" role="alert"><slot name="avatar" /><slot /></div>',
+            '<div class="ui-banner" role="alert"><slot name="avatar" /><slot /></div>',
         },
-        QIcon: {
+        UiIcon: {
           props: ['name'],
           template: '<i :data-icon="name">{{ name }}</i>',
         },
-        QSeparator: { template: '<hr />' },
+        UiSeparator: { template: '<hr />' },
       },
     },
   })
@@ -1779,7 +1781,7 @@ describe('Send.vue review boundary and signing protection (#535)', () => {
           }[sharing],
         )
         expect(sync.classes()).toEqual(
-          expect.arrayContaining(['text-caption', 'text-grey-7']),
+          expect.arrayContaining(['text-caption', 'send-muted']),
         )
         expect(outcome.text()).not.toContain(
           messages.nativeOperation.recoveryUnavailable,

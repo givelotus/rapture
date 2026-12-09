@@ -160,46 +160,43 @@ function mountSendContact() {
           t(enUS, key, params ?? {}),
       },
       stubs: {
-        QPageContainer: { template: '<div><slot /></div>' },
-        QPage: { template: '<div><slot /></div>' },
-        QCard: { template: '<div class="q-card"><slot /></div>' },
-        QCardSection: {
-          template: '<div class="q-card-section"><slot /></div>',
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<div><slot /></div>' },
+        UiPage: { template: '<div><slot /></div>' },
+        UiCard: { template: '<div class="ui-card"><slot /></div>' },
+        UiCardSection: {
+          template: '<div class="ui-card-section"><slot /></div>',
         },
-        QCardActions: {
-          template: '<div class="q-card-actions"><slot /></div>',
+        UiCardActions: {
+          template: '<div class="ui-card-actions"><slot /></div>',
         },
-        QList: { template: '<div class="q-list"><slot /></div>' },
-        QItem: {
+        UiList: { template: '<div class="ui-list"><slot /></div>' },
+        UiListItem: {
           template:
-            '<div class="q-item" @click="$emit(\'click\')"><slot /></div>',
+            '<div class="ui-list-item" @click="$emit(\'click\')"><slot name="avatar" /><slot /><slot name="side" /></div>',
         },
-        QItemSection: {
-          template: '<div class="q-item-section"><slot /></div>',
-        },
-        QItemLabel: {
-          template: '<div class="q-item-label"><slot /></div>',
-        },
-        QAvatar: { template: '<div class="q-avatar"><slot /></div>' },
-        QInput: {
+        UiAvatar: { template: '<div class="ui-avatar"><slot /></div>' },
+        UiInput: {
           props: ['modelValue', 'placeholder', 'disable'],
           emits: ['update:modelValue'],
           template:
             '<input :value="modelValue" :placeholder="placeholder" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
         },
-        QBtn: {
+        UiButton: {
           props: ['label', 'disable', 'loading'],
           template:
             '<button :disabled="disable || loading" @click="$emit(\'click\')">{{ label }}<slot /></button>',
         },
-        QBanner: {
+        UiBanner: {
           template:
-            '<div class="q-banner" role="alert"><slot name="avatar" /><slot /></div>',
+            '<div class="ui-banner" role="alert"><slot name="avatar" /><slot /></div>',
         },
-        QIcon: {
+        UiIcon: {
           props: ['name'],
           template: '<i :data-icon="name">{{ name }}</i>',
         },
+        UiSeparator: { template: '<hr />' },
       },
     },
   })
