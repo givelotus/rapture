@@ -4,9 +4,9 @@ import {
   buildSignedDirectoryStatement,
 } from '@frank/wallet/evm-identity'
 import {
-  verifyMeraLoginProfile,
-  type MeraLoginVerification,
-} from './mera-login-proof'
+  verifyPasskeyLoginProfile,
+  type PasskeyLoginVerification,
+} from './passkey-login-proof'
 import payloadPb from '@frank/cashweb/signed_payload/payload_pb'
 import metadataPb from '@frank/cashweb/registry/metadata_pb'
 import { probeDirectoryRelay } from '@frank/cashweb/relay'
@@ -17,7 +17,7 @@ import {
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
 import { createAccountCeremony } from './ceremony'
-import { MeraAccountError } from './mera-passkey'
+import { PasskeyAccountError } from './passkey-prf'
 import {
   closeDevices,
   activate,
@@ -38,8 +38,8 @@ const TEST_RELAY = {
 
 jest.setTimeout(15000)
 jest.mock('axios')
-jest.mock('./mera-login-proof', () => ({
-  verifyMeraLoginProfile: jest.fn(async () => 'unverified'),
+jest.mock('./passkey-login-proof', () => ({
+  verifyPasskeyLoginProfile: jest.fn(async () => 'unverified'),
 }))
 jest.mock('./session', () => ({
   ...jest.requireActual('./session'),
@@ -59,7 +59,7 @@ test.each([
   [2, 3],
   [3, 5],
 ] as const)(
-  'passkey create/login and ordinary %i-of-%i root backup recover the same account and family addresses',
+  'passkey create/login and ordinary %i-of-%i Codex32 backup recover the same account and family addresses',
   async (threshold, count) => {
     const original = freshDevice()
     await original.initialize()
@@ -91,7 +91,7 @@ test.each([
   },
 )
 
-test.each(['unsupported', 'cancelled', 'prf'] as const)(
+test.each(['unsupported', 'cancelled', 'prf', 'not_found'] as const)(
   '%s credential failure leaves fresh custody unchanged',
   async code => {
     const session = freshDevice()
@@ -99,7 +99,7 @@ test.each(['unsupported', 'cancelled', 'prf'] as const)(
     const before = await session.snapshot()
     await expect(
       createAccountCeremony().beginPasskey('login', async () => {
-        throw new MeraAccountError(code)
+        throw new PasskeyAccountError(code)
       }),
     ).rejects.toMatchObject({ code })
     expect(await session.snapshot()).toEqual(before)
@@ -204,7 +204,7 @@ test.each(['existing', 'unverified', 'unreachable'] as const)(
   async verification => {
     const session = freshDevice()
     await session.initialize()
-    const fetchProfile = jest.mocked(verifyMeraLoginProfile)
+    const fetchProfile = jest.mocked(verifyPasskeyLoginProfile)
     fetchProfile.mockResolvedValueOnce(verification)
     const ceremony = createAccountCeremony()
     try {
@@ -225,12 +225,12 @@ test.each(['replacement', 'close', 'cancel', 'chain'] as const)(
     const session = freshDevice()
     await session.initialize()
     const previousChain = getActiveChain()
-    let answer!: (value: MeraLoginVerification) => void
+    let answer!: (value: PasskeyLoginVerification) => void
     let entered!: () => void
     const probing = new Promise<void>(resolve => {
       entered = resolve
     })
-    jest.mocked(verifyMeraLoginProfile).mockImplementationOnce(() => {
+    jest.mocked(verifyPasskeyLoginProfile).mockImplementationOnce(() => {
       entered()
       return new Promise(resolve => {
         answer = resolve
@@ -299,9 +299,9 @@ test.each([
     if (fixture === 'tampered-cbor') raw[raw.length - 1] ^= 1
     jest.mocked(axios).mockResolvedValueOnce({ data: raw })
     jest
-      .mocked(verifyMeraLoginProfile)
+      .mocked(verifyPasskeyLoginProfile)
       .mockImplementationOnce(
-        jest.requireActual('./mera-login-proof').verifyMeraLoginProfile,
+        jest.requireActual('./passkey-login-proof').verifyPasskeyLoginProfile,
       )
     const fresh = freshDevice()
     await fresh.initialize()

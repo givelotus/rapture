@@ -2854,7 +2854,7 @@ export const rawFrFR = {
       'Affiché à vos contacts lorsque vous leur écrivez sur Frank',
     createAccountAndOpenChat:
       'Créer un compte auto-hébergé et ouvrir la discussion',
-    continueWithPasskey: 'Continuer avec une clé d’accès (Mera)',
+    continueWithPasskey: 'Continuer avec une clé d’accès',
   },
   webrtcCall: {
     title: 'Appel WebRTC',

@@ -48,15 +48,14 @@ during staging and activation, repeated activation, backup reconstruction,
 concurrent mutation, and malformed/corrupt storage. Test recovery shares remain
 inside the synthetic renderer and are not printed.
 
-## Passkeys / Mera
+## Passkeys (WebAuthn PRF)
 
 The packaged UI currently runs from `file://`. Chromium rejects WebAuthn on that
-origin, and Mera's account-root adapter requires a nonempty relying-party
+origin, and the passkey PRF KEK wrapper requires a nonempty relying-party
 hostname. Browser login on localhost does not establish native support.
 An HTTPS or localhost authentication bridge, or a native WebAuthn implementation,
-needs its own RP/account-identity design and PRF compatibility proof before Mera
-can be offered in this app.
+needs its own RP/account-identity design and PRF compatibility proof before passkey
+KEK wrapping can be offered in this app.
 
-References: [Chromium origin rules](https://chromium.googlesource.com/chromium/src/+/main/content/browser/webauth/origins.md),
-[Electron WebAuthn configuration](https://github.com/electron/electron/blob/main/docs/api/app.md),
-and [Mera authenticator support](https://mera.category.xyz/authenticator-support/).
+References: [Chromium origin rules](https://chromium.googlesource.com/chromium/src/+/main/content/browser/webauth/origins.md)
+and [Electron WebAuthn configuration](https://github.com/electron/electron/blob/main/docs/api/app.md).

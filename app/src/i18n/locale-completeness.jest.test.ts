@@ -26,7 +26,6 @@ const fr = flatten(frFR)
 const SAME_IN_FRENCH = new Set([
   // Protocol brand names retain their spelling in French.
   'accountSync.walletConnectTitle',
-  'accountRecovery.mera_title',
   'notificationPermission.title',
   'leftDrawer.contacts',
   'leftDrawer.forum',

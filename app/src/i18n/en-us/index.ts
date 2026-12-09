@@ -2760,7 +2760,7 @@ export const rawEnUS = {
     displayNameLabel: 'Display Name',
     displayNameHint: 'Shown to contacts when you message them on Frank',
     createAccountAndOpenChat: 'Create Self-Custodial Account & Open Chat',
-    continueWithPasskey: 'Continue with Passkey (Mera)',
+    continueWithPasskey: 'Continue with Passkey',
   },
   webrtcCall: {
     title: 'WebRTC Call',
