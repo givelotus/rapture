@@ -276,9 +276,13 @@
         >
           <PairingQrScanner @scan="onQrScanned" />
 
-          <UiSeparator class="q-my-md" />
+          <UiSeparator class="pair-section-separator" />
 
-          <form data-test="pair-manual-form" @submit.prevent="submitManualCode">
+          <form
+            class="pair-manual-form"
+            data-test="pair-manual-form"
+            @submit.prevent="submitManualCode"
+          >
             <UiInput
               v-model="manualCode"
               outlined
@@ -291,13 +295,12 @@
               v-model="manualPin"
               outlined
               dense
-              class="q-mt-sm"
               inputmode="numeric"
               :maxlength="6"
               :label="$t('pairDevice.pinInputLabel')"
               data-test="pair-manual-pin-input"
             />
-            <div class="row q-gutter-sm q-mt-md">
+            <div class="row q-gutter-sm pair-manual-actions">
               <UiButton
                 unelevated
                 no-caps
@@ -310,7 +313,7 @@
             </div>
           </form>
 
-          <UiSeparator class="q-my-md" />
+          <UiSeparator class="pair-section-separator" />
           <div class="column items-start q-gutter-xs">
             <UiButton
               flat
@@ -670,6 +673,22 @@ onBeforeUnmount(() => {
 }
 .pair-direction-banner {
   border: 1px solid rgba(128, 128, 128, 0.3);
+  align-items: flex-start;
+}
+.pair-direction-banner :deep(.ui-banner__avatar) {
+  align-self: flex-start;
+  padding-top: 2px;
+}
+.pair-section-separator {
+  margin: 16px 0;
+}
+.pair-manual-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pair-manual-actions {
+  margin-top: 2px;
 }
 .pair-confirm-code-box {
   border: 1px dashed rgba(128, 128, 128, 0.4);

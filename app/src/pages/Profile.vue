@@ -40,8 +40,12 @@
           flat
           class="profile-card col column full-width full-height bg-transparent"
         >
-          <own-profile-unchecked-notice save-waits />
+          <own-profile-unchecked-notice
+            v-if="showInlineUncheckedNotice"
+            save-waits
+          />
           <profile
+            ref="profileEditor"
             v-model:name="name"
             v-model:username="username"
             :username-error="usernameError"
@@ -55,18 +59,18 @@
             v-model:botRole="botRole"
             class="profile-body col"
           />
-          <UiSeparator />
+          <UiSeparator v-if="showEditActions" />
           <UiCardActions
+            v-if="showEditActions"
             align="right"
             class="profile-actions q-pa-md bg-transparent"
           >
             <UiButton
               :label="$t('profileDialog.cancel')"
-              color="negative"
               flat
               no-caps
               data-test="profile-cancel"
-              class="q-mr-sm"
+              class="q-mr-sm profile-cancel-btn"
               @click="cancel"
             />
             <UiButton
@@ -106,7 +110,8 @@ import {
   BOT_ROLE_MODERATOR,
   BOT_ROLE_ANNOUNCER,
 } from '@frank/codec'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
+import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { accountStatus } from '../accounts/session'
 import { viewportPageStyle } from 'src/utils/layout'
 
@@ -224,9 +229,13 @@ export default defineComponent({
   setup() {
     const myProfile = useProfileStore()
     const breakpoints = useBreakpoints()
+    const myDrawerOpen = useMyDrawerOpen()
+    const profileEditor = ref<{ tab?: string } | null>(null)
     return {
       pageStyle: viewportPageStyle as UiPageStyleFn,
       screenWidth: breakpoints.width,
+      myDrawerOpen,
+      profileEditor,
       setRelayData: myProfile.setRelayData,
       storedRelayData: myProfile,
     }
@@ -266,6 +275,14 @@ export default defineComponent({
   computed: {
     narrow(): boolean {
       return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
+    },
+    showInlineUncheckedNotice(): boolean {
+      return this.narrow || !this.myDrawerOpen
+    },
+    showEditActions(): boolean {
+      const childTab = this.profileEditor?.tab
+      if (childTab) return childTab !== 'identity'
+      return this.$route?.query?.tab !== 'identity'
     },
     /** The relay has not answered for this account's published profile yet. An edit saved now
      * would replace a profile this device has not seen, so saving waits (see own-profile.ts). */
@@ -575,8 +592,16 @@ export default defineComponent({
   flex: 1 1 0%;
   overflow: hidden;
 }
+.profile-body :deep(.profile-tab-panel) {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
 .profile-actions {
   flex: 0 0 auto;
   flex-shrink: 0;
+  background: var(--q-color-bg-surface);
+  z-index: 2;
+}
+.profile-cancel-btn {
+  color: var(--q-color-text-secondary, var(--q-color-text));
 }
 </style>

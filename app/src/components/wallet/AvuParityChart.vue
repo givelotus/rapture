@@ -11,6 +11,7 @@
         {{ currentRate || t('walletPanel.avuUnavailable') }}
       </div>
       <div
+        v-if="currentNote"
         class="text-caption chart-muted"
         data-test="price-history-current-note"
       >
@@ -520,7 +521,7 @@ const currentNote = computed(() => {
       : t('walletPanel.priceHistoryGoldUnavailable')
   }
   const age = oracle.priceAgeMs?.(asset.value)
-  if (!currentRate.value) return t('walletPanel.avuUnavailable')
+  if (!currentRate.value) return ''
   const parts =
     age === undefined
       ? []

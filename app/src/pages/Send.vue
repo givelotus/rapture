@@ -108,8 +108,10 @@
           </UiCardSection>
           <UiCardActions align="right">
             <UiButton
+              flat
+              no-caps
+              class="send-cancel-btn"
               :label="$t('sendAddressDialog.cancel')"
-              color="negative"
               data-test="send-cancel-button"
               @click="cancelEdit"
             />
@@ -1255,7 +1257,9 @@ export default defineComponent({
 
 <style scoped>
 .send-muted {
-  color: var(--q-color-text-secondary, currentColor);
-  opacity: 0.78;
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+.send-cancel-btn {
+  color: var(--q-color-text-secondary, var(--q-color-text));
 }
 </style>

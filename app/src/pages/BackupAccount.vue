@@ -51,12 +51,13 @@
                 @click="cyclePreset"
               />
               <UiButton
-                flat
+                outline
                 round
                 dense
                 size="sm"
                 icon="tune"
                 color="primary"
+                class="backup-scheme-edit-btn"
                 :tooltip="$t('accountRecovery.configure_scheme')"
                 :aria-label="$t('accountRecovery.configure_scheme')"
                 :disable="backupLoading"
@@ -283,8 +284,8 @@
             <UiButton
               flat
               no-caps
+              class="backup-back-btn"
               :label="$t('settings.back')"
-              color="primary"
               data-test="backup-done"
               @click="cancel"
             />
@@ -507,6 +508,15 @@ onBeforeUnmount(clearShares)
 }
 
 .backup-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+
+.backup-scheme-edit-btn {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.backup-back-btn {
   color: var(--q-color-text-secondary, var(--q-color-text));
 }
 
