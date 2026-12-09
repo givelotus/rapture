@@ -2,7 +2,6 @@
 // Presentation-only group Info: no wallet, relay, persistence or account startup is installed.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, reactive } from 'vue'
-import * as quasar from 'quasar'
 
 const mockSession = reactive({ status: 'ready', revision: 1 })
 const mockChain = reactive({ chainIdentifier: 'monad-testnet' })
@@ -63,43 +62,55 @@ function group(id: string, name: string) {
   }
 }
 
-const controls = Object.fromEntries(
-  Object.keys(quasar)
-    .filter(name => /^Q[A-Z]/.test(name))
-    .map(name => [
-      name,
-      defineComponent({
-        setup:
-          (_, { slots, attrs }) =>
-          () =>
-            h('div', attrs, slots.default?.()),
-      }),
-    ]),
-)
-controls.QBtn = defineComponent({
-  props: ['label', 'disable'],
+const stubDiv = defineComponent({
   setup:
-    (props, { attrs }) =>
+    (_, { slots, attrs }) =>
     () =>
-      h('button', { ...attrs, disabled: props.disable }, props.label),
+      h('div', attrs, [slots.avatar?.(), slots.default?.(), slots.side?.()]),
 })
-controls.QInput = defineComponent({
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  setup:
-    (props, { emit, attrs }) =>
-    () =>
-      h('input', {
-        ...attrs,
-        value: props.modelValue,
-        onInput: (event: Event) =>
-          emit('update:modelValue', (event.target as HTMLInputElement).value),
-      }),
-})
+const stubs = {
+  UiPageContainer: stubDiv,
+  UiPage: stubDiv,
+  UiCard: stubDiv,
+  UiCardSection: stubDiv,
+  UiCardActions: stubDiv,
+  UiList: stubDiv,
+  UiListItem: stubDiv,
+  UiAvatar: stubDiv,
+  UiBadge: defineComponent({
+    props: ['label'],
+    setup:
+      (props, { attrs }) =>
+      () =>
+        h('span', attrs, props.label),
+  }),
+  UiBanner: stubDiv,
+  UiSeparator: { template: '<hr />' },
+  UiButton: defineComponent({
+    props: ['label', 'disable'],
+    setup:
+      (props, { attrs }) =>
+      () =>
+        h('button', { ...attrs, disabled: props.disable }, props.label),
+  }),
+  UiInput: defineComponent({
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup:
+      (props, { emit, attrs }) =>
+      () =>
+        h('input', {
+          ...attrs,
+          value: props.modelValue,
+          onInput: (event: Event) =>
+            emit('update:modelValue', (event.target as HTMLInputElement).value),
+        }),
+  }),
+}
 const open = (id = FIRST) =>
   mount(GroupInfo, {
     props: { conversationId: id },
-    global: { components: controls, mocks: { $t: (key: string) => key } },
+    global: { stubs, mocks: { $t: (key: string) => key } },
   })
 function deferred() {
   let resolve!: () => void

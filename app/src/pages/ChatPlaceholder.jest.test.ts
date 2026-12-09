@@ -13,8 +13,8 @@ function mountAt(width: number) {
     global: {
       mocks: { $t: (key: string) => key, $q: { screen: { width } } },
       stubs: {
-        QPageContainer: { template: '<div><slot /></div>' },
-        QPage: { template: '<main v-bind="$attrs"><slot /></main>' },
+        UiPageContainer: { template: '<div><slot /></div>' },
+        UiPage: { template: '<main v-bind="$attrs"><slot /></main>' },
       },
     },
   })
