@@ -5,7 +5,7 @@
     data-testid="contact-card"
   >
     <div class="row items-center no-wrap q-gutter-sm">
-      <q-avatar
+      <UiAvatar
         size="40px"
         color="primary"
         text-color="white"
@@ -13,7 +13,7 @@
       >
         <img v-if="safeAvatar" :src="safeAvatar" alt="" />
         <span v-else class="text-weight-bold">{{ initials }}</span>
-      </q-avatar>
+      </UiAvatar>
       <div class="col">
         <div
           class="text-subtitle2 text-weight-bold"
@@ -44,7 +44,7 @@
         class="text-caption ellipsis"
         data-test="contact-card-address"
       >
-        <q-icon name="account_balance_wallet" size="14px" class="q-mr-xs" />
+        <UiIcon name="account_balance_wallet" size="14px" class="q-mr-xs" />
         <span
           >{{ $t('contactCard.frankAddress') }}: {{ item.frankAddress }}</span
         >
@@ -56,7 +56,7 @@
         class="text-caption"
         data-test="contact-card-email"
       >
-        <q-icon name="email" size="14px" class="q-mr-xs" />
+        <UiIcon name="email" size="14px" class="q-mr-xs" />
         <span>{{ $t('contactCard.email') }}: {{ email }}</span>
       </div>
 
@@ -66,12 +66,12 @@
         class="text-caption"
         data-test="contact-card-phone"
       >
-        <q-icon name="phone" size="14px" class="q-mr-xs" />
+        <UiIcon name="phone" size="14px" class="q-mr-xs" />
         <span>{{ $t('contactCard.phone') }}: {{ phone }}</span>
       </div>
 
       <div v-if="safeUrl" class="text-caption" data-test="contact-card-url">
-        <q-icon name="language" size="14px" class="q-mr-xs" />
+        <UiIcon name="language" size="14px" class="q-mr-xs" />
         <a
           :href="safeUrl"
           target="_blank"
@@ -93,7 +93,7 @@
 
     <!-- 1-Click Actions -->
     <div class="row items-center q-gutter-xs q-mt-sm">
-      <q-btn
+      <UiButton
         v-if="canAddToFrankContacts"
         dense
         no-caps
@@ -111,7 +111,7 @@
         data-testid="contact-card-add"
         @click="addToContacts"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
@@ -129,11 +129,13 @@
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
 import type { ContactCardItem } from '@frank/cashweb/types/messages'
+import { UiAvatar, UiButton, UiIcon } from 'src/components/ui'
 import { downloadContactCardVcf } from '../../utils/calendar-vcard'
 import { useContactStore } from '../../stores/contacts'
 
 export default defineComponent({
   name: 'ChatMessageContactCard',
+  components: { UiAvatar, UiButton, UiIcon },
   props: {
     item: {
       type: Object as PropType<ContactCardItem>,

@@ -178,6 +178,25 @@ function mountCard(
         $t: (key: string) => messages[key] ?? key,
         $q: { dark: { isActive: false } },
       },
+      stubs: {
+        UiCard: { template: '<div class="ui-card"><slot /></div>' },
+        UiCardSection: {
+          template: '<div class="ui-card-section"><slot /></div>',
+        },
+        UiCardActions: {
+          template: '<div class="ui-card-actions"><slot /></div>',
+        },
+        UiTooltip: { template: '<span class="ui-tooltip"><slot /></span>' },
+        UiButton: {
+          props: ['label', 'disable', 'to', 'loading'],
+          emits: ['click'],
+          template:
+            '<button class="ui-btn" :disable="disable || undefined" :to="to" :loading="loading || undefined" @click="$emit(\'click\', $event)"><slot>{{ label }}</slot></button>',
+        },
+        UiChip: { template: '<div class="ui-chip"><slot /></div>' },
+        UiIcon: { template: '<i class="ui-icon" />' },
+        UiSpinner: { template: '<span class="ui-spinner" />' },
+      },
     },
   })
   mountedCards.push(card)

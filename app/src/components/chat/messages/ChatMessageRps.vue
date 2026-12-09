@@ -1,7 +1,7 @@
 <template>
   <div class="rps-game">
     <div class="row items-center q-mb-xs">
-      <q-icon name="sports_esports" size="20px" class="q-mr-xs text-primary" />
+      <UiIcon name="sports_esports" size="20px" class="q-mr-xs text-primary" />
       <span class="text-weight-bold">Rock-Paper-Scissors</span>
     </div>
 
@@ -36,14 +36,14 @@
             >
               {{ fixedStakeLabel }}
             </div>
-            <div class="text-grey-8 q-my-xs">
+            <div class="rps-muted q-my-xs">
               {{ fixedStakeHint }}
             </div>
           </template>
           <template v-else>
             <div class="text-weight-medium q-mb-xs">Stake:</div>
             <div class="row items-center q-gutter-xs q-mb-xs">
-              <q-btn
+              <UiButton
                 v-for="chip in wagerChips"
                 :key="chip.label"
                 dense
@@ -56,7 +56,7 @@
                 @click="wagerInput = chip.value"
               />
             </div>
-            <q-input
+            <UiInput
               v-model="wagerInput"
               dense
               outlined
@@ -68,7 +68,7 @@
             />
             <div
               v-if="minimumStake > 0n"
-              class="text-grey-8 q-mt-xs"
+              class="rps-muted q-mt-xs"
               data-testid="rps-stake-minimum"
             >
               {{
@@ -85,13 +85,13 @@
             >
               {{ stakeError }}
             </div>
-            <div class="text-grey-8 q-my-xs">
+            <div class="rps-muted q-my-xs">
               Your stake is paid with your move. A win pays twice the stake, a
               tie returns it.
             </div>
           </template>
           <div class="row q-gutter-xs">
-            <q-btn
+            <UiButton
               v-for="move in moves"
               :key="move"
               dense
@@ -112,7 +112,7 @@
         >
           {{ $t('gameFairness.moveNotSent') }}
         </div>
-        <div v-else class="text-grey-7" data-testid="rps-moved">
+        <div v-else class="rps-muted" data-testid="rps-moved">
           You have moved.
         </div>
       </template>
@@ -130,7 +130,7 @@
         >.
       </div>
       <div v-if="dealerStep" class="row q-gutter-xs q-mt-xs">
-        <q-btn
+        <UiButton
           v-if="dealerStep.payWei > 0n"
           dense
           no-caps
@@ -145,7 +145,7 @@
           "
           @click="resolveAsDealer"
         />
-        <q-btn
+        <UiButton
           v-else
           dense
           no-caps
@@ -244,17 +244,19 @@
           )
         }}
       </div>
-      <q-banner
+      <UiBanner
         v-else
+        tone="error"
         dense
-        class="bg-negative text-white q-my-xs"
+        rounded
+        class="q-my-xs"
         data-testid="rps-not-verified"
       >
         <strong>{{ $t('gameFairness.notVerified') }}</strong>
         {{ check.reason }}
-      </q-banner>
-      <q-separator class="q-my-sm" />
-      <q-btn
+      </UiBanner>
+      <UiSeparator class="q-my-sm" />
+      <UiButton
         dense
         no-caps
         color="primary"
@@ -303,9 +305,11 @@ import {
   type DealerRpsStep,
   type P2pGameChatMessage,
 } from '../../../utils/p2p-games'
+import { UiBanner, UiButton, UiIcon, UiInput, UiSeparator } from '../../ui'
 
 export default defineComponent({
   name: 'ChatMessageRps',
+  components: { UiBanner, UiButton, UiIcon, UiInput, UiSeparator },
   props: {
     item: {
       type: Object as PropType<RpsItem>,
@@ -706,16 +710,9 @@ export default defineComponent({
   padding: 12px 14px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 
-  .text-grey-7,
-  .text-grey-8,
-  .text-grey-9,
+  .rps-muted,
   .game-waiting-quiet {
-    color: #475569 !important;
-  }
-
-  :deep(.q-field--outlined .q-field__control) {
-    border-radius: 10px !important;
-    background: rgba(15, 23, 42, 0.03);
+    color: var(--q-color-text-secondary);
   }
 
   .body--dark & {
@@ -724,21 +721,9 @@ export default defineComponent({
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 
-    .text-grey-7,
-    .text-grey-8,
-    .text-grey-9,
+    .rps-muted,
     .game-waiting-quiet {
-      color: #cbd5e1 !important;
-    }
-
-    :deep(.q-field--outlined .q-field__control) {
-      background: rgba(255, 255, 255, 0.06);
-    }
-
-    :deep(.q-field__native),
-    :deep(.q-field__label),
-    :deep(.q-field__suffix) {
-      color: #f8fafc !important;
+      color: var(--q-color-text-secondary);
     }
   }
 }

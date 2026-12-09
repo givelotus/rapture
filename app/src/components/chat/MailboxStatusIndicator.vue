@@ -1,19 +1,19 @@
 <template>
   <negotiation-recovery-indicator v-bind="$attrs" />
   <span v-if="message" v-bind="$attrs" class="mailbox-status-indicator">
-    <q-btn
-      flat
-      dense
-      round
-      size="sm"
-      icon="warning"
-      color="warning"
-      data-testid="mailbox-status-indicator"
-      :aria-label="message"
-      @click.stop="detailsOpen = !detailsOpen"
-    >
-      <q-tooltip v-model="detailsOpen">{{ message }}</q-tooltip>
-    </q-btn>
+    <UiTooltip v-model:open="detailsOpen" :content="message">
+      <UiButton
+        flat
+        dense
+        round
+        size="sm"
+        icon="warning"
+        color="warning"
+        data-testid="mailbox-status-indicator"
+        :aria-label="message"
+        @click.stop="detailsOpen = !detailsOpen"
+      />
+    </UiTooltip>
     <span class="q-sr-only" role="status" aria-live="polite">{{
       message
     }}</span>
@@ -22,6 +22,7 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import { UiButton, UiTooltip } from 'src/components/ui'
 import NegotiationRecoveryIndicator from './NegotiationRecoveryIndicator.vue'
 
 import { useMailboxStatusStore } from '../../stores/mailbox-status'
@@ -37,7 +38,7 @@ const keyByState = {
 /** A compact status beside the sidebar balance. The mailbox poller retains ownership of retry. */
 export default defineComponent({
   name: 'MailboxStatusIndicator',
-  components: { NegotiationRecoveryIndicator },
+  components: { NegotiationRecoveryIndicator, UiButton, UiTooltip },
   inheritAttrs: false,
   setup() {
     return { status: useMailboxStatusStore(), messaging: messagingState }

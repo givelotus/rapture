@@ -1,10 +1,10 @@
 <template>
   <div class="q-mb-sm" data-testid="chat-message-stealth">
-    <q-card flat bordered class="q-pa-sm" :class="cardBg">
+    <UiCard flat bordered class="q-pa-sm stealth-card">
       <!-- Header row: Icon, Title, and Status Badge -->
       <div class="row items-center justify-between q-mb-xs">
         <div class="row items-center">
-          <q-icon
+          <UiIcon
             name="visibility_off"
             size="sm"
             color="primary"
@@ -17,9 +17,9 @@
             {{ title }}
           </span>
         </div>
-        <q-badge :color="statusColor" data-testid="stealth-status-badge">
+        <UiBadge :color="statusColor" data-testid="stealth-status-badge">
           {{ displayStatus }}
-        </q-badge>
+        </UiBadge>
       </div>
 
       <!-- Amount and Currency row -->
@@ -29,20 +29,20 @@
         </span>
         <span
           v-if="amountIsClaim"
-          class="text-caption text-grey-7 q-ml-xs"
+          class="text-caption stealth-muted q-ml-xs"
           data-testid="stealth-amount-claimed"
         >
           ({{ $t('chatMessageStealth.claimedAmount') }})
         </span>
-        <q-badge
+        <UiBadge
           outline
           color="primary"
           class="q-ml-xs text-weight-bold"
           data-testid="stealth-currency-badge"
         >
           {{ displayUnit }}
-        </q-badge>
-        <q-badge
+        </UiBadge>
+        <UiBadge
           v-if="displayChain"
           outline
           color="secondary"
@@ -50,13 +50,13 @@
           data-testid="stealth-chain-badge"
         >
           {{ displayChain }}
-        </q-badge>
+        </UiBadge>
       </div>
 
       <!-- Optional Memo -->
       <div
         v-if="memo"
-        class="text-caption text-grey-8 q-my-xs text-italic"
+        class="text-caption stealth-muted q-my-xs text-italic"
         data-testid="stealth-memo"
       >
         "{{ memo }}"
@@ -74,9 +74,9 @@
       <!-- What the wallet says about the money. Nothing is claimed for a sent payment. -->
       <div
         v-if="hint"
-        class="row items-center text-caption text-grey-6 q-mt-xs"
+        class="row items-center text-caption stealth-muted q-mt-xs"
       >
-        <q-icon
+        <UiIcon
           :name="hintIcon"
           size="xs"
           :color="statusColor"
@@ -163,24 +163,23 @@
           class="row items-center text-caption text-primary stealth-tx-link"
           data-testid="stealth-explorer-link"
         >
-          <q-icon name="open_in_new" size="xs" class="q-mr-xs" />
+          <UiIcon name="open_in_new" size="xs" class="q-mr-xs" />
           <span>{{ truncatedTx }}</span>
         </a>
         <span
           v-else
-          class="text-caption text-grey-6 font-monospace"
+          class="text-caption stealth-muted font-monospace"
           data-testid="stealth-tx-hash"
         >
           {{ truncatedTx }}
         </span>
       </div>
-    </q-card>
+    </UiCard>
   </div>
 </template>
 
 <script lang="ts">
-import { defineComponent, computed, type PropType } from 'vue'
-import { useQuasar } from 'quasar'
+import { defineComponent, type PropType } from 'vue'
 import { Transaction } from 'ethers'
 import { activeChain } from '@frank/wallet/chain'
 import { resolveChainIdentifier } from '@frank/wallet/chain/chains-registry'
@@ -189,6 +188,7 @@ import { useReceivedPayment } from '../../../composables/useReceivedPayment'
 import { useTranslate } from '../../../composables/useTranslate'
 import { errorNotify } from '../../../utils/notifications'
 import type { SentStealthDetail } from '../../../utils/stealth-transaction-details'
+import { UiBadge, UiCard, UiIcon } from '../../ui'
 
 type WalletStatus =
   | 'pending'
@@ -209,6 +209,7 @@ type WalletStatus =
  */
 export default defineComponent({
   name: 'ChatMessageStealth',
+  components: { UiBadge, UiCard, UiIcon },
   props: {
     /** The sender's stated amount, in the chain's base unit. A JS number: approximate. */
     amount: {
@@ -258,9 +259,7 @@ export default defineComponent({
     },
   },
   setup(props) {
-    const $q = useQuasar()
     const $t = useTranslate()
-    const isDark = computed(() => $q?.dark?.isActive ?? false)
     // A payment this wallet sent is not one it received: the wallet is not asked.
     // The user is told, once, when a payment a sender claimed did not arrive.
     const { payment } = useReceivedPayment(
@@ -276,16 +275,10 @@ export default defineComponent({
       },
     )
     return {
-      isDark,
       payment,
     }
   },
   computed: {
-    cardBg(): string {
-      // The card sets its own text colour with its background: inside the sender's bubble it
-      // would otherwise inherit the bubble's (white on a near-white card).
-      return this.isDark ? 'bg-grey-10 text-white' : 'bg-grey-1 text-dark'
-    },
     /** The hash of the transfer the item carries: a bare hash, or a signed transaction's. */
     primaryTx(): string | undefined {
       const first = this.transactions?.[0]
@@ -510,6 +503,13 @@ const SENT_HINTS = new Set(['unsent', 'pending', 'partial', 'paid'])
 </script>
 
 <style scoped>
+.stealth-card {
+  background: var(--q-color-bg-surface, var(--q-color-background));
+  color: var(--q-color-text);
+}
+.stealth-muted {
+  color: var(--q-color-text-secondary);
+}
 .stealth-tx-link {
   text-decoration: none;
 }

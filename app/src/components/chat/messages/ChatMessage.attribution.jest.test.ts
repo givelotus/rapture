@@ -55,16 +55,6 @@ const translator =
       String((params as Record<string, unknown>)[name]),
     )
 
-// Renders the avatar slot before the body, as QChatMessage does, and says whether it got one.
-const ChatMessageFrame = defineComponent({
-  setup:
-    (_props, { slots }) =>
-    () =>
-      h('div', { 'data-avatar-slot': String(slots.avatar !== undefined) }, [
-        slots.avatar?.(),
-        slots.default?.(),
-      ]),
-})
 const Avatar = defineComponent({
   setup:
     (_props, { slots, attrs }) =>
@@ -106,7 +96,7 @@ function mountBubble(
       } as never,
     },
     global: {
-      stubs: { QChatMessage: ChatMessageFrame, QAvatar: Avatar },
+      stubs: { UiAvatar: Avatar },
       mocks: { $t: translator(table), $q: {} },
     },
   })
@@ -118,9 +108,12 @@ describe('a chat between two people', () => {
     outbound => {
       const wrapper = mountBubble(undefined, { outbound })
       expect(wrapper.attributes()).toEqual({ style: 'width: 100%;' })
+      expect(wrapper.find('[data-testid="chat-sender-avatar"]').exists()).toBe(
+        false,
+      )
       expect(
-        wrapper.get('[data-avatar-slot]').attributes('data-avatar-slot'),
-      ).toBe('false')
+        wrapper.find('[data-testid="chat-sender-avatar-spacer"]').exists(),
+      ).toBe(false)
       expect(wrapper.find('[class*="chat-sender"]').exists()).toBe(false)
       // The body starts with what it always started with.
       const body = wrapper.get('[data-testid="chat-message-body"]')
@@ -244,7 +237,7 @@ describe('a conversation with more than two people', () => {
           } as never,
         },
         global: {
-          stubs: { QChatMessage: ChatMessageFrame, QAvatar: Avatar },
+          stubs: { UiAvatar: Avatar },
           mocks: { $t: translator(enUS), $q: { dark: { isActive: dark } } },
         },
       })

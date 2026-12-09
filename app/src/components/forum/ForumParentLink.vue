@@ -1,7 +1,7 @@
 <template>
   <router-link
     :to="`/forum/${digest}`"
-    class="forum-parent-link text-caption text-grey-7 ellipsis"
+    class="forum-parent-link text-caption ellipsis"
     data-test="forum-parent-link"
   >
     ↳ {{ $t('forum.replyTo', { parent: label || shortDigest }) }}
@@ -29,6 +29,7 @@ export default defineComponent({
 <style lang="scss" scoped>
 .forum-parent-link {
   display: block;
+  color: var(--q-color-text-secondary);
   text-decoration: none;
 
   &:hover {

@@ -6,14 +6,14 @@
     <!-- Header -->
     <div class="row items-center justify-between q-mb-xs">
       <div class="row items-center">
-        <q-icon name="casino" size="22px" class="q-mr-xs text-amber-9" />
+        <UiIcon name="casino" size="22px" class="q-mr-xs liars-accent" />
         <span class="text-subtitle2 text-weight-bold"
           >Liar's Dice (Perudo)</span
         >
       </div>
-      <q-badge
+      <UiBadge
         v-if="item.potWei"
-        color="amber-9"
+        color="warning"
         text-color="black"
         class="text-weight-bold"
         :label="`${displayAmount(item.potWei)} Pot`"
@@ -22,7 +22,7 @@
 
     <!-- Table info -->
     <div
-      class="row items-center justify-between text-caption text-grey-7 q-mb-sm"
+      class="row items-center justify-between text-caption liars-muted q-mb-sm"
     >
       <span
         >Table:
@@ -32,7 +32,7 @@
     </div>
 
     <!-- Public Table View: Players & Dice Counts -->
-    <div class="q-mb-sm bg-grey-2 q-pa-xs rounded-borders">
+    <div class="q-mb-sm liars-surface q-pa-xs rounded-borders">
       <div class="text-caption text-weight-medium q-mb-xs">
         Players at Table:
       </div>
@@ -41,8 +41,9 @@
           <div
             class="q-pa-xs rounded-borders text-caption"
             :class="{
-              'bg-amber-1 text-weight-bold border-active': isTurn(player),
-              'text-grey-5': isEliminated(idx),
+              'liars-active-turn text-weight-bold border-active':
+                isTurn(player),
+              'liars-eliminated': isEliminated(idx),
             }"
           >
             <div class="row items-center justify-between">
@@ -54,7 +55,7 @@
                 class="text-negative text-weight-bold"
                 >☠️ Out</span
               >
-              <span v-else class="text-weight-bold text-amber-9">
+              <span v-else class="text-weight-bold liars-accent">
                 🎲 {{ getDiceCount(idx) }}
               </span>
             </div>
@@ -66,18 +67,18 @@
     <!-- Current Bid Banner -->
     <div
       v-if="item.currentBid"
-      class="q-pa-xs q-mb-sm bg-amber-2 rounded-borders text-center"
+      class="q-pa-xs q-mb-sm liars-bid-banner rounded-borders text-center"
       data-testid="current-bid-banner"
     >
-      <div class="text-caption text-grey-8">Current Bid:</div>
-      <div class="text-subtitle1 text-weight-bolder text-dark">
+      <div class="text-caption liars-muted">Current Bid:</div>
+      <div class="text-subtitle1 text-weight-bolder">
         {{ item.currentBid.quantity }}x
         <span class="dice-badge">{{ diceUnicode(item.currentBid.face) }}</span>
         ({{ item.currentBid.face }}s{{
           item.currentBid.face === 1 ? ' - Aces Wild!' : ''
         }})
       </div>
-      <div class="text-caption text-grey-7">
+      <div class="text-caption liars-muted">
         by {{ item.currentBid.bidder.slice(0, 8) }}...
       </div>
     </div>
@@ -85,10 +86,10 @@
     <!-- Private Cup View (My Secret Dice) -->
     <div
       v-if="item.myDice && item.myDice.length > 0"
-      class="q-pa-xs q-mb-sm bg-grey-3 rounded-borders text-center"
+      class="q-pa-xs q-mb-sm liars-surface rounded-borders text-center"
       data-testid="my-dice-cup"
     >
-      <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
+      <div class="text-caption text-weight-bold liars-muted q-mb-xs">
         🤫 Your Secret Cup:
       </div>
       <div class="row justify-center q-gutter-xs">
@@ -96,7 +97,7 @@
           v-for="(die, idx) in item.myDice"
           :key="idx"
           class="dice-symbol"
-          :class="{ 'text-amber-9': die === 1 }"
+          :class="{ 'liars-accent': die === 1 }"
         >
           {{ diceUnicode(die) }}
         </span>
@@ -106,7 +107,7 @@
     <!-- Showdown View (All Cups Revealed) -->
     <div
       v-if="item.action === 'showdown' && item.challengeResult"
-      class="q-pa-xs q-mb-sm bg-red-1 rounded-borders"
+      class="q-pa-xs q-mb-sm liars-showdown rounded-borders"
       data-testid="showdown-results"
     >
       <div
@@ -124,7 +125,7 @@
       </div>
       <div class="text-caption text-center q-mb-xs">
         Total Matching: <strong>{{ item.challengeResult.actualCount }}</strong>
-        <span v-if="item.challengeResult.bidFace !== 1" class="text-grey-7">
+        <span v-if="item.challengeResult.bidFace !== 1" class="liars-muted">
           ({{ item.challengeResult.wildAcesCount }} wild Aces)
         </span>
       </div>
@@ -149,7 +150,7 @@
 
       <!-- Revealed Cups -->
       <div v-if="item.revealedCups" class="q-mt-xs">
-        <div class="text-caption text-grey-7">All Revealed Dice:</div>
+        <div class="text-caption liars-muted">All Revealed Dice:</div>
         <div
           v-for="(dice, playerAddr) in item.revealedCups"
           :key="playerAddr"
@@ -162,7 +163,7 @@
               :key="i"
               class="q-mx-xs text-body2"
               :class="{
-                'text-amber-9 text-weight-bold':
+                'liars-accent text-weight-bold':
                   d === item.challengeResult.bidFace ||
                   (item.challengeResult.bidFace !== 1 && d === 1),
               }"
@@ -204,7 +205,7 @@
         @sendFollowUp="$emit('sendFollowUp', $event)"
       />
       <!-- Start the game once two players are seated -->
-      <q-btn
+      <UiButton
         v-if="joinable && seated && (item.players?.length ?? 0) >= 2"
         dense
         no-caps
@@ -220,7 +221,7 @@
         <div class="row items-center justify-between q-mb-xs">
           <div class="text-caption text-weight-medium">Make a Raise:</div>
           <!-- Red Call Liar Button -->
-          <q-btn
+          <UiButton
             v-if="item.currentBid"
             dense
             no-caps
@@ -235,9 +236,9 @@
           <!-- Quantity Stepper -->
           <div class="col-5">
             <div
-              class="row items-center justify-center bg-grey-2 rounded-borders"
+              class="row items-center justify-center liars-surface rounded-borders"
             >
-              <q-btn
+              <UiButton
                 dense
                 flat
                 icon="remove"
@@ -246,21 +247,27 @@
                 @click="bidQuantity = Math.max(1, bidQuantity - 1)"
               />
               <span class="q-px-sm text-weight-bold">{{ bidQuantity }}x</span>
-              <q-btn dense flat icon="add" size="sm" @click="bidQuantity++" />
+              <UiButton
+                dense
+                flat
+                icon="add"
+                size="sm"
+                @click="bidQuantity++"
+              />
             </div>
           </div>
 
           <!-- Face Selector -->
           <div class="col-7">
             <div class="row justify-between">
-              <q-btn
+              <UiButton
                 v-for="face in [2, 3, 4, 5, 6, 1]"
                 :key="face"
                 dense
                 no-caps
                 size="sm"
-                :color="bidFace === face ? 'amber-9' : 'grey-4'"
-                :text-color="bidFace === face ? 'black' : 'dark'"
+                :color="bidFace === face ? 'warning' : undefined"
+                :outline="bidFace !== face"
                 class="q-px-xs text-weight-bold"
                 :label="face === 1 ? '★1' : `${face}`"
                 @click="bidFace = face"
@@ -270,10 +277,10 @@
         </div>
 
         <!-- Submit Bid Button -->
-        <q-btn
+        <UiButton
           dense
           no-caps
-          color="amber-9"
+          color="warning"
           text-color="black"
           class="full-width text-weight-bold"
           :label="`Bid ${bidQuantity}x [${bidFace === 1 ? 'Aces' : bidFace}]`"
@@ -283,7 +290,7 @@
       </template>
 
       <!-- Next Round Button at Showdown -->
-      <q-btn
+      <UiButton
         v-if="item.action === 'showdown' && !item.winnerAddress"
         dense
         no-caps
@@ -309,12 +316,13 @@ import { chatGameItems } from '../../../utils/chat-game-items'
 import { useReactiveOwnCanonicalAddress } from '../../../utils/own-address'
 import TableBuyInPanel from './TableBuyInPanel.vue'
 import { useTableLockStore } from '../../../stores/table-locks'
+import { UiBadge, UiButton, UiIcon } from '../../ui'
 
 const DICE_UNICODE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
 
 export default defineComponent({
   name: 'ChatMessageLiarsDice',
-  components: { TableBuyInPanel },
+  components: { TableBuyInPanel, UiBadge, UiButton, UiIcon },
   props: {
     item: {
       type: Object as PropType<LiarsDiceItem>,
@@ -455,6 +463,28 @@ export default defineComponent({
 }
 
 .border-active {
-  border: 1px solid #f59e0b;
+  border: 1px solid var(--q-accent, #d97706);
+}
+.liars-accent {
+  color: var(--q-accent, #d97706);
+}
+.liars-muted {
+  color: var(--q-color-text-secondary);
+}
+.liars-eliminated {
+  color: var(--q-color-text-secondary);
+  opacity: 0.65;
+}
+.liars-surface {
+  background: var(--q-alert-neutral-bg);
+}
+.liars-active-turn,
+.liars-bid-banner {
+  background: var(--q-alert-warning-bg);
+  color: var(--q-alert-warning-text);
+}
+.liars-showdown {
+  background: var(--q-alert-error-bg);
+  color: var(--q-alert-error-text);
 }
 </style>

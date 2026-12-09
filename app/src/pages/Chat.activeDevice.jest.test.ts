@@ -192,7 +192,6 @@ function mountChat(host: HTMLElement = document.body) {
         QFooter: passthrough(),
         QBtn: passthrough('button'),
       },
-      directives: { 'touch-swipe': {} },
       stubs: {
         ChatInput: InputStub,
         ChatBannerStack: Blank,

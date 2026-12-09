@@ -1,27 +1,24 @@
 <template>
-  <div v-if="!vetted.ok" class="text-caption text-grey q-pa-sm">
+  <div v-if="!vetted.ok" class="text-caption chat-image-muted q-pa-sm">
     {{ $t('chatImage.notShown', { reason: reasonText }) }}
   </div>
   <template v-else-if="isReply">
-    <q-img
-      fit="cover"
-      height="100%"
-      width="80px"
-      :src="url"
-      @click="showImageDialog"
-    />
+    <img class="chat-image-reply" :src="url" alt="" @click="showImageDialog" />
   </template>
   <template v-else>
-    <q-dialog v-model="imageDialog">
+    <UiDialog
+      :open="imageDialog"
+      hide-header
+      @update:open="imageDialog = $event"
+    >
       <image-dialog :image="url" />
-    </q-dialog>
+    </UiDialog>
     <!-- Capped so a large delivered picture does not fill the whole chat column. -->
-    <q-img
+    <img
       class="q-mb-sm chat-image"
       style="max-width: 320px; max-height: 320px"
-      width="100%"
-      fit="contain"
       :src="url"
+      alt=""
       @click="showImageDialog"
     />
   </template>
@@ -34,13 +31,14 @@ import {
   IMAGE_REASON_KEYS,
 } from '../../../utils/image-data-uri'
 import ImageDialog from '../../../components/dialogs/ImageDialog.vue'
+import { UiDialog } from '../../ui'
 export default defineComponent({
   props: {
     data: { type: Object as PropType<Uint8Array>, required: true },
     mimeType: { type: String, required: true },
     isReply: { type: Boolean, default: false },
   },
-  components: { ImageDialog },
+  components: { ImageDialog, UiDialog },
   data: () => ({ url: '', imageDialog: false }),
   computed: {
     vetted() {
@@ -75,3 +73,22 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.chat-image-muted {
+  color: var(--q-color-text-secondary);
+}
+.chat-image-reply {
+  display: block;
+  width: 80px;
+  height: 100%;
+  object-fit: cover;
+  cursor: pointer;
+}
+.chat-image {
+  display: block;
+  width: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+</style>

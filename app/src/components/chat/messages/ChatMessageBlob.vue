@@ -5,8 +5,8 @@
     :mime-type="item.mimeType"
   />
   <div v-else class="q-pa-sm">
-    <q-icon name="attach_file" /> {{ item.mimeType }} · {{ item.data.length }} B
-    <q-btn
+    <UiIcon name="attach_file" /> {{ item.mimeType }} · {{ item.data.length }} B
+    <UiButton
       flat
       icon="download"
       :label="$t('chatImage.downloadAttachment')"
@@ -18,8 +18,9 @@
 import { defineComponent, type PropType } from 'vue'
 import type { BlobItem } from '@frank/cashweb/types/messages'
 import ChatMessageImage from './ChatMessageImage.vue'
+import { UiButton, UiIcon } from '../../ui'
 export default defineComponent({
-  components: { ChatMessageImage },
+  components: { ChatMessageImage, UiButton, UiIcon },
   props: { item: { type: Object as PropType<BlobItem>, required: true } },
   data: () => ({ downloadUrl: '' }),
   computed: {

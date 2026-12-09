@@ -6,13 +6,13 @@
     data-testid="chat-message-article-card"
   >
     <div class="row items-center justify-between q-gutter-xs q-mb-xs">
-      <q-badge
+      <UiBadge
         color="primary"
         text-color="white"
         data-testid="article-card-badge"
       >
         {{ badgeLabel }}
-      </q-badge>
+      </UiBadge>
       <div class="row items-center q-gutter-xs text-caption article-card-meta">
         <span v-if="formattedDate" data-testid="article-card-date">
           {{ formattedDate }}
@@ -53,17 +53,17 @@
       class="row q-gutter-xs q-mb-sm"
       data-testid="article-card-tags"
     >
-      <q-badge
+      <UiBadge
         v-for="tag in articleData.tags"
         :key="tag"
         class="text-caption article-card-tag-pill"
       >
         {{ formatTag(tag) }}
-      </q-badge>
+      </UiBadge>
     </div>
 
     <div class="row items-center justify-end">
-      <q-btn
+      <UiButton
         ref="openReaderBtn"
         dense
         no-caps
@@ -101,6 +101,7 @@ import {
   type ArticlePayload,
 } from '@frank/wallet/message-item-plugins/article'
 import ArticleReaderPane from '../ArticleReaderPane.vue'
+import { UiBadge, UiButton } from '../../ui'
 
 const SUMMARY_EXCERPT_MAX_CHARS = 180
 
@@ -108,6 +109,8 @@ export default defineComponent({
   name: 'ChatMessageArticle',
   components: {
     ArticleReaderPane,
+    UiBadge,
+    UiButton,
   },
   props: {
     item: {

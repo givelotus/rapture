@@ -79,6 +79,33 @@ const QInput = defineComponent({
 })
 
 const globalOptions = {
+  stubs: {
+    UiButton: QBtn,
+    UiInput: QInput,
+    UiMenu: defineComponent({
+      inheritAttrs: false,
+      setup(_, { slots, attrs }) {
+        return () =>
+          h('div', attrs, [
+            slots.trigger?.(),
+            slots.default?.({ close: () => undefined }),
+          ])
+      },
+    }),
+    UiTooltip: defineComponent({
+      inheritAttrs: false,
+      props: ['content'],
+      setup(props, { slots, attrs }) {
+        return () =>
+          h('span', attrs, [
+            slots.default?.(),
+            slots.content?.() ?? props.content,
+          ])
+      },
+    }),
+    UiToolbar: slotted('div'),
+    UiSlider: slotted('div'),
+  },
   components: {
     QToolbar: slotted('div'),
     QBtn,

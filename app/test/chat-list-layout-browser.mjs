@@ -3,10 +3,12 @@
 // No app server, account, relay, chain or owner browser profile is used.
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
+import { existsSync, statSync } from 'node:fs'
 import { readFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as sass from 'sass'
 import { build } from 'esbuild'
 import {
   parse,
@@ -79,7 +81,15 @@ const bundle = await build({
         builder.onResolve({ filter: /^src\// }, args => {
           if (storeInputs[args.path])
             return { path: args.path, namespace: 'store-input' }
-          return { path: resolve(root, 'app', args.path) }
+          const resolved = resolve(root, 'app', args.path)
+          if (existsSync(resolved) && statSync(resolved).isDirectory()) {
+            const idx = join(resolved, 'index.ts')
+            if (existsSync(idx)) return { path: idx }
+          }
+          if (!existsSync(resolved) && existsSync(`${resolved}.ts`)) {
+            return { path: `${resolved}.ts` }
+          }
+          return { path: resolved }
         })
         builder.onLoad({ filter: /.*/, namespace: 'store-input' }, args => ({
           contents: storeInputs[args.path],
@@ -100,17 +110,23 @@ const bundle = await build({
                 })
               : await readFile(args.path, 'utf8')
           const descriptor = parse(source).descriptor
-          const id =
-            relative === rowPath ? 'chat-row-layout' : 'chat-badge-layout'
-          const script = compileScript(descriptor, { id })
-          const template = compileTemplate({
-            source: descriptor.template.content,
-            filename: args.path,
+          const id = relative.replace(/[^a-zA-Z0-9_-]/g, '-')
+          const script = compileScript(descriptor, {
             id,
-            scoped: true,
-            compilerOptions: { bindingMetadata: script.bindings },
+            inlineTemplate: Boolean(descriptor.scriptSetup),
           })
-          if (template.errors.length) throw new Error(String(template.errors))
+          const hasSetup = Boolean(descriptor.scriptSetup)
+          const template = hasSetup
+            ? null
+            : compileTemplate({
+                source: descriptor.template.content,
+                filename: args.path,
+                id,
+                scoped: descriptor.styles.some(s => s.scoped),
+                compilerOptions: { bindingMetadata: script.bindings },
+              })
+          if (template && template.errors.length)
+            throw new Error(String(template.errors))
           for (const style of descriptor.styles)
             styles.push(
               compileStyle({
@@ -120,12 +136,19 @@ const bundle = await build({
                 scoped: style.scoped,
               }).code,
             )
+          const scopeLine = descriptor.styles.some(s => s.scoped)
+            ? `component.__scopeId = 'data-v-${id}';`
+            : ''
           return {
-            contents:
-              script.content.replace('export default', 'const component =') +
-              '\n' +
-              template.code +
-              `\ncomponent.render = render; component.__scopeId = 'data-v-${id}'; export default component;`,
+            contents: hasSetup
+              ? script.content.replace(
+                  /export default\b/,
+                  'const component =',
+                ) + `\n${scopeLine} export default component;`
+              : script.content.replace('export default', 'const component =') +
+                '\n' +
+                template.code +
+                `\ncomponent.render = render; ${scopeLine} export default component;`,
             loader: 'ts',
             resolveDir: dirname(args.path),
           }
@@ -134,10 +157,15 @@ const bundle = await build({
     },
   ],
 })
-const css = await readFile(
-  join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-  'utf8',
-)
+const css =
+  (await readFile(
+    join(root, 'node_modules/quasar/dist/quasar.prod.css'),
+    'utf8',
+  )) +
+  '\n' +
+  sass.compile(join(root, 'app/src/components/ui/ui-static.scss')).css +
+  '\n' +
+  sass.compile(join(root, 'app/src/components/ui/ui-overlays.scss')).css
 const iconCss = await readFile(
   join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
   'utf8',

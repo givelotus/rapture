@@ -1,213 +1,246 @@
 <template>
-  <q-item
-    class="chat-list-row"
-    :active="isActive"
-    active-class="active-chat-list-item"
-    clickable
-  >
-    <q-item-section avatar v-if="$status.setup" side class="chat-list-avatar">
-      <q-avatar
-        class="chat-list-avatar-image"
-        rounded
-        :color="isGroup ? 'primary' : undefined"
-        :text-color="isGroup ? 'white' : undefined"
-        :icon="isGroup ? 'group' : undefined"
+  <UiContextMenu>
+    <template #trigger>
+      <UiListItem
+        class="chat-list-row"
+        :active="isActive"
+        active-class="active-chat-list-item"
+        clickable
+        v-bind="$attrs"
       >
-        <img
-          v-if="!isGroup"
-          :src="profileAvatar(presentedAvatar, effectiveAddress)"
-        />
-        <q-badge
-          v-show="compact"
-          v-if="!!effectiveNumUnread"
-          floating
-          color="secondary"
-          :label="effectiveNumUnread"
-          class="q-my-xs"
-        />
-      </q-avatar>
-    </q-item-section>
-    <q-item-section v-show="!compact" class="chat-list-text">
-      <!-- Give the name its own line so account badges cannot consume it. -->
-      <div class="chat-list-title" data-testid="chat-list-title">
-        <div class="chat-list-name-line">
-          <q-icon
-            v-if="isEmail && isVerifiedGateway"
-            name="mail"
-            size="15px"
-            color="primary"
-            class="q-mr-xs"
-            data-testid="verified-email-icon"
-          />
-          <q-icon
-            v-else-if="isEmail && !isVerifiedGateway"
-            name="warning"
-            size="15px"
-            color="warning"
-            class="q-mr-xs"
-            data-testid="unverified-email-icon"
-          />
-          <q-badge
-            v-if="isEmail && !isVerifiedGateway"
-            color="warning"
-            text-color="dark"
-            outline
-            class="q-mr-xs text-caption"
-            data-testid="unverified-email-badge"
+        <template v-if="$status.setup" #avatar>
+          <div class="chat-list-avatar">
+            <UiAvatar
+              class="chat-list-avatar-image"
+              rounded
+              :color="isGroup ? 'primary' : undefined"
+              :text-color="isGroup ? 'white' : undefined"
+              :icon="isGroup ? 'group' : undefined"
+            >
+              <img
+                v-if="!isGroup"
+                :src="profileAvatar(presentedAvatar, effectiveAddress)"
+              />
+              <UiBadge
+                v-show="compact"
+                v-if="!!effectiveNumUnread"
+                floating
+                color="secondary"
+                :label="effectiveNumUnread"
+                class="q-my-xs"
+              />
+            </UiAvatar>
+          </div>
+        </template>
+        <div v-show="!compact" class="chat-list-text">
+          <!-- Give the name its own line so account badges cannot consume it. -->
+          <div class="chat-list-title" data-testid="chat-list-title">
+            <div class="chat-list-name-line">
+              <UiIcon
+                v-if="isEmail && isVerifiedGateway"
+                name="mail"
+                size="15px"
+                color="primary"
+                class="q-mr-xs"
+                data-testid="verified-email-icon"
+              />
+              <UiIcon
+                v-else-if="isEmail && !isVerifiedGateway"
+                name="warning"
+                size="15px"
+                color="warning"
+                class="q-mr-xs"
+                data-testid="unverified-email-icon"
+              />
+              <UiBadge
+                v-if="isEmail && !isVerifiedGateway"
+                color="warning"
+                text-color="dark"
+                outline
+                class="q-mr-xs text-caption"
+                data-testid="unverified-email-badge"
+              >
+                P2P
+              </UiBadge>
+              <div
+                class="chat-list-name text-weight-medium text-body2 ellipsis"
+                :title="titleName"
+              >
+                {{ titleName }}
+              </div>
+            </div>
+            <account-badge
+              v-if="effectiveAddress && !conversation?.topic && !isGroup"
+              class="chat-list-account-badge"
+              :address="effectiveAddress"
+              :name="titleName"
+              :account-type="targetProfile?.accountType"
+              :bot-role="targetProfile?.botRole"
+              :is-bot="targetProfile?.isBot"
+            />
+          </div>
+          <!-- The subject tells two conversations with one peer apart; none, no line. -->
+          <div
+            v-if="subject"
+            class="text-caption text-weight-medium chat-list-subject ellipsis"
+            data-testid="chat-list-subject"
           >
-            P2P
-          </q-badge>
-          <q-item-label
-            lines="1"
-            class="chat-list-name text-weight-medium text-body2 ellipsis"
-            :title="titleName"
-            >{{ titleName }}</q-item-label
-          >
+            {{ subject }}
+          </div>
+          <div class="text-caption chat-list-preview">
+            {{ latestMessageBody }}
+          </div>
         </div>
-        <account-badge
-          class="chat-list-account-badge"
-          v-if="effectiveAddress && !conversation?.topic && !isGroup"
-          :address="effectiveAddress"
-          :name="titleName"
-          :account-type="targetProfile?.accountType"
-          :bot-role="targetProfile?.botRole"
-          :is-bot="targetProfile?.isBot"
-        />
-      </div>
-      <!-- The subject tells two conversations with one peer apart; none, no line. -->
-      <q-item-label
-        v-if="subject"
-        lines="1"
-        class="text-caption text-weight-medium chat-list-subject"
-        data-testid="chat-list-subject"
-        >{{ subject }}</q-item-label
-      >
-      <q-item-label caption lines="2" class="chat-list-preview">{{
-        latestMessageBody
-      }}</q-item-label>
-    </q-item-section>
-    <q-item-section
-      v-show="!compact"
-      side
-      class="chat-list-metadata column items-end justify-start"
-      :class="{
-        'chat-list-metadata-unread':
-          !!effectiveNumUnread || !!effectiveScreenerStamp,
-      }"
-    >
-      <q-item-label
-        caption
-        v-if="timestampParts.date"
-        class="chat-list-timestamp text-caption text-grey-6 text-no-wrap"
-        data-testid="chat-timestamp"
-      >
-        <span data-testid="chat-timestamp-date">{{ timestampParts.date }}</span>
-        <span data-testid="chat-timestamp-time">{{ timestampParts.time }}</span>
-      </q-item-label>
-      <div
-        v-if="!!effectiveNumUnread || !!effectiveScreenerStamp"
-        class="chat-list-unread-chips"
-      >
-        <q-badge
-          v-if="!!effectiveNumUnread"
-          rounded
-          color="secondary"
-          :label="effectiveNumUnread"
-          data-testid="chat-unread-count"
-        />
-        <q-badge
-          v-if="effectiveScreenerStamp"
-          rounded
-          color="primary"
-          :label="effectiveScreenerStamp"
-          :title="effectiveScreenerStamp"
-          class="chat-list-unread-value"
-          data-testid="chat-screener-stamp"
-        />
-        <q-badge
-          v-else-if="!!effectiveNumUnread && effectiveValueUnread"
-          rounded
-          color="primary"
-          :label="effectiveValueUnread"
-          :title="effectiveValueUnread"
-          class="chat-list-unread-value"
-          data-testid="chat-unread-value"
-        />
-      </div>
-    </q-item-section>
+        <template #side>
+          <div
+            v-show="!compact"
+            class="chat-list-metadata column items-end justify-start"
+            :class="{
+              'chat-list-metadata-unread':
+                !!effectiveNumUnread || !!effectiveScreenerStamp,
+            }"
+          >
+            <div
+              v-if="timestampParts.date"
+              class="chat-list-timestamp text-caption text-no-wrap"
+              data-testid="chat-timestamp"
+            >
+              <span data-testid="chat-timestamp-date">{{
+                timestampParts.date
+              }}</span>
+              <span data-testid="chat-timestamp-time">{{
+                timestampParts.time
+              }}</span>
+            </div>
+            <div
+              v-if="!!effectiveNumUnread || !!effectiveScreenerStamp"
+              class="chat-list-unread-chips"
+            >
+              <UiBadge
+                v-if="!!effectiveNumUnread"
+                rounded
+                color="secondary"
+                :label="effectiveNumUnread"
+                data-testid="chat-unread-count"
+              />
+              <UiBadge
+                v-if="effectiveScreenerStamp"
+                rounded
+                color="primary"
+                :label="effectiveScreenerStamp"
+                :title="effectiveScreenerStamp"
+                class="chat-list-unread-value"
+                data-testid="chat-screener-stamp"
+              />
+              <UiBadge
+                v-else-if="!!effectiveNumUnread && effectiveValueUnread"
+                rounded
+                color="primary"
+                :label="effectiveValueUnread"
+                :title="effectiveValueUnread"
+                class="chat-list-unread-value"
+                data-testid="chat-unread-value"
+              />
+            </div>
+          </div>
+        </template>
+      </UiListItem>
+    </template>
 
     <!-- Right-click contextual menu -->
-    <q-menu touch-position context-menu>
-      <q-list dense style="min-width: 160px">
-        <q-item clickable v-close-popup @click="openConversation">
-          <q-item-section avatar>
-            <q-icon name="chat" size="xs" />
-          </q-item-section>
-          <q-item-section>{{ $t('chatListMenu.openChat') }}</q-item-section>
-        </q-item>
-        <q-item
+    <template #default="{ close }">
+      <UiList dense style="min-width: 160px">
+        <UiListItem
+          clickable
+          @click="
+            () => {
+              close()
+              openConversation()
+            }
+          "
+        >
+          <template #avatar>
+            <UiIcon name="chat" size="xs" />
+          </template>
+          {{ $t('chatListMenu.openChat') }}
+        </UiListItem>
+        <UiListItem
           v-if="effectiveAddress"
           clickable
-          v-close-popup
-          @click="viewProfile"
+          @click="
+            () => {
+              close()
+              viewProfile()
+            }
+          "
         >
-          <q-item-section avatar>
-            <q-icon name="person" size="xs" />
-          </q-item-section>
-          <q-item-section>{{ $t('chatListMenu.viewProfile') }}</q-item-section>
-        </q-item>
-        <q-item
+          <template #avatar>
+            <UiIcon name="person" size="xs" />
+          </template>
+          {{ $t('chatListMenu.viewProfile') }}
+        </UiListItem>
+        <UiListItem
           v-if="effectiveAddress"
           clickable
-          v-close-popup
-          @click="copyAddress"
+          @click="
+            () => {
+              close()
+              copyAddress()
+            }
+          "
         >
-          <q-item-section avatar>
-            <q-icon name="content_copy" size="xs" />
-          </q-item-section>
-          <q-item-section>{{ $t('chatListMenu.copyAddress') }}</q-item-section>
-        </q-item>
-        <q-separator v-if="effectiveAddress && hasNotifyToggle" />
-        <q-item
+          <template #avatar>
+            <UiIcon name="content_copy" size="xs" />
+          </template>
+          {{ $t('chatListMenu.copyAddress') }}
+        </UiListItem>
+        <UiSeparator v-if="effectiveAddress && hasNotifyToggle" />
+        <UiListItem
           v-if="effectiveAddress && hasNotifyToggle"
           clickable
-          v-close-popup
-          @click="toggleNotify"
+          @click="
+            () => {
+              close()
+              toggleNotify()
+            }
+          "
         >
-          <q-item-section avatar>
-            <q-icon
+          <template #avatar>
+            <UiIcon
               :name="isMuted ? 'notifications' : 'notifications_off'"
               size="xs"
             />
-          </q-item-section>
-          <q-item-section>
-            {{ isMuted ? $t('chatListMenu.unmute') : $t('chatListMenu.mute') }}
-          </q-item-section>
-        </q-item>
-        <q-separator />
-        <q-item
+          </template>
+          {{ isMuted ? $t('chatListMenu.unmute') : $t('chatListMenu.mute') }}
+        </UiListItem>
+        <UiSeparator />
+        <UiListItem
           clickable
-          v-close-popup
-          @click="deleteDialogOpen = true"
           class="text-negative"
+          @click="
+            () => {
+              close()
+              deleteDialogOpen = true
+            }
+          "
         >
-          <q-item-section avatar>
-            <q-icon name="delete" size="xs" color="negative" />
-          </q-item-section>
-          <q-item-section>{{ $t('chatListMenu.deleteChat') }}</q-item-section>
-        </q-item>
-      </q-list>
-    </q-menu>
+          <template #avatar>
+            <UiIcon name="delete" size="xs" color="negative" />
+          </template>
+          {{ $t('chatListMenu.deleteChat') }}
+        </UiListItem>
+      </UiList>
+    </template>
+  </UiContextMenu>
 
-    <!-- Delete Chat Confirmation Dialog -->
-    <q-dialog v-model="deleteDialogOpen">
-      <delete-chat-dialog
-        :address="effectiveId"
-        :name="rowLabel"
-        :after-delete="onChatDeleted"
-      />
-    </q-dialog>
-  </q-item>
+  <!-- Delete Chat Confirmation Dialog -->
+  <UiDialog v-model:open="deleteDialogOpen">
+    <delete-chat-dialog
+      :address="effectiveId"
+      :name="rowLabel"
+      :after-delete="onChatDeleted"
+    />
+  </UiDialog>
 </template>
 
 <script lang="ts">
@@ -238,12 +271,31 @@ import {
   senderOf,
   type SenderIdentity,
 } from 'src/utils/chat-attribution'
+import {
+  UiAvatar,
+  UiBadge,
+  UiContextMenu,
+  UiDialog,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiSeparator,
+} from 'src/components/ui'
 import DeleteChatDialog from '../dialogs/DeleteChatDialog.vue'
 
 export default defineComponent({
+  inheritAttrs: false,
   components: {
     AccountBadge,
     DeleteChatDialog,
+    UiAvatar,
+    UiBadge,
+    UiContextMenu,
+    UiDialog,
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiSeparator,
   },
   setup(props) {
     const contacts = useContactStore()
@@ -585,12 +637,17 @@ export default defineComponent({
 .chat-list-preview {
   color: inherit;
   opacity: 0.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   /* An unbroken run (an address, a link) breaks where it must; the row never grows sideways. */
   overflow-wrap: anywhere;
 }
 
 .chat-list-row {
   container-type: inline-size;
+  gap: 0;
 }
 
 .chat-list-avatar {
@@ -637,8 +694,8 @@ export default defineComponent({
   overflow-wrap: anywhere;
 }
 
-.chat-list-name-line > :deep(.q-icon),
-.chat-list-name-line > :deep(.q-badge) {
+.chat-list-name-line > :deep(.ui-icon),
+.chat-list-name-line > :deep(.ui-badge) {
   flex-shrink: 0;
   margin: 0;
 }
@@ -662,6 +719,8 @@ export default defineComponent({
     padding-right: 8px;
   }
   .chat-list-avatar-image {
+    width: 32px !important;
+    height: 32px !important;
     font-size: 32px;
   }
   .chat-list-metadata {
@@ -691,6 +750,7 @@ export default defineComponent({
 
 .chat-list-timestamp {
   display: none;
+  color: var(--q-color-text-secondary);
 }
 
 @container (min-width: 240px) {

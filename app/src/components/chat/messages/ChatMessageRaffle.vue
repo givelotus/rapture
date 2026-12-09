@@ -8,7 +8,7 @@
       <div class="text-caption q-mb-xs">
         Entry: {{ displayPrice(item.entryPriceWei) }}
       </div>
-      <q-btn
+      <UiButton
         no-caps
         v-if="!confirming"
         :label="$t('raffle.enter')"
@@ -46,7 +46,7 @@
           {{ confirmBlockedText }}
         </div>
         <div class="q-gutter-xs q-mt-xs">
-          <q-btn
+          <UiButton
             no-caps
             :label="$t('raffle.confirm')"
             dense
@@ -56,7 +56,7 @@
             :disable="entering || !canAfford"
             @click="confirmAndEnter"
           />
-          <q-btn
+          <UiButton
             no-caps
             :label="$t('raffle.cancel')"
             dense
@@ -83,7 +83,7 @@
       Joined the raffle: {{ item.entryCount ?? 0 }}/{{ item.maxEntries ?? '?' }}
       entered. Waiting for the round to fill...
       <div class="q-mt-xs">
-        <q-btn
+        <UiButton
           no-caps
           :label="$t('raffle.leave')"
           :aria-label="$t('raffle.leaveAriaLabel', { raffleId: item.raffleId })"
@@ -164,12 +164,14 @@ import { useChatStore } from '../../../stores/chats'
 import { useActiveWallet } from '../../../composables/useActiveWallet'
 import { useBalance } from '../../../composables/useBalance'
 import { errorNotify } from '../../../utils/notifications'
+import { UiButton } from '../../ui'
 
 // How long the Leave button stays disabled after a click (see `onLeave`).
 export const LEAVE_GUARD_MS = 30_000
 
 export default defineComponent({
   name: 'ChatMessageRaffle',
+  components: { UiButton },
   props: {
     item: {
       type: Object as PropType<RaffleItem>,

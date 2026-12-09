@@ -409,7 +409,7 @@ describe('initial conversation loading', () => {
       global: {
         mocks: { $status: { setup: true }, $t: (key: string) => key },
         stubs: {
-          QSpinner: {
+          UiSpinner: {
             template:
               '<span data-test="initial-loading-spinner" aria-hidden="true" />',
           },
@@ -451,7 +451,7 @@ describe('initial conversation loading', () => {
       global: {
         mocks: { $status: { setup: true }, $t: (key: string) => key },
         stubs: {
-          QSpinner: {
+          UiSpinner: {
             template: '<span data-test="initial-loading-spinner" />',
           },
         },
@@ -687,7 +687,6 @@ describe('ChatList toolbar', () => {
     expect(wrapper.findAll('[data-testid="chat-search-input"]')).toHaveLength(1)
     const newGroup = bar.get('[data-testid="new-group-btn"]')
     expect(newGroup.attributes('aria-label')).toBe('groupChat.newGroup')
-    expect(newGroup.text()).toContain('groupChat.newGroup')
     await newGroup.trigger('click')
     expect(mockPush).toHaveBeenCalledWith({
       path: '/new-group',

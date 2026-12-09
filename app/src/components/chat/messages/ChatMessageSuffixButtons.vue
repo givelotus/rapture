@@ -6,33 +6,36 @@
       status === 'payment-pending' ||
       status === 'pending'
     "
+    class="suffix-buttons"
   >
-    <q-btn
+    <UiTooltip
       v-if="
         (status === 'error' && retryable) ||
         (status === 'confirmed' && feeReview)
       "
-      :icon="feeReview ? 'receipt_long' : 'replay'"
-      dense
-      flat
-      padding="xs"
-      class="q-btn"
-      :aria-label="
-        $t(feeReview ? 'outgoing.reviewRecoveryFee' : 'a11y.resendMessage')
-      "
-      data-testid="outgoing-retry"
-      @click="$emit('resendClick')"
-      ><q-tooltip v-if="feeReview">{{
-        $t('outgoing.reviewRecoveryFee')
-      }}</q-tooltip></q-btn
+      :content="$t('outgoing.reviewRecoveryFee')"
+      :disabled="!feeReview"
     >
-    <q-btn
+      <UiButton
+        :icon="feeReview ? 'receipt_long' : 'replay'"
+        dense
+        flat
+        size="xs"
+        class="suffix-action-btn"
+        :aria-label="
+          $t(feeReview ? 'outgoing.reviewRecoveryFee' : 'a11y.resendMessage')
+        "
+        data-testid="outgoing-retry"
+        @click="$emit('resendClick')"
+      />
+    </UiTooltip>
+    <UiButton
       v-if="status !== 'confirmed'"
       icon="delete"
       dense
       flat
-      padding="xs"
-      class="q-btn"
+      size="xs"
+      class="suffix-action-btn"
       :aria-label="$t('outgoing.discard')"
       data-testid="outgoing-discard"
       @click="$emit('discardClick')"
@@ -41,13 +44,13 @@
   <!-- Select mode (see this file's script header): a message has exactly one action while
   selecting -- delete -- shown plainly rather than behind a hover/tap reveal, since select mode
   itself is already the explicit "I'm here to delete things" gesture. -->
-  <div v-else-if="status === 'confirmed' && selectMode">
-    <q-btn
+  <div v-else-if="status === 'confirmed' && selectMode" class="suffix-buttons">
+    <UiButton
       icon="delete"
       dense
       flat
-      padding="xs"
-      class="q-btn"
+      size="xs"
+      class="suffix-action-btn"
       color="negative"
       :aria-label="$t('a11y.deleteMessage')"
       @click.stop="buttonClicked('delete')"
@@ -55,29 +58,30 @@
   </div>
   <div
     v-else-if="status === 'confirmed'"
+    class="suffix-buttons"
     @mouseover="mouseoverCheckMobile()"
     @mouseleave="mouseOver = false"
   >
-    <q-btn
+    <UiButton
+      v-show="!showMenu && !mouseOver"
       dense
       flat
+      size="xs"
       icon="more_vert"
-      class="q-btn"
-      padding="xs"
+      class="suffix-action-btn"
       :aria-label="$t('a11y.messageActions')"
       @click.stop="menuClicked"
-      v-show="!showMenu && !mouseOver"
     />
     <template v-for="button in buttonNames" :key="button">
-      <q-btn
+      <UiButton
+        v-show="mouseOver || showMenu"
         :icon="button"
         dense
         flat
-        padding="xs"
-        class="q-btn"
+        size="xs"
+        class="suffix-action-btn"
         :aria-label="$t(buttonLabelKeys[button])"
         @click.stop="buttonClicked(button)"
-        v-show="mouseOver || showMenu"
       />
     </template>
   </div>
@@ -85,7 +89,7 @@
 
 <script lang="ts">
 import { defineComponent, inject, ref, type Ref } from 'vue'
-import { useQuasar } from 'quasar'
+import { UiButton, UiTooltip } from '../../ui'
 
 // Direct user feedback (2026-09-28): delete used to sit in this same always-there hover row
 // alongside reply/forward/info, one destructive click away during ordinary browsing. It's now
@@ -103,8 +107,20 @@ const AllButtonEvents = ['delete', 'reply', 'forward', 'info'].map(
 )
 type ButtonType = (typeof ButtonNames)[number] | 'delete'
 
+function isTouchPrimary(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches
+  )
+}
+
 export default defineComponent({
   name: 'ChatMessageSuffixButtons',
+  components: {
+    UiButton,
+    UiTooltip,
+  },
   emits: [...AllButtonEvents, 'resendClick', 'discardClick'],
   props: {
     feeReview: { type: Boolean, default: false },
@@ -122,7 +138,6 @@ export default defineComponent({
   setup(props, { emit }) {
     const showMenu = ref(false)
     const mouseOver = ref(false)
-    const $q = useQuasar()
     // Falls back to "never in select mode" for any usage outside ChatLayout.vue's provide (e.g. a
     // future test harness) rather than throwing on a missing injection.
     const selectMode = inject<Ref<boolean>>('chatSelectMode', ref(false))
@@ -133,8 +148,8 @@ export default defineComponent({
       buttonNames: ButtonNames,
       buttonLabelKeys: ButtonLabelKeys,
       mouseoverCheckMobile() {
-        // only set mouseover if not on mobile
-        mouseOver.value = !$q.platform.is.mobile
+        // only set mouseover if not on touch-only mobile
+        mouseOver.value = !isTouchPrimary()
       },
       menuClicked() {
         showMenu.value = !showMenu.value
@@ -143,7 +158,7 @@ export default defineComponent({
         const clickEvent = `${button}Click` as const
         emit(clickEvent)
         // Only flip boolean state if using 3-dot menu button on mobile
-        if ($q.platform.is.mobile) {
+        if (isTouchPrimary()) {
           showMenu.value = !showMenu.value
         }
       },
@@ -151,3 +166,16 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.suffix-buttons {
+  display: inline-flex;
+  align-items: center;
+}
+.suffix-action-btn {
+  padding: 2px;
+  min-width: 24px;
+  min-height: 24px;
+  color: inherit;
+}
+</style>

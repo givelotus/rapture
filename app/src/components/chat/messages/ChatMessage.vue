@@ -1,7 +1,11 @@
 <template>
   <div style="width: 100%" v-bind="runAttrs">
     <!-- Transaction Dialog -->
-    <q-dialog v-model="transactionDialog">
+    <UiDialog
+      :open="transactionDialog"
+      hide-header
+      @update:open="transactionDialog = $event"
+    >
       <!-- Switch to outpoints -->
       <transaction-dialog
         :title="$t('transactionDialog.backingTransactions')"
@@ -10,21 +14,29 @@
         :stamp-status="paymentSummary"
         :stealth-groups="stealthTransactionGroups"
       />
-    </q-dialog>
+    </UiDialog>
 
     <!-- Delete Dialog -->
-    <q-dialog v-model="deleteDialog">
+    <UiDialog
+      :open="deleteDialog"
+      hide-header
+      @update:open="deleteDialog = $event"
+    >
       <delete-message-dialog
         :address="address"
         :payload-digest="payloadDigest"
         :index="index"
       />
-    </q-dialog>
+    </UiDialog>
 
     <!-- A picture shown inside the text, opened by a click on it -->
-    <q-dialog v-model="imageDialog">
+    <UiDialog
+      :open="imageDialog"
+      hide-header
+      @update:open="imageDialog = $event"
+    >
       <image-dialog :image="openedImage" />
-    </q-dialog>
+    </UiDialog>
 
     <!-- A record of a group invitation or membership change, not something said: one line. -->
     <div
@@ -47,249 +59,288 @@
       <template v-else>{{ systemLine }}</template>
     </div>
     <template v-else-if="payloadDigest">
-      <q-chat-message
-        :sent="message.outbound"
-        :size="bubbleSize"
-        :bg-color="bgColor"
-        :text-color="textColor"
-        v-touch-swipe.touch.right="swipeRight"
+      <div
+        class="q-message"
+        :class="message.outbound ? 'q-message-sent' : 'q-message-received'"
+        @touchstart.passive="onTouchStart"
+        @touchend.passive="onTouchEnd"
       >
-        <!-- With more than two people in the conversation, a message that is not ours says
-        who sent it: the avatar beside the last bubble of a run, the name in the first. -->
-        <template v-if="attribution" #avatar>
-          <button
-            v-if="attribution.showAvatar"
-            type="button"
-            class="chat-sender-avatar"
-            data-testid="chat-sender-avatar"
-            :aria-label="
-              $t('chatMessage.openSender', { name: attribution.sender.label })
-            "
-            @click="senderClicked"
-          >
-            <q-avatar rounded size="32px" :style="senderRingStyle">
-              <img :src="senderAvatar" alt="" />
-            </q-avatar>
-          </button>
-          <div
-            v-else
-            class="chat-sender-avatar chat-sender-avatar--spacer"
-            data-testid="chat-sender-avatar-spacer"
-            aria-hidden="true"
-          />
-        </template>
-        <!-- Wrap a div around the template to keep all items within 1 QChatMessasge -->
-        <div data-testid="chat-message-body" class="chat-message-body">
-          <div
-            v-if="attribution && attribution.showName"
-            class="chat-sender-name"
-            data-testid="chat-sender-name"
-          >
+        <div
+          class="q-message-container"
+          :class="
+            message.outbound
+              ? 'q-message-container--sent'
+              : 'q-message-container--received'
+          "
+        >
+          <!-- With more than two people in the conversation, a message that is not ours says
+          who sent it: the avatar beside the last bubble of a run, the name in the first. -->
+          <template v-if="attribution">
             <button
+              v-if="attribution.showAvatar"
               type="button"
-              class="chat-sender-name__label"
-              :style="senderNameStyle"
+              class="chat-sender-avatar"
+              data-testid="chat-sender-avatar"
+              :aria-label="
+                $t('chatMessage.openSender', { name: attribution.sender.label })
+              "
               @click="senderClicked"
             >
-              {{ attribution.sender.label }}
+              <UiAvatar rounded size="32px" :style="senderRingStyle">
+                <img :src="senderAvatar" alt="" />
+              </UiAvatar>
             </button>
-            <span
-              v-if="!attribution.sender.inContacts"
-              class="chat-sender-name__unknown"
-              data-testid="chat-sender-unknown"
-              >{{ $t('chatMessage.notInContacts') }}</span
+            <div
+              v-else
+              class="chat-sender-avatar chat-sender-avatar--spacer"
+              data-testid="chat-sender-avatar-spacer"
+              aria-hidden="true"
+            />
+          </template>
+          <div class="chat-bubble-col" :style="bubbleColStyle">
+            <div
+              class="q-message-text"
+              :class="
+                message.outbound
+                  ? 'q-message-text--sent'
+                  : 'q-message-text--received'
+              "
             >
-          </div>
-          <chat-message-menu
-            :address="address"
-            :message="message"
-            :payload-digest="payloadDigest"
-            :index="index"
-            @replyClick="replyClicked({ address, payloadDigest })"
-            @forwardClick="forwardClicked({ address, payloadDigest })"
-            @txClick="transactionDialog = true"
-            @deleteClick="deleteDialog = true"
-            @resendClick="resend()"
-            @discardClick="confirmDiscard()"
-          />
-          <!-- A long text travels as consecutive text items, shown as one text; `subIndex` is
+              <div
+                class="q-message-text-content"
+                :class="
+                  message.outbound
+                    ? 'q-message-text-content--sent'
+                    : 'q-message-text-content--received'
+                "
+              >
+                <div data-testid="chat-message-body" class="chat-message-body">
+                  <div
+                    v-if="attribution && attribution.showName"
+                    class="chat-sender-name"
+                    data-testid="chat-sender-name"
+                  >
+                    <button
+                      type="button"
+                      class="chat-sender-name__label"
+                      :style="senderNameStyle"
+                      @click="senderClicked"
+                    >
+                      {{ attribution.sender.label }}
+                    </button>
+                    <span
+                      v-if="!attribution.sender.inContacts"
+                      class="chat-sender-name__unknown"
+                      data-testid="chat-sender-unknown"
+                      >{{ $t('chatMessage.notInContacts') }}</span
+                    >
+                  </div>
+                  <chat-message-menu
+                    :address="address"
+                    :message="message"
+                    :payload-digest="payloadDigest"
+                    :index="index"
+                    @replyClick="replyClicked({ address, payloadDigest })"
+                    @forwardClick="forwardClicked({ address, payloadDigest })"
+                    @txClick="transactionDialog = true"
+                    @deleteClick="deleteDialog = true"
+                    @resendClick="resend()"
+                    @discardClick="confirmDiscard()"
+                  />
+                  <!-- A long text travels as consecutive text items, shown as one text; `subIndex` is
           each shown item's first index in `message.items`. -->
-          <template
-            v-for="{ item, index: subIndex } in displayedItems"
-            :key="subIndex"
-          >
-            <chat-message-reply
-              v-if="item.type == 'reply'"
-              :payload-digest="item.payloadDigest"
-              @replyDivClick="handleReplyDivClick"
-            />
-            <chat-message-stealth
-              v-else-if="item.type == 'stealth'"
-              :amount="item.amount"
-              :chain-id="item.chainId"
-              :network-tag="item.networkTag"
-              :amount-wei="item.amountWei"
-              :ephemeral-pub-key="item.ephemeralPubKey"
-              :transactions="item.transactions"
-              :memo="item.memo"
-              :outbound="message.outbound"
-              :outbound-state="
-                stealthTransactionGroups.find(
-                  group => group.itemIndex === subIndex,
-                )?.state
-              "
-              :outbound-payment="
-                stealthTransactionGroups.find(
-                  group => group.itemIndex === subIndex,
-                )?.payment
-              "
-              :stamp-wei="message.outbound ? message.stampValueWei : undefined"
-            />
-            <chat-message-stealth
-              v-else-if="item.type == 'stealth-asset' && stealthAssetCard(item)"
-              v-bind="stealthAssetCard(item)!"
-              :outbound="message.outbound"
-              :outbound-state="
-                message.outbound ? sentStealthAsset(item).state : undefined
-              "
-              :outbound-payment="
-                message.outbound ? sentStealthAsset(item).payment : undefined
-              "
-              :stamp-wei="message.outbound ? message.stampValueWei : undefined"
-            />
-            <!-- A picture the text shows where it is referenced is not shown a second time. -->
-            <template v-else-if="item.type == 'blob'">
-              <chat-message-blob
-                v-if="!inlineImageItems.has(subIndex)"
-                :item="item"
-              />
-            </template>
-            <chat-message-text
-              v-else-if="item.type == 'text'"
-              :text="item.text"
-              :attachments="shownAttachments"
-              @imageClick="openImage"
-            />
-            <chat-message-blackjack
-              v-else-if="item.type == 'blackjack-hand'"
-              :item="item"
-              :address="address"
-              :payload-digest="payloadDigest"
-              @sendFollowUp="handleSendFollowUp"
-              @retry="resend()"
-              @playAgain="$emit('playAgain')"
-            />
-            <chat-message-digital-goods
-              v-else-if="item.type == 'digital-goods'"
-              :item="item"
-              :address="address"
-              :recipient-name="name"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <chat-message-raffle
-              v-else-if="item.type == 'raffle'"
-              :item="item"
-              :address="address"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <component
-              :is="applicationRenderer(item.itemType)"
-              v-else-if="
-                item.type === 'application' &&
-                applicationRenderer(item.itemType)
-              "
-              :item="item"
-              :address="address"
-              :conversation-id="message.conversationId || ''"
-              :sender-address="message.senderAddress"
-              :outbound="message.outbound"
-              @sendFollowUp="handleSendFollowUp"
-              @openReader="$emit('openReader', $event)"
-            />
-            <span v-else-if="item.type === 'swap-offer'" class="text-caption">{{
-              $t('signedSwap.legacy')
-            }}</span>
-            <chat-message-rps
-              v-else-if="item.type == 'rps'"
-              :item="item"
-              :address="address"
-              :outbound="message.outbound"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <chat-message-dice
-              v-else-if="item.type == 'dice'"
-              :item="item"
-              :address="address"
-              :outbound="message.outbound"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <chat-message-poker
-              v-else-if="item.type == 'poker'"
-              :item="item"
-              :address="address"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <chat-message-liars-dice
-              v-else-if="item.type == 'liars-dice'"
-              :item="item"
-              :address="address"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <chat-message-channel
-              v-else-if="item.type == 'channel-update'"
-              :item="item"
-              :address="address"
-              :payload-digest="payloadDigest"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <chat-message-calendar-invite
-              v-else-if="item.type == 'calendar-invite'"
-              :item="item"
-              :address="address"
-              @sendFollowUp="handleSendFollowUp"
-            />
-            <template v-else-if="item.type == 'contact-card'">
-              <chat-message-contact-card
-                v-if="!isWakeupCapabilitySidecar(item)"
-                :item="item"
-                :address="address"
-              />
-            </template>
-            <!-- Previously silently unrendered (no branch existed at all for this or any other
+                  <template
+                    v-for="{ item, index: subIndex } in displayedItems"
+                    :key="subIndex"
+                  >
+                    <chat-message-reply
+                      v-if="item.type == 'reply'"
+                      :payload-digest="item.payloadDigest"
+                      @replyDivClick="handleReplyDivClick"
+                    />
+                    <chat-message-stealth
+                      v-else-if="item.type == 'stealth'"
+                      :amount="item.amount"
+                      :chain-id="item.chainId"
+                      :network-tag="item.networkTag"
+                      :amount-wei="item.amountWei"
+                      :ephemeral-pub-key="item.ephemeralPubKey"
+                      :transactions="item.transactions"
+                      :memo="item.memo"
+                      :outbound="message.outbound"
+                      :outbound-state="
+                        stealthTransactionGroups.find(
+                          group => group.itemIndex === subIndex,
+                        )?.state
+                      "
+                      :outbound-payment="
+                        stealthTransactionGroups.find(
+                          group => group.itemIndex === subIndex,
+                        )?.payment
+                      "
+                      :stamp-wei="
+                        message.outbound ? message.stampValueWei : undefined
+                      "
+                    />
+                    <chat-message-stealth
+                      v-else-if="
+                        item.type == 'stealth-asset' && stealthAssetCard(item)
+                      "
+                      v-bind="stealthAssetCard(item)!"
+                      :outbound="message.outbound"
+                      :outbound-state="
+                        message.outbound
+                          ? sentStealthAsset(item).state
+                          : undefined
+                      "
+                      :outbound-payment="
+                        message.outbound
+                          ? sentStealthAsset(item).payment
+                          : undefined
+                      "
+                      :stamp-wei="
+                        message.outbound ? message.stampValueWei : undefined
+                      "
+                    />
+                    <!-- A picture the text shows where it is referenced is not shown a second time. -->
+                    <template v-else-if="item.type == 'blob'">
+                      <chat-message-blob
+                        v-if="!inlineImageItems.has(subIndex)"
+                        :item="item"
+                      />
+                    </template>
+                    <chat-message-text
+                      v-else-if="item.type == 'text'"
+                      :text="item.text"
+                      :attachments="shownAttachments"
+                      @imageClick="openImage"
+                    />
+                    <chat-message-blackjack
+                      v-else-if="item.type == 'blackjack-hand'"
+                      :item="item"
+                      :address="address"
+                      :payload-digest="payloadDigest"
+                      @sendFollowUp="handleSendFollowUp"
+                      @retry="resend()"
+                      @playAgain="$emit('playAgain')"
+                    />
+                    <chat-message-digital-goods
+                      v-else-if="item.type == 'digital-goods'"
+                      :item="item"
+                      :address="address"
+                      :recipient-name="name"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <chat-message-raffle
+                      v-else-if="item.type == 'raffle'"
+                      :item="item"
+                      :address="address"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <component
+                      :is="applicationRenderer(item.itemType)"
+                      v-else-if="
+                        item.type === 'application' &&
+                        applicationRenderer(item.itemType)
+                      "
+                      :item="item"
+                      :address="address"
+                      :conversation-id="message.conversationId || ''"
+                      :sender-address="message.senderAddress"
+                      :outbound="message.outbound"
+                      @sendFollowUp="handleSendFollowUp"
+                      @openReader="$emit('openReader', $event)"
+                    />
+                    <span
+                      v-else-if="item.type === 'swap-offer'"
+                      class="text-caption"
+                      >{{ $t('signedSwap.legacy') }}</span
+                    >
+                    <chat-message-rps
+                      v-else-if="item.type == 'rps'"
+                      :item="item"
+                      :address="address"
+                      :outbound="message.outbound"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <chat-message-dice
+                      v-else-if="item.type == 'dice'"
+                      :item="item"
+                      :address="address"
+                      :outbound="message.outbound"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <chat-message-poker
+                      v-else-if="item.type == 'poker'"
+                      :item="item"
+                      :address="address"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <chat-message-liars-dice
+                      v-else-if="item.type == 'liars-dice'"
+                      :item="item"
+                      :address="address"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <chat-message-channel
+                      v-else-if="item.type == 'channel-update'"
+                      :item="item"
+                      :address="address"
+                      :payload-digest="payloadDigest"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <chat-message-calendar-invite
+                      v-else-if="item.type == 'calendar-invite'"
+                      :item="item"
+                      :address="address"
+                      @sendFollowUp="handleSendFollowUp"
+                    />
+                    <template v-else-if="item.type == 'contact-card'">
+                      <chat-message-contact-card
+                        v-if="!isWakeupCapabilitySidecar(item)"
+                        :item="item"
+                        :address="address"
+                      />
+                    </template>
+                    <!-- Previously silently unrendered (no branch existed at all for this or any other
             unhandled type) -- a real preview string instead, via the same registry `chats.ts` now
             uses for the sidebar/notifications, so this can never silently go blank again as new
             types get added. -->
-            <span v-else class="text-caption text-italic">
-              {{ getMessageItemPreview(item) }}
-            </span>
-          </template>
-          <!-- One footer position across delivery states; status and failure copy live above it. -->
-          <chat-message-suffix
-            ref="suffix"
-            :inline="usesInlineFooter"
-            :status="message.status"
-            :stamp="shortTimestamp"
-            :stamp-datetime="stampDatetime"
-            :amount="stampAmount"
-            :amount-exact="stampAmountExact"
-            :outbound="message.outbound"
-            :failure-reason="message.delivery?.failureReason ?? ''"
-            :failure-detail="message.delivery?.detail ?? ''"
-            :payment-state="paymentState"
-            :waiting-for-previous-payment="waitingForPreviousPayment"
-            :waiting-for-chain="waitingForChain"
-            :waiting-blocks="waitingBlocks"
-            :payment-summary="paymentSummary"
-            :recovery-fee-required="recoveryFeeRequired"
-            @infoClick="transactionDialog = true"
-            @deleteClick="deleteDialog = true"
-            @replyClick="replyClicked({ address, payloadDigest })"
-            @forwardClick="forwardClicked({ address, payloadDigest })"
-            @resendClick="resend()"
-            @discardClick="confirmDiscard()"
-          />
+                    <span v-else class="text-caption text-italic">
+                      {{ getMessageItemPreview(item) }}
+                    </span>
+                  </template>
+                  <!-- One footer position across delivery states; status and failure copy live above it. -->
+                  <chat-message-suffix
+                    ref="suffix"
+                    :inline="usesInlineFooter"
+                    :status="message.status"
+                    :stamp="shortTimestamp"
+                    :stamp-datetime="stampDatetime"
+                    :amount="stampAmount"
+                    :amount-exact="stampAmountExact"
+                    :outbound="message.outbound"
+                    :failure-reason="message.delivery?.failureReason ?? ''"
+                    :failure-detail="message.delivery?.detail ?? ''"
+                    :payment-state="paymentState"
+                    :waiting-for-previous-payment="waitingForPreviousPayment"
+                    :waiting-for-chain="waitingForChain"
+                    :waiting-blocks="waitingBlocks"
+                    :payment-summary="paymentSummary"
+                    :recovery-fee-required="recoveryFeeRequired"
+                    @infoClick="transactionDialog = true"
+                    @deleteClick="deleteDialog = true"
+                    @replyClick="replyClicked({ address, payloadDigest })"
+                    @forwardClick="forwardClicked({ address, payloadDigest })"
+                    @resendClick="resend()"
+                    @discardClick="confirmDiscard()"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </q-chat-message>
+      </div>
     </template>
     <div class="col" v-else-if="!payloadDigest">
       {{ $t('chatMessage.noPayloadFound') }}
@@ -349,6 +400,7 @@ import ChatMessageSuffix from './ChatMessageSuffix.vue'
 import DeleteMessageDialog from '../../dialogs/DeleteMessageDialog.vue'
 import ImageDialog from '../../dialogs/ImageDialog.vue'
 import TransactionDialog from '../../dialogs/TransactionDialog.vue'
+import { UiAvatar, UiDialog } from '../../ui'
 import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
 import { activeChain } from '@frank/wallet/chain'
 import {
@@ -405,6 +457,8 @@ export default defineComponent({
     TransactionDialog,
     DeleteMessageDialog,
     ImageDialog,
+    UiAvatar,
+    UiDialog,
   },
   emits: [
     'replyClicked',
@@ -421,6 +475,10 @@ export default defineComponent({
       deleteDialog: false,
       imageDialog: false,
       openedImage: '',
+      touchStartX: 0,
+      touchStartY: 0,
+      touchStartTime: 0,
+      touchTracking: false,
     }
   },
   setup(props) {
@@ -534,6 +592,28 @@ export default defineComponent({
       settled?: (sent: boolean) => void
     }) {
       this.$emit('sendFollowUp', payload)
+    },
+    onTouchStart(event: TouchEvent) {
+      if (event.touches.length !== 1) {
+        this.touchTracking = false
+        return
+      }
+      const touch = event.touches[0]
+      this.touchStartX = touch.clientX
+      this.touchStartY = touch.clientY
+      this.touchStartTime = Date.now()
+      this.touchTracking = true
+    },
+    onTouchEnd(event: TouchEvent) {
+      if (!this.touchTracking || event.changedTouches.length === 0) return
+      this.touchTracking = false
+      const touch = event.changedTouches[0]
+      const dx = touch.clientX - this.touchStartX
+      const dy = touch.clientY - this.touchStartY
+      const dt = Date.now() - this.touchStartTime
+      if (dx >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt <= 600) {
+        this.swipeRight()
+      }
     },
     swipeRight() {
       this.replyClicked({
@@ -870,6 +950,10 @@ export default defineComponent({
       }
       return String(base)
     },
+    bubbleColStyle(): Record<string, string> {
+      const cols = Math.min(12, Math.max(1, Number(this.bubbleSize) || 9))
+      return { width: `${(cols / 12) * 100}%` }
+    },
     shortTimestamp() {
       const timestamp = this.message.serverTime
       if (
@@ -984,6 +1068,43 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.q-message {
+  margin-bottom: 8px;
+}
+.q-message-container {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+}
+.q-message-container--sent {
+  flex-direction: row-reverse;
+}
+.chat-bubble-col {
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.q-message-text {
+  word-break: break-word;
+  padding: 8px;
+  line-height: 1.2;
+  position: relative;
+  min-height: 48px;
+}
+.q-message-text--sent {
+  background: var(--q-message-color-sent);
+  color: var(--q-message-text-sent);
+}
+.q-message-text--received {
+  background: var(--q-message-color);
+  color: var(--q-message-text-received);
+}
+.q-message-text-content--sent {
+  color: var(--q-message-text-sent);
+}
+.q-message-text-content--received {
+  color: var(--q-message-text-received);
+}
 .chat-system-line-link {
   font: inherit;
   color: var(--q-primary);

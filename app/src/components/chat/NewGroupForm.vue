@@ -1,8 +1,8 @@
 <template>
-  <q-card flat bordered class="new-group-form" data-test="new-group-form">
+  <UiCard flat bordered class="new-group-form" data-test="new-group-form">
     <!-- The page's app header carries the title and the back arrow (which calls `cancel`). -->
-    <q-card-section class="q-gutter-sm">
-      <q-input
+    <UiCardSection class="q-gutter-sm">
+      <UiInput
         v-model="groupName"
         filled
         dense
@@ -14,7 +14,7 @@
       />
 
       <div class="row items-center no-wrap q-gutter-xs">
-        <q-input
+        <UiInput
           v-model="memberFilter"
           filled
           dense
@@ -24,7 +24,7 @@
           data-test="group-member-search"
           @keydown.enter.prevent="tryAddTypedAddress"
         />
-        <q-btn
+        <UiButton
           v-if="canAddTypedAddress"
           dense
           unelevated
@@ -42,7 +42,7 @@
         class="row items-center q-gutter-xs q-pt-xs"
         data-test="selected-group-members"
       >
-        <q-chip
+        <UiChip
           v-for="addr in selectedAddresses"
           :key="addr"
           removable
@@ -53,10 +53,10 @@
           @remove="toggleMember(addr)"
         >
           {{ displayMemberLabel(addr) }}
-        </q-chip>
+        </UiChip>
       </div>
 
-      <q-list
+      <UiList
         v-if="filteredContacts.length > 0"
         bordered
         separator
@@ -65,48 +65,39 @@
         style="max-height: 200px; overflow-y: auto"
         data-test="group-contacts-list"
       >
-        <q-item
+        <UiListItem
           v-for="entry in filteredContacts"
           :key="entry.address"
           clickable
           data-test="group-contact-item"
           @click="toggleMember(entry.address)"
         >
-          <q-item-section side>
-            <q-checkbox
+          <template #avatar>
+            <UiCheckbox
               :model-value="isSelected(entry.address)"
-              dense
               @click.stop
               @update:model-value="toggleMember(entry.address)"
             />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label class="text-weight-medium">
-              {{ entry.name || formatShort(entry.address) }}
-            </q-item-label>
-            <q-item-label caption class="font-mono">
-              {{ formatShort(entry.address) }}
-            </q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
+          </template>
+          <div class="text-weight-medium">
+            {{ entry.name || formatShort(entry.address) }}
+          </div>
+          <div class="text-caption font-mono new-group-form__addr">
+            {{ formatShort(entry.address) }}
+          </div>
+        </UiListItem>
+      </UiList>
 
-      <q-select
+      <UiCombobox
         v-model="relayBaseUrl"
         :options="relayOptions"
-        use-input
-        fill-input
-        hide-selected
-        input-debounce="0"
-        new-value-mode="add-unique"
+        allow-custom
         :loading="discoveringRelays"
-        @new-value="addRelayOrigin"
-        @input-value="relayInput = $event"
-        filled
-        dense
         :label="$t('groupChat.hostingRelayLabel')"
         data-test="group-relay-input"
         data-testid="group-relay-select"
+        @create-value="onCreateRelayOrigin"
+        @update:search-term="relayInput = $event"
       />
       <div
         v-if="discoveryFailed"
@@ -117,12 +108,11 @@
         {{ $t('groupChat.discoveryFailed') }}
       </div>
       <!-- The creator sets what one write costs; members see it before they write. -->
-      <q-input
+      <UiInput
         v-model="writePrice"
         filled
         dense
         inputmode="decimal"
-        :loading="loadingTerms"
         :disable="!relayTerms"
         :label="$t('groupChat.writePriceInputLabel', { unit: priceUnit })"
         :hint="
@@ -138,11 +128,16 @@
         "
         data-test="group-write-price-input"
         data-testid="group-write-price-input"
-      />
-    </q-card-section>
+      >
+        <template v-if="loadingTerms" #append>
+          <UiSpinner size="16px" color="primary" />
+        </template>
+      </UiInput>
+    </UiCardSection>
 
-    <q-banner
+    <UiBanner
       v-if="creationError"
+      tone="error"
       class="text-negative"
       role="alert"
       data-test="group-creation-error"
@@ -150,17 +145,17 @@
         creationError.startsWith('groupChat.')
           ? $t(creationError)
           : creationError
-      }}</q-banner
+      }}</UiBanner
     >
-    <q-card-actions align="right" class="q-px-md q-pb-md">
-      <q-btn
+    <UiCardActions align="right" class="q-px-md q-pb-md">
+      <UiButton
         flat
         no-caps
         :label="$t('groupChat.cancel')"
         data-test="cancel-create-group"
         @click="cancel"
       />
-      <q-btn
+      <UiButton
         color="primary"
         unelevated
         no-caps
@@ -175,8 +170,8 @@
         data-testid="create-group-submit"
         @click="submitCreateGroup"
       />
-    </q-card-actions>
-  </q-card>
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -214,10 +209,38 @@ import {
 } from '../../utils/group-write-price'
 import { shortAddress } from '../../utils/short-address'
 import { isNarrowWidth } from '../../utils/layout'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiCheckbox,
+  UiChip,
+  UiCombobox,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiSpinner,
+} from 'src/components/ui'
 import { getEffectiveScreenWidth } from '../../utils/mobile-viewport-scale'
 
 export default defineComponent({
   name: 'NewGroupForm',
+  components: {
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiCheckbox,
+    UiChip,
+    UiCombobox,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiSpinner,
+  },
   props: {
     initialMembers: { type: Array as PropType<string[]>, default: () => [] },
   },
@@ -329,6 +352,16 @@ export default defineComponent({
         creationError.value = 'groupChat.invalidRelay'
         done()
       }
+    }
+    const onCreateRelayOrigin = (value: string) => {
+      addRelayOrigin(value, origin => {
+        if (!origin) return
+        if (!relayOptions.value.includes(origin)) {
+          relayOptions.value = [...relayOptions.value, origin]
+        }
+        relayBaseUrl.value = origin
+        relayInput.value = origin
+      })
     }
 
     const allContacts = computed<Array<{ address: string; name: string }>>(
@@ -549,6 +582,7 @@ export default defineComponent({
       discoveringRelays,
       discoveryFailed,
       addRelayOrigin,
+      onCreateRelayOrigin,
       creating,
       filteredContacts,
       isSelected,
@@ -580,24 +614,27 @@ export default defineComponent({
   max-width: 560px;
   margin: 0 auto;
 }
-.new-group-form :deep(.q-btn) {
+.new-group-form :deep(.ui-btn) {
   min-height: 44px;
 }
-.new-group-form :deep(.q-btn--round) {
+.new-group-form :deep(.ui-btn--round) {
   min-width: 44px;
 }
-.new-group-form :deep(.q-item) {
+.new-group-form :deep(.ui-list-item) {
   min-height: 44px;
 }
-.new-group-form :deep(.q-field),
-.new-group-form :deep(.q-item__section) {
+.new-group-form :deep(.ui-input),
+.new-group-form :deep(.ui-list-item__main) {
   min-width: 0;
 }
-.new-group-form :deep(.q-chip) {
+.new-group-form :deep(.ui-chip) {
   max-width: 100%;
 }
-.new-group-form :deep(.q-chip__content) {
+.new-group-form :deep(.ui-chip__content) {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.new-group-form__addr {
+  color: var(--q-color-text-secondary);
 }
 </style>

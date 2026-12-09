@@ -1,32 +1,34 @@
 <template>
   <!-- TODO: We need a better way to handle multiple pages and types of chats. -->
-  <q-item
+  <UiListItem
     :active="isActive"
     active-class="active-chat-list-item"
     clickable
     class="chat-list-link-item"
     @click="setRoute()"
   >
-    <q-item-section avatar class="chat-list-link-avatar-section">
-      <q-avatar rounded size="32px">
-        <q-icon v-if="icon" :name="icon" size="24px" />
-        <img v-else-if="lightIcon && !$q.dark?.isActive" :src="lightIcon" />
-        <img v-else src="@brand-sidebar-logo" />
-      </q-avatar>
-    </q-item-section>
-    <q-item-section>
-      <q-item-label>{{ title }}</q-item-label>
-    </q-item-section>
-  </q-item>
+    <template #avatar>
+      <div class="chat-list-link-avatar-section">
+        <UiAvatar rounded size="32px">
+          <UiIcon v-if="icon" :name="icon" size="24px" />
+          <img v-else-if="lightIcon && !$q.dark?.isActive" :src="lightIcon" />
+          <img v-else src="@brand-sidebar-logo" />
+        </UiAvatar>
+      </div>
+    </template>
+    <span>{{ title }}</span>
+  </UiListItem>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
+import { UiAvatar, UiIcon, UiListItem } from 'src/components/ui'
 import { getActiveBrand } from '../../config/brand'
 import lightIcon from '@brand-light-icon.png'
 
 export default defineComponent({
+  components: { UiAvatar, UiIcon, UiListItem },
   setup(props) {
     const router = useRouter()
     return {

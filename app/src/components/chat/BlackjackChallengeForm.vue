@@ -1,19 +1,20 @@
 <template>
-  <q-card-section
+  <UiCardSection
     data-testid="blackjack-challenge-form"
     style="min-width: 280px"
   >
     <div class="text-subtitle2">{{ $t('blackjackP2p.challengeTitle') }}</div>
-    <q-option-group
-      v-model="role"
-      :disable="busy"
-      dense
-      :options="[
-        { label: $t('blackjackP2p.roleDealer'), value: 'dealer' },
-        { label: $t('blackjackP2p.rolePlayer'), value: 'player' },
-      ]"
-    />
-    <q-input
+    <div role="radiogroup" class="column q-gutter-xs q-my-xs">
+      <label class="row items-center q-gutter-xs cursor-pointer">
+        <input v-model="role" type="radio" value="dealer" :disabled="busy" />
+        <span>{{ $t('blackjackP2p.roleDealer') }}</span>
+      </label>
+      <label class="row items-center q-gutter-xs cursor-pointer">
+        <input v-model="role" type="radio" value="player" :disabled="busy" />
+        <span>{{ $t('blackjackP2p.rolePlayer') }}</span>
+      </label>
+    </div>
+    <UiInput
       v-model="maxBet"
       :disable="busy"
       dense
@@ -54,7 +55,7 @@
     >
       {{ $t('blackjackP2p.preparingChallenge') }}
     </div>
-    <q-btn
+    <UiButton
       no-caps
       class="q-mt-sm"
       dense
@@ -65,7 +66,7 @@
       :loading="busy"
       @click="submit"
     />
-    <q-btn
+    <UiButton
       flat
       no-caps
       dense
@@ -74,7 +75,7 @@
       :label="$t('blackjackP2p.cancel')"
       @click="$emit('cancel')"
     />
-  </q-card-section>
+  </UiCardSection>
 </template>
 
 <script lang="ts">
@@ -88,6 +89,7 @@ import {
 import { useBalance } from '../../composables/useBalance'
 import { HAND_FEE_RESERVE_WEI } from '../../utils/blackjack-hand'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
+import { UiButton, UiCardSection, UiInput } from 'src/components/ui'
 import { PAYMENT_FLOOR_INJECTION } from '../../utils/game-stakes'
 
 /**
@@ -97,6 +99,7 @@ import { PAYMENT_FLOOR_INJECTION } from '../../utils/game-stakes'
  */
 export default defineComponent({
   name: 'BlackjackChallengeForm',
+  components: { UiButton, UiCardSection, UiInput },
   props: {
     busy: { type: Boolean, default: false },
   },

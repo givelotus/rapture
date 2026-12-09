@@ -195,16 +195,16 @@ describe('ChatMessageArticle, ArticleReaderPane, and ArticleComposeForm', () => 
     )
 
     await compose
-      .find('[data-testid="article-compose-title"]')
+      .find('[data-testid="article-compose-title"] input')
       .setValue('New Protocol Proposal')
     await compose
-      .find('[data-testid="article-compose-summary"]')
+      .find('[data-testid="article-compose-summary"] input')
       .setValue('Short summary for the card')
     await compose
-      .find('[data-testid="article-compose-body"]')
+      .find('[data-testid="article-compose-body"] textarea')
       .setValue('# Section 1\n\nBody text with **bold**.')
     await compose
-      .find('[data-testid="article-compose-tags"]')
+      .find('[data-testid="article-compose-tags"] input')
       .setValue('#protocol, ##spec, #bewp')
 
     // Toggle live preview on and off
@@ -277,7 +277,7 @@ describe('ChatMessageArticle, ArticleReaderPane, and ArticleComposeForm', () => 
     await compose.find('[data-testid="article-toolbar-list"]').trigger('click')
     await compose.find('[data-testid="article-toolbar-link"]').trigger('click')
 
-    const bodyEl = compose.find('[data-testid="article-compose-body"]')
+    const bodyEl = compose.find('[data-testid="article-compose-body"] textarea')
       .element as HTMLTextAreaElement
     expect(bodyEl.value).toContain('## Section heading')
     expect(bodyEl.value).toContain('**bold text**')
