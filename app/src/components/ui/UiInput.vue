@@ -331,6 +331,7 @@ const rootClasses = computed(() => ({
   'ui-input--error': hasError.value,
   'ui-input--disabled': isDisabled.value,
   'ui-input--readonly': props.readonly,
+  'ui-input--textarea': isTextarea.value,
   'ui-input--autogrow': props.autogrow,
 }))
 

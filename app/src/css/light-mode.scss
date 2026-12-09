@@ -1,5 +1,7 @@
 body.body--light {
   --q-color-background: #faf6f3;
+  --q-color-bg-header: var(--q-color-bg-surface, #ffffff);
+  --q-color-header-text: var(--q-color-text, #1f1612);
   --q-color-text: #1f1612;
   --q-color-text-secondary: color-mix(
     in srgb,
@@ -39,6 +41,14 @@ body.body--light {
   color: var(--q-color-text);
   .active {
     background-color: var(--q-color-active);
+  }
+
+  .ui-header {
+    background-color: var(
+      --q-color-bg-header,
+      var(--q-color-bg-surface, #ffffff)
+    );
+    color: var(--q-color-header-text, var(--q-color-text, #1f1612));
   }
 
   // Ensure list captions and trailing chevrons maintain crisp dark-ink contrast
