@@ -1,18 +1,17 @@
 <template>
-  <footer v-if="isNativeShell" class="ui-footer" v-bind="$attrs">
-    <slot />
-  </footer>
-  <q-footer
-    v-else
-    :model-value="modelValue"
-    :bordered="bordered"
-    :elevated="elevated"
-    :reveal="reveal"
+  <footer
+    v-show="modelValue"
+    ref="footerEl"
+    class="ui-footer"
+    :class="{
+      'ui-footer--bordered': bordered,
+      'ui-footer--elevated': elevated,
+    }"
+    data-ui-footer
     v-bind="$attrs"
-    @update:model-value="(val: boolean) => emit('update:modelValue', val)"
   >
     <slot />
-  </q-footer>
+  </footer>
 </template>
 
 <script lang="ts">
@@ -22,10 +21,10 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useUiLayoutShell } from './UiLayoutShell'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue?: boolean
     bordered?: boolean
@@ -40,10 +39,39 @@ withDefaults(
   },
 )
 
-const emit = defineEmits<{
+defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
 const shell = useUiLayoutShell()
-const isNativeShell = computed(() => Boolean(shell?.isNativeShell))
+const footerEl = ref<HTMLElement | null>(null)
+let resizeObserver: ResizeObserver | null = null
+
+function reportHeight() {
+  if (!shell) return
+  if (!props.modelValue || !footerEl.value) {
+    shell.setFooterHeight(0)
+    return
+  }
+  shell.setFooterHeight(footerEl.value.getBoundingClientRect().height)
+}
+
+onMounted(() => {
+  reportHeight()
+  if (typeof ResizeObserver !== 'undefined' && footerEl.value) {
+    resizeObserver = new ResizeObserver(() => reportHeight())
+    resizeObserver.observe(footerEl.value)
+  }
+})
+
+watch(
+  () => props.modelValue,
+  () => reportHeight(),
+)
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  shell?.setFooterHeight(0)
+})
 </script>

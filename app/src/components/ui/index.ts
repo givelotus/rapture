@@ -84,6 +84,8 @@ export { default as UiProgress } from './UiProgress.vue'
 export { default as UiInnerLoading } from './UiInnerLoading.vue'
 export { default as UiScrollArea } from './UiScrollArea.vue'
 export type { UiScrollInfo } from './UiScrollArea.vue'
+export { default as UiLayout } from './UiLayout.vue'
+export { default as UiDrawer } from './UiDrawer.vue'
 export { default as UiHeader } from './UiHeader.vue'
 export { default as UiToolbar } from './UiToolbar.vue'
 export { default as UiPageContainer } from './UiPageContainer.vue'
@@ -92,6 +94,7 @@ export { default as UiFooter } from './UiFooter.vue'
 export { default as UiPageSticky } from './UiPageSticky.vue'
 export {
   UI_LAYOUT_SHELL_KEY,
+  createUiLayoutShellContext,
   provideUiLayoutShell,
   useUiLayoutShell,
 } from './UiLayoutShell'

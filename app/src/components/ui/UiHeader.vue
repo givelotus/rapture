@@ -1,18 +1,17 @@
 <template>
-  <header v-if="isNativeShell" class="ui-header" v-bind="$attrs">
-    <slot />
-  </header>
-  <q-header
-    v-else
-    :model-value="modelValue"
-    :bordered="bordered"
-    :elevated="elevated"
-    :reveal="reveal"
+  <header
+    v-show="modelValue"
+    ref="headerEl"
+    class="ui-header"
+    :class="{
+      'ui-header--bordered': bordered,
+      'ui-header--elevated': elevated,
+    }"
+    data-ui-header
     v-bind="$attrs"
-    @update:model-value="(val: boolean) => emit('update:modelValue', val)"
   >
     <slot />
-  </q-header>
+  </header>
 </template>
 
 <script lang="ts">
@@ -22,10 +21,10 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useUiLayoutShell } from './UiLayoutShell'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue?: boolean
     bordered?: boolean
@@ -40,10 +39,39 @@ withDefaults(
   },
 )
 
-const emit = defineEmits<{
+defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
 const shell = useUiLayoutShell()
-const isNativeShell = computed(() => Boolean(shell?.isNativeShell))
+const headerEl = ref<HTMLElement | null>(null)
+let resizeObserver: ResizeObserver | null = null
+
+function reportHeight() {
+  if (!shell) return
+  if (!props.modelValue || !headerEl.value) {
+    shell.setHeaderHeight(0)
+    return
+  }
+  shell.setHeaderHeight(headerEl.value.getBoundingClientRect().height)
+}
+
+onMounted(() => {
+  reportHeight()
+  if (typeof ResizeObserver !== 'undefined' && headerEl.value) {
+    resizeObserver = new ResizeObserver(() => reportHeight())
+    resizeObserver.observe(headerEl.value)
+  }
+})
+
+watch(
+  () => props.modelValue,
+  () => reportHeight(),
+)
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  shell?.setHeaderHeight(0)
+})
 </script>

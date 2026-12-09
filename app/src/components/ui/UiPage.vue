@@ -1,16 +1,13 @@
 <template>
   <main
-    v-if="isNativeShell"
     class="ui-page"
     :class="{ 'ui-page--padding': padding }"
     :style="nativePageStyle"
+    data-ui-page
     v-bind="$attrs"
   >
     <slot />
   </main>
-  <q-page v-else :padding="padding" :style-fn="styleFn" v-bind="$attrs">
-    <slot />
-  </q-page>
 </template>
 
 <script lang="ts">
@@ -20,7 +17,7 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useUiLayoutShell } from './UiLayoutShell'
 import type { UiPageStyleFn } from './UiLayoutShell'
 
@@ -36,13 +33,33 @@ const props = withDefaults(
 )
 
 const shell = useUiLayoutShell()
-const isNativeShell = computed(() => Boolean(shell?.isNativeShell))
+const viewportHeight = ref(
+  typeof window !== 'undefined' ? window.innerHeight : 0,
+)
+
+function updateHeight() {
+  if (typeof window !== 'undefined') {
+    viewportHeight.value = window.innerHeight
+  }
+}
+
+onMounted(() => {
+  updateHeight()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', updateHeight, { passive: true })
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', updateHeight)
+  }
+})
 
 const nativePageStyle = computed(() => {
-  if (!isNativeShell.value || !props.styleFn) return undefined
+  if (!props.styleFn) return undefined
   const offset =
     (shell?.headerHeight.value ?? 0) + (shell?.footerHeight.value ?? 0)
-  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0
-  return props.styleFn(offset, viewportHeight)
+  return props.styleFn(offset, viewportHeight.value)
 })
 </script>
