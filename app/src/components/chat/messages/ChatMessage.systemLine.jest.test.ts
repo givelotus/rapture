@@ -105,7 +105,7 @@ function mountWith(items: unknown[], outbound = true) {
       stubs: {
         ChatMessageSuffix: { template: '<i data-testid="suffix" />' },
       },
-      mocks: { $t: t, $q: {} },
+      mocks: { $t: t },
     },
   })
 }

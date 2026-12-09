@@ -144,18 +144,10 @@ export default () => {
   }
 
   const routes = createRoutes()
-  const createHistory = process.env.SERVER
-    ? createMemoryHistory
-    : process.env.VUE_ROUTER_MODE === 'history'
-    ? createWebHistory
-    : createWebHashHistory
+  const createHistory =
+    typeof window === 'undefined' ? createMemoryHistory : createWebHashHistory
 
-  // Leave this as is and make changes in quasar.conf.js instead!
-  // quasar.conf.js -> build -> vueRouterMode
-  // quasar.conf.js -> build -> publicPath
-  const history = createHistory(
-    process.env.MODE === 'ssr' ? undefined : process.env.VUE_ROUTER_BASE,
-  )
+  const history = createHistory()
   const Router = createRouter({
     routes,
     // Pages scroll in their own elements, not the window: `installScrollMemory` keeps each
@@ -168,7 +160,6 @@ export default () => {
   installNavigation(Router, history, {
     backClosesOverlays: () =>
       typeof window !== 'undefined' &&
-      process.env.MODE !== 'capacitor' &&
       isNarrowWidth(getEffectiveScreenWidth(window.innerWidth)),
   })
   installScrollMemory(Router, history)

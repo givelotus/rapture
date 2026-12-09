@@ -6,7 +6,7 @@ import { resolve } from 'path'
 describe('privacy font self-hosting and third-party isolation (#486)', () => {
   const indexHtmlPath = resolve(__dirname, '../../index.html')
   const indexHtml = readFileSync(indexHtmlPath, 'utf8')
-  const scssPath = resolve(__dirname, 'quasar.variables.scss')
+  const scssPath = resolve(__dirname, 'base-tokens.scss')
   const scssContent = readFileSync(scssPath, 'utf8')
 
   it('reads index.html successfully', () => {
@@ -43,10 +43,8 @@ describe('privacy font self-hosting and third-party isolation (#486)', () => {
     }
   })
 
-  it('defines typography-font-family with system fallbacks in quasar.variables.scss', () => {
-    expect(scssContent).toMatch(
-      /\$typography-font-family:\s*[^;]+-apple-system/i,
-    )
-    expect(scssContent).toMatch(/\$typography-font-family:\s*[^;]+sans-serif/i)
+  it('defines local typography font-family with system fallbacks in base-tokens.scss', () => {
+    expect(scssContent).toMatch(/font-family:\s*[^;]+-apple-system/i)
+    expect(scssContent).toMatch(/font-family:\s*[^;]+sans-serif/i)
   })
 })

@@ -24,10 +24,6 @@ jest.mock('../../../utils/directory-peer', () => ({
 }))
 jest.mock('../../../utils/routes', () => ({ openContactProfile: jest.fn() }))
 
-jest.mock('quasar', () => ({
-  colors: { getPaletteColor: (name: string) => `mock-color(${name})` },
-}))
-
 const picture = { id: '1', name: '', ...blobOfDataUrl(png(2, 2)), sizeBytes: 1 }
 // As large as a real picture: its bytes must not be repeated per reference.
 const large = {
@@ -42,7 +38,6 @@ function mountText(text: string, attachments = [picture]) {
     props: { text, attachments },
     global: {
       mocks: {
-        $q: { dark: { isActive: false } },
         $router: { push: jest.fn() },
       },
     },

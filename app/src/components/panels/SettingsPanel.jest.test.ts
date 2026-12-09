@@ -25,8 +25,15 @@ jest.mock('vue-router', () => ({
 }))
 
 let mockWidth = 1024
-jest.mock('quasar', () => ({
-  useQuasar: () => ({ screen: { width: mockWidth } }),
+jest.mock('../../utils/platform', () => ({
+  ...jest.requireActual('../../utils/platform'),
+  useBreakpoints: () => ({
+    width: {
+      get value() {
+        return mockWidth
+      },
+    },
+  }),
 }))
 
 import SettingsPanel from './SettingsPanel.vue'

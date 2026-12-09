@@ -1,10 +1,8 @@
 /** @jest-environment node */
-// Where the chat composer sits on a wide screen. Since #1714 the composer (`<q-footer
-// class="chat-footer">`) is in the chat column's flow rather than fixed by Quasar, so the iOS
-// keyboard lifts it with the column; that also drops Quasar's own `left` offset past the open
-// conversation-list drawer. The composer must still start where the conversation pane starts: a
-// full-width footer with only its content padded over spanned the whole window bottom, its top
-// border and background running across (and covering the foot of) the conversation list.
+// Where the chat composer sits on a wide screen. Since #1714 the composer (`UiFooter
+// .chat-footer`) is in the chat column's flow rather than fixed, so the iOS keyboard
+// lifts it with the column; the composer must still start where the conversation pane
+// starts via `--frank-drawer-offset`, never widened under the conversation list.
 //
 // jsdom cannot lay out, so this pins the two halves of the placement: MainLayout publishes the
 // open drawer's width as `--frank-drawer-offset` on wide screens (0 on phones, where the drawer
@@ -15,8 +13,12 @@ import * as sass from 'sass'
 import { parse } from '@vue/compiler-sfc'
 
 // Only MainLayout's computed is exercised; nothing is mounted.
+let mockMobile = false
 jest.mock('vue-router', () => ({ useRoute: jest.fn(), useRouter: jest.fn() }))
 jest.mock('../components/panels/LeftDrawer.vue', () => ({}))
+jest.mock('../utils/platform', () => ({
+  getPlatformInfo: () => ({ mobile: mockMobile }),
+}))
 
 import MainLayout from '../layouts/MainLayout.vue'
 
@@ -56,9 +58,9 @@ const layoutVars = (MainLayout as any).computed.layoutVarsStyle as (
 ) => Record<string, string>
 
 it('wide screens publish the open drawer width as the composer offset; phones publish none', () => {
+  mockMobile = false
   expect(
     layoutVars.call({
-      $q: { platform: { is: { mobile: false } } },
       myDrawerOpen: true,
       screenWidth: 1280,
       drawerWidth: 325,
@@ -69,7 +71,6 @@ it('wide screens publish the open drawer width as the composer offset; phones pu
   })
   expect(
     layoutVars.call({
-      $q: { platform: { is: { mobile: false } } },
       myDrawerOpen: false,
       screenWidth: 1280,
       drawerWidth: 325,
@@ -78,9 +79,9 @@ it('wide screens publish the open drawer width as the composer offset; phones pu
     '--frank-drawer-offset': '0px',
     '--frank-bottom-nav-inset': '0px',
   })
+  mockMobile = true
   expect(
     layoutVars.call({
-      $q: { platform: { is: { mobile: true } } },
       myDrawerOpen: true,
       screenWidth: 375,
       drawerWidth: 325,
@@ -89,6 +90,7 @@ it('wide screens publish the open drawer width as the composer offset; phones pu
     '--frank-drawer-offset': '0px',
     '--frank-bottom-nav-inset': 'max(8px, env(safe-area-inset-bottom, 0px))',
   })
+  mockMobile = false
 })
 
 it('the composer box starts after the drawer (margin), not under it (full width + padding)', () => {

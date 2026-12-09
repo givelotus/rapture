@@ -105,13 +105,6 @@ function mountFailed() {
       mocks: {
         $t: t,
         $router: { push: mockRouterPush },
-        $q: {
-          dialog: (options: { message: string }) => ({
-            onOk: (cb: () => void) => {
-              dialogs.push({ message: options.message, onOk: cb })
-            },
-          }),
-        },
       },
     },
   })

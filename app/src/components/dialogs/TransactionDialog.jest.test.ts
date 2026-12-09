@@ -5,9 +5,9 @@ import TransactionDialog from './TransactionDialog.vue'
 import { activeChain } from '@frank/wallet/chain'
 import enUS from '../../i18n/en-us'
 import * as explorer from 'src/utils/explorer'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: jest.fn().mockResolvedValue(undefined),
 }))
 

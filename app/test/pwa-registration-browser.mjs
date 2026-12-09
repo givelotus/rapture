@@ -15,7 +15,7 @@ const require = createRequire(
   process.env.FRANK_BROWSER_TEST_PACKAGE || import.meta.url,
 )
 const { chromium, webkit } = require('playwright')
-const pwaRequire = createRequire(resolve(root, 'app/src-pwa/package.json'))
+const pwaRequire = createRequire(resolve(root, 'app/package.json'))
 const { generateSW } = pwaRequire('workbox-build')
 const reference = process.argv
   .find(arg => arg.startsWith('--source-ref='))
@@ -37,7 +37,7 @@ const bundle = await build({
   write: false,
   format: 'iife',
   platform: 'browser',
-  define: { 'import.meta.env.QUASAR_SERVICE_WORKER_FILE': '"/sw.js"' },
+  define: {},
   plugins: [
     {
       name: 'notice-and-push-boundaries',

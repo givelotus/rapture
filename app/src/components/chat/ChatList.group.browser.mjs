@@ -41,10 +41,10 @@ const storeInputs = {
 }
 const bundle = await build({
   stdin: {
-    contents: `import {createApp,h,nextTick} from 'vue'; import {createRouter,createMemoryHistory,RouterView} from 'vue-router'; import * as q from 'quasar'; import messages from './app/src/i18n/en-us/index.ts'; import ChatList from './app/src/components/chat/ChatList.vue'; import NewGroup from './app/src/pages/NewGroup.vue';
+    contents: `import {createApp,h,nextTick} from 'vue'; import {createRouter,createMemoryHistory,RouterView} from 'vue-router'; import { UiLayout } from './app/src/components/ui/index.ts'; import messages from './app/src/i18n/en-us/index.ts'; import ChatList from './app/src/components/chat/ChatList.vue'; import NewGroup from './app/src/pages/NewGroup.vue';
     globalThis.fetch=async url=>{if(url!=='https://relay.example/api/v1/peers')throw new Error('Unexpected fixture network');return new Response(JSON.stringify({relays:['https://foreign.example','https://relay.example','https://foreign.example','http://unsafe.example']}))};
     const router=createRouter({history:createMemoryHistory(),routes:[{path:'/chat',component:ChatList},{path:'/new-group',component:NewGroup},{path:'/chat/:address',component:{template:'<div>Group conversation</div>'}}]});
-    const app=createApp({render:()=>h(q.QLayout,()=>h(RouterView,{style:"height:100vh;flex:none"}))}); app.use(router);app.use(q.Quasar,{components:Object.fromEntries(Object.entries(q).filter(([name])=>/^Q[A-Z]/.test(name)))});app.config.globalProperties.$status={setup:true};app.config.globalProperties.$t=(key,params={})=>Object.entries(params).reduce((text,[name,value])=>text.replaceAll('{'+name+'}',String(value)),String(key.split('.').reduce((value,part)=>value?.[part],messages)??key));globalThis.router=router;globalThis.ready=(async()=>{await router.push('/chat');await router.isReady();document.body.innerHTML='<main id="host"></main>';app.mount('#host');await nextTick()})();`,
+    const app=createApp({render:()=>h(UiLayout,()=>h(RouterView,{style:"height:100vh;flex:none"}))}); app.use(router);app.config.globalProperties.$status={setup:true};app.config.globalProperties.$t=(key,params={})=>Object.entries(params).reduce((text,[name,value])=>text.replaceAll('{'+name+'}',String(value)),String(key.split('.').reduce((value,part)=>value?.[part],messages)??key));globalThis.router=router;globalThis.ready=(async()=>{await router.push('/chat');await router.isReady();document.body.innerHTML='<main id="host"></main>';app.mount('#host');await nextTick()})();`,
     resolveDir: root,
     sourcefile: 'chat-list-layout-entry.ts',
     loader: 'ts',
@@ -136,20 +136,7 @@ const bundle = await build({
     },
   ],
 })
-const css = await readFile(
-  join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-  'utf8',
-)
-const iconCss = await readFile(
-  join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
-  'utf8',
-)
-const font = await readFile(
-  join(
-    root,
-    'node_modules/@quasar/extras/material-icons/web-font/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ.woff2',
-  ),
-)
+const css = compile(join(root, 'app/src/css/app.scss')).css
 const directory = await mkdtemp(join(tmpdir(), 'frank-chat-list-layout-'))
 const chrome = spawn(
   process.env.CHAT_LAYOUT_CHROME ??
@@ -220,11 +207,6 @@ try {
   await evaluate(
     `document.head.innerHTML = '<style></style>'; document.head.firstChild.textContent = ${JSON.stringify(
       css +
-        '\n' +
-        iconCss.replace(
-          /url\([^)]*\)/g,
-          `url(data:font/woff2;base64,${font.toString('base64')})`,
-        ) +
         '\n' +
         styles.join('\n') +
         '\nbody{margin:0;font-family:Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}',

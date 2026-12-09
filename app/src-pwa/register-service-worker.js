@@ -260,7 +260,7 @@ if (typeof window !== 'undefined') {
 }
 
 if (isHttpOrHttpsOrigin) {
-  register(import.meta.env.QUASAR_SERVICE_WORKER_FILE, {
+  register('/sw.js', {
     ready(registration) {
       activeRegistration = registration
       attachRegistrationListeners(registration)

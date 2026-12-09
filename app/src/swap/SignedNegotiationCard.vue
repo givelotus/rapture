@@ -55,7 +55,7 @@
       {{ $t('signedSwap.error') }}: {{ $t(`signedSwap.errors.${error}`) }}
     </p>
     <div v-if="canRespond" class="snc-action-row">
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="snc-btn snc-btn--accept"
@@ -63,7 +63,7 @@
         :disable="status.busy || responding"
         @click="decision = 'accept'"
       />
-      <q-btn
+      <UiButton
         flat
         no-caps
         class="snc-btn snc-btn--reject"
@@ -81,7 +81,7 @@
         {{ address }} · {{ conversationId }} · {{ $t('signedSwap.stamp') }}: 0
         {{ $t('signedSwap.baseUnits') }}
       </p>
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="snc-btn snc-btn--confirm"
@@ -156,6 +156,7 @@
 </template>
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
+import { UiButton } from 'src/components/ui'
 import { addressFromCompressedPubkey, toHex } from '@frank/codec'
 import type { ApplicationMessageItem } from '@frank/cashweb/types/messages'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
@@ -192,6 +193,9 @@ const FINISHED_PHASES = new Set([
  */
 export default defineComponent({
   name: 'SignedNegotiationCard',
+  components: {
+    UiButton,
+  },
   props: {
     item: { type: Object as PropType<ApplicationMessageItem>, required: true },
     address: { type: String, required: true },

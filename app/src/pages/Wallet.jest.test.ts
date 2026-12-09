@@ -186,7 +186,9 @@ jest.mock('vue-router', () => ({
   useRouter: () => ({ push: mockRouterPush, replace: jest.fn() }),
   useRoute: () => mockRoute.value,
 }))
-jest.mock('quasar', () => ({ copyToClipboard: mockCopyToClipboard }))
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: mockCopyToClipboard,
+}))
 jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: jest.fn(),
   errorNotify: jest.fn(),
@@ -1430,7 +1432,7 @@ describe('Wallet detail page (#570)', () => {
           }[sharing],
         )
         expect(sync.classes()).toEqual(
-          expect.arrayContaining(['text-caption', 'text-grey-7']),
+          expect.arrayContaining(['text-caption', 'wallet-history-muted']),
         )
         expect(history.text()).not.toContain(
           messages.nativeOperation.recoveryUnavailable,

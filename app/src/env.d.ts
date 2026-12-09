@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+declare const __APP_MODE__: 'pwa' | 'spa' | 'electron'
+
 declare namespace NodeJS {
   interface ProcessEnv {
     NODE_ENV: string

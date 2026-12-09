@@ -40,9 +40,9 @@ function collectReferencedIconNames(): string[] {
   for (const file of files) {
     const content = fs.readFileSync(file, 'utf8')
 
-    // 1. Static <q-icon name="..."> and <UiIcon name="..."> (exclude :name="...")
+    // 1. Static <UiIcon name="..."> (exclude :name="...")
     for (const match of content.matchAll(
-      /<(?:q-icon|UiIcon|ui-icon)\b[^>]*?(?<![:\w-])name="([a-z0-9_]+)"/g,
+      /<(?:UiIcon|ui-icon)\b[^>]*?(?<![:\w-])name="([a-z0-9_]+)"/g,
     )) {
       names.add(match[1])
     }

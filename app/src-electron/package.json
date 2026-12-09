@@ -1,7 +1,7 @@
 {
-  "name": "quasar-electron-app",
+  "name": "frank-electron-app",
   "version": "1.0.0",
-  "description": "Quasar Electron Folder",
+  "description": "Frank Electron Runtime",
   "private": true,
   "type": "module",
   "devDependencies": {

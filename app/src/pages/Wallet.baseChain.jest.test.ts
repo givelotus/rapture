@@ -126,7 +126,6 @@ jest.mock('vue-router', () => ({
   useRouter: () => ({ push: mockRouterPush, replace: jest.fn() }),
   useRoute: () => ({ query: {}, path: '/wallet', params: {} }),
 }))
-jest.mock('quasar', () => ({ copyToClipboard: jest.fn() }))
 jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: jest.fn(),
   errorNotify: jest.fn(),

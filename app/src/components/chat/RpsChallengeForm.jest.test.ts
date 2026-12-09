@@ -2,7 +2,6 @@
 // The rock-paper-scissors challenge form: a stake below the smallest stake is said on the form,
 // keeps Send challenge disabled, and a refused send names the minimum instead of a generic error.
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 
 import enUS from '../../i18n/en-us'
@@ -25,7 +24,7 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,

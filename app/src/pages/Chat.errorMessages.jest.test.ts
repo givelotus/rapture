@@ -3,11 +3,6 @@
 // insufficient balance names the shortfall, a provider failure stays the generic message.
 
 const createNotification = jest.fn()
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  Notify: { create: createNotification },
-  openURL: jest.fn(),
-}))
 jest.mock('../adapters/level-message-store', () => ({
   store: Promise.resolve({}),
 }))
@@ -41,6 +36,7 @@ jest.mock('../utils/own-address', () => ({
 import ChatPage from './Chat.vue'
 import RpsChallengeForm from '../components/chat/RpsChallengeForm.vue'
 import { errorNotify } from '../utils/notifications'
+import { toastController } from '../components/ui'
 import enUS from '../i18n/en-us'
 
 const GENERIC = 'Something went wrong. Please try again.'
@@ -57,6 +53,10 @@ const $t = (key: string, params: Record<string, unknown> = {}) => {
 describe('error notifications show app-authored messages', () => {
   beforeEach(() => {
     createNotification.mockReset()
+    jest.spyOn(toastController, 'show').mockImplementation((opts: unknown) => {
+      createNotification(opts)
+      return { id: 'mock', dismiss: () => undefined }
+    })
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
   })
   afterEach(() => jest.restoreAllMocks())

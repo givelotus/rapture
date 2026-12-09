@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, nextTick } from 'vue'
 
 import enUS from 'src/i18n/en-us'
@@ -189,7 +188,7 @@ const QBtnStub = defineComponent({
   },
 })
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )

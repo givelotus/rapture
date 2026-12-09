@@ -50,20 +50,16 @@ jest.mock('../components/forum/ForumMessage.vue', () => ({
 }))
 jest.mock('../utils/markdown', () => ({ renderMarkdown: () => '' }))
 
-function loadQuasar() {
+function loadQuasar(): import('vue').Plugin {
   const globals = globalThis as typeof globalThis & {
-    Vue?: typeof import('vue')
-    Quasar?: import('vue').Plugin
+    ResizeObserver?: typeof ResizeObserver
   }
-  globals.Vue = jest.requireActual('vue')
   globals.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  if (!globals.Quasar) throw new Error('Quasar did not initialize')
-  return globals.Quasar
+  return { install: () => undefined }
 }
 
 const $t = (key: string) => key

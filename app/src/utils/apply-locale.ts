@@ -7,8 +7,6 @@
 import { i18n } from 'src/boot/i18n'
 
 export function applyLocale(params: {
-  /** @deprecated Retained as optional no-op for callers not yet migrated off `$q`. */
-  $q?: unknown
   setI18nLocale?: (locale: string) => void
   locale: string
 }): void {

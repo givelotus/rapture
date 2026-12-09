@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 
 import type { ChannelUpdateItem } from '@frank/cashweb/types/messages'
@@ -22,7 +21,7 @@ jest.mock('@frank/wallet/chain', () => ({
 }))
 
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,

@@ -1,15 +1,6 @@
 // Browser proof uses the same qrcode.vue writer as IdentityQrDialog/Receive/Wallet.
 import { createApp, defineComponent, nextTick, ref } from 'vue'
-import {
-  Quasar,
-  QDialog,
-  QCard,
-  QCardSection,
-  QCardActions,
-  QBtn,
-  QSpace,
-} from 'quasar'
-import 'quasar/dist/quasar.css'
+import '../../src/css/app.scss'
 import QrcodeVue from 'qrcode.vue'
 import QrScannerDialog from '../../src/components/dialogs/QrScannerDialog.vue'
 const App = defineComponent({
@@ -69,7 +60,4 @@ const App = defineComponent({
 })
 const app = createApp(App)
 app.config.globalProperties.$t = (key: string) => key
-app.use(Quasar, {
-  components: { QDialog, QCard, QCardSection, QCardActions, QBtn, QSpace },
-})
 app.mount('#app')

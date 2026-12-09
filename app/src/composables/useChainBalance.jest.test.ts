@@ -181,7 +181,6 @@ jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: jest.fn(),
   errorNotify: jest.fn(),
 }))
-jest.mock('quasar', () => ({ copyToClipboard: jest.fn() }))
 jest.mock('src/components/wallet/AvuParityChart.vue', () => ({
   template: '<div />',
 }))
@@ -1008,28 +1007,34 @@ function mountSolanaViews(pinia: ReturnType<typeof createPinia>) {
       ...Object.fromEntries(
         [
           'q-header',
-          'q-toolbar',
-          'q-toolbar-title',
-          'q-page-container',
-          'q-page',
-          'q-scroll-area',
-          'q-card',
-          'q-card-section',
-          'q-card-actions',
-          'q-separator',
-          'q-badge',
-          'q-skeleton',
-          'q-tabs',
-          'q-tab',
-          'q-tab-panels',
-          'q-tab-panel',
-          'q-icon',
-          'q-list',
-          'q-item',
-          'q-item-section',
-          'q-item-label',
-          'q-avatar',
-        ].map(name => [name, { template: '<div><slot /></div>' }]),
+          'UiHeader',
+          'UiToolbar',
+          'UiPageContainer',
+          'UiPage',
+          'UiScrollArea',
+          'UiCard',
+          'UiCardSection',
+          'UiCardActions',
+          'UiSeparator',
+          'UiBadge',
+          'UiChip',
+          'UiBanner',
+          'UiButton',
+          'UiSkeleton',
+          'UiSpinner',
+          'UiTabs',
+          'UiIcon',
+          'UiList',
+          'UiListItem',
+          'UiAvatar',
+          'UiTooltip',
+        ].map(name => [
+          name,
+          {
+            template:
+              '<div><slot name="avatar" /><slot /><slot name="side" /></div>',
+          },
+        ]),
       ),
     },
   }
@@ -1070,7 +1075,7 @@ describe('native Solana AVU presentation', () => {
         expect(
           detail
             .get(
-              '[data-testid="wallet-token-item-dsol"] .text-grey-7.text-right',
+              '[data-testid="wallet-token-item-dsol"] .wallet-muted.text-right',
             )
             .text(),
         ).toBe(expected)

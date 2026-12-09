@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 
 import enUS from 'src/i18n/en-us'
@@ -201,7 +200,7 @@ function passthrough(tag: string, extra: Record<string, string> = {}) {
   })
 }
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )
@@ -209,6 +208,21 @@ quasarStubs.QTab = passthrough('div', { role: 'tab' })
 quasarStubs.QTooltip = passthrough('span', { 'data-testid': 'tooltip' })
 quasarStubs.QBtn = passthrough('button')
 quasarStubs.QDialog = passthrough('div', { 'data-testid': 'dialog' })
+
+let mockMobile = false
+jest.mock('../utils/platform', () => ({
+  ...jest.requireActual('../utils/platform'),
+  getPlatformInfo: () => ({ mobile: mockMobile }),
+}))
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
+  window.dispatchEvent(new Event('resize'))
+}
 
 async function mountLayout(
   width: number,
@@ -218,21 +232,19 @@ async function mountLayout(
   mobile = false,
 ) {
   mockSetActiveConversation.mockClear()
-  const $q = { screen: { width }, platform: { is: { mobile } } }
+  mockMobile = mobile
+  setViewportWidth(width)
   const router = createFakeRouter()
   router.currentRoute.value = { path: initialPath }
   mockRouterRef.current = router
   const wrapper = mount(MainLayout, {
     attachTo,
     global: {
-      // Hand the components a $q carrying just the screen width under test.
       directives: { ripple: {} },
       components: { ...quasarStubs, QLayout: LayoutStub, QDrawer: DrawerStub },
       config: { errorHandler: () => undefined }, // the rejected push of a throwing guard
-      provide: { _q_: $q },
       stubs: { RouterView: true, UiLayout: LayoutStub, UiDrawer: DrawerStub },
       mocks: {
-        $q,
         $router: router,
         $t: translate,
         $status: { setup },
@@ -240,7 +252,7 @@ async function mountLayout(
       },
     },
   })
-  return { wrapper, router, $q }
+  return { wrapper, router, setWidth: setViewportWidth }
 }
 
 interface LayoutVm {
@@ -633,12 +645,12 @@ describe('MainLayout focus restoration guards', () => {
   })
 
   it('forgets an opener captured before the width changed, on a desktop-width close', async () => {
-    const { wrapper, $q } = await mountLayout(390, host)
+    const { wrapper, setWidth } = await mountLayout(390, host)
     button().focus()
     layoutVm(wrapper).myDrawerOpen = true
     await flushPromises()
     expect(layoutVm(wrapper).drawerOpener).not.toBeNull()
-    $q.screen.width = 1024
+    setWidth(1024)
     layoutVm(wrapper).myDrawerOpen = false
     await flushPromises()
     expect(layoutVm(wrapper).drawerOpener).toBeNull()
@@ -646,24 +658,24 @@ describe('MainLayout focus restoration guards', () => {
   })
 
   it('does not capture an opener for an open at desktop width', async () => {
-    const { wrapper, $q } = await mountLayout(1024, host)
+    const { wrapper, setWidth } = await mountLayout(1024, host)
     layoutVm(wrapper).myDrawerOpen = false
     await flushPromises()
     button().focus()
     layoutVm(wrapper).myDrawerOpen = true
     await flushPromises()
     expect(layoutVm(wrapper).drawerOpener).toBeNull()
-    $q.screen.width = 390
+    setWidth(390)
     wrapper.unmount()
   })
 
   it('keeps focus in an input when a resize to narrow hides the drawer', async () => {
-    const { wrapper, $q } = await mountLayout(1024, host)
+    const { wrapper, setWidth } = await mountLayout(1024, host)
     const input = document.createElement('input')
     document.body.appendChild(input)
     input.focus()
-    $q.screen.width = 390
-    layoutVm(wrapper).myDrawerOpen = false // Quasar hides it on crossing the breakpoint
+    setWidth(390)
+    layoutVm(wrapper).myDrawerOpen = false
     await flushPromises()
     expect(document.activeElement).toBe(input)
     wrapper.unmount()

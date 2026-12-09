@@ -18,10 +18,10 @@ function resolveManualChunk(id) {
     return undefined
   }
   if (
-    normalized.includes('/node_modules/quasar/') ||
-    normalized.includes('/node_modules/@quasar/')
+    normalized.includes('/node_modules/reka-ui/') ||
+    normalized.includes('/node_modules/@floating-ui/')
   ) {
-    return 'vendor-quasar'
+    return 'vendor-ui'
   }
   if (
     normalized.includes('/node_modules/vue/') ||

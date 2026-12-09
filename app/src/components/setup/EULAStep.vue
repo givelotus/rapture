@@ -1,18 +1,16 @@
 <template>
   <div class="col q-gutter-y-md" data-test="eula-step">
-    <div class="row p-mx-sm text-h6">
-      <q-space />
+    <div class="row justify-center p-mx-sm text-h6">
       {{ $t('setup.welcomeToStampChat') }}
-      <q-space />
     </div>
 
-    <q-banner
+    <UiBanner
       rounded
       class="bg-primary text-white"
       data-test="eula-testnet-banner"
     >
       <template #avatar>
-        <q-icon name="info" color="white" />
+        <UiIcon name="info" color="white" />
       </template>
       <div class="text-subtitle2 text-weight-bold">
         {{ $t('setup.networkTitle') }}
@@ -20,61 +18,57 @@
       <div>
         {{ $t('setup.testnetDisclaimer') }}
       </div>
-    </q-banner>
+    </UiBanner>
 
-    <q-card flat bordered class="q-pa-sm" data-test="eula-economic-disclosure">
-      <q-card-section class="q-pb-xs">
+    <UiCard flat bordered class="q-pa-sm" data-test="eula-economic-disclosure">
+      <UiCardSection class="q-pb-xs">
         <div class="text-subtitle1 text-weight-bold">
           {{ $t('setup.economicModelTitle') }}
         </div>
         <div class="text-body2 q-mt-xs" data-test="eula-costs-explanation">
           {{ $t('setup.costsDisclaimer') }}
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section class="q-pt-xs">
-        <q-list dense>
-          <q-item data-test="eula-dm-payment">
-            <q-item-section avatar top>
-              <q-icon name="send" color="primary" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label class="text-weight-medium">
-                {{ $t('setup.directMessagesTitle') }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ $t('setup.directMessagesDesc') }}
-              </q-item-label>
-            </q-item-section>
-          </q-item>
+      <UiCardSection class="q-pt-xs">
+        <UiList dense>
+          <UiListItem data-test="eula-dm-payment">
+            <template #avatar>
+              <UiIcon name="send" color="primary" />
+            </template>
+            <div class="text-weight-medium">
+              {{ $t('setup.directMessagesTitle') }}
+            </div>
+            <div class="text-caption">
+              {{ $t('setup.directMessagesDesc') }}
+            </div>
+          </UiListItem>
 
-          <q-item data-test="eula-topic-burn">
-            <q-item-section avatar top>
-              <q-icon name="local_fire_department" color="negative" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label class="text-weight-medium">
-                {{ $t('setup.topicActionsTitle') }}
-              </q-item-label>
-              <q-item-label caption>
-                {{ $t('setup.topicActionsDesc') }}
-              </q-item-label>
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-card-section>
+          <UiListItem data-test="eula-topic-burn">
+            <template #avatar>
+              <UiIcon name="local_fire_department" color="negative" />
+            </template>
+            <div class="text-weight-medium">
+              {{ $t('setup.topicActionsTitle') }}
+            </div>
+            <div class="text-caption">
+              {{ $t('setup.topicActionsDesc') }}
+            </div>
+          </UiListItem>
+        </UiList>
+      </UiCardSection>
 
-      <q-separator />
+      <UiSeparator />
 
-      <q-card-section data-test="eula-funding-info">
+      <UiCardSection data-test="eula-funding-info">
         <div class="text-subtitle2 text-weight-medium">
           {{ $t('setup.fundingTitle') }}
         </div>
         <div class="text-caption">
           {{ $t('setup.fundingDesc') }}
         </div>
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
 
     <div class="row q-gutter-y-md text-body2" data-test="eula-disclaimer">
       {{ $t('setup.eulaDisclaimer') }}
@@ -88,6 +82,25 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import {
+  UiBanner,
+  UiCard,
+  UiCardSection,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiSeparator,
+} from 'src/components/ui'
 
-export default defineComponent({})
+export default defineComponent({
+  components: {
+    UiBanner,
+    UiCard,
+    UiCardSection,
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiSeparator,
+  },
+})
 </script>

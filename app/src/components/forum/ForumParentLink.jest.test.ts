@@ -106,7 +106,7 @@ function mountCard(
   const card = shallowMount(component, {
     props: { message: message as never, ...props },
     global: {
-      mocks: { $t: t, $q: { dark: { isActive: false } }, $router: router },
+      mocks: { $t: t, $router: router },
       stubs: {
         ForumParentLink: false,
         RouterLink: RouterLinkStub,

@@ -9,7 +9,6 @@
  * `history.state.position` is the entry's index.
  */
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 import type { Router } from 'vue-router'
 
@@ -171,7 +170,7 @@ function passthrough(tag: string, extra: Record<string, string> = {}) {
   })
 }
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )
@@ -202,18 +201,26 @@ afterEach(() => {
   resetNavigationForTests()
 })
 
+jest.mock('../utils/platform', () => ({
+  ...jest.requireActual('../utils/platform'),
+  getPlatformInfo: () => ({ mobile: true }),
+}))
+
 async function phone(start: string) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: 390,
+  })
+  window.dispatchEvent(new Event('resize'))
   ;({ router, destroy } = await openApp(ROUTES, start))
-  const $q = { screen: { width: 390 }, platform: { is: { mobile: true } } }
   wrapper = mount(MainLayout, {
     global: {
       plugins: [router],
       directives: { ripple: {} },
       components: { ...quasarStubs, QLayout: LayoutStub, QDrawer: DrawerStub },
-      provide: { _q_: $q },
       stubs: { RouterView: true, UiLayout: LayoutStub, UiDrawer: DrawerStub },
       mocks: {
-        $q,
         $t: translate,
         $status: { setup: true },
         $relay: { connected: true },

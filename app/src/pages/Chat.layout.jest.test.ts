@@ -6,7 +6,6 @@
 // bubble never touches the header.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 
 // Chat.vue reads the own address reactively; these tests have no wallet to resolve it from.
@@ -62,9 +61,7 @@ const keepClass = (tag = 'div') =>
         h(tag, { class: attrs.class }, slots.default?.()),
   })
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [n, keepClass()]),
+  ([] as string[]).filter(n => /^Q[A-Z]/.test(n)).map(n => [n, keepClass()]),
 )
 const setScrollPosition = jest.fn()
 const UiScrollAreaStub = defineComponent({
@@ -221,7 +218,6 @@ async function mountChat(messages: ReturnType<typeof message>[] = []) {
       },
       mocks: {
         $route: { params: { address: DEALER } },
-        $q: { dark: { isActive: false } },
         $t: (key: string) => key,
       },
     },

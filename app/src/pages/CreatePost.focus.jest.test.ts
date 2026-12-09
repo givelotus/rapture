@@ -87,14 +87,12 @@ beforeAll(async () => {
 function loadQuasar(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
-  globals.Vue = jest.requireActual('vue')
   globals.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return globals.Quasar
+  return { install: () => undefined }
 }
 
 const $t = (key: string) => key

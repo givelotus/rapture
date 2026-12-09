@@ -3,7 +3,6 @@
 // join) and the refund are covered in TableBuyInPanel.jest.test.ts.
 
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive, ref } from 'vue'
 
 import type { LiarsDiceItem } from '@frank/cashweb/types/messages'
@@ -23,7 +22,7 @@ jest.mock('../../../games/table-buy-in-session', () => ({
 }))
 
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,

@@ -20,7 +20,7 @@ const server = await createServer({
       ),
     },
   },
-  optimizeDeps: { include: ['vue', 'quasar', 'qrcode.vue', '@zxing/browser'] },
+  optimizeDeps: { include: ['vue', 'reka-ui', 'qrcode.vue', '@zxing/browser'] },
   root: fileURLToPath(new URL('../test/qr-scanner/', import.meta.url)),
   plugins: [(await import('@vitejs/plugin-vue')).default()],
   server: {
@@ -56,7 +56,9 @@ try {
       address,
     )
     assert.equal(await page.evaluate(() => window.qrFixture.stopped()), true)
-    await page.waitForSelector('.q-dialog', { state: 'detached' })
+    await page.waitForSelector('[data-ui-overlay="dialog"]', {
+      state: 'detached',
+    })
   }
   assert.deepEqual(external, [])
   console.log(

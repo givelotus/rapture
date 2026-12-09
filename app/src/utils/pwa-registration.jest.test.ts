@@ -37,7 +37,7 @@ function registrationHarness(
   )
     .replace(/^import .* from .*\n/gm, '')
     .replace(/export /g, '')
-    .replace('import.meta.env.QUASAR_SERVICE_WORKER_FILE', "'/sw.js'")
+  // register-service-worker.js registers '/sw.js' directly.
   let callbacks: Record<string, (registration: unknown) => void> = {}
   const listeners = new Map<string, () => void>()
   const workerListeners = new Map<string, () => void>()

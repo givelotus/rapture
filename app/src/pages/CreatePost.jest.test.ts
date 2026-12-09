@@ -195,14 +195,12 @@ beforeEach(() => {
 function loadQuasar(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
-  globals.Vue = jest.requireActual('vue')
   globals.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return globals.Quasar
+  return { install: () => undefined }
 }
 
 const messages: Record<string, string> = {
@@ -252,7 +250,6 @@ function mountPage(parentDigest?: string) {
         $t,
         $route: { params: { parentDigest } },
         $router: router,
-        $q: { dark: { isActive: false } },
       },
       stubs: {
         UiCard: { template: '<div><slot /></div>' },
@@ -298,7 +295,6 @@ async function mountRoutedPage(path: string) {
         plugins: [router],
         mocks: {
           $t,
-          $q: { dark: { isActive: false } },
         },
         stubs: {
           UiCard: { template: '<div><slot /></div>' },
@@ -1656,7 +1652,6 @@ describe('CreatePost offering validation', () => {
         mocks: {
           $route: { params: {} },
           $router: { push: jest.fn(), back: jest.fn() },
-          $q: { dark: { isActive: false } },
           $t: translate,
         },
         stubs: {

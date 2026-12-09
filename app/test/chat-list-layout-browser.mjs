@@ -48,14 +48,13 @@ const storeInputs = {
 }
 const bundle = await build({
   stdin: {
-    contents: `import {createApp, nextTick} from 'vue'; import * as quasar from 'quasar'; import messages from './app/src/i18n/en-us/index.ts'; import Row from './${rowPath}';
+    contents: `import {createApp, nextTick} from 'vue'; import messages from './app/src/i18n/en-us/index.ts'; import Row from './${rowPath}';
     globalThis.mountRow = async (width, profile, unread, value) => {
       globalThis.profile = profile;
       globalThis.previousApp?.unmount();
       document.body.innerHTML = '<main id="host"></main>';
       const host = document.getElementById('host'); host.style.width = width + 'px';
       const app = createApp(Row, {compact: false, chatAddress: '0x1111111111111111111111111111111111111111', numUnread: unread, valueUnread: value, timestamp: 1717171717000});
-      app.use(quasar.Quasar, {components: Object.fromEntries(Object.entries(quasar).filter(([name]) => /^Q[A-Z]/.test(name)))});
       app.config.globalProperties.$status = {setup: true}; app.config.globalProperties.$route = {params: {}};
       app.config.globalProperties.$t = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], messages) ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
       app.mount(host); globalThis.previousApp = app; await nextTick(); await new Promise(requestAnimationFrame);
@@ -157,25 +156,7 @@ const bundle = await build({
     },
   ],
 })
-const css =
-  (await readFile(
-    join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-    'utf8',
-  )) +
-  '\n' +
-  sass.compile(join(root, 'app/src/components/ui/ui-static.scss')).css +
-  '\n' +
-  sass.compile(join(root, 'app/src/components/ui/ui-overlays.scss')).css
-const iconCss = await readFile(
-  join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
-  'utf8',
-)
-const font = await readFile(
-  join(
-    root,
-    'node_modules/@quasar/extras/material-icons/web-font/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ.woff2',
-  ),
-)
+const css = sass.compile(join(root, 'app/src/css/app.scss')).css
 const directory = await mkdtemp(join(tmpdir(), 'frank-chat-list-layout-'))
 const chrome = spawn(
   process.env.CHAT_LAYOUT_CHROME ??
@@ -246,11 +227,6 @@ try {
   await evaluate(
     `document.head.innerHTML = '<style></style>'; document.head.firstChild.textContent = ${JSON.stringify(
       css +
-        '\n' +
-        iconCss.replace(
-          /url\([^)]*\)/g,
-          `url(data:font/woff2;base64,${font.toString('base64')})`,
-        ) +
         '\n' +
         styles.join('\n') +
         '\nbody{margin:0;font-family:Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}',

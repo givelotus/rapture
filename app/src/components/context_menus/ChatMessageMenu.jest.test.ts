@@ -2,15 +2,11 @@
 
 import { shallowMount } from '@vue/test-utils'
 import ChatMessageMenu from './ChatMessageMenu.vue'
-import * as Quasar from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
-jest.mock('quasar', () => {
-  const actual = jest.requireActual('quasar')
-  return {
-    ...actual,
-    copyToClipboard: jest.fn().mockResolvedValue(undefined),
-  }
-})
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: jest.fn().mockResolvedValue(undefined),
+}))
 
 jest.mock('src/utils/notifications', () => ({
   infoNotify: jest.fn(),
@@ -75,7 +71,7 @@ describe('ChatMessageMenu.vue', () => {
     const vm = wrapper.vm as any
 
     await vm.copyMessage()
-    expect(Quasar.copyToClipboard).toHaveBeenCalledWith('Hello World')
+    expect(copyToClipboard).toHaveBeenCalledWith('Hello World')
   })
 
   it('copies stealth memo if no text item exists', async () => {
@@ -88,7 +84,7 @@ describe('ChatMessageMenu.vue', () => {
     const vm = wrapper.vm as any
 
     await vm.copyMessage()
-    expect(Quasar.copyToClipboard).toHaveBeenCalledWith('Payment Memo')
+    expect(copyToClipboard).toHaveBeenCalledWith('Payment Memo')
   })
 
   it('falls back to payloadDigest if items have no text or memo', async () => {
@@ -102,6 +98,6 @@ describe('ChatMessageMenu.vue', () => {
     const vm = wrapper.vm as any
 
     await vm.copyMessage()
-    expect(Quasar.copyToClipboard).toHaveBeenCalledWith('digest-xyz')
+    expect(copyToClipboard).toHaveBeenCalledWith('digest-xyz')
   })
 })

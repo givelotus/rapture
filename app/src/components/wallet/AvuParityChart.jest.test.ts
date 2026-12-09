@@ -42,9 +42,6 @@ function mountChart(
           }
           return str
         },
-        $q: {
-          dark: { isActive: isDarkVal },
-        },
       },
       provide: {
         _q_: {
@@ -764,7 +761,6 @@ it('localizes price source and date labels according to active fr-fr locale (#21
       mocks: {
         $t: tFr,
         $i18n: { locale: 'fr-fr' },
-        $q: { dark: { isActive: false } },
       },
       provide: { _q_: { dark: { isActive: false } } },
       stubs: {

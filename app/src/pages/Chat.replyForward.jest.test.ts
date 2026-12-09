@@ -106,10 +106,6 @@ describe('Chat Reply and Forward flows', () => {
           $route: { params: { address: PEER } },
           $router: { push: jest.fn() },
           $t: (k: string) => k,
-          $q: {
-            platform: { is: { mobile: false } },
-            dark: { isActive: false },
-          },
         },
         stubs: {
           UiPageContainer: { template: '<div><slot /></div>' },

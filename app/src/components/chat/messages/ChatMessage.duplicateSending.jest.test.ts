@@ -22,13 +22,6 @@ import frFR from '../../../i18n/fr-fr'
 
 jest.setTimeout(15000)
 
-jest.mock('quasar', () => {
-  const actual = jest.requireActual<Record<string, unknown>>('quasar')
-  return {
-    ...actual,
-    useQuasar: () => ({ platform: { is: { mobile: false } } }),
-  }
-})
 jest.mock('../../../stores/chats', () => ({
   useChatStore: () => ({
     deleteMessage: jest.fn(async () => undefined),

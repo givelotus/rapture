@@ -4,7 +4,6 @@
 // the challenge form, whose submit sends a challenge through the chat's normal send pipeline.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 import { messagingStateOwner } from '../utils/messaging-state'
 import type { DefaultStampQuote } from '@frank/wallet/oracle'
@@ -65,9 +64,7 @@ const passthrough = (tag = 'div') =>
         h(tag, slots.default?.()),
   })
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [n, passthrough()]),
+  ([] as string[]).filter(n => /^Q[A-Z]/.test(n)).map(n => [n, passthrough()]),
 )
 stubs.QScrollArea = defineComponent({
   methods: {
@@ -178,7 +175,6 @@ async function mountChat(
       },
       mocks: {
         $route: { params: { address } },
-        $q: { dark: { isActive: false } },
         $t: options.translate ?? ((key: string) => key),
       },
     },

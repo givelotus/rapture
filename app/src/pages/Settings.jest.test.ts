@@ -319,7 +319,6 @@ function mountSettings(
       },
       mocks: {
         $t: translate,
-        $q: { dark: { set: jest.fn() }, notify: jest.fn(), ...qMocks },
         $i18n: { locale: 'en-us' },
         $router: router,
       },

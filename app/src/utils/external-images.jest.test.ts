@@ -25,10 +25,6 @@ import ChatMessageText from 'src/components/chat/messages/ChatMessageText.vue'
 import EmailThreadView from 'src/components/chat/email/EmailThreadView.vue'
 import type { EmailItem } from '@frank/cashweb/types/messages'
 
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  colors: { getPaletteColor: (name: string) => `mock-color(${name})` },
-}))
 jest.mock('@frank/wallet/chain', () => ({
   ...jest.requireActual('@frank/wallet/chain'),
   getActiveChain: () => ({ parseAddress: () => undefined }),
@@ -72,7 +68,7 @@ function placeholderUrls(html: string): string[] {
   ).map(p => p.dataset.externalImage ?? '')
 }
 
-const dark = { $q: { dark: { isActive: false } } }
+const dark = {}
 const call = (
   component: unknown,
   kind: 'methods' | 'computed',

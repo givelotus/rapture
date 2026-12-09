@@ -102,17 +102,20 @@ function buildBrandTarget(brandSlug, customDistDir) {
   )
   const res = spawnSync(
     'yarn',
-    ['quasar', 'build', '-m', 'pwa', ...passthroughArgs],
+    ['vite', 'build', '--mode', 'pwa', ...passthroughArgs],
     {
       cwd: appDir,
       stdio: 'inherit',
-      env,
+      env: {
+        ...env,
+        APP_MODE: 'pwa',
+      },
     },
   )
   if (res.status !== 0) {
     process.exit(res.status ?? 1)
   }
-  // Quasar copies the tracked development fallback. Replace it in this build's output.
+  // Vite copies public/docs fallback. Replace it with the built docs in this build's output.
   const docs = spawnSync('yarn', ['docs:dist'], {
     cwd: path.resolve(appDir, '..'),
     stdio: 'inherit',
