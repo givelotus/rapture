@@ -1,50 +1,42 @@
 <template>
-  <div>
-    <q-splitter :model-value="110" unit="px" disable>
-      <template #before>
-        <q-tabs v-model="tab" vertical class="text-primary">
-          <q-tab
-            name="networking"
-            icon="cloud"
-            :label="$t('settings.networking')"
+  <div class="settings-root">
+    <UiTabs
+      v-model="tab"
+      :items="tabItems"
+      orientation="vertical"
+      class="settings-tabs"
+      list-class="settings-tabs__list"
+    >
+      <template #trigger="{ item }">
+        <span class="settings-tabs__trigger">
+          <UiIcon
+            :name="item.value === 'networking' ? 'cloud' : 'color_lens'"
+            size="18px"
           />
-          <q-tab
-            name="appearance"
-            icon="color_lens"
-            :label="$t('settings.appearance')"
+          <span>{{ item.label }}</span>
+        </span>
+      </template>
+
+      <template #panel-networking>
+        <div class="row q-pa-md">
+          <UiInput
+            outlined
+            v-model="updateInterval"
+            :label="$t('settings.contactRefreshInterval')"
+            type="number"
+            :hint="$t('settings.contactRefreshIntervalHint')"
+            style="width: 100%"
+            ref="contactRefreshInterval"
           />
-        </q-tabs>
+        </div>
       </template>
-      <template #after>
-        <q-tab-panels
-          v-model="tab"
-          animated
-          swipeable
-          vertical
-          transition-prev="jump-up"
-          transition-next="jump-up"
-        >
-          <q-tab-panel name="networking">
-            <div class="row">
-              <q-input
-                outlined
-                v-model="updateInterval"
-                :label="$t('settings.contactRefreshInterval')"
-                type="number"
-                :hint="$t('settings.contactRefreshIntervalHint')"
-                style="width: 100%"
-                ref="contactRefreshInterval"
-              />
-            </div>
-          </q-tab-panel>
-          <q-tab-panel name="appearance">
-            <div class="row">
-              <UiSwitch :label="$t('settings.darkMode')" v-model="darkMode" />
-            </div>
-          </q-tab-panel>
-        </q-tab-panels>
+
+      <template #panel-appearance>
+        <div class="row q-pa-md">
+          <UiSwitch :label="$t('settings.darkMode')" v-model="darkMode" />
+        </div>
       </template>
-    </q-splitter>
+    </UiTabs>
   </div>
 </template>
 
@@ -52,8 +44,7 @@
 import { defineComponent, PropType, ref } from 'vue'
 
 import { defaultUpdateInterval } from 'src/utils/constants'
-import { QInput } from 'quasar'
-import { UiSwitch } from './ui'
+import { UiIcon, UiInput, UiSwitch, UiTabs, type UiTabItem } from './ui'
 
 interface ModelValueType {
   appearance: { darkMode: boolean }
@@ -61,15 +52,17 @@ interface ModelValueType {
 }
 
 export default defineComponent({
-  components: { UiSwitch },
+  components: { UiIcon, UiInput, UiSwitch, UiTabs },
   setup() {
-    return { contactRefreshInterval: ref<QInput | null>(null) }
+    return {
+      contactRefreshInterval: ref<InstanceType<typeof UiInput> | null>(null),
+    }
   },
   props: {
     modelValue: {
       type: Object as PropType<ModelValueType>,
       default: () => ({
-        apperance: { darkMode: false },
+        appearance: { darkMode: false },
         networking: { updateInterval: defaultUpdateInterval },
       }),
     },
@@ -83,6 +76,12 @@ export default defineComponent({
     }
   },
   computed: {
+    tabItems(): UiTabItem[] {
+      return [
+        { value: 'networking', label: this.$t('settings.networking') },
+        { value: 'appearance', label: this.$t('settings.appearance') },
+      ]
+    },
     constructSettings() {
       return {
         networking: {
@@ -103,7 +102,19 @@ export default defineComponent({
     },
   },
   mounted() {
-    this.contactRefreshInterval?.$el.focus()
+    this.contactRefreshInterval?.focus()
   },
 })
 </script>
+
+<style scoped>
+.settings-tabs__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-tabs :deep(.settings-tabs__list) {
+  min-width: 110px;
+}
+</style>

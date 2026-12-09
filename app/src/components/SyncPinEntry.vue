@@ -13,7 +13,7 @@
       <li>{{ $t('accountSync.pinStep') }}</li>
     </ol>
     <div class="row items-start q-gutter-sm q-mt-xs no-wrap">
-      <q-input
+      <UiInput
         v-model="pin"
         autofocus
         dense
@@ -26,7 +26,7 @@
         :disable="pending || busy"
         data-test="sync-pin-input"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         color="primary"
@@ -62,6 +62,7 @@ import { accountStatus } from '../accounts/session'
 import { useTranslate } from 'src/composables/useTranslate'
 import { receiveAccountOverBridge } from 'src/utils/extension-account-sync'
 import { normalizeSyncPin, SYNC_PIN_DIGITS } from 'src/utils/sync-pairing'
+import { UiButton, UiInput } from './ui'
 
 /**
  * The receiving side of account sync: the user types the PIN the other Frank
@@ -69,6 +70,10 @@ import { normalizeSyncPin, SYNC_PIN_DIGITS } from 'src/utils/sync-pairing'
  */
 export default defineComponent({
   name: 'SyncPinEntry',
+  components: {
+    UiButton,
+    UiInput,
+  },
   props: {
     busy: { type: Boolean, default: false },
   },

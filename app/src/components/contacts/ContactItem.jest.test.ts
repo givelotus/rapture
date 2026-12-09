@@ -28,8 +28,6 @@ function t(key: string): string {
   return typeof value === 'string' ? value : key
 }
 
-const stub = (tag: string) => ({ template: `<${tag}><slot /></${tag}>` })
-
 function render(inbox: unknown) {
   setActivePinia(createPinia())
   return mount(ContactItem, {
@@ -39,19 +37,6 @@ function render(inbox: unknown) {
     },
     global: {
       mocks: { $t: t },
-      directives: { 'ripple': {}, 'close-popup': {} },
-      stubs: {
-        'q-item': stub('div'),
-        'q-item-section': stub('div'),
-        'q-item-label': {
-          template: '<div class="label"><slot /></div>',
-          props: ['lines', 'caption'],
-        },
-        'q-avatar': stub('div'),
-        'q-btn': stub('button'),
-        'q-icon': stub('i'),
-        'q-skeleton': stub('span'),
-      },
     },
   })
 }
@@ -103,7 +88,7 @@ test.each(['loading', null, 'invalid-sentinel'])(
         false,
       )
       if (contact === 'loading') {
-        expect(wrapper.findAll('span[type]').length).toBe(3)
+        expect(wrapper.findAll('.ui-skeleton').length).toBe(3)
         expect(warn.mock.calls.flat().join(' ')).not.toContain('Invalid prop')
       } else if (contact === null) expect(wrapper.text()).toContain('Not Found')
       else expect(warn.mock.calls.flat().join(' ')).toContain('Invalid prop')

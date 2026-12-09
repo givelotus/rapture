@@ -45,10 +45,6 @@ function mountAddress() {
     props: { address, copyable: true },
     global: {
       mocks: { $t: (key: string) => key },
-      stubs: {
-        QTooltip: { template: '<div><slot /></div>' },
-        QBtn: { template: '<button />' },
-      },
     },
   })
   let width = 400
@@ -133,10 +129,6 @@ it('widens again when its box is sized by its content (a History transaction has
     props: { address, copyable: true },
     global: {
       mocks: { $t: (key: string) => key },
-      stubs: {
-        QTooltip: { template: '<div><slot /></div>' },
-        QBtn: { template: '<button />' },
-      },
     },
   })
   let room = 400

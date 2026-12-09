@@ -6,7 +6,7 @@
     data-test="username-handle"
     :title="$t('profile.usernameConfirmedTitle')"
   >
-    <q-icon name="verified" size="12px" class="username-handle__icon" />{{
+    <UiIcon name="verified" size="12px" class="username-handle__icon" />{{
       username
     }}
   </span>
@@ -14,9 +14,13 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import { UiIcon } from '../ui'
 
 export default defineComponent({
   name: 'UsernameHandle',
+  components: {
+    UiIcon,
+  },
   props: {
     /** The username exactly as the relay returned it. */
     username: {

@@ -60,30 +60,11 @@ const PUB_KEY = Uint8Array.from(
   ),
 )
 
-const stub = (tag: string) => ({
-  template: `<${tag}><slot /></${tag}>`,
-  props: ['lines'],
-})
-
 function mountList(contacts: Record<string, unknown>) {
   return mount(ContactList, {
     props: { contacts },
     global: {
       mocks: { $t: t },
-      directives: { 'ripple': {}, 'close-popup': {} },
-      stubs: {
-        'q-list': stub('div'),
-        'q-item': stub('div'),
-        'q-item-section': stub('div'),
-        'q-item-label': {
-          template: '<div class="label" :data-lines="lines"><slot /></div>',
-          props: ['lines', 'caption'],
-        },
-        'q-avatar': stub('div'),
-        'q-icon': stub('i'),
-        'q-btn': stub('button'),
-        'q-skeleton': stub('span'),
-      },
     },
   })
 }
@@ -99,7 +80,7 @@ describe('first-run Contacts with curated bots', () => {
     for (const bot of BOTS) await contacts.addDefaultContact(bot)
     const wrapper = mountList(contacts.getContacts)
     const names = wrapper
-      .findAll('.label[data-lines="1"]')
+      .findAll('[data-test="contact-name"]')
       .filter(label => BOTS.some(bot => bot.name === label.text()))
       .map(label => label.text())
     expect(names).toEqual(BOTS.map(bot => bot.name))
