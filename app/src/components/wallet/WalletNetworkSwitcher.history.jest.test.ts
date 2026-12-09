@@ -45,17 +45,19 @@ it('picking networks one after another keeps one Wallet entry; Back leaves the W
       plugins: [router],
       mocks: { $t: (key: string) => key },
       stubs: {
-        QBtn: box,
-        QMenu: box,
-        QList: box,
-        QItemSection: box,
-        QItemLabel: box,
-        QIcon: true,
-        QBadge: true,
-        QSeparator: true,
-        QItem: {
+        UiButton: box,
+        UiMenu: {
           template:
-            '<div class="network-item" @click="$attrs.onClick?.()"><slot /></div>',
+            '<div><slot name="trigger" /><slot :close="() => {}" /></div>',
+        },
+        UiList: box,
+        UiIcon: true,
+        UiBadge: true,
+        UiSeparator: true,
+        UiListItem: {
+          props: { clickable: Boolean },
+          template:
+            '<div :class="clickable ? \'network-item\' : undefined" @click="$emit(\'click\', $event)"><slot /></div>',
         },
       },
     },

@@ -11,7 +11,7 @@
         {{ currentRate || t('walletPanel.avuUnavailable') }}
       </div>
       <div
-        class="text-caption text-grey-7"
+        class="text-caption chart-muted"
         data-test="price-history-current-note"
       >
         {{ currentNote }}
@@ -19,34 +19,52 @@
     </header>
 
     <div class="denomination-controls q-mb-sm">
-      <q-btn-toggle
-        v-model="denomination"
-        dense
-        no-caps
-        unelevated
-        toggle-color="primary"
-        :options="denominationOptions"
+      <div
+        class="denomination-btn-toggle row items-center"
+        role="group"
         data-test="denomination-toggle"
-      />
+      >
+        <UiButton
+          v-for="opt in denominationOptions"
+          :key="opt.value"
+          dense
+          no-caps
+          :unelevated="denomination === opt.value"
+          :flat="denomination !== opt.value"
+          :color="denomination === opt.value ? 'primary' : undefined"
+          :label="opt.label"
+          :aria-pressed="denomination === opt.value"
+          :data-test-option="opt.value"
+          @click="denomination = opt.value"
+        />
+      </div>
     </div>
     <div class="timeframe-controls-section q-mb-md">
       <div class="row items-center q-gutter-x-xs">
         <div class="timeframe-pill-track">
-          <q-btn-toggle
-            v-model="selectedRange"
-            dense
-            no-caps
-            rounded
-            unelevated
-            toggle-color="primary"
-            color="transparent"
-            text-color="grey-8"
-            class="timeframe-btn-toggle"
-            :options="rangeToggleOptions"
+          <div
+            class="timeframe-btn-toggle row items-center"
+            role="group"
             data-test="view-toggle"
-          />
+          >
+            <UiButton
+              v-for="opt in rangeToggleOptions"
+              :key="opt.value"
+              dense
+              no-caps
+              rounded
+              :unelevated="selectedRange === opt.value"
+              :flat="selectedRange !== opt.value"
+              :color="selectedRange === opt.value ? 'primary' : undefined"
+              :class="selectedRange === opt.value ? undefined : 'chart-muted'"
+              :label="opt.label"
+              :aria-pressed="selectedRange === opt.value"
+              :data-test-option="opt.value"
+              @click="selectedRange = opt.value"
+            />
+          </div>
         </div>
-        <q-btn
+        <UiButton
           v-if="zoom"
           dense
           no-caps
@@ -61,7 +79,7 @@
       </div>
     </div>
 
-    <q-card
+    <UiCard
       bordered
       flat
       class="chart-canvas-card q-pa-sm"
@@ -230,12 +248,11 @@
 
       <div
         class="chart-inspection-panel q-pa-sm q-mb-xs rounded-borders"
-        :class="isDark ? 'bg-dark-1' : 'bg-grey-1'"
         data-test="chart-inspection-table"
       >
         <div class="inspection-grid text-center">
           <div class="inspection-cell" data-test="inspection-date">
-            <div class="text-caption text-grey-7 text-weight-medium">
+            <div class="text-caption chart-muted text-weight-medium">
               {{
                 hovered
                   ? $t('walletPanel.inspectingDate')
@@ -252,7 +269,7 @@
             class="inspection-cell"
             :data-test="`inspection-cell-${cell.id}`"
           >
-            <div class="text-caption text-grey-7 text-weight-medium">
+            <div class="text-caption chart-muted text-weight-medium">
               {{ cell.label }}
             </div>
             <div
@@ -266,15 +283,15 @@
       </div>
 
       <div
-        class="text-caption text-grey-7 q-px-sm q-py-xs"
+        class="text-caption chart-muted q-px-sm q-py-xs"
         data-test="chart-data-note"
       >
         {{ dataNote }}
       </div>
-    </q-card>
+    </UiCard>
     <div
       v-if="priceSource && denomination !== 'gold'"
-      class="text-caption text-grey-7 q-mt-sm"
+      class="text-caption chart-muted q-mt-sm"
       data-test="price-history-source"
     >
       {{ t('walletPanel.priceHistorySource', { source: priceSource }) }}
@@ -284,6 +301,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import { UiButton, UiCard } from 'src/components/ui'
 import {
   useSafeOracleStore,
   formatAge,
@@ -375,14 +393,16 @@ export type TimeRange = keyof typeof RANGES
 const selectedRange = ref<TimeRange>('all')
 const timeRange = computed(() => RANGES[selectedRange.value])
 
-const rangeToggleOptions = computed(() => [
-  { label: t('walletPanel.rangeAll'), value: 'all' },
-  { label: t('walletPanel.range5Y'), value: '5y' },
-  { label: t('walletPanel.range1Y'), value: '1y' },
-  { label: t('walletPanel.range30D'), value: '30d' },
-  { label: t('walletPanel.range7D'), value: '7d' },
-  { label: t('walletPanel.range24H'), value: '24h' },
-])
+const rangeToggleOptions = computed<Array<{ label: string; value: TimeRange }>>(
+  () => [
+    { label: t('walletPanel.rangeAll'), value: 'all' },
+    { label: t('walletPanel.range5Y'), value: '5y' },
+    { label: t('walletPanel.range1Y'), value: '1y' },
+    { label: t('walletPanel.range30D'), value: '30d' },
+    { label: t('walletPanel.range7D'), value: '7d' },
+    { label: t('walletPanel.range24H'), value: '24h' },
+  ],
+)
 
 /** The start of the selected range, fixed when the range is chosen. Unix seconds. */
 const rangeStart = ref(EARLIEST)
@@ -423,7 +443,9 @@ const quoteUnit = computed(() =>
 const inputs = computed<OracleInputs | undefined>(() => oracle.inputs)
 type Denomination = 'hash' | 'spot' | 'gold'
 const denomination = ref<Denomination>('hash')
-const denominationOptions = computed(() => [
+const denominationOptions = computed<
+  Array<{ label: string; value: Denomination }>
+>(() => [
   { label: t('walletPanel.priceHistoryHash'), value: 'hash' },
   { label: t('walletPanel.priceHistorySpot'), value: 'spot' },
   { label: t('walletPanel.priceHistoryGold'), value: 'gold' },
@@ -1037,17 +1059,23 @@ useOracleHistory(() =>
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.05);
 }
-.denomination-controls :deep(.q-btn) {
+.chart-muted {
+  color: var(--q-color-text-secondary);
+}
+.chart-inspection-panel {
+  background: var(--q-color-bg-active);
+}
+.denomination-controls :deep(.ui-btn) {
   font-size: 11.5px;
   padding: 4px 10px;
   min-height: 28px;
   border-radius: 8px;
 }
-.denomination-controls :deep(.q-btn-toggle) {
+.denomination-btn-toggle {
   flex-wrap: wrap;
   max-width: 100%;
 }
-.timeframe-btn-toggle :deep(.q-btn) {
+.timeframe-btn-toggle :deep(.ui-btn) {
   font-size: 11.5px;
   padding: 4px 10px;
   min-height: 28px;

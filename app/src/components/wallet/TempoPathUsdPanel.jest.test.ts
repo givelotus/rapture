@@ -89,17 +89,15 @@ function controls(wrapper: ReturnType<typeof shallowMount>) {
   }
 }
 const stubs = {
-  QBanner: true,
-  QBtn: true,
-  QSkeleton: true,
-  QInput: true,
-  QCard: true,
-  QCardSection: true,
-  QCardActions: true,
-  QList: true,
-  QItem: true,
-  QItemSection: true,
-  QItemLabel: true,
+  UiBanner: true,
+  UiButton: true,
+  UiSkeleton: true,
+  UiInput: true,
+  UiCard: true,
+  UiCardSection: true,
+  UiCardActions: true,
+  UiList: true,
+  UiListItem: true,
 }
 
 beforeEach(() => {

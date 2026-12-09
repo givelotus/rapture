@@ -1,14 +1,15 @@
 <template>
-  <q-banner
+  <UiBanner
     v-if="earlier"
+    tone="warning"
     dense
     rounded
     role="status"
-    class="app-banner--warning q-ma-sm"
+    class="q-ma-sm"
     data-test="earlier-wallet-state"
   >
     <template #avatar>
-      <q-icon name="history_toggle_off" color="warning" />
+      <UiIcon name="history_toggle_off" color="warning" />
     </template>
     <div class="text-weight-bold text-caption">
       {{ $t('walletMaintenance.earlierStateTitle') }}
@@ -26,12 +27,13 @@
         <code>{{ databasesOf(location) }}</code>
       </li>
     </ul>
-  </q-banner>
+  </UiBanner>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { getChainRegistryEntry } from '@frank/wallet/chain'
+import { UiBanner, UiIcon } from 'src/components/ui'
 import { accountSession, accountStatus } from 'src/accounts/session'
 import { openEvmWallet } from 'src/accounts/evm-wallets'
 import { earlierStateOf } from 'src/accounts/wallet-reconcile'

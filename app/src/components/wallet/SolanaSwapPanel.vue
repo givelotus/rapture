@@ -1,36 +1,36 @@
 <template>
   <div class="solana-swap-panel" data-testid="solana-swap-panel">
     <div>
-      <q-card-section v-if="phase === 'loading'" class="text-center q-py-lg">
-        <q-spinner color="primary" size="28px" />
-        <div class="text-caption text-grey-7 q-mt-sm" role="status">
+      <UiCardSection v-if="phase === 'loading'" class="text-center q-py-lg">
+        <UiSpinner color="primary" size="28px" />
+        <div class="text-caption swap-muted q-mt-sm" role="status">
           {{ $t('solanaSwap.loading') }}
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section
+      <UiCardSection
         v-else-if="phase === 'unsupported'"
         data-testid="solana-swap-unsupported"
       >
         <div class="text-subtitle1 text-weight-medium" role="status">
           {{ $t('solanaSwap.unsupportedTitle') }}
         </div>
-        <p class="text-body2 text-grey-7 q-mt-sm q-mb-none">
+        <p class="text-body2 swap-muted q-mt-sm q-mb-none">
           {{ $t('solanaSwap.unsupportedBody') }}
         </p>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section
+      <UiCardSection
         v-else-if="phase === 'load-error'"
         data-testid="solana-swap-load-error"
       >
-        <q-banner rounded class="bg-red-1 text-negative" role="alert">
+        <UiBanner tone="error" rounded role="alert">
           {{ $t(loadErrorKey) }}
           <div v-if="loadErrorDetail" class="text-caption q-mt-xs">
             {{ loadErrorDetail }}
           </div>
           <template #action>
-            <q-btn
+            <UiButton
               flat
               no-caps
               color="negative"
@@ -39,22 +39,22 @@
               @click="load"
             />
           </template>
-        </q-banner>
-      </q-card-section>
+        </UiBanner>
+      </UiCardSection>
 
       <template v-else>
         <!-- Which exchange, on which network: always visible, never implied. -->
-        <q-card-section class="q-px-xs q-pt-none q-pb-sm">
+        <UiCardSection class="q-px-xs q-pt-none q-pb-sm">
           <div
             class="row items-center no-wrap q-gutter-x-sm"
             data-testid="solana-swap-venue"
           >
-            <q-icon
+            <UiIcon
               :name="isTestnet ? 'science' : 'public'"
-              :color="isTestnet ? 'orange-8' : 'primary'"
+              :color="isTestnet ? 'warning' : 'primary'"
               size="18px"
             />
-            <div class="text-caption text-grey-8">
+            <div class="text-caption swap-muted">
               {{
                 $t(
                   isTestnet
@@ -65,18 +65,18 @@
               }}
             </div>
           </div>
-        </q-card-section>
+        </UiCardSection>
 
         <!-- A swap that was signed: progress and result replace the form. -->
-        <q-card-section v-if="swap" data-testid="solana-swap-progress">
+        <UiCardSection v-if="swap" data-testid="solana-swap-progress">
           <div class="row items-center no-wrap q-gutter-x-sm q-mb-sm">
-            <q-spinner
+            <UiSpinner
               v-if="swapInProgress"
               color="primary"
               size="22px"
               data-testid="solana-swap-spinner"
             />
-            <q-icon
+            <UiIcon
               v-else
               :name="swap.stage === 'confirmed' ? 'check_circle' : 'error'"
               :color="swap.stage === 'confirmed' ? 'positive' : 'negative'"
@@ -92,24 +92,28 @@
             </div>
           </div>
 
-          <q-list dense class="text-body2" data-testid="solana-swap-result">
-            <q-item v-for="row in swap.rows" :key="row.key" class="q-px-none">
-              <q-item-section class="text-grey-8">
-                {{ row.label }}
-              </q-item-section>
-              <q-item-section
-                side
-                class="text-dark text-right"
-                :class="row.emphasis"
-                :data-testid="`solana-swap-result-${row.key}`"
-              >
-                {{ row.value }}
-              </q-item-section>
-            </q-item>
-          </q-list>
+          <UiList dense class="text-body2" data-testid="solana-swap-result">
+            <UiListItem
+              v-for="row in swap.rows"
+              :key="row.key"
+              dense
+              class="q-px-none"
+            >
+              <span class="swap-muted">{{ row.label }}</span>
+              <template #side>
+                <span
+                  class="swap-row-value text-right"
+                  :class="row.emphasis"
+                  :data-testid="`solana-swap-result-${row.key}`"
+                >
+                  {{ row.value }}
+                </span>
+              </template>
+            </UiListItem>
+          </UiList>
 
           <p
-            class="text-caption text-grey-7 q-mt-sm q-mb-none"
+            class="text-caption swap-muted q-mt-sm q-mb-none"
             data-testid="solana-swap-stage-note"
           >
             {{ $t(`solanaSwap.stageNote.${swap.stage}`) }}
@@ -127,7 +131,7 @@
               {{ $t('walletPanel.viewInExplorer') }}
             </a>
             <span v-else />
-            <q-btn
+            <UiButton
               v-if="swap.stage === 'unknown'"
               unelevated
               no-caps
@@ -136,7 +140,7 @@
               data-testid="solana-swap-check-again"
               @click="resumePending"
             />
-            <q-btn
+            <UiButton
               v-else-if="!swapInProgress"
               unelevated
               no-caps
@@ -146,10 +150,10 @@
               @click="reset"
             />
           </div>
-        </q-card-section>
+        </UiCardSection>
 
         <!-- Review: the whole swap in plain figures, then Confirm. -->
-        <q-card-section
+        <UiCardSection
           v-else-if="reviewing && quote"
           data-testid="solana-swap-review"
         >
@@ -157,7 +161,7 @@
             {{ $t('solanaSwap.reviewTitle') }}
           </div>
           <p
-            class="text-body2 text-grey-8 q-mb-sm"
+            class="text-body2 swap-muted q-mb-sm"
             data-testid="solana-swap-review-where"
           >
             {{
@@ -169,53 +173,56 @@
               )
             }}
           </p>
-          <q-list dense bordered class="rounded-borders text-body2">
-            <q-item v-for="row in reviewRows" :key="row.key">
-              <q-item-section class="text-grey-8">
+          <UiList dense bordered class="rounded-borders text-body2">
+            <UiListItem v-for="row in reviewRows" :key="row.key" dense>
+              <div class="swap-muted">
                 {{ row.label }}
-                <div v-if="row.hint" class="text-caption text-grey-6">
+                <div v-if="row.hint" class="text-caption swap-muted">
                   {{ row.hint }}
                 </div>
-              </q-item-section>
-              <q-item-section
-                side
-                class="text-dark text-right"
-                :class="row.emphasis"
-                :data-testid="`solana-swap-review-${row.key}`"
-              >
-                {{ row.value }}
-              </q-item-section>
-            </q-item>
-          </q-list>
+              </div>
+              <template #side>
+                <span
+                  class="swap-row-value text-right"
+                  :class="row.emphasis"
+                  :data-testid="`solana-swap-review-${row.key}`"
+                >
+                  {{ row.value }}
+                </span>
+              </template>
+            </UiListItem>
+          </UiList>
           <p
             class="text-body2 q-mt-sm q-mb-none"
             data-testid="solana-swap-review-net"
           >
             {{ netLine }}
           </p>
-          <q-banner
+          <UiBanner
             v-if="costWarning"
+            tone="warning"
             rounded
             dense
-            class="bg-orange-1 text-orange-10 q-mt-sm"
+            class="q-mt-sm"
             role="alert"
             data-testid="solana-swap-cost-warning"
           >
             {{ costWarning }}
-          </q-banner>
-          <q-banner
+          </UiBanner>
+          <UiBanner
             v-if="problem"
+            tone="error"
             rounded
             dense
-            class="bg-red-1 text-negative q-mt-sm"
+            class="q-mt-sm"
             role="alert"
             data-testid="solana-swap-error"
           >
             {{ problem.message }}
-          </q-banner>
+          </UiBanner>
           <div class="row q-col-gutter-sm q-mt-md">
             <div class="col-4">
-              <q-btn
+              <UiButton
                 outline
                 no-caps
                 color="primary"
@@ -226,7 +233,7 @@
               />
             </div>
             <div class="col-8">
-              <q-btn
+              <UiButton
                 unelevated
                 no-caps
                 color="primary"
@@ -243,22 +250,22 @@
               />
             </div>
           </div>
-        </q-card-section>
+        </UiCardSection>
 
-        <q-card-section v-else class="q-pa-none">
+        <UiCardSection v-else class="q-pa-none">
           <!-- Pay -->
-          <q-card
+          <UiCard
             flat
             bordered
             class="swap-card q-pa-md"
             data-testid="solana-swap-pay-card"
           >
             <div class="row items-center justify-between q-mb-xs">
-              <span class="text-caption text-grey-7">
+              <span class="text-caption swap-muted">
                 {{ $t('swap.pay') }}
               </span>
               <span
-                class="text-caption text-grey-7"
+                class="text-caption swap-muted"
                 data-testid="solana-swap-pay-balance"
               >
                 {{ $t('swap.available') }}:
@@ -267,7 +274,7 @@
             </div>
             <div class="swap-asset-row">
               <div class="swap-amount-box">
-                <q-input
+                <UiInput
                   v-model="amountText"
                   borderless
                   dense
@@ -281,7 +288,7 @@
                   :error-message="inputProblem"
                   data-testid="solana-swap-amount"
                 />
-                <q-btn
+                <UiButton
                   flat
                   dense
                   no-caps
@@ -294,22 +301,18 @@
                 />
               </div>
               <div class="swap-token-select">
-                <q-select
+                <UiSelect
                   v-model="payMint"
-                  outlined
-                  dense
-                  emit-value
-                  map-options
                   :options="payOptions"
                   :aria-label="$t('solanaSwap.payToken')"
                   data-testid="solana-swap-pay-token"
                 />
               </div>
             </div>
-          </q-card>
+          </UiCard>
 
           <div class="swap-flip-container">
-            <q-btn
+            <UiButton
               round
               dense
               class="swap-flip-btn shadow-2"
@@ -322,18 +325,18 @@
           </div>
 
           <!-- Receive -->
-          <q-card
+          <UiCard
             flat
             bordered
             class="swap-card q-pa-md"
             data-testid="solana-swap-receive-card"
           >
-            <div class="text-caption text-grey-7 q-mb-xs">
+            <div class="text-caption swap-muted q-mb-xs">
               {{ $t('swap.receive') }}
             </div>
             <div class="swap-asset-row">
               <div class="swap-amount-box swap-amount-box--readonly">
-                <q-input
+                <UiInput
                   :model-value="
                     quote ? display(quote.expectedOutputAmount) : ''
                   "
@@ -344,84 +347,90 @@
                   dense
                   readonly
                   placeholder="0.0"
-                  :loading="quoting"
                   :aria-label="$t('swap.receive')"
                   data-testid="solana-swap-receive-amount"
-                />
+                >
+                  <template v-if="quoting" #append>
+                    <UiSpinner size="16px" color="primary" />
+                  </template>
+                </UiInput>
               </div>
               <div class="swap-token-select">
-                <q-select
+                <UiSelect
                   v-model="receiveMint"
-                  outlined
-                  dense
-                  emit-value
-                  map-options
                   :options="receiveOptions"
                   :aria-label="$t('solanaSwap.receiveToken')"
                   data-testid="solana-swap-receive-token"
                 />
               </div>
             </div>
-          </q-card>
+          </UiCard>
 
           <!-- Slippage -->
           <div class="swap-slippage row items-center justify-between q-mt-md">
-            <span class="text-caption text-grey-7">
+            <span class="text-caption swap-muted">
               {{ $t('solanaSwap.slippage') }}
             </span>
-            <q-btn-toggle
-              v-model="slippageBps"
-              no-caps
-              unelevated
-              dense
-              size="sm"
-              toggle-color="primary"
-              color="grey-3"
-              text-color="grey-9"
-              padding="2px 10px"
-              :options="slippageOptions"
+            <div
+              class="swap-slippage-toggle row items-center q-gutter-x-xs"
+              role="group"
               data-testid="solana-swap-slippage"
-            />
+            >
+              <UiButton
+                v-for="option in slippageOptions"
+                :key="option.value"
+                dense
+                no-caps
+                size="sm"
+                :unelevated="slippageBps === option.value"
+                :flat="slippageBps !== option.value"
+                :color="slippageBps === option.value ? 'primary' : undefined"
+                :label="option.label"
+                :aria-pressed="slippageBps === option.value"
+                :data-value="option.value"
+                @click="slippageBps = option.value"
+              />
+            </div>
           </div>
 
           <!-- Quote details: everything here comes from the exchange or the chain. -->
-          <q-list
+          <UiList
             v-if="quote"
             dense
             bordered
             class="rounded-borders q-mt-md text-caption"
             data-testid="solana-swap-quote"
           >
-            <q-item v-for="row in quoteRows" :key="row.key">
-              <q-item-section class="text-grey-7">
-                {{ row.label }}
-              </q-item-section>
-              <q-item-section
-                side
-                class="text-dark text-right"
-                :class="row.emphasis"
-                :data-testid="`solana-swap-quote-${row.key}`"
-              >
-                {{ row.value }}
-              </q-item-section>
-            </q-item>
-          </q-list>
+            <UiListItem v-for="row in quoteRows" :key="row.key" dense>
+              <span class="swap-muted">{{ row.label }}</span>
+              <template #side>
+                <span
+                  class="swap-row-value text-right"
+                  :class="row.emphasis"
+                  :data-testid="`solana-swap-quote-${row.key}`"
+                >
+                  {{ row.value }}
+                </span>
+              </template>
+            </UiListItem>
+          </UiList>
 
-          <q-banner
+          <UiBanner
             v-if="problem"
+            tone="error"
             rounded
             dense
-            class="bg-red-1 text-negative q-mt-md"
+            class="q-mt-md"
             role="alert"
             data-testid="solana-swap-error"
           >
             {{ problem.message }}
-            <div v-if="problem.detail" class="text-caption text-grey-8 q-mt-xs">
+            <div v-if="problem.detail" class="text-caption swap-muted q-mt-xs">
               {{ problem.detail }}
             </div>
-          </q-banner>
+          </UiBanner>
 
-          <q-btn
+          <UiButton
             unelevated
             no-caps
             color="primary"
@@ -434,11 +443,11 @@
           />
           <p
             v-if="quote && !quote.platformFee"
-            class="text-caption text-grey-6 text-center q-mt-sm q-mb-none"
+            class="text-caption swap-muted text-center q-mt-sm q-mb-none"
           >
             {{ $t('solanaSwap.noPlatformFee') }}
           </p>
-        </q-card-section>
+        </UiCardSection>
       </template>
     </div>
   </div>
@@ -454,6 +463,18 @@ import {
   watch,
 } from 'vue'
 import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardSection,
+  UiIcon,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiSelect,
+  UiSpinner,
+} from 'src/components/ui'
 import {
   openSolanaSwapSession,
   PendingSwapsUnreadableError,
@@ -1254,6 +1275,17 @@ onBeforeUnmount(() => {
   width: 100%;
   min-width: 0;
   margin: 0 auto;
+}
+.swap-muted {
+  color: var(--q-color-text-secondary);
+}
+.swap-row-value {
+  color: var(--q-color-text);
+}
+.swap-slippage-toggle {
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--q-color-bg-active);
 }
 .swap-card {
   border-radius: 12px;

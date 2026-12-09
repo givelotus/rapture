@@ -3,6 +3,7 @@
 // No app server, account, relay, chain or owner browser profile is used.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -57,7 +58,17 @@ const bundle = await build({
           args => {
             if (storeInputs[args.path])
               return { path: args.path, namespace: 'store-input' }
-            return { path: resolve(root, 'app', args.path) }
+            const base = resolve(root, 'app', args.path)
+            for (const candidate of [
+              `${base}.ts`,
+              `${base}.js`,
+              join(base, 'index.ts'),
+              join(base, 'index.js'),
+              base,
+            ]) {
+              if (existsSync(candidate)) return { path: candidate }
+            }
+            return { path: base }
           },
         )
         builder.onLoad({ filter: /.*/, namespace: 'store-input' }, args => ({
