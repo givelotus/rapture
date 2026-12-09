@@ -19,24 +19,13 @@ function mountPage() {
     global: {
       mocks: { $t: t },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<h1><slot /></h1>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QAvatar: { template: '<div class="avatar-stub"><slot /></div>' },
-        QIcon: { template: '<i class="icon-stub" />' },
-        QSpace: { template: '<span />' },
-        QMarkupTable: { template: '<table><slot /></table>' },
-        QBtnToggle: {
-          props: ['modelValue', 'options'],
-          template: `<div><button v-for="option in options" :key="option.value"
-            :data-range="option.value" @click="$emit('update:modelValue', option.value)">{{ option.label }}</button></div>`,
-        },
-        QBtn: {
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiButton: {
           props: ['label', 'disable', 'to'],
           template:
             '<button :data-route="to" :disabled="disable" @click="$emit(\'click\')">{{ label }}<slot /></button>',

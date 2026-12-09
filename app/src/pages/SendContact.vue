@@ -2,9 +2,9 @@
   <div>
     <!-- The page's app header: its back arrow does what the card's own Cancel / Edit button
     does at this step, nothing else. -->
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -14,24 +14,26 @@
           data-test="send-contact-header-back"
           @click="isReviewing ? cancelReview() : cancelEdit()"
         />
-        <q-toolbar-title class="h6" data-test="send-contact-title">{{
-          $t(
-            recoveryMode
-              ? recoveryRepayment
-                ? 'outgoing.repayStampTitle'
-                : 'outgoing.recoveryTitle'
-              : 'sendContactDialog.title',
-          )
-        }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
-    <q-page-container>
-      <q-page class="q-ma-none q-pa-sm">
+        <div class="ui-toolbar__title h6" data-test="send-contact-title">
+          {{
+            $t(
+              recoveryMode
+                ? recoveryRepayment
+                  ? 'outgoing.repayStampTitle'
+                  : 'outgoing.recoveryTitle'
+                : 'sendContactDialog.title',
+            )
+          }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer>
+      <UiPage class="q-ma-none q-pa-sm">
         <!-- Edit / Selection State -->
-        <q-card v-if="!isReviewing" data-test="send-contact-edit-card">
+        <UiCard v-if="!isReviewing" data-test="send-contact-edit-card">
           <!-- If no contact selected yet: Contact Picker -->
-          <q-card-section v-if="!selectedContactAddress">
-            <q-input
+          <UiCardSection v-if="!selectedContactAddress">
+            <UiInput
               v-model="search"
               filled
               dense
@@ -40,90 +42,80 @@
               class="q-mb-md"
             >
               <template #prepend>
-                <q-icon name="search" />
+                <UiIcon name="search" />
               </template>
-            </q-input>
+            </UiInput>
 
-            <q-list
+            <UiList
               separator
               bordered
               class="rounded-borders"
               style="max-height: 250px; overflow-y: auto"
             >
-              <q-item
+              <UiListItem
                 v-for="(contact, addr) in filteredContacts"
                 :key="addr"
                 clickable
                 data-test="contact-item"
                 @click="selectContact(String(addr))"
               >
-                <q-item-section avatar>
-                  <q-avatar color="primary" text-color="white" size="36px">
+                <template #avatar>
+                  <UiAvatar color="primary" text-color="white" size="36px">
                     {{
                       contact?.profile?.name
                         ? contact.profile.name.charAt(0).toUpperCase()
                         : '?'
                     }}
-                  </q-avatar>
-                </q-item-section>
-                <q-item-section>
-                  <q-item-label
-                    class="text-weight-bold"
-                    data-test="contact-name"
-                  >
+                  </UiAvatar>
+                </template>
+                <div>
+                  <div class="text-weight-bold" data-test="contact-name">
                     {{ contact?.profile?.name || shortAddress(String(addr)) }}
-                  </q-item-label>
-                  <q-item-label
-                    caption
-                    class="ellipsis"
-                    style="max-width: 250px"
-                  >
+                  </div>
+                  <div class="text-caption ellipsis" style="max-width: 250px">
                     {{ addr }}
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <q-icon name="chevron_right" />
-                </q-item-section>
-              </q-item>
-              <q-item v-if="Object.keys(filteredContacts).length === 0">
-                <q-item-section class="text-center text-grey-7 q-py-md">
+                  </div>
+                </div>
+                <template #side>
+                  <UiIcon name="chevron_right" />
+                </template>
+              </UiListItem>
+              <UiListItem v-if="Object.keys(filteredContacts).length === 0">
+                <div class="text-center send-muted q-py-md full-width">
                   {{ $t('sendContactDialog.noContactsFound') }}
-                </q-item-section>
-              </q-item>
-            </q-list>
-          </q-card-section>
+                </div>
+              </UiListItem>
+            </UiList>
+          </UiCardSection>
 
           <!-- Selected Contact Card -->
-          <q-card-section v-else>
-            <div class="text-caption text-grey-7 q-mb-xs">
+          <UiCardSection v-else>
+            <div class="text-caption send-muted q-mb-xs">
               {{ $t('sendContactDialog.selectedContact') }}
             </div>
-            <q-item
-              class="bg-grey-2 rounded-borders items-center q-pa-sm"
+            <UiListItem
+              class="send-selected-contact rounded-borders items-center q-pa-sm"
               data-test="selected-contact-card"
             >
-              <q-item-section avatar>
-                <q-avatar color="primary" text-color="white" size="36px">
+              <template #avatar>
+                <UiAvatar color="primary" text-color="white" size="36px">
                   {{
                     selectedContactName
                       ? selectedContactName.charAt(0).toUpperCase()
                       : '?'
                   }}
-                </q-avatar>
-              </q-item-section>
-              <q-item-section>
-                <q-item-label
-                  class="text-weight-bold"
-                  data-test="selected-contact-name"
-                >
+                </UiAvatar>
+              </template>
+              <div>
+                <div class="text-weight-bold" data-test="selected-contact-name">
                   {{ selectedContactName }}
-                </q-item-label>
-                <q-item-label caption class="ellipsis" style="max-width: 220px">
+                </div>
+                <div class="text-caption ellipsis" style="max-width: 220px">
                   {{ selectedContactAddress }}
-                </q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <q-btn
+                </div>
+              </div>
+              <template #side>
+                <UiButton
                   flat
                   dense
                   no-caps
@@ -132,18 +124,18 @@
                   data-test="change-contact-button"
                   @click="clearSelectedContact"
                 />
-              </q-item-section>
-            </q-item>
-          </q-card-section>
+              </template>
+            </UiListItem>
+          </UiCardSection>
 
           <!-- Amount & Memo Inputs -->
-          <q-card-section class="q-pt-none">
+          <UiCardSection class="q-pt-none">
             <div class="row justify-between items-center q-mb-xs">
-              <span class="text-caption text-grey-7">{{
+              <span class="text-caption send-muted">{{
                 $t('sendContactDialog.amount')
               }}</span>
               <span
-                class="text-caption text-grey-7"
+                class="text-caption send-muted"
                 :title="balanceText ? exactSpendable : undefined"
                 data-test="send-contact-available"
                 >{{
@@ -153,7 +145,7 @@
                 }}</span
               >
             </div>
-            <q-input
+            <UiInput
               v-model="amount"
               class="text-bold text-h6"
               inputmode="decimal"
@@ -181,32 +173,32 @@
             </div>
             <div
               v-else-if="floorWei > 0n"
-              class="text-caption text-grey-7 q-mt-xs"
+              class="text-caption send-muted q-mt-xs"
               data-test="send-contact-minimum"
             >
               {{ minimumText }}
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section class="q-pt-none">
-            <q-input
+          <UiCardSection class="q-pt-none">
+            <UiInput
               v-model="memo"
               filled
               dense
               data-test="send-contact-memo-input"
               :placeholder="$t('sendContactDialog.memo')"
             />
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-actions align="right" class="wrap">
-            <q-btn
+          <UiCardActions align="right" class="wrap">
+            <UiButton
               :label="$t('sendContactDialog.cancel')"
               color="negative"
               flat
               data-test="send-contact-cancel-button"
               @click="cancelEdit"
             />
-            <q-btn
+            <UiButton
               :disable="!isValid || sending"
               :loading="sending"
               :label="$t('sendContactDialog.reviewTransfer')"
@@ -214,21 +206,21 @@
               data-test="send-contact-review-button"
               @click="reviewTransfer"
             />
-          </q-card-actions>
-        </q-card>
+          </UiCardActions>
+        </UiCard>
 
         <!-- Review State -->
-        <q-card v-else data-test="send-contact-review-card">
-          <q-card-section>
+        <UiCard v-else data-test="send-contact-review-card">
+          <UiCardSection>
             <div class="text-h6" data-test="review-title">
               {{ $t('sendContactDialog.reviewTransfer') }}
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section class="q-pt-none">
+          <UiCardSection class="q-pt-none">
             <div class="q-gutter-y-sm">
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('sendContactDialog.recipient')
                 }}</span>
                 <span
@@ -242,7 +234,7 @@
               </div>
 
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t(
                     recoveryMode
                       ? 'outgoing.contactAlreadyPaid'
@@ -258,7 +250,7 @@
               </div>
 
               <div v-if="memo" class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('sendContactDialog.memo')
                 }}</span>
                 <span class="text-body2" data-test="review-memo">{{
@@ -268,23 +260,23 @@
 
               <!-- The message's stamp: paid to the contact beside the payment, never part of it. -->
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t(
                     recoveryRepayment
                       ? 'outgoing.stampPartBeingResumed'
                       : 'sendContactDialog.stamp',
                   )
                 }}</span>
-                <span class="text-grey-7 text-right" data-test="review-stamp">
+                <span class="send-muted text-right" data-test="review-stamp">
                   {{ stampText }}
                 </span>
               </div>
 
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('sendAddressDialog.estimatedFee')
                 }}</span>
-                <span class="text-grey-7 text-right" data-test="review-fee">
+                <span class="send-muted text-right" data-test="review-fee">
                   {{ feeText }}
                 </span>
               </div>
@@ -293,11 +285,11 @@
                 v-if="recoveryMode"
                 class="row justify-between items-center q-py-xs"
               >
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('outgoing.recoveryMaximumNetworkFees')
                 }}</span>
                 <span
-                  class="text-grey-7 text-right"
+                  class="send-muted text-right"
                   data-test="recovery-maximum-network-fees"
                   >{{ recoveryMaximumNetworkFees }}</span
                 >
@@ -318,7 +310,7 @@
                 </div>
               </template>
 
-              <q-separator />
+              <UiSeparator />
 
               <div class="row justify-between items-center q-py-xs">
                 <span class="text-subtitle2">{{
@@ -338,9 +330,9 @@
                 </span>
               </div>
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section
+          <UiCardSection
             v-if="recoveryMode"
             class="q-pt-none"
             role="status"
@@ -353,36 +345,37 @@
                   : 'outgoing.reasonStampRecoveryFeeRequired',
               )
             }}
-          </q-card-section>
+          </UiCardSection>
 
           <!-- Refused over the reviewed fee: nothing was sent; the fee and total above are the
                new quote, which bounds the payment if the user confirms again. -->
-          <q-card-section
+          <UiCardSection
             v-if="feeChanged"
             class="q-pt-none"
             role="alert"
             data-test="review-fee-changed"
           >
-            <q-banner dense rounded class="app-banner--warning">
+            <UiBanner dense rounded tone="warning" class="app-banner--warning">
               {{ $t('sendAddressDialog.feeChanged') }}
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
-          <q-card-section class="q-pt-none">
-            <q-banner
-              class="bg-blue-1 text-primary q-pa-sm"
+          <UiCardSection class="q-pt-none">
+            <UiBanner
+              tone="neutral"
+              class="app-banner--neutral q-pa-sm"
               rounded
               data-test="review-stealth-notice"
             >
               <template #avatar>
-                <q-icon name="lock" color="primary" />
+                <UiIcon name="lock" color="primary" />
               </template>
               {{ $t('sendContactDialog.stealthNotice') }}
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
-          <q-card-actions align="right" class="wrap">
-            <q-btn
+          <UiCardActions align="right" class="wrap">
+            <UiButton
               :disable="sending"
               :label="$t('sendContactDialog.edit')"
               flat
@@ -390,7 +383,7 @@
               data-test="review-cancel-button"
               @click="cancelReview"
             />
-            <q-btn
+            <UiButton
               :disable="
                 sending ||
                 quote.state === 'estimating' ||
@@ -408,10 +401,10 @@
               data-test="review-confirm-button"
               @click="confirmSend"
             />
-          </q-card-actions>
-        </q-card>
-      </q-page>
-    </q-page-container>
+          </UiCardActions>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -424,6 +417,23 @@ import {
   ref,
   watch,
 } from 'vue'
+import {
+  UiAvatar,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiHeader,
+  UiIcon,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiToolbar,
+} from 'src/components/ui'
 import { useRoute, useRouter } from 'vue-router'
 import {
   activeChain,
@@ -478,6 +488,23 @@ function paymentReleased(
 }
 
 export default defineComponent({
+  components: {
+    UiAvatar,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiHeader,
+    UiIcon,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+    UiToolbar,
+  },
   setup() {
     const $t = useTranslate()
     const route = useRoute()
@@ -1049,3 +1076,13 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.send-muted {
+  color: var(--q-color-text-secondary, currentColor);
+  opacity: 0.78;
+}
+.send-selected-contact {
+  background: var(--q-color-bg-surface, var(--q-color-bg-active));
+}
+</style>

@@ -78,12 +78,17 @@ describe('Receive balance', () => {
         mocks: { $t: t },
         stubs: {
           ...Object.fromEntries(
-            ['q-page-container', 'q-page', 'q-card', 'q-card-section'].map(
-              n => [n, { template: '<div><slot /></div>' }],
-            ),
+            [
+              'UiPageContainer',
+              'UiPage',
+              'UiCard',
+              'UiCardSection',
+              'UiCardActions',
+              'UiSeparator',
+            ].map(n => [n, { template: '<div><slot /></div>' }]),
           ),
-          QInput: { template: '<div><slot name="after" /></div>' },
-          QBtn: {
+          UiInput: { template: '<div><slot name="after" /></div>' },
+          UiButton: {
             props: ['disable'],
             template: '<button :disabled="disable"><slot /></button>',
           },

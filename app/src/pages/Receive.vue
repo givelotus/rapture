@@ -1,13 +1,13 @@
 <template>
-  <q-page-container>
-    <q-page class="q-ma-none q-pa-sm">
-      <q-card>
-        <q-card-section>
+  <UiPageContainer>
+    <UiPage class="q-ma-none q-pa-sm">
+      <UiCard>
+        <UiCardSection>
           <div class="text-h6" id="receive-balance-heading">
             {{ $t('receiveBitcoinDialog.walletStatus') }}
           </div>
-        </q-card-section>
-        <q-card-section>
+        </UiCardSection>
+        <UiCardSection>
           <div
             class="text-bold text-subtitle1 text-center"
             role="status"
@@ -32,9 +32,9 @@
           >
             {{ $t('receiveBitcoinDialog.noFundsHint') }}
           </div>
-        </q-card-section>
-        <q-separator />
-        <q-card-section>
+        </UiCardSection>
+        <UiSeparator />
+        <UiCardSection>
           <div class="row">
             <qrcode-vue
               v-if="displayAddress"
@@ -45,15 +45,15 @@
             />
           </div>
           <div class="row">
-            <q-input
+            <UiInput
               class="fit"
               filled
-              auto-grow
+              autogrow
               v-model="displayAddress"
               readonly
             >
               <template #after>
-                <q-btn
+                <UiButton
                   dense
                   color="primary"
                   flat
@@ -64,15 +64,15 @@
                   @click="copyAddress"
                 />
               </template>
-            </q-input>
+            </UiInput>
           </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn :label="$t('close')" color="primary" @click="close" />
-        </q-card-actions>
-      </q-card>
-    </q-page>
-  </q-page-container>
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton :label="$t('close')" color="primary" @click="close" />
+        </UiCardActions>
+      </UiCard>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script lang="ts">
@@ -82,6 +82,16 @@ import { useRouter } from 'vue-router'
 
 import QrcodeVue from 'qrcode.vue'
 import { copyToClipboard } from 'quasar'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+} from 'src/components/ui'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 import { useBalance } from 'src/composables/useBalance'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
@@ -151,6 +161,14 @@ export default defineComponent({
   },
   components: {
     QrcodeVue,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiInput,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
   },
 })
 </script>

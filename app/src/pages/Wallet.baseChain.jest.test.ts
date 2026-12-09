@@ -161,41 +161,42 @@ function mountWallet() {
           props: ['address'],
           template: '<span>{{ address }}</span>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue'],
           template:
             '<div data-testid="wallet-address">{{ modelValue }}<slot name="append" /></div>',
         },
-        QBtn: {
+        UiButton: {
           props: ['disable', 'label'],
           template: '<button :disabled="disable">{{ label }}<slot /></button>',
         },
+        UiTabs: {
+          props: ['items', 'modelValue'],
+          template:
+            '<div><button v-for="item in items" :key="item.value" type="button" @click="$emit(\'update:modelValue\', item.value)"><slot name="trigger" :item="item" :active="modelValue === item.value" /></button></div>',
+        },
+        UiListItem: {
+          template:
+            '<div><slot name="avatar" /><slot /><slot name="side" /></div>',
+        },
         ...Object.fromEntries(
           [
-            'q-header',
-            'q-toolbar',
-            'q-toolbar-title',
-            'q-page-container',
-            'q-page',
-            'q-scroll-area',
-            'q-card',
-            'q-card-section',
-            'q-card-actions',
-            'q-separator',
-            'q-badge',
-            'q-skeleton',
-            'q-tabs',
-            'q-tab',
-            'q-tab-panels',
-            'q-tab-panel',
-            'q-tooltip',
-            'q-icon',
-            'q-list',
-            'q-item',
-            'q-item-section',
-            'q-item-label',
-            'q-banner',
-            'q-avatar',
+            'UiHeader',
+            'UiToolbar',
+            'UiPageContainer',
+            'UiPage',
+            'UiScrollArea',
+            'UiCard',
+            'UiCardSection',
+            'UiCardActions',
+            'UiSeparator',
+            'UiBadge',
+            'UiSkeleton',
+            'UiTooltip',
+            'UiIcon',
+            'UiList',
+            'UiBanner',
+            'UiAvatar',
           ].map(n => [n, { template: '<div><slot /></div>' }]),
         ),
       },
@@ -303,7 +304,7 @@ describe('Wallet page with Lotus v2 as the main balance', () => {
     const panels = wrapper.get('[data-testid="wallet-tab-panels"]')
     expect(panels.attributes('animated')).toBeUndefined()
     expect(panels.classes()).not.toContain('column')
-    const swapPanel = panels.get('[name="swap"]')
+    const swapPanel = panels.get('[data-panel="swap"]')
     expect(
       swapPanel.find('[data-testid="native-transfer-history"]').exists(),
     ).toBe(false)

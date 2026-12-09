@@ -130,35 +130,35 @@ const RECIPIENT = '0x000000000000000000000000000000000000dEaD'
 const CONTACT = '0x2222222222222222222222222222222222222222'
 
 const stubs = {
-  QHeader: { template: '<header><slot /></header>' },
-  QToolbar: { template: '<div><slot /></div>' },
-  QToolbarTitle: { template: '<div><slot /></div>' },
-  QPageContainer: { template: '<div><slot /></div>' },
-  QPage: { template: '<div><slot /></div>' },
-  QCard: { template: '<div class="q-card"><slot /></div>' },
-  QCardSection: { template: '<div><slot /></div>' },
-  QCardActions: { template: '<div><slot /></div>' },
-  QList: { template: '<div><slot /></div>' },
-  QItem: { template: '<div @click="$emit(\'click\')"><slot /></div>' },
-  QItemSection: { template: '<div><slot /></div>' },
-  QItemLabel: { template: '<div><slot /></div>' },
-  QAvatar: { template: '<div><slot /></div>' },
-  QInput: {
+  UiHeader: { template: '<header><slot /></header>' },
+  UiToolbar: { template: '<div><slot /></div>' },
+  UiPageContainer: { template: '<div><slot /></div>' },
+  UiPage: { template: '<div><slot /></div>' },
+  UiCard: { template: '<div class="ui-card"><slot /></div>' },
+  UiCardSection: { template: '<div><slot /></div>' },
+  UiCardActions: { template: '<div><slot /></div>' },
+  UiList: { template: '<div><slot /></div>' },
+  UiListItem: {
+    template:
+      '<div @click="$emit(\'click\')"><slot name="avatar" /><slot /><slot name="side" /></div>',
+  },
+  UiAvatar: { template: '<div><slot /></div>' },
+  UiInput: {
     props: ['modelValue', 'disable'],
     emits: ['update:modelValue'],
     inheritAttrs: false,
     template:
       '<input v-bind="$attrs" :value="modelValue" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   },
-  QBtn: {
+  UiButton: {
     props: ['label', 'disable', 'loading'],
     template:
       '<button :disabled="disable || loading" @click="$emit(\'click\')">{{ label }}<slot /></button>',
   },
-  QBanner: { template: '<div><slot /></div>' },
-  QIcon: { template: '<i />' },
-  QSeparator: { template: '<hr />' },
-  QSpinner: { template: '<i />' },
+  UiBanner: { template: '<div><slot /></div>' },
+  UiIcon: { template: '<i />' },
+  UiSeparator: { template: '<hr />' },
+  UiSpinner: { template: '<i />' },
   QrScannerDialog: { template: '<div />' },
 }
 
