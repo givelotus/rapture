@@ -135,7 +135,8 @@ const DrawerStub = defineComponent({
         'div',
         {
           'data-testid': 'drawer',
-          'class': 'q-drawer',
+          'data-ui-drawer': '',
+          'class': 'ui-drawer',
           'data-open': String(props.modelValue),
           'data-breakpoint': String(props.breakpoint),
         },
@@ -210,7 +211,7 @@ async function phone(start: string) {
       directives: { ripple: {} },
       components: { ...quasarStubs, QLayout: LayoutStub, QDrawer: DrawerStub },
       provide: { _q_: $q },
-      stubs: { RouterView: true },
+      stubs: { RouterView: true, UiLayout: LayoutStub, UiDrawer: DrawerStub },
       mocks: {
         $q,
         $t: translate,
@@ -350,10 +351,7 @@ describe("the drawer's balance opens the Wallet tab", () => {
     const messages = historyPosition()
     ;(w.vm as any).toggleMyDrawerOpen()
     await flushPromises()
-    await tap(
-      w,
-      '.drawer-balance-item .q-item__section, .drawer-balance-item > *',
-    )
+    await tap(w, '.drawer-balance-item [role="button"]')
     expect(router.currentRoute.value.path).toBe('/wallet')
     expect(historyPosition()).toBe(messages + 1)
     await userBack(router)

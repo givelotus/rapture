@@ -340,7 +340,7 @@ try {
     const button = document.querySelector('button[aria-label="Forum settings"]');
     const root = document.querySelector('[data-test="forum-topic"]');
     const field = root.matches('input,textarea') ? root : root.querySelector('input,textarea');
-    return { expanded: button?.getAttribute('aria-expanded'), rootTag: root.tagName, fieldTag: field.tagName, drawerClass: field.closest('.q-drawer')?.className };
+    return { expanded: button?.getAttribute('aria-expanded'), rootTag: root.tagName, fieldTag: field.tagName, drawerClass: field.closest('.ui-drawer')?.className };
   })()`),
   )
   await evaluate(
@@ -358,7 +358,7 @@ try {
   await input('forum-topic', 'news')
   await pressEnter('[data-test="forum-topic"]')
   await until(`${forumState}.selectedTopic==='news'`)
-  // Drive the real drawer's QInput. One wei above Number's precise integer range.
+  // Drive the real drawer's UiInput. One wei above Number's precise integer range.
   const threshold = '0.009007199254740993'
   await input('forum-threshold', threshold)
   await until(`${forumState}.voteThreshold===${JSON.stringify(threshold)}`)
@@ -544,9 +544,7 @@ try {
     await transformed(event)
   }
   await call('Fetch.enable', {
-    patterns: [
-      { urlPattern: '*/api/v1/topics?*', requestStage: 'Response' },
-    ],
+    patterns: [{ urlPattern: '*/api/v1/topics?*', requestStage: 'Response' }],
   })
   const refresh = `(async()=>{
     const m=await import('/src/stores/forum.ts');
@@ -675,10 +673,7 @@ try {
   interceptResponse = async event => {
     const url = new URL(event.params.request.url)
     const query = url.searchParams
-    if (
-      url.pathname !== '/api/v1/topics' ||
-      query.get('topic') !== 'news'
-    ) {
+    if (url.pathname !== '/api/v1/topics' || query.get('topic') !== 'news') {
       await call('Fetch.continueRequest', { requestId: event.params.requestId })
       return
     }
@@ -916,9 +911,7 @@ try {
     })
   }
   await call('Fetch.enable', {
-    patterns: [
-      { urlPattern: '*/api/v1/topics?*', requestStage: 'Request' },
-    ],
+    patterns: [{ urlPattern: '*/api/v1/topics?*', requestStage: 'Request' }],
   })
   const beforeOversize = await evaluate(
     `JSON.stringify(${forumState}.messages.filter(row=>row.topic==='news'))`,
