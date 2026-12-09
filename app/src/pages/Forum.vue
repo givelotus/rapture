@@ -5,11 +5,11 @@
       class="row items-center q-px-sm q-py-xs q-mx-sm q-mb-md active-topic-banner rounded-borders"
       data-test="forum-active-topic-banner"
     >
-      <q-icon name="filter_alt" size="18px" class="q-mr-xs text-grey-6" />
-      <span class="text-caption text-grey-7 q-mr-xs"
+      <UiIcon name="filter_alt" size="18px" class="q-mr-xs forum-muted" />
+      <span class="text-caption forum-muted q-mr-xs"
         >{{ $t('forum.filteredBy') }}:</span
       >
-      <q-chip
+      <UiChip
         dense
         removable
         size="sm"
@@ -20,9 +20,9 @@
         @remove="clearFilter"
       >
         #{{ selectedTopic }}
-      </q-chip>
-      <q-space />
-      <q-btn
+      </UiChip>
+      <div class="col" />
+      <UiButton
         flat
         dense
         no-caps
@@ -38,8 +38,8 @@
       class="row items-center q-px-sm q-py-xs q-mx-sm q-mb-md active-topic-banner rounded-borders"
       data-test="forum-vote-filter-banner"
     >
-      <q-icon name="filter_list" size="18px" class="q-mr-xs text-grey-6" />
-      <q-chip
+      <UiIcon name="filter_list" size="18px" class="q-mr-xs forum-muted" />
+      <UiChip
         dense
         removable
         size="sm"
@@ -58,14 +58,14 @@
                 unit: chainUnit,
               })
         }}
-      </q-chip>
+      </UiChip>
       <span
-        class="text-caption text-grey-7 q-ml-xs"
+        class="text-caption forum-muted q-ml-xs"
         data-test="feed-vote-filter-hidden"
         >{{ $t('forum.hiddenCount', { count: hiddenByVoteCount }) }}</span
       >
-      <q-space />
-      <q-btn
+      <div class="col" />
+      <UiButton
         flat
         dense
         no-caps
@@ -82,14 +82,19 @@
         class="q-pa-sm"
         data-test="forum-outage-banner"
       >
-        <q-banner rounded class="bg-negative text-white" role="alert">
+        <UiBanner
+          rounded
+          tone="error"
+          class="bg-negative text-white"
+          role="alert"
+        >
           <template #avatar>
-            <q-icon name="cloud_off" color="white" />
+            <UiIcon name="cloud_off" color="white" />
           </template>
           <div class="text-weight-bold">{{ $t('forum.outageTitle') }}</div>
           <div>{{ $t('forum.outageBanner') }}</div>
           <template #action>
-            <q-btn
+            <UiButton
               flat
               color="white"
               :label="$t('forum.retry')"
@@ -98,21 +103,26 @@
               @click="retryRefresh"
             />
           </template>
-        </q-banner>
+        </UiBanner>
       </div>
       <div
         v-else-if="outageStatus === 'degraded'"
         class="q-pa-sm"
         data-test="forum-degraded-banner"
       >
-        <q-banner rounded class="bg-warning text-dark" role="alert">
+        <UiBanner
+          rounded
+          tone="warning"
+          class="bg-warning text-dark"
+          role="alert"
+        >
           <template #avatar>
-            <q-icon name="sync_problem" color="dark" />
+            <UiIcon name="sync_problem" color="dark" />
           </template>
           <div class="text-weight-bold">{{ $t('forum.degradedTitle') }}</div>
           <div>{{ $t('forum.degradedBanner') }}</div>
           <template #action>
-            <q-btn
+            <UiButton
               flat
               color="dark"
               :label="$t('forum.retry')"
@@ -121,7 +131,7 @@
               @click="retryRefresh"
             />
           </template>
-        </q-banner>
+        </UiBanner>
       </div>
       <template v-for="message in sortedPosts" :key="message.payloadDigest">
         <forum-post
@@ -135,7 +145,7 @@
     <!-- Ticket #61: hasFetchedOnce distinguishes "still loading" from "loaded, really no posts" -->
     <template v-else-if="!hasFetchedOnce">
       <div>
-        <q-spinner-puff class="absolute-center" color="purple" size="20rem" />
+        <UiSpinner class="absolute-center" color="primary" size="4rem" />
       </div>
     </template>
     <!-- Ticket #533: when initial refresh experiences an outage, exit loading and render clear alert with retry -->
@@ -145,12 +155,12 @@
         data-test="forum-outage-state"
         role="alert"
       >
-        <q-icon name="cloud_off" size="4rem" color="negative" class="q-mb-md" />
+        <UiIcon name="cloud_off" size="4rem" color="negative" class="q-mb-md" />
         <div class="text-h6 q-mb-sm">{{ $t('forum.outageTitle') }}</div>
-        <div class="text-body2 text-grey-7 q-mb-md">
+        <div class="text-body2 forum-muted q-mb-md">
           {{ $t('forum.outageDescription') }}
         </div>
-        <q-btn
+        <UiButton
           color="primary"
           :label="$t('forum.retry')"
           :loading="isRefreshing"
@@ -162,14 +172,19 @@
     <!-- Ticket #533: partial topic failure with no posts rendered reports degraded state with retry -->
     <template v-else-if="outageStatus === 'degraded'">
       <div class="q-pa-sm" data-test="forum-degraded-banner">
-        <q-banner rounded class="bg-warning text-dark q-mb-md" role="alert">
+        <UiBanner
+          rounded
+          tone="warning"
+          class="bg-warning text-dark q-mb-md"
+          role="alert"
+        >
           <template #avatar>
-            <q-icon name="sync_problem" color="dark" />
+            <UiIcon name="sync_problem" color="dark" />
           </template>
           <div class="text-weight-bold">{{ $t('forum.degradedTitle') }}</div>
           <div>{{ $t('forum.degradedBanner') }}</div>
           <template #action>
-            <q-btn
+            <UiButton
               flat
               color="dark"
               :label="$t('forum.retry')"
@@ -178,11 +193,11 @@
               @click="retryRefresh"
             />
           </template>
-        </q-banner>
+        </UiBanner>
       </div>
-      <div class="column items-center text-center text-grey q-pa-xl">
+      <div class="column items-center text-center forum-muted q-pa-xl">
         <div class="q-mb-sm">{{ $t('forum.noPosts') }}</div>
-        <q-btn
+        <UiButton
           v-if="selectedTopic"
           flat
           dense
@@ -195,9 +210,9 @@
       </div>
     </template>
     <template v-else>
-      <div class="column items-center text-center text-grey q-pa-xl">
+      <div class="column items-center text-center forum-muted q-pa-xl">
         <div class="q-mb-sm">{{ $t('forum.noPosts') }}</div>
-        <q-btn
+        <UiButton
           v-if="selectedTopic"
           flat
           dense
@@ -224,12 +239,24 @@ import { useForumStore } from 'src/stores/forum'
 import { peekActiveWallet } from 'src/composables/useActiveWallet'
 import { sortPostsByMode } from '../utils/sorting'
 
+import {
+  UiBanner,
+  UiButton,
+  UiChip,
+  UiIcon,
+  UiSpinner,
+} from 'src/components/ui'
 import ForumPost from '../components/forum/ForumPost.vue'
 
 export default defineComponent({
   props: {},
   components: {
     ForumPost,
+    UiBanner,
+    UiButton,
+    UiChip,
+    UiIcon,
+    UiSpinner,
   },
   emits: ['set-topic'],
   setup() {
@@ -349,12 +376,20 @@ export default defineComponent({
   padding: 8px 0 32px;
 }
 
+.forum-muted {
+  color: var(--q-color-text-secondary);
+}
+
 .active-topic-banner {
   border: 1px solid rgba(0, 0, 0, 0.08);
   background: rgba(0, 0, 0, 0.03);
 }
 
 body.body--dark {
+  .forum-muted {
+    color: var(--q-color-text-secondary);
+  }
+
   .active-topic-banner {
     border-color: rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.04);

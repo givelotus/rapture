@@ -136,6 +136,15 @@ controls.QChip = defineComponent({
           : null,
       ]),
 })
+controls.UiChip = controls.QChip
+controls.UiPageContainer = simple
+controls.UiPage = simple
+controls.UiFooter = simple
+controls.UiBanner = simple
+controls.UiCard = simple
+controls.UiButton = controls.QBtn
+controls.UiInput = controls.QInput
+controls.UiTooltip = simple
 async function selectFile(root: ReturnType<typeof mount>, file: File) {
   const input = root.get('input[type="file"]')
   Object.defineProperty(input.element, 'files', {
@@ -213,6 +222,10 @@ async function mountedEmails() {
         ChatInput: simple,
         ChatMessageReply: simple,
         ChatBannerStack: simple,
+        UiButton: controls.QBtn,
+        UiChip: controls.QChip,
+        UiInput: controls.QInput,
+        UiTooltip: simple,
       },
       mocks: {
         $q: { dark: { isActive: false } },

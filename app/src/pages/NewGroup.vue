@@ -1,9 +1,9 @@
 <template>
   <div class="column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
         <!-- The form's own cancel when it is shown (it stops the member lookups first). -->
-        <q-btn
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -12,21 +12,21 @@
           data-test="new-group-back"
           @click="back"
         />
-        <q-toolbar-title class="h6">{{
-          $t('groupChat.createGroupTitle')
-        }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+        <div class="text-h6 col ellipsis">
+          {{ $t('groupChat.createGroupTitle') }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="new-group-page q-pa-sm"
         :style-fn="pageStyle"
         data-test="new-group-page"
       >
         <template v-if="invalidMembers || unavailableReason">
-          <q-banner class="text-negative" role="alert">{{
+          <UiBanner tone="error" class="text-negative" role="alert">{{
             $t(invalidMembers ? 'groupChat.invalidMembers' : unavailableReason)
-          }}</q-banner>
+          }}</UiBanner>
         </template>
         <new-group-form
           v-else
@@ -35,14 +35,23 @@
           :initial-members="initialMembers"
           @cancel="cancel"
         />
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import {
+  UiBanner,
+  UiButton,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 import NewGroupForm from '../components/chat/NewGroupForm.vue'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { activeChain } from '@frank/wallet/chain'
@@ -52,7 +61,15 @@ import { returnTo } from '../utils/navigation'
 
 export default defineComponent({
   name: 'NewGroupPage',
-  components: { NewGroupForm },
+  components: {
+    NewGroupForm,
+    UiBanner,
+    UiButton,
+    UiHeader,
+    UiPage,
+    UiPageContainer,
+    UiToolbar,
+  },
   setup() {
     const route = useRoute()
     const router = useRouter()
@@ -93,7 +110,7 @@ export default defineComponent({
     return {
       form,
       back,
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
       initialMembers,
       invalidMembers,
       unavailableReason,

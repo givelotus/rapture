@@ -1,37 +1,38 @@
 <template>
-  <q-page-container>
-    <q-page class="q-ma-none q-pa-sm">
-      <q-card>
-        <q-card-section>
+  <UiPageContainer>
+    <UiPage class="q-ma-none q-pa-sm">
+      <UiCard>
+        <UiCardSection>
           <div class="text-h6">{{ $t('newTopicDialog.newTopic') }}</div>
-        </q-card-section>
-        <q-card-section>
-          <q-input
+        </UiCardSection>
+        <UiCardSection>
+          <UiInput
+            ref="topicInput"
             v-model="topic"
             outlined
             dense
-            reactive-rules
             :rules="[
-              val => val.length > 3 || $t('newTopicDialog.topicNameMinLength'),
               val =>
-                /^[a-zA-Z0-9.]+$/.test(val) ||
+                String(val ?? '').length > 3 ||
+                $t('newTopicDialog.topicNameMinLength'),
+              val =>
+                /^[a-zA-Z0-9.]+$/.test(String(val ?? '')) ||
                 $t('newTopicDialog.topicNameRules'),
             ]"
             :placeholder="$t('newTopicDialog.enterTopic')"
-            ref="topicInput"
             data-test="add-topic-input"
             @keydown.enter.prevent="addTopic()"
           />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton
             flat
             no-caps
             :label="$t('newTopicDialog.cancel')"
             data-test="add-topic-cancel-btn"
             @click="cancel"
           />
-          <q-btn
+          <UiButton
             :disable="topic === ''"
             unelevated
             no-caps
@@ -40,10 +41,10 @@
             data-test="add-topic-submit-btn"
             @click="addTopic()"
           />
-        </q-card-actions>
-      </q-card>
-    </q-page>
-  </q-page-container>
+        </UiCardActions>
+      </UiCard>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script lang="ts">
@@ -51,11 +52,28 @@ import { goBack } from 'src/utils/navigation'
 import { forumTopicLocation } from 'src/utils/forum-topic'
 import { defineComponent, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { QInput } from 'quasar'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+} from 'src/components/ui'
 
 import { useTopicStore } from 'src/stores/topics'
 
 export default defineComponent({
+  components: {
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiInput,
+    UiPage,
+    UiPageContainer,
+  },
   setup() {
     const topicStore = useTopicStore()
     const router = useRouter()
@@ -73,7 +91,7 @@ export default defineComponent({
     }
     return {
       topic,
-      topicInput: ref<QInput | null>(null),
+      topicInput: ref<{ focus?: () => void } | null>(null),
       addTopic,
       cancel,
     }
@@ -82,7 +100,7 @@ export default defineComponent({
     if (!this.topicInput) {
       return
     }
-    this.topicInput.focus()
+    this.topicInput.focus?.()
   },
 })
 </script>

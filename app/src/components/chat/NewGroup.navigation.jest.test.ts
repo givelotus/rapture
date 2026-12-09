@@ -20,7 +20,7 @@ runtime.ResizeObserver = class {
 }
 jest.requireActual('quasar/dist/quasar.umd.prod.js')
 const quasar = runtime.Quasar
-const { QLayout, QInput, QBtn } = quasar
+const { QLayout, QInput } = quasar
 import { UiCombobox, UiInput } from 'src/components/ui'
 import ChatList from './ChatList.vue'
 import NewGroup from '../../pages/NewGroup.vue'
@@ -172,7 +172,7 @@ it('opens the real group form from the toolbar, validates, selects a member, and
     expect(router.currentRoute.value.path).toBe('/new-group')
     expect(wrapper.get('[data-test="new-group-form"]').isVisible()).toBe(true)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
-    expect(wrapper.getComponent(QBtn).exists()).toBe(true)
+    expect(wrapper.find('button.ui-btn').exists()).toBe(true)
     expect(
       wrapper.get('[data-test="create-group-submit"]').attributes('disabled'),
     ).toBeDefined()

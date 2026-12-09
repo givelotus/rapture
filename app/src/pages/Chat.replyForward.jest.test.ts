@@ -112,7 +112,10 @@ describe('Chat Reply and Forward flows', () => {
           },
         },
         stubs: {
-          QScrollArea: {
+          UiPageContainer: { template: '<div><slot /></div>' },
+          UiPage: { template: '<div><slot /></div>' },
+          UiFooter: { template: '<div><slot /></div>' },
+          UiScrollArea: {
             template: '<div><slot /></div>',
             methods: {
               getScrollTarget: () => ({ scrollTop: 0, scrollHeight: 0 }),
