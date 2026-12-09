@@ -7,18 +7,9 @@
  * locking down explicitly, not just implicitly trusted via DOMPurify's own test suite.
  *
  * Needs the jsdom environment explicitly: this project's jest config sets no default
- * `testEnvironment` (jest defaults to "node"), and both DOMPurify and Quasar's `getPaletteColor`
- * need a real `window`/`document` -- confirmed live, both throw under the default node environment
- * (`DOMPurify.sanitize is not a function`, `getPaletteColor` reading computed CSS custom
- * properties). No other test in this suite exercises `renderMarkdown`/`purify` today, so there was
- * no existing pattern to match.
- *
- * `quasar`'s `colors.getPaletteColor` is mocked: it resolves real theme CSS custom properties,
- * which aren't present without Quasar's own stylesheet mounted (confirmed live -- unmocked, it
- * returns "#000000" for every palette name in this bare jsdom environment, making the dark-mode
- * link-color test meaningless). The mock isolates the one thing `renderMarkdown` actually controls
- * -- which palette name it asks for -- from Quasar's real color resolution, which is out of scope
- * for this file's own tests.
+ * `testEnvironment` (jest defaults to "node"), and DOMPurify needs a real `window`/`document`
+ * -- confirmed live, it throws under the default node environment (`DOMPurify.sanitize is not
+ * a function`).
  */
 import DOMPurify from 'dompurify'
 import * as markedModule from 'marked'
@@ -38,12 +29,6 @@ import {
   decodeHtmlEntities,
   cleanEmailSnippet,
 } from './markdown-plain-text'
-
-jest.mock('quasar', () => ({
-  colors: {
-    getPaletteColor: jest.fn((name: string) => `mock-color(${name})`),
-  },
-}))
 
 describe('renderMarkdown', () => {
   beforeEach(() => {
@@ -115,14 +100,14 @@ describe('renderMarkdown', () => {
     const html = renderMarkdown('[click me](https://example.com)', false)
     expect(html).toContain('target="_blank"')
     expect(html).toContain('href="https://example.com"')
-    expect(html).toContain('style="color: mock-color(blue)"')
+    expect(html).toContain('style="color: #2196f3"')
   })
 
-  it('asks for the "blue" palette in light mode and "blue-2" in dark mode', () => {
+  it('uses the light-mode blue hex in light mode and dark-mode blue-2 hex in dark mode', () => {
     const lightHtml = renderMarkdown('[x](https://example.com)', false)
     const darkHtml = renderMarkdown('[x](https://example.com)', true)
-    expect(lightHtml).toContain('style="color: mock-color(blue)"')
-    expect(darkHtml).toContain('style="color: mock-color(blue-2)"')
+    expect(lightHtml).toContain('style="color: #2196f3"')
+    expect(darkHtml).toContain('style="color: #90caf9"')
   })
 
   it('wraps blockquotes in a styled div instead of a bare <blockquote>', () => {
@@ -175,8 +160,8 @@ describe('renderMarkdown', () => {
     const light = renderMarkdown(input, false)
     const dark = renderMarkdown(input, true)
 
-    expect(light).toContain('style="color: mock-color(blue)"')
-    expect(dark).toContain('style="color: mock-color(blue-2)"')
+    expect(light).toContain('style="color: #2196f3"')
+    expect(dark).toContain('style="color: #90caf9"')
     expect(light).not.toBe(dark)
     expect(sanitizeSpy).toHaveBeenCalledTimes(2)
 
@@ -361,7 +346,7 @@ describe('content that may fetch nothing (a direct message)', () => {
 
   it('keeps the link colour and the quote bar it writes itself', () => {
     const html = renderMarkdown('[a](https://x.example)\n\n> q', true, true, [])
-    expect(html).toContain('style="color: mock-color(blue-2)"')
+    expect(html).toContain('style="color: #90caf9"')
     expect(html).toContain('border-left: 2px solid')
   })
 })

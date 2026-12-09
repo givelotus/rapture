@@ -1,11 +1,14 @@
 /** @jest-environment jsdom */
 
-const createNotification = jest.fn()
-const openURL = jest.fn()
+const showToast = jest.fn()
+const openExternalUrl = jest.fn()
 
-jest.mock('quasar', () => ({
-  Notify: { create: createNotification },
-  openURL,
+jest.mock('src/components/ui', () => ({
+  toastController: { show: showToast },
+}))
+
+jest.mock('./external-url', () => ({
+  openExternalUrl,
 }))
 
 import { createPinia, setActivePinia } from 'pinia'
@@ -26,7 +29,7 @@ describe('errorNotify', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    createNotification.mockReset()
+    showToast.mockReset()
     consoleError = jest
       .spyOn(console, 'error')
       .mockImplementation(() => undefined)
@@ -43,30 +46,28 @@ describe('errorNotify', () => {
       shortMessage: externalMarkup,
     })
 
-    expect(createNotification).toHaveBeenNthCalledWith(
+    expect(showToast).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
         message: 'Something went wrong. Please try again.',
-        html: false,
+        tone: 'negative',
       }),
     )
-    expect(createNotification).toHaveBeenNthCalledWith(
+    expect(showToast).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
         message: 'Something went wrong. Please try again.',
-        html: false,
+        tone: 'negative',
       }),
     )
-    expect(createNotification.mock.calls.flat().join(' ')).not.toContain(
-      externalMarkup,
-    )
+    expect(showToast.mock.calls.flat().join(' ')).not.toContain(externalMarkup)
   })
 
   it('resolves a caller-selected fallback key in the current locale', () => {
     errorNotify(new Error('rpc down'), {
       fallbackKey: 'walletPanel.failedLoadAddress',
     })
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message: 'Could not derive wallet address',
       }),
@@ -76,7 +77,7 @@ describe('errorNotify', () => {
     errorNotify(new Error('rpc down'), {
       fallbackKey: 'walletPanel.failedLoadAddress',
     })
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message: 'Impossible de dériver l’adresse du portefeuille',
       }),
@@ -90,10 +91,10 @@ describe('errorNotify', () => {
       fallbackKey: 'notifications.doesNotExist',
     })
 
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message: 'Une erreur s’est produite. Veuillez réessayer.',
-        html: false,
+        tone: 'negative',
       }),
     )
   })
@@ -104,15 +105,15 @@ describe('errorNotify', () => {
 
     errorNotify(new Error('provider transaction dump'), { safeMessage })
 
-    expect(createNotification).toHaveBeenLastCalledWith(
-      expect.objectContaining({ message: safeMessage, html: false }),
+    expect(showToast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: safeMessage, tone: 'negative' }),
     )
   })
 })
 
 describe('infoNotify', () => {
   beforeEach(() => {
-    createNotification.mockReset()
+    showToast.mockReset()
     document.body.innerHTML = ''
     ;(globalThis as { topicXss?: boolean }).topicXss = false
   })
@@ -120,14 +121,10 @@ describe('infoNotify', () => {
   it('renders relay-authored notification content as text, never HTML', () => {
     const payload = '<img src=x onerror="globalThis.topicXss=true">'
     const message = `Post created in ${payload}.`
-    createNotification.mockImplementationOnce(
-      ({ message: rendered, html }: { message: string; html?: boolean }) => {
+    showToast.mockImplementationOnce(
+      ({ message: rendered }: { message: string }) => {
         const notification = document.createElement('div')
-        if (html) {
-          notification.innerHTML = rendered
-        } else {
-          notification.textContent = rendered
-        }
+        notification.textContent = rendered
         document.body.appendChild(notification)
       },
     )
@@ -137,41 +134,43 @@ describe('infoNotify', () => {
     expect(document.body.textContent).toBe(message)
     expect(document.querySelector('img')).toBeNull()
     expect((globalThis as { topicXss?: boolean }).topicXss).toBe(false)
-    expect(createNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ message, html: false }),
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message, tone: 'info' }),
     )
   })
 })
 
 describe('sentTransactionNotify', () => {
   beforeEach(() => {
-    createNotification.mockClear()
-    openURL.mockClear()
+    showToast.mockClear()
+    openExternalUrl.mockClear()
   })
 
   it("opens the transaction's own network explorer", () => {
     sentTransactionNotify('monad-mainnet', '0xabc')
 
-    const notification = createNotification.mock.calls[0]?.[0]
+    const notification = showToast.mock.calls[0]?.[0]
     expect(notification.actions).toHaveLength(1)
 
-    notification.actions[0].handler()
+    notification.actions[0].onClick()
 
-    expect(openURL).toHaveBeenCalledWith('https://monadscan.com/tx/0xabc')
+    expect(openExternalUrl).toHaveBeenCalledWith(
+      'https://monadscan.com/tx/0xabc',
+    )
   })
 
   it('offers no explorer action on a network without an explorer', () => {
     sentTransactionNotify('monad-regtest', '0xabc')
 
-    expect(createNotification.mock.calls[0]?.[0].actions).toEqual([])
-    expect(openURL).not.toHaveBeenCalled()
+    expect(showToast.mock.calls[0]?.[0].actions).toEqual([])
+    expect(openExternalUrl).not.toHaveBeenCalled()
   })
 
   it('does not offer an explorer action without a transaction hash', () => {
     sentTransactionNotify('monad-testnet')
 
-    expect(createNotification.mock.calls[0]?.[0].actions).toEqual([])
-    expect(openURL).not.toHaveBeenCalled()
+    expect(showToast.mock.calls[0]?.[0].actions).toEqual([])
+    expect(openExternalUrl).not.toHaveBeenCalled()
   })
 })
 
@@ -310,18 +309,18 @@ describe('desktopNotify', () => {
 describe('localized notifications (#589)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    createNotification.mockClear()
+    showToast.mockClear()
   })
 
   it('translates addressCopiedNotify in en-us and fr-fr', () => {
     addressCopiedNotify()
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: 'Address copied to clipboard.' }),
     )
 
     useAppearanceStore().locale = 'fr-fr'
     addressCopiedNotify()
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message: 'Adresse copiée dans le presse-papier.',
       }),
@@ -330,7 +329,7 @@ describe('localized notifications (#589)', () => {
 
   it('translates insufficientStampNotify in en-us and fr-fr', () => {
     insufficientStampNotify()
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message: 'Stamp is too small, receiver will not be notified.',
       }),
@@ -338,7 +337,7 @@ describe('localized notifications (#589)', () => {
 
     useAppearanceStore().locale = 'fr-fr'
     insufficientStampNotify()
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message:
           'Le timbre est trop petit, le destinataire ne sera pas notifié.',
@@ -348,7 +347,7 @@ describe('localized notifications (#589)', () => {
 
   it('translates seedCopiedNotify in en-us and fr-fr', () => {
     seedCopiedNotify()
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message: 'Your recovery phrase has been copied to your clipboard.',
       }),
@@ -356,7 +355,7 @@ describe('localized notifications (#589)', () => {
 
     useAppearanceStore().locale = 'fr-fr'
     seedCopiedNotify()
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message:
           'Votre phrase de récupération a été copiée dans votre presse-papier.',
@@ -366,18 +365,18 @@ describe('localized notifications (#589)', () => {
 
   it('translates sentTransactionNotify message and view action in en-us and fr-fr', () => {
     sentTransactionNotify('monad-testnet', '0x123')
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        message: '<div class="text-center"> Sent transaction </div>',
+        message: 'Sent transaction',
         actions: [expect.objectContaining({ label: 'View' })],
       }),
     )
 
     useAppearanceStore().locale = 'fr-fr'
     sentTransactionNotify('monad-testnet', '0x123')
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        message: '<div class="text-center"> Transaction envoyée </div>',
+        message: 'Transaction envoyée',
         actions: [expect.objectContaining({ label: 'Voir' })],
       }),
     )
@@ -385,14 +384,14 @@ describe('localized notifications (#589)', () => {
 
   it('allows custom overrides for notifications', () => {
     addressCopiedNotify('Custom copy message')
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: 'Custom copy message' }),
     )
 
     sentTransactionNotify('monad-testnet', '0x123', 'Custom sent')
-    expect(createNotification).toHaveBeenLastCalledWith(
+    expect(showToast).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        message: '<div class="text-center"> Custom sent </div>',
+        message: 'Custom sent',
       }),
     )
   })

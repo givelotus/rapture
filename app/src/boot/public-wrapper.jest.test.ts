@@ -2,7 +2,6 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defineBoot } from '@quasar/app-vite'
 import axios from 'axios'
 import ts from 'typescript'
 import { createApp } from 'vue'
@@ -46,10 +45,7 @@ it('contextually types the production boot callback with the framework app contr
   ])
 })
 
-it('executes the original callback and installs the production axios singleton', () => {
-  const callback = () => undefined
-  expect(defineBoot(callback)).toBe(callback)
-
+it('executes the plain typed boot function and installs the production axios singleton', () => {
   const app = createApp({})
   Reflect.apply(installAxios, undefined, [{ app }])
   expect(app.config.globalProperties.$axios).toBe(axios)

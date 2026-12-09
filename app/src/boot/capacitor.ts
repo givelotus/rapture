@@ -1,10 +1,11 @@
-import { defineBoot as boot } from '@quasar/app-vite'
 import { Plugins } from '@capacitor/core'
 import { APP_STATE_EVENT } from 'src/composables/useBalance'
 import { handleHardwareBack } from 'src/utils/navigation'
+import type { BootContext } from './types'
+
 const { Browser, App } = Plugins
 
-export default boot(({ app, router }) => {
+export default function bootCapacitor({ app, router }: BootContext): void {
   // Android's Back button: closes an open dialog, menu or drawer, else goes back, and on the
   // start screen leaves the app (utils/navigation). Quasar's own handler is off
   // (quasar.config.js `capacitor.backButton`): it never left the app, since #/ always redirects.
@@ -29,4 +30,4 @@ export default boot(({ app, router }) => {
   app.config.globalProperties.openURL = (url: string) => {
     Browser.open({ url, windowName: '_blank' })
   }
-})
+}

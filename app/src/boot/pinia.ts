@@ -1,6 +1,6 @@
-import { defineBoot as boot } from '@quasar/app-vite'
 import { createPinia } from 'pinia'
 import { nextTick } from 'vue'
+import type { BootContext } from './types'
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import type {
   PiniaPlugin,
@@ -189,7 +189,7 @@ export async function resolveStoreMetadata(
   return metadata
 }
 
-export default boot(({ app }) => {
+export default function bootPinia({ app }: BootContext): void {
   // const walletStore = useWalletStore()
   const pinia = createPinia()
 
@@ -198,4 +198,4 @@ export default boot(({ app }) => {
   const metadataPromise = resolveStoreMetadata(storage)
 
   pinia.use(createStoragePlugin(storage, metadataPromise))
-})
+}
