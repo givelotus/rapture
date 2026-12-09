@@ -10,9 +10,15 @@ import { join } from 'path'
 
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe() {
+      return undefined
+    }
+    unobserve() {
+      return undefined
+    }
+    disconnect() {
+      return undefined
+    }
   }
 }
 import { mount, VueWrapper } from '@vue/test-utils'
@@ -42,6 +48,7 @@ jest.mock('src/stores/my-profile', () => ({
   }),
 }))
 jest.mock('vue-router', () => ({
+  RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
   useRoute: () => ({ path: '/', params: {} }),
   useRouter: () => ({
     push: jest.fn(),
@@ -172,7 +179,7 @@ function render(
       provide: { _q_: $q, ...options.provide },
       stubs: {
         RouterView: true,
-        RouterLink: true,
+        RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
         UiMenu: {
           template:
             '<div><slot name="trigger" /><div data-testid="menu"><slot :close="() => {}" /></div></div>',
@@ -197,7 +204,7 @@ function accessibleName(el: Element): string {
 
 /** Names of every focusable button-like element in the mounted tree. */
 function buttonNames(wrapper: VueWrapper): string[] {
-  return wrapper.findAll('button').map(b => accessibleName(b.element))
+  return wrapper.findAll('button, a').map(b => accessibleName(b.element))
 }
 
 function expectNamedAndDistinct(names: string[], expected: string[]) {
