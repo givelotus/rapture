@@ -1,13 +1,13 @@
 <template>
   <div class="full-width column col">
-    <q-scroll-area
+    <UiScrollArea
       class="q-px-none col full-width"
       data-scroll-key="chat-list"
       :content-style="{ width: '100%', minWidth: '100%' }"
       :content-active-style="{ width: '100%', minWidth: '100%' }"
     >
-      <q-list class="full-width">
-        <q-separator />
+      <UiList class="full-width">
+        <UiSeparator />
         <!-- One bar: search (the remaining width; ⌘K focuses it), then new group, my QR code and
         new chat. The All/Screener filter row stays under it. -->
         <div
@@ -47,49 +47,49 @@
               >×</span
             >
           </div>
-          <q-space v-else />
-          <q-btn
+          <div v-else class="col" />
+          <UiTooltip
             v-if="$status.setup && groupsAvailable"
-            dense
-            flat
-            round
-            icon="group_add"
-            class="chat-toolbar-action"
-            :aria-label="$t('groupChat.newGroup')"
-            data-testid="new-group-btn"
-            @click="openNewGroup"
+            :content="$t('groupChat.newGroup')"
           >
-            <q-tooltip>{{ $t('groupChat.newGroup') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            round
-            icon="qr_code_scanner"
-            class="chat-toolbar-action"
-            :aria-label="$t('contactBookDialog.myQrCode')"
-            data-testid="chat-list-qr-btn"
-            data-test="chat-list-qr-btn"
-            @click="openQrPage"
-          >
-            <q-tooltip>{{ $t('contactBookDialog.myQrCode') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            round
-            icon="add"
-            class="chat-toolbar-action"
-            :aria-label="$t('newContactDialog.startConversation')"
-            data-testid="start-conversation-btn"
-            @click="openNewConversation"
-          >
-            <q-tooltip>{{
-              $t('newContactDialog.startConversation')
-            }}</q-tooltip>
-          </q-btn>
+            <UiButton
+              dense
+              flat
+              round
+              icon="group_add"
+              class="chat-toolbar-action"
+              :aria-label="$t('groupChat.newGroup')"
+              data-testid="new-group-btn"
+              @click="openNewGroup"
+            />
+          </UiTooltip>
+          <UiTooltip :content="$t('contactBookDialog.myQrCode')">
+            <UiButton
+              dense
+              flat
+              round
+              icon="qr_code_scanner"
+              class="chat-toolbar-action"
+              :aria-label="$t('contactBookDialog.myQrCode')"
+              data-testid="chat-list-qr-btn"
+              data-test="chat-list-qr-btn"
+              @click="openQrPage"
+            />
+          </UiTooltip>
+          <UiTooltip :content="$t('newContactDialog.startConversation')">
+            <UiButton
+              dense
+              flat
+              round
+              icon="add"
+              class="chat-toolbar-action"
+              :aria-label="$t('newContactDialog.startConversation')"
+              data-testid="start-conversation-btn"
+              @click="openNewConversation"
+            />
+          </UiTooltip>
         </div>
-        <q-separator />
+        <UiSeparator />
 
         <!-- Paid-Stranger Screener Filter Chips -->
         <div v-if="!compact && $status.setup" class="chat-list-triage-controls">
@@ -169,7 +169,7 @@
           </div>
         </template>
 
-        <q-item
+        <UiListItem
           v-if="
             $status.setup &&
             displayedConversations.length === 0 &&
@@ -178,34 +178,26 @@
           role="status"
           data-test="chat-list-initial-loading"
         >
-          <q-item-section avatar>
-            <q-spinner size="1.25rem" color="primary" aria-hidden="true" />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label>{{
-              $t('chatList.loadingConversations')
-            }}</q-item-label>
-          </q-item-section>
-        </q-item>
+          <template #avatar>
+            <UiSpinner size="1.25rem" color="primary" aria-hidden="true" />
+          </template>
+          <div>{{ $t('chatList.loadingConversations') }}</div>
+        </UiListItem>
 
-        <q-item
+        <UiListItem
           v-else-if="$status.setup && initialInboxError"
           role="alert"
           data-test="chat-list-initial-error"
         >
-          <q-item-section>
-            <q-item-label
-              v-if="messagingState.status !== 'ready' && messagingState.reason"
-            >
-              {{ $t(`mailboxStatus.directory.${messagingState.reason}`) }}
-            </q-item-label>
-            <q-item-label v-else>{{
-              $t('chatList.initialConversationsFailed')
-            }}</q-item-label>
-          </q-item-section>
-        </q-item>
+          <div
+            v-if="messagingState.status !== 'ready' && messagingState.reason"
+          >
+            {{ $t(`mailboxStatus.directory.${messagingState.reason}`) }}
+          </div>
+          <div v-else>{{ $t('chatList.initialConversationsFailed') }}</div>
+        </UiListItem>
 
-        <q-item
+        <UiListItem
           v-else-if="
             displayedConversations.length === 0 &&
             $status.setup &&
@@ -215,12 +207,10 @@
           "
           data-test="chat-search-empty"
         >
-          <q-item-section>
-            <q-item-label>{{ $t('chatList.noSearchResults') }}</q-item-label>
-          </q-item-section>
-        </q-item>
+          <div>{{ $t('chatList.noSearchResults') }}</div>
+        </UiListItem>
 
-        <q-item
+        <UiListItem
           v-else-if="
             displayedConversations.length === 0 &&
             $status.setup &&
@@ -230,14 +220,10 @@
           "
           data-test="screener-empty"
         >
-          <q-item-section>
-            <q-item-label>{{
-              $t('chatList.screenerFilterEmpty')
-            }}</q-item-label>
-          </q-item-section>
-        </q-item>
+          <div>{{ $t('chatList.screenerFilterEmpty') }}</div>
+        </UiListItem>
 
-        <q-item
+        <UiListItem
           v-else-if="
             listedConversations.length === 0 &&
             $status.setup &&
@@ -245,12 +231,10 @@
             mailboxStatus.initialPoll === 'ready'
           "
         >
-          <q-item-section>
-            <q-item-label>{{ $t('chatList.noContactMessage') }}</q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-scroll-area>
+          <div>{{ $t('chatList.noContactMessage') }}</div>
+        </UiListItem>
+      </UiList>
+    </UiScrollArea>
   </div>
 </template>
 
@@ -265,6 +249,15 @@ import {
 } from 'vue'
 import { storeToRefs } from 'pinia'
 
+import {
+  UiButton,
+  UiList,
+  UiListItem,
+  UiScrollArea,
+  UiSeparator,
+  UiSpinner,
+  UiTooltip,
+} from 'src/components/ui'
 import ChatListItem from './ChatListItem.vue'
 import { Conversation, useChatStore } from '../../stores/chats'
 import { unreadValueAvu } from '../../stores/chats-domain'
@@ -627,6 +620,13 @@ export default defineComponent({
   },
   components: {
     ChatListItem,
+    UiButton,
+    UiList,
+    UiListItem,
+    UiScrollArea,
+    UiSeparator,
+    UiSpinner,
+    UiTooltip,
   },
 })
 </script>

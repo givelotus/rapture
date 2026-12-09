@@ -160,12 +160,13 @@ function mountOutgoing(
     },
     global: {
       mocks: { $t: translate(messages) },
-      directives: { 'touch-swipe': {} },
       stubs: {
-        QChatMessage: { template: '<div><slot /><slot name="stamp" /></div>' },
-        QDialog: { template: '<div />' },
-        QIcon: { template: '<i />' },
-        QBtn: { template: '<button><slot /></button>' },
+        UiDialog: { template: '<div />' },
+        UiTooltip: {
+          props: ['open', 'content'],
+          template:
+            '<span class="tooltip-stub"><slot /><slot name="content">{{ content }}</slot></span>',
+        },
         ChatMessageReply: quiet,
         ChatMessageText: quiet,
         ChatMessageImage: quiet,

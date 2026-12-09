@@ -220,9 +220,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
       } as any,
       global: { stubs: quasarStubs, mocks: { $t } },
     })
-    expect(w.find('[data-testid="goods-buy"]').attributes('disable')).toBe(
-      'true',
-    )
+    expect(w.find('[data-testid="goods-buy"]').attributes('disabled')).toBe('')
   })
 
   it('holds a real in-flight guard until the chat reports the purchase message sent', async () => {
@@ -232,10 +230,9 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     await flushPromises()
 
     // The purchase is still being sent: no Buy can start another one.
-    expect(buyButtons(w).map(b => b.attributes('disable'))).toEqual([
-      'true',
-      'true',
-    ])
+    expect(
+      buyButtons(w).map(b => b.attributes('disabled') !== undefined),
+    ).toEqual([true, true])
     ;(w.vm as any).onBuy(CATALOG[1])
     await flushPromises()
     expect(w.emitted('sendFollowUp')).toHaveLength(1)
@@ -243,10 +240,9 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     const payload = (w.emitted('sendFollowUp') as any)[0][0]
     payload.settled(true)
     await flushPromises()
-    expect(buyButtons(w).map(b => b.attributes('disable'))).toEqual([
-      'false',
-      'false',
-    ])
+    expect(
+      buyButtons(w).map(b => b.attributes('disabled') !== undefined),
+    ).toEqual([false, false])
   })
 
   it('frees the guard after a bounded wait if nothing ever reports back', async () => {

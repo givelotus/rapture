@@ -12,7 +12,7 @@
     <div class="webrtc-call-header row items-center justify-between q-mb-xs">
       <div class="row items-center q-gutter-xs">
         <div class="webrtc-call-icon-badge row items-center justify-center">
-          <q-icon :name="headerIconName" size="16px" :color="headerIconColor" />
+          <UiIcon :name="headerIconName" size="16px" :color="headerIconColor" />
         </div>
         <span
           class="text-weight-bold text-caption webrtc-call-title"
@@ -22,31 +22,31 @@
         </span>
       </div>
       <div class="row items-center q-gutter-xs">
-        <q-badge
+        <UiBadge
           :color="privacyBadgeColor"
           text-color="white"
           class="webrtc-pill-badge text-caption"
           data-testid="webrtc-privacy-badge"
         >
           {{ privacyBadgeText }}
-        </q-badge>
-        <q-badge
-          color="blue-grey-8"
+        </UiBadge>
+        <UiBadge
+          color="secondary"
           text-color="white"
           class="webrtc-pill-badge text-caption"
           data-testid="webrtc-media-badge"
         >
           {{ mediaBadgeText }}
-        </q-badge>
-        <q-badge
+        </UiBadge>
+        <UiBadge
           :color="statusBadgeColor"
           text-color="white"
           class="webrtc-pill-badge text-caption"
           data-testid="webrtc-status-badge"
         >
           {{ statusBadgeText }}
-        </q-badge>
-        <q-btn
+        </UiBadge>
+        <UiButton
           v-if="showVideoViewport"
           dense
           round
@@ -67,7 +67,7 @@
       class="webrtc-meta-banner webrtc-meta-banner--danger text-caption text-weight-bold q-mb-xs"
       data-testid="webrtc-security-alert"
     >
-      <q-icon name="gpp_bad" size="14px" class="q-mr-xs" />
+      <UiIcon name="gpp_bad" size="14px" class="q-mr-xs" />
       <span>{{ uiLabels.dtlsMismatch }}</span>
     </div>
 
@@ -79,7 +79,7 @@
         class="webrtc-dtls-pill row items-center no-wrap"
         data-testid="webrtc-dtls-badge"
       >
-        <q-icon name="verified_user" size="13px" class="q-mr-xs" />
+        <UiIcon name="verified_user" size="13px" class="q-mr-xs" />
         <span>{{ uiLabels.dtlsVerified }}</span>
       </div>
       <div
@@ -87,7 +87,7 @@
         class="webrtc-peer-audio-pill row items-center no-wrap"
         data-testid="webrtc-peer-mute-badge"
       >
-        <q-icon
+        <UiIcon
           :name="isRemoteMuted ? 'mic_off' : 'graphic_eq'"
           size="13px"
           class="q-mr-xs"
@@ -101,7 +101,7 @@
       class="webrtc-dtls-pill row items-center no-wrap text-caption q-mb-xs"
       data-testid="webrtc-dtls-badge"
     >
-      <q-icon name="verified_user" size="13px" class="q-mr-xs" />
+      <UiIcon name="verified_user" size="13px" class="q-mr-xs" />
       <span>{{ uiLabels.dtlsVerified }}</span>
     </div>
 
@@ -115,7 +115,7 @@
 
     <div
       v-if="isAnsweredElsewhere"
-      class="text-caption text-grey-4 q-mb-xs"
+      class="text-caption webrtc-muted q-mb-xs"
       data-testid="webrtc-answered-elsewhere"
     >
       {{ uiLabels.answeredElsewhereNotice }}
@@ -186,7 +186,7 @@
           autoplay
         />
         <div class="webrtc-video-stage-hint">
-          <q-icon
+          <UiIcon
             :name="isStageExpanded ? 'close_fullscreen' : 'open_in_full'"
             size="14px"
           />
@@ -200,7 +200,7 @@
       class="webrtc-control-dock row items-center justify-center q-gutter-sm q-mt-xs"
       data-testid="webrtc-incoming-actions"
     >
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn webrtc-dock-btn--answer"
@@ -210,7 +210,7 @@
         :aria-label="uiLabels.answerAudio"
         @click="onAnswerAudio"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn webrtc-dock-btn--active"
@@ -220,7 +220,7 @@
         :aria-label="uiLabels.answerVideo"
         @click="onAnswerVideo"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn webrtc-dock-btn--hangup"
@@ -237,7 +237,7 @@
       class="webrtc-control-dock row items-center justify-center q-gutter-sm q-mt-xs"
       data-testid="webrtc-outgoing-actions"
     >
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn webrtc-dock-btn--hangup"
@@ -254,7 +254,7 @@
       class="webrtc-control-dock row items-center justify-center q-gutter-xs q-mt-xs"
       data-testid="webrtc-active-controls"
     >
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn"
@@ -267,7 +267,7 @@
         :aria-label="muteButtonLabel"
         @click="onToggleMute"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn"
@@ -282,7 +282,7 @@
         :aria-label="videoButtonLabel"
         @click="onToggleVideo"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn webrtc-dock-btn--glass"
@@ -292,7 +292,7 @@
         :aria-label="uiLabels.switchCamera"
         @click="onSwitchCamera"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn"
@@ -307,7 +307,7 @@
         :aria-label="screenShareButtonLabel"
         @click="onToggleScreenShare"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         class="webrtc-dock-btn webrtc-dock-btn--hangup"
@@ -343,6 +343,7 @@ import {
   type WebRtcCallControllerPhase,
   type WebRtcCallControllerSnapshot,
 } from '../../../utils/webrtc-call-controller'
+import { UiBadge, UiButton, UiIcon } from '../../ui'
 
 const props = withDefaults(
   defineProps<{
@@ -1291,6 +1292,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.webrtc-muted {
+  color: var(--q-color-text-secondary);
+}
 .webrtc-call-card {
   position: relative;
   border: 1px solid rgba(255, 255, 255, 0.14);

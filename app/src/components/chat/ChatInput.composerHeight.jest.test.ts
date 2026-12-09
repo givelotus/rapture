@@ -67,25 +67,14 @@ it('no size container encloses the content-sized textarea; the bottom bar is the
   expect(bar.some(r => r.decls['container-type'] === 'inline-size')).toBe(true)
 })
 
-it('the empty field is exactly one typed line tall (Quasar dense textarea minimum)', () => {
-  const quasarCss = fs.readFileSync(
-    path.join(
-      path.dirname(require.resolve('quasar/package.json')),
-      'dist/quasar.css',
-    ),
-    'utf8',
-  )
-  const dense = quasarCss.match(
-    /\.q-textarea\.q-field--dense \.q-field__control, \.q-textarea\.q-field--dense \.q-field__native \{\s*min-height:\s*(\d+)px/,
-  )
-  expect(dense).not.toBeNull()
-  const oneLine = `${dense?.[1]}px`
+it('the empty field is exactly one typed line tall (36px single-line minimum)', () => {
+  const oneLine = '36px'
 
   const empty = rules().find(r =>
     r.selectors.some(
       s =>
         s.includes('.chat-input-field--empty') &&
-        s.includes('.q-field__native'),
+        s.includes('.ui-input__native'),
     ),
   )
   expect(empty).toBeDefined()

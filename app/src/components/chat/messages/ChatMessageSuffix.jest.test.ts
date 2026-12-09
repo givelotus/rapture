@@ -55,12 +55,12 @@ function mountSuffix(props: Record<string, unknown>, messages: unknown = enUS) {
     global: {
       mocks: { $t: translator(messages) },
       stubs: {
-        QIcon: { template: '<i />' },
-        QBtn: { template: '<button><slot /></button>' },
-        QTooltip: {
-          props: ['modelValue'],
+        UiIcon: { template: '<i />' },
+        UiButton: { template: '<button><slot /></button>' },
+        UiTooltip: {
+          props: ['open', 'content'],
           template:
-            '<span class="tooltip-stub" :data-open="String(!!modelValue)"><slot /></span>',
+            '<span class="tooltip-stub" :data-open="String(!!open)"><slot /><slot name="content">{{ content }}</slot></span>',
         },
       },
     },
@@ -664,7 +664,7 @@ describe('ChatMessageSuffix outgoing states (#269, #270)', () => {
       expect(failed.get('.outgoing-status-text').text()).not.toContain(
         t('outgoing.reasonInterrupted'),
       )
-      const details = failed.get('[data-testid="outgoing-failure-details"]')
+      const details = wrapper.get('[data-testid="outgoing-failure-details"]')
       expect(details.text()).toBe(
         `${t('chatMessage.failedToSend')} — ${t('outgoing.reasonInterrupted')}`,
       )
@@ -794,7 +794,7 @@ describe('a group write its host keeps deferring (owner ruling 2026-10-27)', () 
         '[data-testid="outgoing-waiting-funds-or-chain"]',
       )
       expect(status.text()).toContain(text)
-      expect(status.text()).toContain(t('outgoing.reasonWaitingFundsOrChain'))
+      expect(waiting.text()).toContain(t('outgoing.reasonWaitingFundsOrChain'))
       expect(waiting.find('[data-testid="outgoing-failed"]').exists()).toBe(
         false,
       )

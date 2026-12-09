@@ -1,5 +1,5 @@
 <template>
-  <q-page
+  <UiPage
     :style-fn="pageStyleFn"
     class="email-thread-page column no-wrap full-height relative-position"
     data-testid="email-thread-view"
@@ -11,69 +11,73 @@
     >
       <div class="row items-center justify-between no-wrap q-mb-xs">
         <div class="row items-center no-wrap ellipsis col">
-          <q-icon name="mail" size="24px" color="primary" class="q-mr-sm" />
+          <UiIcon name="mail" size="24px" color="primary" class="q-mr-sm" />
           <div class="text-h6 text-weight-bold ellipsis" :title="threadSubject">
             {{ threadSubject }}
           </div>
         </div>
         <div class="row items-center q-gutter-xs col-auto">
-          <q-badge
+          <UiBadge
             v-if="isVerifiedGateway"
             color="primary"
             outline
             class="q-px-sm q-py-xs text-caption"
             data-testid="email-gateway-badge"
           >
-            <q-icon name="verified" size="14px" class="q-mr-xs text-primary" />
+            <UiIcon name="verified" size="14px" class="q-mr-xs text-primary" />
             {{ $t('emailThread.gatewayBadge') }}
-          </q-badge>
-          <q-badge
+          </UiBadge>
+          <UiBadge
             v-else
             color="warning"
             outline
-            class="q-px-sm q-py-xs text-caption text-weight-medium bg-amber-1 text-amber-10"
+            class="q-px-sm q-py-xs text-caption text-weight-medium unverified-p2p-badge"
             data-testid="unverified-p2p-badge"
           >
-            <q-icon name="warning" size="14px" class="q-mr-xs text-warning" />
+            <UiIcon name="warning" size="14px" class="q-mr-xs text-warning" />
             {{
               $t(
                 'emailThread.unverifiedBadge',
                 '⚠️ Direct P2P Email (Unverified)',
               )
             }}
-          </q-badge>
-          <q-btn
+          </UiBadge>
+          <UiTooltip
             v-if="!isDraft"
-            flat
-            dense
-            round
-            size="sm"
-            :icon="allExpanded ? 'unfold_less' : 'unfold_more'"
-            :aria-label="
+            :content="
               allExpanded
                 ? $t('emailThread.collapseAll')
                 : $t('emailThread.expandAll')
             "
-            @click="toggleAllExpanded"
           >
-            <q-tooltip>{{
-              allExpanded
-                ? $t('emailThread.collapseAll')
-                : $t('emailThread.expandAll')
-            }}</q-tooltip>
-          </q-btn>
+            <UiButton
+              flat
+              dense
+              round
+              size="sm"
+              :icon="allExpanded ? 'unfold_less' : 'unfold_more'"
+              :aria-label="
+                allExpanded
+                  ? $t('emailThread.collapseAll')
+                  : $t('emailThread.expandAll')
+              "
+              @click="toggleAllExpanded"
+            />
+          </UiTooltip>
         </div>
       </div>
 
       <!-- Security Warning Banner for Unverified Peer Email Frames -->
-      <q-banner
+      <UiBanner
         v-if="showUnverifiedPeerBanner"
+        tone="warning"
         dense
-        class="bg-amber-1 text-amber-10 q-px-md q-py-xs text-caption rounded-borders q-my-sm unverified-email-banner"
+        rounded
+        class="q-px-md q-py-xs text-caption q-my-sm unverified-email-banner"
         data-testid="unverified-peer-warning-banner"
       >
         <template #avatar>
-          <q-icon name="warning" color="warning" size="18px" />
+          <UiIcon name="warning" color="warning" size="18px" />
         </template>
         <span>
           {{
@@ -82,7 +86,7 @@
             })
           }}
         </span>
-      </q-banner>
+      </UiBanner>
 
       <!-- Participants summary -->
       <div
@@ -93,19 +97,16 @@
           class="row items-baseline col q-mr-md participant-row"
           v-if="allParticipants.length > 0"
         >
-          <q-icon
+          <UiIcon
             name="people_outline"
             size="16px"
-            color="grey-6"
-            class="q-mr-xs flex-shrink-0"
+            class="email-text-secondary q-mr-xs flex-shrink-0"
           />
-          <span class="text-weight-medium text-grey-7 q-mr-xs flex-shrink-0"
+          <span
+            class="text-weight-medium email-text-secondary q-mr-xs flex-shrink-0"
             >{{ $t('emailThread.participants') }}:</span
           >
-          <span
-            class="text-grey-8 participant-list"
-            :title="allParticipants.join(', ')"
-          >
+          <span class="participant-list" :title="allParticipants.join(', ')">
             {{ allParticipants.join(', ') }}
           </span>
         </div>
@@ -113,27 +114,26 @@
           class="col-auto row items-center q-gutter-x-xs q-ml-auto flex-shrink-0"
           v-if="parsedEmails.length > 0"
         >
-          <q-badge
+          <UiBadge
             rounded
             outline
-            color="grey-6"
             class="email-count-pill q-px-sm q-py-none text-caption text-weight-medium"
           >
-            <q-icon name="chat_bubble_outline" size="12px" class="q-mr-xs" />
+            <UiIcon name="chat_bubble_outline" size="12px" class="q-mr-xs" />
             {{ parsedEmails.length }}
             {{
               parsedEmails.length === 1
                 ? $t('emailThread.messageSingle')
                 : $t('emailThread.messagePlural')
             }}
-          </q-badge>
+          </UiBadge>
         </div>
       </div>
     </div>
 
     <!-- Scrollable Email Message Cards Area -->
     <div class="col relative-position" style="min-height: 0; overflow: hidden">
-      <q-scroll-area
+      <UiScrollArea
         ref="emailScroll"
         class="q-px-none absolute full-width full-height column"
         :content-style="{ width: '100%', minWidth: '100%' }"
@@ -143,10 +143,14 @@
           <!-- Draft placeholder when there are 0 messages -->
           <div
             v-if="isDraft"
-            class="column items-center justify-center q-pa-xl text-grey-6 empty-draft-container"
+            class="column items-center justify-center q-pa-xl email-text-secondary empty-draft-container"
             data-testid="email-draft-placeholder"
           >
-            <q-icon name="drafts" size="48px" class="q-mb-sm text-grey-5" />
+            <UiIcon
+              name="drafts"
+              size="48px"
+              class="q-mb-sm email-text-secondary"
+            />
             <div class="text-subtitle1 text-weight-medium">
               {{ $t('emailThread.newDraftTitle') }}
             </div>
@@ -156,7 +160,7 @@
           </div>
 
           <template v-for="(card, index) in parsedEmails" :key="card.id">
-            <q-card
+            <UiCard
               flat
               bordered
               class="q-mb-md email-card"
@@ -167,17 +171,16 @@
               :data-testid="`email-card-${index}`"
             >
               <!-- Card Header (Always Visible, Clickable) -->
-              <q-item
+              <UiListItem
                 clickable
                 @click="toggleExpand(card.id)"
                 class="q-py-sm email-card-header"
                 :class="{
-                  'bg-grey-1': !isExpanded(card.id) && !$q.dark.isActive,
-                  'bg-grey-9': !isExpanded(card.id) && $q.dark.isActive,
+                  'email-card-header--collapsed': !isExpanded(card.id),
                 }"
               >
-                <q-item-section avatar top>
-                  <q-avatar
+                <template #avatar>
+                  <UiAvatar
                     size="36px"
                     :color="card.isOutbound ? 'secondary' : 'primary'"
                     text-color="white"
@@ -186,162 +189,162 @@
                     <span class="text-weight-bold">{{
                       getInitials(card.fromName || card.fromAddress)
                     }}</span>
-                  </q-avatar>
-                </q-item-section>
+                  </UiAvatar>
+                </template>
 
-                <q-item-section>
-                  <div class="row items-center justify-between no-wrap">
-                    <div class="row items-center no-wrap ellipsis col">
-                      <span
-                        class="text-weight-bold text-body2 q-mr-xs ellipsis sender-name"
-                      >
-                        {{
-                          card.isOutbound
-                            ? card.fromName || $t('selfChat.you', 'You')
-                            : card.fromName || card.fromAddress
-                        }}
-                      </span>
-                      <span
-                        class="text-caption text-grey-6 ellipsis q-mr-xs sender-address"
-                        v-if="card.fromName || card.isOutbound"
-                      >
-                        &lt;{{ card.fromAddress }}&gt;
-                      </span>
-                      <q-badge
-                        v-if="isVerifiedGateway && card.isDkimVerified"
-                        color="positive"
-                        outline
-                        class="text-caption q-px-xs q-ml-xs dkim-pill"
-                        data-testid="dkim-badge"
-                      >
-                        <q-icon
-                          name="verified_user"
-                          size="12px"
-                          class="q-mr-xs text-positive"
-                        />
-                        DKIM
-                      </q-badge>
-                      <q-badge
-                        v-if="cardDeliveryBadge(card)"
+                <div class="row items-center justify-between no-wrap">
+                  <div class="row items-center no-wrap ellipsis col">
+                    <span
+                      class="text-weight-bold text-body2 q-mr-xs ellipsis sender-name"
+                    >
+                      {{
+                        card.isOutbound
+                          ? card.fromName || $t('selfChat.you', 'You')
+                          : card.fromName || card.fromAddress
+                      }}
+                    </span>
+                    <span
+                      class="text-caption email-text-secondary ellipsis q-mr-xs sender-address"
+                      v-if="card.fromName || card.isOutbound"
+                    >
+                      &lt;{{ card.fromAddress }}&gt;
+                    </span>
+                    <UiBadge
+                      v-if="isVerifiedGateway && card.isDkimVerified"
+                      color="positive"
+                      outline
+                      class="text-caption q-px-xs q-ml-xs dkim-pill"
+                      data-testid="dkim-badge"
+                    >
+                      <UiIcon
+                        name="verified_user"
+                        size="12px"
+                        class="q-mr-xs text-positive"
+                      />
+                      DKIM
+                    </UiBadge>
+                    <UiTooltip
+                      v-if="cardDeliveryBadge(card)"
+                      :disabled="!cardDeliveryBadge(card)!.detail"
+                      :content="cardDeliveryBadge(card)!.detail || undefined"
+                    >
+                      <UiBadge
                         :color="cardDeliveryBadge(card)!.color"
                         outline
                         class="text-caption q-px-xs q-ml-xs"
                         data-testid="email-delivery-badge"
                       >
-                        <q-icon
+                        <UiIcon
                           :name="cardDeliveryBadge(card)!.icon"
                           size="12px"
                           class="q-mr-xs"
                         />
                         {{ cardDeliveryBadge(card)!.label }}
-                        <q-tooltip
-                          v-if="cardDeliveryBadge(card)!.detail"
-                          max-width="260px"
-                          >{{ cardDeliveryBadge(card)!.detail }}</q-tooltip
-                        >
-                      </q-badge>
-                      <q-btn
-                        v-if="isCardCancelable(card)"
+                      </UiBadge>
+                    </UiTooltip>
+                    <UiButton
+                      v-if="isCardCancelable(card)"
+                      flat
+                      dense
+                      no-caps
+                      size="xs"
+                      color="negative"
+                      icon="close"
+                      class="q-ml-xs q-px-xs"
+                      :label="cancelSendLabel"
+                      :aria-label="cancelSendLabel"
+                      data-testid="email-card-cancel-btn"
+                      @click.stop="cancelOrDiscardCard(card)"
+                    />
+                    <template v-else-if="isCardFailed(card)">
+                      <UiButton
+                        flat
+                        dense
+                        no-caps
+                        size="xs"
+                        color="primary"
+                        icon="refresh"
+                        class="q-ml-xs q-px-xs"
+                        :label="retrySendLabel"
+                        :aria-label="retrySendLabel"
+                        data-testid="email-card-retry-btn"
+                        @click.stop="retryFailedCard(card)"
+                      />
+                      <UiButton
                         flat
                         dense
                         no-caps
                         size="xs"
                         color="negative"
-                        icon="close"
+                        icon="delete_outline"
                         class="q-ml-xs q-px-xs"
-                        :label="cancelSendLabel"
-                        :aria-label="cancelSendLabel"
-                        data-testid="email-card-cancel-btn"
+                        :label="discardCardLabel"
+                        :aria-label="discardCardLabel"
+                        data-testid="email-card-discard-btn"
                         @click.stop="cancelOrDiscardCard(card)"
                       />
-                      <template v-else-if="isCardFailed(card)">
-                        <q-btn
-                          flat
-                          dense
-                          no-caps
-                          size="xs"
-                          color="primary"
-                          icon="refresh"
-                          class="q-ml-xs q-px-xs"
-                          :label="retrySendLabel"
-                          :aria-label="retrySendLabel"
-                          data-testid="email-card-retry-btn"
-                          @click.stop="retryFailedCard(card)"
-                        />
-                        <q-btn
-                          flat
-                          dense
-                          no-caps
-                          size="xs"
-                          color="negative"
-                          icon="delete_outline"
-                          class="q-ml-xs q-px-xs"
-                          :label="discardCardLabel"
-                          :aria-label="discardCardLabel"
-                          data-testid="email-card-discard-btn"
-                          @click.stop="cancelOrDiscardCard(card)"
-                        />
-                      </template>
-                    </div>
-                    <div class="text-caption text-grey-6 text-no-wrap q-ml-sm">
-                      {{ card.formattedDate }}
-                    </div>
+                    </template>
                   </div>
-
-                  <!-- Collapsed summary preview -->
                   <div
-                    class="row items-center justify-between text-caption text-grey-7 no-wrap collapsed-email-summary"
-                    v-if="!isExpanded(card.id)"
-                    data-test="collapsed-email-summary"
-                    data-testid="collapsed-email-summary"
+                    class="text-caption email-text-secondary text-no-wrap q-ml-sm"
                   >
-                    <span class="ellipsis col text-grey-8">
-                      {{ card.snippet }}
-                    </span>
-                    <span
-                      class="col-auto q-ml-sm"
-                      v-if="card.attachments && card.attachments.length > 0"
+                    {{ card.formattedDate }}
+                  </div>
+                </div>
+
+                <!-- Collapsed summary preview -->
+                <div
+                  class="row items-center justify-between text-caption email-text-secondary no-wrap collapsed-email-summary"
+                  v-if="!isExpanded(card.id)"
+                  data-test="collapsed-email-summary"
+                  data-testid="collapsed-email-summary"
+                >
+                  <span class="ellipsis col email-text-secondary">
+                    {{ card.snippet }}
+                  </span>
+                  <span
+                    class="col-auto q-ml-sm"
+                    v-if="card.attachments && card.attachments.length > 0"
+                  >
+                    <UiIcon name="attach_file" size="14px" />
+                    {{ card.attachments.length }}
+                  </span>
+                </div>
+
+                <!-- Expanded Recipient Details -->
+                <div class="text-caption email-text-secondary" v-else>
+                  <div>
+                    <span class="text-weight-medium"
+                      >{{ $t('emailThread.to') }}:</span
                     >
-                      <q-icon name="attach_file" size="14px" />
-                      {{ card.attachments.length }}
-                    </span>
+                    {{ formatParties(card.to) }}
                   </div>
-
-                  <!-- Expanded Recipient Details -->
-                  <div class="text-caption text-grey-6" v-else>
-                    <div>
-                      <span class="text-weight-medium"
-                        >{{ $t('emailThread.to') }}:</span
-                      >
-                      {{ formatParties(card.to) }}
-                    </div>
-                    <div v-if="card.cc && card.cc.length > 0">
-                      <span class="text-weight-medium"
-                        >{{ $t('emailThread.cc') }}:</span
-                      >
-                      {{ formatParties(card.cc) }}
-                    </div>
+                  <div v-if="card.cc && card.cc.length > 0">
+                    <span class="text-weight-medium"
+                      >{{ $t('emailThread.cc') }}:</span
+                    >
+                    {{ formatParties(card.cc) }}
                   </div>
-                </q-item-section>
+                </div>
 
-                <q-item-section side>
-                  <q-icon
+                <template #side>
+                  <UiIcon
                     :name="isExpanded(card.id) ? 'expand_less' : 'expand_more'"
                   />
-                </q-item-section>
-              </q-item>
+                </template>
+              </UiListItem>
 
               <!-- Card Body (Shown when Expanded) -->
-              <q-slide-transition>
+              <Transition name="email-slide">
                 <div v-show="isExpanded(card.id)">
-                  <q-separator />
-                  <q-card-section class="q-py-md email-card-body">
+                  <UiSeparator />
+                  <UiCardSection class="q-py-md email-card-body">
                     <!-- HTML / Plain Text Toggle if htmlBody is present -->
                     <div
                       v-if="card.rawEmail?.htmlBody"
                       class="row items-center justify-end q-mb-sm html-toggle-row"
                     >
-                      <q-btn
+                      <UiButton
                         unelevated
                         no-caps
                         dense
@@ -374,7 +377,7 @@
                         "
                       />
                       <div v-if="card.quotedBody" class="q-mt-sm">
-                        <q-btn
+                        <UiButton
                           unelevated
                           dense
                           no-caps
@@ -393,7 +396,7 @@
                         <div
                           v-if="isQuoteExpanded(card.id)"
                           v-external-images
-                          class="email-quoted-block q-mt-xs q-pl-sm text-body2 text-grey-7"
+                          class="email-quoted-block q-mt-xs q-pl-sm text-body2 email-text-secondary"
                           data-test="email-quoted-block"
                           data-testid="email-quoted-block"
                           v-html="formatMessageBody(card.quotedBody)"
@@ -406,9 +409,9 @@
                       v-if="card.attachments && card.attachments.length > 0"
                       class="q-mt-md"
                     >
-                      <q-separator class="q-mb-sm" />
+                      <UiSeparator class="q-mb-sm" />
                       <div
-                        class="text-caption text-weight-bold text-grey-7 q-mb-xs"
+                        class="text-caption text-weight-bold email-text-secondary q-mb-xs"
                       >
                         {{
                           $t('emailThread.attachmentsCount', {
@@ -417,34 +420,33 @@
                         }}
                       </div>
                       <div class="row q-gutter-sm items-center">
-                        <q-chip
+                        <UiChip
                           v-for="(att, aIdx) in card.attachments"
                           :key="aIdx"
                           icon="attach_file"
                           color="primary"
                           outline
                           clickable
-                          class="q-ma-none text-caption"
+                          class="q-ma-none text-caption email-attachment-chip"
                         >
                           <span class="text-weight-medium q-mr-xs">{{
                             att.filename
                           }}</span>
-                          <span class="text-grey-6"
+                          <span class="email-text-secondary"
                             >({{ formatBytes(att.sizeBytes) }})</span
                           >
-                        </q-chip>
+                        </UiChip>
                       </div>
                     </div>
-                  </q-card-section>
+                  </UiCardSection>
 
                   <!-- Card Action Footer -->
-                  <q-separator />
-                  <q-card-actions
+                  <UiSeparator />
+                  <UiCardActions
                     align="right"
-                    class="q-px-md q-py-xs bg-grey-1 q-gutter-x-xs"
-                    :class="{ 'bg-grey-10': $q.dark.isActive }"
+                    class="q-px-md q-py-xs email-card-footer q-gutter-x-xs"
                   >
-                    <q-btn
+                    <UiButton
                       v-if="isCardCancelable(card)"
                       unelevated
                       no-caps
@@ -459,7 +461,7 @@
                       @click.stop="cancelOrDiscardCard(card)"
                     />
                     <template v-else-if="isCardFailed(card)">
-                      <q-btn
+                      <UiButton
                         unelevated
                         no-caps
                         dense
@@ -472,7 +474,7 @@
                         data-testid="email-card-footer-retry-btn"
                         @click.stop="retryFailedCard(card)"
                       />
-                      <q-btn
+                      <UiButton
                         unelevated
                         no-caps
                         dense
@@ -486,7 +488,7 @@
                         @click.stop="cancelOrDiscardCard(card)"
                       />
                     </template>
-                    <q-btn
+                    <UiButton
                       unelevated
                       no-caps
                       dense
@@ -496,7 +498,7 @@
                       :label="$t('emailThread.reply')"
                       @click.stop="prepareReply(card, 'reply')"
                     />
-                    <q-btn
+                    <UiButton
                       unelevated
                       no-caps
                       dense
@@ -507,13 +509,13 @@
                       v-if="canReplyAll(card)"
                       @click.stop="prepareReply(card, 'reply_all')"
                     />
-                  </q-card-actions>
+                  </UiCardActions>
                 </div>
-              </q-slide-transition>
-            </q-card>
+              </Transition>
+            </UiCard>
           </template>
         </div>
-      </q-scroll-area>
+      </UiScrollArea>
     </div>
 
     <!-- Docked Email Composer -->
@@ -529,10 +531,10 @@
       <!-- Unverified Peer Composer Warning Notice -->
       <div
         v-if="!isVerifiedGateway"
-        class="composer-warning-banner q-mb-sm q-px-sm q-py-xs bg-amber-1 text-amber-10 rounded-borders text-caption row items-center no-wrap"
+        class="composer-warning-banner q-mb-sm q-px-sm q-py-xs rounded-borders text-caption row items-center no-wrap"
         data-testid="composer-unverified-warning"
       >
-        <q-icon
+        <UiIcon
           name="warning"
           size="16px"
           class="q-mr-xs text-warning col-auto"
@@ -552,23 +554,31 @@
         data-testid="composer-routing-control"
       >
         <div class="row items-center q-gutter-x-xs">
-          <span class="text-weight-bold text-grey-7">Route:</span>
-          <q-btn-toggle
-            v-model="replyRouting"
-            dense
-            rounded
-            toggle-color="warning"
-            color="grey-3"
-            text-color="grey-8"
-            size="xs"
-            :options="[
-              { label: 'Direct P2P', value: 'peer' },
-              { label: 'Bridge via Gateway', value: 'gateway' },
-            ]"
+          <span class="text-weight-bold email-text-secondary">Route:</span>
+          <div
+            role="radiogroup"
+            :aria-label="routeToggleAriaLabel"
+            class="email-segmented-toggle email-segmented-toggle--warning"
             data-testid="composer-routing-toggle"
-          />
+          >
+            <button
+              v-for="opt in routeToggleOptions"
+              :key="opt.value"
+              type="button"
+              role="radio"
+              :aria-checked="replyRouting === opt.value"
+              class="email-segmented-toggle__btn"
+              :class="{
+                'email-segmented-toggle__btn--active':
+                  replyRouting === opt.value,
+              }"
+              @click="replyRouting = opt.value"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
         </div>
-        <div class="text-caption text-grey-7 ellipsis col text-right">
+        <div class="text-caption email-text-secondary ellipsis col text-right">
           {{
             replyRouting === 'peer'
               ? `Delivered to ${productName} peer only (no external MX dispatch)`
@@ -584,7 +594,7 @@
         role="status"
         data-testid="composer-stamp-status"
       >
-        <q-icon name="info_outline" size="15px" class="q-mr-xs col-auto" />
+        <UiIcon name="info_outline" size="15px" class="q-mr-xs col-auto" />
         <span class="col">{{ stampStatus }}</span>
       </div>
 
@@ -596,10 +606,10 @@
         data-testid="email-insufficient-balance-warning"
       >
         <div class="row items-center no-wrap col ellipsis">
-          <q-icon name="warning" size="14px" class="q-mr-xs" />
+          <UiIcon name="warning" size="14px" class="q-mr-xs" />
           <span class="ellipsis">{{ insufficientStampBalanceReason }}</span>
         </div>
-        <q-btn
+        <UiButton
           v-if="!defaultStampMode"
           flat
           dense
@@ -620,36 +630,43 @@
       >
         <div class="row items-center no-wrap q-gutter-x-xs">
           <template v-if="showReplyModeToggle">
-            <q-btn-toggle
-              v-model="replyMode"
-              dense
-              rounded
-              unelevated
-              no-caps
-              toggle-color="primary"
-              color="grey-3"
-              text-color="grey-8"
-              size="sm"
-              class="reply-mode-toggle"
-              :options="replyOptions"
-              @update:model-value="onReplyModeChanged"
-            />
+            <div
+              role="radiogroup"
+              :aria-label="$t('emailThread.reply', 'Reply')"
+              class="email-segmented-toggle email-segmented-toggle--primary reply-mode-toggle"
+            >
+              <button
+                v-for="opt in replyOptions"
+                :key="opt.value"
+                type="button"
+                role="radio"
+                :aria-checked="replyMode === opt.value"
+                class="email-segmented-toggle__btn"
+                :class="{
+                  'email-segmented-toggle__btn--active':
+                    replyMode === opt.value,
+                }"
+                @click="onReplyModeChanged(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
           </template>
           <span
             v-else-if="isOutboundFollowUp"
             class="text-weight-bold text-caption text-primary composer-draft-indicator"
           >
-            <q-icon name="forward_to_inbox" size="18px" class="q-mr-xs" />
+            <UiIcon name="forward_to_inbox" size="18px" class="q-mr-xs" />
             {{ $t('emailThread.followUp', 'Follow-up') }}
           </span>
           <span
             v-else-if="isDraft"
             class="text-weight-bold text-caption text-primary composer-draft-indicator"
           >
-            <q-icon name="edit_note" size="18px" class="q-mr-xs" />
+            <UiIcon name="edit_note" size="18px" class="q-mr-xs" />
             {{ $t('emailThread.newEmail') }}
           </span>
-          <q-btn
+          <UiButton
             unelevated
             dense
             no-caps
@@ -661,7 +678,7 @@
             "
             @click="showCc = !showCc"
           />
-          <q-btn
+          <UiButton
             unelevated
             dense
             no-caps
@@ -688,209 +705,224 @@
             style="display: none"
           />
           <!-- Attachment button -->
-          <q-btn
-            flat
-            round
-            dense
-            icon="attach_file"
-            :disable="sending"
-            class="attach-btn chat-attach-btn"
-            @click="triggerFileInput"
-            data-testid="attach-file-btn"
-          >
-            <q-tooltip>{{
-              $t('emailThread.attachFiles', 'Attach files')
-            }}</q-tooltip>
-          </q-btn>
+          <UiTooltip :content="$t('emailThread.attachFiles', 'Attach files')">
+            <UiButton
+              flat
+              round
+              dense
+              icon="attach_file"
+              :disable="sending"
+              class="attach-btn chat-attach-btn"
+              @click="triggerFileInput"
+              data-testid="attach-file-btn"
+            />
+          </UiTooltip>
           <!-- Email Stamp Price / Multiplier Pill -->
-          <q-btn
-            flat
-            rounded
-            no-caps
-            icon="local_post_office"
-            class="chat-stamp-btn q-mr-xs"
-            :aria-label="$t('a11y.stampPayment')"
-            aria-haspopup="menu"
-            :disable="sending"
-            data-testid="email-stamp-btn"
+          <UiMenu
+            side="top"
+            align="center"
+            content-class="email-stamp-menu-content"
           >
-            <span
-              v-if="stampAvu"
-              class="chat-stamp-pill-avu q-ml-xs"
-              :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
-              data-testid="stamp-pill-avu"
-              ><q-icon
-                v-if="stampAvu.stale"
-                name="schedule"
-                size="12px"
-                class="chat-stamp-pill-stale q-mr-xs"
-                data-testid="stamp-pill-avu-stale"
-              />{{ stampAvu.figure }}</span
-            >
-            <span
-              class="chat-stamp-pill-text q-ml-xs"
-              :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
-              >{{ stampPillText }}</span
-            >
-            <span
-              v-if="!stampAvu && stampMultiplier && stampMultiplier !== '1'"
-              class="chat-stamp-pill-multiple q-ml-xs"
-              data-testid="stamp-pill-multiple"
-              >{{ stampMultiplier }}×</span
-            >
-            <q-tooltip max-width="280px">
-              <div data-testid="stamp-tooltip-amount">{{ stampLabel }}</div>
-              <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
-                {{ $t('chatInput.stampChipAvu', { value: stampAvu.line }) }}
-              </div>
-              <div>
-                {{
-                  $t(
-                    'chatInput.stampWhat',
-                    'A stamp fee is burned to prioritize and deliver email via the gateway.',
-                  )
-                }}
-              </div>
-              <div
-                v-if="defaultStampMode && stampBasisNote"
-                data-testid="stamp-basis-note"
-              >
-                {{ stampBasisNote }}
-              </div>
-            </q-tooltip>
-            <q-menu anchor="top middle" self="bottom middle">
-              <div class="q-pa-md" style="min-width: 320px">
-                <div class="row items-center justify-between q-mb-xs">
-                  <div class="text-subtitle2 text-weight-medium">
-                    {{
-                      $t('chatInput.stampPayment', 'Email Stamp / Delivery Fee')
-                    }}
-                  </div>
-                </div>
-
-                <div
-                  class="text-caption chat-stamp-explanation q-mb-sm"
-                  data-testid="stamp-explanation"
-                >
-                  <div>
-                    {{
-                      $t(
-                        'emailThread.stampExplanation',
-                        'The email gateway requires a stamp to bridge and dispatch email.',
-                      )
-                    }}
-                  </div>
-                  <div
-                    v-if="defaultStampMode && stampBasisNote"
-                    data-testid="stamp-basis-note"
-                  >
-                    {{ stampBasisNote }}
-                  </div>
-                </div>
-
-                <q-input
-                  v-model="innerStampAmount"
-                  dense
-                  autofocus
-                  type="number"
-                  min="0"
-                  step="any"
-                  data-testid="email-input-stamp-amount"
-                  :suffix="chainUnit"
-                  :label="$t('chatInput.stampPayment', 'Stamp Amount')"
-                />
-                <!-- An action, not the stamp's value: shown only while the stamp is not 0. -->
-                <q-btn
-                  v-if="stampWei !== 0n"
+            <template #trigger>
+              <UiTooltip>
+                <UiButton
                   flat
-                  dense
+                  rounded
                   no-caps
-                  color="primary"
-                  icon="money_off"
-                  data-testid="email-input-stamp-free"
-                  :label="$t('chatInput.stampMakeFree')"
+                  icon="local_post_office"
+                  class="chat-stamp-btn q-mr-xs"
+                  :aria-label="$t('a11y.stampPayment')"
+                  aria-haspopup="menu"
                   :disable="sending"
-                  @click="chooseFreeStamp"
-                />
-
-                <div class="q-mt-sm q-px-md">
-                  <q-slider
-                    v-model="decadeIndex"
-                    class="q-mt-md"
-                    :min="0"
-                    :max="(multiplierSteps?.length || 1) - 1"
-                    :disable="sending"
-                    :step="1"
-                    label
-                    label-always
-                    :label-value="stampMultiplier ? `${stampMultiplier}×` : ''"
-                    markers
-                    :marker-labels="decadeMarkerLabels"
-                    data-testid="email-input-stamp-slider"
-                  />
-                </div>
-
-                <div
-                  class="text-caption q-mt-sm"
-                  style="overflow-wrap: anywhere"
-                  data-testid="email-input-stamp-selection"
+                  data-testid="email-stamp-btn"
                 >
-                  {{ sliderLabelValue }}
-                </div>
-                <div class="text-caption text-grey-7 q-mt-sm">
+                  <span
+                    v-if="stampAvu"
+                    class="chat-stamp-pill-avu q-ml-xs"
+                    :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
+                    data-testid="stamp-pill-avu"
+                    ><UiIcon
+                      v-if="stampAvu.stale"
+                      name="schedule"
+                      size="12px"
+                      class="chat-stamp-pill-stale q-mr-xs"
+                      data-testid="stamp-pill-avu-stale"
+                    />{{ stampAvu.figure }}</span
+                  >
+                  <span
+                    class="chat-stamp-pill-text q-ml-xs"
+                    :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
+                    >{{ stampPillText }}</span
+                  >
+                  <span
+                    v-if="
+                      !stampAvu && stampMultiplier && stampMultiplier !== '1'
+                    "
+                    class="chat-stamp-pill-multiple q-ml-xs"
+                    data-testid="stamp-pill-multiple"
+                    >{{ stampMultiplier }}×</span
+                  >
+                </UiButton>
+                <template #content>
+                  <div class="email-stamp-tooltip">
+                    <div data-testid="stamp-tooltip-amount">
+                      {{ stampLabel }}
+                    </div>
+                    <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
+                      {{
+                        $t('chatInput.stampChipAvu', { value: stampAvu.line })
+                      }}
+                    </div>
+                    <div>
+                      {{
+                        $t(
+                          'chatInput.stampWhat',
+                          'A stamp fee is burned to prioritize and deliver email via the gateway.',
+                        )
+                      }}
+                    </div>
+                    <div
+                      v-if="defaultStampMode && stampBasisNote"
+                      data-testid="stamp-basis-note"
+                    >
+                      {{ stampBasisNote }}
+                    </div>
+                  </div>
+                </template>
+              </UiTooltip>
+            </template>
+            <div class="q-pa-md" style="min-width: 320px">
+              <div class="row items-center justify-between q-mb-xs">
+                <div class="text-subtitle2 text-weight-medium">
                   {{
+                    $t('chatInput.stampPayment', 'Email Stamp / Delivery Fee')
+                  }}
+                </div>
+              </div>
+
+              <div
+                class="text-caption chat-stamp-explanation q-mb-sm"
+                data-testid="stamp-explanation"
+              >
+                <div>
+                  {{
+                    $t(
+                      'emailThread.stampExplanation',
+                      'The email gateway requires a stamp to bridge and dispatch email.',
+                    )
+                  }}
+                </div>
+                <div
+                  v-if="defaultStampMode && stampBasisNote"
+                  data-testid="stamp-basis-note"
+                >
+                  {{ stampBasisNote }}
+                </div>
+              </div>
+
+              <UiInput
+                v-model="innerStampAmount"
+                dense
+                autofocus
+                type="number"
+                min="0"
+                step="any"
+                data-testid="email-input-stamp-amount"
+                :suffix="chainUnit"
+                :label="$t('chatInput.stampPayment', 'Stamp Amount')"
+              />
+              <!-- An action, not the stamp's value: shown only while the stamp is not 0. -->
+              <UiButton
+                v-if="stampWei !== 0n"
+                flat
+                dense
+                no-caps
+                color="primary"
+                icon="money_off"
+                data-testid="email-input-stamp-free"
+                :label="$t('chatInput.stampMakeFree')"
+                :disable="sending"
+                @click="chooseFreeStamp"
+              />
+
+              <div class="q-mt-sm q-px-md">
+                <UiSlider
+                  v-model="decadeIndex"
+                  class="q-mt-md"
+                  :min="0"
+                  :max="(multiplierSteps?.length || 1) - 1"
+                  :disabled="sending"
+                  :step="1"
+                  :aria-label="
                     $t(
                       'chatInput.stampQuickSelection',
                       'Quick multiplier selection',
                     )
+                  "
+                  data-testid="email-input-stamp-slider"
+                />
+              </div>
+
+              <div
+                class="text-caption q-mt-sm"
+                style="overflow-wrap: anywhere"
+                data-testid="email-input-stamp-selection"
+              >
+                {{ sliderLabelValue }}
+              </div>
+              <div class="text-caption email-text-secondary q-mt-sm">
+                {{
+                  $t(
+                    'chatInput.stampQuickSelection',
+                    'Quick multiplier selection',
+                  )
+                }}
+              </div>
+
+              <div
+                v-if="!isDefaultStamp"
+                class="row items-center justify-between q-mt-sm"
+              >
+                <div class="text-caption email-text-secondary">
+                  {{
+                    $t('chatInput.defaultStamp', {
+                      amount: defaultStampText,
+                    })
                   }}
                 </div>
-
-                <div
-                  v-if="!isDefaultStamp"
-                  class="row items-center justify-between q-mt-sm"
-                >
-                  <div class="text-caption text-grey-7">
-                    {{
-                      $t('chatInput.defaultStamp', {
-                        amount: defaultStampText,
-                      })
-                    }}
-                  </div>
-                  <q-btn
-                    flat
-                    dense
-                    no-caps
-                    size="sm"
-                    color="primary"
-                    :label="$t('chatInput.stampReset', 'Default')"
-                    @click="resetToDefaultStamp"
-                    data-testid="email-input-stamp-reset"
-                  />
-                </div>
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  color="primary"
+                  :label="$t('chatInput.stampReset', 'Default')"
+                  @click="resetToDefaultStamp"
+                  data-testid="email-input-stamp-reset"
+                />
               </div>
-            </q-menu>
-          </q-btn>
-          <q-btn
-            unelevated
-            no-caps
-            :color="
-              isVerifiedGateway
-                ? 'primary'
-                : replyRouting === 'gateway'
-                ? 'secondary'
-                : 'warning'
-            "
-            icon="send"
-            :label="sendButtonLabel"
-            :loading="sending"
-            :disable="sending || !canSend"
-            @click="handleSend"
-            class="send-btn q-px-md"
-            data-testid="send-email-btn"
-          >
-            <q-tooltip>{{ sendButtonTooltip }}</q-tooltip>
-          </q-btn>
+            </div>
+          </UiMenu>
+          <UiTooltip :content="sendButtonTooltip">
+            <UiButton
+              unelevated
+              no-caps
+              :color="
+                isVerifiedGateway
+                  ? 'primary'
+                  : replyRouting === 'gateway'
+                  ? 'secondary'
+                  : 'warning'
+              "
+              icon="send"
+              :label="sendButtonLabel"
+              :loading="sending"
+              :disable="sending || !canSend"
+              @click="handleSend"
+              class="send-btn q-px-md"
+              data-testid="send-email-btn"
+            />
+          </UiTooltip>
         </div>
       </div>
 
@@ -902,7 +934,7 @@
             >{{ $t('emailThread.to') }}:</span
           >
           <div class="col row items-center q-gutter-xs">
-            <q-chip
+            <UiChip
               v-for="(addr, idx) in toList"
               :key="idx"
               removable
@@ -911,7 +943,7 @@
               class="recipient-chip q-ma-none text-caption"
               @remove="removeToRecipient(idx)"
             >
-              <q-avatar
+              <UiAvatar
                 icon="person"
                 size="18px"
                 color="primary"
@@ -921,8 +953,8 @@
               <span class="ellipsis recipient-chip-text" :title="addr">{{
                 addr
               }}</span>
-            </q-chip>
-            <q-input
+            </UiChip>
+            <UiInput
               ref="toInputRef"
               v-model="newToInput"
               dense
@@ -944,7 +976,7 @@
             >{{ $t('emailThread.cc') }}:</span
           >
           <div class="col row items-center q-gutter-xs">
-            <q-chip
+            <UiChip
               v-for="(addr, idx) in ccList"
               :key="idx"
               removable
@@ -956,8 +988,8 @@
               <span class="ellipsis recipient-chip-text" :title="addr">{{
                 addr
               }}</span>
-            </q-chip>
-            <q-input
+            </UiChip>
+            <UiInput
               ref="ccInputRef"
               v-model="newCcInput"
               dense
@@ -980,7 +1012,7 @@
             >{{ $t('emailThread.bcc') }}:</span
           >
           <div class="col row items-center q-gutter-xs">
-            <q-chip
+            <UiChip
               v-for="(addr, idx) in bccList"
               :key="idx"
               removable
@@ -992,8 +1024,8 @@
               <span class="ellipsis recipient-chip-text" :title="addr">{{
                 addr
               }}</span>
-            </q-chip>
-            <q-input
+            </UiChip>
+            <UiInput
               ref="bccInputRef"
               v-model="newBccInput"
               dense
@@ -1011,7 +1043,7 @@
           <span class="recipient-label col-auto">{{
             $t('emailThread.subjectLabel')
           }}</span>
-          <q-input
+          <UiInput
             ref="subjectInputRef"
             v-model="subject"
             dense
@@ -1028,7 +1060,7 @@
         class="row items-center q-gutter-xs q-mb-sm staged-attachments-list"
         data-testid="staged-attachments-container"
       >
-        <q-chip
+        <UiChip
           v-for="(file, sIdx) in stagedFiles"
           :key="sIdx"
           dense
@@ -1038,10 +1070,10 @@
           class="q-ma-none text-caption staged-attachment-chip"
         >
           <span class="text-weight-medium q-mr-xs">{{ file.name }}</span>
-          <span class="text-grey-6 q-mr-xs"
+          <span class="email-text-secondary q-mr-xs"
             >({{ formatBytes(file.size) }})</span
           >
-          <q-btn
+          <UiButton
             flat
             round
             dense
@@ -1051,7 +1083,7 @@
             class="q-ml-xs cursor-pointer"
             @click="removeStagedFile(sIdx)"
           />
-        </q-chip>
+        </UiChip>
       </div>
 
       <!-- Formatting Toolbar -->
@@ -1060,111 +1092,107 @@
         role="toolbar"
         :aria-label="$t('a11y.formatting')"
       >
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="format_bold"
-          :aria-label="$t('emailThread.formatBold', 'Bold')"
-          @mousedown.prevent
-          @click="applyFormat('bold')"
-        >
-          <q-tooltip>{{ $t('emailThread.formatBold', 'Bold') }}</q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="format_italic"
-          :aria-label="$t('emailThread.formatItalic', 'Italic')"
-          @mousedown.prevent
-          @click="applyFormat('italic')"
-        >
-          <q-tooltip>{{ $t('emailThread.formatItalic', 'Italic') }}</q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="title"
-          :aria-label="$t('emailThread.formatHeading', 'Heading')"
-          @mousedown.prevent
-          @click="applyFormat('heading')"
-        >
-          <q-tooltip>{{
-            $t('emailThread.formatHeading', 'Heading')
-          }}</q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="format_quote"
-          :aria-label="$t('emailThread.formatQuote', 'Quote')"
-          @mousedown.prevent
-          @click="applyFormat('quote')"
-        >
-          <q-tooltip>{{ $t('emailThread.formatQuote', 'Quote') }}</q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="code"
-          :aria-label="$t('emailThread.formatCode', 'Code')"
-          @mousedown.prevent
-          @click="applyFormat('code')"
-        >
-          <q-tooltip>{{ $t('emailThread.formatCode', 'Code') }}</q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="format_list_bulleted"
-          :aria-label="$t('emailThread.formatBullet', 'Bullet list')"
-          @mousedown.prevent
-          @click="applyFormat('bullet')"
-        >
-          <q-tooltip>{{
-            $t('emailThread.formatBullet', 'Bullet list')
-          }}</q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          round
-          size="sm"
-          icon="link"
-          :aria-label="$t('emailThread.formatLink', 'Link')"
-          @mousedown.prevent
-          @click="applyFormat('link')"
-        >
-          <q-tooltip>{{ $t('emailThread.formatLink', 'Link') }}</q-tooltip>
-        </q-btn>
-        <q-btn
+        <UiTooltip :content="$t('emailThread.formatBold', 'Bold')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="format_bold"
+            :aria-label="$t('emailThread.formatBold', 'Bold')"
+            @mousedown.prevent
+            @click="applyFormat('bold')"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('emailThread.formatItalic', 'Italic')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="format_italic"
+            :aria-label="$t('emailThread.formatItalic', 'Italic')"
+            @mousedown.prevent
+            @click="applyFormat('italic')"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('emailThread.formatHeading', 'Heading')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="title"
+            :aria-label="$t('emailThread.formatHeading', 'Heading')"
+            @mousedown.prevent
+            @click="applyFormat('heading')"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('emailThread.formatQuote', 'Quote')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="format_quote"
+            :aria-label="$t('emailThread.formatQuote', 'Quote')"
+            @mousedown.prevent
+            @click="applyFormat('quote')"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('emailThread.formatCode', 'Code')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="code"
+            :aria-label="$t('emailThread.formatCode', 'Code')"
+            @mousedown.prevent
+            @click="applyFormat('code')"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('emailThread.formatBullet', 'Bullet list')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="format_list_bulleted"
+            :aria-label="$t('emailThread.formatBullet', 'Bullet list')"
+            @mousedown.prevent
+            @click="applyFormat('bullet')"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('emailThread.formatLink', 'Link')">
+          <UiButton
+            flat
+            dense
+            round
+            size="sm"
+            icon="link"
+            :aria-label="$t('emailThread.formatLink', 'Link')"
+            @mousedown.prevent
+            @click="applyFormat('link')"
+          />
+        </UiTooltip>
+        <UiTooltip
           v-if="activeReplyCard"
-          unelevated
-          dense
-          no-caps
-          size="sm"
-          icon="reply"
-          class="frank-tonal-btn q-px-sm"
-          :label="$t('emailThread.quoteOriginal', 'Quote Original')"
-          @click="insertOriginalQuote(activeReplyCard)"
+          :content="$t('emailThread.quoteOriginal', 'Quote Original')"
         >
-          <q-tooltip>{{
-            $t('emailThread.quoteOriginal', 'Quote Original')
-          }}</q-tooltip>
-        </q-btn>
-        <q-space />
-        <q-btn
+          <UiButton
+            unelevated
+            dense
+            no-caps
+            size="sm"
+            icon="reply"
+            class="frank-tonal-btn q-px-sm"
+            :label="$t('emailThread.quoteOriginal', 'Quote Original')"
+            @click="insertOriginalQuote(activeReplyCard)"
+          />
+        </UiTooltip>
+        <div class="col" />
+        <UiButton
           unelevated
           dense
           no-caps
@@ -1186,13 +1214,9 @@
           v-if="isPreviewMode"
           v-external-images
           class="email-body-preview q-pa-sm rounded-borders"
-          :class="{
-            'bg-grey-2': !$q.dark.isActive,
-            'bg-grey-9': $q.dark.isActive,
-          }"
           v-html="renderedPreviewText"
         />
-        <q-input
+        <UiInput
           v-else
           ref="bodyInputRef"
           v-model="replyText"
@@ -1209,7 +1233,7 @@
         />
       </div>
     </div>
-  </q-page>
+  </UiPage>
 </template>
 
 <script lang="ts">
@@ -1262,6 +1286,25 @@ import {
   sendsWaitingForPreviousPayment,
 } from 'src/utils/outgoing-waiting'
 import {
+  UiAvatar,
+  UiBadge,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiChip,
+  UiIcon,
+  UiInput,
+  UiListItem,
+  UiMenu,
+  UiPage,
+  UiScrollArea,
+  UiSeparator,
+  UiSlider,
+  UiTooltip,
+} from 'src/components/ui'
+import {
   THREAD_REPLY_ALIAS_LOCAL_RE,
   GATEWAY_USERNAME_LOCAL_RE,
   isValidRecipientAddress,
@@ -1295,6 +1338,25 @@ const sanitizedEmails = new WeakMap<EmailItem, string>()
 
 export default defineComponent({
   name: 'EmailThreadView',
+  components: {
+    UiAvatar,
+    UiBadge,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiChip,
+    UiIcon,
+    UiInput,
+    UiListItem,
+    UiMenu,
+    UiPage,
+    UiScrollArea,
+    UiSeparator,
+    UiSlider,
+    UiTooltip,
+  },
   directives: { externalImages: vExternalImages },
   props: {
     conversation: {
@@ -1426,6 +1488,18 @@ export default defineComponent({
         return this.conversation.participants[0]
       }
       return ''
+    },
+    routeToggleAriaLabel(): string {
+      return 'Route'
+    },
+    routeToggleOptions(): ReadonlyArray<{
+      label: string
+      value: 'peer' | 'gateway'
+    }> {
+      return [
+        { label: 'Direct P2P', value: 'peer' },
+        { label: 'Bridge via Gateway', value: 'gateway' },
+      ]
     },
     sendButtonLabel(): string {
       if (this.isVerifiedGateway) {
@@ -1780,7 +1854,7 @@ export default defineComponent({
     },
     renderedPreviewText(): string {
       if (!this.replyText || this.replyText.trim() === '') {
-        return '<span class="text-grey-6 italic">Nothing to preview</span>'
+        return '<span class="email-text-secondary italic">Nothing to preview</span>'
       }
       return renderMarkdown(this.replyText, this.$q.dark.isActive)
     },
@@ -2548,6 +2622,7 @@ export default defineComponent({
       }
     },
     onReplyModeChanged(newMode: 'reply' | 'reply_all') {
+      this.replyMode = newMode
       const selected = this.activeReplyCard || this.latestEmail
       if (selected) this.populateRecipientsForCard(selected, newMode)
     },
@@ -2942,6 +3017,79 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.email-text-secondary {
+  color: var(--q-color-text-secondary);
+}
+
+.unverified-p2p-badge {
+  background-color: var(--q-alert-warning-bg);
+  color: var(--q-alert-warning-text);
+  border-color: var(--q-alert-warning-border);
+}
+
+.composer-warning-banner {
+  background-color: var(--q-alert-warning-bg);
+  color: var(--q-alert-warning-text);
+  border: 1px solid var(--q-alert-warning-border);
+}
+
+.email-card-header--collapsed {
+  background-color: var(--q-color-bg-surface, var(--q-alert-neutral-bg));
+}
+
+.email-card-footer {
+  background-color: var(--q-color-bg-surface, var(--q-alert-neutral-bg));
+}
+
+.email-stamp-tooltip {
+  max-width: 280px;
+}
+
+.email-segmented-toggle {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--q-color-bg-surface, var(--q-alert-neutral-bg));
+  border: 1px solid var(--q-color-border, rgba(0, 0, 0, 0.14));
+  overflow: hidden;
+}
+
+.email-segmented-toggle__btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--q-color-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.email-segmented-toggle--primary .email-segmented-toggle__btn--active {
+  background: var(--q-primary);
+  color: #ffffff;
+}
+
+.email-segmented-toggle--warning .email-segmented-toggle__btn--active {
+  background: var(--q-warning);
+  color: #ffffff;
+}
+
+.email-slide-enter-active,
+.email-slide-leave-active {
+  transition: opacity 0.15s ease;
+}
+
+.email-slide-enter-from,
+.email-slide-leave-to {
+  opacity: 0;
+}
+
 .email-thread-page {
   background-color: var(--q-page-background, #f5f6f8);
   height: 100%;
@@ -3001,6 +3149,8 @@ export default defineComponent({
 
 .email-count-pill {
   border-radius: 12px;
+  color: var(--q-color-text-secondary);
+  border-color: var(--q-color-border, rgba(0, 0, 0, 0.14));
   background: rgba(0, 0, 0, 0.03);
 }
 
@@ -3250,7 +3400,7 @@ export default defineComponent({
   width: 100%;
 }
 
-.email-textarea :deep(.q-field__control) {
+.email-textarea :deep(.ui-input__control) {
   border-radius: 8px;
 }
 
@@ -3290,7 +3440,8 @@ export default defineComponent({
   min-height: 80px;
   max-height: 200px;
   overflow-y: auto;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  background-color: var(--q-color-bg-surface, var(--q-alert-neutral-bg));
+  border: 1px solid var(--q-color-border, rgba(0, 0, 0, 0.12));
   line-height: 1.5;
 }
 

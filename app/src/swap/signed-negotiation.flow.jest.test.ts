@@ -239,7 +239,7 @@ const translate = (key: string, params: Record<string, unknown> = {}) =>
   ).replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m))
 const globalOptions = {
   components: stubs,
-  directives: { 'close-popup': {}, 'touch-swipe': {} },
+  directives: { 'close-popup': {} },
   mocks: { $t: translate, $q: { dark: { isActive: false } } },
 }
 let f: any,

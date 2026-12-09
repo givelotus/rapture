@@ -107,7 +107,18 @@ function mountCard(
     props: { message: message as never, ...props },
     global: {
       mocks: { $t: t, $q: { dark: { isActive: false } }, $router: router },
-      stubs: { ForumParentLink: false, RouterLink: RouterLinkStub },
+      stubs: {
+        ForumParentLink: false,
+        RouterLink: RouterLinkStub,
+        UiCard: { template: '<div class="ui-card"><slot /></div>' },
+        UiCardSection: {
+          template: '<div class="ui-card-section"><slot /></div>',
+        },
+        UiCardActions: {
+          template: '<div class="ui-card-actions"><slot /></div>',
+        },
+        UiTooltip: { template: '<span class="ui-tooltip"><slot /></span>' },
+      },
     },
   })
   return { card, router }

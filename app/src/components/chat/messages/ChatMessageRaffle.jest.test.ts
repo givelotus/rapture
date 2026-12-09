@@ -349,7 +349,7 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
     const w = await card()
     await find(w, 'raffle-enter').trigger('click')
     const confirm = find(w, 'raffle-confirm-enter')
-    expect(confirm.attributes('disable')).toBe('true')
+    expect(confirm.attributes('disabled')).toBe('')
     expect(find(w, 'raffle-confirm-blocked').text()).toContain(
       'more than you can spend',
     )
@@ -362,13 +362,15 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
     mockBalance.value = PRICE
     let w = await card()
     await find(w, 'raffle-enter').trigger('click')
-    expect(find(w, 'raffle-confirm-enter').attributes('disable')).toBe('false')
+    expect(
+      find(w, 'raffle-confirm-enter').attributes('disabled'),
+    ).toBeUndefined()
     expect(find(w, 'raffle-confirm-blocked').exists()).toBe(false)
 
     mockBalance.value = null
     w = await card()
     await find(w, 'raffle-enter').trigger('click')
-    expect(find(w, 'raffle-confirm-enter').attributes('disable')).toBe('true')
+    expect(find(w, 'raffle-confirm-enter').attributes('disabled')).toBe('')
     await find(w, 'raffle-confirm-enter').trigger('click')
     expect(w.emitted('sendFollowUp')).toBeUndefined()
   })
@@ -377,7 +379,7 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
     const w = await mountAt([
       fromBot({ ...announce(), entryPriceWei: '-5; DROP' }),
     ])
-    expect(find(w, 'raffle-enter').attributes('disable')).toBe('true')
+    expect(find(w, 'raffle-enter').attributes('disabled')).toBe('')
     await find(w, 'raffle-enter').trigger('click')
     expect(find(w, 'raffle-confirm').exists()).toBe(false)
     expect(w.emitted('sendFollowUp')).toBeUndefined()
@@ -395,7 +397,7 @@ describe('ChatMessageRaffle leave button', () => {
   it('emits one leave, stays disabled across ticks, and re-enables only after the guard', async () => {
     const w = await mountAt([fromBot(joined())])
     const btn = () => w.find('[data-testid="raffle-leave"]')
-    expect(btn().attributes('disable')).toBe('false')
+    expect(btn().attributes('disabled')).toBeUndefined()
     await btn().trigger('click')
     await w.vm.$nextTick()
     expect(w.emitted('sendFollowUp')).toEqual([
@@ -407,12 +409,12 @@ describe('ChatMessageRaffle leave button', () => {
         },
       ],
     ])
-    expect(btn().attributes('disable')).toBe('true')
+    expect(btn().attributes('disabled')).toBe('')
     await btn().trigger('click')
     expect(w.emitted('sendFollowUp')).toHaveLength(1)
     jest.advanceTimersByTime(LEAVE_GUARD_MS)
     await w.vm.$nextTick()
-    expect(btn().attributes('disable')).toBe('false')
+    expect(btn().attributes('disabled')).toBeUndefined()
   })
 
   it('has an accessible name naming the round and announces joined, left, and error states in live/alert regions', async () => {

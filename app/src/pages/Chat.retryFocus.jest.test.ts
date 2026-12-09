@@ -201,7 +201,6 @@ async function mountFailed() {
         QIcon: passthrough('span'),
         QBtn,
       },
-      directives: { 'touch-swipe': {} },
       stubs: {
         ChatInput: InputStub,
         ChatBannerStack: Blank,

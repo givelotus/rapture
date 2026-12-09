@@ -1,5 +1,5 @@
 <template>
-  <q-banner
+  <UiBanner
     v-if="visible"
     dense
     inline-actions
@@ -8,19 +8,19 @@
     data-testid="notification-permission-offer"
   >
     <template #avatar>
-      <q-icon name="notifications" color="primary" size="sm" />
+      <UiIcon name="notifications" color="primary" size="sm" />
     </template>
     <div class="text-body2 text-weight-medium">
       {{ $t('notificationPermission.offer') }}
     </div>
-    <div class="text-caption text-grey-7">
+    <div class="text-caption notification-offer__hint">
       {{ $t('notificationPermission.offerHint') }}
     </div>
     <div v-if="failed" role="alert" class="text-caption text-negative">
       {{ $t('notificationPermission.failed') }}
     </div>
     <template #action>
-      <q-btn
+      <UiButton
         unelevated
         dense
         no-caps
@@ -32,7 +32,7 @@
         data-testid="notification-permission-enable"
         @click="enableNotifications"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
@@ -43,11 +43,12 @@
         @click="dismiss"
       />
     </template>
-  </q-banner>
+  </UiBanner>
 </template>
 
 <script setup lang="ts">
 import { toRef } from 'vue'
+import { UiBanner, UiButton, UiIcon } from 'src/components/ui'
 import { useNotificationPermissionOffer } from '../../composables/useNotificationPermissionOffer'
 
 const props = defineProps<{ ready: boolean }>()
@@ -59,6 +60,10 @@ const { visible, requesting, failed, enableNotifications, dismiss } =
 .notification-offer {
   border: 1px solid rgba(0, 0, 0, 0.08);
   background: rgba(0, 0, 0, 0.02);
+}
+
+.notification-offer__hint {
+  color: var(--q-color-text-secondary);
 }
 
 .body--dark .notification-offer {

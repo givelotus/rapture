@@ -13,7 +13,7 @@
       :class="
         state.phase === 'failed' || state.phase === 'join-failed'
           ? 'text-negative'
-          : 'text-grey-8'
+          : 'table-buy-in__muted'
       "
       data-testid="table-buy-in-status"
       role="status"
@@ -28,7 +28,7 @@
         >{{ $t('tableBuyIn.viewTransaction') }}</a
       >
     </div>
-    <q-btn
+    <UiButton
       v-if="showJoin"
       dense
       no-caps
@@ -40,7 +40,7 @@
       data-testid="table-join-btn"
       @click="onJoin"
     />
-    <q-btn
+    <UiButton
       v-if="buyIn.refundable.value"
       dense
       no-caps
@@ -68,6 +68,7 @@ import { useTableBuyIn } from '../../../composables/useTableBuyIn'
 import type { TableGame } from '../../../games/table-buy-in-session'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
 import { transactionExplorerUrl } from '../../../utils/explorer'
+import { UiButton } from '../../ui'
 
 /** How often an open card reads its lock and the chain's time again, so the refund appears
  * once the deadline passes. */
@@ -81,6 +82,7 @@ const REFRESH_MS = 60_000
  */
 export default defineComponent({
   name: 'TableBuyInPanel',
+  components: { UiButton },
   props: {
     game: { type: String as PropType<TableGame>, required: true },
     tableId: { type: String, required: true },
@@ -220,3 +222,9 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.table-buy-in__muted {
+  color: var(--q-color-text-secondary);
+}
+</style>

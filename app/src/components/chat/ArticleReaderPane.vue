@@ -14,7 +14,7 @@
       data-testid="article-reader-header"
     >
       <div class="row items-center q-gutter-sm">
-        <q-btn
+        <UiButton
           flat
           dense
           no-caps
@@ -25,13 +25,13 @@
           data-testid="article-reader-back"
           @click="emitClose"
         />
-        <q-badge
+        <UiBadge
           color="primary"
           text-color="white"
           data-testid="article-reader-badge"
         >
           {{ badgeLabel }}
-        </q-badge>
+        </UiBadge>
       </div>
       <div
         class="row items-center q-gutter-xs text-caption article-reader-meta"
@@ -46,7 +46,7 @@
       </div>
     </header>
 
-    <q-separator />
+    <UiSeparator />
 
     <div
       class="article-reader-scroll col q-pa-lg"
@@ -84,16 +84,16 @@
           class="row q-gutter-xs q-mb-md"
           data-testid="article-reader-tags"
         >
-          <q-badge
+          <UiBadge
             v-for="tag in validArticle.tags"
             :key="tag"
             class="article-reader-tag-pill"
           >
             {{ formatTag(tag) }}
-          </q-badge>
+          </UiBadge>
         </div>
 
-        <q-separator class="q-mb-md" />
+        <UiSeparator class="q-mb-md" />
 
         <div
           class="article-markdown-body"
@@ -310,10 +310,12 @@ import {
   type ArticlePayload,
   type ArticleTableAlignment,
 } from '@frank/wallet/message-item-plugins/article'
+import { UiBadge, UiButton, UiSeparator } from 'src/components/ui'
 import { quasarOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
   name: 'ArticleReaderPane',
+  components: { UiBadge, UiButton, UiSeparator },
   props: {
     article: {
       type: Object as PropType<ArticlePayload | Record<string, unknown>>,

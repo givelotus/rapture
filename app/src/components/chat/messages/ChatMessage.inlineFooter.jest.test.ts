@@ -136,7 +136,6 @@ function mountBubble(options: {
         $t: translate(enUS),
         $q: { dark: { isActive: false } },
       },
-      directives: options.realQChatMessage ? {} : { 'touch-swipe': {} },
       stubs,
     },
   })

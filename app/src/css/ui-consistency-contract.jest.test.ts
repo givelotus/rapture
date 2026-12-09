@@ -183,25 +183,25 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
             $q: { dark: { isActive: false } },
           },
           stubs: {
-            'q-page': { template: '<div class="q-page"><slot /></div>' },
-            'q-scroll-area': {
-              template: '<div class="q-scroll-area"><slot /></div>',
+            UiPage: { template: '<div class="ui-page"><slot /></div>' },
+            UiScrollArea: {
+              template: '<div class="ui-scroll-area"><slot /></div>',
             },
-            'q-banner': { template: '<div class="q-banner"><slot /></div>' },
-            'q-card': { template: '<div class="q-card"><slot /></div>' },
-            'q-card-section': {
-              template: '<div class="q-card-section"><slot /></div>',
+            UiBanner: { template: '<div class="ui-banner"><slot /></div>' },
+            UiCard: { template: '<div class="ui-card"><slot /></div>' },
+            UiCardSection: {
+              template: '<div class="ui-card__section"><slot /></div>',
             },
-            'q-card-actions': {
-              template: '<div class="q-card-actions"><slot /></div>',
+            UiCardActions: {
+              template: '<div class="ui-card__actions"><slot /></div>',
             },
-            'q-item': { template: '<div class="q-item"><slot /></div>' },
-            'q-item-section': {
-              template: '<div class="q-item-section"><slot /></div>',
+            UiListItem: {
+              template:
+                '<div class="ui-list-item"><slot name="avatar" /><slot /><slot name="side" /></div>',
             },
-            'q-avatar': { template: '<div class="q-avatar"><slot /></div>' },
-            'q-badge': { template: '<span class="q-badge"><slot /></span>' },
-            'q-btn': {
+            UiAvatar: { template: '<div class="ui-avatar"><slot /></div>' },
+            UiBadge: { template: '<span class="ui-badge"><slot /></span>' },
+            UiButton: {
               props: [
                 'label',
                 'noCaps',
@@ -211,20 +211,21 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
                 'round',
               ],
               template:
-                '<button class="q-btn" :data-no-caps="noCaps !== undefined && noCaps !== false"><slot>{{ label }}</slot></button>',
+                '<button class="ui-btn" :data-no-caps="noCaps !== false"><slot>{{ label }}</slot></button>',
             },
-            'q-btn-toggle': { template: '<div class="q-btn-toggle" />' },
-            'q-chip': { template: '<div class="q-chip"><slot /></div>' },
-            'q-input': { template: '<input class="q-input" />' },
-            'q-separator': { template: '<hr />' },
-            'q-icon': { template: '<i class="q-icon" />' },
-            'q-tooltip': {
-              template: '<span class="q-tooltip"><slot /></span>',
+            UiChip: { template: '<div class="ui-chip"><slot /></div>' },
+            UiInput: { template: '<input class="ui-input" />' },
+            UiSeparator: { template: '<hr />' },
+            UiIcon: { template: '<i class="ui-icon" />' },
+            UiTooltip: {
+              template:
+                '<span class="ui-tooltip"><slot /><slot name="content" /></span>',
             },
-            'q-slide-transition': { template: '<div><slot /></div>' },
-            'q-menu': { template: '<div class="q-menu"><slot /></div>' },
-            'q-slider': { template: '<div class="q-slider" />' },
-            'q-space': { template: '<div class="q-space" />' },
+            UiMenu: {
+              template:
+                '<div class="ui-menu"><slot name="trigger" /><slot :close="() => undefined" /></div>',
+            },
+            UiSlider: { template: '<div class="ui-slider" />' },
           },
         },
       })
@@ -276,27 +277,31 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
             'close-popup': {},
           },
           stubs: {
-            'q-toolbar': { template: '<div class="q-toolbar"><slot /></div>' },
-            'q-btn': {
+            UiToolbar: { template: '<div class="ui-toolbar"><slot /></div>' },
+            UiButton: {
               props: ['label', 'noCaps'],
               template:
-                '<button class="q-btn" :data-no-caps="noCaps !== undefined && noCaps !== false"><slot>{{ label }}</slot></button>',
+                '<button class="ui-btn" :data-no-caps="noCaps !== false"><slot>{{ label }}</slot></button>',
             },
-            'q-input': { template: '<input class="q-input" />' },
-            'q-menu': { template: '<div class="q-menu"><slot /></div>' },
-            'q-list': { template: '<div class="q-list"><slot /></div>' },
-            'q-item': { template: '<div class="q-item"><slot /></div>' },
-            'q-item-section': {
-              template: '<div class="q-item-section"><slot /></div>',
+            UiInput: { template: '<input class="ui-input" />' },
+            UiMenu: {
+              template:
+                '<div class="ui-menu"><slot name="trigger" /><slot :close="() => undefined" /></div>',
             },
-            'q-avatar': { template: '<div class="q-avatar"><slot /></div>' },
-            'q-icon': { template: '<i class="q-icon" />' },
-            'q-tooltip': {
-              template: '<span class="q-tooltip"><slot /></span>',
+            UiList: { template: '<div class="ui-list"><slot /></div>' },
+            UiListItem: {
+              template:
+                '<div class="ui-list-item"><slot name="avatar" /><slot /><slot name="side" /></div>',
             },
-            'q-badge': { template: '<span class="q-badge"><slot /></span>' },
-            'q-slider': { template: '<div class="q-slider" />' },
-            'q-chip': { template: '<div class="q-chip"><slot /></div>' },
+            UiAvatar: { template: '<div class="ui-avatar"><slot /></div>' },
+            UiIcon: { template: '<i class="ui-icon" />' },
+            UiTooltip: {
+              template:
+                '<span class="ui-tooltip"><slot /><slot name="content" /></span>',
+            },
+            UiBadge: { template: '<span class="ui-badge"><slot /></span>' },
+            UiSlider: { template: '<div class="ui-slider" />' },
+            UiChip: { template: '<div class="ui-chip"><slot /></div>' },
           },
         },
       })

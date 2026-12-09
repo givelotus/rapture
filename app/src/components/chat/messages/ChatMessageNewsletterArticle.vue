@@ -5,13 +5,13 @@
     data-testid="newsletter-article-card"
   >
     <div class="row items-center justify-between q-gutter-xs q-mb-xs">
-      <q-badge
+      <UiBadge
         color="primary"
         text-color="white"
         data-testid="newsletter-article-source"
       >
         {{ article.source }}
-      </q-badge>
+      </UiBadge>
       <span
         class="text-caption newsletter-article-date"
         data-testid="newsletter-article-date"
@@ -47,19 +47,18 @@
       class="row q-gutter-xs q-mb-sm"
       data-testid="newsletter-article-tags"
     >
-      <q-badge
+      <UiBadge
         v-for="tag in article.tags"
         :key="tag"
         outline
-        color="grey-7"
-        class="text-caption"
+        class="text-caption newsletter-tag-badge"
       >
         #{{ tag }}
-      </q-badge>
+      </UiBadge>
     </div>
 
     <div class="row items-center justify-end">
-      <q-btn
+      <UiButton
         dense
         no-caps
         unelevated
@@ -71,15 +70,21 @@
       />
     </div>
 
-    <q-dialog v-model="readerOpen" data-testid="newsletter-reader-dialog">
-      <q-card class="newsletter-reader-card">
-        <q-card-section class="row items-start justify-between q-pb-sm">
+    <UiDialog
+      :open="readerOpen"
+      hide-header
+      size="lg"
+      data-testid="newsletter-reader-dialog"
+      @update:open="readerOpen = $event"
+    >
+      <UiCard class="newsletter-reader-card">
+        <UiCardSection class="row items-start justify-between q-pb-sm">
           <div class="col">
             <div class="row items-center q-gutter-xs q-mb-xs">
-              <q-badge color="primary" text-color="white">
+              <UiBadge color="primary" text-color="white">
                 {{ article.source }}
-              </q-badge>
-              <span class="text-caption text-grey">
+              </UiBadge>
+              <span class="text-caption newsletter-muted">
                 {{ formattedDate }}
               </span>
             </div>
@@ -91,13 +96,13 @@
             </div>
             <div
               v-if="article.author"
-              class="text-caption text-grey-7 q-mt-xs"
+              class="text-caption newsletter-muted q-mt-xs"
               data-testid="newsletter-reader-author"
             >
               {{ authorByline }}
             </div>
           </div>
-          <q-btn
+          <UiButton
             flat
             round
             dense
@@ -106,11 +111,11 @@
             data-testid="newsletter-reader-close-btn"
             @click="readerOpen = false"
           />
-        </q-card-section>
+        </UiCardSection>
 
-        <q-separator />
+        <UiSeparator />
 
-        <q-card-section class="newsletter-reader-scroll">
+        <UiCardSection class="newsletter-reader-scroll">
           <img
             v-if="article.imageUrl"
             :src="article.imageUrl"
@@ -137,14 +142,14 @@
             class="row q-gutter-xs q-mt-md"
             data-testid="newsletter-reader-tags"
           >
-            <q-badge
+            <UiBadge
               v-for="tag in article.tags"
               :key="tag"
               outline
               color="primary"
             >
               #{{ tag }}
-            </q-badge>
+            </UiBadge>
           </div>
 
           <div v-if="article.url" class="q-mt-md text-caption">
@@ -157,12 +162,12 @@
               {{ article.url }}
             </a>
           </div>
-        </q-card-section>
+        </UiCardSection>
 
-        <q-separator />
+        <UiSeparator />
 
-        <q-card-actions align="right">
-          <q-btn
+        <UiCardActions align="right">
+          <UiButton
             flat
             no-caps
             :label="closeLabel"
@@ -170,9 +175,9 @@
             data-testid="newsletter-reader-footer-close-btn"
             @click="readerOpen = false"
           />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </div>
 </template>
 
@@ -183,11 +188,29 @@ import {
   readNewsletterArticle,
   type NewsletterArticleValue,
 } from '@frank/wallet/message-item-plugins/newsletter'
+import {
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiDialog,
+  UiSeparator,
+} from '../../ui'
 
 const EXCERPT_MAX_CHARS = 180
 
 export default defineComponent({
   name: 'ChatMessageNewsletterArticle',
+  components: {
+    UiBadge,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiDialog,
+    UiSeparator,
+  },
   props: {
     item: {
       type: Object as PropType<ApplicationMessageItem>,
@@ -300,5 +323,9 @@ export default defineComponent({
 .newsletter-reader-body {
   line-height: 1.65;
   white-space: pre-line;
+}
+.newsletter-muted,
+.newsletter-tag-badge {
+  color: var(--q-color-text-secondary);
 }
 </style>

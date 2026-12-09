@@ -97,7 +97,9 @@ describe('BlackjackChallengeForm', () => {
 
   it('distinguishes the table limit from the later paid bet and makes pending preparation cancellable', async () => {
     const w = mountForm()
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('100')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('100')
     expect(
       w.find('[data-testid="blackjack-challenge-review"]').text(),
     ).toContain('confirm your bet after')
@@ -116,12 +118,16 @@ describe('BlackjackChallengeForm', () => {
   it('a max bet below twice the payment floor is refused, naming the smallest bet', async () => {
     // Payment floor 300, so the smallest bet is 600: the rule the dealer bot applies too.
     const w = mountForm(300n)
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('599')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('599')
     expect(error(w).text()).toBe(
       'A bet cannot be below the smallest bet of 600 MON.',
     )
     expect(send(w).attributes('disabled')).toBeDefined()
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('600')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('600')
     expect(error(w).exists()).toBe(false)
   })
 
@@ -136,12 +142,16 @@ describe('BlackjackChallengeForm', () => {
     expect(
       w.find('[data-testid="blackjack-challenge-limit"]').text(),
     ).toContain('1000 MON')
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('1001')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('1001')
     expect(error(w).text()).toContain('at most 1000')
     expect(send(w).attributes('disabled')).toBeDefined()
     await send(w).trigger('click')
     expect(w.emitted('submit')).toBeUndefined()
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('1000')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('1000')
     expect(error(w).exists()).toBe(false)
     await send(w).trigger('click')
     expect(w.emitted('submit')).toEqual([
@@ -156,9 +166,13 @@ describe('BlackjackChallengeForm', () => {
     expect(
       w.find('[data-testid="blackjack-challenge-limit"]').text(),
     ).toContain('4000 MON')
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('4001')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('4001')
     expect(send(w).attributes('disabled')).toBeDefined()
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('4000')
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue('4000')
     await send(w).trigger('click')
     expect(w.emitted('submit')).toEqual([
       [{ role: 'player', maxBetWei: 4000n }],
@@ -172,7 +186,9 @@ describe('BlackjackChallengeForm', () => {
     ['below the smallest bet', '9'],
   ])('refuses a max bet that is %s', async (_n, value) => {
     const w = mountForm(5n)
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue(value)
+    await w
+      .find('[data-testid="blackjack-challenge-max"] input')
+      .setValue(value)
     expect(error(w).exists()).toBe(true)
     expect(send(w).attributes('disabled')).toBeDefined()
   })
@@ -180,7 +196,7 @@ describe('BlackjackChallengeForm', () => {
   it('refuses everything while the balance is unknown or only covers the reserve', async () => {
     mockAvailable.value = null
     const w = mountForm()
-    await w.find('[data-testid="blackjack-challenge-max"]').setValue('10')
+    await w.find('[data-testid="blackjack-challenge-max"] input').setValue('10')
     expect(send(w).attributes('disabled')).toBeDefined()
     mockAvailable.value = HAND_FEE_RESERVE_WEI
     await w.vm.$nextTick()
@@ -193,7 +209,9 @@ describe('BlackjackChallengeForm', () => {
       mockAvailableError.value = state === 'error'
       mockAvailableSupported.value = state !== 'unsupported'
       const w = mountForm()
-      await w.find('[data-testid="blackjack-challenge-max"]').setValue('10')
+      await w
+        .find('[data-testid="blackjack-challenge-max"] input')
+        .setValue('10')
       expect(send(w).attributes('disabled')).toBeDefined()
       ;(w.vm as any).submit()
       expect(w.emitted('submit')).toBeUndefined()

@@ -259,13 +259,13 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
     })
 
     await composeWrapper
-      .find('[data-testid="invoice-compose-amount"]')
+      .find('[data-testid="invoice-compose-amount"] input')
       .setValue('1.5')
     await composeWrapper
-      .find('[data-testid="invoice-compose-description"]')
+      .find('[data-testid="invoice-compose-description"] textarea')
       .setValue('Design deliverable')
     await composeWrapper
-      .find('[data-testid="invoice-compose-private-tags"]')
+      .find('[data-testid="invoice-compose-private-tags"] input')
       .setValue('q4-budget, tax-deductible')
     await composeWrapper
       .find('[data-testid="invoice-compose-submit"]')
@@ -337,7 +337,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
     })
 
     const expiryInput = composeWrapper.find(
-      '[data-testid="invoice-compose-expiry"]',
+      '[data-testid="invoice-compose-expiry"] input',
     )
     expect((expiryInput.element as HTMLInputElement).value).toBe('')
     expect(

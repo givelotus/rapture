@@ -7,23 +7,23 @@
     <!-- Header -->
     <div class="row items-center justify-between q-mb-xs">
       <div class="row items-center">
-        <q-icon :name="appIcon" size="20px" class="q-mr-xs text-primary" />
+        <UiIcon :name="appIcon" size="20px" class="q-mr-xs text-primary" />
         <span class="text-subtitle2 text-weight-bold">{{ appTitle }}</span>
-        <q-badge
+        <UiBadge
           :color="appBadgeColor"
           class="q-ml-xs text-capitalize"
           :label="item.appId || 'channel'"
         />
       </div>
-      <q-badge
-        color="grey-8"
+      <UiBadge
+        color="secondary"
         class="text-mono"
         :label="`#${item.sequenceNumber}`"
       />
     </div>
 
     <!-- Channel Identifiers -->
-    <div class="text-caption text-grey-7 row items-center q-mb-xs">
+    <div class="text-caption channel-muted row items-center q-mb-xs">
       <span class="text-mono text-weight-medium">Channel:</span>
       <span class="text-mono q-ml-xs">{{ truncatedChannelId }}</span>
       <span
@@ -34,14 +34,14 @@
       </span>
     </div>
 
-    <q-separator class="q-my-xs" />
+    <UiSeparator class="q-my-xs" />
 
     <!-- Application-Specific Views -->
     <!-- 1. Dice Game Payload -->
     <div v-if="decodedApp?.type === 'dice'" class="q-my-xs">
       <div class="row items-center justify-between">
         <span class="text-caption text-weight-bold">🎲 Satoshi Dice</span>
-        <q-badge :color="diceActionColor" :label="decodedApp.data.action" />
+        <UiBadge :color="diceActionColor" :label="decodedApp.data.action" />
       </div>
       <div class="text-caption q-mt-xs">
         Round: <strong>#{{ decodedApp.data.round }}</strong>
@@ -54,7 +54,7 @@
       </div>
       <div
         v-if="decodedApp.data.seedCommitment"
-        class="text-caption text-mono text-grey-7"
+        class="text-caption text-mono channel-muted"
         style="font-size: 10px"
       >
         Seed: {{ truncate(formatHex(decodedApp.data.seedCommitment)) }}
@@ -65,7 +65,7 @@
     <div v-else-if="decodedApp?.type === 'poker'" class="q-my-xs">
       <div class="row items-center justify-between">
         <span class="text-caption text-weight-bold">🃏 Poker</span>
-        <q-badge color="purple" :label="decodedApp.data.phase || 'hand'" />
+        <UiBadge color="purple" :label="decodedApp.data.phase || 'hand'" />
       </div>
       <div class="text-caption q-mt-xs">
         Hand:
@@ -78,7 +78,7 @@
       </div>
       <div
         v-if="decodedApp.data.cardCommitments?.length"
-        class="text-caption text-grey-8"
+        class="text-caption channel-muted"
       >
         Commitments: {{ decodedApp.data.cardCommitments.length }} cards
       </div>
@@ -88,7 +88,7 @@
     <div v-else-if="decodedApp?.type === 'swap'" class="q-my-xs">
       <div class="row items-center justify-between">
         <span class="text-caption text-weight-bold">🔄 Atomic Swap</span>
-        <q-badge color="primary" label="offer" />
+        <UiBadge color="primary" label="offer" />
       </div>
       <div class="q-mt-xs text-caption">
         <div>
@@ -113,7 +113,7 @@
     <div v-else-if="decodedApp?.type === 'raffle'" class="q-my-xs">
       <div class="row items-center justify-between">
         <span class="text-caption text-weight-bold">🎟️ Raffle</span>
-        <q-badge color="teal" label="raffle" />
+        <UiBadge color="teal" label="raffle" />
       </div>
       <div class="text-caption q-mt-xs">
         <div>
@@ -134,7 +134,7 @@
 
     <!-- 5. Fallback/Generic Application State -->
     <div v-else class="q-my-xs">
-      <div class="text-caption text-grey-8">
+      <div class="text-caption channel-muted">
         Application State:
         <span class="text-mono" style="word-break: break-all">{{
           appStatePreview
@@ -142,21 +142,21 @@
       </div>
     </div>
 
-    <q-separator class="q-my-xs" />
+    <UiSeparator class="q-my-xs" />
 
     <!-- Channel Allocations -->
     <div class="channel-allocations q-my-xs">
-      <div class="text-caption text-weight-medium text-grey-9 q-mb-xs">
+      <div class="text-caption text-weight-medium channel-heading q-mb-xs">
         Allocations:
       </div>
       <div
         v-for="(alloc, aIdx) in item.allocations"
         :key="aIdx"
-        class="bg-grey-2 q-pa-xs rounded-borders q-mb-xs"
+        class="channel-allocation-card q-pa-xs rounded-borders q-mb-xs"
         style="font-size: 11px"
       >
         <div
-          class="row items-center justify-between text-weight-bold text-grey-8"
+          class="row items-center justify-between text-weight-bold channel-muted"
         >
           <span>{{ alloc.networkTag }}</span>
           <span v-if="alloc.token" class="text-mono">{{
@@ -168,7 +168,7 @@
           :key="bIdx"
           class="row items-center justify-between q-mt-xs text-mono"
         >
-          <span class="text-grey-7"
+          <span class="channel-muted"
             >{{ truncatePubkey(bal.participant.pubKey) }}:</span
           >
           <span class="text-weight-medium">{{
@@ -180,11 +180,11 @@
 
     <!-- Signatures and Verification Footer -->
     <div
-      class="row items-center justify-between q-mt-xs text-caption text-grey-7"
+      class="row items-center justify-between q-mt-xs text-caption channel-muted"
       style="font-size: 11px"
     >
       <div class="row items-center">
-        <q-icon name="verified" size="14px" color="positive" class="q-mr-xs" />
+        <UiIcon name="verified" size="14px" color="positive" class="q-mr-xs" />
         <span
           >{{ item.signatures.length }} signature{{
             item.signatures.length === 1 ? '' : 's'
@@ -213,9 +213,11 @@ import {
 } from '@frank/codec'
 import { activeChain } from '@frank/wallet/chain'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
+import { UiBadge, UiIcon, UiSeparator } from '../../ui'
 
 export default defineComponent({
   name: 'ChatMessageChannel',
+  components: { UiBadge, UiIcon, UiSeparator },
   props: {
     item: {
       type: Object as PropType<ChannelUpdateItem>,
@@ -429,5 +431,14 @@ export default defineComponent({
 .channel-allocations {
   max-height: 180px;
   overflow-y: auto;
+}
+.channel-muted {
+  color: var(--q-color-text-secondary);
+}
+.channel-heading {
+  color: var(--q-color-text);
+}
+.channel-allocation-card {
+  background: var(--q-alert-neutral-bg);
 }
 </style>

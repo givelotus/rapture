@@ -1,27 +1,14 @@
 /** @jest-environment jsdom */
 import { mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
 import { png } from '../../../utils/image-data-uri.fixtures'
 import { blobOfDataUrl } from '../../../utils/chat-binary'
 import ChatMessageImage from './ChatMessageImage.vue'
 import ChatMessageBlob from './ChatMessageBlob.vue'
-const QImg = defineComponent({
-  props: { src: String },
-  setup: () => () => h('div', { class: 'q-img-stub' }),
-})
-const QBtn = defineComponent({
-  props: { label: String },
-  emits: ['click'],
-  setup:
-    (props, { emit }) =>
-    () =>
-      h('button', { onClick: () => emit('click') }, props.label),
-})
 const createObjectURL = jest.fn(() => 'blob:test/picture')
 const revokeObjectURL = jest.fn()
 const picture = (width = 3, height = 2) => blobOfDataUrl(png(width, height))
 const global = {
-  stubs: { QImg, QBtn, QIcon: true, QDialog: true, ImageDialog: true },
+  stubs: { UiDialog: true, ImageDialog: true },
   mocks: { $t: (key: string) => key },
 }
 beforeEach(() => {
@@ -31,7 +18,7 @@ beforeEach(() => {
 it('renders native image bytes at the normal bounded size and releases URLs on replacement and unmount', async () => {
   const first = picture()
   const wrapper = mount(ChatMessageImage, { props: first, global })
-  expect(wrapper.find('.q-img-stub').attributes('style')).toMatch(
+  expect(wrapper.find('img.chat-image').attributes('style')).toMatch(
     /max-width:\s*320px/,
   )
   expect(createObjectURL).toHaveBeenCalledTimes(1)
@@ -49,7 +36,7 @@ it.each([
   { ...picture(), mimeType: 'image/svg+xml' },
 ])('refuses unsafe images before allocating any URL: %j', item => {
   const wrapper = mount(ChatMessageImage, { props: item, global })
-  expect(wrapper.find('.q-img-stub').exists()).toBe(false)
+  expect(wrapper.find('img.chat-image').exists()).toBe(false)
   expect(createObjectURL).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -63,7 +50,7 @@ it('offers unknown and active MIME content as an inert download rather than rend
     data: new TextEncoder().encode('<script>bad()</script>'),
   }
   const wrapper = mount(ChatMessageBlob, { props: { item }, global })
-  expect(wrapper.find('.q-img-stub').exists()).toBe(false)
+  expect(wrapper.find('img.chat-image').exists()).toBe(false)
   expect(createObjectURL).not.toHaveBeenCalled()
   await wrapper.get('button').trigger('click')
   expect((createObjectURL.mock.calls[0][0] as Blob).type).toBe(
