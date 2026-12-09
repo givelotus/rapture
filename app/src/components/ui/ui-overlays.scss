@@ -639,6 +639,15 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
   outline: none;
 }
 
+@media (max-width: 768px) {
+  .ui-toast__viewport {
+    bottom: calc(
+      max(68px, var(--frank-bottom-nav-offset, 68px)) +
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
 .ui-toast {
   display: flex;
   align-items: center;
