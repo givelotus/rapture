@@ -30,7 +30,7 @@
             class="ui-toolbar__title h6 ellipsis"
             data-testid="info-header-name"
           >
-            {{ targetProfile?.name || contactName }}
+            {{ resolvedProfileName(targetProfile?.name) || contactName }}
           </div>
           <extension-popout-btn />
           <UiButton
@@ -55,10 +55,9 @@
             :aria-label="$t('a11y.exitSelectMode')"
             @click="selectMode = false"
           />
-          <div class="ui-toolbar__title h6">
+          <div class="ui-toolbar__title h6 ellipsis chat-header-nowrap">
             {{ $t('chatLayout.selectMessagesTitle') }}
           </div>
-          <div class="col" />
           <extension-popout-btn />
         </template>
         <template v-else-if="!address">
@@ -74,7 +73,6 @@
           <div class="ui-toolbar__title h6 ellipsis chat-header-nowrap">
             {{ $t('chatList.directMessages') }}
           </div>
-          <div class="col" />
           <extension-popout-btn />
         </template>
         <template v-else>
@@ -685,6 +683,11 @@ export default defineComponent({
     backToChats() {
       goBack(this.$router, '/chat')
     },
+    resolvedProfileName(name?: string | null): string | null {
+      const trimmed = typeof name === 'string' ? name.trim() : ''
+      if (!trimmed || trimmed === 'Loading...') return null
+      return trimmed
+    },
     startWebRtcCall(withVideo: boolean) {
       this.webrtcCallHandler?.({ withVideo })
     },
@@ -862,14 +865,14 @@ export default defineComponent({
       if (conv?.kind === 'group') return conv.name || conv.address
       // An email thread is titled by its subject. Any other conversation is titled by its peer,
       // and its subject is shown under the name (see `subject`).
+      const fallbackAddr = this.effectiveAddress || this.address
       if (conv?.kind === 'email') {
         return (
           conv.name ||
           conv.emailRecipient ||
           conv.topic ||
-          this.contactProfile?.name ||
-          this.effectiveAddress ||
-          this.address
+          this.resolvedProfileName(this.contactProfile?.name) ||
+          fallbackAddr
         )
       }
       if (this.isGroup) {
@@ -889,7 +892,7 @@ export default defineComponent({
       if (conv?.name && !isChainAddress(this.effectiveAddress)) return conv.name
       return sameCanonicalAddress(this.effectiveAddress, this.ownAddress)
         ? this.$t('selfChat.you')
-        : this.contactProfile?.name ?? (this.effectiveAddress || this.address)
+        : this.resolvedProfileName(this.contactProfile?.name) ?? fallbackAddr
     },
     /** Everyone in the conversation, this user included. */
     participantCount(): number {
@@ -1002,6 +1005,8 @@ export default defineComponent({
 }
 
 .chat-header-nowrap {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
 }
 

@@ -623,6 +623,25 @@ export default defineComponent({
         if (newTab === 'forum') {
           maybeRefreshTopics()
         }
+        // Keep DOM roving tabindex and visual focus synced with route-driven tab changes.
+        void nextTick(() => {
+          if (typeof document === 'undefined') return
+          const activeId = `rail-tab-${newTab}`
+          const triggers = document.querySelectorAll<HTMLElement>(
+            '[data-testid="icon-rail"] [role="tab"]',
+          )
+          for (const trigger of triggers) {
+            trigger.tabIndex = trigger.id === activeId ? 0 : -1
+          }
+          const focused = document.activeElement
+          if (
+            focused instanceof HTMLElement &&
+            focused.id.startsWith('rail-tab-') &&
+            focused.id !== activeId
+          ) {
+            focused.blur()
+          }
+        })
       },
     )
     watch(
@@ -1028,9 +1047,22 @@ export default defineComponent({
   font-size: 24px;
 }
 
+.icon-rail :deep(.ui-tabs__trigger[data-state='inactive']) {
+  background: transparent;
+}
+
 .icon-rail {
   padding-bottom: 12px;
   box-sizing: border-box;
+}
+
+.list-column :deep(.settings-panel) {
+  flex-wrap: nowrap !important;
+  min-height: 0;
+}
+
+.list-column :deep(.settings-panel > .flex-break) {
+  display: none;
 }
 
 .drawer-empty-muted {

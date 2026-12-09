@@ -1383,4 +1383,12 @@ body.body--dark {
   height: 1px;
   background: rgba(128, 128, 128, 0.2);
 }
+
+.chat-input-field :deep(.ui-input__textarea:focus),
+.chat-input-field :deep(.ui-input__textarea:focus-visible),
+.chat-input-field :deep(.ui-input__control:focus-within) {
+  outline: none;
+  border-color: transparent;
+  box-shadow: none;
+}
 </style>
