@@ -113,7 +113,7 @@ export default defineComponent({
 }
 
 .dapp-bridge-header-icon {
-  color: var(--q-theme-header-text, var(--q-on-primary-color-text));
+  color: inherit;
   fill: currentColor;
 }
 

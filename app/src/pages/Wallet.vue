@@ -1377,10 +1377,9 @@ export default defineComponent({
             addressAvailability.value = rotatesAddress
               ? 'discovery-unavailable'
               : 'unavailable'
-            console.error('wallet-receive-address-unavailable', {
-              chainIdentifier: capability.entry.id,
-              code: addressAvailability.value,
-            })
+            console.error(
+              `wallet-receive-address-unavailable: chain=${capability.entry.id} code=${addressAvailability.value}`,
+            )
           }
         }
       },
@@ -1659,13 +1658,21 @@ export default defineComponent({
     display: none;
   }
 
+  .wallet-tabs :deep(.ui-tabs__list) {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
   .wallet-tabs :deep(.ui-tabs__trigger) {
-    padding: 4px;
+    flex: 0 0 auto;
+    padding: 6px 10px;
   }
 
   .wallet-tab-label {
     font-size: 11px;
     line-height: 1.2;
+    white-space: nowrap;
   }
 }
 </style>

@@ -250,9 +250,9 @@
           <div class="row items-center q-gutter-sm">
             <UiButton
               :label="$t('newContactDialog.cancel')"
-              color="negative"
               flat
               no-caps
+              class="add-contact-cancel-btn"
               data-test="add-contact-cancel-btn"
               @click="cancel()"
             />
