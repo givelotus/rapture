@@ -17,11 +17,13 @@ it('opening the profile only reports the tap; the owner decides where it goes', 
     global: {
       mocks: { $t: (key: string) => key, $router: { push } },
       stubs: {
-        QItem: {
+        UiListItem: {
           emits: ['click'],
           template:
-            '<div v-bind="$attrs" @click="$emit(\'click\')"><slot /></div>',
+            '<div v-bind="$attrs" @click="$emit(\'click\')"><slot name="avatar" /><slot /></div>',
         },
+        UiCard: { template: '<div v-bind="$attrs"><slot /></div>' },
+        UiList: { template: '<div v-bind="$attrs"><slot /></div>' },
       },
     },
   })
@@ -39,17 +41,15 @@ it('uses theme-aware light/dark surface and avoids nested interactive controls (
     global: {
       mocks: { $t: (key: string) => key },
       stubs: {
-        QCard: { template: '<div v-bind="$attrs"><slot /></div>' },
-        QList: { template: '<div v-bind="$attrs"><slot /></div>' },
-        QItem: {
+        UiCard: { template: '<div v-bind="$attrs"><slot /></div>' },
+        UiList: { template: '<div v-bind="$attrs"><slot /></div>' },
+        UiListItem: {
           emits: ['click'],
           template:
-            '<button type="button" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+            '<button type="button" v-bind="$attrs" @click="$emit(\'click\')"><slot name="avatar" /><slot /></button>',
         },
-        QItemSection: { template: '<div><slot /></div>' },
-        QItemLabel: { template: '<span><slot /></span>' },
-        QAvatar: { template: '<div><slot /></div>' },
-        QBtn: {
+        UiAvatar: { template: '<div><slot /></div>' },
+        UiButton: {
           emits: ['click'],
           template:
             '<button type="button" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',

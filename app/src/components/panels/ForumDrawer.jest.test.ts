@@ -46,23 +46,20 @@ describe('ForumDrawer.vue thread navigation', () => {
           $t: (key: string) => key,
         },
         stubs: {
-          QScrollArea: { template: '<div><slot /></div>' },
-          QList: { template: '<div><slot /></div>' },
-          QItem: { template: '<div><slot /></div>' },
-          QItemSection: { template: '<div><slot /></div>' },
-          QItemLabel: { template: '<div><slot /></div>' },
-          QSlider: {
+          UiScrollArea: { template: '<div><slot /></div>' },
+          UiList: { template: '<div><slot /></div>' },
+          UiListItem: { template: '<div><slot /></div>' },
+          UiSlider: {
             props: ['modelValue'],
             template:
-              '<input type="range" class="q-slider-stub" :value="modelValue" />',
+              '<input type="range" class="ui-slider-stub" :value="modelValue" />',
           },
-          QInput: {
+          UiInput: {
             props: ['modelValue'],
             template: '<input :value="modelValue" />',
           },
-          QSelect: { template: '<div />' },
-          QBtn: { template: '<button><slot /></button>' },
-          QSeparator: { template: '<hr />' },
+          UiCombobox: { template: '<div />' },
+          UiButton: { template: '<button><slot /></button>' },
         },
       },
     })

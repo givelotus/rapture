@@ -1,33 +1,35 @@
 <template>
   <div class="row no-wrap full-height relative-position left-drawer-root">
     <!-- Relay reconnect dialog -->
-    <q-dialog v-if="legacyRelayEnabled" v-model="relayConnectOpen">
+    <UiDialog
+      v-if="legacyRelayEnabled"
+      :open="relayConnectOpen"
+      hide-header
+      @update:open="relayConnectOpen = $event"
+    >
       <relay-connect-dialog />
-    </q-dialog>
+    </UiDialog>
 
     <div
       v-if="isExtension && !$status.setup"
       class="column items-center icon-rail"
       data-testid="onboarding-icon-rail"
     >
-      <q-btn
+      <UiButton
         flat
         round
         icon="open_in_new"
         class="q-my-xs"
         data-test="rail-open-full-page"
         :aria-label="$t('leftDrawer.openFullPage')"
+        :tooltip="$t('leftDrawer.openFullPage')"
         @click="openFullPage"
-      >
-        <q-tooltip>{{ $t('leftDrawer.openFullPage') }}</q-tooltip>
-      </q-btn>
+      />
     </div>
 
     <!-- Icon rail (ticket #123): a dedicated narrow column, not tabs laid out horizontally inside
     the same drawer as the chat list -- matches Telegram/WhatsApp/Signal's own left-hand nav
-    strip. `q-tabs`' own `vertical` prop does the layout work; the tab names/click handlers below
-    are otherwise unchanged from before this split, so none of that established navigation
-    behavior (the tab switches, the unread badge) needed touching. -->
+    strip. -->
     <div
       class="column items-center icon-rail"
       v-if="$status.setup"
@@ -35,108 +37,48 @@
     >
       <!-- WAI-ARIA tabs pattern (ticket #214): each rail item selects which list the column beside
       it shows (settings panel / chat list / forum topics -- the role="tabpanel" blocks below), and
-      route-backed tabs can also navigate the main pane. Quasar supplies the tab roles, selection
-      and vertical keyboard navigation. This file names the tablist and associates each tab with
-      its panel. -->
-      <q-tabs
+      route-backed tabs can also navigate the main pane. -->
+      <UiTabs
         :model-value="tab"
-        vertical
-        @update:model-value="selectRailTab"
+        :items="railTabItems"
+        orientation="vertical"
+        activation-mode="manual"
+        decoupled
         class="col full-width"
-        content-class="settings-pin-content"
+        list-class="settings-pin-content"
         :aria-label="$t('leftDrawer.railLabel')"
+        @update:model-value="selectRailTab"
+        @tab-click="onRailTabClick"
       >
-        <!-- Opens the conversation list, like the bottom Messages tab -->
-        <q-tab
-          name="chats"
-          id="rail-tab-chats"
-          aria-controls="rail-panel-chats"
-          icon="forum"
-          :aria-label="chatsLabel()"
-          @click="openChatsTab"
-        >
-          <q-tooltip>{{ $t('leftDrawer.chats') }}</q-tooltip>
-          <q-badge
-            floating
-            color="secondary"
-            :label="totalUnread"
-            aria-hidden="true"
-            class="q-my-xs"
-            v-if="totalUnread !== 0"
-          />
-        </q-tab>
-
-        <q-tab
-          name="forum"
-          id="rail-tab-forum"
-          aria-controls="rail-panel-forum"
-          icon="dynamic_feed"
-          :aria-label="$t('leftDrawer.forum')"
-          @click="openForumTab"
-        >
-          <q-tooltip>{{ $t('leftDrawer.forum') }}</q-tooltip>
-        </q-tab>
-
-        <q-tab
-          name="contacts"
-          id="rail-tab-contacts"
-          aria-controls="rail-panel-contacts"
-          icon="contacts"
-          :aria-label="$t('leftDrawer.contacts')"
-        >
-          <q-tooltip>{{ $t('leftDrawer.contacts') }}</q-tooltip>
-        </q-tab>
-
-        <q-tab
-          name="wallet"
-          id="rail-tab-wallet"
-          aria-controls="rail-panel-wallet"
-          icon="account_balance_wallet"
-          class="wallet-rail-tab"
-          :aria-label="$t('leftDrawer.wallet')"
-          @click="openWalletTab"
-        >
-          <q-tooltip>{{ $t('leftDrawer.wallet') }}</q-tooltip>
-        </q-tab>
-
-        <q-btn
-          v-if="isExtension"
-          flat
-          round
-          icon="open_in_new"
-          class="q-my-xs"
-          data-test="rail-open-full-page"
-          :aria-label="$t('leftDrawer.openFullPage')"
-          @click="openFullPage"
-        >
-          <q-tooltip>{{ $t('leftDrawer.openFullPage') }}</q-tooltip>
-        </q-btn>
-
-        <q-tab
-          name="dapp-bridge"
-          id="rail-tab-dapp-bridge"
-          aria-controls="rail-panel-dapp-bridge"
-          :icon="plugIcon"
-          class="dapp-bridge-rail-tab"
-          :aria-label="$t('leftDrawer.dappBridge')"
-          @click="openDappBridgeTab"
-        >
-          <q-tooltip>{{ $t('leftDrawer.dappBridge') }}</q-tooltip>
-        </q-tab>
-
-        <q-tab
-          name="settings"
-          id="rail-tab-settings"
-          aria-controls="rail-panel-settings"
-          icon="settings"
-          class="settings-rail-tab"
-          :aria-label="$t('leftDrawer.settings')"
-          @click="openSettingsTab"
-        >
-          <q-tooltip>{{ $t('leftDrawer.settings') }}</q-tooltip>
-        </q-tab>
-      </q-tabs>
-      <q-btn
+        <template #trigger="{ item }">
+          <span
+            class="rail-tab-trigger-inner relative-position flex flex-center"
+            :title="railTabTooltip(item.value)"
+          >
+            <UiIcon :name="railTabIcon(item.value)" size="24px" />
+            <UiBadge
+              v-if="item.value === 'chats' && totalUnread !== 0"
+              floating
+              color="secondary"
+              :label="totalUnread"
+              aria-hidden="true"
+              class="q-my-xs"
+            />
+          </span>
+        </template>
+      </UiTabs>
+      <UiButton
+        v-if="isExtension"
+        flat
+        round
+        icon="open_in_new"
+        class="q-my-xs"
+        data-test="rail-open-full-page"
+        :aria-label="$t('leftDrawer.openFullPage')"
+        :tooltip="$t('leftDrawer.openFullPage')"
+        @click="openFullPage"
+      />
+      <UiButton
         flat
         round
         dense
@@ -144,10 +86,9 @@
         class="profile-rail-btn q-my-xs"
         data-test="rail-open-profile"
         :aria-label="$t('SettingPanel.profile')"
+        :tooltip="$t('SettingPanel.profile')"
         @click="openProfileFromRail"
-      >
-        <q-tooltip>{{ $t('SettingPanel.profile') }}</q-tooltip>
-      </q-btn>
+      />
     </div>
 
     <!-- List column: whatever the active rail icon selects (settings, chats, contacts, wallet, dapp-bridge or forum) -->
@@ -202,23 +143,19 @@
         class="full-width column col"
         v-bind="panelAttrs('dapp-bridge')"
       >
-        <q-scroll-area
+        <UiScrollArea
           class="q-px-none col full-width"
           :content-style="{ width: '100%', minWidth: '100%' }"
-          :content-active-style="{ width: '100%', minWidth: '100%' }"
         >
-          <q-list class="full-width">
-            <q-separator />
-            <q-item>
-              <q-item-section
-                class="cursor-pointer"
-                @click="openDappBridgeMainPage"
-              >
-                <q-item-label>{{ $t('leftDrawer.dappBridge') }}</q-item-label>
-              </q-item-section>
-            </q-item>
-            <q-separator />
-            <q-item
+          <UiList class="full-width">
+            <UiSeparator />
+            <UiListItem>
+              <div class="cursor-pointer" @click="openDappBridgeMainPage">
+                {{ $t('leftDrawer.dappBridge') }}
+              </div>
+            </UiListItem>
+            <UiSeparator />
+            <UiListItem
               clickable
               :active="isDappBridgeActive"
               active-class="active-topic-item active-chat-list-item"
@@ -226,59 +163,40 @@
               data-test="drawer-open-dapp-bridge"
               @click="openDappBridgeMainPage"
             >
-              <q-item-section avatar class="topic-avatar-section">
-                <q-icon :name="plugIcon" size="18px" />
-              </q-item-section>
-              <q-item-section class="topic-name-section">
-                <q-item-label>{{
-                  dappBridgeDrawerUi.openBridgeTitle
-                }}</q-item-label>
-                <q-item-label caption>{{
-                  dappBridgeDrawerUi.openBridgeCaption
-                }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-scroll-area>
+              <template #avatar>
+                <span class="topic-avatar-section flex flex-center">
+                  <UiIcon :name="plugIcon" size="18px" />
+                </span>
+              </template>
+              <div class="topic-name-section">
+                <div>{{ dappBridgeDrawerUi.openBridgeTitle }}</div>
+                <div class="text-caption drawer-empty-muted">
+                  {{ dappBridgeDrawerUi.openBridgeCaption }}
+                </div>
+              </div>
+            </UiListItem>
+          </UiList>
+        </UiScrollArea>
       </div>
 
-      <!-- Real user-reported gap (ticket #61's own follow-up comment admitted this was a stopgap:
-      "there's no forum-specific content this drawer could show instead"): clicking "forum" used
-      to just fall back to showing the same chat-list as "contacts" -- so the two tabs looked and
-      behaved identically in the sidebar, with nothing anywhere to actually browse different
-      topics/forums. This list surfaces the same relay-discovered topic data already wired up in
-      ForumDrawer.vue's own "Browse Topics" section, but here in the left rail, where a user
-      actually expects a per-tab list -- clicking a topic switches the Forum's selected topic and
-      navigates there if not already on /forum.
-
-      Wrapped exactly like ChatList.vue's own template (`full-width column col` +
-      `q-scroll-area class="q-px-none col"`) -- an earlier version of this was a bare `q-list` with
-      neither, which (a) looked visually inconsistent with the rest of this drawer (no scroll
-      handling, no consistent width/column behavior) and (b) didn't fill the remaining flex space,
-      so "Balance" below no longer stayed pinned to the bottom of the drawer the way it does for
-      every other tab -- it just sat directly under however many topics happened to be listed. -->
       <div
         class="full-width column col"
         v-show="tab == 'forum' || !$status.setup"
         v-bind="panelAttrs('forum')"
       >
-        <q-scroll-area
+        <UiScrollArea
           class="q-px-none col full-width"
           :content-style="{ width: '100%', minWidth: '100%' }"
-          :content-active-style="{ width: '100%', minWidth: '100%' }"
         >
-          <q-list v-bind="$attrs" class="full-width">
-            <q-separator />
-            <q-item>
-              <q-item-section
-                class="cursor-pointer"
-                @click="browseForumTopic('')"
-              >
-                <q-item-label>{{ $t('leftDrawer.forum') }}</q-item-label>
-              </q-item-section>
-            </q-item>
-            <q-separator />
-            <q-item
+          <UiList v-bind="$attrs" class="full-width">
+            <UiSeparator />
+            <UiListItem>
+              <div class="cursor-pointer" @click="browseForumTopic('')">
+                {{ $t('leftDrawer.forum') }}
+              </div>
+            </UiListItem>
+            <UiSeparator />
+            <UiListItem
               v-if="!$status.setup"
               clickable
               :active="isWelcomeActive"
@@ -287,14 +205,16 @@
               data-test="nav-welcome"
               @click="openWelcome"
             >
-              <q-item-section avatar class="topic-avatar-section">
-                <q-icon name="info" size="18px" />
-              </q-item-section>
-              <q-item-section class="topic-name-section">{{
+              <template #avatar>
+                <span class="topic-avatar-section flex flex-center">
+                  <UiIcon name="info" size="18px" />
+                </span>
+              </template>
+              <span class="topic-name-section">{{
                 $t('leftDrawer.welcome')
-              }}</q-item-section>
-            </q-item>
-            <q-item
+              }}</span>
+            </UiListItem>
+            <UiListItem
               clickable
               :active="!selectedForumTopic && !isWelcomeActive"
               active-class="active-topic-item active-chat-list-item"
@@ -302,14 +222,16 @@
               data-test="topic-all"
               @click="browseForumTopic('')"
             >
-              <q-item-section avatar class="topic-avatar-section">
-                <q-icon name="dynamic_feed" size="18px" />
-              </q-item-section>
-              <q-item-section class="topic-name-section">{{
+              <template #avatar>
+                <span class="topic-avatar-section flex flex-center">
+                  <UiIcon name="dynamic_feed" size="18px" />
+                </span>
+              </template>
+              <span class="topic-name-section">{{
                 $t('forum.allTopics')
-              }}</q-item-section>
-            </q-item>
-            <q-item
+              }}</span>
+            </UiListItem>
+            <UiListItem
               v-for="name in discoveredTopicNames"
               :key="name"
               clickable
@@ -319,31 +241,31 @@
               :data-test="`topic-${name}`"
               @click="browseForumTopic(name)"
             >
-              <q-item-section avatar class="topic-avatar-section">
-                <span class="topic-hash">#</span>
-              </q-item-section>
-              <q-item-section class="topic-name-section">{{
-                name
-              }}</q-item-section>
-            </q-item>
-            <q-item v-if="discoveredTopicNames.length === 0">
-              <q-item-section class="text-grey">{{
+              <template #avatar>
+                <span class="topic-avatar-section flex flex-center">
+                  <span class="topic-hash">#</span>
+                </span>
+              </template>
+              <span class="topic-name-section">{{ name }}</span>
+            </UiListItem>
+            <UiListItem v-if="discoveredTopicNames.length === 0">
+              <span class="drawer-empty-muted">{{
                 $t('leftDrawer.noForums')
-              }}</q-item-section>
-            </q-item>
-          </q-list>
-        </q-scroll-area>
+              }}</span>
+            </UiListItem>
+          </UiList>
+        </UiScrollArea>
       </div>
 
       <!-- Keep the legacy-relay reconnect affordance while that runtime mode exists. The Wallet
       panel is the primary balance surface; this compatibility footer is not shown when on the wallet tab. -->
-      <q-list
+      <UiList
         v-if="$status.setup && tab !== 'wallet'"
         class="drawer-balance-footer"
       >
-        <q-separator />
-        <q-item class="drawer-balance-item">
-          <q-item-section
+        <UiSeparator />
+        <UiListItem class="drawer-balance-item">
+          <div
             class="cursor-pointer"
             role="button"
             tabindex="0"
@@ -351,9 +273,9 @@
             @keydown.enter.prevent="openReceive"
             @keydown.space.prevent="openReceive"
           >
-            <q-item-label>{{ $t('chatList.balance') }}</q-item-label>
-            <q-item-label
-              caption
+            <div>{{ $t('chatList.balance') }}</div>
+            <div
+              class="text-caption drawer-empty-muted"
               role="status"
               aria-live="polite"
               :aria-label="
@@ -363,46 +285,48 @@
               "
               data-testid="drawer-balance"
               :title="loaded ? exactBalance : undefined"
-              >{{ balanceText
+            >
+              {{ balanceText
               }}<template v-if="balanceStale">
                 {{ ' ' + $t('chatList.balanceStale') }}</template
-              ></q-item-label
-            >
-          </q-item-section>
-          <q-item-section v-if="!accountBackedUp" side class="q-pl-xs">
-            <q-btn
-              flat
-              round
-              dense
-              size="sm"
-              icon="warning"
-              color="warning"
-              class="backup-warning-icon"
-              data-test="balance-backup-warning"
-              :aria-label="$t('accountRecovery.not_backed_up_tooltip')"
-              @click="openBackupFlow"
-            >
-              <q-tooltip>{{
-                $t('accountRecovery.not_backed_up_tooltip')
-              }}</q-tooltip>
-            </q-btn>
-          </q-item-section>
-          <q-item-section v-if="legacyRelayEnabled && !relayConnected" side>
-            <q-btn
-              data-testid="relay-reconnect"
-              icon="email"
-              flat
-              round
-              color="red"
-              :aria-label="$t('a11y.connectRelay')"
-              @click="relayConnectOpen = true"
-            />
-          </q-item-section>
-          <q-item-section side class="drawer-balance-status-side">
-            <mailbox-status-indicator />
-          </q-item-section>
-        </q-item>
-      </q-list>
+              >
+            </div>
+          </div>
+          <template #side>
+            <div class="row items-center no-wrap">
+              <div v-if="!accountBackedUp" class="q-pl-xs">
+                <UiButton
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="warning"
+                  color="warning"
+                  class="backup-warning-icon"
+                  data-test="balance-backup-warning"
+                  :aria-label="$t('accountRecovery.not_backed_up_tooltip')"
+                  :tooltip="$t('accountRecovery.not_backed_up_tooltip')"
+                  @click="openBackupFlow"
+                />
+              </div>
+              <div v-if="legacyRelayEnabled && !relayConnected">
+                <UiButton
+                  data-testid="relay-reconnect"
+                  icon="email"
+                  flat
+                  round
+                  color="negative"
+                  :aria-label="$t('a11y.connectRelay')"
+                  @click="relayConnectOpen = true"
+                />
+              </div>
+              <div class="drawer-balance-status-side">
+                <mailbox-status-indicator />
+              </div>
+            </div>
+          </template>
+        </UiListItem>
+      </UiList>
     </div>
 
     <!-- Desktop resize drag handle -->
@@ -459,6 +383,18 @@ import {
   isBrowserExtensionRuntime,
   openExtensionTab,
 } from '../../../src-bex/runtime-adapter'
+import {
+  UiBadge,
+  UiButton,
+  UiDialog,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiScrollArea,
+  UiSeparator,
+  UiTabs,
+} from 'src/components/ui'
+import type { UiTabItem } from 'src/components/ui'
 
 const compactCutoff = 325
 
@@ -598,11 +534,55 @@ export default defineComponent({
     const tab = ref<
       'chats' | 'contacts' | 'wallet' | 'dapp-bridge' | 'settings' | 'forum'
     >('chats')
-    function selectRailTab(next: typeof tab.value) {
-      // QTab emits its selection before the click starts navigation. Keep the current drawer
-      // until the route watcher sees Settings commit, even when its page loads slowly.
-      if (next === 'settings' && route.path !== '/settings') return
-      tab.value = next
+    function triggerRailTabNavigation(next: string) {
+      if (next === 'chats') {
+        void openChatsTab()
+      } else if (next === 'forum') {
+        void openForumTab()
+      } else if (next === 'wallet') {
+        void openWalletTab()
+      } else if (next === 'dapp-bridge') {
+        void openDappBridgeTab()
+      } else if (next === 'settings') {
+        void openSettingsTab()
+      }
+    }
+    let lastSelectedViaUpdate: string | null = null
+    function selectRailTab(next: string) {
+      const target = next as typeof tab.value
+      lastSelectedViaUpdate = target
+      triggerRailTabNavigation(target)
+      // Keep the current drawer until the route watcher sees Settings commit,
+      // even when its page loads slowly or a navigation guard blocks it.
+      if (target === 'settings' && route.path !== '/settings') return
+      tab.value = target
+    }
+    function onRailTabClick(clicked: string) {
+      if (lastSelectedViaUpdate === clicked) {
+        lastSelectedViaUpdate = null
+        return
+      }
+      lastSelectedViaUpdate = null
+      selectRailTab(clicked)
+      lastSelectedViaUpdate = null
+    }
+    function railTabIcon(name: string): string {
+      switch (name) {
+        case 'chats':
+          return 'forum'
+        case 'forum':
+          return 'dynamic_feed'
+        case 'contacts':
+          return 'contacts'
+        case 'wallet':
+          return 'account_balance_wallet'
+        case 'dapp-bridge':
+          return plugIcon
+        case 'settings':
+          return 'settings'
+        default:
+          return 'forum'
+      }
     }
     // These pages own their list/detail navigation. Other rail selections (notably
     // Contacts without a route change) still need their secondary drawer panel.
@@ -748,6 +728,8 @@ export default defineComponent({
       openForumTab,
       openSettingsTab,
       selectRailTab,
+      onRailTabClick,
+      railTabIcon,
       openWalletTab,
       openDappBridgeTab,
       openDappBridgeMainPage,
@@ -778,6 +760,15 @@ export default defineComponent({
     WalletPanel,
     RelayConnectDialog,
     MailboxStatusIndicator,
+    UiBadge,
+    UiButton,
+    UiDialog,
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiScrollArea,
+    UiSeparator,
+    UiTabs,
   },
   data() {
     return {
@@ -818,6 +809,24 @@ export default defineComponent({
     },
     contactsLabel(): string {
       return this.$t('leftDrawer.contacts')
+    },
+    railTabTooltip(name: string): string {
+      switch (name) {
+        case 'chats':
+          return this.$t('leftDrawer.chats')
+        case 'forum':
+          return this.$t('leftDrawer.forum')
+        case 'contacts':
+          return this.$t('leftDrawer.contacts')
+        case 'wallet':
+          return this.$t('leftDrawer.wallet')
+        case 'dapp-bridge':
+          return this.$t('leftDrawer.dappBridge')
+        case 'settings':
+          return this.$t('leftDrawer.settings')
+        default:
+          return ''
+      }
     },
     // Tabpanel wiring for the rail (see the tablist comment in the template). Without the rail
     // (signed-out: no tabs rendered) the list is just content, so no dangling aria-labelledby.
@@ -863,6 +872,49 @@ export default defineComponent({
     },
   },
   computed: {
+    railTabItems(): UiTabItem[] {
+      return [
+        {
+          value: 'chats',
+          id: 'rail-tab-chats',
+          ariaControls: 'rail-panel-chats',
+          ariaLabel: this.chatsLabel(),
+        },
+        {
+          value: 'forum',
+          id: 'rail-tab-forum',
+          ariaControls: 'rail-panel-forum',
+          ariaLabel: this.$t('leftDrawer.forum'),
+        },
+        {
+          value: 'contacts',
+          id: 'rail-tab-contacts',
+          ariaControls: 'rail-panel-contacts',
+          ariaLabel: this.$t('leftDrawer.contacts'),
+        },
+        {
+          value: 'wallet',
+          id: 'rail-tab-wallet',
+          ariaControls: 'rail-panel-wallet',
+          ariaLabel: this.$t('leftDrawer.wallet'),
+          class: 'wallet-rail-tab',
+        },
+        {
+          value: 'dapp-bridge',
+          id: 'rail-tab-dapp-bridge',
+          ariaControls: 'rail-panel-dapp-bridge',
+          ariaLabel: this.$t('leftDrawer.dappBridge'),
+          class: 'dapp-bridge-rail-tab',
+        },
+        {
+          value: 'settings',
+          id: 'rail-tab-settings',
+          ariaControls: 'rail-panel-settings',
+          ariaLabel: this.$t('leftDrawer.settings'),
+          class: 'settings-rail-tab',
+        },
+      ]
+    },
     isExtensionPopup(): boolean {
       return (
         typeof window !== 'undefined' &&
@@ -949,22 +1001,22 @@ export default defineComponent({
   min-height: 0;
 }
 
-.icon-rail :deep(.q-tab) {
+.icon-rail :deep(.ui-tabs__trigger) {
   flex: 0 0 48px;
   height: 48px;
   min-height: 48px;
   padding: 0 16px;
+  justify-content: center;
 }
 
-.icon-rail :deep(.q-tab__content) {
-  min-width: 24px;
-  padding: 0;
-}
-
-.icon-rail :deep(.q-tab__icon) {
+.icon-rail :deep(.ui-icon) {
   width: 24px;
   height: 24px;
   font-size: 24px;
+}
+
+.drawer-empty-muted {
+  color: var(--q-color-text-secondary);
 }
 
 .wallet-rail-tab {

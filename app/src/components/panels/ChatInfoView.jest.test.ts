@@ -100,6 +100,11 @@ describe('ChatInfoView contact profile display and actions', () => {
         ...props,
       },
       global: {
+        stubs: {
+          UiPageContainer: passthrough,
+          UiPage: passthrough,
+          UiButton: QBtnStub,
+        },
         components: {
           QPageContainer: passthrough,
           QPage: passthrough,
