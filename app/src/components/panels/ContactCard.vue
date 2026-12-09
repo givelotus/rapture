@@ -50,7 +50,7 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
 import { addressCopiedNotify } from '../../utils/notifications'
 import { activeChain } from '@frank/wallet/chain'

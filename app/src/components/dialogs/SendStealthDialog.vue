@@ -132,7 +132,7 @@ import {
   UiSelect,
   usePopupClose,
 } from 'src/components/ui'
-import { dismissTopOverlay, quasarOverlayShowing } from 'src/utils/navigation'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 type AvailableState =
   | { readonly key: string; readonly status: 'loading' | 'unknown' | 'error' }
@@ -336,7 +336,7 @@ export default defineComponent({
         this.popupClose()
       }
       this.$emit('cancel')
-      if (!this.popupClose && quasarOverlayShowing()) {
+      if (!this.popupClose && uiOverlayShowing()) {
         dismissTopOverlay()
       }
     },

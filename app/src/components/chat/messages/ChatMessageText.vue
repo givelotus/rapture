@@ -21,6 +21,7 @@ import {
 } from '../../../utils/markdown'
 import { vExternalImages } from '../../../utils/external-images'
 import { replaceAttachmentReferences } from '../../../utils/post-editor'
+import { isDarkTheme } from '../../../utils/theme'
 
 export default defineComponent({
   name: 'ChatMessageText',
@@ -68,7 +69,7 @@ export default defineComponent({
       // message that refers to one picture a thousand times stays the size of its text.
       return renderMarkdown(
         this.text,
-        this.$q.dark.isActive,
+        isDarkTheme.value,
         true,
         this.attachments.map(a => a.id),
         this.mentionNames,

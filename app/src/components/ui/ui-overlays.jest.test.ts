@@ -6,7 +6,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import {
   dismissTopOverlay,
   hasOpenOverlay,
-  quasarOverlayShowing,
+  uiOverlayShowing,
 } from 'src/utils/navigation'
 import {
   POPUP_CLOSE_KEY,
@@ -240,7 +240,7 @@ describe('UiMenu', () => {
     expect(menu?.textContent).toContain('Reply')
     expect(menu?.textContent).toContain('Delete')
     expect(hasOpenOverlay()).toBe(true)
-    expect(quasarOverlayShowing()).toBe(true)
+    expect(uiOverlayShowing()).toBe(true)
 
     const closeBtn = document.body.querySelector<HTMLButtonElement>(
       '[data-test="descendant-close"]',

@@ -631,7 +631,7 @@ import {
   watch,
 } from 'vue'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import type { IScannerControls } from '@zxing/browser'
 import { getOwnCanonicalAddress } from 'src/utils/own-address'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'

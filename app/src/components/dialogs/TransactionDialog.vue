@@ -224,7 +224,7 @@
 
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { toDisplayAddress } from 'src/utils/address'
 import { Utxo } from '@frank/cashweb/types/utxo'
 import { transactionExplorerUrl } from 'src/utils/explorer'
@@ -242,7 +242,7 @@ import {
   UiTabs,
   usePopupClose,
 } from 'src/components/ui'
-import { dismissTopOverlay, quasarOverlayShowing } from 'src/utils/navigation'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 // `toDisplayAddress` (Lotus-only) is left as-is here rather than swapped for `activeChain`
 // (ticket #44): this dialog's `outpoints` prop is always `[]` for Monad-sourced messages
@@ -301,7 +301,7 @@ export default defineComponent({
         popupClose()
       }
       emit('close')
-      if (!popupClose && quasarOverlayShowing()) {
+      if (!popupClose && uiOverlayShowing()) {
         dismissTopOverlay()
       }
     }

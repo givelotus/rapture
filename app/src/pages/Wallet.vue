@@ -754,7 +754,7 @@ import AvuParityChart from 'src/components/wallet/AvuParityChart.vue'
 import BalanceBreakdown from 'src/components/wallet/BalanceBreakdown.vue'
 import DAppSwapView from 'src/components/wallet/DAppSwapView.vue'
 import HeldContactPayments from 'src/components/wallet/HeldContactPayments.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import {
   UiAvatar,
   UiBadge,

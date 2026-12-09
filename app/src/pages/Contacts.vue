@@ -60,6 +60,7 @@ import {
   type UiPageStyleFn,
 } from 'src/components/ui'
 import { isNarrowWidth, viewportPageStyle } from 'src/utils/layout'
+import { useBreakpoints } from 'src/utils/platform'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
 
 export default defineComponent({
@@ -75,14 +76,15 @@ export default defineComponent({
   },
   emits: ['toggleMyDrawerOpen'],
   setup() {
-    return { pageStyle: viewportPageStyle as UiPageStyleFn }
+    const breakpoints = useBreakpoints()
+    return {
+      pageStyle: viewportPageStyle as UiPageStyleFn,
+      screenWidth: breakpoints.width,
+    }
   },
   computed: {
     narrow(): boolean {
-      const raw =
-        this.$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(getEffectiveScreenWidth(raw))
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
     },
   },
 })

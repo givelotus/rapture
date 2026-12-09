@@ -101,7 +101,7 @@ import {
   ref,
 } from 'vue'
 import { useRouter } from 'vue-router'
-import { useQuasar } from 'quasar'
+import { useBreakpoints } from 'src/utils/platform'
 
 import ContactCard from './ContactCard.vue'
 import OwnProfileUncheckedNotice from '../OwnProfileUncheckedNotice.vue'
@@ -143,7 +143,7 @@ export default defineComponent({
     const { profile, inbox } = storeToRefs(myProfile)
     const myAddress = ref('')
     const router = useRouter()
-    const $q = useQuasar()
+    const breakpoints = useBreakpoints()
     const instance = getCurrentInstance()
     function getRouter() {
       return router || (instance?.proxy as any)?.$router
@@ -152,9 +152,7 @@ export default defineComponent({
     function maybeCloseDrawer(target: string) {
       const current = getRouter()?.currentRoute?.value?.path
       if (current === target) return
-      const width =
-        $q?.screen?.width ?? (instance?.proxy as any)?.$q?.screen?.width
-      if (width !== undefined && isNarrowWidth(width)) {
+      if (isNarrowWidth(breakpoints.width.value)) {
         emit('closeDrawer')
       }
     }

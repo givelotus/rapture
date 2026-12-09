@@ -614,7 +614,7 @@ import type {
   EmailItem,
 } from '@frank/cashweb/types/messages'
 
-import { debounce } from 'quasar'
+import { debounce } from 'src/utils/debounce'
 import {
   UiBanner,
   UiButton,
@@ -1121,6 +1121,9 @@ export default defineComponent({
       if (
         active === document.body ||
         active === document.documentElement ||
+        active.hasAttribute('data-ui-layout') ||
+        active.hasAttribute('data-ui-page-container') ||
+        active.closest('[data-ui-drawer]') !== null ||
         active.classList.contains('q-layout') ||
         active.classList.contains('q-page-container') ||
         active.closest('.q-drawer') !== null

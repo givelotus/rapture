@@ -289,7 +289,7 @@ import {
 } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { useQuasar } from 'quasar'
+import { useBreakpoints } from 'src/utils/platform'
 
 import {
   useContactStore,
@@ -372,20 +372,10 @@ export default defineComponent({
     const isSearchingNetwork = ref(false)
     let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-    const qInject = inject<{ screen?: { width?: number } } | null>('_q_', null)
-    let qHook: { screen?: { width?: number } } | null = null
-    try {
-      qHook = useQuasar()
-    } catch {
-      // ignore
-    }
-    const q = qHook ?? qInject
+    const breakpoints = useBreakpoints()
 
     function isNarrow(): boolean {
-      const width =
-        q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(width)
+      return isNarrowWidth(breakpoints.width.value)
     }
 
     // The account itself is not one of its contacts, even when a record for it exists.

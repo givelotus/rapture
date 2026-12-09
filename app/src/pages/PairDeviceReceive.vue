@@ -322,7 +322,7 @@ import {
 } from 'src/components/ui'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { accountStatus } from '../accounts/session'
 import {
   canReceiveSyncedAccount,

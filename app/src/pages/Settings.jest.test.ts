@@ -266,6 +266,12 @@ function mountSettings(
   translate: (key: string, params?: Record<string, unknown>) => string = key =>
     key,
 ) {
+  const viewportWidth = qMocks?.screen?.width ?? 1280
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: viewportWidth,
+  })
   return shallowMount(SettingsPage, {
     global: {
       stubs: {

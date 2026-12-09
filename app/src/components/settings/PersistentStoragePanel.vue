@@ -72,12 +72,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useQuasar } from 'quasar'
+import { toastController } from 'src/components/ui'
 import { usePersistentStorageStore } from '../../stores/persistent-storage'
 import { translateMessage } from '../../i18n'
 import { accountStatus as account } from '../../accounts/session'
 
-const $q = useQuasar()
 const storage = usePersistentStorageStore()
 const { status } = storeToRefs(storage)
 
@@ -130,15 +129,13 @@ async function requestStorage() {
   try {
     await storage.request()
     if (status.value === 'granted') {
-      $q?.notify?.({
-        type: 'positive',
-        message: translateMessage('persistentStorage.grantedToast'),
-      })
+      toastController.positive(
+        translateMessage('persistentStorage.grantedToast'),
+      )
     } else if (status.value === 'not-granted') {
-      $q?.notify?.({
-        type: 'warning',
-        message: translateMessage('persistentStorage.declinedToast'),
-      })
+      toastController.warning(
+        translateMessage('persistentStorage.declinedToast'),
+      )
     }
   } finally {
     isRequesting.value = false

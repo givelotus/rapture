@@ -80,7 +80,7 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import type { Message } from '@frank/cashweb/types/messages'
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
 import { infoNotify } from 'src/utils/notifications'

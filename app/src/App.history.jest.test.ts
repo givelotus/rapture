@@ -263,7 +263,11 @@ const QMenuStub = defineComponent({
   },
   render() {
     return this.shown
-      ? h('div', { class: 'q-menu' }, this.$slots.default?.())
+      ? h(
+          'div',
+          { 'data-ui-overlay': 'menu', 'data-state': 'open' },
+          this.$slots.default?.(),
+        )
       : null
   },
 })
@@ -422,7 +426,7 @@ describe('finding 2: Back between two conversations', () => {
           .findAllComponents(ChatListItem)
           .find(item => item.props('conversationId') === id)
         expect(item).toBeDefined()
-        await item!.trigger('click')
+        await item!.get('.chat-list-row').trigger('click')
         await settle()
       }
       await pick(a.id)
@@ -469,7 +473,7 @@ describe('finding 3: Add Contact returns to where it was opened', () => {
       await router.push({ path: '/add-contact', query: { from: '/contacts' } })
       await settle()
       const form = page.getComponent(AddContact)
-      await form.get('[data-test="address-input"]').setValue(OTHER)
+      await form.get('[data-test="address-input"] input').setValue(OTHER)
       await settle()
       await form.get('[data-test="add-contact-btn"]').trigger('click')
       await settle()
@@ -490,9 +494,9 @@ describe('finding 3: Start Conversation replaces its form with the conversation'
       await router.push('/new-conversation')
       await settle()
       const form = page.getComponent(AddContact)
-      await form.get('[data-test="address-input"]').setValue(OTHER)
+      await form.get('[data-test="address-input"] input').setValue(OTHER)
       await settle()
-      await form.get('[data-test="topic-input"]').setValue('Plans')
+      await form.get('[data-test="topic-input"] input').setValue('Plans')
       await form.get('[data-test="start-conversation-btn"]').trigger('click')
       await settle()
       expect(router.currentRoute.value.params.address).toBe(

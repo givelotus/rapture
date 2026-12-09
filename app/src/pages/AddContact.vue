@@ -323,6 +323,7 @@ import {
   UiPage,
   UiPageContainer,
   UiSkeleton,
+  toastController,
 } from 'src/components/ui'
 
 import {
@@ -968,13 +969,9 @@ export default defineComponent({
       }
       const { resolvedAddress, contact } = this.acceptedLookup as AcceptedLookup
       this.addContactToStore({ address: resolvedAddress, contact })
-      if (typeof (this as any).$q?.notify === 'function') {
-        ;(this as any).$q.notify({
-          type: 'positive',
-          message: this.$t('newContactDialog.contactAdded'),
-          timeout: 2000,
-        })
-      }
+      toastController.positive(this.$t('newContactDialog.contactAdded'), {
+        timeout: 2000,
+      })
       this.cancel(`/chat/${resolvedAddress}`)
     },
     addContactAndOpenChat() {

@@ -31,7 +31,7 @@
         >
           <template v-if="showBrandWordmark">
             <img
-              v-if="lightWordmark && !$q?.dark?.isActive"
+              v-if="lightWordmark && !isDarkTheme"
               :src="lightWordmark"
               class="brand-wordmark brand-wordmark--themed q-mb-md"
               :alt="$t('about.appName')"
@@ -343,6 +343,7 @@ import {
   UiPageContainer,
   UiToolbar,
 } from 'src/components/ui'
+import { isDarkTheme } from 'src/utils/theme'
 
 export default defineComponent({
   name: 'WelcomePage',
@@ -392,6 +393,7 @@ export default defineComponent({
       isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
     )
     return {
+      isDarkTheme,
       primaryNetworkName,
       networkBadgeKey,
       showBrandWordmark: Boolean(brand.wordmark),

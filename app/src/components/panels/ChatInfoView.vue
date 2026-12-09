@@ -162,7 +162,7 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
 import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
 import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'

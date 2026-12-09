@@ -1233,6 +1233,41 @@
         />
       </div>
     </div>
+    <UiDialog
+      :open="retryConfirmDialog !== null"
+      :dismissible="false"
+      :hide-header="true"
+      data-test="email-retry-confirm-dialog"
+      @update:open="
+        open => {
+          if (!open) retryConfirmDialog = null
+        }
+      "
+    >
+      <UiCard v-if="retryConfirmDialog">
+        <UiCardSection>
+          <div class="text-h6">{{ retryConfirmDialog.title }}</div>
+        </UiCardSection>
+        <UiCardSection>
+          <p class="q-ma-none">{{ retryConfirmDialog.message }}</p>
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton
+            flat
+            :label="$t('cancel')"
+            data-test="email-retry-confirm-cancel"
+            @click="retryConfirmDialog = null"
+          />
+          <UiButton
+            flat
+            color="primary"
+            :label="retryConfirmDialog.okLabel"
+            data-test="email-retry-confirm-ok"
+            @click="confirmRetryFailedCard"
+          />
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </UiPage>
 </template>
 
@@ -1266,6 +1301,7 @@ import {
   type StampAvu,
 } from 'src/utils/stamp-display'
 import { purifyEmailHtml, renderMarkdown } from 'src/utils/markdown'
+import { isDarkTheme } from 'src/utils/theme'
 import { bindExternalImages, vExternalImages } from 'src/utils/external-images'
 import {
   applyMarkdownFormat,
@@ -1294,6 +1330,7 @@ import {
   UiCardActions,
   UiCardSection,
   UiChip,
+  UiDialog,
   UiIcon,
   UiInput,
   UiListItem,
@@ -1347,6 +1384,7 @@ export default defineComponent({
     UiCardActions,
     UiCardSection,
     UiChip,
+    UiDialog,
     UiIcon,
     UiInput,
     UiListItem,
@@ -1433,6 +1471,12 @@ export default defineComponent({
       allExpanded: false,
       replyMode: 'reply_all' as 'reply' | 'reply_all',
       showCc: false,
+      retryConfirmDialog: null as {
+        title: string
+        message: string
+        okLabel: string
+        card: ParsedEmailCard
+      } | null,
       showBcc: false,
       toList: [] as string[],
       ccList: [] as string[],
@@ -1856,7 +1900,7 @@ export default defineComponent({
       if (!this.replyText || this.replyText.trim() === '') {
         return '<span class="email-text-secondary italic">Nothing to preview</span>'
       }
-      return renderMarkdown(this.replyText, this.$q.dark.isActive)
+      return renderMarkdown(this.replyText, isDarkTheme.value)
     },
     insufficientStampBalanceReason(): string | null {
       if (
@@ -2390,21 +2434,25 @@ export default defineComponent({
           confirmed,
         })
         if (outcome.state === 'needs-confirmation') {
-          this.$q
-            .dialog({
-              title: this.$t('outgoing.sendAgainTitle'),
-              message:
-                outcome.reason === 'recovered'
-                  ? this.$t('outgoing.sendAgainRecovered')
-                  : this.$t('outgoing.sendAgainUnverified'),
-              ok: { label: this.$t('outgoing.sendAgain') },
-              cancel: true,
-              persistent: true,
-            })
-            .onOk(() => void this.retryFailedCard(card, true))
+          this.retryConfirmDialog = {
+            title: this.$t('outgoing.sendAgainTitle'),
+            message:
+              outcome.reason === 'recovered'
+                ? this.$t('outgoing.sendAgainRecovered')
+                : this.$t('outgoing.sendAgainUnverified'),
+            okLabel: this.$t('outgoing.sendAgain'),
+            card,
+          }
         }
       } catch (err) {
         errorNotify(err instanceof Error ? err : new Error(String(err)))
+      }
+    },
+    confirmRetryFailedCard() {
+      const pending = this.retryConfirmDialog
+      this.retryConfirmDialog = null
+      if (pending) {
+        void this.retryFailedCard(pending.card, true)
       }
     },
     findDefaultReplyTargetCard(
@@ -2654,7 +2702,7 @@ export default defineComponent({
     },
     formatMessageBody(text: string): string {
       if (!text) return ''
-      return renderMarkdown(text, this.$q.dark.isActive)
+      return renderMarkdown(text, isDarkTheme.value)
     },
     getTextareaElement(): HTMLTextAreaElement | null {
       const inputComp = this.$refs.bodyInputRef as

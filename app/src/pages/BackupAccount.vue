@@ -320,7 +320,7 @@ import {
 } from '../accounts/backup-status'
 import { accountStatus } from '../accounts/session'
 import { recoveryErrorMessage } from '../accounts/ceremony'
-import { useQuasar } from 'quasar'
+import { useBreakpoints } from '../utils/platform'
 import { isNarrowWidth } from '../utils/layout'
 import { getEffectiveScreenWidth } from '../utils/mobile-viewport-scale'
 
@@ -332,20 +332,9 @@ defineEmits<{
 }>()
 
 const router = useRouter()
-const $q = (() => {
-  try {
-    return useQuasar() as { screen?: { width?: number } } | undefined
-  } catch {
-    return undefined
-  }
-})()
+const breakpoints = useBreakpoints()
 const narrow = computed(() =>
-  isNarrowWidth(
-    getEffectiveScreenWidth(
-      $q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024),
-    ),
-  ),
+  isNarrowWidth(getEffectiveScreenWidth(breakpoints.width.value)),
 )
 const {
   backupLoading,

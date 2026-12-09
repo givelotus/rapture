@@ -268,7 +268,7 @@ import { openChat } from '../../utils/routes'
 import { useQueryState } from '../../composables/useQueryState'
 import { useStampCurrency } from '../../composables/useStampCurrency'
 import { useRouter } from 'vue-router'
-import { useQuasar } from 'quasar'
+import { useBreakpoints } from 'src/utils/platform'
 import { isNarrowWidth } from '../../utils/layout'
 import { messagingState } from '../../utils/messaging-state'
 import { accountSession } from '../../accounts/session'
@@ -451,7 +451,7 @@ export default defineComponent({
       { immediate: true },
     )
     const router = useRouter()
-    const $q = useQuasar()
+    const breakpoints = useBreakpoints()
     // The ⌘K hint only where there is a keyboard shortcut to use: not on a phone.
     const hasFinePointer =
       typeof window !== 'undefined' &&
@@ -532,14 +532,14 @@ export default defineComponent({
           ? `/qr?from=${encodeURIComponent(from)}`
           : '/qr'
         router.push(target)
-        if (isNarrowWidth($q.screen.width)) {
+        if (isNarrowWidth(breakpoints.width.value)) {
           emit('closeDrawer')
         }
       },
       openNewGroup() {
         const from = router.currentRoute.value.fullPath
         void router.push({ path: '/new-group', query: { from } })
-        if (isNarrowWidth($q.screen.width)) emit('closeDrawer')
+        if (isNarrowWidth(breakpoints.width.value)) emit('closeDrawer')
       },
       openNewConversation() {
         const from =
@@ -563,7 +563,7 @@ export default defineComponent({
           params.set('from', from)
         }
         router.push(`/new-conversation?${params.toString()}`)
-        if (isNarrowWidth($q.screen.width)) {
+        if (isNarrowWidth(breakpoints.width.value)) {
           emit('closeDrawer')
         }
       },
@@ -572,7 +572,7 @@ export default defineComponent({
         // The route selects the conversation once it is committed. Beside the conversation (a
         // wide layout) the list stays on screen, with its search and filter; on a phone the
         // conversation takes the list's place, and Back returns to the list as it was.
-        const narrow = isNarrowWidth($q.screen.width)
+        const narrow = isNarrowWidth(breakpoints.width.value)
         const query: Record<string, string> = {}
         if (!narrow && searchQuery.value) query[SEARCH_KEY] = searchQuery.value
         if (!narrow && activeFilter.value !== 'all')
@@ -584,7 +584,7 @@ export default defineComponent({
         // was unusable until the user separately dismissed the drawer. Same shared threshold
         // as MainLayout.vue's drawer (`utils/layout`). Desktop (>800px) never emits this: the
         // sidebar is meant to stay open there.
-        if (isNarrowWidth($q.screen.width)) {
+        if (isNarrowWidth(breakpoints.width.value)) {
           emit('closeDrawer')
         }
       },

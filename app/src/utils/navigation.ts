@@ -140,35 +140,28 @@ function removeOverlay(entry: { close: () => void }) {
   if (index !== -1) openOverlays.splice(index, 1)
 }
 
-const MODAL_OVERLAY_SELECTOR =
-  '.q-dialog--modal, .q-menu, [data-ui-overlay][data-state="open"]'
-const ANY_OVERLAY_SELECTOR =
-  '.q-dialog, .q-menu, [data-ui-overlay][data-state="open"]'
+const UI_OVERLAY_SELECTOR = '[data-ui-overlay][data-state="open"]'
 
 /**
- * A modal Quasar dialog (not a seamless banner), menu, select popup, or open Reka UI overlay
- * (`UiDialog`, `UiSelect`) that is showing. Every one of them sits in a portal under `body`.
- * One on its way out (its leave transition) no longer counts; a closing dialog also stops being
- * modal at once.
+ * Open Reka UI overlays (`UiDialog`, `UiMenu`, `UiContextMenu`, `UiSelect`, `UiCombobox`) that are
+ * currently showing. Every one sits in a portal under `body`. One on its way out (its leave
+ * transition) no longer counts.
  */
-function showingQuasarOverlays(): Element[] {
+function showingUiOverlays(): Element[] {
   if (typeof document === 'undefined') return []
-  return Array.from(document.querySelectorAll(MODAL_OVERLAY_SELECTOR)).filter(
+  return Array.from(document.querySelectorAll(UI_OVERLAY_SELECTOR)).filter(
     element => !/leave-(active|to)/.test(element.getAttribute('class') ?? ''),
   )
 }
 
-/** A modal Quasar or Reka UI overlay is open: something above the page has the Escape key. */
-export function quasarOverlayShowing(): boolean {
-  return showingQuasarOverlays().length > 0
+/** A modal Reka UI overlay is open: something above the page has the Escape key. */
+export function uiOverlayShowing(): boolean {
+  return showingUiOverlays().length > 0
 }
 
-/** Any Quasar or Reka UI dialog, menu, or select popup is currently open. */
+/** Any Reka UI dialog, menu, or select popup is currently open. */
 export function hasOpenOverlay(): boolean {
-  if (typeof document === 'undefined') return false
-  return Array.from(document.querySelectorAll(ANY_OVERLAY_SELECTOR)).some(
-    element => !/leave-(active|to)/.test(element.getAttribute('class') ?? ''),
-  )
+  return showingUiOverlays().length > 0
 }
 
 /**
@@ -195,14 +188,15 @@ function pressEscape() {
  * persistent dialog that stays included: Back then does nothing else.
  */
 export function dismissTopOverlay(): boolean {
-  // Quasar's overlays are portals above everything else, the drawers included, each appended
+  // Reka UI overlays are portals above everything else, the drawers included, each appended
   // to the page as it opens: the last one is on top.
-  const overlays = showingQuasarOverlays()
+  const overlays = showingUiOverlays()
   const topOverlay = overlays[overlays.length - 1]
   if (topOverlay) {
-    // A persistent or no-esc-dismiss QMenu would not close here (a persistent one would even
-    // let the Escape through to the overlay under it), so the app has none: see
-    // `src/utils/no-undismissable-menus.jest.test.ts`.
+    // A persistent dialog stays open on Escape and still consumes Back.
+    if (topOverlay.hasAttribute('data-persistent')) {
+      return true
+    }
     pressEscape()
     return true
   }

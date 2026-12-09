@@ -208,7 +208,7 @@ import {
 } from 'ethers'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard, Notify } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import {
   UiBanner,
   UiButton,
@@ -219,6 +219,7 @@ import {
   UiList,
   UiListItem,
   UiSkeleton,
+  toastController,
 } from 'src/components/ui'
 import type {
   TempoPathUsdOperation,
@@ -450,15 +451,14 @@ async function confirmPayment(): Promise<void> {
     } else {
       // A rejected prepare can still have committed its journal write, and an exposed
       // operation can still settle. Direct the user to the original account's recovery UI.
-      Notify.create({
+      toastController.show({
         message: translateMessage('tempoPayment.interrupted'),
-        html: false,
-        color: 'warning',
+        tone: 'warning',
         timeout: 0,
         actions: [
           {
             label: translateMessage('tempoPayment.dismiss'),
-            color: 'black',
+            onClick: () => undefined,
           },
         ],
       })

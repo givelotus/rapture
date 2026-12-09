@@ -84,6 +84,7 @@ import {
 
 import { clearOwnUsername, ownUsername } from 'src/utils/own-username'
 import { errorNotify } from 'src/utils/notifications'
+import { toastController } from 'src/components/ui'
 
 jest.mock('src/utils/notifications', () => ({
   errorNotify: jest.fn(),
@@ -762,17 +763,13 @@ describe('Profile.vue', () => {
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
     ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
-    const mockNotify = jest.fn()
+    const toastPositiveSpy = jest.spyOn(toastController, 'positive')
 
     const wrapper = mount(ProfilePage, {
       global: {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: {
-            loading: { show: jest.fn(), hide: jest.fn() },
-            notify: mockNotify,
-          },
         },
         stubs: defaultStubs,
       },
@@ -781,12 +778,11 @@ describe('Profile.vue', () => {
     await (wrapper.vm as any).updateRelayData()
 
     expect(goBack).not.toHaveBeenCalled()
-    expect(mockNotify).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'positive',
-        message: 'profileDialog.savedNotification',
-      }),
+    expect(toastPositiveSpy).toHaveBeenCalledWith(
+      'profileDialog.savedNotification',
+      expect.objectContaining({ timeout: 2000 }),
     )
+    toastPositiveSpy.mockRestore()
   })
 
   it('cancel navigates back to previous route', () => {

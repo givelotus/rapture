@@ -66,7 +66,7 @@
     // been silently broken since those BigInt literals first shipped. No browserslist/target
     // constraint in this repo requires es2017; es2020 matches what jest already proved safe.
     "target": "es2020",
-    "lib": ["es2020", "DOM"]
+    "lib": ["es2022", "DOM", "DOM.Iterable"]
   },
   "include": [
     "src/**/*",

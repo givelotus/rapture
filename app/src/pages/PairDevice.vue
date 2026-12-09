@@ -365,7 +365,7 @@ import {
   UiSpinner,
   type UiPageStyleFn,
 } from 'src/components/ui'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { getActiveBrand } from '../config/brand'
 import { accountSession, accountStatus } from '../accounts/session'
 import { useProfileStore } from '../stores/my-profile'

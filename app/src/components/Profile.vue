@@ -402,7 +402,7 @@
 <script lang="ts">
 import { defineComponent, ref, type PropType } from 'vue'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
 import {
   UiButton,
@@ -541,12 +541,9 @@ export default defineComponent({
   },
   computed: {
     isDesktopLayout(): boolean {
-      const rawWidth =
-        this.$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
+      const rawWidth = typeof window !== 'undefined' ? window.innerWidth : 1024
       return (
-        !isNarrowWidth(getEffectiveScreenWidth(rawWidth)) &&
-        Boolean(this.$q?.screen?.gt?.xs ?? true)
+        !isNarrowWidth(getEffectiveScreenWidth(rawWidth)) && rawWidth >= 600
       )
     },
     tabItems(): UiTabItem[] {

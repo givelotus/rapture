@@ -51,6 +51,7 @@ import ChatMessageImage from './ChatMessageImage.vue'
 import ChatMessageStealth from './ChatMessageStealth.vue'
 import { useChatStore } from 'src/stores/chats'
 import { useContactStore } from 'src/stores/contacts'
+import { isDarkTheme } from 'src/utils/theme'
 import type {
   TextItem,
   BlobItem,
@@ -71,16 +72,6 @@ export default defineComponent({
     },
   },
   emits: ['replyDivClick'],
-  data() {
-    return {
-      colors: {
-        border: '4px solid ' + (this.$q.dark.isActive ? 'white' : 'black'),
-        bg: this.$q.dark.isActive
-          ? 'rgba(0, 0, 0, 0.44)'
-          : 'rgba(255, 255, 255, 0.44)',
-      },
-    }
-  },
   setup() {
     const chats = useChatStore()
     const contacts = useContactStore()
@@ -91,6 +82,14 @@ export default defineComponent({
     }
   },
   computed: {
+    colors() {
+      return {
+        border: '4px solid ' + (isDarkTheme.value ? 'white' : 'black'),
+        bg: isDarkTheme.value
+          ? 'rgba(0, 0, 0, 0.44)'
+          : 'rgba(255, 255, 255, 0.44)',
+      }
+    },
     message() {
       const message = this.getMessageByPayloadVuex(this.payloadDigest)
       return message || { items: [], senderAddress: undefined, outbound: false }
