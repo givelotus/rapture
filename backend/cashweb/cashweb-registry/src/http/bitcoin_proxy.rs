@@ -918,6 +918,7 @@ fn validate_history_query(path: &str, query: Option<&str>) -> Result<(), RpcReje
 }
 
 const MAX_EXPLORER_SNAPSHOT_TOKEN_LEN: usize = 256;
+const MAX_EXPLORER_RAW_QUERY_LEN: usize = 512;
 
 fn is_valid_snapshot_token(value: &str) -> bool {
     !value.is_empty()
@@ -940,6 +941,9 @@ fn validate_explorer_query(path: &str, query: Option<&str>) -> Result<(), RpcRej
             let Some(query) = query.filter(|q| !q.is_empty()) else {
                 return Ok(());
             };
+            if query.len() > MAX_EXPLORER_RAW_QUERY_LEN || query.contains('&') {
+                return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query"));
+            }
             let mut snapshot_token = false;
             for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
                 match key.as_ref() {
@@ -954,6 +958,9 @@ fn validate_explorer_query(path: &str, query: Option<&str>) -> Result<(), RpcRej
                     }
                     _ => return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query")),
                 }
+            }
+            if !snapshot_token {
+                return Err(rpc_error(StatusCode::BAD_REQUEST, "invalid_indexer_query"));
             }
             Ok(())
         }
@@ -1808,6 +1815,25 @@ mod tests {
         assert!(validate_explorer_query(
             "v2/explorer/v1/branches/outputs",
             Some("snapshot_token=bad%20value")
+        )
+        .is_err());
+        assert!(validate_explorer_query("v2/explorer/v1/branches/outputs", Some("&")).is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some(&"&".repeat(MAX_EXPLORER_RAW_QUERY_LEN + 10))
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some("snapshot_token=snapshot-5555&")
+        )
+        .is_err());
+        assert!(validate_explorer_query(
+            "v2/explorer/v1/branches/outputs",
+            Some(&format!(
+                "snapshot_token={}",
+                "%61".repeat(MAX_EXPLORER_SNAPSHOT_TOKEN_LEN)
+            ))
         )
         .is_err());
 
@@ -2956,6 +2982,119 @@ mod tests {
             .unwrap();
         assert_eq!(blocks_denied.status(), StatusCode::FORBIDDEN);
         assert_eq!(error_code(blocks_denied).await, "indexer_endpoint_denied");
+
+        // 9. GET v2/explorer/v1/status?foo=bar is rejected with 400 and never reaches upstream.
+        let status_bad_query = router
+            .clone()
+            .oneshot(
+                Request::get("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status?foo=bar")
+                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(status_bad_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error_code(status_bad_query).await, "invalid_indexer_query");
+
+        // 10. Raw `&`, repeated `&`, and trailing `&` queries on branches/outputs are rejected with 400.
+        let repeated_amp = format!("?{}", "&".repeat(MAX_EXPLORER_RAW_QUERY_LEN + 10));
+        for bad_query in [
+            "?&",
+            repeated_amp.as_str(),
+            "?snapshot_token=snapshot-5555&",
+        ] {
+            let bad_resp = router
+                .clone()
+                .oneshot(
+                    Request::post(format!(
+                        "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs{bad_query}"
+                    ))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST, "{bad_query}");
+            assert_eq!(error_code(bad_resp).await, "invalid_indexer_query");
+        }
+
+        // 11. Signed challenge endpoint (`POST .../chronik-auth/v2/explorer/...`) enforces the same policy & query rules.
+        let customer = Address([9; 20]).to_hex();
+        let auth_ok = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555")
+                    .header(PROXY_METHOD_HEADER, "POST")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_ok.status(), StatusCode::OK);
+
+        let auth_status_ok = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
+                    .header(PROXY_METHOD_HEADER, "GET")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_status_ok.status(), StatusCode::OK);
+
+        let auth_wrong_method = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
+                    .header(PROXY_METHOD_HEADER, "POST")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_wrong_method.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            error_code(auth_wrong_method).await,
+            "indexer_endpoint_denied"
+        );
+
+        let auth_wrong_route = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/blocks")
+                    .header(PROXY_METHOD_HEADER, "GET")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_wrong_route.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            error_code(auth_wrong_route).await,
+            "indexer_endpoint_denied"
+        );
+
+        let auth_bad_query = router
+            .clone()
+            .oneshot(
+                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&")
+                    .header(PROXY_METHOD_HEADER, "POST")
+                    .header(RPC_CUSTOMER_HEADER, &customer)
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_bad_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error_code(auth_bad_query).await, "invalid_indexer_query");
 
         assert_eq!(upstream_calls.load(Ordering::SeqCst), 3);
     }
