@@ -1659,20 +1659,28 @@ export default defineComponent({
   }
 
   .wallet-tabs :deep(.ui-tabs__list) {
-    overflow-x: auto;
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     flex-wrap: nowrap;
-    scrollbar-width: none;
   }
 
   .wallet-tabs :deep(.ui-tabs__trigger) {
-    flex: 0 0 auto;
-    padding: 6px 10px;
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0;
+    padding: 6px 4px;
+    white-space: normal;
+    text-align: center;
   }
 
   .wallet-tab-label {
     font-size: 11px;
-    line-height: 1.2;
-    white-space: nowrap;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-align: center;
   }
 }
 </style>
