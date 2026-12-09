@@ -1,6 +1,6 @@
 <template>
-  <q-page-container class="col full-height overflow-hidden">
-    <q-page
+  <UiPageContainer class="col full-height overflow-hidden">
+    <UiPage
       class="q-ma-none q-pa-sm identity-qr-page"
       :style-fn="pageStyle"
       data-test="identity-qr-page"
@@ -11,13 +11,14 @@
         @update:model-value="onClose"
         @scan="onScan"
       />
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
 import IdentityQrDialog from '../components/dialogs/IdentityQrDialog.vue'
+import { UiPage, UiPageContainer, type UiPageStyleFn } from 'src/components/ui'
 import { viewportPageStyle } from '../utils/layout'
 import { goBack } from '../utils/navigation'
 
@@ -25,10 +26,12 @@ export default defineComponent({
   name: 'IdentityQrPage',
   components: {
     IdentityQrDialog,
+    UiPage,
+    UiPageContainer,
   },
   setup() {
     return {
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
     }
   },
   methods: {

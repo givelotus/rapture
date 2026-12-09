@@ -269,42 +269,42 @@ function mountSettings(
   return shallowMount(SettingsPage, {
     global: {
       stubs: {
-        ...(renderSections
-          ? Object.fromEntries(
-              [
-                'q-page-container',
-                'q-page',
-                'q-list',
-                'q-item',
-                'q-item-section',
-                'q-item-label',
-                'q-banner',
-              ].map(name => [name, { template: '<div><slot /></div>' }]),
-            )
-          : {}),
-        QItem: {
+        ...Object.fromEntries(
+          [
+            'UiHeader',
+            'UiToolbar',
+            'UiPageContainer',
+            'UiPage',
+            'UiList',
+            'UiBanner',
+            'UiCard',
+            'UiCardSection',
+            'UiCardActions',
+          ].map(name => [name, { template: '<div><slot /></div>' }]),
+        ),
+        UiListItem: {
           emits: ['click'],
           template:
-            '<div v-bind="$attrs" @click="$emit(\'click\', $event)"><slot /></div>',
+            '<div v-bind="$attrs" @click="$emit(\'click\', $event)"><slot name="avatar" /><slot /><slot name="side" /></div>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue', 'error', 'errorMessage'],
           emits: ['update:modelValue'],
           template:
             '<input v-bind="$attrs" :value="modelValue" :data-error-message="errorMessage" @input="$emit(\'update:modelValue\', $event.target.value)" />',
         },
-        QToggle: {
+        UiSwitch: {
           props: ['modelValue'],
           emits: ['update:modelValue'],
           template:
             '<input type="checkbox" v-bind="$attrs" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)" />',
         },
-        QDialog: {
-          props: ['modelValue'],
-          emits: ['update:modelValue'],
-          template: '<div v-if="modelValue" v-bind="$attrs"><slot /></div>',
+        UiDialog: {
+          props: ['open'],
+          emits: ['update:open'],
+          template: '<div v-if="open" v-bind="$attrs"><slot /></div>',
         },
-        QBtn: {
+        UiButton: {
           props: ['label'],
           emits: ['click'],
           template:
@@ -746,7 +746,7 @@ describe('Network Environment & Chains Section', () => {
 
     const toggle = wrapper.get('[data-test="testnet-mode-toggle"]')
     expect((toggle.element as HTMLInputElement).checked).toBe(true)
-    expect(toggle.attributes('disable')).toBeDefined()
+    expect(toggle.attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-test="mainnet-locked-hint"]').text()).toBe(
       'settings.mainnetLockedBanner',
     )
@@ -754,7 +754,9 @@ describe('Network Environment & Chains Section', () => {
     expect((wrapper.vm as any).isTestnetMode).toBe(true)
     expect(mockSettingsStore.setNetworkMode).toBeUndefined()
 
-    const captions = wrapper.findAll('[caption]').map(caption => caption.text())
+    const captions = wrapper
+      .findAll('.text-caption')
+      .map(caption => caption.text())
     expect(captions).toContain('Solana Devnet')
     expect(captions).toContain('walletPanel.monadTestnet')
     wrapper.unmount()

@@ -1,8 +1,8 @@
 <template>
   <div class="docs-view-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -11,8 +11,8 @@
           :aria-label="$t('a11y.openNavigation')"
           :aria-expanded="myDrawerOpen"
         />
-        <q-toolbar-title class="h6">{{ $t('docs.header') }}</q-toolbar-title>
-        <q-btn
+        <div class="col ellipsis h6 q-ml-sm">{{ $t('docs.header') }}</div>
+        <UiButton
           flat
           dense
           icon="open_in_new"
@@ -21,11 +21,11 @@
           target="_blank"
           class="gt-xs q-mr-sm"
         />
-      </q-toolbar>
-    </q-header>
+      </UiToolbar>
+    </UiHeader>
 
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="no-padding full-width docs-container col full-height overflow-hidden relative-position"
         :style-fn="pageStyle"
       >
@@ -37,8 +37,8 @@
           :title="$t('docs.iframeTitle')"
           @load="watchFrame"
         />
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -46,6 +46,14 @@
 import { defineComponent } from 'vue'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
+import {
+  UiButton,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 
 const DOCS_ROOT = '/docs/'
 
@@ -63,11 +71,18 @@ function docsPage(raw: unknown): string {
 
 export default defineComponent({
   name: 'DocsView',
+  components: {
+    UiButton,
+    UiHeader,
+    UiPage,
+    UiPageContainer,
+    UiToolbar,
+  },
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
     return {
       myDrawerOpen: useMyDrawerOpen(),
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },

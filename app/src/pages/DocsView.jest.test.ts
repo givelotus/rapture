@@ -23,15 +23,10 @@ describe('DocsView', () => {
       global: {
         mocks: { $t: translator(enUS), ...(route ? { $route: route } : {}) },
         stubs: {
-          QHeader: { template: '<header><slot /></header>' },
-          QToolbar: { template: '<div><slot /></div>' },
-          QToolbarTitle: { template: '<h1><slot /></h1>' },
-          QBtn: {
-            template:
-              '<a :href="$attrs.href" :target="$attrs.target" @click="$emit(\'click\')"><slot />{{ $attrs.label }}</a>',
-          },
-          QPageContainer: { template: '<main><slot /></main>' },
-          QPage: { template: '<section><slot /></section>' },
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: { template: '<main><slot /></main>' },
+          UiPage: { template: '<section><slot /></section>' },
         },
       },
     })
@@ -57,8 +52,7 @@ describe('DocsView', () => {
 
   it('emits toggleMyDrawerOpen when the menu button is clicked', async () => {
     const wrapper = mountDocsView()
-    const buttons = wrapper.findAll('a')
-    const menuBtn = buttons[0]
+    const menuBtn = wrapper.get('button')
     await menuBtn.trigger('click')
     expect(wrapper.emitted('toggleMyDrawerOpen')).toBeTruthy()
   })

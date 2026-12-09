@@ -1,8 +1,8 @@
 <template>
   <div class="column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -11,16 +11,16 @@
           :aria-label="$t('a11y.openNavigation')"
           :aria-expanded="myDrawerOpen"
         />
-        <q-toolbar-title class="h6">Changelog</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
+        <div class="col ellipsis h6 q-ml-sm">Changelog</div>
+      </UiToolbar>
+    </UiHeader>
 
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="col full-height overflow-hidden relative-position"
         :style-fn="pageStyle"
       >
-        <q-scroll-area
+        <UiScrollArea
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
@@ -366,9 +366,9 @@
               </li>
             </ul>
           </div>
-        </q-scroll-area>
-      </q-page>
-    </q-page-container>
+        </UiScrollArea>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -377,15 +377,31 @@ import { defineComponent } from 'vue'
 
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
+import {
+  UiButton,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiScrollArea,
+  UiToolbar,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 
 export default defineComponent({
   props: {},
-  components: {},
+  components: {
+    UiButton,
+    UiHeader,
+    UiPage,
+    UiPageContainer,
+    UiScrollArea,
+    UiToolbar,
+  },
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
     return {
       myDrawerOpen: useMyDrawerOpen(),
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },
