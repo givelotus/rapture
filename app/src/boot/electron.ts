@@ -1,6 +1,6 @@
-import { defineBoot as boot } from '@quasar/app-vite'
+import type { BootContext } from './types'
 
-export default boot(({ app }) => {
+export default function bootElectron({ app }: BootContext): void {
   app.config.globalProperties.updateBadge = (unread: number) => {
     window.badge.setBadgeCount(unread)
   }
@@ -8,4 +8,4 @@ export default boot(({ app }) => {
   app.config.globalProperties.openURL = (url: string) => {
     window.url.open(url)
   }
-})
+}

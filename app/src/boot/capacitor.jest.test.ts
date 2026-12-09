@@ -24,7 +24,6 @@ jest.mock('nostics', () => ({
   createConsoleReporter: () => ({}),
   defineDiagnostics: () => new Proxy({}, { get: () => () => undefined }),
 }))
-jest.mock('@quasar/app-vite', () => ({ defineBoot: (fn: unknown) => fn }))
 const mockListeners: Record<string, () => void> = {}
 const mockExitApp = jest.fn()
 jest.mock('@capacitor/core', () => ({

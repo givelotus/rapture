@@ -48,7 +48,7 @@ function registrationHarness(
   const notice = jest.fn(
     (_options: {
       message?: string
-      actions: { handler: () => void }[]
+      actions: { onClick: () => void }[]
       onDismiss: () => void
     }) => jest.fn(),
   )
@@ -72,7 +72,7 @@ function registrationHarness(
         listeners.set(type, callback),
     },
     Date: { now: () => now },
-    Notify: { create: notice },
+    toastController: { show: notice },
     getActiveBrand: () => ({ productName: 'Rapture' }),
     i18n,
     console: { warn: warning },
@@ -153,7 +153,7 @@ it('reloads once after accepting a waiting update, without offering it again dur
   const registration = { waiting: waiting as typeof waiting | null }
   harness.updated(registration)
   const options = harness.notice.mock.calls[0][0]
-  options.actions[0].handler()
+  options.actions[0].onClick()
   options.onDismiss()
   expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
   expect(harness.reload).not.toHaveBeenCalled()
@@ -178,7 +178,7 @@ it('reloads when the accepted worker activates even if controllerchange is not d
     removeEventListener: jest.fn(),
   }
   harness.updated({ active: {}, waiting })
-  harness.notice.mock.calls[0][0].actions[0].handler()
+  harness.notice.mock.calls[0][0].actions[0].onClick()
   waiting.state = 'activated'
   stateChanged?.()
   expect(harness.reload).toHaveBeenCalledTimes(1)
@@ -250,7 +250,7 @@ it('preserves Later for the same waiting worker on background checks but offers 
   harness.registered(registration)
   await harness.check()
   const options = harness.notice.mock.calls[0][0]
-  options.actions[1].handler()
+  options.actions[1].onClick()
   options.onDismiss()
   harness.visible()
   // Flush the background getRegistration/update/offer chain without issuing a

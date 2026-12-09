@@ -1,4 +1,4 @@
-import { Notify } from 'quasar'
+import { toastController } from '../src/components/ui/useToast'
 import { register } from 'register-service-worker'
 import { getActiveBrand } from '../src/config/brand'
 import { i18n } from '../src/boot/i18n'
@@ -50,17 +50,16 @@ export function offerUpdate(registration) {
     return
   }
 
-  updateNotice = Notify.create({
+  updateNotice = toastController.show({
     message: translateUpdate('pwaUpdate.ready', {
       brand: getActiveBrand().productName,
     }),
-    color: 'dark',
+    tone: 'default',
     timeout: 0,
     actions: [
       {
         label: translateUpdate('pwaUpdate.updateNow'),
-        color: 'white',
-        handler: () => {
+        onClick: () => {
           const worker = reg?.waiting
           if (worker) {
             reloadAfterActivation = true
@@ -81,8 +80,7 @@ export function offerUpdate(registration) {
       },
       {
         label: translateUpdate('pwaUpdate.later'),
-        color: 'white',
-        handler: () => {
+        onClick: () => {
           deferredWorker = reg?.waiting || true
         },
       },

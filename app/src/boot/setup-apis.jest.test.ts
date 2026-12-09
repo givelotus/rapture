@@ -95,7 +95,6 @@ jest.mock('../stores/tab-coordinator', () => ({
   useTabCoordinatorStore: () => mockTabCoordinator,
 }))
 
-import { Quasar } from 'quasar'
 import setupApis from './setup-apis'
 import { accountSession } from '../accounts/session'
 import { startupRestoration } from './startup-state'
@@ -110,8 +109,6 @@ describe('setup-apis in Monad mode', () => {
     mockHasOtherExtensionViews.mockResolvedValue(null)
     jest.mocked(accountSession.initialize).mockClear()
     jest.mocked(accountSession.setStandby).mockClear()
-    // This browser boot fixture resolves Quasar's SSR build under Jest.
-    jest.spyOn(Quasar.lang, 'set').mockImplementation(() => undefined)
   })
   afterEach(() => jest.restoreAllMocks())
 

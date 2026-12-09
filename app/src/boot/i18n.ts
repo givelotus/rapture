@@ -1,6 +1,6 @@
 import { messages, defaultLocale } from 'src/i18n'
-import { defineBoot as boot } from '@quasar/app-vite'
 import { createI18n } from 'vue-i18n'
+import type { BootContext } from './types'
 // you'll need to create the src/i18n/index.js file too
 
 type MessageCompilerContext = {
@@ -98,9 +98,9 @@ function createAppI18n() {
 
 const i18n = createAppI18n()
 
-export default boot(({ app }) => {
+export default function bootI18n({ app }: BootContext): void {
   // Set i18n instance on app
   app.use(i18n)
-})
+}
 
 export { i18n }

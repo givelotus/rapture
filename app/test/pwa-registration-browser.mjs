@@ -43,17 +43,20 @@ const bundle = await build({
       name: 'notice-and-push-boundaries',
       setup(builder) {
         builder.onResolve(
-          { filter: /^(quasar|src\/utils\/webpush-sync)$/ },
+          {
+            filter:
+              /^(\.\.\/src\/components\/ui\/useToast|src\/utils\/webpush-sync)$/,
+          },
           args => ({ path: args.path, namespace: 'host' }),
         )
         builder.onLoad({ filter: /.*/, namespace: 'host' }, args => ({
           contents:
-            args.path === 'quasar'
-              ? `export const Notify={create(options){
+            args.path === '../src/components/ui/useToast'
+              ? `export const toastController={show(options){
             window.noticeCount=(window.noticeCount||0)+1;
             const notice=document.createElement('aside'); notice.id='update-notice';
             const dismiss=()=>{notice.remove();options.onDismiss()};
-            for(const action of options.actions){const button=document.createElement('button');button.textContent=action.label;button.onclick=()=>{action.handler();dismiss()};notice.append(button)}
+            for(const action of options.actions){const button=document.createElement('button');button.textContent=action.label;button.onclick=()=>{action.onClick();dismiss()};notice.append(button)}
             document.body.append(notice);return dismiss;
           }}`
               : 'export const ensureBrowserPushSubscription = async () => null; export const syncRelayNotificationPolicy = async () => {}',

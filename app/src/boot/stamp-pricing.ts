@@ -1,4 +1,3 @@
-import { defineBoot as boot } from '@quasar/app-vite'
 import {
   getActiveChain,
   getChainRegistryEntry,
@@ -12,7 +11,7 @@ import {
 import { useOracleStore } from '../stores/oracle'
 
 /** Bind the already-configured chain before restoration starts any account runtime effects. */
-export default boot(() => {
+export default function bootStampPricing(): void {
   const chain = getActiveChain()
   const entry = getChainRegistryEntry(chain.chainIdentifier)
   if (!entry)
@@ -36,4 +35,4 @@ export default boot(() => {
       },
     }),
   )
-})
+}
