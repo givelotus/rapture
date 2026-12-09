@@ -1029,15 +1029,15 @@ export default defineComponent({
   padding-left: 8px;
   border-left: 3px;
   border-left-style: solid;
-  border-left-color: $primary;
+  border-left-color: var(--q-primary);
 }
 
 .scroll-area-bordered {
   border-right: 1px;
   border-right-style: solid;
-  border-right-color: $separator-color;
+  border-right-color: var(--q-separator-color, rgba(0, 0, 0, 0.12));
   border-bottom: 1px;
   border-bottom-style: solid;
-  border-bottom-color: $separator-color;
+  border-bottom-color: var(--q-separator-color, rgba(0, 0, 0, 0.12));
 }
 </style>

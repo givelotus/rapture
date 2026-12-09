@@ -6,7 +6,7 @@ import { defineComponent, h } from 'vue'
 import ChatInfoView from './ChatInfoView.vue'
 
 const mockCopy = jest.fn().mockResolvedValue(undefined)
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: (text: string) => mockCopy(text),
 }))
 

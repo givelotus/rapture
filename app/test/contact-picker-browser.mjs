@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as sass from 'sass'
 import { build } from 'esbuild'
 import {
   parse,
@@ -30,7 +31,7 @@ const stubs = {
 }
 const bundle = await build({
   stdin: {
-    contents: `import {createApp,ref,h} from 'vue'; import {createPinia} from 'pinia'; import * as q from 'quasar'; import UiDialog from './app/src/components/ui/UiDialog.vue'; import Picker from './app/src/components/dialogs/ContactBookDialog.vue'; const open=ref(false); globalThis.selected=[]; const app=createApp({render:()=>h('main',[h('button',{id:'opener',onClick:()=>open.value=true},'Contacts'),h(UiDialog,{open:open.value,hideHeader:true,'onUpdate:open':v=>open.value=v},()=>h(Picker,{contactClick:address=>{selected.push(address);open.value=false},onClose:()=>{open.value=false}}))])}); app.use(createPinia());app.use(q.Quasar,{components:Object.fromEntries(Object.entries(q).filter(([name])=>/^Q[A-Z]/.test(name))),directives:{ClosePopup:q.ClosePopup,Ripple:q.Ripple}});app.config.globalProperties.$t=key=>key;app.mount('#host');`,
+    contents: `import {createApp,ref,h} from 'vue'; import {createPinia} from 'pinia'; import UiDialog from './app/src/components/ui/UiDialog.vue'; import Picker from './app/src/components/dialogs/ContactBookDialog.vue'; const open=ref(false); globalThis.selected=[]; const app=createApp({render:()=>h('main',[h('button',{id:'opener',onClick:()=>open.value=true},'Contacts'),h(UiDialog,{open:open.value,hideHeader:true,'onUpdate:open':v=>open.value=v},()=>h(Picker,{contactClick:address=>{selected.push(address);open.value=false},onClose:()=>{open.value=false}}))])}); app.use(createPinia());app.config.globalProperties.$t=key=>key;app.mount('#host');`,
     resolveDir: root,
     loader: 'ts',
   },
@@ -118,10 +119,7 @@ try {
   await page.setContent('<div id="host"></div>')
   await page.addStyleTag({
     content:
-      (await readFile(
-        resolve(root, 'node_modules/quasar/dist/quasar.prod.css'),
-        'utf8',
-      )) +
+      sass.compile(resolve(root, 'app/src/css/app.scss')).css +
       '\n' +
       styles.join('\n'),
   })

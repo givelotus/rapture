@@ -7,7 +7,10 @@ import Receive from './Receive.vue'
 import enUS from 'src/i18n/en-us'
 import { errorNotify } from 'src/utils/notifications'
 import { accountStatus } from '../accounts/session'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: jest.fn(() => Promise.resolve()),
+}))
 
 const mockGetBalance = jest.fn()
 jest.mock('../accounts/session', () => ({
@@ -29,7 +32,6 @@ jest.mock('vue-router', () => ({
   useRouter: () => ({ go: jest.fn(), push: jest.fn() }),
 }))
 jest.mock('qrcode.vue', () => ({ template: '<div />' }))
-jest.mock('quasar', () => ({ copyToClipboard: jest.fn() }))
 jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: jest.fn(),
   errorNotify: jest.fn(),

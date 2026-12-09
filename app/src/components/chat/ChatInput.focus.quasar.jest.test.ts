@@ -38,14 +38,12 @@ const translate = (k: string) =>
 function loadQuasar() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
-  g.Vue = jest.requireActual('vue')
   g.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return g.Quasar
+  return { install: () => undefined }
 }
 
 const mounted: VueWrapper[] = []

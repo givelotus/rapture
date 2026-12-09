@@ -144,14 +144,12 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
 function loadQuasar(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
-  g.Vue = jest.requireActual('vue')
   g.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return g.Quasar
+  return { install: () => undefined }
 }
 
 async function mountReal(width: number, realRouter?: Router) {

@@ -1,22 +1,22 @@
 <template>
-  <q-btn
-    v-if="isExtensionPopup"
-    class="q-px-xs"
-    flat
-    round
-    dense
-    icon="open_in_new"
-    :aria-label="popoutLabel"
-    :title="popoutLabel"
-    data-testid="ext-popout-window-btn"
-    @click="popOutExtensionWindow"
-  >
-    <q-tooltip>{{ popoutLabel }}</q-tooltip>
-  </q-btn>
+  <UiTooltip v-if="isExtensionPopup" :text="popoutLabel">
+    <UiButton
+      class="q-px-xs"
+      flat
+      round
+      dense
+      icon="open_in_new"
+      :aria-label="popoutLabel"
+      :title="popoutLabel"
+      data-testid="ext-popout-window-btn"
+      @click="popOutExtensionWindow"
+    />
+  </UiTooltip>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import { UiButton, UiTooltip } from 'src/components/ui'
 import {
   closeExtensionView,
   isBrowserExtensionRuntime,
@@ -25,6 +25,10 @@ import {
 
 export default defineComponent({
   name: 'ExtensionPopoutBtn',
+  components: {
+    UiButton,
+    UiTooltip,
+  },
   computed: {
     popoutLabel(): string {
       return 'Pop Out Window'

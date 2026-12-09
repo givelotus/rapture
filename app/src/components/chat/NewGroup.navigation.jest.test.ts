@@ -9,19 +9,14 @@ import {
   RouterView,
 } from 'vue-router'
 const runtime = globalThis as typeof globalThis & {
-  Vue: typeof import('vue')
-  Quasar: typeof import('quasar')
+  ResizeObserver: typeof ResizeObserver
 }
-runtime.Vue = jest.requireActual('vue')
 runtime.ResizeObserver = class {
   observe = jest.fn()
   unobserve = jest.fn()
   disconnect = jest.fn()
 }
-jest.requireActual('quasar/dist/quasar.umd.prod.js')
-const quasar = runtime.Quasar
-const { QLayout, QInput } = quasar
-import { UiCombobox, UiInput } from 'src/components/ui'
+import { UiCombobox, UiInput, UiLayout } from 'src/components/ui'
 import ChatList from './ChatList.vue'
 import NewGroup from '../../pages/NewGroup.vue'
 import NewGroupForm from './NewGroupForm.vue'
@@ -123,21 +118,11 @@ async function start(path = '/chat', history = createMemoryHistory()) {
   await router.push(path)
   await router.isReady()
   const wrapper = mount(
-    defineComponent({ render: () => h(QLayout, () => h(RouterView)) }),
+    defineComponent({ render: () => h(UiLayout, () => h(RouterView)) }),
     {
       attachTo: document.body,
       global: {
-        plugins: [
-          router,
-          [
-            quasar,
-            {
-              components: Object.fromEntries(
-                Object.entries(quasar).filter(([key]) => /^Q[A-Z]/.test(key)),
-              ),
-            },
-          ],
-        ],
+        plugins: [router],
         mocks: { $status: { setup: true }, $t: (key: string) => key },
       },
     },

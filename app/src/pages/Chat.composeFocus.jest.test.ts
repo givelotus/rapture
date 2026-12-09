@@ -15,13 +15,6 @@ jest.mock('../utils/own-address', () => ({
   ...jest.requireActual('../utils/own-address'),
   useReactiveOwnCanonicalAddress: () => jest.requireActual('vue').ref(null),
 }))
-jest.mock('quasar', () => {
-  const actual = jest.requireActual<Record<string, unknown>>('quasar')
-  return {
-    ...actual,
-    useQuasar: () => ({ platform: { is: { mobile: false } } }),
-  }
-})
 
 const PEER = '0x3e3e3e3e3e3E3E3E3e3e3E3E3e3e3E3E3e3E3E3e'
 const OTHER = '0x4f4f4f4f4f4F4F4F4f4f4F4F4f4f4F4F4f4F4F4f'
@@ -179,7 +172,6 @@ function mountChat(host: HTMLElement = document.body) {
       },
       mocks: {
         $route: { params: { address: PEER } },
-        $q: { dark: { isActive: false } },
         $t: (key: string) => key,
       },
     },

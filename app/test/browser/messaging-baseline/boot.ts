@@ -1,5 +1,5 @@
 import type { ReceivedMessageWrapper } from '@frank/cashweb/types/user-interface'
-import { defineBoot } from '@quasar/app-vite'
+import type { BootFunction } from '../../../src/boot/types'
 import { useChatStore } from '../../../src/stores/chats'
 import { useContactStore } from '../../../src/stores/contacts'
 import { useProfileStore } from '../../../src/stores/my-profile'
@@ -30,7 +30,7 @@ declare global {
     }
   }
 }
-export default defineBoot(async () => {
+const boot: BootFunction = async () => {
   await initialize()
   await initializeMonadIdentity()
   const wallet = await getWallet()
@@ -118,4 +118,6 @@ export default defineBoot(async () => {
     },
   }
   observations.ready = true
-})
+}
+
+export default boot

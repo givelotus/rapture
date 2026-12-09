@@ -11,7 +11,7 @@ import ChatInfoView from '../components/panels/ChatInfoView.vue'
 import ChatLayout from '../layouts/ChatLayout.vue'
 
 const mockCopy = jest.fn().mockResolvedValue(undefined)
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: (text: string) => mockCopy(text),
 }))
 

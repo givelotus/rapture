@@ -136,7 +136,6 @@ describe('EmailThreadView', () => {
         mocks: {
           $t: (key: string, arg?: string | Record<string, unknown>) =>
             typeof arg === 'string' ? arg : translate(key, arg),
-          $q: { dark: { isActive: false } },
         },
         stubs: {
           UiPage: { template: '<div class="ui-page"><slot /></div>' },

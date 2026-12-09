@@ -58,9 +58,7 @@ describe('ChatMessageReply', () => {
         payloadDigest,
       },
       global: {
-        mocks: {
-          $q: { dark: { isActive: false } },
-        },
+        mocks: {},
       },
     })
   }
@@ -104,7 +102,7 @@ describe('ChatMessageReply quoting a message with pictures', () => {
       props: { payloadDigest: 'digest-pictures' },
       global: {
         stubs: { ChatMessageText: false },
-        mocks: { $q: { dark: { isActive: false } } },
+        mocks: {},
       },
     })
     const quoted = wrapper.get('.chat-message-text')
@@ -126,7 +124,7 @@ describe('ChatMessageReply discriminated preview projection', () => {
     }
     return shallowMount(ChatMessageReply, {
       props: { payloadDigest: 'digest-projection' },
-      global: { mocks: { $q: { dark: { isActive: false } } } },
+      global: { mocks: {} },
     })
   }
 
@@ -224,7 +222,7 @@ describe('ChatMessageReply discriminated preview projection', () => {
   it('retains the missing-message label and null reply navigation', async () => {
     const wrapper = shallowMount(ChatMessageReply, {
       props: { payloadDigest: 'missing-reply' },
-      global: { mocks: { $q: { dark: { isActive: false } } } },
+      global: { mocks: {} },
     })
     expect(wrapper.text()).toBe('Message not found')
     expect(wrapper.findComponent(ChatMessageText).exists()).toBe(false)

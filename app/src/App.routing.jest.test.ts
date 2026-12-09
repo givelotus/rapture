@@ -1,8 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  Notify: { create: jest.fn() },
-}))
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, nextTick } from 'vue'
@@ -126,7 +122,6 @@ const ClearHistoryDialog =
   require('./components/dialogs/ClearHistoryDialog.vue').default
 const DeleteContactDialog =
   require('./components/dialogs/DeleteContactDialog.vue').default
-const quasar = require('quasar')
 const { setStartupRestoration } = require('./boot/startup-state')
 const createAppRouter = require('./router').default
 const { useChatStore } = require('./stores/chats')
@@ -162,7 +157,6 @@ async function mountedApp() {
     global: {
       plugins: [pinia, router],
       mocks: {
-        $q: { dark: { set: jest.fn() } },
         $status: { setup: true },
         $t: (key: string) => key,
       },
@@ -208,7 +202,6 @@ describe('App exact conversation route authority (#1237)', () => {
       configurable: true,
       value: { permission: 'default', requestPermission },
     })
-    jest.spyOn(quasar.Notify, 'create').mockReturnValue(jest.fn())
     const { wrapper, router } = await mountedApp()
     try {
       const instance = wrapper.getComponent(AppRuntime)
@@ -264,7 +257,7 @@ describe('App exact conversation route authority (#1237)', () => {
       }
       const simple = { template: '<div><slot /></div>' }
       const components = Object.fromEntries(
-        Object.keys(quasar)
+        ([] as string[])
           .filter(name => /^Q[A-Z]/.test(name))
           .map(name => [name, simple]),
       )
@@ -295,7 +288,6 @@ describe('App exact conversation route authority (#1237)', () => {
               QResizeObserver: simple,
             },
             mocks: {
-              $q: { dark: { isActive: false } },
               $t: (key: string) => key,
             },
           },
@@ -339,7 +331,7 @@ describe('App exact conversation route authority (#1237)', () => {
             .mockResolvedValue(undefined)
           const simple = { template: '<div><slot /></div>' }
           const components = Object.fromEntries(
-            Object.keys(quasar)
+            ([] as string[])
               .filter(name => /^Q[A-Z]/.test(name))
               .map(name => [name, simple]),
           )
@@ -375,7 +367,6 @@ describe('App exact conversation route authority (#1237)', () => {
                 components,
                 mocks: {
                   $t: (key: string) => key,
-                  $q: { dark: { isActive: false } },
                 },
               },
             })

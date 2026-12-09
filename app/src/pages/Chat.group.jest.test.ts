@@ -3,7 +3,6 @@
 // sender in closed direct conversations, and the actions offered for third-party references.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, getActivePinia } from 'pinia'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive } from 'vue'
 
 jest.mock('../adapters/level-message-store', () => ({
@@ -90,7 +89,7 @@ const CONVERSATION = '11111111-1111-4111-8111-111111111111'
 const keyOf = (fill: number) => new Uint8Array(33).fill(fill)
 
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,
@@ -253,6 +252,10 @@ async function openConversation(
         ChatMessageReply: Blank,
         ChatBannerStack: Blank,
         QResizeObserver: Blank,
+        UiMenu: {
+          template:
+            '<div><slot name="trigger" /><slot :close="() => {}" /></div>',
+        },
       },
       mocks: {
         $route: {
@@ -260,7 +263,6 @@ async function openConversation(
           fullPath: `/chat/${CONVERSATION}`,
         },
         $router: { push },
-        $q: { dark: { isActive: false } },
         $t: translator(table),
       },
     },
@@ -971,13 +973,17 @@ describe('group info and a removed member, in mounted UI', () => {
     expect(wrapper.get('[data-test="group-info-write-price"]').text()).toBe(
       '0.003 MONT',
     )
-    await wrapper.get('[data-test="group-write-price-input"]').setValue('0.005')
+    await wrapper
+      .get('[data-test="group-write-price-input"] input')
+      .setValue('0.005')
     await wrapper.get('[data-test="group-write-price-btn"]').trigger('click')
     await flushPromises()
     expect(change).toHaveBeenCalledWith(CONVERSATION, 5_000_000_000_000_000n)
     // The typed price is read back in the unit; a tenfold raise or more is confirmed first.
     change.mockClear()
-    await wrapper.get('[data-test="group-write-price-input"]').setValue('1')
+    await wrapper
+      .get('[data-test="group-write-price-input"] input')
+      .setValue('1')
     expect(
       wrapper.get('[data-test="group-write-price-preview"]').text(),
     ).toContain('1 MONT')
@@ -1128,9 +1134,12 @@ async function routedGroupInfo(direct = false) {
         ChatMessageReply: Blank,
         ChatBannerStack: Blank,
         QResizeObserver: Blank,
+        UiMenu: {
+          template:
+            '<div><slot name="trigger" /><slot :close="() => {}" /></div>',
+        },
       },
       mocks: {
-        $q: { dark: { isActive: false }, screen: { width: 390 } },
         $t: translator(en),
       },
     },

@@ -366,7 +366,7 @@
         <UiCardActions align="right">
           <UiButton
             flat
-            :label="$t('cancel')"
+            :label="$t('SettingPanel.cancel')"
             data-test="chat-message-confirm-cancel"
             @click="confirmDialog = null"
           />

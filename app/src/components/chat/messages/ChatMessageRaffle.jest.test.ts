@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive } from 'vue'
 
 import {
@@ -48,7 +47,7 @@ function passthrough(tag: string) {
   })
 }
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [n, passthrough('div')]),
 )

@@ -844,11 +844,9 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
     expect(resolveManualChunk('/repo/node_modules/pinia/dist/pinia.mjs')).toBe(
       'vendor-vue',
     )
-    expect(
-      resolveManualChunk(
-        '/repo/node_modules/quasar/src/components/btn/QBtn.js',
-      ),
-    ).toBe('vendor-quasar')
+    expect(resolveManualChunk('/repo/node_modules/reka-ui/dist/index.js')).toBe(
+      'vendor-ui',
+    )
     expect(
       resolveManualChunk('/repo/node_modules/ethers/lib.esm/index.js'),
     ).toBe('vendor-ethers')

@@ -101,7 +101,7 @@ describe.each(components)('author display in $name', component => {
           QSpinnerDots: true,
           RouterLink: true,
         },
-        mocks: { $q: { dark: { isActive: false } }, $t: (key: string) => key },
+        mocks: { $t: (key: string) => key },
       },
     })
     mountedCards.push(wrapper)
@@ -237,7 +237,6 @@ describe.each([ForumMessage, ForumPost])(
             RouterLink: true,
           },
           mocks: {
-            $q: { dark: { isActive: false } },
             $t: (key: string) => key,
           },
         },

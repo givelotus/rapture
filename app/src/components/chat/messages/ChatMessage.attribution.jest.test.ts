@@ -8,6 +8,7 @@ import { shallowMount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 
 import ChatMessage from './ChatMessage.vue'
+import { isDarkTheme } from '../../../utils/theme'
 import enUS from '../../../i18n/en-us'
 import frFR from '../../../i18n/fr-fr'
 
@@ -97,7 +98,7 @@ function mountBubble(
     },
     global: {
       stubs: { UiAvatar: Avatar },
-      mocks: { $t: translator(table), $q: {} },
+      mocks: { $t: translator(table) },
     },
   })
 }
@@ -215,43 +216,49 @@ describe('a conversation with more than two people', () => {
   ])(
     'shades a pale key colour for the name only; the ring keeps it (dark: %s)',
     (dark, shaded) => {
-      const wrapper = shallowMount(ChatMessage, {
-        props: {
-          address: ALICE,
-          name: 'Alice',
-          chatWidth: 500,
-          payloadDigest: 'digest-1',
-          attribution: {
-            sender: { ...alice, color: 'hsl(0, 0%, 60%)' },
-            showName: true,
-            showAvatar: true,
-          } as never,
-          message: {
-            outbound: false,
-            status: 'confirmed',
-            receivedTime: 1,
-            serverTime: 1,
-            items: [{ type: 'text', text: 'hi' }],
-            outpoints: [],
-            senderAddress: ALICE,
-          } as never,
-        },
-        global: {
-          stubs: { UiAvatar: Avatar },
-          mocks: { $t: translator(enUS), $q: { dark: { isActive: dark } } },
-        },
-      })
-      expect(
-        wrapper
-          .get('[data-testid="chat-sender-name"] button')
-          .attributes('style'),
-      ).toContain(shaded)
-      // The ring is the key colour itself (60% lightness), whatever the theme.
-      expect(
-        wrapper
-          .get('[data-testid="chat-sender-avatar"] span')
-          .attributes('style'),
-      ).toMatch(/hsl\(0, 0%, 60%\)|rgb\(153, 153, 153\)/)
+      const prevDark = isDarkTheme.value
+      isDarkTheme.value = dark
+      try {
+        const wrapper = shallowMount(ChatMessage, {
+          props: {
+            address: ALICE,
+            name: 'Alice',
+            chatWidth: 500,
+            payloadDigest: 'digest-1',
+            attribution: {
+              sender: { ...alice, color: 'hsl(0, 0%, 60%)' },
+              showName: true,
+              showAvatar: true,
+            } as never,
+            message: {
+              outbound: false,
+              status: 'confirmed',
+              receivedTime: 1,
+              serverTime: 1,
+              items: [{ type: 'text', text: 'hi' }],
+              outpoints: [],
+              senderAddress: ALICE,
+            } as never,
+          },
+          global: {
+            stubs: { UiAvatar: Avatar },
+            mocks: { $t: translator(enUS) },
+          },
+        })
+        expect(
+          wrapper
+            .get('[data-testid="chat-sender-name"] button')
+            .attributes('style'),
+        ).toContain(shaded)
+        // The ring is the key colour itself (60% lightness), whatever the theme.
+        expect(
+          wrapper
+            .get('[data-testid="chat-sender-avatar"] span')
+            .attributes('style'),
+        ).toMatch(/hsl\(0, 0%, 60%\)|rgb\(153, 153, 153\)/)
+      } finally {
+        isDarkTheme.value = prevDark
+      }
     },
   )
 

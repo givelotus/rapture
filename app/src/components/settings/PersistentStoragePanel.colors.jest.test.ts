@@ -1,12 +1,7 @@
 /** @jest-environment jsdom */
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { Plugin } from 'vue'
-
-// Quasar's browser UMD bundle publishes its plugin on the global object.
-declare global {
-  let Quasar: Plugin
-}
+import { UiChip } from 'src/components/ui'
 import Panel from './PersistentStoragePanel.vue'
 import { usePersistentStorageStore } from '../../stores/persistent-storage'
 
@@ -22,14 +17,9 @@ test('the real chip preserves colors through all four owner statuses', async () 
     configurable: true,
     value: { persisted: jest.fn(async () => false) },
   })
-  Object.defineProperty(globalThis, 'Vue', {
-    configurable: true,
-    value: jest.requireActual('vue'),
-  })
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
   const page = mount(Panel, {
     global: {
-      plugins: [pinia, Quasar],
+      plugins: [pinia],
       mocks: { $t: (key: string) => key },
     },
   })
@@ -44,10 +34,10 @@ test('the real chip preserves colors through all four owner statuses', async () 
     ] as const) {
       storage.status = status
       await flushPromises()
-      const chip = page.findComponent({ name: 'QChip' })
+      const chip = page.findComponent(UiChip)
       expect(chip.props('color')).toBe(color)
       expect(chip.props('textColor')).toBe(textColor)
-      expect(chip.classes()).toContain(`bg-${color}`)
+      expect(chip.classes()).toContain(`ui-chip--bg-${color}`)
       expect(chip.classes()).toContain(`text-${textColor}`)
     }
   } finally {

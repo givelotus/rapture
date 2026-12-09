@@ -8,7 +8,6 @@
  * only the account's notes to self name.
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive, ref } from 'vue'
 
 import type {
@@ -109,7 +108,7 @@ jest.mock('../../../games/table-buy-in-session', () => ({
 }))
 
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,

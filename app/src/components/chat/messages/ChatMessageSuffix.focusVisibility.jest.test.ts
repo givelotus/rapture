@@ -12,10 +12,6 @@ import { mount } from '@vue/test-utils'
 import ChatMessageSuffix from './ChatMessageSuffix.vue'
 import enUS from '../../../i18n/en-us'
 
-jest.mock('quasar', () => ({
-  useQuasar: () => ({ platform: { is: { mobile: false } } }),
-}))
-
 function translator(messages: unknown) {
   return (key: string) => {
     const value = key
@@ -73,11 +69,11 @@ function focusRingRgb(): [number, number, number] {
   }
   if (color === 'var(--q-primary)') {
     const variables = readFileSync(
-      join(process.cwd(), 'src/css/quasar.variables.scss'),
+      join(process.cwd(), 'src/css/themes.scss'),
       'utf8',
     )
-    const primary = variables.match(/\$primary:\s*(#[0-9a-fA-F]{3,8})/)?.[1]
-    if (primary === undefined) throw new Error('missing $primary')
+    const primary = variables.match(/--q-primary:\s*(#[0-9a-fA-F]{3,8})/)?.[1]
+    if (primary === undefined) throw new Error('missing --q-primary')
     return parseHex(primary)
   }
   if (color.startsWith('#')) return parseHex(color)

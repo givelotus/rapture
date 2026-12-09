@@ -9,7 +9,7 @@ import { setOwnUsername } from 'src/utils/own-username'
 import enUS from '../../i18n/en-us'
 
 const mockCopy = jest.fn()
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: (...args: unknown[]) => mockCopy(...args),
 }))
 

@@ -1254,7 +1254,7 @@
         <UiCardActions align="right">
           <UiButton
             flat
-            :label="$t('cancel')"
+            :label="$t('SettingPanel.cancel')"
             data-test="email-retry-confirm-cancel"
             @click="retryConfirmDialog = null"
           />

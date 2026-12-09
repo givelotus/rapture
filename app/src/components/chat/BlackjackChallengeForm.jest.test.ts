@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The challenge form: role and max bet, limited by what the challenger can actually spend.
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, ref } from 'vue'
 
 import enUS from '../../i18n/en-us'
@@ -30,7 +29,7 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,

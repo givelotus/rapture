@@ -8,6 +8,7 @@ import { readFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as sass from 'sass'
 import { build } from 'esbuild'
 import {
   parse,
@@ -25,13 +26,12 @@ const storeInputs = {
 }
 const bundle = await build({
   stdin: {
-    contents: `import {createApp, nextTick} from 'vue'; import * as quasar from 'quasar'; import messages from './app/src/i18n/en-us/index.ts'; import Row from './${rowPath}';
+    contents: `import {createApp, nextTick} from 'vue'; import messages from './app/src/i18n/en-us/index.ts'; import Row from './${rowPath}';
     globalThis.mountHistory = async (width, status, open) => {
       globalThis.previousApp?.unmount(); document.body.innerHTML = '<main id="host"></main>';
       const host = document.getElementById('host'); host.style.width = width + 'px';
       const operation = {operationId:'evm-native-v1:0000000000000001',chainIdentifier:'monad-testnet',kind:'legacy',recipient:'0xd4f3463ce84b24d14346e0668ed907e492db965f',intendedValueWei:'1000',payment:status,members:[{transactionHash:'0x'+'a'.repeat(64),state:'included-success',blockNumber:123},{transactionHash:'0x'+'b'.repeat(64),state:'pending'}],observedFeeWei:'2',feeCoverage:'partial',sharing:'not-shared'};
       const app = createApp(Row, {groups:[{id:'transfers',label:'walletHistory.transfers',rows:[{id:'row',kind:'native',operation}]}],inspectionStatus:'available',nativeUnit:'MONT',nativeAmount:value=>value==='1000'?'1.0':'0.002142',networkName:()=> 'Monad Testnet',transactionExplorerLink:hash=>'https://explorer.example/'+hash,formatSwapTime:()=>''});
-      app.use(quasar.Quasar, {components: Object.fromEntries(Object.entries(quasar).filter(([name]) => /^Q[A-Z]/.test(name)))});
       app.config.globalProperties.$t = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], messages) ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => String(params[name]));
       app.mount(host); globalThis.previousApp = app; await nextTick(); document.querySelector('details').open = open; await new Promise(requestAnimationFrame);
     };`,
@@ -116,20 +116,7 @@ const bundle = await build({
     },
   ],
 })
-const css = await readFile(
-  join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-  'utf8',
-)
-const iconCss = await readFile(
-  join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
-  'utf8',
-)
-const font = await readFile(
-  join(
-    root,
-    'node_modules/@quasar/extras/material-icons/web-font/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ.woff2',
-  ),
-)
+const css = sass.compile(join(root, 'app/src/css/app.scss')).css
 const directory = await mkdtemp(join(tmpdir(), 'frank-history-layout-'))
 const chrome = spawn(
   process.env.HISTORY_LAYOUT_CHROME ??
@@ -200,11 +187,6 @@ try {
   await evaluate(
     `document.head.innerHTML = '<style></style>'; document.head.firstChild.textContent = ${JSON.stringify(
       css +
-        '\n' +
-        iconCss.replace(
-          /url\([^)]*\)/g,
-          `url(data:font/woff2;base64,${font.toString('base64')})`,
-        ) +
         '\n' +
         styles.join('\n') +
         '\nbody{margin:0;font-family:Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}',

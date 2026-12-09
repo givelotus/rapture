@@ -69,17 +69,17 @@ describe('the dev server forwards relay routes to the relay the app is configure
     )
   })
 
-  it('is what quasar.config.js uses, with no relay route written beside it', () => {
+  it('is what vite.config.ts uses, with no relay route written beside it', () => {
     const source = readFileSync(
-      resolve(__dirname, '../../../quasar.config.js'),
+      resolve(__dirname, '../../../vite.config.ts'),
       'utf8',
     )
     expect(source).toContain('...relayDevProxy(process.env, {')
     expect(source).toContain(
-      'QCLI_MONAD_RELAY_BASE_URL: import.meta.env.QCLI_MONAD_RELAY_BASE_URL',
+      'QCLI_MONAD_RELAY_BASE_URL: loadedEnv.QCLI_MONAD_RELAY_BASE_URL',
     )
     expect(source).toContain(
-      'FRANK_DEMO_RELAY_PORT: import.meta.env.FRANK_DEMO_RELAY_PORT',
+      'FRANK_DEMO_RELAY_PORT: loadedEnv.FRANK_DEMO_RELAY_PORT',
     )
   })
 })

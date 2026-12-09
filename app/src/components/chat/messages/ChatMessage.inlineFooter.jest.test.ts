@@ -16,13 +16,6 @@ import enUS from '../../../i18n/en-us'
 
 jest.setTimeout(15000)
 
-jest.mock('quasar', () => {
-  const actual = jest.requireActual<Record<string, unknown>>('quasar')
-  return {
-    ...actual,
-    useQuasar: () => ({ platform: { is: { mobile: false } } }),
-  }
-})
 jest.mock('../../../stores/chats', () => ({
   useChatStore: () => ({
     deleteMessage: jest.fn(async () => undefined),
@@ -75,17 +68,6 @@ function translate(messages: unknown) {
   }
 }
 
-// The server build mapped by Jest does not render QChatMessage's real structure. Load the UMD
-// build for the regression that must exercise Quasar's actual stamp layout.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function loadQuasar(): any {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const globals = globalThis as any
-  globals.Vue = jest.requireActual('vue')
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return globals.Quasar
-}
-
 function mountBubble(options: {
   status: string
   text: string
@@ -131,10 +113,8 @@ function mountBubble(options: {
       },
     },
     global: {
-      plugins: options.realQChatMessage ? [loadQuasar()] : [],
       mocks: {
         $t: translate(enUS),
-        $q: { dark: { isActive: false } },
       },
       stubs,
     },

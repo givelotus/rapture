@@ -6,17 +6,9 @@ import {
   flushPromises,
 } from '@vue/test-utils'
 import { reactive, ref, defineComponent, nextTick } from 'vue'
-import { Quasar, QDialog } from 'quasar'
 import ChatLayout from './ChatLayout.vue'
 import ChatListItem from '../components/chat/ChatListItem.vue'
 import DeleteChatDialog from '../components/dialogs/DeleteChatDialog.vue'
-// Use Quasar's browser bundle so this lifecycle test exercises Teleport, not SSR.
-jest.mock('quasar', () => {
-  const browser = window as unknown as { Vue: unknown; Quasar: unknown }
-  browser.Vue = jest.requireActual('vue')
-  jest.requireActual('quasar/dist/quasar.umd.js')
-  return { ...(browser.Quasar as object), Quasar: browser.Quasar }
-})
 enableAutoUnmount(afterEach)
 const mockSession = reactive({ status: 'ready', revision: 1, account: null })
 jest.mock('src/accounts/session', () => ({
@@ -226,14 +218,13 @@ it('reactively removes the real row before deletion notification', async () => {
   expect(router.replace).toHaveBeenCalledWith('/chat/group')
 })
 
-it('real Quasar dialog is unmounted with its deleted row', async () => {
+it('real dialog is unmounted with its deleted row', async () => {
   mockStore.activeConversationId = 'direct'
   const router = { replace: jest.fn(), push: jest.fn() }
   const route = reactive({ params: { address: 'direct' }, query: {} })
   const wrapper = mount(FilteredChatList, {
     attachTo: document.body,
     global: {
-      plugins: [[Quasar, { components: { QDialog } }]],
       renderStubDefaultSlot: true,
       mocks: {
         $route: route,
@@ -241,7 +232,7 @@ it('real Quasar dialog is unmounted with its deleted row', async () => {
         $t: (k: string) => k,
         $status: { setup: true },
       },
-      stubs: { ChatListItem: false, DeleteChatDialog: false, QDialog: false },
+      stubs: { ChatListItem: false, DeleteChatDialog: false },
     },
   })
   const row = wrapper.findAllComponents(ChatListItem)[0]

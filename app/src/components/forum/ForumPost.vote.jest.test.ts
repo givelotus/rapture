@@ -176,7 +176,6 @@ function mountCard(
     global: {
       mocks: {
         $t: (key: string) => messages[key] ?? key,
-        $q: { dark: { isActive: false } },
       },
       stubs: {
         UiCard: { template: '<div class="ui-card"><slot /></div>' },

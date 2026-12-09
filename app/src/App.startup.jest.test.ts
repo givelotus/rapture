@@ -4,7 +4,6 @@
  */
 import { mount, flushPromises } from '@vue/test-utils'
 import { createApp, nextTick } from 'vue'
-import { Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import type { LevelDB } from 'level'
 import type { MessageWrapper } from '@frank/cashweb/types/messages'
@@ -284,7 +283,7 @@ function mountedRoot(
   return mount(App, {
     global: {
       plugins: [pinia, router, i18n],
-      mocks: { $status: status, $q: { dark: { set: jest.fn() } } },
+      mocks: { $status: status },
       stubs: {
         QBtn: true,
         QDialog: true,
@@ -301,8 +300,6 @@ describe('visible read-only startup failure', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     i18n.global.locale = 'en-us'
-    // Jest resolves Quasar's SSR build; observe browser pack dispatch without its SSR-only context.
-    jest.spyOn(Quasar.lang, 'set').mockImplementation(() => undefined)
     mockReadGates.clear()
     mockReadStarted.clear()
     setStartupRestoration({ phase: 'restoring' })
@@ -570,11 +567,6 @@ describe('visible read-only startup failure', () => {
       }
       expect(i18n.mode).toBe('legacy')
       expect(i18n.global.locale).toBe(badAppearance ? 'en-us' : locale)
-      expect(Quasar.lang.set).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          isoName: badAppearance || locale === 'en-us' ? 'en-US' : 'fr',
-        }),
-      )
       expect(app.config.globalProperties.$status.setup).toBe(false)
       expect(mockInitialize).not.toHaveBeenCalled()
       expect(mockTabInit).not.toHaveBeenCalled()
@@ -1023,11 +1015,6 @@ describe('visible read-only startup failure', () => {
       expect(useAppearanceStore().locale).toBe(locale)
       expect(i18n.mode).toBe('legacy')
       expect(i18n.global.locale).toBe(locale)
-      expect(Quasar.lang.set).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          isoName: locale === 'en-us' ? 'en-US' : 'fr',
-        }),
-      )
       wrapper.unmount()
     },
   )

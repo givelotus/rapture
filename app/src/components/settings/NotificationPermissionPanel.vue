@@ -7,7 +7,7 @@
       {{ $t(`notificationPermission.${permission}`) }}
     </p>
     <p class="text-body2">{{ $t('notificationPermission.contactHint') }}</p>
-    <q-btn
+    <UiButton
       v-if="permission === 'default'"
       color="primary"
       no-caps
@@ -25,6 +25,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { UiButton } from 'src/components/ui'
 import { useNotificationPermission } from 'src/composables/useNotificationPermission'
 import { syncRelayNotificationPolicy } from 'src/utils/webpush-sync'
 

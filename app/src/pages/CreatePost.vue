@@ -1,14 +1,5 @@
 <template>
-  <!-- Real bug found live: this page used to wrap itself in its own <q-page-container><q-page>,
-  but it's already rendered inside ForumLayout.vue's own <q-page-container><q-page><router-view />
-  -- ForumLayout is the actual layout for every route nested under it (see routes.ts: 'forum's
-  children include this page, Forum.vue, and ForumPost.vue). Quasar's q-page-container computes
-  its content offset from the single shared q-layout instance (the outer MainLayout.vue's), so
-  nesting a second one here double-applied that offset calculation -- the visible symptom was the
-  whole form rendering shifted right with a large empty gap on the left, worse the narrower the
-  actual available width. Neither Forum.vue nor ForumPost.vue (the other two pages under this same
-  layout) wrap themselves this way -- this page was the only one that did, confirmed by checking
-  both siblings before making this change. -->
+  <!-- Rendered inside ForumLayout.vue's page container; do not nest a second layout container. -->
   <UiCard class="q-ma-none q-pa-sm">
     <div
       v-if="parentDigest && !parentMessage"

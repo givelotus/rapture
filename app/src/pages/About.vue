@@ -229,7 +229,7 @@
         <UiCardActions align="right">
           <UiButton
             flat
-            :label="$t('cancel')"
+            :label="$t('SettingPanel.cancel')"
             data-test="about-clear-cache-cancel"
             @click="clearCacheDialogOpen = false"
           />

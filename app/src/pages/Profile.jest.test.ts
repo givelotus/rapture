@@ -168,7 +168,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -202,7 +201,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -239,7 +237,6 @@ describe('Profile.vue', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
           stubs: defaultStubs,
         },
@@ -276,7 +273,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -306,7 +302,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -329,7 +324,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -347,7 +341,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -408,7 +401,6 @@ describe('Profile.vue', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
           stubs: defaultStubs,
         },
@@ -445,7 +437,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -485,7 +476,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -548,7 +538,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -587,7 +576,6 @@ describe('Profile.vue', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
           stubs: defaultStubs,
         },
@@ -630,7 +618,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -655,7 +642,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -688,7 +674,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -723,7 +708,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -745,7 +729,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -791,7 +774,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -816,7 +798,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -862,7 +843,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -914,7 +894,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -955,7 +934,6 @@ describe('profile protocol field admission', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -1228,7 +1206,6 @@ describe('mounted profile during real background synchronization', () => {
             mocks: {
               $t: (key: string) => key,
               $router: { push: jest.fn() },
-              $q: { loading: { show: jest.fn(), hide: jest.fn() } },
             },
             stubs: defaultStubs,
           },
@@ -1304,7 +1281,6 @@ describe('mounted profile during real background synchronization', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
           stubs: defaultStubs,
         },

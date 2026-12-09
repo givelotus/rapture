@@ -3,7 +3,6 @@
 // buttons valid for the viewer's role in the hand's current state. Every amount of money a button
 // sends is the stamp of the message it sends.
 import { flushPromises, mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive, ref } from 'vue'
 
 import {
@@ -59,7 +58,7 @@ jest.mock('@frank/wallet/chain', () => ({
 }))
 
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,

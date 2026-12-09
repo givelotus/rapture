@@ -8,7 +8,6 @@
 // "conversation not found" for an id the store does not have yet), unmounting the page.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
@@ -56,9 +55,7 @@ const passThrough = defineComponent({
       h('div', slots.default?.()),
 })
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [n, passThrough]),
+  ([] as string[]).filter(n => /^Q[A-Z]/.test(n)).map(n => [n, passThrough]),
 )
 stubs.QScrollArea = defineComponent({
   emits: ['scroll'],
@@ -118,7 +115,6 @@ async function mountAt(showPageFor: (address: string) => boolean) {
         ChatBannerStack: Blank,
       },
       mocks: {
-        $q: { dark: { isActive: false } },
         $t: (key: string) => key,
       },
     },

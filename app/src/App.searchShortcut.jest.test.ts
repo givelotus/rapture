@@ -151,18 +151,14 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
     : key
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function loadQuasar(): any {
+function ensureResizeObserver(): void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
-  g.Vue = jest.requireActual('vue')
   g.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return g.Quasar
 }
 
 async function mountReal(width: number) {
@@ -170,9 +166,7 @@ async function mountReal(width: number) {
     configurable: true,
     value: width,
   })
-  const quasarUmd = loadQuasar()
-  // Quasar's Screen plugin is module-level state, so a later test must announce its own width
-  // the way a real resize does (Quasar debounces the listener).
+  ensureResizeObserver()
   window.dispatchEvent(new Event('resize'))
   await new Promise(resolve => setTimeout(resolve, 120))
   const router = createFakeRouter()
@@ -182,7 +176,6 @@ async function mountReal(width: number) {
   const wrapper = mount(AppRuntime, {
     attachTo: host,
     global: {
-      plugins: [quasarUmd],
       stubs: { RouterView: RouteContent },
       mocks: {
         $router: router,

@@ -176,8 +176,7 @@ export default defineComponent({
   emits: ['setupCompleted'],
   data() {
     const initialRawWidth =
-      (this as unknown as { $q?: { screen?: { width?: number } } }).$q?.screen
-        ?.width ?? (typeof window !== 'undefined' ? window.innerWidth : 1024)
+      typeof window !== 'undefined' ? window.innerWidth : 1024
     return {
       /** A text field has focus: on a phone the keyboard is up. */
       textEntryFocused: false,
@@ -583,9 +582,7 @@ export default defineComponent({
   },
   computed: {
     screenWidth(): number {
-      const q = (this as unknown as { $q?: { screen?: { width?: number } } }).$q
-      const raw = q?.screen?.width ?? this.breakpoints.width.value
-      return getEffectiveScreenWidth(raw)
+      return getEffectiveScreenWidth(this.breakpoints.width.value)
     },
     layoutVarsStyle(): Record<string, string> {
       const offset =
@@ -594,11 +591,8 @@ export default defineComponent({
           : '0px'
       // A narrow desktop extension is not a phone: only phone/browser shells
       // reserve space below the buttons for the home indicator.
-      const qMobile = (
-        this as unknown as { $q?: { platform?: { is?: { mobile?: boolean } } } }
-      ).$q?.platform?.is?.mobile
       const phoneInsets =
-        (qMobile ?? getPlatformInfo().mobile) &&
+        getPlatformInfo().mobile &&
         !this.isExtensionPopup &&
         !isBrowserExtensionRuntime()
       return {

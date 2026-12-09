@@ -22,7 +22,6 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   }
 }
 import { mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -146,7 +145,7 @@ function passthrough(tag: string, extra: Record<string, string> = {}) {
   })
 }
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )
@@ -166,17 +165,12 @@ function render(
   } = {},
 ) {
   setActivePinia(createPinia())
-  const $q = {
-    screen: { width: 1200 },
-    platform: { is: { mobile: false } },
-    dark: { isActive: false },
-  }
   return mount(component as any, {
     props: options.props,
     global: {
       directives: { ripple: {}, closePopup: {} },
       components: quasarStubs,
-      provide: { _q_: $q, ...options.provide },
+      provide: { ...options.provide },
       stubs: {
         RouterView: true,
         RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
@@ -186,7 +180,6 @@ function render(
         },
       },
       mocks: {
-        $q,
         $t: makeTranslate(locales[locale]),
         $status: { setup: true },
         $relay: { connected: true },

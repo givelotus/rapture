@@ -180,7 +180,6 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
         global: {
           mocks: {
             $t: (key: string, fallback?: string) => fallback || key,
-            $q: { dark: { isActive: false } },
           },
           stubs: {
             UiPage: { template: '<div class="ui-page"><slot /></div>' },

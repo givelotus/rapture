@@ -8,7 +8,7 @@
       <span class="text-weight-medium"
         >{{ $t('persistentStorage.heading') }}:</span
       >
-      <q-chip
+      <UiChip
         dense
         :color="statusChipColor"
         :text-color="statusChipTextColor"
@@ -18,7 +18,7 @@
         data-test="persistent-storage-chip"
       >
         {{ $t(statusLabel) }}
-      </q-chip>
+      </UiChip>
     </div>
 
     <p class="text-body2 text-grey-8">
@@ -36,7 +36,7 @@
     </p>
 
     <div v-if="status === 'not-granted'" class="q-gutter-y-sm">
-      <q-btn
+      <UiButton
         color="primary"
         no-caps
         unelevated
@@ -47,7 +47,7 @@
         @click="requestStorage"
       />
 
-      <q-banner
+      <UiBanner
         v-if="hasRequested && status === 'not-granted'"
         rounded
         dense
@@ -55,12 +55,12 @@
         data-test="safari-tip-banner"
       >
         <template #avatar>
-          <q-icon name="info" color="primary" />
+          <UiIcon name="info" color="primary" />
         </template>
         <div class="text-caption">
           {{ $t('persistentStorage.safariTip') }}
         </div>
-      </q-banner>
+      </UiBanner>
     </div>
 
     <p v-if="account.account" class="text-caption text-grey-7">
@@ -72,7 +72,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
-import { toastController } from 'src/components/ui'
+import {
+  toastController,
+  UiBanner,
+  UiButton,
+  UiChip,
+  UiIcon,
+} from 'src/components/ui'
 import { usePersistentStorageStore } from '../../stores/persistent-storage'
 import { translateMessage } from '../../i18n'
 import { accountStatus as account } from '../../accounts/session'

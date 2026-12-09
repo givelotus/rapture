@@ -21,6 +21,19 @@ if (typeof globalThis.TextEncoder === 'undefined') {
 if (typeof globalThis.TextDecoder === 'undefined') {
   globalThis.TextDecoder = util.TextDecoder
 }
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {
+      // jsdom no-op for Reka UI useSize()
+    }
+    unobserve() {
+      // jsdom no-op
+    }
+    disconnect() {
+      // jsdom no-op
+    }
+  }
+}
 
 // jsdom cross-realm Buffer/Uint8Array compatibility for ethers and Node crypto
 Object.defineProperty(Uint8Array, Symbol.hasInstance, {

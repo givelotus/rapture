@@ -14,10 +14,6 @@ const mockChats: {
 } = { messages: {}, conversations: {} }
 jest.mock('../../../stores/chats', () => ({ useChatStore: () => mockChats }))
 
-jest.mock('quasar', () => ({
-  useQuasar: () => ({ platform: { is: { mobile: false } } }),
-}))
-
 /** The first of time and amount after a status: the status sits before them, at the row's start. */
 function firstAfterStatus(status: Element): Element | null | undefined {
   return status

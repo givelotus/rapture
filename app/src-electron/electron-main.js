@@ -14,7 +14,6 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import fs from 'fs'
 import Badge from 'electron-windows-badge'
-import { registerQuasarRuntime } from '#q-app/electron/main'
 
 const currentDir = fileURLToPath(new URL('.', import.meta.url))
 const __dirname = currentDir
@@ -95,8 +94,9 @@ async function createWindow() {
     windowsBadgeUpdater = new Badge(mainWindow, {})
   }
 
-  if (import.meta.env.QUASAR_DEV) {
-    await mainWindow.loadURL(import.meta.env.QUASAR_APP_URL)
+  const devUrl = process.env.ELECTRON_DEV_URL
+  if (devUrl) {
+    await mainWindow.loadURL(devUrl)
   } else {
     await mainWindow.loadFile(path.join(currentDir, 'index.html'))
   }
@@ -154,7 +154,6 @@ function openExternal(url) {
 }
 
 app.whenReady().then(() => {
-  registerQuasarRuntime()
   const handleUpdateBadge = (event, count) => {
     if (
       event.sender !== mainWindow?.webContents ||

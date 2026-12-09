@@ -33,8 +33,15 @@ jest.mock('../../composables/useChainBalance', () => ({
   }),
 }))
 let mockWidth = 1024
-jest.mock('quasar', () => ({
-  useQuasar: () => ({ screen: { width: mockWidth } }),
+jest.mock('../../utils/platform', () => ({
+  ...jest.requireActual('../../utils/platform'),
+  useBreakpoints: () => ({
+    width: {
+      get value() {
+        return mockWidth
+      },
+    },
+  }),
 }))
 
 async function realRouter(path = '/forum') {
