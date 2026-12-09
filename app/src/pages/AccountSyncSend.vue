@@ -2,7 +2,7 @@
   <UiPageContainer class="col full-height overflow-hidden">
     <UiPage
       class="account-sync-page q-pa-md"
-      :style-fn="viewportPageStyle"
+      :style-fn="pageStyleFn"
       data-test="account-sync-send"
     >
       <main class="account-sync-content">
@@ -124,7 +124,15 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { returnTo } from '../utils/navigation'
 import { useAccountSyncSender } from '../composables/useAccountSyncSender'
 import { viewportPageStyle } from '../utils/layout'
-import { UiButton, UiIcon, UiPage, UiPageContainer } from 'src/components/ui'
+
+const pageStyleFn = viewportPageStyle as UiPageStyleFn
+import {
+  UiButton,
+  UiIcon,
+  UiPage,
+  UiPageContainer,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 
 // Back and Cancel return to the profile the sync was opened from; neither leaves an entry.
 const router = useRouter()

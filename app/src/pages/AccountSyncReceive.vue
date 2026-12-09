@@ -2,7 +2,7 @@
   <UiPageContainer class="col full-height overflow-hidden">
     <UiPage
       class="account-sync-page q-pa-md"
-      :style-fn="viewportPageStyle"
+      :style-fn="pageStyleFn"
       data-test="account-sync-receive"
     >
       <div class="account-sync-content">
@@ -101,7 +101,15 @@ import {
 } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { viewportPageStyle } from '../utils/layout'
-import { UiButton, UiIcon, UiPage, UiPageContainer } from 'src/components/ui'
+
+const pageStyleFn = viewportPageStyle as UiPageStyleFn
+import {
+  UiButton,
+  UiIcon,
+  UiPage,
+  UiPageContainer,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 const t = useTranslate()
 const route = useRoute()
 const onboardingReturn = computed(() =>

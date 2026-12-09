@@ -2,7 +2,7 @@
   <UiPageContainer class="col full-height overflow-hidden">
     <UiPage
       class="pair-device-page q-pa-md"
-      :style-fn="viewportPageStyle"
+      :style-fn="pageStyleFn"
       data-test="pair-device-send-page"
     >
       <div class="pair-device-content">
@@ -363,6 +363,7 @@ import {
   UiPageContainer,
   UiSeparator,
   UiSpinner,
+  type UiPageStyleFn,
 } from 'src/components/ui'
 import { copyToClipboard } from 'quasar'
 import { getActiveBrand } from '../config/brand'
@@ -373,6 +374,8 @@ import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { returnTo } from '../utils/navigation'
 import { viewportPageStyle } from '../utils/layout'
+
+const pageStyleFn = viewportPageStyle as UiPageStyleFn
 import { buildAccountSyncBundle } from '../utils/sync-bundle'
 import {
   encodePairingQrUri,

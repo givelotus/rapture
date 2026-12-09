@@ -2,7 +2,7 @@
   <UiPageContainer class="col full-height overflow-hidden">
     <UiPage
       class="pair-device-page q-pa-md"
-      :style-fn="viewportPageStyle"
+      :style-fn="pageStyleFn"
       data-test="pair-device-receive-page"
     >
       <div class="pair-device-content">
@@ -318,6 +318,7 @@ import {
   UiPageContainer,
   UiSeparator,
   UiSpinner,
+  type UiPageStyleFn,
 } from 'src/components/ui'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
@@ -331,6 +332,8 @@ import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { onboardingReturnTarget, returnTo } from '../utils/navigation'
 import { viewportPageStyle } from '../utils/layout'
+
+const pageStyleFn = viewportPageStyle as UiPageStyleFn
 import {
   formatDisplayPin,
   parsePairingCode,

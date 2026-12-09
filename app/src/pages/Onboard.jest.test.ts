@@ -765,14 +765,17 @@ describe('Onboard.vue & /onboard route', () => {
       global: {
         mocks: { $t: (key: string) => key },
         stubs: {
-          QPageContainer: { template: '<main><slot /></main>' },
-          QPage: { template: '<section><slot /></section>' },
-          QIcon: true,
-          QBtn: { props: ['label'], template: '<button>{{ label }}</button>' },
-          QInput: {
+          UiPageContainer: { template: '<main><slot /></main>' },
+          UiPage: { template: '<section><slot /></section>' },
+          UiIcon: true,
+          UiButton: {
+            props: ['label'],
+            template: '<button>{{ label }}<slot /></button>',
+          },
+          UiInput: {
             props: ['modelValue'],
             template:
-              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+              '<div :data-test="$attrs[\'data-test\']"><input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /></div>',
           },
         },
       },

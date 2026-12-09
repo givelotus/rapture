@@ -1171,10 +1171,11 @@ watch(
   },
 )
 
-function validateRelayUrl(val: string): boolean | string {
-  if (!val || val.trim().length === 0) return true
+function validateRelayUrl(val: unknown): boolean | string {
+  const raw = typeof val === 'string' ? val.trim() : ''
+  if (raw.length === 0) return true
   try {
-    const parsed = new URL(val.trim())
+    const parsed = new URL(raw)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
       return true
     }
