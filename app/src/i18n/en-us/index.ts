@@ -987,7 +987,7 @@ export const rawEnUS = {
     backToConversations: 'Back to conversations',
     selectChatOrAddContact:
       'Select a conversation or add a contact to start messaging.',
-    searchPlaceholder: 'Search messages, subjects, contacts…',
+    searchPlaceholder: 'Search chats…',
     searchShortcut: '{placeholder} (⌘K)',
     clearSearch: 'Clear search',
     noSearchResults: 'No matching messages or conversations found.',
@@ -1496,6 +1496,7 @@ export const rawEnUS = {
     notReceivedNotice: 'A payment a sender claimed ({amount}) did not arrive.',
   },
   setup: {
+    localAccountReady: 'Local account ready.',
     loginOrSignUp: 'Login/Sign Up',
     welcome: 'Welcome',
     welcomeToStampChat: 'Welcome to Frank!',
@@ -2324,6 +2325,7 @@ export const rawEnUS = {
     updateCheckUnavailable: 'Could not check for updates. Please try again.',
     reloadAndClearCache: 'Reload & clear cache',
     clearCacheConfirm: 'Are you sure you want to clear cache and reload?',
+    clearCacheConfirmAction: 'Confirm',
     frankTitle: 'About Frank',
     frankIntro:
       'Frank is a decentralized, sovereign cryptomessenger built for {network}, continuing and evolving the Stamp protocol. It combines permissionless cryptographic identities with real economic spam resistance.',

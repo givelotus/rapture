@@ -236,7 +236,7 @@
           <UiButton
             flat
             color="negative"
-            :label="$t('agree')"
+            :label="$t('about.clearCacheConfirmAction')"
             data-test="about-clear-cache-confirm"
             @click="confirmReloadAndClearCache"
           />

@@ -1259,7 +1259,7 @@ const statusText = computed(() =>
     : tabCoordinator.otherTabActive || account.status === 'standby'
     ? t('accountRecovery.frank_is_open_in_another_tab')
     : account.status === 'ready'
-    ? 'Local account ready.'
+    ? t('setup.localAccountReady')
     : account.status === 'fresh'
     ? 'No active local account.'
     : account.status === 'pending'
