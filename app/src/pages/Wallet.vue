@@ -377,8 +377,11 @@
                         )
                       }}
                       <UiButton
-                        flat
+                        outline
+                        dense
                         no-caps
+                        color="primary"
+                        class="q-ml-sm"
                         :label="$t('walletPanel.retryAddress')"
                         data-testid="wallet-retry-address"
                         @click="addressRetry++"
@@ -1494,8 +1497,7 @@ export default defineComponent({
 
 <style scoped>
 .wallet-muted {
-  color: var(--q-color-text-secondary, currentColor);
-  opacity: 0.78;
+  color: var(--q-color-text-secondary, var(--q-color-text));
 }
 .wallet-tab-trigger-inner {
   gap: 2px;
@@ -1650,11 +1652,11 @@ export default defineComponent({
   .wallet-toolbar-title {
     padding: 0 4px;
     font-size: 1rem;
+    min-width: 0;
   }
 
   .wallet-header-unit {
-    font-size: 0.8125rem;
-    margin-left: 4px !important;
+    display: none;
   }
 
   .wallet-tabs :deep(.ui-tabs__trigger) {

@@ -529,8 +529,8 @@ const lines = computed(() =>
 const historyNote = computed(() => {
   const count = lines.value.reduce((sum, line) => sum + line.points.length, 0)
   if (!count) return t('walletPanel.avuReferenceNoHistory')
-  return [
-    t('walletPanel.avuReferencePointCount', { count }),
+  const countLabel = t('walletPanel.avuReferencePointCount', { count })
+  const qualifiers = [
     observations.value.some(point => point.feesExcluded)
       ? t('walletPanel.avuFeesExcluded')
       : '',
@@ -540,9 +540,10 @@ const historyNote = computed(() => {
     lines.value.some(line => line.points.length === 1)
       ? t('walletPanel.avuReferenceSinglePoint')
       : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
+  ].filter(Boolean)
+  if (!qualifiers.length) return countLabel
+  const sep = /[.!?]$/.test(countLabel) ? ' ' : '. '
+  return `${countLabel}${sep}${qualifiers.join(' ')}`
 })
 const equivalencyRows = computed(() => [
   ...SUPPORTED_ASSETS.filter(

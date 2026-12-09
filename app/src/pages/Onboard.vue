@@ -135,7 +135,7 @@
                 color="primary"
                 no-caps
                 unelevated
-                class="full-width q-py-sm text-weight-bold"
+                class="full-width q-py-sm text-weight-bold onboard-primary-cta"
                 :label="$t('onboard.importThreadAndOpenChat')"
                 data-test="onboard-import-existing"
                 :loading="busy"
@@ -172,7 +172,7 @@
                 color="primary"
                 no-caps
                 unelevated
-                class="full-width q-py-sm text-weight-bold"
+                class="full-width q-py-sm text-weight-bold onboard-primary-cta"
                 :label="$t('onboard.createAccountAndOpenChat')"
                 data-test="onboard-create-direct"
                 :loading="busy"
@@ -748,6 +748,18 @@ defineExpose({
 <style scoped>
 .onboard-card {
   max-width: 36rem;
+}
+.onboard-primary-cta {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.3;
+  padding: 10px 16px;
+  text-align: center;
+}
+.onboard-primary-cta :deep(.ui-btn__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .onboard-text-secondary {
   color: var(--q-color-text-secondary);

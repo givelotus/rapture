@@ -66,4 +66,30 @@ export default defineComponent({
   overscroll-behavior-y: contain;
   padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
 }
+.identity-qr-page :deep(.identity-qr-action-grid) {
+  gap: 8px;
+}
+.identity-qr-page :deep(.identity-qr-action-grid .ui-btn) {
+  min-width: 0;
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+  line-height: 1.25;
+  padding: 6px 10px;
+}
+.identity-qr-page :deep(.identity-qr-action-grid .ui-btn__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  .identity-qr-page :deep(.identity-qr-action-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .identity-qr-page :deep(.identity-qr-action-grid .ui-btn) {
+    width: 100%;
+  }
+}
 </style>

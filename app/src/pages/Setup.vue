@@ -41,7 +41,12 @@
                 : $t('accountRecovery.frank_account')
             }}
           </h1>
-          <p role="status" aria-live="polite" data-test="account-status">
+          <p
+            role="status"
+            aria-live="polite"
+            class="setup-status-text"
+            data-test="account-status"
+          >
             {{ statusText }}
           </p>
           <UiButton
@@ -346,7 +351,7 @@
               }}
             </p>
             <UiAccordion
-              class="q-mt-md"
+              class="setup-advanced-accordion"
               :label="$t('accountRecovery.advanced_options')"
               :caption="$t('accountRecovery.relay_server')"
               data-test="advanced-relay-expansion"
@@ -652,7 +657,7 @@
                 data-test="display-name"
               />
               <UiAccordion
-                class="q-mt-md"
+                class="setup-advanced-accordion"
                 :label="$t('accountRecovery.advanced_options')"
                 :caption="$t('accountRecovery.relay_server')"
                 data-test="advanced-relay-expansion"
@@ -874,7 +879,7 @@
                 }}
               </p>
               <UiAccordion
-                class="q-mt-md"
+                class="setup-advanced-accordion"
                 :label="$t('accountRecovery.advanced_options')"
                 :caption="$t('accountRecovery.relay_server')"
                 data-test="advanced-relay-expansion"
@@ -1783,5 +1788,13 @@ onBeforeUnmount(() => {
 }
 .setup-muted {
   color: var(--q-color-text-secondary);
+}
+.setup-status-text {
+  color: var(--q-color-text);
+  font-weight: 500;
+}
+.setup-advanced-accordion {
+  margin-top: 16px;
+  margin-bottom: 16px;
 }
 </style>
