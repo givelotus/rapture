@@ -104,7 +104,7 @@ const TEST_RELAY = {
 }
 
 const defaultStubs = {
-  'Profile': {
+  Profile: {
     name: 'Profile',
     template: '<div data-test="profile-component"></div>',
     props: [
@@ -132,16 +132,17 @@ const defaultStubs = {
       'update:botRole',
     ],
   },
-  'q-page-container': { template: '<div><slot /></div>' },
-  'q-header': { template: '<header><slot /></header>' },
-  'q-toolbar': { template: '<div><slot /></div>' },
-  'q-toolbar-title': { template: '<h1><slot /></h1>' },
-  'q-page': { template: '<div><slot /></div>' },
-  'q-card': { template: '<div><slot /></div>' },
-  'q-card-section': { template: '<div><slot /></div>' },
-  'q-card-actions': { template: '<div><slot /></div>' },
-  'q-btn': { template: '<button><slot /></button>' },
-  'q-separator': { template: '<hr />' },
+  UiPageContainer: { template: '<div><slot /></div>' },
+  UiHeader: { template: '<header><slot /></header>' },
+  UiToolbar: { template: '<div><slot /></div>' },
+  UiPage: { template: '<div><slot /></div>' },
+  UiCard: { template: '<div><slot /></div>' },
+  UiCardActions: { template: '<div><slot /></div>' },
+  UiButton: {
+    props: ['disable'],
+    template: '<button :disabled="disable"><slot /></button>',
+  },
+  UiSeparator: { template: '<hr />' },
 }
 
 describe('Profile.vue', () => {
@@ -239,11 +240,7 @@ describe('Profile.vue', () => {
             $router: { push: jest.fn() },
             $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
-          stubs: {
-            ...defaultStubs,
-            'q-banner': { template: '<div v-bind="$attrs"><slot /></div>' },
-            'q-icon': true,
-          },
+          stubs: defaultStubs,
         },
       })
       expect(
@@ -1237,15 +1234,7 @@ describe('mounted profile during real background synchronization', () => {
               $router: { push: jest.fn() },
               $q: { loading: { show: jest.fn(), hide: jest.fn() } },
             },
-            stubs: {
-              ...defaultStubs,
-              'q-btn': {
-                props: ['disable'],
-                template: '<button :disabled="disable"><slot /></button>',
-              },
-              'q-banner': { template: '<div v-bind="$attrs"><slot /></div>' },
-              'q-icon': true,
-            },
+            stubs: defaultStubs,
           },
         })
         ;(wrapper.vm as any).name = 'Attempted offline edit'
@@ -1321,11 +1310,7 @@ describe('mounted profile during real background synchronization', () => {
             $router: { push: jest.fn() },
             $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
-          stubs: {
-            ...defaultStubs,
-            'q-banner': { template: '<div v-bind="$attrs"><slot /></div>' },
-            'q-icon': true,
-          },
+          stubs: defaultStubs,
         },
       })
       try {

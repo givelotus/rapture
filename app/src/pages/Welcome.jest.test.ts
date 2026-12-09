@@ -35,25 +35,19 @@ function mountWelcome(messages: Messages, signedIn = false) {
     global: {
       mocks: { $t: translator(messages), $status: { setup: signedIn } },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<h1><slot /></h1>' },
-        QBtn: {
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiButton: {
           template:
             '<button :data-to="$attrs.to" v-bind="$attrs"><slot />{{ $attrs.label }}</button>',
         },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QAvatar: { template: '<div><slot /></div>' },
-        QChip: { template: '<span><slot /></span>' },
-        QCard: { template: '<article><slot /></article>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QIcon: { template: '<i><slot /></i>' },
-        QInput: {
-          props: ['modelValue', 'disable', 'label'],
-          template:
-            '<input :value="modelValue" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-        },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
+        UiAvatar: { template: '<div><slot /></div>' },
+        UiChip: { template: '<span><slot /></span>' },
+        UiCard: { template: '<article><slot /></article>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiIcon: { template: '<i><slot /></i>' },
       },
     },
   })
