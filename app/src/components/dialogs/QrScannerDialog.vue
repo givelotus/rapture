@@ -1,41 +1,32 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="close">
-    <q-card class="qr-scanner-card">
-      <q-card-section class="row items-center">
-        <div class="text-h6">{{ $t('qrScanner.title') }}</div>
-        <q-space />
-        <q-btn
-          flat
-          round
-          icon="close"
-          :aria-label="$t('close')"
-          @click="close"
-        />
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <p>{{ $t('qrScanner.network', { network: networkName }) }}</p>
-        <p>{{ $t('qrScanner.addressOnly') }}</p>
-        <video
-          ref="video"
-          :key="cameraGeneration"
-          autoplay
-          muted
-          playsinline
-          class="qr-scanner-video"
-        />
-        <p role="status" aria-live="polite">{{ $t(`qrScanner.${status}`) }}</p>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn
-          v-if="canRetry"
-          flat
-          :label="$t('qrScanner.retry')"
-          @click="start"
-        />
-        <q-btn flat :label="$t('qrScanner.manual')" @click="close" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+  <UiDialog
+    :open="modelValue"
+    :title="$t('qrScanner.title')"
+    :description="$t('qrScanner.network', { network: networkName })"
+    size="sm"
+    @update:open="onOpenChange"
+  >
+    <p>{{ $t('qrScanner.addressOnly') }}</p>
+    <video
+      ref="video"
+      :key="cameraGeneration"
+      autoplay
+      muted
+      playsinline
+      class="qr-scanner-video"
+    />
+    <p role="status" aria-live="polite">{{ $t(`qrScanner.${status}`) }}</p>
+
+    <template #footer>
+      <q-btn
+        v-if="canRetry"
+        flat
+        :label="$t('qrScanner.retry')"
+        @click="start"
+      />
+      <q-btn flat :label="$t('qrScanner.manual')" @click="close" />
+    </template>
+  </UiDialog>
 </template>
 
 <script lang="ts">
@@ -49,6 +40,7 @@ import {
 } from 'vue'
 import type { PropType } from 'vue'
 import type { IScannerControls } from '@zxing/browser'
+import { UiDialog } from '../ui'
 
 // Only raw addresses are accepted. Cashaddr's protocol address prefix is part of the
 // address; payment URIs, parameters, URLs, structured data and scripts are not.
@@ -64,6 +56,7 @@ export function isRawQrAddress(value: string): boolean {
 
 export default defineComponent({
   name: 'QrScannerDialog',
+  components: { UiDialog },
   props: {
     modelValue: { type: Boolean, required: true },
     networkName: { type: String, required: true },
@@ -100,6 +93,9 @@ export default defineComponent({
     const close = () => {
       stop()
       emit('update:modelValue', false)
+    }
+    const onOpenChange = (open: boolean) => {
+      if (!open) close()
     }
     const start = async () => {
       stop()
@@ -203,16 +199,20 @@ export default defineComponent({
       stop()
       document.removeEventListener('visibilitychange', hidden)
     })
-    return { video, cameraGeneration, status, canRetry, close, start }
+    return {
+      video,
+      cameraGeneration,
+      status,
+      canRetry,
+      close,
+      onOpenChange,
+      start,
+    }
   },
 })
 </script>
 
 <style scoped>
-.qr-scanner-card {
-  width: 420px;
-  max-width: calc(100vw - 32px);
-}
 .qr-scanner-video {
   display: block;
   width: 100%;

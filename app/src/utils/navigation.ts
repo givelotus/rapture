@@ -140,37 +140,53 @@ function removeOverlay(entry: { close: () => void }) {
   if (index !== -1) openOverlays.splice(index, 1)
 }
 
+const MODAL_OVERLAY_SELECTOR =
+  '.q-dialog--modal, .q-menu, [data-ui-overlay][data-state="open"]'
+const ANY_OVERLAY_SELECTOR =
+  '.q-dialog, .q-menu, [data-ui-overlay][data-state="open"]'
+
 /**
- * A Quasar dialog (a modal one: not a seamless banner), menu or select popup that is showing.
- * Every one of them, `$q.dialog` and `Dialog.create` included, sits in a portal under `body`.
+ * A modal Quasar dialog (not a seamless banner), menu, select popup, or open Reka UI overlay
+ * (`UiDialog`, `UiSelect`) that is showing. Every one of them sits in a portal under `body`.
  * One on its way out (its leave transition) no longer counts; a closing dialog also stops being
  * modal at once.
  */
 function showingQuasarOverlays(): Element[] {
   if (typeof document === 'undefined') return []
-  return Array.from(
-    document.querySelectorAll('.q-dialog--modal, .q-menu'),
-  ).filter(
+  return Array.from(document.querySelectorAll(MODAL_OVERLAY_SELECTOR)).filter(
     element => !/leave-(active|to)/.test(element.getAttribute('class') ?? ''),
   )
 }
 
-/** A Quasar dialog, menu or select popup is open: something above the page has the Escape key. */
+/** A modal Quasar or Reka UI overlay is open: something above the page has the Escape key. */
 export function quasarOverlayShowing(): boolean {
   return showingQuasarOverlays().length > 0
 }
 
+/** Any Quasar or Reka UI dialog, menu, or select popup is currently open. */
+export function hasOpenOverlay(): boolean {
+  if (typeof document === 'undefined') return false
+  return Array.from(document.querySelectorAll(ANY_OVERLAY_SELECTOR)).some(
+    element => !/leave-(active|to)/.test(element.getAttribute('class') ?? ''),
+  )
+}
+
 /**
- * Quasar's own dismissal of the overlay on top: the Escape key. A dismissible dialog or menu
- * closes; a persistent dialog stays (and shakes), as it does for Back in Quasar's native-app
- * handling.
+ * Dismisses the overlay on top via the Escape key. Dispatched on `document` with `bubbles: true`
+ * and `cancelable: true` so both Reka UI (`ownerDocument`) and Quasar (`window`, via bubbling)
+ * receive it; a persistent/non-dismissible dialog stays open.
  */
 function pressEscape() {
   for (const type of ['keydown', 'keyup']) {
-    const event = new KeyboardEvent(type, { key: 'Escape', code: 'Escape' })
+    const event = new KeyboardEvent(type, {
+      key: 'Escape',
+      code: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
     // Quasar reads `keyCode`, which the constructor does not set.
     Object.defineProperty(event, 'keyCode', { get: () => 27 })
-    window.dispatchEvent(event)
+    document.dispatchEvent(event)
   }
 }
 

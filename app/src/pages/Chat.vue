@@ -622,6 +622,7 @@ import { useProfileStore } from 'src/stores/my-profile'
 import { ChatMessage, type Conversation, useChatStore } from 'src/stores/chats'
 import type { OutgoingOutcome } from 'src/stores/chats'
 import { groupWritePriceViewLabel } from 'src/utils/group-write-price'
+import { hasOpenOverlay } from 'src/utils/navigation'
 import { useBalance } from 'src/composables/useBalance'
 import {
   setLotusStampOracleRate,
@@ -1078,7 +1079,7 @@ export default defineComponent({
     },
     composeAutofocusAllowed(force = false) {
       if (!this.finePointer()) return false
-      if (document.querySelector('.q-dialog, .q-menu')) return false
+      if (hasOpenOverlay()) return false
       const root = this.$el as HTMLElement | undefined
       if (!root?.isConnected || root.closest('[inert]')) return false
       if (force) return true

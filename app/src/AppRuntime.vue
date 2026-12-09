@@ -74,7 +74,7 @@ import { applyTheme } from 'src/utils/theme'
 import { applyViewportScaleAndMetrics } from 'src/utils/mobile-viewport-scale'
 import { invokeNotificationClickCallback } from 'src/utils/notifications'
 import { openChat } from 'src/utils/routes'
-import { navigationPending } from 'src/utils/navigation'
+import { hasOpenOverlay, navigationPending } from 'src/utils/navigation'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
 
 import ContactBookDialog from 'src/components/dialogs/ContactBookDialog.vue'
@@ -786,7 +786,7 @@ export default defineComponent({
           accountStatus.status !== 'ready' ||
           contactBookOpen.value ||
           tabCoordinator.isYielded ||
-          document.querySelector('.q-dialog, .q-menu')
+          hasOpenOverlay()
         )
           return
         e.preventDefault()

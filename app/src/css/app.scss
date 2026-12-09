@@ -2,6 +2,7 @@
 @use 'light-mode.scss';
 @use 'dark-mode.scss';
 @use 'themes.scss';
+@use 'ui-primitives.scss';
 
 :root {
   --q-on-primary-color-text: white;

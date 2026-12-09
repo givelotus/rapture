@@ -28,14 +28,9 @@ function dialog(context = () => '1:monad-testnet') {
     global: {
       mocks: { $t: (key: string) => key },
       stubs: {
-        QDialog: { template: '<div><slot /></div>' },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
         QBtn: {
           template: '<button @click="$emit(\'click\')"><slot /></button>',
         },
-        QSpace: true,
       },
     },
   })
@@ -122,7 +117,7 @@ it('isolates late decoder cleanup from a reopened camera', async () => {
   await w.setProps({ modelValue: false })
   await w.setProps({ modelValue: true })
   await flushPromises()
-  expect(w.find('video').element).not.toBe(oldVideo)
+  expect(document.body.querySelector('video')).not.toBe(oldVideo)
   ready(controls)
   await flushPromises()
   expect(first.stop).toHaveBeenCalled()
@@ -169,7 +164,7 @@ it('rejects a payment URI and closes when hidden', async () => {
   callback({ getText: () => `ethereum:${address}?value=1` })
   expect(w.emitted('scan')).toBeUndefined()
   await flushPromises()
-  expect(w.text()).toContain('qrScanner.invalid')
+  expect(document.body.textContent).toContain('qrScanner.invalid')
   Object.defineProperty(document, 'hidden', { configurable: true, value: true })
   document.dispatchEvent(new Event('visibilitychange'))
   expect(stop).toHaveBeenCalled()
@@ -181,14 +176,14 @@ it('reports permission denial and insecure context with manual fallback', async 
   const w = dialog()
   await w.setProps({ modelValue: true })
   await flushPromises()
-  expect(w.text()).toContain('qrScanner.denied')
+  expect(document.body.textContent).toContain('qrScanner.denied')
   Object.defineProperty(window, 'isSecureContext', {
     configurable: true,
     value: false,
   })
   await (w.vm as unknown as { start(): Promise<void> }).start()
   await flushPromises()
-  expect(w.text()).toContain('qrScanner.unavailable')
+  expect(document.body.textContent).toContain('qrScanner.unavailable')
   expect(getUserMedia).toHaveBeenCalledTimes(1)
 })
 it.each([

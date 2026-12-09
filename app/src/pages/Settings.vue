@@ -621,17 +621,18 @@
                   />
                 </div>
               </div>
-              <div class="row">
-                <q-select
+              <div class="row items-center q-gutter-sm q-mt-sm">
+                <label
+                  for="settings-locale-select"
+                  class="text-caption settings-field-caption"
+                >
+                  {{ $t('settings.languageSelectorCaption') }}
+                </label>
+                <UiSelect
+                  id="settings-locale-select"
                   v-model="locale"
                   :options="localeOptions"
-                  :label="$t('settings.languageSelectorCaption')"
-                  dense
-                  borderless
-                  emit-value
-                  map-options
-                  options-dense
-                  style="min-width: 150px"
+                  :aria-label="$t('settings.languageSelectorCaption')"
                   data-test="locale-select"
                 />
               </div>
@@ -790,6 +791,7 @@ import { storeToRefs } from 'pinia'
 import NotificationPermissionPanel from 'src/components/settings/NotificationPermissionPanel.vue'
 import PersistentStoragePanel from 'src/components/settings/PersistentStoragePanel.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
+import { UiSelect } from 'src/components/ui'
 import { activeChain, getChainRegistryEntry } from '@frank/wallet/chain'
 import { DEFAULT_CHAIN_STATIC_STAMP_COIN } from '@frank/wallet/oracle'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
@@ -887,6 +889,7 @@ export default defineComponent({
     PersistentStoragePanel,
     NotificationPermissionPanel,
     ExtensionPopoutBtn,
+    UiSelect,
   },
   emits: [
     'toggleMyDrawerOpen',

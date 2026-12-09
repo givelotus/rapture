@@ -39,7 +39,7 @@
           </q-tab-panel>
           <q-tab-panel name="appearance">
             <div class="row">
-              <q-toggle :label="$t('settings.darkMode')" v-model="darkMode" />
+              <UiSwitch :label="$t('settings.darkMode')" v-model="darkMode" />
             </div>
           </q-tab-panel>
         </q-tab-panels>
@@ -53,6 +53,7 @@ import { defineComponent, PropType, ref } from 'vue'
 
 import { defaultUpdateInterval } from 'src/utils/constants'
 import { QInput } from 'quasar'
+import { UiSwitch } from './ui'
 
 interface ModelValueType {
   appearance: { darkMode: boolean }
@@ -60,6 +61,7 @@ interface ModelValueType {
 }
 
 export default defineComponent({
+  components: { UiSwitch },
   setup() {
     return { contactRefreshInterval: ref<QInput | null>(null) }
   },
