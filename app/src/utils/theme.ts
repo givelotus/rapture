@@ -299,7 +299,10 @@ export function applyTheme(
     body.style.setProperty('--q-secondary', def.secondary)
     body.style.setProperty('--q-accent', def.accent)
     body.style.setProperty('--q-theme-header', def.header ?? def.primary)
-    body.style.setProperty('--q-theme-header-text', def.headerText ?? '')
+    body.style.setProperty(
+      '--q-theme-header-text',
+      darkActive ? def.headerText ?? '' : mode.text,
+    )
     body.style.setProperty(
       '--q-theme-primary-text',
       mode.primaryText ?? def.primary,
