@@ -20,6 +20,7 @@ describe('Signet Stone Themes', () => {
   beforeEach(() => {
     document.body.removeAttribute('data-signet-theme')
     document.body.removeAttribute('style')
+    document.documentElement.removeAttribute('data-theme')
     document.documentElement.removeAttribute('style')
   })
 
@@ -158,6 +159,7 @@ describe('Signet Stone Themes', () => {
     expect(document.body.classList.contains('body--light')).toBe(true)
     expect(document.body.classList.contains('body--dark')).toBe(false)
     expect(document.body.getAttribute('data-theme-mode')).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
 
     applyTheme('bloodstone', true)
     expect(document.body.style.getPropertyValue('--q-color-background')).toBe(
@@ -166,5 +168,6 @@ describe('Signet Stone Themes', () => {
     expect(document.body.classList.contains('body--dark')).toBe(true)
     expect(document.body.classList.contains('body--light')).toBe(false)
     expect(document.body.getAttribute('data-theme-mode')).toBe('dark')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })
 })

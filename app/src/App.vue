@@ -17,12 +17,14 @@
     >
       <div class="startup-loading__spinner" aria-hidden="true" />
     </main>
+    <UiToast />
   </TooltipProvider>
 </template>
 
 <script lang="ts">
 import { defineAsyncComponent, defineComponent } from 'vue'
 import { TooltipProvider } from 'reka-ui'
+import UiToast from './components/ui/UiToast.vue'
 import { startupRestoration } from './boot/startup-state'
 
 let appRuntimePromise: Promise<typeof import('./AppRuntime.vue')> | undefined
@@ -37,6 +39,7 @@ export default defineComponent({
     // Do not even import runtime stores/lifecycle dependencies until restoration succeeds.
     AppRuntime: defineAsyncComponent(() => preloadAppRuntime()),
     TooltipProvider,
+    UiToast,
   },
   setup() {
     return { startup: startupRestoration }

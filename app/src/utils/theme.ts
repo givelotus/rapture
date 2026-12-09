@@ -323,6 +323,7 @@ export function applyTheme(
     )
   }
   if (root) {
+    root.setAttribute('data-theme', darkActive ? 'dark' : 'light')
     root.style.setProperty('--q-primary', def.primary)
     root.style.setProperty('--q-secondary', def.secondary)
     root.style.setProperty('--q-accent', def.accent)
