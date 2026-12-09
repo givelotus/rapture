@@ -22,9 +22,19 @@
   position: relative;
   z-index: 100;
   width: 100%;
-  background-color: var(--q-theme-header, var(--q-primary));
-  color: var(--q-theme-header-text, var(--q-on-primary-color-text));
+  background-color: var(
+    --q-color-bg-header,
+    var(--q-theme-header, var(--q-color-bg-surface, var(--q-primary)))
+  );
+  color: var(
+    --q-color-header-text,
+    var(--q-theme-header-text, var(--q-on-primary-color-text))
+  );
   box-sizing: border-box;
+
+  .ui-btn:not([class*='ui-btn--filled-']):not([class*='ui-btn--color-']) {
+    color: inherit;
+  }
 
   &--bordered {
     border-bottom: 1px solid var(--q-color-border, rgba(128, 128, 128, 0.2));
@@ -33,6 +43,25 @@
   &--elevated {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   }
+}
+
+body.body--light .ui-header {
+  background-color: var(
+    --q-color-bg-header,
+    var(--q-color-bg-surface, var(--q-color-background, #ffffff))
+  );
+  color: var(--q-color-header-text, var(--q-color-text, #1f1612));
+}
+
+body.body--dark .ui-header {
+  background-color: var(
+    --q-theme-header,
+    var(--q-color-bg-surface, var(--q-color-background, #0c0f15))
+  );
+  color: var(
+    --q-theme-header-text,
+    var(--q-on-primary-color-text, var(--q-color-text, #f4ede8))
+  );
 }
 
 .ui-toolbar {
