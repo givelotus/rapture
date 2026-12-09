@@ -306,6 +306,25 @@ body.body--dark .ui-menu__item--danger {
   }
 }
 
+.ui-tabs--horizontal {
+  .ui-tabs__list {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .ui-tabs__trigger {
+    width: auto !important;
+    flex: 0 0 auto !important;
+  }
+}
+
 .ui-tabs--vertical .ui-tabs__list {
   flex-direction: column;
   align-items: stretch;

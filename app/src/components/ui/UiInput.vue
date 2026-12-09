@@ -137,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { CSSProperties } from 'vue'
 import { useTranslate } from '../../composables/useTranslate'
 import UiIcon from './UiIcon.vue'
@@ -145,8 +145,6 @@ import { runValidationRules, useUiFormField } from './ui-form-context'
 import type { UiValidationRule } from './ui-form-context'
 
 const t = useTranslate()
-
-let nextInputUid = 0
 
 type InputModelValue = string | number | File | File[] | null | undefined
 
@@ -265,8 +263,8 @@ const emit = defineEmits<{
   (e: 'keyup', event: KeyboardEvent): void
 }>()
 
-const uid = ++nextInputUid
-const inputId = computed(() => props.forId || `ui-input-${uid}`)
+const fallbackId = useId()
+const inputId = computed(() => props.forId || fallbackId)
 const bottomId = computed(() => `${inputId.value}-bottom`)
 
 const nativeEl = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)

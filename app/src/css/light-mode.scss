@@ -2,6 +2,8 @@ body.body--light {
   --q-color-background: #faf6f3;
   --q-color-bg-header: var(--q-color-bg-surface, #ffffff);
   --q-color-header-text: var(--q-color-text, #1f1612);
+  --q-theme-header: var(--q-color-bg-header);
+  --q-theme-header-text: var(--q-color-header-text);
   --q-color-text: #1f1612;
   --q-color-text-secondary: color-mix(
     in srgb,

@@ -362,7 +362,7 @@ export const UI_ICON_REGISTRY: Readonly<Record<string, string>> = {
 
 export type UiIconName = keyof typeof UI_ICON_REGISTRY
 
-const RAW_SVG_PATH_RE = /^[Mm]\s*[-+]?(?:\d|\.\d)/
+const RAW_SVG_PATH_RE = /^(?:svg:)?[Mm]\s*[-+]?(?:\d|\.\d)/
 
 /**
  * Returns true when the given string is a raw SVG path spec (e.g. `M...|0 0 576 512`
@@ -393,11 +393,13 @@ export function resolveSvgIcon(
 }
 
 export function parseSvgIconSpec(spec: string): ParsedSvgIcon {
-  const pipeIndex = spec.indexOf('|')
-  const pathPart = pipeIndex >= 0 ? spec.slice(0, pipeIndex) : spec
+  const normalizedSpec = spec.trim().replace(/^svg:/, '')
+  const pipeIndex = normalizedSpec.indexOf('|')
+  const pathPart =
+    pipeIndex >= 0 ? normalizedSpec.slice(0, pipeIndex) : normalizedSpec
   const viewBox =
-    pipeIndex >= 0 && spec.slice(pipeIndex + 1).trim()
-      ? spec.slice(pipeIndex + 1).trim()
+    pipeIndex >= 0 && normalizedSpec.slice(pipeIndex + 1).trim()
+      ? normalizedSpec.slice(pipeIndex + 1).trim()
       : DEFAULT_VIEW_BOX
 
   const paths: ParsedSvgPath[] = pathPart

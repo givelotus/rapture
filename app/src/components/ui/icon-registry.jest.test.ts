@@ -164,9 +164,25 @@ describe('UI Icon SVG Registry (C9)', () => {
       },
     })
     expect(rawWrapper.find('svg').attributes('viewBox')).toBe('0 0 576 512')
+    expect(rawWrapper.find('svg').attributes('fill')).toBe('currentColor')
+    const rawPaths = rawWrapper.findAll('path')
+    expect(rawPaths.length).toBe(1)
+    expect(rawPaths[0].attributes('d')).toMatch(/^M96 0/)
     expect(rawWrapper.attributes('role')).toBe('img')
     expect(rawWrapper.attributes('aria-label')).toBe('Install extension')
     expect(rawWrapper.attributes('aria-hidden')).toBeUndefined()
     rawWrapper.unmount()
+
+    const plugWrapper = mount(UiIcon, {
+      props: {
+        name: FA_PLUG_ICON,
+        size: '18px',
+      },
+    })
+    expect(plugWrapper.find('svg').attributes('viewBox')).toBe('0 0 384 512')
+    expect(plugWrapper.find('svg').attributes('fill')).toBe('currentColor')
+    expect(plugWrapper.findAll('path')).toHaveLength(1)
+    expect(plugWrapper.find('path').attributes('d')).toMatch(/^M96 0/)
+    plugWrapper.unmount()
   })
 })
