@@ -1,13 +1,13 @@
 <template>
-  <q-page-container class="col full-height overflow-hidden">
-    <q-page
+  <UiPageContainer class="col full-height overflow-hidden">
+    <UiPage
       class="pair-device-page q-pa-md"
       :style-fn="viewportPageStyle"
       data-test="pair-device-send-page"
     >
       <div class="pair-device-content">
         <div class="row items-center justify-between q-mb-sm">
-          <q-btn
+          <UiButton
             flat
             no-caps
             icon="arrow_back"
@@ -22,13 +22,13 @@
         </h1>
 
         <!-- Unmistakable directional banner: This Device -> New Device -->
-        <q-banner
+        <UiBanner
           rounded
           class="pair-direction-banner pair-direction-banner--send q-mb-md"
           data-test="pair-direction-send"
         >
           <template #avatar>
-            <q-icon name="devices" color="primary" size="28px" />
+            <UiIcon name="devices" color="primary" size="28px" />
           </template>
           <div class="text-subtitle2 text-weight-bold text-primary">
             {{ $t('pairDevice.directionSendHeadline') }}
@@ -43,21 +43,21 @@
                 : $t('pairDevice.directionSendSubtext')
             }}
           </div>
-        </q-banner>
+        </UiBanner>
 
         <!-- Completed state -->
-        <q-card
+        <UiCard
           v-if="phase === 'paired'"
           flat
           bordered
           class="q-pa-lg text-center"
           data-test="pair-send-complete"
         >
-          <q-icon name="check_circle" color="positive" size="56px" />
+          <UiIcon name="check_circle" color="positive" size="56px" />
           <div class="text-h6 q-mt-sm">
             {{ $t('pairDevice.statusPairedSend') }}
           </div>
-          <q-btn
+          <UiButton
             unelevated
             no-caps
             color="primary"
@@ -67,10 +67,10 @@
             replace
             data-test="pair-send-done"
           />
-        </q-card>
+        </UiCard>
 
         <!-- Explicit confirmation card before exporting custody or transmitting -->
-        <q-card
+        <UiCard
           v-else-if="pendingTarget && !sending"
           flat
           bordered
@@ -106,7 +106,7 @@
           </p>
 
           <div class="row q-gutter-sm">
-            <q-btn
+            <UiButton
               unelevated
               no-caps
               color="primary"
@@ -115,7 +115,7 @@
               data-test="pair-confirm-send-btn"
               @click="confirmAndSend"
             />
-            <q-btn
+            <UiButton
               flat
               no-caps
               :label="$t('accountSync.cancel')"
@@ -123,10 +123,10 @@
               @click="resetFlow"
             />
           </div>
-        </q-card>
+        </UiCard>
 
         <!-- Live transfer progress -->
-        <q-card
+        <UiCard
           v-else-if="sending"
           flat
           bordered
@@ -134,7 +134,7 @@
           data-test="pair-send-progress"
         >
           <div class="row items-center q-gutter-sm q-mb-md">
-            <q-spinner color="primary" size="24px" />
+            <UiSpinner color="primary" size="24px" />
             <div
               role="status"
               aria-live="polite"
@@ -144,17 +144,17 @@
               {{ phaseLabel }}
             </div>
           </div>
-          <q-btn
+          <UiButton
             flat
             no-caps
             :label="$t('accountSync.cancel')"
             data-test="pair-send-cancel"
             @click="cancelSession"
           />
-        </q-card>
+        </UiCard>
 
         <!-- Reverse mode: Show QR + code on this signed-in device -->
-        <q-card
+        <UiCard
           v-else-if="mode === 'show-qr'"
           flat
           bordered
@@ -169,13 +169,13 @@
           </p>
 
           <template v-if="!hostSession">
-            <q-btn
+            <UiButton
               unelevated
               no-caps
               color="primary"
               icon="qr_code_2"
               :loading="preparingHost"
-              :disable="preparingHost"
+              :disabled="preparingHost"
               :label="$t('pairDevice.generateQrButton')"
               data-test="pair-generate-qr-btn"
               @click="startHostQrSession"
@@ -202,7 +202,7 @@
                 </output>
               </div>
 
-              <q-btn
+              <UiButton
                 outline
                 dense
                 no-caps
@@ -232,7 +232,7 @@
             </div>
 
             <div class="row q-gutter-sm q-mt-md justify-center">
-              <q-btn
+              <UiButton
                 v-if="
                   phase === 'expired' || phase === 'ended' || phase === 'failed'
                 "
@@ -243,7 +243,7 @@
                 data-test="pair-regenerate-btn"
                 @click="startHostQrSession"
               />
-              <q-btn
+              <UiButton
                 flat
                 no-caps
                 :label="$t('accountSync.cancel')"
@@ -253,8 +253,8 @@
             </div>
           </template>
 
-          <q-separator class="q-my-md" />
-          <q-btn
+          <UiSeparator class="q-my-md" />
+          <UiButton
             flat
             dense
             no-caps
@@ -264,10 +264,10 @@
             data-test="pair-switch-to-scan"
             @click="switchMode('scan')"
           />
-        </q-card>
+        </UiCard>
 
         <!-- Default WhatsApp-Web-style mode: Scan new device QR or enter pairing code -->
-        <q-card
+        <UiCard
           v-else
           flat
           bordered
@@ -276,10 +276,10 @@
         >
           <PairingQrScanner @scan="onQrScanned" />
 
-          <q-separator class="q-my-md" />
+          <UiSeparator class="q-my-md" />
 
           <form data-test="pair-manual-form" @submit.prevent="submitManualCode">
-            <q-input
+            <UiInput
               v-model="manualCode"
               outlined
               dense
@@ -287,7 +287,7 @@
               :hint="$t('pairDevice.manualCodeHint')"
               data-test="pair-manual-code-input"
             />
-            <q-input
+            <UiInput
               v-model="manualPin"
               outlined
               dense
@@ -298,21 +298,21 @@
               data-test="pair-manual-pin-input"
             />
             <div class="row q-gutter-sm q-mt-md">
-              <q-btn
+              <UiButton
                 unelevated
                 no-caps
                 color="primary"
                 type="submit"
-                :disable="!manualCode.trim()"
+                :disabled="!manualCode.trim()"
                 :label="$t('pairDevice.continueButton')"
                 data-test="pair-manual-continue-btn"
               />
             </div>
           </form>
 
-          <q-separator class="q-my-md" />
+          <UiSeparator class="q-my-md" />
           <div class="column items-start q-gutter-xs">
-            <q-btn
+            <UiButton
               flat
               dense
               no-caps
@@ -322,7 +322,7 @@
               data-test="pair-switch-to-show-qr"
               @click="switchMode('show-qr')"
             />
-            <q-btn
+            <UiButton
               v-if="extensionSyncAvailable"
               flat
               dense
@@ -334,7 +334,7 @@
               data-test="pair-extension-sync-link"
             />
           </div>
-        </q-card>
+        </UiCard>
 
         <p
           v-if="errorMessage"
@@ -345,14 +345,25 @@
           {{ errorMessage }}
         </p>
       </div>
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiIcon,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiSpinner,
+} from 'src/components/ui'
 import { copyToClipboard } from 'quasar'
 import { getActiveBrand } from '../config/brand'
 import { accountSession, accountStatus } from '../accounts/session'

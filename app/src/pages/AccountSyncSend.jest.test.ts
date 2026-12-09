@@ -74,13 +74,13 @@ function renderSender() {
     global: {
       mocks: { $t: translate },
       stubs: {
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QBtn: {
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
+        UiButton: {
           props: ['disable', 'label'],
           template: '<button :disabled="disable"><slot />{{ label }}</button>',
         },
-        QIcon: true,
+        UiIcon: true,
       },
     },
   })

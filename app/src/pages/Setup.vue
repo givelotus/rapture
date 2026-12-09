@@ -1,8 +1,8 @@
 <template>
   <div>
-    <q-header
-      ><q-toolbar>
-        <q-btn
+    <UiHeader
+      ><UiToolbar>
+        <UiButton
           flat
           dense
           no-caps
@@ -10,13 +10,13 @@
           :aria-label="$t('accountRecovery.open_navigation')"
           @click="$emit('toggleMyDrawerOpen')"
         />
-        <q-toolbar-title>
+        <div class="ui-toolbar__title col ellipsis">
           {{ $t('accountRecovery.frank_account') }}
-        </q-toolbar-title>
-      </q-toolbar></q-header
+        </div>
+      </UiToolbar></UiHeader
     >
-    <q-page-container
-      ><q-page class="q-pa-md">
+    <UiPageContainer
+      ><UiPage class="q-pa-md">
         <section
           class="account-setup q-mx-auto"
           aria-labelledby="account-heading"
@@ -44,14 +44,14 @@
           <p role="status" aria-live="polite" data-test="account-status">
             {{ statusText }}
           </p>
-          <q-btn
+          <UiButton
             v-if="mode === 'choice'"
             flat
             no-caps
             icon="system_update"
             color="primary"
             :label="$t('accountRecovery.app_updates')"
-            :disable="busy"
+            :disabled="busy"
             to="/about"
             data-test="account-app-updates"
             class="q-mb-md"
@@ -68,7 +68,7 @@
           >
             {{ error }}
           </p>
-          <q-btn
+          <UiButton
             v-if="
               (account.status === 'locked' ||
                 account.status === 'unavailable') &&
@@ -79,7 +79,7 @@
             color="primary"
             no-caps
             :label="$t('accountRecovery.retry_opening_account')"
-            :disable="busy"
+            :disabled="busy"
             data-test="retry-existing-account"
             @click="retry"
           />
@@ -114,20 +114,22 @@
             v-if="tabCoordinator.otherTabActive || account.status === 'standby'"
           >
             <div class="q-my-md" data-test="multi-tab-locked-container">
-              <q-card flat bordered class="q-pa-md">
-                <q-card-section class="row items-center q-pb-none">
-                  <q-avatar icon="tab" color="primary" text-color="white" />
+              <UiCard flat bordered class="q-pa-md">
+                <UiCardSection class="row items-center q-pb-none">
+                  <UiAvatar color="primary" text-color="white">
+                    <UiIcon name="tab" />
+                  </UiAvatar>
                   <div class="text-h6 q-ml-md">
                     {{ $t('accountRecovery.frank_is_open_in_another_tab') }}
                   </div>
-                </q-card-section>
-                <q-card-section>
-                  <p class="text-body1 text-grey-8">
+                </UiCardSection>
+                <UiCardSection>
+                  <p class="text-body1 setup-muted">
                     {{ $t('accountRecovery.multi_tab_notice') }}
                   </p>
-                </q-card-section>
-                <q-card-actions class="q-pt-none">
-                  <q-btn
+                </UiCardSection>
+                <UiCardActions class="q-pt-none">
+                  <UiButton
                     color="primary"
                     no-caps
                     :loading="tabCoordinator.isTakingOver"
@@ -135,7 +137,7 @@
                     data-test="use-frank-here-btn"
                     @click="takeoverHere"
                   />
-                  <q-btn
+                  <UiButton
                     outline
                     color="primary"
                     no-caps
@@ -143,10 +145,10 @@
                     data-test="switch-tab-btn"
                     @click="switchToOpenTab"
                   />
-                </q-card-actions>
-                <q-card-section
+                </UiCardActions>
+                <UiCardSection
                   v-if="showManualTabHint"
-                  class="text-body2 text-grey-8 q-pt-none"
+                  class="text-body2 setup-muted q-pt-none"
                   role="status"
                   aria-live="polite"
                   data-test="switch-tab-help"
@@ -159,8 +161,8 @@
                     }}
                   </p>
                   <p>{{ $t('accountRecovery.manual_tab_switch_hint') }}</p>
-                </q-card-section>
-              </q-card>
+                </UiCardSection>
+              </UiCard>
             </div>
           </template>
           <template
@@ -185,7 +187,7 @@
               }}
             </p>
             <div class="row q-gutter-sm items-center q-my-md">
-              <q-btn
+              <UiButton
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.retry_opening_account')"
@@ -193,25 +195,25 @@
                 data-test="retry-account"
                 @click="retry"
               />
-              <q-btn
+              <UiButton
                 outline
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.restore_account')"
                 data-test="restore-locked-account"
-                :disable="busy"
+                :disabled="busy"
                 @click="startRestoreLocked"
               />
-              <q-btn
+              <UiButton
                 outline
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.identify_legacy_account_locally')"
                 data-test="legacy-locked-recovery"
-                :disable="busy"
+                :disabled="busy"
                 @click="startLegacyLocked"
               />
-              <q-btn
+              <UiButton
                 v-if="
                   account.error !== 'wallet-chain-mismatch' &&
                   account.failureStage !== 'wallet-open' &&
@@ -223,7 +225,7 @@
                 :label="$t('accountRecovery.reset_account_storage')"
                 data-test="reset-account-storage"
                 :loading="busy"
-                :disable="busy"
+                :disabled="busy"
                 @click="resetStorage"
               />
             </div>
@@ -245,7 +247,7 @@
             >
               {{ $t('accountRecovery.pending_retry') }}
             </p>
-            <q-btn
+            <UiButton
               v-if="
                 account.pendingError &&
                 account.pendingError !== 'outdated-attempt'
@@ -255,10 +257,10 @@
               no-caps
               :label="$t('accountRecovery.retry_opening_account')"
               data-test="retry-pending"
-              :disable="busy"
+              :disabled="busy"
               @click="retry"
             />
-            <p class="text-body2 text-grey-8 q-mb-sm">
+            <p class="text-body2 setup-muted q-mb-sm">
               {{ $t('accountRecovery.a_saved_account_attempt_is_pending_it') }}
             </p>
             <h2 class="text-h6 q-mt-sm q-mb-sm" data-test="account-found">
@@ -270,7 +272,7 @@
               class="pending-identity-card q-pa-md q-my-sm rounded-borders"
               data-test="pending-identity"
             >
-              <p class="text-caption text-grey-8 q-mb-xs">
+              <p class="text-caption setup-muted q-mb-xs">
                 {{ $t('accountRecovery.pending_identity_address') }}
               </p>
               <p
@@ -289,7 +291,7 @@
               </p>
               <p
                 v-if="pendingProfile?.username"
-                class="text-body2 text-grey-8 q-mb-sm"
+                class="text-body2 setup-muted q-mb-sm"
                 data-test="pending-username"
               >
                 {{ $t('accountRecovery.pending_username') }}: @{{
@@ -298,7 +300,7 @@
               </p>
               <p
                 v-if="pendingProfileStatus === 'loading'"
-                class="text-caption text-grey-7 q-mb-sm"
+                class="text-caption setup-muted q-mb-sm"
                 role="status"
               >
                 {{ $t('accountRecovery.pending_profile_loading') }}
@@ -319,7 +321,7 @@
                       : $t('accountRecovery.pending_profile_unreachable')
                   }}
                 </p>
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
@@ -343,17 +345,15 @@
                 $t('accountRecovery.relay_discovered', { url: discoveredRelay })
               }}
             </p>
-            <q-expansion-item
+            <UiAccordion
               class="q-mt-md"
-              icon="tune"
               :label="$t('accountRecovery.advanced_options')"
               :caption="$t('accountRecovery.relay_server')"
-              header-class="text-weight-medium text-grey-8"
               data-test="advanced-relay-expansion"
             >
-              <q-card class="bg-transparent q-pa-none">
-                <q-card-section class="q-px-none q-pt-sm">
-                  <q-input
+              <UiCard class="bg-transparent q-pa-none">
+                <UiCardSection class="q-px-none q-pt-sm">
+                  <UiInput
                     v-model="customRelayUrl"
                     outlined
                     dense
@@ -369,7 +369,7 @@
                       "
                       #append
                     >
-                      <q-btn
+                      <UiButton
                         flat
                         dense
                         round
@@ -379,30 +379,30 @@
                         @click="customRelayUrl = defaultRelayUrl"
                       />
                     </template>
-                  </q-input>
-                </q-card-section>
-              </q-card>
-            </q-expansion-item>
+                  </UiInput>
+                </UiCardSection>
+              </UiCard>
+            </UiAccordion>
             <div
               v-if="account.pendingReady && account.pendingIdentityAddress"
               class="row q-gutter-sm q-mt-md items-center"
             >
-              <q-btn
+              <UiButton
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.activate_account')"
                 data-test="activate-account"
-                :disable="busy"
+                :disabled="busy"
                 :loading="busy"
                 @click="activate"
               />
-              <q-btn
+              <UiButton
                 outline
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.cancel_pending_attempt')"
                 data-test="cancel-pending"
-                :disable="busy"
+                :disabled="busy"
                 @click="cancelPending"
               />
             </div>
@@ -414,17 +414,17 @@
                   )
                 }}
               </p>
-              <q-btn
+              <UiButton
                 outline
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.cancel_pending_attempt')"
                 data-test="cancel-pending"
-                :disable="busy"
+                :disabled="busy"
                 @click="cancelPending"
               />
             </div>
-            <q-btn
+            <UiButton
               v-if="account.status === 'ready'"
               class="q-mt-md"
               outline
@@ -456,7 +456,7 @@
                     )
                   }}
                 </p>
-                <q-checkbox
+                <UiCheckbox
                   v-model="replaceAccepted"
                   :label="
                     $t(
@@ -467,41 +467,43 @@
                 />
               </div>
               <section class="q-mt-lg q-mb-lg" data-test="passkey-options">
-                <q-btn
+                <UiButton
                   color="primary"
                   no-caps
                   class="passkey-continue-btn"
                   data-test="passkey-continue"
-                  :disable="!mayBegin || busy"
+                  :disabled="!mayBegin || busy"
                   :aria-expanded="passkeyChoicesOpen"
                   @click="passkeyChoicesOpen = !passkeyChoicesOpen"
                 >
-                  <q-icon name="key" size="20px" class="q-mr-sm" />
+                  <UiIcon name="key" size="20px" class="q-mr-sm" />
                   <span>{{ $t('accountRecovery.passkey_login') }}</span>
-                </q-btn>
+                </UiButton>
                 <div
                   v-if="passkeyChoicesOpen"
                   class="q-mt-md"
                   data-test="passkey-choices"
                 >
-                  <p class="q-my-sm">{{ $t('accountRecovery.passkey_choose') }}</p>
+                  <p class="q-my-sm">
+                    {{ $t('accountRecovery.passkey_choose') }}
+                  </p>
                   <div class="row q-gutter-sm items-center">
-                    <q-btn
+                    <UiButton
                       outline
                       color="primary"
                       no-caps
                       :label="$t('accountRecovery.passkey_existing')"
                       data-test="passkey-login"
-                      :disable="!mayBegin || busy"
+                      :disabled="!mayBegin || busy"
                       @click="beginPasskey('login')"
                     />
-                    <q-btn
+                    <UiButton
                       flat
                       color="primary"
                       no-caps
                       :label="$t('accountRecovery.passkey_new')"
                       data-test="passkey-create"
-                      :disable="!mayBegin || busy"
+                      :disabled="!mayBegin || busy"
                       @click="beginPasskey('create')"
                     />
                   </div>
@@ -515,31 +517,31 @@
                 </p>
               </section>
               <div class="row q-gutter-sm items-center">
-                <q-btn
+                <UiButton
                   color="primary"
                   no-caps
                   outline
                   :label="$t('accountRecovery.new_account')"
                   data-test="new-account"
-                  :disable="!mayBegin || busy"
+                  :disabled="!mayBegin || busy"
                   @click="changeMode('policy')"
                 />
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.restore_account')"
                   data-test="restore-account"
-                  :disable="!mayBegin || busy"
+                  :disabled="!mayBegin || busy"
                   @click="startRestore"
                 />
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.identify_legacy_account_locally')"
                   data-test="legacy-recovery"
-                  :disable="!mayBegin || busy"
+                  :disabled="!mayBegin || busy"
                   @click="changeMode('legacy')"
                 />
               </div>
@@ -572,14 +574,14 @@
                   </a>
                 </div>
                 <div
-                  class="text-caption text-grey-7 q-mt-xs"
+                  class="text-caption setup-muted q-mt-xs"
                   data-test="setup-extension-install-hint"
                 >
                   {{ $t(selectedExtensionInfo.installHintKey) }}
                 </div>
               </div>
 
-              <q-btn
+              <UiButton
                 v-if="account.status === 'ready'"
                 class="q-mt-md"
                 outline
@@ -589,7 +591,7 @@
                 @click="leaveSetup('/wallet')"
               />
             </template>
-            <q-form v-else-if="mode === 'legacy'" @submit="submitLegacyPhrase">
+            <UiForm v-else-if="mode === 'legacy'" @submit="submitLegacyPhrase">
               <p>
                 {{
                   $t(
@@ -597,7 +599,7 @@
                   )
                 }}
               </p>
-              <q-input
+              <UiInput
                 v-model="legacyPhrase"
                 type="textarea"
                 outlined
@@ -611,34 +613,34 @@
                 data-test="legacy-phrase"
               />
               <div class="row q-gutter-sm q-mt-md items-center">
-                <q-btn
+                <UiButton
                   type="submit"
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.identify_legacy_account_locally')"
                   data-test="identify-legacy"
-                  :disable="busy || !legacyPhrase"
+                  :disabled="busy || !legacyPhrase"
                   :loading="busy"
                 />
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.cancel_and_start_again')"
                   data-test="cancel-ceremony"
-                  :disable="busy"
+                  :disabled="busy"
                   @click="cancel"
                 />
               </div>
-            </q-form>
-            <q-form v-else-if="mode === 'policy'" @submit="beginNew">
+            </UiForm>
+            <UiForm v-else-if="mode === 'policy'" @submit="beginNew">
               <p v-if="legacyAddress">
                 {{ $t('accountRecovery.old_account') }} {{ legacyAddress }}
                 {{
                   $t('accountRecovery.the_new_identity_is_different_no_funds')
                 }}
               </p>
-              <q-input
+              <UiInput
                 v-model="displayName"
                 outlined
                 dense
@@ -649,17 +651,15 @@
                 autocomplete="off"
                 data-test="display-name"
               />
-              <q-expansion-item
+              <UiAccordion
                 class="q-mt-md"
-                icon="tune"
                 :label="$t('accountRecovery.advanced_options')"
                 :caption="$t('accountRecovery.relay_server')"
-                header-class="text-weight-medium text-grey-8"
                 data-test="advanced-relay-expansion"
               >
-                <q-card class="bg-transparent q-pa-none">
-                  <q-card-section class="q-px-none q-pt-sm">
-                    <q-input
+                <UiCard class="bg-transparent q-pa-none">
+                  <UiCardSection class="q-px-none q-pt-sm">
+                    <UiInput
                       v-model="customRelayUrl"
                       outlined
                       dense
@@ -675,7 +675,7 @@
                         "
                         #append
                       >
-                        <q-btn
+                        <UiButton
                           flat
                           dense
                           round
@@ -685,31 +685,31 @@
                           @click="customRelayUrl = defaultRelayUrl"
                         />
                       </template>
-                    </q-input>
-                  </q-card-section>
-                </q-card>
-              </q-expansion-item>
+                    </UiInput>
+                  </UiCardSection>
+                </UiCard>
+              </UiAccordion>
               <div class="row q-gutter-sm q-mt-md items-center">
-                <q-btn
+                <UiButton
                   type="submit"
                   color="primary"
                   no-caps
                   :label="$t('welcome.createAccount')"
                   data-test="generate-backups"
-                  :disable="busy || !displayName.trim()"
+                  :disabled="busy || !displayName.trim()"
                   :loading="busy"
                 />
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.cancel_and_start_again')"
                   data-test="cancel-ceremony"
-                  :disable="busy"
+                  :disabled="busy"
                   @click="cancel"
                 />
               </div>
-            </q-form>
+            </UiForm>
             <template v-else-if="mode === 'backup'">
               <p>
                 {{ $t('accountRecovery.frank_account_backup') }}
@@ -724,7 +724,7 @@
                   )
                 }}
               </p>
-              <q-input
+              <UiInput
                 :model-value="shownShare"
                 type="textarea"
                 outlined
@@ -734,14 +734,14 @@
                 data-test="backup-share"
               />
               <div class="row q-gutter-sm q-mt-md items-center">
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.copy_this_share')"
                   @click="copy(shownShare)"
                 />
-                <q-btn
+                <UiButton
                   color="primary"
                   no-caps
                   :label="
@@ -752,13 +752,13 @@
                   data-test="next-share"
                   @click="nextShare"
                 />
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.cancel_and_start_again')"
                   data-test="cancel-ceremony"
-                  :disable="busy"
+                  :disabled="busy"
                   @click="cancel"
                 />
               </div>
@@ -789,26 +789,26 @@
                     })
                   }}
                 </p>
-                <q-btn
+                <UiButton
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.restore_choose_pick')"
                   data-test="restore-candidate-pick"
-                  :disable="busy"
+                  :disabled="busy"
                   @click="chooseCandidate(index)"
                 />
               </div>
-              <q-btn
+              <UiButton
                 outline
                 color="primary"
                 no-caps
                 :label="$t('accountRecovery.cancel_and_start_again')"
                 data-test="cancel-ceremony"
-                :disable="busy"
+                :disabled="busy"
                 @click="cancel"
               />
             </template>
-            <q-form
+            <UiForm
               v-else-if="
                 mode === 'confirm' ||
                 mode === 'restore-shares' ||
@@ -838,7 +838,7 @@
               >
                 {{ $t('accountRecovery.expected_account') }} {{ descriptor }}
               </p>
-              <q-input
+              <UiInput
                 v-model="shareInput"
                 type="textarea"
                 outlined
@@ -849,7 +849,7 @@
                 :spellcheck="false"
                 data-test="confirm-shares"
               />
-              <q-input
+              <UiInput
                 v-if="mode === 'confirm'"
                 v-model="displayName"
                 outlined
@@ -873,17 +873,15 @@
                   })
                 }}
               </p>
-              <q-expansion-item
+              <UiAccordion
                 class="q-mt-md"
-                icon="tune"
                 :label="$t('accountRecovery.advanced_options')"
                 :caption="$t('accountRecovery.relay_server')"
-                header-class="text-weight-medium text-grey-8"
                 data-test="advanced-relay-expansion"
               >
-                <q-card class="bg-transparent q-pa-none">
-                  <q-card-section class="q-px-none q-pt-sm">
-                    <q-input
+                <UiCard class="bg-transparent q-pa-none">
+                  <UiCardSection class="q-px-none q-pt-sm">
+                    <UiInput
                       v-model="customRelayUrl"
                       outlined
                       dense
@@ -899,7 +897,7 @@
                         "
                         #append
                       >
-                        <q-btn
+                        <UiButton
                           flat
                           dense
                           round
@@ -909,12 +907,12 @@
                           @click="customRelayUrl = defaultRelayUrl"
                         />
                       </template>
-                    </q-input>
-                  </q-card-section>
-                </q-card>
-              </q-expansion-item>
+                    </UiInput>
+                  </UiCardSection>
+                </UiCard>
+              </UiAccordion>
               <div class="row q-gutter-sm q-mt-md items-center">
-                <q-btn
+                <UiButton
                   type="submit"
                   color="primary"
                   no-caps
@@ -922,24 +920,24 @@
                     $t('accountRecovery.verify_backups_and_stage_account')
                   "
                   data-test="verify-backups"
-                  :disable="
+                  :disabled="
                     busy ||
                     !shareInput ||
                     (mode === 'confirm' && !displayName.trim())
                   "
                   :loading="busy"
                 />
-                <q-btn
+                <UiButton
                   outline
                   color="primary"
                   no-caps
                   :label="$t('accountRecovery.cancel_and_start_again')"
                   data-test="cancel-ceremony"
-                  :disable="busy"
+                  :disabled="busy"
                   @click="cancel"
                 />
               </div>
-            </q-form>
+            </UiForm>
           </template>
           <template v-else>
             <div
@@ -959,7 +957,7 @@
             }}
           </p>
         </section>
-      </q-page></q-page-container
+      </UiPage></UiPageContainer
     >
   </div>
 </template>
@@ -970,6 +968,22 @@ import {
   type ShareVerdict,
 } from '@frank/account-recovery'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  UiAccordion,
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiCheckbox,
+  UiForm,
+  UiHeader,
+  UiIcon,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+} from 'src/components/ui'
 import { useRouter } from 'vue-router'
 import {
   onboardingReturnTarget,
@@ -1765,5 +1779,8 @@ onBeforeUnmount(() => {
   opacity: 0.8;
   font-size: 0.8125rem;
   padding: 4px 8px;
+}
+.setup-muted {
+  color: var(--q-color-text-secondary);
 }
 </style>

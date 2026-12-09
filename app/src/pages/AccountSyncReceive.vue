@@ -1,15 +1,15 @@
 <template>
-  <q-page-container class="col full-height overflow-hidden">
-    <q-page
+  <UiPageContainer class="col full-height overflow-hidden">
+    <UiPage
       class="account-sync-page q-pa-md"
       :style-fn="viewportPageStyle"
       data-test="account-sync-receive"
     >
       <div class="account-sync-content">
         <template v-if="complete">
-          <q-icon name="check_circle" color="positive" size="48px" />
+          <UiIcon name="check_circle" color="positive" size="48px" />
           <h1 class="text-h5">{{ $t('accountSync.received') }}</h1>
-          <q-btn
+          <UiButton
             unelevated
             no-caps
             color="primary"
@@ -20,12 +20,12 @@
           />
         </template>
         <template v-else>
-          <q-btn
+          <UiButton
             flat
             no-caps
             icon="arrow_back"
             :label="$t('accountSync.back')"
-            :disable="restoring"
+            :disabled="restoring"
             data-test="sync-back"
             @click="returnTo(router, backTarget)"
           />
@@ -54,13 +54,13 @@
           >
             {{ $t('accountSync.restoreFailed') }}
           </p>
-          <q-btn
+          <UiButton
             v-if="canReceive"
             flat
             no-caps
             color="primary"
             :label="$t('welcome.restoreBackup')"
-            :disable="restoring"
+            :disabled="restoring"
             :to="{
               path: '/setup',
               query: {
@@ -70,18 +70,18 @@
             }"
             data-test="sync-restore-backup"
           />
-          <q-btn
+          <UiButton
             flat
             no-caps
             :label="$t('accountSync.cancel')"
-            :disable="restoring"
+            :disabled="restoring"
             data-test="sync-cancel"
             @click="returnTo(router, backTarget)"
           />
         </template>
       </div>
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script setup lang="ts">
@@ -101,6 +101,7 @@ import {
 } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { viewportPageStyle } from '../utils/layout'
+import { UiButton, UiIcon, UiPage, UiPageContainer } from 'src/components/ui'
 const t = useTranslate()
 const route = useRoute()
 const onboardingReturn = computed(() =>
