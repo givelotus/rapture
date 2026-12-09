@@ -3,7 +3,7 @@
     <UiScrollArea class="col">
       <UiList>
         <UiListItem>
-          <div style="width: 250px" class="q-mx-sm">
+          <div class="full-width q-px-sm">
             <UiCombobox
               v-model="sortMode"
               :options="sortModeOptions"
@@ -13,7 +13,7 @@
         </UiListItem>
 
         <UiListItem>
-          <div style="width: 250px" class="q-mx-sm">
+          <div class="full-width q-px-sm">
             <UiCombobox
               v-model="durationKey"
               :options="durationOptions"
@@ -23,7 +23,7 @@
         </UiListItem>
 
         <UiListItem>
-          <div style="width: 250px" class="q-mx-sm">
+          <div class="full-width q-px-sm">
             <div class="row items-center justify-between q-mb-xs">
               <span class="text-caption text-weight-medium">{{
                 $t('forum.percentileFilter')
@@ -62,7 +62,7 @@
         </UiListItem>
 
         <UiListItem>
-          <div style="width: 250px" class="q-mx-sm">
+          <div class="full-width q-px-sm">
             <UiInput
               v-model="threshold"
               class="q-pa-none"
@@ -73,7 +73,7 @@
         </UiListItem>
 
         <UiListItem>
-          <div style="width: 250px" class="q-mx-sm">
+          <div class="full-width q-px-sm">
             <UiInput
               v-model="voteAmount"
               class="q-pa-none"

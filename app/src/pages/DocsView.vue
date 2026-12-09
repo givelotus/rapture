@@ -43,9 +43,10 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { defineComponent, watch } from 'vue'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
+import { isDarkTheme } from 'src/utils/theme'
 import {
   UiButton,
   UiHeader,
@@ -56,6 +57,15 @@ import {
 } from 'src/components/ui'
 
 const DOCS_ROOT = '/docs/'
+const VITEPRESS_APPEARANCE_KEY = 'vitepress-theme-appearance'
+
+function writeVitePressAppearance(dark: boolean) {
+  try {
+    localStorage.setItem(VITEPRESS_APPEARANCE_KEY, dark ? 'dark' : 'light')
+  } catch {
+    // ignore storage errors
+  }
+}
 
 /**
  * The documentation page open in the frame, as the address holds it (`?page=`, relative to
@@ -80,13 +90,25 @@ export default defineComponent({
   },
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
+    writeVitePressAppearance(isDarkTheme.value)
     return {
+      isDarkTheme,
       myDrawerOpen: useMyDrawerOpen(),
       pageStyle: viewportPageStyle as UiPageStyleFn,
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },
     }
+  },
+  mounted() {
+    this.stopThemeWatch = watch(
+      isDarkTheme,
+      dark => {
+        writeVitePressAppearance(dark)
+        this.applyThemeToFrame(dark)
+      },
+      { immediate: true },
+    )
   },
   data() {
     // The page open in the documentation is in the address (`?page=`): Back, Forward, a reload
@@ -100,6 +122,7 @@ export default defineComponent({
       /** A new frame (a new key) starts on its page without adding to the history. */
       frameKey: 0,
       stopWatchingFrame: undefined as (() => void) | undefined,
+      stopThemeWatch: undefined as (() => void) | undefined,
     }
   },
   watch: {
@@ -129,8 +152,20 @@ export default defineComponent({
   },
   beforeUnmount() {
     this.stopWatchingFrame?.()
+    this.stopThemeWatch?.()
   },
   methods: {
+    applyThemeToFrame(dark: boolean) {
+      const frame = this.$refs.frame as HTMLIFrameElement | undefined
+      try {
+        const doc = frame?.contentDocument
+        if (!doc?.documentElement) return
+        doc.documentElement.classList.toggle('dark', dark)
+        doc.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+      } catch {
+        // Cross-origin frame: ignore
+      }
+    },
     /** The documentation page the frame shows, relative to /docs/; null when unreadable. */
     framePage(): string | null {
       const frame = this.$refs.frame as HTMLIFrameElement | undefined
@@ -202,6 +237,7 @@ export default defineComponent({
           // The frame is gone.
         }
       }
+      this.applyThemeToFrame(isDarkTheme.value)
       sync()
     },
   },
@@ -212,6 +248,7 @@ export default defineComponent({
 .docs-container {
   height: 100%;
   overflow: hidden;
+  background: var(--q-color-background);
 }
 
 .docs-iframe {
@@ -219,5 +256,7 @@ export default defineComponent({
   height: 100%;
   border: none;
   display: block;
+  background: var(--q-color-background);
+  color-scheme: light dark;
 }
 </style>

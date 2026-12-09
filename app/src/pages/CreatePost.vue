@@ -39,6 +39,7 @@
         />
         <UiCombobox
           :label="$t('forum.topic')"
+          :placeholder="$t('forum.topic')"
           data-test="post-topic"
           :disabled="!!parentDigest"
           :model-value="topic"
@@ -166,7 +167,11 @@
                 @click="applyFormat('link')"
               />
             </UiTooltip>
-            <UiSeparator vertical inset class="q-mx-xs" />
+            <UiSeparator
+              vertical
+              inset
+              class="q-mx-xs post-editor-toolbar-divider"
+            />
             <UiTooltip :text="$t('forum.editor.attachImage')">
               <UiButton
                 flat
@@ -1363,5 +1368,11 @@ export default defineComponent({
   font-size: 120%;
   font-weight: bold;
   line-height: inherit;
+}
+
+@media (max-width: 480px) {
+  .post-editor-toolbar-divider {
+    display: none;
+  }
 }
 </style>

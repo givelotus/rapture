@@ -300,7 +300,7 @@
                   round
                   dense
                   size="sm"
-                  icon="warning"
+                  icon="key"
                   color="warning"
                   class="backup-warning-icon"
                   data-test="balance-backup-warning"
@@ -637,13 +637,26 @@ export default defineComponent({
         // gets the same treatment (#570): opening a wallet (deep link, back navigation) puts the
         // highlight back on its own rail tab.
         if (
+          path.startsWith('/setup') ||
+          path.startsWith('/onboard') ||
+          path.startsWith('/pair-device') ||
+          path.startsWith('/account-sync')
+        ) {
+          return
+        }
+        if (
           path.startsWith('/forum') ||
           path.startsWith('/new-post') ||
           path === '/welcome'
         ) {
           tab.value = 'forum'
           maybeRefreshTopics()
-        } else if (path.startsWith('/wallet')) {
+        } else if (
+          path.startsWith('/wallet') ||
+          path.startsWith('/send') ||
+          path.startsWith('/receive') ||
+          path.startsWith('/avu')
+        ) {
           tab.value = 'wallet'
         } else if (path.startsWith('/dapp-bridge')) {
           tab.value = 'dapp-bridge'
@@ -1013,6 +1026,11 @@ export default defineComponent({
   width: 24px;
   height: 24px;
   font-size: 24px;
+}
+
+.icon-rail {
+  padding-bottom: 12px;
+  box-sizing: border-box;
 }
 
 .drawer-empty-muted {

@@ -849,6 +849,7 @@ export default defineComponent({
       } catch {
         if (generation === this.lookupGeneration) {
           this.lookupPending = false
+          this.lookupFailure = 'unreachable'
         }
       }
     },
@@ -917,6 +918,7 @@ export default defineComponent({
       } catch {
         if (current()) {
           this.lookupPending = false
+          this.lookupFailure = 'unreachable'
         }
       }
     },

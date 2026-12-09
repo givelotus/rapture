@@ -1,5 +1,5 @@
 <template>
-  <UiPageContainer>
+  <UiPageContainer class="col full-height">
     <UiPage class="chat-page-background">
       <div
         class="column items-center q-py-sm q-px-md"

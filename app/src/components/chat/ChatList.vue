@@ -663,10 +663,10 @@ export default defineComponent({
 
 .chat-search-box {
   min-width: 0;
-  min-height: 44px;
+  min-height: 40px;
   border: 1px solid rgba(128, 128, 128, 0.3);
   border-radius: 8px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   background: rgba(128, 128, 128, 0.06);
 }
 
@@ -677,6 +677,8 @@ export default defineComponent({
   color: inherit;
   font-size: 13px;
   width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .screener-chip {
