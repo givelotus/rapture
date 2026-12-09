@@ -1743,15 +1743,6 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.01em;
 }
-.mera-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: inline-block;
-  vertical-align: middle;
-  flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-}
 .setup-extension-download {
   border: 1px dashed rgba(128, 128, 128, 0.35);
   background: rgba(128, 128, 128, 0.04);
