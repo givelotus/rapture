@@ -8,7 +8,6 @@
               v-model="sortMode"
               :options="sortModeOptions"
               label="Sort"
-              aria-label="Sort"
             />
           </div>
         </UiListItem>
@@ -19,7 +18,6 @@
               v-model="durationKey"
               :options="durationOptions"
               label="Duration"
-              aria-label="Duration"
             />
           </div>
         </UiListItem>

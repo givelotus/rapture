@@ -142,13 +142,7 @@
                         clickable
                         role="menuitem"
                         data-test="contact-delete-menu"
-                        @click.stop="
-                          deleteTarget = {
-                            address: item.address,
-                            name: contactDisplayName(item),
-                          }
-                          close()
-                        "
+                        @click.stop="requestDeleteContact(item, close)"
                       >
                         <template #avatar>
                           <UiIcon name="delete" color="negative" />
@@ -722,6 +716,17 @@ export default defineComponent({
       }
     }
 
+    function requestDeleteContact(
+      item: { address: string; contact?: ContactState },
+      closeMenu?: () => void,
+    ) {
+      deleteTarget.value = {
+        address: item.address,
+        name: contactDisplayName(item),
+      }
+      closeMenu?.()
+    }
+
     return {
       search,
       filteredContacts,
@@ -738,6 +743,7 @@ export default defineComponent({
       openAddContact,
       openMyQr,
       onQrScanned,
+      requestDeleteContact,
       deleteTarget,
       showMyQrDialog,
       contactDisplayName,
