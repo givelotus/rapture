@@ -402,7 +402,11 @@ describe('App exact conversation route authority (#1237)', () => {
               action === 'clear'
                 ? 'clearHistoryDialog.clear'
                 : 'deleteContactDialog.delete'
-            await dialog.get(`[label="${label}"]`).trigger('click')
+            const confirmButton = dialog
+              .findAll('button')
+              .find(button => button.text() === label)
+            expect(confirmButton).toBeDefined()
+            await confirmButton!.trigger('click')
             await flushPromises()
             expect(action === 'clear' ? clear : remove).toHaveBeenCalledWith(
               action === 'clear' ? selected.id : PEER,

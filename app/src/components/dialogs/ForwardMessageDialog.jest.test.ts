@@ -55,26 +55,6 @@ describe('ForwardMessageDialog', () => {
       },
       global: {
         mocks: { $t: translator(enUS) },
-        directives: { 'close-popup': {} },
-        stubs: {
-          QCard: { template: '<div><slot /></div>' },
-          QCardSection: { template: '<div><slot /></div>' },
-          QCardActions: { template: '<div><slot /></div>' },
-          QSpace: { template: '<span />' },
-          QList: { template: '<div><slot /></div>' },
-          QItem: {
-            template: '<div class="q-item"><slot /></div>',
-          },
-          QItemSection: { template: '<div><slot /></div>' },
-          QItemLabel: { template: '<div><slot /></div>' },
-          QAvatar: { template: '<div><slot /></div>' },
-          QInput: {
-            props: ['modelValue'],
-            template:
-              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-          },
-          QBtn: { template: '<button><slot /></button>' },
-        },
       },
     })
   }
@@ -96,7 +76,7 @@ describe('ForwardMessageDialog', () => {
 
   it('emits forward event with selected contact address', async () => {
     const wrapper = mountDialog()
-    const items = wrapper.findAll('.q-item')
+    const items = wrapper.findAll('.ui-list-item')
     expect(items.length).toBe(2)
     // Click on Bob (the second contact item)
     await items[1].trigger('click')

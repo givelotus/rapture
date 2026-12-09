@@ -41,21 +41,12 @@ const mountForm = () =>
     },
     global: {
       mocks: { $t: (key: string) => key },
-      directives: { 'close-popup': {} },
       stubs: {
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QInput: {
+        UiInput: {
           props: ['modelValue'],
           template:
             '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
         },
-        QBtn: {
-          props: ['disable', 'label'],
-          template: '<button :disabled="disable">{{ label }}</button>',
-        },
-        QIcon: { template: '<i />' },
       },
     },
   })
