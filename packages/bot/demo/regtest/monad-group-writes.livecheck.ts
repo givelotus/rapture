@@ -79,7 +79,7 @@ async function put(
   payment: { network: string; raw_transaction: string } | undefined,
   upstream?: string,
 ): Promise<Answer> {
-  const response = await fetch(`${relayUrl}/groups/${groupId}/messages`, {
+  const response = await fetch(`${relayUrl}/api/v1/groups/${groupId}/messages`, {
     method: 'PUT',
     headers: {
       'content-type': 'application/json',

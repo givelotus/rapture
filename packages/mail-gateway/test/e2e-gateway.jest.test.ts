@@ -49,10 +49,10 @@ describe('End-to-End Integration Test: Live Relay + SMTP Server + Checkout Webho
   const stripeWebhookSecret = 'whsec_test_secret_123';
 
   beforeAll(async () => {
-    // 1. Start Mock Frank Relay matching Rust backend GET /directory/user/:username
+    // 1. Start Mock Frank Relay matching Rust backend GET /api/v1/directory/user/:username
     mockRelayServer = http.createServer((req, res) => {
       const url = new URL(req.url || '/', `http://${req.headers.host}`);
-      if (req.method === 'GET' && url.pathname === '/directory/user/alice') {
+      if (req.method === 'GET' && url.pathname === '/api/v1/directory/user/alice') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -62,7 +62,7 @@ describe('End-to-End Integration Test: Live Relay + SMTP Server + Checkout Webho
             updated_at_ms: Date.now(),
           })
         );
-      } else if (req.method === 'GET' && url.pathname === '/directory/user/bob_tombstone') {
+      } else if (req.method === 'GET' && url.pathname === '/api/v1/directory/user/bob_tombstone') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({

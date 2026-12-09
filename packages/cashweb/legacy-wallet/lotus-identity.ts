@@ -3,7 +3,7 @@
  * address derived from it (matching `bitcoinsuite_core::LotusAddress` byte-for-byte -- see
  * `lotusAddressFromPubKeyHash`'s doc comment for the verified test vectors), and the two HTTP calls
  * needed to register/look up that identity against a live `cashweb-registry` server: `PUT`/`GET
- * /metadata/:addr` (the same route ticket #8's `e2e_demo_register_identity.rs` example exercises,
+ * /api/v1/metadata/:addr` (the same route ticket #8's `e2e_demo_register_identity.rs` example exercises,
  * here reimplemented client-side in TS since no TS client for this route existed yet -- checked:
  * `../registry/index.ts`'s `RegistryHandler` targets the old, pre-Monad `/keys/:address` route,
  * a different wire shape entirely).
@@ -13,7 +13,7 @@
  * `bitcore-lib-xpi`'s `Address`/`toCashAddress()`/`toXAddress()` implement BCH-style CashAddr
  * (bech32-like, with its own checksum), which is a *different* encoding from
  * `bitcoinsuite_core::LotusAddress` (base58, with a SHA256-prefix checksum) -- the format the live
- * registry's `/metadata/:addr` route actually parses (`LotusAddress::from_str`, `backend/
+ * registry's `/api/v1/metadata/:addr` route actually parses (`LotusAddress::from_str`, `backend/
  * bitcoinsuite/bitcoinsuite-core/src/address/lotusaddress.rs`). `computeLotusAddress` below
  * reimplements that exact algorithm (verified against that file's own `#[test] fn
  * decode_lotus_address` vectors -- see the doc comment there) rather than trying to coerce
@@ -268,7 +268,7 @@ function buildSignedAddressMetadata(identity: FrankIdentity): Buffer {
 }
 
 /**
- * `PUT /metadata/:addr` (no POP payment proof -- see this ticket's runbook,
+ * `PUT /api/v1/metadata/:addr` (no POP payment proof -- see this ticket's runbook,
  * `backend/cashweb/cashweb-registry/examples/README.md`, step 2 for the Rust-side precedent this
  * mirrors). Requires an `Origin` header: `RelayInfo::parse_from_headers`
  * (`backend/cashweb/cashweb-registry/src/p2p/relay_info.rs`) fails the whole request with
@@ -282,7 +282,7 @@ export async function registerIdentity(params: {
   const body = buildSignedAddressMetadata(params.identity)
   await axios({
     method: 'put',
-    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/metadata/${
+    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
       params.identity.address
     }`,
     data: body,
@@ -293,7 +293,7 @@ export async function registerIdentity(params: {
   })
 }
 
-/** `GET /metadata/:addr`: fetches a previously-registered identity's `SignedPayload` (mainly for
+/** `GET /api/v1/metadata/:addr`: fetches a previously-registered identity's `SignedPayload` (mainly for
  * its `pubkey`, needed to derive an ECDH shared key with that identity -- see
  * `./monad-message-envelope.ts`). Returns `undefined` on a `404`. */
 export async function fetchIdentityPubKey(params: {
@@ -303,7 +303,7 @@ export async function fetchIdentityPubKey(params: {
   try {
     const response = await axios({
       method: 'get',
-      url: `${params.relayBaseUrl.replace(/\/+$/, '')}/metadata/${
+      url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
         params.address
       }`,
       responseType: 'arraybuffer',

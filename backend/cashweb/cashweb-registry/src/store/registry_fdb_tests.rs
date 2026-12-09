@@ -255,7 +255,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
         for account in &accounts {
             let response = http
                 .put(format!(
-                    "{}/directory/v1/{NETWORK}/{}/head",
+                    "{}/api/v1/directory/{NETWORK}/{}/head",
                     relay.origin, account.subject
                 ))
                 .header("content-type", "application/vnd.frank.cbor")
@@ -273,7 +273,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
         let name = format!("race{round:03}");
         let (on_a, on_b) = (1000 + 2 * round, 1001 + 2 * round);
         let put = |origin: &str, secret: u32| {
-            http.put(format!("{origin}/directory/user/{name}"))
+            http.put(format!("{origin}/api/v1/directory/user/{name}"))
                 .body(claim(secret, &name))
                 .send()
         };
@@ -295,7 +295,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
         );
         for relay in [&a, &b] {
             let (status, held) = json(
-                http.get(format!("{}/directory/user/{name}", relay.origin))
+                http.get(format!("{}/api/v1/directory/user/{name}", relay.origin))
                     .send()
                     .await
                     .unwrap(),
@@ -305,7 +305,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
             assert_eq!(held["subject"], subject.as_str());
             let (status, users) = json(
                 http.get(format!(
-                    "{}/directory/users?addresses={addresses}",
+                    "{}/api/v1/directory/users?addresses={addresses}",
                     relay.origin
                 ))
                 .send()
@@ -357,29 +357,29 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
     let (new, _) = signed_profile(7, 2_000, "NewName");
     for profile in [&old, &new] {
         let response = http
-            .put(format!("{}/metadata/monad/{address}", a.origin))
+            .put(format!("{}/api/v1/metadata/{address}", a.origin))
             .body(profile.encode_to_vec())
             .send()
             .await
             .unwrap();
         assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
     }
-    let listed = profiles(&http, format!("{}/metadata/monad?since=0", b.origin)).await;
+    let listed = profiles(&http, format!("{}/api/v1/profiles?since=0", b.origin)).await;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].address, address);
     assert_eq!(listed[0].signed_payload, new.encode_to_vec());
-    let search = |prefix: &str| format!("{}/metadata/monad/search?prefix={prefix}", b.origin);
+    let search = |prefix: &str| format!("{}/api/v1/profiles/search?prefix={prefix}", b.origin);
     assert!(profiles(&http, search("old")).await.is_empty());
     assert_eq!(profiles(&http, search("new")).await.len(), 1);
     let fetched = http
-        .get(format!("{}/metadata/monad/{address}", b.origin))
+        .get(format!("{}/api/v1/metadata/{address}", b.origin))
         .send()
         .await
         .unwrap();
     assert_eq!(fetched.bytes().await.unwrap(), new.encode_to_vec());
     // The superseded registration replayed to B is refused against A's write.
     let replay = http
-        .put(format!("{}/metadata/monad/{address}", b.origin))
+        .put(format!("{}/api/v1/metadata/{address}", b.origin))
         .body(old.encode_to_vec())
         .send()
         .await

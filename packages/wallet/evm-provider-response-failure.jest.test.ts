@@ -3,7 +3,7 @@ import { makeRelayGetUrl, MonadJsonRpcProvider } from './evm-provider'
 import { describeWalletFailure, recordWalletFailure } from './wallet-failure'
 
 const bearer = 'synthetic-capability-that-must-not-escape'
-const url = `https://relay.invalid/chain-rpc/cap/${bearer}/rpc`
+const url = `https://relay.invalid/api/v1/chain-rpc/cap/${bearer}/rpc`
 
 async function publicRejection(response: () => Response | Promise<Response>, sanitized: boolean) {
   const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => response())

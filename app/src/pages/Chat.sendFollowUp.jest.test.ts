@@ -772,7 +772,8 @@ describe('Chat.vue reviewed stealth financial handoff', () => {
         request: {} as never,
         response: { statusCode: 429 } as never,
         info: {
-          requestUrl: 'https://relay.example/chain-rpc/monad-testnet/rpc',
+          requestUrl:
+            'https://relay.example/api/v1/chain-rpc/monad-testnet/rpc',
           responseBody: '{"error":"rpc_upstream_rate_limited"}',
           responseStatus: '429 ',
         },

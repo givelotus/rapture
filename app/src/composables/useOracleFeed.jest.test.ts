@@ -104,7 +104,7 @@ describe('the app shell, mounted in a development build', () => {
       await new Promise(resolve => setTimeout(resolve, 0))
     }
 
-    expect(requested).toEqual([`${RELAY}/oracle/v1/feed?latest`])
+    expect(requested).toEqual([`${RELAY}/api/v1/oracle/feed?latest`])
     expect(oracle.avuHash?.kwhPerValue).toBeGreaterThan(0)
     expect(oracle.rates.monad).toBeGreaterThan(0)
     wrapper.unmount()

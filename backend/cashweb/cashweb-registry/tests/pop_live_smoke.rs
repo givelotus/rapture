@@ -225,7 +225,7 @@ async fn live_pop_gated_metadata_put_round_trip() -> Result<()> {
 
     // --- 4. Unauthenticated PUT is still rejected with a 402 (sanity check the gate is live). ---
     let response = http
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -241,7 +241,7 @@ async fn live_pop_gated_metadata_put_round_trip() -> Result<()> {
     // --- 5. PUT with the real payment proof (`pop_tx_hash`) -> 200 + a minted X-Pop-Token. ---
     let response = http
         .put(format!(
-            "{}/metadata/{}?pop_tx_hash={}",
+            "{}/api/v1/metadata/{}?pop_tx_hash={}",
             url, address, tx_hash
         ))
         .body(signed_metadata.encode_to_vec())
@@ -274,7 +274,7 @@ async fn live_pop_gated_metadata_put_round_trip() -> Result<()> {
 
     // --- 6. Reuse the minted token instead of paying again -> 200, no new proof needed. ---
     let response = http
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")

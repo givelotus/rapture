@@ -578,17 +578,17 @@ pub(crate) fn issue_capability(
         .ok_or_else(|| rpc_error(StatusCode::NOT_FOUND, "unknown_rpc_chain"))?;
     Ok(Json(RpcCapabilityBody {
         rpc_path: if chain.rpc_upstreams().is_configured() {
-            Some(format!("/chain-rpc/{chain_id}/cap/{token}/rpc"))
+            Some(format!("/api/v1/chain-rpc/{chain_id}/cap/{token}/rpc"))
         } else {
             None
         },
         chronik_path: if chain.chronik_upstreams().is_configured() {
-            Some(format!("/chain-rpc/{chain_id}/cap/{token}/chronik"))
+            Some(format!("/api/v1/chain-rpc/{chain_id}/cap/{token}/chronik"))
         } else {
             None
         },
         ws_path: if !chain.electrum_urls().is_empty() {
-            Some(format!("/chain-rpc/{chain_id}/cap/{token}/ws"))
+            Some(format!("/api/v1/chain-rpc/{chain_id}/cap/{token}/ws"))
         } else {
             None
         },
@@ -1551,7 +1551,7 @@ async fn proxy_chronik_inner(
     ))
 }
 
-/// `GET /chain-rpc/:chain/cap/:capability/ws` for a Bitcoin-family chain: the capability holder's
+/// `GET /api/v1/chain-rpc/:chain/cap/:capability/ws` for a Bitcoin-family chain: the capability holder's
 /// Electrum WebSocket. Forwarding and upstream identity live in `electrum_proxy`.
 pub(crate) async fn handle_proxy_ws(
     chain_id: String,
@@ -2128,7 +2128,7 @@ mod tests {
                 auth.auth
                     .issue_capability(Address([7; 20]), chain, now_ms(), 60 * 60 * 1000);
             Request::get(format!(
-                "/chain-rpc/{chain}/cap/{capability}/chronik/block/abc"
+                "/api/v1/chain-rpc/{chain}/cap/{capability}/chronik/block/abc"
             ))
             .body(Body::empty())
             .unwrap()
@@ -2367,10 +2367,12 @@ mod tests {
         let rpc_response = router
             .clone()
             .oneshot(
-                Request::post(format!("/chain-rpc/xec-mainnet/cap/{capability}/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(rpc_body.as_slice()))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(rpc_body.as_slice()))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2379,13 +2381,15 @@ mod tests {
         let rpc_v2_error = router
             .clone()
             .oneshot(
-                Request::post(format!("/chain-rpc/xec-mainnet/cap/{capability}/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        br#"{"jsonrpc":"2.0","id":2,"method":"sendrawtransaction","params":["00"]}"#
-                            .as_slice(),
-                    ))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    br#"{"jsonrpc":"2.0","id":2,"method":"sendrawtransaction","params":["00"]}"#
+                        .as_slice(),
+                ))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2408,7 +2412,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/chain-rpc/xec-mainnet/cap/{capability}/chronik/block/abc"
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/chronik/block/abc"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2427,7 +2431,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/chain-rpc/bch-mainnet/cap/{chronik_only_capability}/chronik/block/abc"
+                    "/api/v1/chain-rpc/bch-mainnet/cap/{chronik_only_capability}/chronik/block/abc"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2440,7 +2444,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/chain-rpc/xec-mainnet/cap/{capability}/chronik/tx/abc"
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/chronik/tx/abc"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2462,7 +2466,7 @@ mod tests {
         let anonymous_protected = router
             .clone()
             .oneshot(
-                Request::get("/chain-rpc/xec-mainnet/chronik/block/abc")
+                Request::get("/api/v1/chain-rpc/xec-mainnet/chronik/block/abc")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -2474,7 +2478,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/chain-rpc/xec-mainnet/cap/{capability}/chronik/blocks/%2e%2e/pause"
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/chronik/blocks/%2e%2e/pause"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2486,10 +2490,12 @@ mod tests {
 
         let modified = router
             .oneshot(
-                Request::post(format!("/chain-rpc/xec-mainnet/cap/{capability}0/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(rpc_body.as_slice()))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}0/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(rpc_body.as_slice()))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2584,7 +2590,7 @@ mod tests {
                 .into_router()
                 .oneshot(
                     Request::post(format!(
-                        "/chain-rpc/xec-mainnet/cap/{capability}/chronik/broadcast-tx"
+                        "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/chronik/broadcast-tx"
                     ))
                     .header(axum::http::header::CONTENT_TYPE, "application/x-protobuf")
                     .body(Body::from(body))
@@ -2707,10 +2713,12 @@ mod tests {
         let rpc_body = br#"{"jsonrpc":"1.0","id":1,"method":"getblockhash","params":[1]}"#;
         let response = router
             .oneshot(
-                Request::post(format!("/chain-rpc/btc-mainnet/cap/{capability}/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(rpc_body.as_slice()))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/btc-mainnet/cap/{capability}/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(rpc_body.as_slice()))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -3162,7 +3170,7 @@ mod tests {
         let (router_b, _keep_b) = relay_with(Arc::clone(&b));
         let ip: IpAddr = "192.0.2.1".parse().unwrap();
         let read = |chain: &str, path: &str| {
-            Request::get(format!("/chain-rpc/{chain}/chronik/{path}"))
+            Request::get(format!("/api/v1/chain-rpc/{chain}/chronik/{path}"))
                 .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
                 .body(Body::empty())
                 .unwrap()

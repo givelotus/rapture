@@ -62,7 +62,7 @@ wait_cluster() {
   until curl --fail --silent --output /dev/null \
     -H 'content-type: application/json' \
     --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
-    "$ORIGIN/chain-rpc/monad-regtest/rpc"; do
+    "$ORIGIN/api/v1/chain-rpc/monad-regtest/rpc"; do
     if ((SECONDS > deadline)); then
       echo "the cluster at $ORIGIN does not forward to solonet; see: ${COMPOSE[*]} logs" >&2
       exit 1

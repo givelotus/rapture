@@ -45,7 +45,7 @@ jest.setTimeout(120_000);
 
 live("eCash testnet through the relay's Chronik proxy", () => {
   const chronik = () =>
-    new ChronikClient([`${relay}/chain-rpc/xec-testnet/chronik`]);
+    new ChronikClient([`${relay}/api/v1/chain-rpc/xec-testnet/chronik`]);
 
   it("opens the SDK wallet, checks the chain's checkpoint, and reads balance and receive address", () => {
     // Jest cannot load the SDK's WASM glue; the real wallet runs in a Node subprocess.

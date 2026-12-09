@@ -500,7 +500,7 @@ export async function fixture(overrides: Partial<EvmChainConfig> = {}) {
       await held.opened
     }
     if (
-      (url !== RELAY + '/message' && url !== RELAY + '/message/monad/cbor') ||
+      (url !== RELAY + '/api/v1/message') ||
       (init.method !== 'POST' && init.method !== 'PUT')
     )
       throw new Error(`unexpected relay request ${init.method} ${url}`)

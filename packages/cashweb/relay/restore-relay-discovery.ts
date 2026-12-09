@@ -1,7 +1,7 @@
 /**
  * Directory probing utility for discovering an account's configured home relay during account restore.
  *
- * Part of @frank/cashweb/relay. Queries GET /directory/v1/:network/:subject/head (or /address/:address)
+ * Part of @frank/cashweb/relay. Queries GET /api/v1/directory/:network/:subject/head (or /address/:address)
  * on a bootstrap or default relay, cryptographically verifies that the returned attestation is signed
  * by the expected address / public key, and returns the home relay endpoint URL (head.relay.endpoint).
  */
@@ -107,8 +107,8 @@ export async function probeDirectoryRelay(
     const network = options.network;
 
     const url = subject
-      ? `${cleanOrigin}/directory/v1/${network}/${subject}/head`
-      : `${cleanOrigin}/directory/v1/${network}/address/${address}`;
+      ? `${cleanOrigin}/api/v1/directory/${network}/${subject}/head`
+      : `${cleanOrigin}/api/v1/directory/${network}/address/${address}`;
 
     const timeoutMs = options?.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
     const controller =

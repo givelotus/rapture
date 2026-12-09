@@ -140,7 +140,9 @@ function createSharedMockGroupRelay() {
         body: Record<string, unknown>,
         config?: { headers?: Record<string, string> },
       ) => {
-        const epochMatch = url.match(/\/groups\/([0-9a-f]{64})\/epochs$/)
+        const epochMatch = url.match(
+          /\/api\/v1\/groups\/([0-9a-f]{64})\/epochs$/,
+        )
         if (epochMatch) {
           const groupId = epochMatch[1]
           const current = epochs.get(groupId)
@@ -164,12 +166,16 @@ function createSharedMockGroupRelay() {
             },
           }
         }
-        const priceMatch = url.match(/\/groups\/([0-9a-f]{64})\/write-price$/)
+        const priceMatch = url.match(
+          /\/api\/v1\/groups\/([0-9a-f]{64})\/write-price$/,
+        )
         if (priceMatch) {
           prices.set(priceMatch[1], body)
           return { data: body }
         }
-        const msgMatch = url.match(/\/groups\/([0-9a-f]{64})\/messages$/)
+        const msgMatch = url.match(
+          /\/api\/v1\/groups\/([0-9a-f]{64})\/messages$/,
+        )
         if (msgMatch) {
           const groupId = msgMatch[1]
           // The relay's checks are tested against the real relay; here only that one is sent.
@@ -210,7 +216,9 @@ function createSharedMockGroupRelay() {
           params?: Record<string, unknown>
         },
       ) => {
-        const epochMatch = url.match(/\/groups\/([0-9a-f]{64})\/epochs$/)
+        const epochMatch = url.match(
+          /\/api\/v1\/groups\/([0-9a-f]{64})\/epochs$/,
+        )
         if (epochMatch) {
           const requested = config?.params?.epoch
           const stored =
@@ -220,7 +228,9 @@ function createSharedMockGroupRelay() {
           if (!stored) throw new Error('Group not found')
           return { data: stored }
         }
-        const policyMatch = url.match(/\/groups\/([0-9a-f]{64})\/write-policy$/)
+        const policyMatch = url.match(
+          /\/api\/v1\/groups\/([0-9a-f]{64})\/write-policy$/,
+        )
         if (policyMatch) {
           const record = prices.get(policyMatch[1])
           return {
@@ -235,7 +245,9 @@ function createSharedMockGroupRelay() {
             },
           }
         }
-        const msgMatch = url.match(/\/groups\/([0-9a-f]{64})\/messages$/)
+        const msgMatch = url.match(
+          /\/api\/v1\/groups\/([0-9a-f]{64})\/messages$/,
+        )
         if (msgMatch) {
           const groupId = msgMatch[1]
           const afterSeq = Number(config?.params?.after_seq ?? 0)

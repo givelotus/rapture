@@ -140,7 +140,7 @@ export async function discoverRelayLotusPaymentStatus(params: {
 
   let doc: RelayChainsDoc | undefined;
   try {
-    const response = await doFetch(`${relay}/chains`, {
+    const response = await doFetch(`${relay}/api/v1/chains`, {
       cache: "no-store",
       signal: AbortSignal.timeout(params.timeoutMs ?? 5_000),
     });

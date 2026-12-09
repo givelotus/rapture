@@ -1,6 +1,6 @@
 /**
  * INTEGRATION: the Lotus v2 wallet the app opens, through the real relay binary, on a real
- * `lotusd -regtest` with Chronik. The wallet takes its checkpoint from the relay's GET /chains
+ * `lotusd -regtest` with Chronik. The wallet takes its checkpoint from the relay's GET /api/v1/chains
  * (the block the relay verified its Chronik upstream against), reads coins through the relay's
  * `/v2` Chronik routes and broadcasts native v7 transactions through it.
  *
@@ -93,7 +93,7 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
     const deadline = Date.now() + 60_000;
     for (;;) {
       try {
-        const response = await fetch(`${relayUrl}/chain-rpc/lotus-regtest/chronik/v2/status`);
+        const response = await fetch(`${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik/v2/status`);
         if (response.ok) break;
       } catch {
         // not listening yet
@@ -116,7 +116,7 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
   }, 60_000);
 
   const checkpointFromRelay = async () => {
-    const document = (await (await fetch(`${relayUrl}/chains`)).json()) as {
+    const document = (await (await fetch(`${relayUrl}/api/v1/chains`)).json()) as {
       chains: { id: string; operator_checkpoint?: { block_number: number; block_hash: string } }[];
     };
     const row = document.chains.find((chain) => chain.id === "lotus-regtest");

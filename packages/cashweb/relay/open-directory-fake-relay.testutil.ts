@@ -1,11 +1,11 @@
 /**
  * Test stand-in for a relay's open directory surface (see the shared interface notes):
  *
- *   GET /relay/v1/info
- *   PUT /directory/v1/{network}/{P}/head
- *   GET /directory/v1/{network}/{P}/head
- *   GET /directory/v1/{network}/{P}/statements/{t1}
- *   GET /directory/v1/{network}/address/{0x-address}
+ *   GET /api/v1/relay/info
+ *   PUT /api/v1/directory/{network}/{P}/head
+ *   GET /api/v1/directory/{network}/{P}/head
+ *   GET /api/v1/directory/{network}/{P}/statements/{t1}
+ *   GET /api/v1/directory/{network}/address/{0x-address}
  *
  * It accepts an entry for any well-formed key, pins that key's first revision zero, requires later
  * revisions to chain from the stored head, and answers 409 to a second revision zero. It verifies
@@ -35,7 +35,7 @@ export interface FakeRelayOptions {
   /** Unix nanoseconds; defaults to far in the future. */
   bindingExpiryNs?: bigint
   relayId?: string
-  /** The `forwarding` flag of `/relay/v1/info`; left out when undefined. */
+  /** The `forwarding` flag of `/api/v1/relay/info`; left out when undefined. */
   forwarding?: boolean
 }
 export interface FakeRelay {
@@ -47,7 +47,7 @@ export interface FakeRelay {
   readonly requests: { method: string; path: string; body?: string }[]
   /** Make PUTs answer 503: `lose` stores nothing, `keep` stores the entry and still answers 503. */
   putFault?: 'lose' | 'keep'
-  /** Fields merged over what `/relay/v1/info` answers, to make the relay misdescribe itself. */
+  /** Fields merged over what `/api/v1/relay/info` answers, to make the relay misdescribe itself. */
   infoOverride?: Record<string, unknown>
   /** Every key this relay holds an entry for. */
   subjects(): IterableIterator<string>
@@ -253,7 +253,7 @@ export function createFakeRelay(options: FakeRelayOptions = {}): FakeRelay {
               : 'fresh-current',
           })
       }
-      if (path === '/relay/v1/info' && init.method === 'GET')
+      if (path === '/api/v1/relay/info' && init.method === 'GET')
         return answer(
           url,
           200,
@@ -272,7 +272,7 @@ export function createFakeRelay(options: FakeRelayOptions = {}): FakeRelay {
           ),
           { 'content-type': 'application/json' },
         )
-      const prefix = `/directory/v1/${network}/`
+      const prefix = `/api/v1/directory/${network}/`
       if (!path.startsWith(prefix)) return answer(url, 404)
       const parts = path.slice(prefix.length).split('/')
       const everywhere = [relay, ...relay.peers]

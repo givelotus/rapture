@@ -29,7 +29,7 @@ test('loads bounded public origin hints from the explicit installed home without
     discoverRelayOrigins({ baseUrl: 'https://home.example', fetch }),
   ).resolves.toEqual(['https://home.example', 'https://foreign.example'])
   expect(fetch).toHaveBeenCalledWith(
-    'https://home.example/peers',
+    'https://home.example/api/v1/peers',
     expect.objectContaining({
       credentials: 'omit',
       redirect: 'error',

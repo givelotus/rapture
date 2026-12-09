@@ -590,7 +590,9 @@ export function personaRpcUrl(
 ): string | undefined {
   const relayBase = (relayBaseUrl || '').trim().replace(/\/+$/, '')
   if (!relayBase || !chainIdentifier) return undefined
-  return `${relayBase}/chain-rpc/${encodeURIComponent(chainIdentifier)}/rpc`
+  return `${relayBase}/api/v1/chain-rpc/${encodeURIComponent(
+    chainIdentifier,
+  )}/rpc`
 }
 
 /**

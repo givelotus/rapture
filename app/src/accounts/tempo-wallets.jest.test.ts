@@ -65,7 +65,7 @@ test('Tempo host rejects a wrong RPC chain before opening financial stores', asy
     )
     expect(createMonadJsonRpcProvider).toHaveBeenCalledWith(
       expect.objectContaining({
-        rpcUrl: 'https://relay.example/chain-rpc/tempo-testnet/rpc',
+        rpcUrl: 'https://relay.example/api/v1/chain-rpc/tempo-testnet/rpc',
         chainId: 42431,
         relayAuth: expect.objectContaining({
           chain: 'tempo-testnet',

@@ -261,9 +261,11 @@ async fn search(
 /// The username routes of a relay whose directory is `runtime`.
 pub fn router(runtime: Arc<DirectoryRuntime>) -> Router {
     Router::new()
-        .route("/directory/user/:username", routing::get(lookup).put(claim))
-        .route("/usernames/:username", routing::get(lookup).put(claim))
-        .route("/directory/users", routing::get(search))
+        .route(
+            "/api/v1/directory/user/:username",
+            routing::get(lookup).put(claim),
+        )
+        .route("/api/v1/directory/users", routing::get(search))
         .layer(Extension(runtime))
 }
 

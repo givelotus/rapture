@@ -51,8 +51,7 @@ async function lookupRelayUsernameOwner(
   const base = relayUrl.replace(/\/+$/, '');
   const encoded = encodeURIComponent(localPart);
   const urls = [
-    `${base}/usernames/${encoded}`,
-    `${base}/directory/user/${encoded}`,
+    `${base}/api/v1/directory/user/${encoded}`,
   ];
   for (const url of urls) {
     try {

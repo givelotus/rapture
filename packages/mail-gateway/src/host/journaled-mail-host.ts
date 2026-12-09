@@ -87,7 +87,7 @@ function createRelaySenderUsernameLookup(
     if (!/^0x[0-9a-f]{40}$/.test(normalized)) return undefined;
     try {
       const response = await fetcher(
-        `${base}/directory/users?addresses=${encodeURIComponent(normalized)}`,
+        `${base}/api/v1/directory/users?addresses=${encodeURIComponent(normalized)}`,
         {
           method: 'GET',
           headers: { 'ngrok-skip-browser-warning': '1' },

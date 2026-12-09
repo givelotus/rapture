@@ -2,16 +2,16 @@
 //! Messages, and Home-Relay Oblivious Proxy / Auto-Mirroring (Issue #70).
 //!
 //! Routes:
-//! - `PUT /groups/:group_id/epochs` — Atomic Compare-And-Swap (CAS) epoch creation/transition.
-//! - `GET /groups/:group_id/epochs` — Fetch current (or specific `?epoch=<u64>`) [`GroupEpochFrame`].
-//! - `PUT /groups/:group_id/messages` — Submit a sealed-sender [`GroupMessageEnvelope`] signed by $w_{G,e}$,
+//! - `PUT /api/v1/groups/:group_id/epochs` — Atomic Compare-And-Swap (CAS) epoch creation/transition.
+//! - `GET /api/v1/groups/:group_id/epochs` — Fetch current (or specific `?epoch=<u64>`) [`GroupEpochFrame`].
+//! - `PUT /api/v1/groups/:group_id/messages` — Submit a sealed-sender [`GroupMessageEnvelope`] signed by $w_{G,e}$,
 //!   with the payment for the write ([`GroupWriteRequest`]). Only the hosting relay verifies it.
-//! - `GET /groups/:group_id/write-policy` — What a write to a group hosted here must pay
+//! - `GET /api/v1/groups/:group_id/write-policy` — What a write to a group hosted here must pay
 //!   ([`GroupWritePolicyBody`]); proxied to the host with `X-Group-Upstream-Relay`.
-//! - `PUT /groups/:group_id/write-price` — The group's creator sets or changes its write price
+//! - `PUT /api/v1/groups/:group_id/write-price` — The group's creator sets or changes its write price
 //!   ([`GroupWritePrice`], signed with the group's root key); proxied to the host with
 //!   `X-Group-Upstream-Relay`.
-//! - `GET /groups/:group_id/messages?after_seq=<u64>&limit=<u16>` — Sync ordered group messages
+//! - `GET /api/v1/groups/:group_id/messages?after_seq=<u64>&limit=<u16>` — Sync ordered group messages
 //!   authenticated via `X-Group-Read-Token`, with automatic Home-Relay proxying (`< n` local
 //!   subscribers) and local mirror promotion (`>= n` local subscribers) when
 //!   `X-Group-Upstream-Relay` is specified.
@@ -64,14 +64,14 @@ pub const GROUP_CORS_HEADERS: [&str; 3] = [
     HEADER_GROUP_SUBSCRIBER_TAG,
 ];
 
-/// Query parameters for `GET /groups/:group_id/epochs`.
+/// Query parameters for `GET /api/v1/groups/:group_id/epochs`.
 #[derive(Debug, Deserialize, Default)]
 pub struct EpochQuery {
     /// Optional specific epoch number to retrieve (`None` returns the latest epoch).
     pub epoch: Option<u64>,
 }
 
-/// Query parameters for `GET /groups/:group_id/messages`.
+/// Query parameters for `GET /api/v1/groups/:group_id/messages`.
 #[derive(Debug, Deserialize, Default)]
 pub struct GroupMessagesQuery {
     /// Exclusive lower bound on `server_seq`.
@@ -80,7 +80,7 @@ pub struct GroupMessagesQuery {
     pub limit: Option<u16>,
 }
 
-/// Response body returned by `GET /groups/:group_id/messages`.
+/// Response body returned by `GET /api/v1/groups/:group_id/messages`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GroupMessagesResponse {
     /// Hex-encoded 32-byte `group_id`.
@@ -319,7 +319,7 @@ fn payment_required_response() -> Response {
             error: "group_payment_required",
             reason: "missing",
             detail:
-                "every new group write carries a payment; see GET /groups/:group_id/write-policy"
+                "every new group write carries a payment; see GET /api/v1/groups/:group_id/write-policy"
                     .into(),
         }),
     )
@@ -557,24 +557,27 @@ async fn read_message_body(mut body: axum::body::Body) -> Result<Bytes, Response
     Ok(Bytes::from(collected))
 }
 
-/// Build the `/groups/:group_id/*` router using the server's `Registry` group store.
+/// Build the `/api/v1/groups/:group_id/*` router using the server's `Registry` group store.
 pub fn router() -> Router {
     Router::new()
-        .route("/groups/:group_id/live", routing::get(live::handle_live))
         .route(
-            "/groups/:group_id/epochs",
+            "/api/v1/groups/:group_id/live",
+            routing::get(live::handle_live),
+        )
+        .route(
+            "/api/v1/groups/:group_id/epochs",
             routing::put(handle_put_group_epoch).get(handle_get_group_epoch),
         )
         .route(
-            "/groups/:group_id/messages",
+            "/api/v1/groups/:group_id/messages",
             routing::put(handle_put_group_message).get(handle_get_group_messages),
         )
         .route(
-            "/groups/:group_id/write-policy",
+            "/api/v1/groups/:group_id/write-policy",
             routing::get(handle_get_write_policy),
         )
         .route(
-            "/groups/:group_id/write-price",
+            "/api/v1/groups/:group_id/write-price",
             routing::put(handle_put_write_price),
         )
 }
@@ -584,23 +587,23 @@ pub fn router() -> Router {
 pub fn router_with_store(store: GroupStore, writes: std::sync::Arc<GroupWriteRuntime>) -> Router {
     Router::new()
         .route(
-            "/groups/:group_id/live",
+            "/api/v1/groups/:group_id/live",
             routing::get(live::handle_live_store),
         )
         .route(
-            "/groups/:group_id/epochs",
+            "/api/v1/groups/:group_id/epochs",
             routing::put(handle_put_group_epoch_store).get(handle_get_group_epoch_store),
         )
         .route(
-            "/groups/:group_id/messages",
+            "/api/v1/groups/:group_id/messages",
             routing::put(handle_put_group_message_store).get(handle_get_group_messages_store),
         )
         .route(
-            "/groups/:group_id/write-policy",
+            "/api/v1/groups/:group_id/write-policy",
             routing::get(handle_get_write_policy_store),
         )
         .route(
-            "/groups/:group_id/write-price",
+            "/api/v1/groups/:group_id/write-price",
             routing::put(handle_put_write_price_store),
         )
         .layer(Extension(store))
@@ -692,7 +695,7 @@ async fn put_group_epoch_impl(
             Ok(transport) => transport,
             Err(error) => return group_error_response(error),
         };
-        let url = format!("{upstream}/groups/{group_id}/epochs");
+        let url = format!("{upstream}/api/v1/groups/{group_id}/epochs");
         let payload = serde_json::to_vec(&frame).unwrap_or_default();
         let resp = match client
             .put(&url)
@@ -769,7 +772,7 @@ async fn fetch_verified_epoch(
     group_id: &str,
     epoch: Option<u64>,
 ) -> Result<GroupEpochFrame, GroupError> {
-    let mut url = format!("{upstream}/groups/{group_id}/epochs");
+    let mut url = format!("{upstream}/api/v1/groups/{group_id}/epochs");
     if let Some(epoch) = epoch {
         url.push_str(&format!("?epoch={epoch}"));
     }
@@ -834,7 +837,7 @@ async fn get_group_epoch_impl(
             Ok(transport) => transport,
             Err(error) => return group_error_response(error),
         };
-        let mut url = format!("{upstream}/groups/{group_id}/epochs");
+        let mut url = format!("{upstream}/api/v1/groups/{group_id}/epochs");
         if let Some(e) = query.epoch {
             url.push_str(&format!("?epoch={e}"));
         }
@@ -970,7 +973,7 @@ async fn put_group_message_impl(
             Ok(transport) => transport,
             Err(error) => return group_error_response(error),
         };
-        let url = format!("{upstream}/groups/{group_id}/messages");
+        let url = format!("{upstream}/api/v1/groups/{group_id}/messages");
         let payload = serde_json::to_vec(&request).unwrap_or_default();
         let resp = match client
             .put(&url)
@@ -1244,7 +1247,7 @@ async fn get_group_messages_impl(
         }
         let upstream_limit = limit.min(UPSTREAM_PAGE_LIMIT);
         let url = format!(
-            "{upstream}/groups/{group_id}/messages?after_seq={after_seq}&limit={upstream_limit}"
+            "{upstream}/api/v1/groups/{group_id}/messages?after_seq={after_seq}&limit={upstream_limit}"
         );
         let response = match client
             .get(&url)
@@ -1319,7 +1322,7 @@ async fn get_group_messages_impl(
         // `>= mirror_threshold` local subscribers: Auto-Mirror Promotion!
         // Sync latest epoch & incremental messages from upstream into local `GroupStore`.
         let sync_url = format!(
-            "{}/groups/{}/messages?after_seq={}&limit={}",
+            "{}/api/v1/groups/{}/messages?after_seq={}&limit={}",
             mirror_state.upstream_relay,
             group_id,
             mirror_state.last_synced_seq,
@@ -1504,7 +1507,7 @@ async fn get_write_policy_impl(
             Err(error) => return group_error_response(error),
         };
         let response = match client
-            .get(format!("{upstream}/groups/{group_id}/write-policy"))
+            .get(format!("{upstream}/api/v1/groups/{group_id}/write-policy"))
             .send()
             .await
         {
@@ -1590,7 +1593,7 @@ async fn put_write_price_impl(
             Err(error) => return group_error_response(error),
         };
         let response = match client
-            .put(format!("{upstream}/groups/{group_id}/write-price"))
+            .put(format!("{upstream}/api/v1/groups/{group_id}/write-price"))
             .header(header::CONTENT_TYPE, "application/json")
             .body(serde_json::to_vec(&record).unwrap_or_default())
             .send()
@@ -1801,7 +1804,7 @@ mod tests {
         let put = |body: Vec<u8>| {
             Request::builder()
                 .method("PUT")
-                .uri(format!("/groups/{group_id}/messages"))
+                .uri(format!("/api/v1/groups/{group_id}/messages"))
                 .header("content-type", "application/json")
                 .body(Body::from(body))
                 .unwrap()
@@ -1825,7 +1828,7 @@ mod tests {
     #[tokio::test]
     async fn object_store_errors_are_logged_and_answered_without_endpoint_or_key() {
         use crate::store::large_values::ObjectStoreError;
-        let detail = "S3 PUT http://minio.internal:9000/frank-bucket/lab/groups/sha256/ab \
+        let detail = "S3 PUT http://minio.internal:9000/frank-bucket/lab/api/v1/groups/sha256/ab \
                       returned HTTP 403: <Error><Code>AccessDenied</Code></Error>";
         for (error, status) in [
             (
@@ -1970,7 +1973,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::builder()
-                        .uri(format!("/groups/{}/epochs", "00".repeat(32)))
+                        .uri(format!("/api/v1/groups/{}/epochs", "00".repeat(32)))
                         .header(HEADER_GROUP_UPSTREAM_RELAY, origin)
                         .body(Body::empty())
                         .unwrap(),
@@ -2016,7 +2019,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{group_id}/epochs"))
+                    .uri(format!("/api/v1/groups/{group_id}/epochs"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&forged_epoch).unwrap()))
                     .unwrap(),
@@ -2025,13 +2028,13 @@ mod tests {
             .unwrap();
         assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
 
-        // 1. PUT /groups/:group_id/epochs (epoch 0) -> 200 OK
+        // 1. PUT /api/v1/groups/:group_id/epochs (epoch 0) -> 200 OK
         let res = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{group_id}/epochs"))
+                    .uri(format!("/api/v1/groups/{group_id}/epochs"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&epoch0).unwrap()))
                     .unwrap(),
@@ -2049,7 +2052,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{group_id}/epochs"))
+                    .uri(format!("/api/v1/groups/{group_id}/epochs"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&epoch0).unwrap()))
                     .unwrap(),
@@ -2058,7 +2061,7 @@ mod tests {
             .unwrap();
         assert_eq!(res_conflict.status(), StatusCode::CONFLICT);
 
-        // 3. PUT /groups/:group_id/messages signed by valid W_{G,0} -> 200 OK
+        // 3. PUT /api/v1/groups/:group_id/messages signed by valid W_{G,0} -> 200 OK
         let mut msg = GroupMessageEnvelope {
             group_id: group_id.clone(),
             epoch: 0,
@@ -2073,7 +2076,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{group_id}/messages"))
+                    .uri(format!("/api/v1/groups/{group_id}/messages"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&paid(&msg)).unwrap()))
                     .unwrap(),
@@ -2082,7 +2085,7 @@ mod tests {
             .unwrap();
         assert_eq!(res_msg.status(), StatusCode::OK);
 
-        // 4. PUT /groups/:group_id/messages signed by outsider key -> 403 Forbidden
+        // 4. PUT /api/v1/groups/:group_id/messages signed by outsider key -> 403 Forbidden
         let (outsider_sk, _) = keypair(99);
         let mut bad_msg = msg.clone();
         bad_msg.write_sig = sign_digest(&outsider_sk, &bad_msg.signing_digest().unwrap());
@@ -2091,7 +2094,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{group_id}/messages"))
+                    .uri(format!("/api/v1/groups/{group_id}/messages"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&paid(&bad_msg)).unwrap()))
                     .unwrap(),
@@ -2100,13 +2103,15 @@ mod tests {
             .unwrap();
         assert_eq!(res_bad.status(), StatusCode::FORBIDDEN);
 
-        // 5. GET /groups/:group_id/messages without or with wrong X-Group-Read-Token -> 403 Forbidden
+        // 5. GET /api/v1/groups/:group_id/messages without or with wrong X-Group-Read-Token -> 403 Forbidden
         let res_no_token = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -2114,12 +2119,14 @@ mod tests {
             .unwrap();
         assert_eq!(res_no_token.status(), StatusCode::FORBIDDEN);
 
-        // 6. GET /groups/:group_id/messages with valid X-Group-Read-Token -> 200 OK
+        // 6. GET /api/v1/groups/:group_id/messages with valid X-Group-Read-Token -> 200 OK
         let res_get = app
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .header(HEADER_GROUP_READ_TOKEN, &read_token_0)
                     .body(Body::empty())
                     .unwrap(),
@@ -2194,7 +2201,7 @@ mod tests {
                 .oneshot(
                     Request::builder()
                         .uri(format!(
-                            "/groups/{group_id}/messages?after_seq={cursor}&limit=500"
+                            "/api/v1/groups/{group_id}/messages?after_seq={cursor}&limit=500"
                         ))
                         .header(HEADER_GROUP_UPSTREAM_RELAY, &origin)
                         .header(HEADER_GROUP_READ_TOKEN, &read_token)
@@ -2375,7 +2382,7 @@ mod tests {
             let client = reqwest::Client::new();
             let send = || {
                 client
-                    .put(format!("{origin}/groups/{id}/messages"))
+                    .put(format!("{origin}/api/v1/groups/{id}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(serde_json::to_vec(&paid_for(&origin, &message)).unwrap())
                     .send()
@@ -2461,7 +2468,7 @@ mod tests {
         let (id, write_sk) = hosted_group(&store, 7);
         let message = sealed(&id, &write_sk, 1);
         let (host, task) = spawn_group_router(store.clone()).await;
-        let url = format!("{host}/groups/{id}/messages");
+        let url = format!("{host}/api/v1/groups/{id}/messages");
         let burn = TEST_PAYEE;
         let host_origin = canonical(&host);
         let other = |payment: GroupWritePaymentWire| GroupWriteRequest {
@@ -2608,7 +2615,7 @@ mod tests {
         let store = GroupStore::new_temporary();
         let (id, write_sk) = hosted_group(&store, 7);
         let (host, task) = spawn_group_router(store.clone()).await;
-        let url = format!("{host}/groups/{id}/messages");
+        let url = format!("{host}/api/v1/groups/{id}/messages");
         let message = sealed(&id, &write_sk, 1);
         let first = paid_for(&host, &message);
         // The other device's payment for the same write: other bytes, so another hash.
@@ -2666,7 +2673,7 @@ mod tests {
         let store = GroupStore::new_temporary();
         let (id, write_sk) = hosted_group(&store, 7);
         let (host, task) = spawn_group_router(store.clone()).await;
-        let url = format!("{host}/groups/{id}/messages");
+        let url = format!("{host}/api/v1/groups/{id}/messages");
         let price = |version: u64, price_wei: u128| {
             let (root_sk, root_pk) = keypair(7);
             crate::group_write_payment::GroupWritePrice {
@@ -2736,7 +2743,7 @@ mod tests {
 
         // Paid to the home relay instead of the host: the host refuses it, through the proxy.
         let misdirected = put_json(
-            format!("{home}/groups/{id}/messages"),
+            format!("{home}/api/v1/groups/{id}/messages"),
             Some(&host),
             &paid_for(&home, &message),
         )
@@ -2745,7 +2752,7 @@ mod tests {
         assert!(host_store.list_messages(&id, 0, 10).unwrap().is_empty());
 
         let proxied = put_json(
-            format!("{home}/groups/{id}/messages"),
+            format!("{home}/api/v1/groups/{id}/messages"),
             Some(&host),
             &paid_for(&host, &message),
         )
@@ -2759,7 +2766,7 @@ mod tests {
         // The policy a writer reads through its home relay is the host's.
         let policy: GroupWritePolicyBody = serde_json::from_slice(
             &reqwest::Client::new()
-                .get(format!("{home}/groups/{id}/write-policy"))
+                .get(format!("{home}/api/v1/groups/{id}/write-policy"))
                 .header(HEADER_GROUP_UPSTREAM_RELAY, &host)
                 .send()
                 .await
@@ -2784,7 +2791,7 @@ mod tests {
         assert_eq!(same_id, id);
         let (other, other_task) = spawn_group_router(replica_of_group.clone()).await;
         let replay = put_json(
-            format!("{other}/groups/{id}/messages"),
+            format!("{other}/api/v1/groups/{id}/messages"),
             None,
             &paid_for(&host, &message),
         )
@@ -2819,7 +2826,7 @@ mod tests {
                     .oneshot(
                         Request::builder()
                             .method("PUT")
-                            .uri(format!("/groups/{id}/messages"))
+                            .uri(format!("/api/v1/groups/{id}/messages"))
                             .header("content-type", "application/json")
                             .body(Body::from(body))
                             .unwrap(),
@@ -2923,7 +2930,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{id}/messages"))
+                    .uri(format!("/api/v1/groups/{id}/messages"))
                     .header("content-type", "application/json")
                     .header(HEADER_GROUP_UPSTREAM_RELAY, "https://no-such-relay.invalid")
                     .body(Body::from(serde_json::to_vec(&paid(&message)).unwrap()))
@@ -2966,7 +2973,7 @@ mod tests {
         };
         let policy = || async {
             let body: GroupWritePolicyBody = reqwest::Client::new()
-                .get(format!("{home}/groups/{id}/write-policy"))
+                .get(format!("{home}/api/v1/groups/{id}/write-policy"))
                 .header(HEADER_GROUP_UPSTREAM_RELAY, &host)
                 .send()
                 .await
@@ -2986,7 +2993,10 @@ mod tests {
             (body.price_wei, body.price_version)
         };
         let set = |body: serde_json::Value| {
-            let (url, host) = (format!("{home}/groups/{id}/write-price"), host.clone());
+            let (url, host) = (
+                format!("{home}/api/v1/groups/{id}/write-price"),
+                host.clone(),
+            );
             async move { put_json(url, Some(&host), &body).await }
         };
         assert_eq!(policy().await, (TEST_PRICE.to_string(), 0));
@@ -3037,7 +3047,7 @@ mod tests {
         // A write paying the minimum is now underpaid, and nothing is stored.
         let message = sealed(&id, &write_sk, 1);
         let refused = put_json(
-            format!("{home}/groups/{id}/messages"),
+            format!("{home}/api/v1/groups/{id}/messages"),
             Some(&host),
             &paid_for(&host, &message),
         )
@@ -3059,7 +3069,7 @@ mod tests {
             )),
         };
         let accepted = put_json(
-            format!("{home}/groups/{id}/messages"),
+            format!("{home}/api/v1/groups/{id}/messages"),
             Some(&host),
             &paid_at_price,
         )
@@ -3077,7 +3087,7 @@ mod tests {
         assert_eq!(policy().await, ((TEST_PRICE * 2).to_string(), 2));
         let next = sealed(&id, &write_sk, 2);
         let response = put_json(
-            format!("{host}/groups/{id}/messages"),
+            format!("{host}/api/v1/groups/{id}/messages"),
             None,
             &GroupWriteRequest {
                 envelope: next.clone(),
@@ -3115,7 +3125,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{id}/messages"))
+                    .uri(format!("/api/v1/groups/{id}/messages"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&paid(&message)).unwrap()))
                     .unwrap(),
@@ -3141,7 +3151,7 @@ mod tests {
                 .oneshot(
                     Request::builder()
                         .method("PUT")
-                        .uri(format!("/groups/{id}/messages"))
+                        .uri(format!("/api/v1/groups/{id}/messages"))
                         .header("content-type", "application/json")
                         .body(Body::from(serde_json::to_vec(body).unwrap()))
                         .unwrap(),
@@ -3248,7 +3258,7 @@ mod tests {
         let router = test_router(home.clone());
         let read = |after| {
             Request::builder()
-                .uri(format!("/groups/{id}/messages?after_seq={after}"))
+                .uri(format!("/api/v1/groups/{id}/messages?after_seq={after}"))
                 .header(HEADER_GROUP_UPSTREAM_RELAY, &origin)
                 .header(HEADER_GROUP_READ_TOKEN, &read_token)
                 .body(Body::empty())
@@ -3269,7 +3279,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{id}/messages"))
+                    .uri(format!("/api/v1/groups/{id}/messages"))
                     .header(HEADER_GROUP_UPSTREAM_RELAY, &origin)
                     .header("content-type", "application/json")
                     .body(Body::from(
@@ -3319,7 +3329,7 @@ mod tests {
             .unwrap();
         assert_eq!(home.get_current_epoch(&id).unwrap().unwrap().epoch, 0);
         for route in [true, false] {
-            let mut request = Request::builder().uri(format!("/groups/{id}/epochs"));
+            let mut request = Request::builder().uri(format!("/api/v1/groups/{id}/epochs"));
             if route {
                 request = request.header(HEADER_GROUP_UPSTREAM_RELAY, &origin);
             }
@@ -3497,7 +3507,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::builder()
-                        .uri(format!("/groups/{group_id}/messages"))
+                        .uri(format!("/api/v1/groups/{group_id}/messages"))
                         .header(HEADER_GROUP_UPSTREAM_RELAY, origin)
                         .header(HEADER_GROUP_READ_TOKEN, token)
                         .header(HEADER_GROUP_SUBSCRIBER_TAG, "attacker")
@@ -3516,7 +3526,9 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .header(HEADER_GROUP_READ_TOKEN, &read_token_hex)
                     .header(HEADER_GROUP_UPSTREAM_RELAY, &upstream_url)
                     .header(HEADER_GROUP_SUBSCRIBER_TAG, "sub-alice")
@@ -3553,7 +3565,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::builder()
-                        .uri(format!("/groups/{group_id}/messages"))
+                        .uri(format!("/api/v1/groups/{group_id}/messages"))
                         .header(HEADER_GROUP_UPSTREAM_RELAY, origin)
                         .header(HEADER_GROUP_READ_TOKEN, token)
                         .header(HEADER_GROUP_SUBSCRIBER_TAG, "untrusted")
@@ -3578,7 +3590,9 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .header(HEADER_GROUP_READ_TOKEN, &read_token_hex)
                     .header(HEADER_GROUP_UPSTREAM_RELAY, &upstream_url)
                     .header(HEADER_GROUP_SUBSCRIBER_TAG, "sub-bob")
@@ -3620,7 +3634,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{group_id}/messages"))
+                    .uri(format!("/api/v1/groups/{group_id}/messages"))
                     .header("content-type", "application/json")
                     .body(Body::from(
                         serde_json::to_vec(&paid(&local_message)).unwrap(),
@@ -3674,7 +3688,7 @@ mod tests {
         let mut notifications = bus.subscribe_group(&id).await.unwrap();
         let app = Router::new()
             .route(
-                "/groups/:group_id/messages",
+                "/api/v1/groups/:group_id/messages",
                 routing::put(handle_put_group_message_store),
             )
             .layer(Extension(store.clone()))
@@ -3693,7 +3707,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{id}/messages"))
+                    .uri(format!("/api/v1/groups/{id}/messages"))
                     .header("content-type", "application/json")
                     .body(Body::from(serde_json::to_vec(&paid(&envelope)).unwrap()))
                     .unwrap(),
@@ -3742,7 +3756,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("PUT")
-                    .uri(format!("/groups/{id}/messages"))
+                    .uri(format!("/api/v1/groups/{id}/messages"))
                     .header("content-type", "application/cbor")
                     .body(Body::from(cbor))
                     .unwrap(),

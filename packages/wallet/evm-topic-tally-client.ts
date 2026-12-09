@@ -304,7 +304,7 @@ async function traverse(
             throw new Error('Forum snapshot lifetime limit')
           const bytes = await request(
             params.relayBaseUrl.replace(/\/+$/, '') +
-              '/message/monad/topics' +
+              '/api/v1/topics' +
               (family === TYPE_FORUM_DISCOVERY_PAGE ? '/discover' : ''),
             family === TYPE_FORUM_TOPIC_PAGE
               ? {
@@ -502,7 +502,7 @@ export async function fetchMonadTopicPostView(params: {
       const viewFrame = parsed(
         await request(
           params.relayBaseUrl.replace(/\/+$/, '') +
-            '/message/monad/topics/' +
+            '/api/v1/topics/' +
             params.payloadHashHex,
           {},
           params.signal,

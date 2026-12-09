@@ -118,7 +118,7 @@ describe('claimUsername', () => {
       subject: SUBJECT,
     })
     expect(calls).toHaveLength(1)
-    expect(calls[0].url).toBe(`${RELAY}/directory/user/alice`)
+    expect(calls[0].url).toBe(`${RELAY}/api/v1/directory/user/alice`)
     expect(calls[0].method).toBe('PUT')
     const sent = SignedPayload.deserializeBinary(calls[0].body!)
     expect(Buffer.from(sent.getPayload_asU8()).toString('utf8')).toBe(
@@ -202,7 +202,7 @@ describe('lookupUsername', () => {
       fetch,
     })
     expect(calls[0]).toMatchObject({
-      url: `${RELAY}/directory/user/alice`,
+      url: `${RELAY}/api/v1/directory/user/alice`,
       method: 'GET',
     })
     expect(entry).toEqual({
@@ -261,7 +261,7 @@ describe('searchUsernames and usernamesOfAddresses', () => {
       limit: 5,
       fetch,
     })
-    expect(calls[0].url).toBe(`${RELAY}/directory/users?prefix=ali&limit=5`)
+    expect(calls[0].url).toBe(`${RELAY}/api/v1/directory/users?prefix=ali&limit=5`)
     expect(found.map(entry => entry.username)).toEqual(['alice', 'alicia'])
   })
 
@@ -291,7 +291,7 @@ describe('searchUsernames and usernamesOfAddresses', () => {
       fetch,
     })
     expect(calls[0].url).toBe(
-      `${RELAY}/directory/users?addresses=${ADDRESS},${other}`,
+      `${RELAY}/api/v1/directory/users?addresses=${ADDRESS},${other}`,
     )
     expect(found).toEqual([
       { username: 'alice', address: ADDRESS, subject: SUBJECT },

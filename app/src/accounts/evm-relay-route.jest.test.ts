@@ -36,7 +36,7 @@ it('requires the exact advertised Hyperliquid RPC route before opening custody',
   await expect(
     verifyEvmRelayRoute(config, undefined, request),
   ).resolves.toBeUndefined()
-  expect(request).toHaveBeenCalledWith('https://relay.example/chains', {
+  expect(request).toHaveBeenCalledWith('https://relay.example/api/v1/chains', {
     cache: 'no-store',
     signal: undefined,
   })

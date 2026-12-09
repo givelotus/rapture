@@ -383,18 +383,18 @@ pub fn router(runtime: Arc<DirectoryRuntime>, quota_backend: QuotaBackend) -> Ro
         .route_layer(from_fn(prepare_put));
     Router::new()
         .route(
-            "/directory/v1/:network/:subject/:leaf",
+            "/api/v1/directory/:network/:subject/:leaf",
             routing::get(lookup).merge(publish),
         )
         .route(
-            "/directory/v1/:network/:subject/statements/:t1",
+            "/api/v1/directory/:network/:subject/statements/:t1",
             routing::get(historical),
         )
         .route(
-            "/directory/v1/:network/accounts",
+            "/api/v1/directory/:network/accounts",
             routing::get(new_accounts),
         )
-        .route("/relay/v1/info", routing::get(info))
+        .route("/api/v1/relay/info", routing::get(info))
         .layer(Extension(routes))
 }
 #[cfg(test)]

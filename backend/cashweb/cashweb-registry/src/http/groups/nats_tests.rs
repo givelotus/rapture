@@ -17,15 +17,15 @@ async fn replica(
     // Same production handlers as router_with_store, with distinct configured Core NATS clients.
     let router = Router::new()
         .route(
-            "/groups/:group_id/live",
+            "/api/v1/groups/:group_id/live",
             routing::get(live::handle_live_store),
         )
         .route(
-            "/groups/:group_id/epochs",
+            "/api/v1/groups/:group_id/epochs",
             routing::put(handle_put_group_epoch_store).get(handle_get_group_epoch_store),
         )
         .route(
-            "/groups/:group_id/messages",
+            "/api/v1/groups/:group_id/messages",
             routing::put(handle_put_group_message_store).get(handle_get_group_messages_store),
         )
         .layer(Extension(store))
@@ -84,7 +84,7 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
         },
     );
     let http = reqwest::Client::new();
-    http.put(format!("{producer}/groups/{group_id}/epochs"))
+    http.put(format!("{producer}/api/v1/groups/{group_id}/epochs"))
         .header(header::CONTENT_TYPE, "application/json")
         .body(serde_json::to_vec(&epoch).unwrap())
         .send()
@@ -93,7 +93,7 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
         .error_for_status()
         .unwrap();
     let ws_url = format!(
-        "{}/groups/{group_id}/live",
+        "{}/api/v1/groups/{group_id}/live",
         consumer.replace("http://", "ws://")
     );
     let auth = serde_json::json!({"epoch": 0, "read_token": token_hex}).to_string();
@@ -133,7 +133,7 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
         message
     };
     let append = |message: GroupMessageEnvelope| {
-        let url = format!("{producer}/groups/{group_id}/messages");
+        let url = format!("{producer}/api/v1/groups/{group_id}/messages");
         let http = http.clone();
         async move {
             let bytes = http
@@ -161,7 +161,9 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
         .unwrap();
     assert_eq!(wake.into_text().unwrap(), "{\"type\":\"group-wakeup\"}");
     let page = http
-        .get(format!("{consumer}/groups/{group_id}/messages?after_seq=0"))
+        .get(format!(
+            "{consumer}/api/v1/groups/{group_id}/messages?after_seq=0"
+        ))
         .header(HEADER_GROUP_READ_TOKEN, &token_hex)
         .send()
         .await
@@ -193,7 +195,7 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
     assert_eq!(wake.into_text().unwrap(), "{\"type\":\"group-wakeup\"}");
     let page = http
         .get(format!(
-            "{consumer}/groups/{group_id}/messages?after_seq={}",
+            "{consumer}/api/v1/groups/{group_id}/messages?after_seq={}",
             first.server_seq
         ))
         .header(HEADER_GROUP_READ_TOKEN, &token_hex)

@@ -396,7 +396,7 @@ describe('ElectrumClient', () => {
 
     it('connects to relay capability WS endpoint and multiplexes requests and push notifications', async () => {
       const relayWsUrl =
-        'wss://relay.frank.internal/chain-rpc/btc-mainnet/cap/test-token-abcdef/ws'
+        'wss://relay.frank.internal/api/v1/chain-rpc/btc-mainnet/cap/test-token-abcdef/ws'
       client = new ElectrumClient({
         endpoints: [relayWsUrl],
         WebSocketClass: MockWebSocket,

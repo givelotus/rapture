@@ -15,7 +15,7 @@ export function relayElectrumUrl(
   chainIdentifier: string
 ): string {
   const url = new URL(
-    `${relayBaseUrl.replace(/\/+$/, "")}/chain-rpc/${chainIdentifier}/electrum`
+    `${relayBaseUrl.replace(/\/+$/, "")}/api/v1/chain-rpc/${chainIdentifier}/electrum`
   );
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("Relay base URL must be http(s)");

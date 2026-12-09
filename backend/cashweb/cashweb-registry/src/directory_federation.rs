@@ -256,7 +256,10 @@ impl Federation {
     }
     /// Copy `subject`'s whole chain from one peer and verify it into this relay's directory.
     async fn pull(&self, runtime: &DirectoryRuntime, peer: &Url, network: &str, subject: &str) {
-        let url = join(peer, &format!("/directory/v1/{network}/{subject}/chain"));
+        let url = join(
+            peer,
+            &format!("/api/v1/directory/{network}/{subject}/chain"),
+        );
         let Some(response) = self.fetch(url).await else {
             return;
         };
@@ -308,7 +311,7 @@ impl Federation {
         for peer in &self.peers {
             let url = join(
                 peer,
-                &format!("/directory/v1/{network}/address/{}", address.to_hex()),
+                &format!("/api/v1/directory/{network}/address/{}", address.to_hex()),
             );
             let Some(response) = self.fetch(url).await else {
                 continue;
@@ -343,7 +346,10 @@ impl Federation {
             let Ok(permit) = self.announcements.clone().try_acquire_owned() else {
                 return;
             };
-            let url = join(peer, &format!("/directory/v1/{network}/{subject}/announce"));
+            let url = join(
+                peer,
+                &format!("/api/v1/directory/{network}/{subject}/announce"),
+            );
             let client = self.client.clone();
             tokio::spawn(async move {
                 let _ = client.post(url).header(REPLICA_HEADER, "1").send().await;
@@ -368,7 +374,7 @@ impl Federation {
                     continue;
                 }
             }
-            if let Some(response) = self.fetch(join(peer, "/relay/v1/info")).await {
+            if let Some(response) = self.fetch(join(peer, "/api/v1/relay/info")).await {
                 let info = Self::body(response, 16 * 1024)
                     .await
                     .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
@@ -409,7 +415,7 @@ impl Federation {
             for _ in 0..100_000 {
                 let mut url = join(
                     peer,
-                    &format!("/directory/v1/{network}/subjects?limit={LIST_PAGE}"),
+                    &format!("/api/v1/directory/{network}/subjects?limit={LIST_PAGE}"),
                 );
                 if let Some(after) = &after {
                     url.push_str(&format!("&after={after}"));
@@ -525,7 +531,7 @@ impl Federation {
                     .client
                     .put(join(
                         &target,
-                        &format!("/directory/v1/{}/{}/head", row.network, row.sender),
+                        &format!("/api/v1/directory/{}/{}/head", row.network, row.sender),
                     ))
                     .header("content-type", MEDIA)
                     .header(REPLICA_HEADER, "1")
@@ -536,7 +542,7 @@ impl Federation {
         }
         let answer = match self
             .client
-            .put(join(&target, "/message"))
+            .put(join(&target, "/api/v1/message"))
             .header("content-type", &row.content_type)
             .body(body)
             .send()

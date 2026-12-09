@@ -234,15 +234,15 @@ describe('checkCors (#361)', () => {
     expect((await checkCors(handle)).ok).toBe(true)
     const actual = seen.filter(row => row.method !== 'OPTIONS')
     expect(actual.map(row => [row.method, row.url])).toEqual([
-      ['POST', '/chain-rpc/monad-testnet/rpc'],
-      ['PUT', '/message/monad/topics'],
-      ['PUT', '/message/monad/topics/vote'],
-      ['POST', '/message/monad/topics/status'],
-      ['GET', '/message/monad/topics?topic=news'],
-      ['GET', '/message/monad/topics/discover'],
-      ['GET', `/message/monad/topics/${'00'.repeat(32)}`],
+      ['POST', '/api/v1/chain-rpc/monad-testnet/rpc'],
+      ['PUT', '/api/v1/topics'],
+      ['PUT', '/api/v1/topics/vote'],
+      ['POST', '/api/v1/topics/status'],
+      ['GET', '/api/v1/topics?topic=news'],
+      ['GET', '/api/v1/topics/discover'],
+      ['GET', `/api/v1/topics/${'00'.repeat(32)}`],
     ])
-    const forum = actual.filter(row => row.url?.startsWith('/message/'))
+    const forum = actual.filter(row => row.url?.startsWith('/api/v1/topics'))
     for (const row of forum) expect(row.headers.accept).toBe('application/cbor')
     for (const row of forum.filter(row => row.method !== 'GET')) {
       expect(row.headers['content-type']).toBe('application/cbor')

@@ -552,7 +552,8 @@ let mockRelayCount = 0
 function relayAdvertising(route: Record<string, unknown> | undefined) {
   mockRelay = `https://relay-${++mockRelayCount}.invalid`
   const request = jest.fn(async (url: string) => {
-    if (url !== `${mockRelay}/chains`) throw new Error(`unexpected ${url}`)
+    if (url !== `${mockRelay}/api/v1/chains`)
+      throw new Error(`unexpected ${url}`)
     return {
       ok: true,
       json: async () => ({ schema_version: 1, chains: route ? [route] : [] }),
@@ -657,7 +658,8 @@ describe('a network whose registry row requires an operator block checkpoint', (
     const renewed = { blockNumber: 7_000, blockHash: '0x' + 'cd'.repeat(32) }
     let route = regtestRoute(advertised)
     const discovery = jest.fn(async (url: string) => {
-      if (url !== `${mockRelay}/chains`) throw new Error(`unexpected ${url}`)
+      if (url !== `${mockRelay}/api/v1/chains`)
+        throw new Error(`unexpected ${url}`)
       return {
         ok: true,
         json: async () => ({ schema_version: 1, chains: [route] }),

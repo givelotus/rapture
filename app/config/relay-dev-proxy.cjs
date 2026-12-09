@@ -14,25 +14,10 @@ const DEFAULT_RELAY_PORT = 8098
 /** Every relay route prefix the app asks for. A route missing here is answered 404 by the
  * dev server itself, which the app would read as "this relay does not serve that". */
 const RELAY_ROUTES = [
-  { path: '/chains' },
-  { path: '/peers' },
-  { path: '/metadata' },
-  { path: '/messages' },
-  { path: '/message', ws: true },
-  { path: '/chain-rpc', ws: true },
-  { path: '/directory' },
-  // Group chat: epochs, messages and the /groups/:id/live wake socket.
-  { path: '/groups', ws: true },
-  // Usernames and forum topics.
-  { path: '/usernames' },
-  { path: '/topics' },
-  { path: '/relay' },
-  { path: '/address' },
-  { path: '/profiles' },
-  // Prices and energy: GET /oracle/v1/feed (docs/protocol/oracle/README.md).
-  { path: '/oracle' },
-  // WebPush VAPID public key discovery: GET /push/vapid-public-key (#384).
-  { path: '/push' },
+  // All standardized relay HTTP and WebSocket routes live under `/api/v1/...`.
+  { path: '/api', ws: true },
+  // RFC 8615 domain discovery document stays at the root.
+  { path: '/.well-known/cashweb.json' },
 ]
 
 function httpUrl(value) {

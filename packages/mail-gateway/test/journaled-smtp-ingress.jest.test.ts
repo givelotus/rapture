@@ -152,7 +152,7 @@ describe('direct SMTP durable ingress', () => {
     const relayAccount = `0x${'b'.repeat(40)}`;
     const issuedMailbox = jest.fn(() => undefined);
     const fetchImpl = jest.fn(async (url: string | URL) => {
-      if (String(url).endsWith('/usernames/alice_frank')) {
+      if (String(url).endsWith('/api/v1/directory/user/alice_frank')) {
         return {
           ok: true,
           json: async () => ({ username: 'alice_frank', address: relayAccount }),

@@ -501,7 +501,7 @@ export async function fetchRelayBinding(params: {
   const response = await axios({
     method: 'get',
     ...(params.signal ? { signal: params.signal } : {}),
-    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/relay/v1/info`,
+    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/relay/info`,
     headers: { accept: 'application/json' },
     responseType: 'json',
   })
@@ -894,7 +894,7 @@ export async function registerMonadIdentityCbor(params: {
   await axios({
     method: 'put',
     ...(params.signal ? { signal: params.signal } : {}),
-    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/metadata/${
+    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
       params.identity.address.raw
     }`,
     data: Buffer.from(body),
@@ -920,7 +920,7 @@ export async function registerMonadIdentity(params: {
   const body = buildSignedAddressMetadata(params.identity, params.profile)
   await axios({
     method: 'put',
-    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/metadata/${
+    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
       params.identity.address.raw
     }`,
     data: body,
@@ -1282,7 +1282,7 @@ export async function fetchMonadIdentityPubKey(params: {
   try {
     const response = await axios({
       method: 'get',
-      url: `${params.relayBaseUrl.replace(/\/+$/, '')}/metadata/${
+      url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
         params.address
       }`,
       responseType: 'arraybuffer',
@@ -1324,7 +1324,7 @@ export async function fetchEvmProfileSnapshot(params: {
     const response = await axios({
       method: 'get',
       ...(params.signal ? { signal: params.signal } : {}),
-      url: `${params.relayBaseUrl.replace(/\/+$/, '')}/metadata/${
+      url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
         params.address.raw
       }`,
       responseType: 'arraybuffer',
@@ -1387,37 +1387,17 @@ export interface MonadProfileListingEntry {
  * that message for why (wire-identical to the backend's embedded-message field either way) -- so
  * it's decoded here via `SignedPayload.deserializeBinary` rather than a nested-message getter.
  * Transparently supports both CBOR and legacy protobuf representations. */
-function isNotFoundError(err: unknown): boolean {
-  if (!err) return false
-  const anyErr = err as any
-  return anyErr.response?.status === 404 || anyErr.status === 404
-}
-
 export async function fetchMonadProfilesSince(params: {
   relayBaseUrl: string
   sinceMs: number
 }): Promise<MonadProfileListingEntry[]> {
   const baseUrl = params.relayBaseUrl.replace(/\/+$/, '')
-  let response: any
-  try {
-    response = await axios({
-      method: 'get',
-      url: `${baseUrl}/profiles`,
-      params: { since: params.sinceMs },
-      responseType: 'arraybuffer',
-    })
-  } catch (err) {
-    if (isNotFoundError(err)) {
-      response = await axios({
-        method: 'get',
-        url: `${baseUrl}/metadata/monad`,
-        params: { since: params.sinceMs },
-        responseType: 'arraybuffer',
-      })
-    } else {
-      throw err
-    }
-  }
+  const response = await axios({
+    method: 'get',
+    url: `${baseUrl}/api/v1/profiles`,
+    params: { since: params.sinceMs },
+    responseType: 'arraybuffer',
+  })
   const decoded = ListMonadProfilesResponse.deserializeBinary(
     new Uint8Array(response.data),
   )
@@ -1440,7 +1420,7 @@ export async function fetchMonadProfilesSince(params: {
  * reference for callers deciding what to ask for. */
 export const MONAD_PROFILE_SEARCH_MAX_RESULTS = 100
 
-/** `GET /profiles/search?prefix=<text>&limit=<n>` (canonical) / `/metadata/monad/search`:
+/** `GET /api/v1/profiles/search?prefix=<text>&limit=<n>`:
  * prefix-search registered profiles by their normalized (lowercased) `display_name`, matching case-insensitively.
  * `limit` defaults to the relay's own default (currently 20) when omitted, and is clamped to
  * `MONAD_PROFILE_SEARCH_MAX_RESULTS` server-side regardless of what's requested.
@@ -1455,26 +1435,12 @@ export async function searchMonadProfiles(params: {
     prefix: params.prefix,
     ...(params.limit === undefined ? {} : { limit: params.limit }),
   }
-  let response: any
-  try {
-    response = await axios({
-      method: 'get',
-      url: `${baseUrl}/profiles/search`,
-      params: queryParams,
-      responseType: 'arraybuffer',
-    })
-  } catch (err) {
-    if (isNotFoundError(err)) {
-      response = await axios({
-        method: 'get',
-        url: `${baseUrl}/metadata/monad/search`,
-        params: queryParams,
-        responseType: 'arraybuffer',
-      })
-    } else {
-      throw err
-    }
-  }
+  const response = await axios({
+    method: 'get',
+    url: `${baseUrl}/api/v1/profiles/search`,
+    params: queryParams,
+    responseType: 'arraybuffer',
+  })
   const decoded = ListMonadProfilesResponse.deserializeBinary(
     new Uint8Array(response.data),
   )
@@ -1505,7 +1471,7 @@ export interface CuratedDefaultContact {
   name: string
 }
 
-/** `GET /profiles/curated-defaults` (canonical) / `/metadata/monad/curated-defaults`:
+/** `GET /api/v1/profiles/curated-defaults`:
  * fetches the relay's operator-curated list of default contacts, shown to a fresh user
  * before they've added anyone themselves.
  * Fails soft (empty array) on any error -- this is a nice-to-have UX seed, not something that
@@ -1515,24 +1481,11 @@ export async function fetchCuratedDefaultContacts(params: {
 }): Promise<CuratedDefaultContact[]> {
   const baseUrl = params.relayBaseUrl.replace(/\/+$/, '')
   try {
-    let data: any
-    try {
-      const response = await axios({
-        method: 'get',
-        url: `${baseUrl}/profiles/curated-defaults`,
-      })
-      data = response.data
-    } catch (err) {
-      if (isNotFoundError(err)) {
-        const response = await axios({
-          method: 'get',
-          url: `${baseUrl}/metadata/monad/curated-defaults`,
-        })
-        data = response.data
-      } else {
-        throw err
-      }
-    }
+    const response = await axios({
+      method: 'get',
+      url: `${baseUrl}/api/v1/profiles/curated-defaults`,
+    })
+    const data = response.data
     if (Array.isArray(data?.entries)) {
       return data.entries
     }

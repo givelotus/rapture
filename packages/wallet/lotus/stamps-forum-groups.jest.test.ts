@@ -625,7 +625,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       postFrame,
     });
     expect(postRes.transactionHashes).toHaveLength(1);
-    expect(receivedUrls[0]).toBe("https://relay.example/topics");
+    expect(receivedUrls[0]).toBe("https://relay.example/api/v1/topics");
 
     // Submit Forum Down-vote right away (chaining off unconfirmed change!).
     const voteRes = await ops.submit({
@@ -635,7 +635,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       amountAtomic: 1_500n,
     });
     expect(voteRes.transactionHashes).toHaveLength(1);
-    expect(receivedUrls[1]).toBe("https://relay.example/topics/vote");
+    expect(receivedUrls[1]).toBe("https://relay.example/api/v1/topics/vote");
 
     // Verify decoded raw burn transactions match lotus_v2.rs byte-for-byte.
     const decodedPostTx = decodeLotusV2Transaction(lotusChain("regtest"), seenBurnTxs[0]!);

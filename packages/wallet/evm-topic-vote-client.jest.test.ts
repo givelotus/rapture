@@ -265,7 +265,7 @@ test.each(['up', 'down'] as const)(
       expect(result.transactionHashes[0]).toMatch(/^0x[0-9a-f]{64}$/)
       expect(http.mock.calls[0][0]).toMatchObject({
         method: 'put',
-        url: 'http://localhost/message/monad/topics/vote',
+        url: 'http://localhost/api/v1/topics/vote',
         headers: {
           'Content-Type': 'application/cbor',
           Accept: 'application/cbor',

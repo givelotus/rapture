@@ -122,7 +122,7 @@ describe('Single-Record Domain Discovery & External Naming Proofs (Issue #973)',
       expect(parseFederatedIdentifier('invalid-no-domain')).toBeUndefined();
     });
 
-    it('resolves alice@signet.mx and @bob@signet.mx with O(1) domain discovery and GET /usernames/:name', async () => {
+    it('resolves alice@signet.mx and @bob@signet.mx with O(1) domain discovery and GET /api/v1/directory/user/:name', async () => {
       const calls: string[] = [];
       const mockFetch = jest.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
@@ -139,7 +139,7 @@ describe('Single-Record Domain Discovery & External Naming Proofs (Issue #973)',
             }),
           } as Response;
         }
-        if (url === 'https://relay.signet.mx/usernames/alice') {
+        if (url === 'https://relay.signet.mx/api/v1/directory/user/alice') {
           return {
             ok: true,
             status: 200,
@@ -152,7 +152,7 @@ describe('Single-Record Domain Discovery & External Naming Proofs (Issue #973)',
             }),
           } as Response;
         }
-        if (url === 'https://relay.signet.mx/usernames/bob') {
+        if (url === 'https://relay.signet.mx/api/v1/directory/user/bob') {
           return {
             ok: true,
             status: 200,
@@ -187,8 +187,8 @@ describe('Single-Record Domain Discovery & External Naming Proofs (Issue #973)',
       // Domain discovery happened only ONCE for signet.mx across multiple user lookups
       expect(calls).toEqual([
         'https://signet.mx/.well-known/cashweb.json',
-        'https://relay.signet.mx/usernames/alice',
-        'https://relay.signet.mx/usernames/bob',
+        'https://relay.signet.mx/api/v1/directory/user/alice',
+        'https://relay.signet.mx/api/v1/directory/user/bob',
       ]);
     });
 
@@ -206,7 +206,7 @@ describe('Single-Record Domain Discovery & External Naming Proofs (Issue #973)',
             }),
           } as Response;
         }
-        if (url === 'https://relay.signet.mx/usernames/tombstoned') {
+        if (url === 'https://relay.signet.mx/api/v1/directory/user/tombstoned') {
           return {
             ok: true,
             status: 200,

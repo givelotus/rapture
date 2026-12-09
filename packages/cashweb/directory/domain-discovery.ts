@@ -239,7 +239,7 @@ export async function resolveFederatedIdentifier(
   const fetchFn = options?.fetch ?? globalThis.fetch;
   if (typeof fetchFn !== 'function') return undefined;
 
-  const lookupUrl = `${descriptor.relay}/usernames/${encodeURIComponent(parsed.username)}`;
+  const lookupUrl = `${descriptor.relay}/api/v1/directory/user/${encodeURIComponent(parsed.username)}`;
   let response: Response;
   try {
     response = await fetchFn(lookupUrl, {

@@ -87,7 +87,7 @@ export function getSolanaRpcUrls(params: {
   const urls: string[] = []
   if (params.relayBaseUrl) {
     const cleanRelay = params.relayBaseUrl.replace(/\/+$/, '')
-    urls.push(`${cleanRelay}/chain-rpc/${params.networkId}/rpc`)
+    urls.push(`${cleanRelay}/api/v1/chain-rpc/${params.networkId}/rpc`)
     // Public Solana RPC endpoints do not provide CORS headers for web app origins.
     // In browser environments with a relay reverse proxy configured, do not fail over to
     // endpoints that are guaranteed to trigger WebKit/Chromium CORS access control errors.

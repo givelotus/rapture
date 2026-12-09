@@ -73,7 +73,7 @@ integration(
     assert.deepEqual(await paidSend(homeA, id, initialEnvelope), initialReceipt)
     assert.deepEqual(await paidSend(homeB, id, initialEnvelope), initialReceipt)
     const repeatedProxyResponse = await fetch(
-      `${homeUrl}/groups/${id}/messages`,
+      `${homeUrl}/api/v1/groups/${id}/messages`,
       {
         method: 'PUT',
         headers: {

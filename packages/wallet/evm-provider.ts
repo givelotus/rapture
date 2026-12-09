@@ -472,7 +472,7 @@ function rpcAuthDigest(
         getBytes(`0x${challenge.nonce}`),
         getBytes(toBeHex(BigInt(challenge.expires_at_ms), 8)),
         getBytes(`0x${challenge.token}`),
-        toUtf8Bytes("POST\0/chain-rpc/"),
+        toUtf8Bytes("POST\0/api/v1/chain-rpc/"),
         u32be(chain.length),
         chain,
         toUtf8Bytes(`\0${resource}`),
@@ -546,9 +546,9 @@ async function issueMonadRelayRpcCapabilityWithLifecycle(
   issueResponse.assertOk();
   const capability = issueResponse.bodyJson as RelayRpcCapability;
   if (
-    !capability.rpc_path.startsWith("/chain-rpc/") ||
+    !capability.rpc_path.startsWith("/api/v1/chain-rpc/") ||
     (capability.ws_path !== undefined &&
-      !capability.ws_path.startsWith("/chain-rpc/")) ||
+      !capability.ws_path.startsWith("/api/v1/chain-rpc/")) ||
     !Number.isSafeInteger(capability.expires_at_ms) ||
     capability.expires_at_ms <= Date.now()
   ) {

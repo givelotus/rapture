@@ -901,7 +901,7 @@ async function canonicalSignedRequestWithin(
     async () => {
       phase = "challenge";
       const { head, endpoint } = await canonicalCurrent(auth, origin);
-      const challengeURL = `${origin}/message/auth/${
+      const challengeURL = `${origin}/api/v1/message/auth/${
         auth.recipient
       }?${canonicalQuery(request)}`;
       const response = await canonicalRoundTrip(
@@ -955,7 +955,7 @@ async function canonicalSignedRequestWithin(
             : "multipart/mixed",
       };
       const url =
-        `${origin}/message/${path}` +
+        `${origin}/api/v1/message/${path}` +
         (request.resource === "recovery_ack"
           ? ""
           : `?${canonicalQuery(request, challenge)}`);
@@ -1157,7 +1157,7 @@ export async function connectCanonicalMailboxStream(
     limit: 1,
     maxBytes: 0,
   };
-  const challengeURL = `${origin}/message/auth/${
+  const challengeURL = `${origin}/api/v1/message/auth/${
     params.recipient
   }?${canonicalQuery(request)}`;
 
@@ -1200,7 +1200,7 @@ export async function connectCanonicalMailboxStream(
   ) {
     query.set("ngrok-skip-browser-warning", "1");
   }
-  const wsUrl = `${wsOrigin}/message/mailbox/${
+  const wsUrl = `${wsOrigin}/api/v1/message/mailbox/${
     params.recipient
   }/ws?${query.toString()}`;
 

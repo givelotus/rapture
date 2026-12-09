@@ -23,7 +23,7 @@ async function main() {
   try {
     console.log(`stack up in ${Date.now() - startedAt} ms: relay ${stack.relayUrl}, state ${stack.stateDir}`)
     const xec = stack.chains['xec-regtest'] as EcashRegtest
-    const proxy = `${stack.relayUrl}/chain-rpc/xec-regtest/chronik`
+    const proxy = `${stack.relayUrl}/api/v1/chain-rpc/xec-regtest/chronik`
     ports.push(Number(new URL(stack.relayUrl).port), Number(new URL(xec.chronikUrl).port))
 
     // The relay started, so it found the checkpoint block on the node (it refuses to start
@@ -31,7 +31,7 @@ async function main() {
     // the block's byte order, the reverse of the usual hex.
     const block = await bytes(`${xec.chronikUrl}/block/${xec.checkpoint.height}`)
     assert.ok(block.includes(Buffer.from(xec.checkpoint.hash, 'hex').reverse()), 'checkpoint hash')
-    const chains = (await (await fetch(`${stack.relayUrl}/chains`)).json()) as {
+    const chains = (await (await fetch(`${stack.relayUrl}/api/v1/chains`)).json()) as {
       chains: Array<{ id: string; network: string; capabilities: string[] }>
     }
     assert.deepEqual(

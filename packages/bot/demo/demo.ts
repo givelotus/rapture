@@ -255,7 +255,7 @@ const fetchFn = (
 
 async function relayIsUp(relayUrl: string): Promise<boolean> {
   try {
-    const res = await fetchFn(`${relayUrl}/metadata/monad?since=${Date.now() + 86_400_000}`)
+    const res = await fetchFn(`${relayUrl}/api/v1/profiles?since=${Date.now() + 86_400_000}`)
     return res.ok
   } catch {
     return false
@@ -1015,7 +1015,7 @@ export async function startDirectoryRouteTransport(options: {
   let closing = false
   const server = httpsServer({ key: material.key, cert: material.cert }, (request, response) => {
     const path = request.url ?? ''
-    if (closing || !/^\/directory\/v1\/[a-z0-9][a-z0-9._-]{0,63}\/(02|03)[0-9a-f]{64}\/(head|statements\/[0-9a-f]{64})$/.test(path) || !['GET', 'PUT', 'OPTIONS'].includes(request.method ?? '')) { response.writeHead(closing ? 503 : 404, { 'Content-Type': 'text/plain' }); response.end(closing ? 'unavailable/not-started' : 'not-found'); return }
+    if (closing || !/^\/api\/v1\/directory\/[a-z0-9][a-z0-9._-]{0,63}\/(02|03)[0-9a-f]{64}\/(head|statements\/[0-9a-f]{64})$/.test(path) || !['GET', 'PUT', 'OPTIONS'].includes(request.method ?? '')) { response.writeHead(closing ? 503 : 404, { 'Content-Type': 'text/plain' }); response.end(closing ? 'unavailable/not-started' : 'not-found'); return }
     if (request.method === 'PUT' && request.headers['content-type'] !== 'application/vnd.frank.cbor') { response.writeHead(415); response.end(); return }
     const upstream = httpRequest({ hostname: '127.0.0.1', port: target.port, path, method: request.method, headers: { 'Content-Type': 'application/vnd.frank.cbor', Accept: 'application/vnd.frank.cbor', ...Object.fromEntries(['origin', 'access-control-request-method', 'access-control-request-headers'].flatMap(name => typeof request.headers[name] === 'string' ? [[name, request.headers[name]]] : [])) } }, reply => {
       // Preserve route-local static errors and exact CBOR success; no redirect handling.

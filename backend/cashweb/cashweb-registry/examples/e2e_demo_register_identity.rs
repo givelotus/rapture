@@ -4,7 +4,7 @@
 //! Talks over real HTTP to a running `e2e_demo_server` (see that example's docs and
 //! `examples/README.md`), building a real, correctly-signed `cashweb_payload::proto::SignedPayload`
 //! the same way `tests/test_http_endpoint.rs`/`tests/pop_live_smoke.rs` do (via this crate's own
-//! `test_instance::build_signed_metadata` helper), and `PUT`s it to `/metadata/:addr` with **no**
+//! `test_instance::build_signed_metadata` helper), and `PUT`s it to `/api/v1/metadata/:addr` with **no**
 //! `Authorization`/`pop_tx_hash` payment proof at all -- proving the request succeeds purely
 //! because POP is disabled (ticket #35), not because a payment was made.
 //!
@@ -78,7 +78,7 @@ async fn main() -> Result<()> {
     // --- PUT it, with no Authorization/pop_tx_hash query param at all. ---
     let client = reqwest::Client::new();
     let response = client
-        .put(format!("{url}/metadata/{address}"))
+        .put(format!("{url}/api/v1/metadata/{address}"))
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://e2e-demo.local")
         .body(signed_metadata.encode_to_vec())
@@ -86,7 +86,7 @@ async fn main() -> Result<()> {
         .await?;
 
     let status = response.status();
-    println!("PUT /metadata/{address} -> HTTP {status}");
+    println!("PUT /api/v1/metadata/{address} -> HTTP {status}");
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
         anyhow_bail(&format!("metadata PUT failed: HTTP {status}: {body}"));
@@ -104,10 +104,13 @@ async fn main() -> Result<()> {
 
     // --- Read it back to prove it's actually stored. ---
     let get_response = client
-        .get(format!("{url}/metadata/{address}"))
+        .get(format!("{url}/api/v1/metadata/{address}"))
         .send()
         .await?;
-    println!("GET /metadata/{address} -> HTTP {}", get_response.status());
+    println!(
+        "GET /api/v1/metadata/{address} -> HTTP {}",
+        get_response.status()
+    );
     assert!(
         get_response.status().is_success(),
         "metadata should now be readable"

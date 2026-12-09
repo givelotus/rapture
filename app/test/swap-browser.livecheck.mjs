@@ -152,7 +152,7 @@ function handleEvent(event) {
     const { status, url } = event.params.response
     const unverified404 =
       status === 404 &&
-      (url.includes('/metadata/') || url.includes('/directory/v1/'))
+      (url.includes('/api/v1/metadata/') || url.includes('/api/v1/directory/'))
     if (unverified404)
       appendEvidence(
         unverifiedLookups,

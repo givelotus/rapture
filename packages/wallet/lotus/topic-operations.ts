@@ -130,7 +130,7 @@ export function createLotusTopicOperations(
         request.kind === "post"
           ? encodeTopicPostSubmission(request.postFrame!, [signed.rawBytes])
           : encodeTopicVote(chainIdentifier, target, [signed.rawBytes]);
-      const url = request.kind === "post" ? `${baseUrl}/topics` : `${baseUrl}/topics/vote`;
+      const url = request.kind === "post" ? `${baseUrl}/api/v1/topics` : `${baseUrl}/api/v1/topics/vote`;
       let response: Response;
       try {
         response = await doFetch(url, {

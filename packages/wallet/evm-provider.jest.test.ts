@@ -254,7 +254,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -272,7 +272,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -341,7 +341,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -356,7 +356,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -417,7 +417,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -434,7 +434,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -497,7 +497,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(
               JSON.stringify({
-                rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+                rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
                 expires_at_ms: Date.now() + 1_000,
               })
             );
@@ -515,7 +515,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -579,7 +579,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: `/chain-rpc/monad-testnet/cap/bearer-${capabilityRequests}/rpc`,
+              rpc_path: `/api/v1/chain-rpc/monad-testnet/cap/bearer-${capabilityRequests}/rpc`,
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -603,7 +603,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -665,7 +665,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -688,7 +688,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -746,7 +746,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: `/chain-rpc/monad-testnet/cap/bearer-${capabilityRequests}/rpc`,
+              rpc_path: `/api/v1/chain-rpc/monad-testnet/cap/bearer-${capabilityRequests}/rpc`,
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -770,7 +770,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -849,7 +849,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -899,7 +899,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -970,7 +970,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -1032,7 +1032,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -1045,7 +1045,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -1060,7 +1060,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
         signDigest: () =>
           Uint8Array.from([0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01]),
       });
-      expect(cap1.rpcUrl).toContain("/chain-rpc/monad-testnet/cap/bearer/rpc");
+      expect(cap1.rpcUrl).toContain("/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc");
       expect(setIntervalSpy).toHaveBeenCalledTimes(0);
 
       // 2. Explicit no-op predicate () => false
@@ -1076,7 +1076,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
         30_000,
         () => false
       );
-      expect(cap2.rpcUrl).toContain("/chain-rpc/monad-testnet/cap/bearer/rpc");
+      expect(cap2.rpcUrl).toContain("/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc");
       expect(setIntervalSpy).toHaveBeenCalledTimes(0);
 
       // 3. Explicit undefined
@@ -1092,7 +1092,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
         30_000,
         undefined
       );
-      expect(cap3.rpcUrl).toContain("/chain-rpc/monad-testnet/cap/bearer/rpc");
+      expect(cap3.rpcUrl).toContain("/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc");
       expect(setIntervalSpy).toHaveBeenCalledTimes(0);
     } finally {
       setIntervalSpy.mockRestore();
@@ -1131,7 +1131,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -1227,7 +1227,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -1294,7 +1294,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -1343,7 +1343,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -1362,7 +1362,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -1429,7 +1429,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -1444,7 +1444,7 @@ describe("MonadJsonRpcProvider (#534)", () => {
       server.listen(0, "127.0.0.1", () => {
         rpcUrl = `http://127.0.0.1:${
           (server.address() as AddressInfo).port
-        }/chain-rpc/monad-testnet/rpc`;
+        }/api/v1/chain-rpc/monad-testnet/rpc`;
         resolve();
       });
     });
@@ -2065,13 +2065,13 @@ describe("JSON-RPC HTTP batching (#1215)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/authed-batch-test",
+              rpc_path: "/api/v1/chain-rpc/authed-batch-test",
               expires_at_ms: Date.now() + 60000,
             })
           );
           return;
         }
-        if (req.url === "/chain-rpc/authed-batch-test") {
+        if (req.url === "/api/v1/chain-rpc/authed-batch-test") {
           const json = JSON.parse(body);
           authedRequests.push(json);
           const items = Array.isArray(json) ? json : [json];
@@ -2181,7 +2181,7 @@ describe("relay upstream rate limit (rpc_upstream_rate_limited)", () => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              rpc_path: "/chain-rpc/monad-testnet/cap/bearer/rpc",
+              rpc_path: "/api/v1/chain-rpc/monad-testnet/cap/bearer/rpc",
               expires_at_ms: Date.now() + 60_000,
             })
           );
@@ -2209,7 +2209,7 @@ describe("relay upstream rate limit (rpc_upstream_rate_limited)", () => {
     return {
       url: `http://127.0.0.1:${
         (listening.address() as AddressInfo).port
-      }/chain-rpc/monad-testnet/rpc`,
+      }/api/v1/chain-rpc/monad-testnet/rpc`,
       attempts: () => attempts,
     };
   }

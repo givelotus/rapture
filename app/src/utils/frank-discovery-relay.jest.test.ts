@@ -14,7 +14,7 @@ it('accepts only matching canonical network and HTTPS origin', async () => {
   globalThis.fetch = request
   await assertDiscoveryRelay(endpoint, 'monad-testnet')
   expect(request).toHaveBeenCalledWith(
-    `${endpoint}/relay/v1/info`,
+    `${endpoint}/api/v1/relay/info`,
     expect.objectContaining({ credentials: 'omit', redirect: 'error' }),
   )
   await expect(

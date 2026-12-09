@@ -115,14 +115,14 @@ export async function discoverRelayOrigins(
     const request = async () => {
       if (controller.signal.aborted)
         throw new Error('Relay discovery cancelled')
-      const response = await options.fetch(`${base}/peers`, {
+      const response = await options.fetch(`${base}/api/v1/peers`, {
         method: 'GET',
         credentials: 'omit',
         redirect: 'error',
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       })
-      if (!response.ok || (response.url && response.url !== `${base}/peers`))
+      if (!response.ok || (response.url && response.url !== `${base}/api/v1/peers`))
         throw new Error('Relay discovery request failed')
       const length = response.headers.get('content-length')
       if (length && (!/^\d+$/.test(length) || Number(length) > maxBytes))

@@ -215,7 +215,7 @@ export async function claimUsername(params: {
   })
   const answer = await request(
     params.fetch ?? globalFetch,
-    `${base(params.relayBaseUrl)}/directory/user/${username}`,
+    `${base(params.relayBaseUrl)}/api/v1/directory/user/${username}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/x-protobuf' },
@@ -237,7 +237,7 @@ export async function lookupUsername(params: {
   if (username === '' || /[^a-z0-9_-]/.test(username)) return undefined
   const answer = await request(
     params.fetch ?? globalFetch,
-    `${base(params.relayBaseUrl)}/directory/user/${username}`,
+    `${base(params.relayBaseUrl)}/api/v1/directory/user/${username}`,
     { method: 'GET' },
   )
   if (answer.status === 404 || answer.status === 400) return undefined
@@ -253,7 +253,7 @@ async function list(
 ): Promise<UsernameEntry[]> {
   const answer = await request(
     fetch ?? globalFetch,
-    `${base(relayBaseUrl)}/directory/users?${query}`,
+    `${base(relayBaseUrl)}/api/v1/directory/users?${query}`,
     { method: 'GET' },
   )
   const users = (answer.body as { users?: unknown } | undefined)?.users

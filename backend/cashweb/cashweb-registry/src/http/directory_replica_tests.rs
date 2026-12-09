@@ -81,7 +81,7 @@ async fn an_entry_published_on_one_replica_resolves_on_the_others() {
             found.1["x-frank-directory-subject"],
             account.subject.as_str()
         );
-        let listed = get(routes, &format!("/directory/v1/{NETWORK}/accounts")).await;
+        let listed = get(routes, &format!("/api/v1/directory/{NETWORK}/accounts")).await;
         assert_eq!(listed.0, StatusCode::OK);
         let listed: Value = serde_json::from_slice(&listed.2).unwrap();
         assert_eq!(

@@ -75,7 +75,7 @@ The two capability-issuance requests use these headers:
 - `x-frank-rpc-signature` (hex DER ECDSA)
 
 The signature digest is SHA-256 over `signing_domain || 0x00 || epoch || nonce || expires_at_ms
-(i64 big-endian) || token || "POST\0/chain-rpc/" || chain_length (u32 big-endian) || chain UTF-8 ||
+(i64 big-endian) || token || "POST\0/api/v1/chain-rpc/" || chain_length (u32 big-endian) || chain UTF-8 ||
 "\0capability" ||
 customer (20 bytes) || body_sha256 || network_tag_length (u32 big-endian) || network_tag`. The
 challenge is single-use and bound to the customer, chain, and empty issuance body. The returned

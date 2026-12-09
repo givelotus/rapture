@@ -10,7 +10,7 @@ import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
 import { LotusWallet } from "./wallet";
 
 const txid = "0123456789abcdef".repeat(4);
-const base = "https://relay.example/chain-rpc/lotus-testnet/chronik";
+const base = "https://relay.example/api/v1/chain-rpc/lotus-testnet/chronik";
 const protobuf = (bytes: Uint8Array, status = 200) =>
   new Response(Uint8Array.from(bytes), {
     status,

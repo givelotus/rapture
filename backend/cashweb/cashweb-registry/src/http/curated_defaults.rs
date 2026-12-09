@@ -323,7 +323,7 @@ mod tests {
         let response = router
             .oneshot(
                 Request::builder()
-                    .uri("/metadata/monad/curated-defaults")
+                    .uri("/api/v1/profiles/curated-defaults")
                     .body(Body::empty())
                     .unwrap(),
             )

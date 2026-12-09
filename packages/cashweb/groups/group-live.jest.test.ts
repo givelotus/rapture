@@ -46,7 +46,7 @@ describe('group live subscriptions', () => {
       wake,
     )
     await settle()
-    expect(urls).toEqual([`wss://home.example/groups/${'11'.repeat(32)}/live`])
+    expect(urls).toEqual([`wss://home.example/api/v1/groups/${'11'.repeat(32)}/live`])
     sockets[0].onopen!()
     expect(JSON.parse(sockets[0].send.mock.calls[0][0])).toEqual({
       epoch: 3,

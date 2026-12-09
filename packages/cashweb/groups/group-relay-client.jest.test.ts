@@ -58,7 +58,7 @@ function createMockGroupRelayAxios() {
           body,
           headers: config?.headers,
         })
-        const epochMatch = url.match(/\/groups\/([0-9a-f]{64})\/epochs$/)
+        const epochMatch = url.match(/\/api\/v1\/groups\/([0-9a-f]{64})\/epochs$/)
         if (epochMatch) {
           const groupId = epochMatch[1]
           const current = epochs.get(groupId)
@@ -95,7 +95,7 @@ function createMockGroupRelayAxios() {
           }
         }
 
-        const msgMatch = url.match(/\/groups\/([0-9a-f]{64})\/messages$/)
+        const msgMatch = url.match(/\/api\/v1\/groups\/([0-9a-f]{64})\/messages$/)
         if (msgMatch) {
           const groupId = msgMatch[1]
           lastMessageBody = body
@@ -137,7 +137,7 @@ function createMockGroupRelayAxios() {
           headers: config?.headers,
           params: config?.params,
         })
-        const epochMatch = url.match(/\/groups\/([0-9a-f]{64})\/epochs$/)
+        const epochMatch = url.match(/\/api\/v1\/groups\/([0-9a-f]{64})\/epochs$/)
         if (epochMatch) {
           const groupId = epochMatch[1]
           const stored = epochs.get(groupId)
@@ -150,7 +150,7 @@ function createMockGroupRelayAxios() {
           }
           return { data: stored }
         }
-        const msgMatch = url.match(/\/groups\/([0-9a-f]{64})\/messages$/)
+        const msgMatch = url.match(/\/api\/v1\/groups\/([0-9a-f]{64})\/messages$/)
         if (msgMatch) {
           const groupId = msgMatch[1]
           const afterSeq = Number(config?.params?.after_seq ?? 0)

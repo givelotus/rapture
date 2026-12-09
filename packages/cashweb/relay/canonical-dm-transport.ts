@@ -1196,7 +1196,7 @@ export async function submitCanonicalRequest(input: {
     canonicalNetworkDescriptor(input.expectedNetworkTag).network
   )
     invalid('Frozen request differs from installed Monad network')
-  const url = installedCanonicalOrigin(input.installedRelayOrigin) + '/message'
+  const url = installedCanonicalOrigin(input.installedRelayOrigin) + '/api/v1/message'
   const resolvedWakeupToken =
     input.wakeupToken?.trim() ||
     getOutboundWakeupTokenForRecipient(request.identity.recipient)

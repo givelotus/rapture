@@ -34,7 +34,7 @@ function createMockRelayFetch() {
       const url = new URL(String(input))
       const method = (init?.method ?? 'GET').toUpperCase()
 
-      if (method === 'POST' && url.pathname === '/pairing/v1/sessions') {
+      if (method === 'POST' && url.pathname === '/api/v1/pairing/sessions') {
         const sid = (++sessionCounter).toString(16).padStart(32, '0')
         sessions.set(sid, { nextSeq: 1, messages: [] })
         return new Response(
@@ -44,7 +44,9 @@ function createMockRelayFetch() {
       }
 
       const msgMatch =
-        /^\/pairing\/v1\/sessions\/([0-9a-f]{32})\/messages$/.exec(url.pathname)
+        /^\/api\/v1\/pairing\/sessions\/([0-9a-f]{32})\/messages$/.exec(
+          url.pathname,
+        )
       if (msgMatch) {
         const sid = msgMatch[1]
         const session = sessions.get(sid)
@@ -76,7 +78,7 @@ function createMockRelayFetch() {
         }
       }
 
-      const delMatch = /^\/pairing\/v1\/sessions\/([0-9a-f]{32})$/.exec(
+      const delMatch = /^\/api\/v1\/pairing\/sessions\/([0-9a-f]{32})$/.exec(
         url.pathname,
       )
       if (delMatch && method === 'DELETE') {

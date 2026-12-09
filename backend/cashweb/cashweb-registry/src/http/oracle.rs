@@ -1,4 +1,4 @@
-//! `GET /oracle/v1/feed`: the relay's price and energy feed (contract:
+//! `GET /api/v1/oracle/feed`: the relay's price and energy feed (contract:
 //! `docs/protocol/oracle/README.md`). Public, the same for everyone, and answered from the
 //! relay's own store: a request never causes a request to a provider.
 //!
@@ -114,7 +114,7 @@ async fn handle_feed(
 /// The feed route over a running oracle.
 pub fn router(oracle: Arc<OracleRuntime>) -> Router {
     Router::new()
-        .route("/oracle/v1/feed", routing::get(handle_feed))
+        .route("/api/v1/oracle/feed", routing::get(handle_feed))
         .layer(Extension(oracle))
 }
 
@@ -166,7 +166,7 @@ mod tests {
         feed.rebuild_latest(now);
         let router = router(Arc::new(OracleRuntime { feed }));
 
-        for uri in ["/oracle/v1/feed?latest", "/oracle/v1/feed"] {
+        for uri in ["/api/v1/oracle/feed?latest", "/api/v1/oracle/feed"] {
             let (status, headers, body) = get(&router, uri, None).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=600");
@@ -185,7 +185,7 @@ mod tests {
 
         // A range that ended in the past: floor point, then the last point of each hour.
         let uri = format!(
-            "/oracle/v1/feed?since={}&until={}&step=3600",
+            "/api/v1/oracle/feed?since={}&until={}&step=3600",
             now - 4000,
             now - 100
         );
@@ -203,7 +203,7 @@ mod tests {
         );
         // A range reaching the present is cached only as long as a latest answer.
         let uri = format!(
-            "/oracle/v1/feed?since={}&until={}&step=600",
+            "/api/v1/oracle/feed?since={}&until={}&step=600",
             now - 4000,
             now + 60
         );
@@ -214,17 +214,23 @@ mod tests {
 
         for (uri, expected) in [
             (
-                "/oracle/v1/feed?since=5",
+                "/api/v1/oracle/feed?since=5",
                 "a range needs since, until and step",
             ),
-            ("/oracle/v1/feed?since=a&until=2&step=1", "a range needs"),
-            ("/oracle/v1/feed?latest&since=1&until=2&step=1", "not both"),
             (
-                "/oracle/v1/feed?since=9&until=2&step=1",
+                "/api/v1/oracle/feed?since=a&until=2&step=1",
+                "a range needs",
+            ),
+            (
+                "/api/v1/oracle/feed?latest&since=1&until=2&step=1",
+                "not both",
+            ),
+            (
+                "/api/v1/oracle/feed?since=9&until=2&step=1",
                 "since must not be after until",
             ),
             (
-                "/oracle/v1/feed?since=0&until=31536000&step=60",
+                "/api/v1/oracle/feed?since=0&until=31536000&step=60",
                 "at least 31536 seconds",
             ),
         ] {

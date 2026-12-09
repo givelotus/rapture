@@ -1138,14 +1138,14 @@ describe('the new-accounts feed', () => {
       }),
     ]
     const feed = relayNewAccounts(
-      'https://relay.example/directory/v1/monad-testnet/accounts',
+      'https://relay.example/api/v1/directory/monad-testnet/accounts',
       async url => {
         urls.push(url)
         const answer = (answers.shift() as (typeof answers)[number])()
         return { ...answer, json: async () => answer.body }
       },
     )
-    const base = 'https://relay.example/directory/v1/monad-testnet/accounts'
+    const base = 'https://relay.example/api/v1/directory/monad-testnet/accounts'
     await expect(feed(1_000)).rejects.toThrow('503')
     expect(await feed(1_000)).toEqual([])
     // No position yet: the time is still what is asked.

@@ -7,31 +7,19 @@ const {
 } = require('../../../config/relay-dev-proxy.cjs')
 
 describe('the dev server forwards relay routes to the relay the app is configured with', () => {
-  it('forwards the oracle feed, so the dev server never answers 404 for it itself', () => {
-    // 2026-10-10: /oracle was missing; the dev server answered 404, which the app reads as
-    // "this relay has no oracle", and it went to third-party price providers instead.
+  it('forwards /api (with WebSocket upgrade) and /.well-known/cashweb.json', () => {
     const proxy = relayDevProxy({
       QCLI_MONAD_RELAY_BASE_URL: 'http://127.0.0.1:28198',
     })
-    expect(proxy['/oracle']).toEqual({
-      target: 'http://127.0.0.1:28198',
-      changeOrigin: true,
-    })
-  })
-
-  it('forwards group chat, its live socket, usernames and topics', () => {
-    // 2026-10-25: /groups, /usernames and /topics were missing; group chat through the dev
-    // server got 404 for every epoch, message and live-socket request.
-    const proxy = relayDevProxy({
-      QCLI_MONAD_RELAY_BASE_URL: 'http://127.0.0.1:28198',
-    })
-    expect(proxy['/groups']).toEqual({
+    expect(proxy['/api']).toEqual({
       target: 'http://127.0.0.1:28198',
       changeOrigin: true,
       ws: true,
     })
-    expect(proxy['/usernames'].target).toBe('http://127.0.0.1:28198')
-    expect(proxy['/topics'].target).toBe('http://127.0.0.1:28198')
+    expect(proxy['/.well-known/cashweb.json']).toEqual({
+      target: 'http://127.0.0.1:28198',
+      changeOrigin: true,
+    })
   })
 
   it('follows the app relay variable alone: no second variable is needed', () => {
@@ -44,20 +32,19 @@ describe('the dev server forwards relay routes to the relay the app is configure
     for (const entry of Object.values(proxy)) {
       expect(entry.target).toBe('http://127.0.0.1:28198')
     }
-    expect(proxy['/message'].ws).toBe(true)
-    expect(proxy['/chain-rpc'].ws).toBe(true)
+    expect(proxy['/api'].ws).toBe(true)
   })
 
   it('uses the relay loaded from dotenv by Quasar, with shell settings taking precedence', () => {
     const configEnv = { QCLI_MONAD_RELAY_BASE_URL: 'http://127.0.0.1:28198' }
-    expect(relayDevProxy({}, configEnv)['/oracle'].target).toBe(
+    expect(relayDevProxy({}, configEnv)['/api'].target).toBe(
       'http://127.0.0.1:28198',
     )
     expect(
       relayDevProxy(
         { QCLI_MONAD_RELAY_BASE_URL: 'http://127.0.0.1:28199' },
         configEnv,
-      )['/oracle'].target,
+      )['/api'].target,
     ).toBe('http://127.0.0.1:28199')
   })
 

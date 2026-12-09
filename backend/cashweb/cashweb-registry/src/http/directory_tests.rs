@@ -163,10 +163,10 @@ fn signed(secret: u32, signer: u32, edit: impl Fn(&mut Vec<(u64, CborValue)>)) -
     }
 }
 fn head(subject: &str) -> String {
-    format!("/directory/v1/{NETWORK}/{subject}/head")
+    format!("/api/v1/directory/{NETWORK}/{subject}/head")
 }
 fn by_address(address: &str) -> String {
-    format!("/directory/v1/{NETWORK}/address/{address}")
+    format!("/api/v1/directory/{NETWORK}/address/{address}")
 }
 async fn request(
     router: Router,
@@ -279,7 +279,7 @@ async fn unseen_account_publishes_itself_and_is_found_by_key_and_by_address() {
         request(
             routes.clone(),
             "PUT",
-            &format!("/directory/v1/other-network/{}/head", account.subject),
+            &format!("/api/v1/directory/other-network/{}/head", account.subject),
             account.attestation.clone(),
             MEDIA
         )
@@ -303,8 +303,11 @@ async fn new_accounts_are_listed_once_in_the_order_they_first_published() {
     let list = |query: String| {
         let routes = routes.clone();
         async move {
-            let (status, _, body) =
-                get(&routes, &format!("/directory/v1/{NETWORK}/accounts{query}")).await;
+            let (status, _, body) = get(
+                &routes,
+                &format!("/api/v1/directory/{NETWORK}/accounts{query}"),
+            )
+            .await;
             assert_eq!(status, StatusCode::OK, "{query}");
             let value: Value = serde_json::from_slice(&body).unwrap();
             let addresses = value["accounts"]
@@ -404,7 +407,7 @@ async fn new_accounts_are_listed_once_in_the_order_they_first_published() {
     );
     let (status, _, body) = get(
         &routes,
-        &format!("/directory/v1/{NETWORK}/accounts?after={cursor}"),
+        &format!("/api/v1/directory/{NETWORK}/accounts?after={cursor}"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -422,15 +425,20 @@ async fn new_accounts_are_listed_once_in_the_order_they_first_published() {
         "?other=1",
     ] {
         assert_eq!(
-            get(&routes, &format!("/directory/v1/{NETWORK}/accounts{query}"))
-                .await
-                .0,
+            get(
+                &routes,
+                &format!("/api/v1/directory/{NETWORK}/accounts{query}")
+            )
+            .await
+            .0,
             StatusCode::BAD_REQUEST,
             "{query}"
         );
     }
     assert_eq!(
-        get(&routes, "/directory/v1/other-network/accounts").await.0,
+        get(&routes, "/api/v1/directory/other-network/accounts")
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
     runtime.begin_shutdown();
@@ -446,7 +454,7 @@ async fn relay_info_is_the_single_configured_tuple() {
         Arc::new(runtime.clone()),
         crate::http::hourly_quota::QuotaBackend::local(),
     );
-    let info = get(&routes, "/relay/v1/info").await;
+    let info = get(&routes, "/api/v1/relay/info").await;
     assert_eq!(info.0, StatusCode::OK);
     assert_eq!(
         serde_json::from_slice::<Value>(&info.2).unwrap(),
@@ -476,7 +484,7 @@ async fn relay_info_advertises_only_its_configured_gateway() {
         Arc::new(runtime.clone()),
         crate::http::hourly_quota::QuotaBackend::local(),
     );
-    let (status, _, body) = get(&routes, "/relay/v1/info").await;
+    let (status, _, body) = get(&routes, "/api/v1/relay/info").await;
     assert_eq!(status, StatusCode::OK);
     let info: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
@@ -593,10 +601,10 @@ async fn router_misses_carry_no_disposition_header() {
     );
     let account = entry(83, |_| ());
     for path in [
-        format!("/directory/v1/{NETWORK}/{}/head/extra", account.subject),
-        format!("/directory/v1/{NETWORK}"),
-        "/directory/v1/nothing-here".to_owned(),
-        "/relay/v1/nothing-here".to_owned(),
+        format!("/api/v1/directory/{NETWORK}/{}/head/extra", account.subject),
+        format!("/api/v1/directory/{NETWORK}"),
+        "/api/v1/directory/nothing-here".to_owned(),
+        "/api/v1/relay/nothing-here".to_owned(),
     ] {
         let (status, headers, _) = get(&routes, &path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
@@ -604,7 +612,7 @@ async fn router_misses_carry_no_disposition_header() {
     }
     // Wrong method on a real route is the router's 405, equally unmarked.
     let (status, headers, _) =
-        request(routes.clone(), "POST", "/relay/v1/info", vec![], MEDIA).await;
+        request(routes.clone(), "POST", "/api/v1/relay/info", vec![], MEDIA).await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
     assert!(headers.get(DISPOSITION).is_none());
     runtime.begin_shutdown();
@@ -613,7 +621,7 @@ async fn router_misses_carry_no_disposition_header() {
 
 #[tokio::test]
 async fn relay_info_always_carries_an_explicit_boolean_forwarding() {
-    // pinned for the TypeScript directory client (#1310): `/relay/v1/info` always has the key `forwarding`, a JSON boolean, currently false.
+    // pinned for the TypeScript directory client (#1310): `/api/v1/relay/info` always has the key `forwarding`, a JSON boolean, currently false.
     let root = tempfile::tempdir().unwrap();
     let (registry, config, clock) = setup(root.path());
     let runtime = start(registry, config, &clock).await;
@@ -622,12 +630,12 @@ async fn relay_info_always_carries_an_explicit_boolean_forwarding() {
         crate::http::hourly_quota::QuotaBackend::local(),
     );
     let read = |body: Vec<u8>| serde_json::from_slice::<Value>(&body).unwrap();
-    let (status, _, body) = get(&routes, "/relay/v1/info").await;
+    let (status, _, body) = get(&routes, "/api/v1/relay/info").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(read(body)["forwarding"], Value::Bool(false));
     // Turning federation on with forwarding does not change the advertised value today.
     runtime.enable_federation(vec![], true);
-    let (status, _, body) = get(&routes, "/relay/v1/info").await;
+    let (status, _, body) = get(&routes, "/api/v1/relay/info").await;
     assert_eq!(status, StatusCode::OK);
     let info = read(body);
     assert!(info.as_object().unwrap().contains_key("forwarding"));

@@ -313,9 +313,9 @@ test('capability paths, auth queries and URL userinfo do not enter evidence', ()
   const { helper } = fixture()
   expect(
     helper.evidenceUrl(
-      'https://user:password@relay.signet.mx/chain-rpc/monad-testnet/cap/SECRET/rpc?token=TOKEN&signature=SIG&nonce=NONCE',
+      'https://user:password@relay.signet.mx/api/v1/chain-rpc/monad-testnet/cap/SECRET/rpc?token=TOKEN&signature=SIG&nonce=NONCE',
     ),
-  ).toBe('https://relay.signet.mx/chain-rpc/monad-testnet/cap/[redacted]/rpc')
+  ).toBe('https://relay.signet.mx/api/v1/chain-rpc/monad-testnet/cap/[redacted]/rpc')
   expect(
     helper.evidenceUrl('wss://relay.signet.mx/mailbox/ws?token=SECRET'),
   ).toBe('wss://relay.signet.mx/mailbox/ws')

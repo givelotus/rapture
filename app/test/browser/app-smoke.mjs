@@ -290,7 +290,7 @@ try {
           if (url.startsWith(window.location.origin)) {
             return origFetch(input, init);
           }
-          if (url.includes('/chain-rpc/')) {
+          if (url.includes('/api/v1/chain-rpc/')) {
             return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x0' }), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },

@@ -97,7 +97,11 @@ impl axum::extract::FromRequest<axum::body::Body> for BoundedRpcBody {
         req: &mut axum::extract::RequestParts<axum::body::Body>,
     ) -> Result<Self, Self::Rejection> {
         let path = req.uri().path();
-        let segments = path.trim_matches('/').split('/').collect::<Vec<_>>();
+        let raw_segments = path.trim_matches('/').split('/').collect::<Vec<_>>();
+        let segments = match raw_segments.as_slice() {
+            ["api", "v1", rest @ ..] => rest,
+            _ => &[][..],
+        };
         let chronik_path_start = if segments.get(2) == Some(&"chronik") {
             Some(3)
         } else if segments.get(2) == Some(&"cap") && segments.get(4) == Some(&"chronik") {
@@ -223,7 +227,7 @@ pub(crate) enum RpcResource {
 
 impl RpcBinding {
     fn append_canonical(&self, bytes: &mut Vec<u8>) {
-        bytes.extend_from_slice(b"POST\0/chain-rpc/");
+        bytes.extend_from_slice(b"POST\0/api/v1/chain-rpc/");
         bytes.extend_from_slice(&(self.chain.len() as u32).to_be_bytes());
         bytes.extend_from_slice(self.chain.as_bytes());
         bytes.extend_from_slice(match self.resource {
@@ -1407,12 +1411,12 @@ pub(crate) async fn handle_issue_rpc_capability(
             .auth
             .issue_capability(customer, &chain_id, now_ms(), ttl_ms);
     Ok(Json(RpcCapabilityBody {
-        rpc_path: Some(format!("/chain-rpc/{chain_id}/cap/{token}/rpc")),
+        rpc_path: Some(format!("/api/v1/chain-rpc/{chain_id}/cap/{token}/rpc")),
         chronik_path: None,
         ws_path: runtime
             .chain(&chain_id)
             .and_then(|chain| chain.ws_url())
-            .map(|_| format!("/chain-rpc/{chain_id}/cap/{token}/ws")),
+            .map(|_| format!("/api/v1/chain-rpc/{chain_id}/cap/{token}/ws")),
         expires_at_ms,
     }))
 }
@@ -2791,7 +2795,7 @@ mod tests {
         );
         let response = server
             .into_router()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -3127,7 +3131,7 @@ mod tests {
         preimage.extend_from_slice(&hex::decode(challenge["nonce"].as_str().unwrap()).unwrap());
         preimage.extend_from_slice(&challenge["expires_at_ms"].as_i64().unwrap().to_be_bytes());
         preimage.extend_from_slice(&hex::decode(challenge["token"].as_str().unwrap()).unwrap());
-        preimage.extend_from_slice(b"POST\0/chain-rpc/");
+        preimage.extend_from_slice(b"POST\0/api/v1/chain-rpc/");
         let chain = challenge["chain"].as_str().unwrap();
         preimage.extend_from_slice(&(chain.len() as u32).to_be_bytes());
         preimage.extend_from_slice(chain.as_bytes());
@@ -3179,7 +3183,7 @@ mod tests {
         let response = server
             .clone()
             .into_router()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(
@@ -3201,7 +3205,7 @@ mod tests {
 
         let response = router
             .clone()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -3224,7 +3228,7 @@ mod tests {
         );
 
         let response = router
-            .oneshot(Request::get("/peers").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/peers").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -3246,7 +3250,7 @@ mod tests {
         let response = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/rpc/auth")
+                Request::post("/api/v1/chain-rpc/monad-testnet/rpc/auth")
                     .body(Body::from("{}"))
                     .unwrap(),
             )
@@ -3260,7 +3264,7 @@ mod tests {
             Body::wrap_stream(futures::stream::pending::<Result<Bytes, std::io::Error>>());
         let response = router
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/rpc/auth")
+                Request::post("/api/v1/chain-rpc/monad-testnet/rpc/auth")
                     .body(stalled)
                     .unwrap(),
             )
@@ -3327,7 +3331,7 @@ mod tests {
         let challenge = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/rpc/auth")
+                Request::post("/api/v1/chain-rpc/monad-testnet/rpc/auth")
                     .header("content-type", "application/json")
                     .header(RPC_CUSTOMER_HEADER, customer.to_hex())
                     .body(Body::from(body))
@@ -3337,7 +3341,7 @@ mod tests {
             .unwrap();
         assert_eq!(challenge.status(), StatusCode::OK);
         let challenge = response_json(challenge).await;
-        let mut request = Request::post("/chain-rpc/monad-testnet/rpc")
+        let mut request = Request::post("/api/v1/chain-rpc/monad-testnet/rpc")
             .header("content-type", "application/json")
             .body(Body::from(body))
             .unwrap();
@@ -3417,7 +3421,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("OPTIONS")
-                    .uri("/chain-rpc/monad-testnet/rpc")
+                    .uri("/api/v1/chain-rpc/monad-testnet/rpc")
                     .header("origin", "https://app.example")
                     .header("access-control-request-method", "POST")
                     .header("access-control-request-headers", RPC_CORS_HEADERS.join(","))
@@ -3446,7 +3450,7 @@ mod tests {
         let unauthorized = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/rpc")
+                Request::post("/api/v1/chain-rpc/monad-testnet/rpc")
                     .header("content-type", "application/json")
                     .body(Body::from(body.as_slice()))
                     .unwrap(),
@@ -3460,7 +3464,7 @@ mod tests {
         let unregistered_challenge = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/rpc/auth")
+                Request::post("/api/v1/chain-rpc/monad-testnet/rpc/auth")
                     .header("content-type", "application/json")
                     .header(RPC_CUSTOMER_HEADER, unregistered.to_hex())
                     .body(Body::from(body.as_slice()))
@@ -3470,7 +3474,7 @@ mod tests {
             .unwrap();
         let unregistered_challenge = response_json(unregistered_challenge).await;
         let unregistered_headers = signed_headers(&unregistered_challenge, unregistered, "rpc");
-        let mut unregistered_request = Request::post("/chain-rpc/monad-testnet/rpc")
+        let mut unregistered_request = Request::post("/api/v1/chain-rpc/monad-testnet/rpc")
             .body(Body::from(body.as_slice()))
             .unwrap();
         *unregistered_request.headers_mut() = unregistered_headers;
@@ -3481,7 +3485,7 @@ mod tests {
         let challenge_response = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/rpc/auth")
+                Request::post("/api/v1/chain-rpc/monad-testnet/rpc/auth")
                     .header("content-type", "application/json")
                     .header(RPC_CUSTOMER_HEADER, customer_address().to_hex())
                     .body(Body::from(body.as_slice()))
@@ -3495,7 +3499,7 @@ mod tests {
         let headers = signed_headers(&challenge, customer_address(), "rpc");
 
         let request = || {
-            let mut request = Request::post("/chain-rpc/monad-testnet/rpc")
+            let mut request = Request::post("/api/v1/chain-rpc/monad-testnet/rpc")
                 .header("content-type", "application/json")
                 .body(Body::from(body.as_slice()))
                 .unwrap();
@@ -3517,7 +3521,7 @@ mod tests {
         let capability_challenge = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/monad-testnet/capability/auth")
+                Request::post("/api/v1/chain-rpc/monad-testnet/capability/auth")
                     .header(RPC_CUSTOMER_HEADER, customer_address().to_hex())
                     .body(Body::empty())
                     .unwrap(),
@@ -3528,7 +3532,7 @@ mod tests {
         let capability_challenge = response_json(capability_challenge).await;
         let capability_headers =
             signed_headers(&capability_challenge, customer_address(), "capability");
-        let mut issuance = Request::post("/chain-rpc/monad-testnet/capability")
+        let mut issuance = Request::post("/api/v1/chain-rpc/monad-testnet/capability")
             .body(Body::empty())
             .unwrap();
         *issuance.headers_mut() = capability_headers;
@@ -3538,7 +3542,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        assert!(rpc_path.starts_with("/chain-rpc/monad-testnet/cap/"));
+        assert!(rpc_path.starts_with("/api/v1/chain-rpc/monad-testnet/cap/"));
 
         for expected_calls in [4, 5] {
             let capability_request = Request::post(&rpc_path)
@@ -3571,7 +3575,7 @@ mod tests {
         assert_eq!(rejected.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(upstream_calls.load(Ordering::SeqCst), 5);
 
-        let mut tampered = Request::post("/chain-rpc/monad-testnet/rpc")
+        let mut tampered = Request::post("/api/v1/chain-rpc/monad-testnet/rpc")
             .body(Body::from(
                 br#"{"jsonrpc":"2.0","id":"changed","method":"eth_blockNumber","params":[]}"#
                     .as_slice(),
@@ -3686,7 +3690,8 @@ mod tests {
                 .serve(server.into_router().into_make_service()),
         );
 
-        let url = format!("ws://{relay_address}/chain-rpc/monad-testnet/cap/{capability}/ws");
+        let url =
+            format!("ws://{relay_address}/api/v1/chain-rpc/monad-testnet/cap/{capability}/ws");
         let (mut client, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
         client
             .send(UpstreamWsMessage::Text(
@@ -4072,7 +4077,7 @@ mod tests {
             let (capability, _) =
                 auth.auth
                     .issue_capability(Address([7; 20]), chain, now_ms(), 60 * 60 * 1000);
-            Request::post(format!("/chain-rpc/{chain}/cap/{capability}/rpc"))
+            Request::post(format!("/api/v1/chain-rpc/{chain}/cap/{capability}/rpc"))
                 .header(axum::http::header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     r#"{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}"#,
@@ -5193,7 +5198,7 @@ mod tests {
             let challenge = router
                 .clone()
                 .oneshot(
-                    Request::post("/chain-rpc/monad-testnet/capability/auth")
+                    Request::post("/api/v1/chain-rpc/monad-testnet/capability/auth")
                         .header(RPC_CUSTOMER_HEADER, customer.to_hex())
                         .body(Body::empty())
                         .unwrap(),
@@ -5220,7 +5225,7 @@ mod tests {
             )
             .await;
             let request = || {
-                let mut request = Request::post("/chain-rpc/monad-testnet/capability")
+                let mut request = Request::post("/api/v1/chain-rpc/monad-testnet/capability")
                     .body(Body::empty())
                     .unwrap();
                 *request.headers_mut() = proof(issued, customer, &signature);
@@ -5233,7 +5238,7 @@ mod tests {
             assert!(capability["rpc_path"]
                 .as_str()
                 .unwrap()
-                .starts_with("/chain-rpc/monad-testnet/cap/"));
+                .starts_with("/api/v1/chain-rpc/monad-testnet/cap/"));
             assert_eq!(lookups(), 1);
             // The proof is single-use, exactly like a legacy customer's.
             let replay = router.clone().oneshot(request()).await.unwrap();

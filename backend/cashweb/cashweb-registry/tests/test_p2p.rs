@@ -115,7 +115,7 @@ async fn test_p2p() -> Result<()> {
     // Send request to last instance
     let client = reqwest::Client::new();
     let response = client
-        .put(format!("{}/metadata/{}", instances[2].url, address))
+        .put(format!("{}/api/v1/metadata/{}", instances[2].url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://anywhere.com")
@@ -151,7 +151,7 @@ async fn test_p2p() -> Result<()> {
 
     // Query middle instance about the metadata
     let response = client
-        .get(format!("{}/metadata/{}", instances[1].url, address))
+        .get(format!("{}/api/v1/metadata/{}", instances[1].url, address))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -177,7 +177,7 @@ async fn test_p2p() -> Result<()> {
 
     // Query first instance
     let response = client
-        .get(format!("{}/metadata/{}", instances[0].url, address))
+        .get(format!("{}/api/v1/metadata/{}", instances[0].url, address))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
