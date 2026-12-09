@@ -28,7 +28,7 @@
       type="button"
       class="ui-chip__remove"
       :disabled="isDisabled"
-      aria-label="Remove"
+      :aria-label="t('remove')"
       @click.stop="onRemove"
     >
       <UiIcon name="cancel" size="16px" />
@@ -38,7 +38,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useTranslate } from '../../composables/useTranslate'
 import UiIcon from './UiIcon.vue'
+
+const t = useTranslate()
 
 const props = withDefaults(
   defineProps<{

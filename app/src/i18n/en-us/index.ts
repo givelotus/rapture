@@ -3042,6 +3042,8 @@ export const rawEnUS = {
     later: 'Later',
   },
   close: 'Close',
+  remove: 'Remove',
+  clear: 'Clear',
 }
 
 export default applyBrandToLocaleMessages(rawEnUS)
