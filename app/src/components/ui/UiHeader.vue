@@ -50,10 +50,10 @@ let resizeObserver: ResizeObserver | null = null
 function reportHeight() {
   if (!shell) return
   if (!props.modelValue || !headerEl.value) {
-    shell.setHeaderHeight(0)
+    shell.setHeaderHeight?.(0)
     return
   }
-  shell.setHeaderHeight(headerEl.value.getBoundingClientRect().height)
+  shell.setHeaderHeight?.(headerEl.value.getBoundingClientRect().height)
 }
 
 onMounted(() => {
@@ -72,6 +72,6 @@ watch(
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   resizeObserver = null
-  shell?.setHeaderHeight(0)
+  shell?.setHeaderHeight?.(0)
 })
 </script>

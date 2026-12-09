@@ -147,9 +147,9 @@ watchEffect(() => {
   if (!shell) return
   const dockedWidth = !isOverlay.value && props.modelValue ? props.width : 0
   if (props.side === 'left') {
-    shell.setLeftDrawerWidth(dockedWidth)
+    shell.setLeftDrawerWidth?.(dockedWidth)
   } else {
-    shell.setRightDrawerWidth(dockedWidth)
+    shell.setRightDrawerWidth?.(dockedWidth)
   }
 })
 
@@ -159,9 +159,9 @@ onBeforeUnmount(() => {
   }
   if (!shell) return
   if (props.side === 'left') {
-    shell.setLeftDrawerWidth(0)
+    shell.setLeftDrawerWidth?.(0)
   } else {
-    shell.setRightDrawerWidth(0)
+    shell.setRightDrawerWidth?.(0)
   }
 })
 </script>

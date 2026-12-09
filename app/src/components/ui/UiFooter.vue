@@ -50,10 +50,10 @@ let resizeObserver: ResizeObserver | null = null
 function reportHeight() {
   if (!shell) return
   if (!props.modelValue || !footerEl.value) {
-    shell.setFooterHeight(0)
+    shell.setFooterHeight?.(0)
     return
   }
-  shell.setFooterHeight(footerEl.value.getBoundingClientRect().height)
+  shell.setFooterHeight?.(footerEl.value.getBoundingClientRect().height)
 }
 
 onMounted(() => {
@@ -72,6 +72,6 @@ watch(
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
   resizeObserver = null
-  shell?.setFooterHeight(0)
+  shell?.setFooterHeight?.(0)
 })
 </script>
