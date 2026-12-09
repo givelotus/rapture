@@ -673,6 +673,9 @@ describe('ui-overlays.scss z-index and brand token contract', () => {
     expect(scss).toContain('--q-color-text')
     expect(scss).toContain('--q-theme-primary-text')
     expect(scss).toContain('--frank-bottom-nav-offset')
+    expect(scss).toMatch(
+      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.ui-toast__viewport\s*\{[\s\S]*?68px[\s\S]*?safe-area-inset-bottom/,
+    )
     expect(scss).not.toMatch(/#c8431e/i)
   })
 })
