@@ -102,7 +102,7 @@
           v-if="clearable && hasValue && !readonly && !isDisabled"
           type="button"
           class="ui-input__clear"
-          aria-label="Clear"
+          :aria-label="t('clear')"
           @click="onClear"
         >
           <UiIcon name="cancel" size="16px" />
@@ -139,9 +139,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CSSProperties } from 'vue'
+import { useTranslate } from '../../composables/useTranslate'
 import UiIcon from './UiIcon.vue'
 import { runValidationRules, useUiFormField } from './ui-form-context'
 import type { UiValidationRule } from './ui-form-context'
+
+const t = useTranslate()
 
 let nextInputUid = 0
 

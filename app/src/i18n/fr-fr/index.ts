@@ -3145,6 +3145,8 @@ export const rawFrFR = {
     later: 'Plus tard',
   },
   close: 'Fermer',
+  remove: 'Retirer',
+  clear: 'Effacer',
 }
 
 export default applyBrandToLocaleMessages(rawFrFR)
