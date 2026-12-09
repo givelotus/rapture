@@ -29,36 +29,6 @@ jest.mock('nostics', () => ({
 }))
 
 const defaultStubs = {
-  'q-splitter': {
-    template: '<div><slot name="before" /><slot name="after" /></div>',
-  },
-  'q-tabs': { template: '<div><slot /></div>' },
-  'q-tab': {
-    props: ['name'],
-    template: '<div :data-tab="name"><slot /></div>',
-  },
-  'q-tab-panels': {
-    props: ['modelValue'],
-    template: '<div data-test="tab-panels"><slot /></div>',
-  },
-  'q-tab-panel': {
-    props: ['name'],
-    template: '<div :data-panel="name"><slot /></div>',
-  },
-  'q-input': {
-    props: ['modelValue'],
-    template:
-      '<div><input :value="modelValue" /><slot name="append" /><slot name="prepend" /></div>',
-  },
-  'q-toolbar': { template: '<div><slot /></div>' },
-  'q-toolbar-title': { template: '<div><slot /></div>' },
-  'q-file': { template: '<input type="file" />' },
-  'q-btn': { template: '<button><slot /></button>' },
-  'q-img': { template: '<img />' },
-  'q-select': { template: '<div><slot /></div>' },
-  'q-icon': { template: '<i />' },
-  'q-card': { template: '<div><slot /></div>' },
-  'q-skeleton': { template: '<div />' },
   'qrcode-vue': {
     props: ['value'],
     template: '<div data-test="mock-qrcode" :data-value="value" />',

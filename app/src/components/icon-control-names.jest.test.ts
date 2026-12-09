@@ -162,7 +162,14 @@ function render(
       directives: { ripple: {}, closePopup: {} },
       components: quasarStubs,
       provide: { _q_: $q, ...options.provide },
-      stubs: { RouterView: true, RouterLink: true },
+      stubs: {
+        RouterView: true,
+        RouterLink: true,
+        UiMenu: {
+          template:
+            '<div><slot name="trigger" /><div data-testid="menu"><slot :close="() => {}" /></div></div>',
+        },
+      },
       mocks: {
         $q,
         $t: makeTranslate(locales[locale]),

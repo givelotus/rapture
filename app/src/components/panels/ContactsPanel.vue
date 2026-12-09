@@ -4,93 +4,91 @@
     data-testid="contacts-panel"
     data-test="contacts-panel"
   >
-    <q-scroll-area
+    <UiScrollArea
       class="q-px-none col full-width contacts-scroll-area"
       data-scroll-key="contacts-list"
       :content-style="{ width: '100%', minWidth: '100%' }"
-      :content-active-style="{ width: '100%', minWidth: '100%' }"
     >
-      <q-list class="full-width">
-        <q-separator />
-        <q-item class="full-width">
-          <!-- Under the phone's app header the title is already there. -->
-          <q-item-section>
-            <q-item-label v-if="showTitle">{{
-              $t('contactBookDialog.contacts')
-            }}</q-item-label>
-          </q-item-section>
-          <q-space />
-          <q-btn
-            dense
-            flat
-            icon="qr_code"
-            :aria-label="$t('contactBookDialog.myQrCode')"
-            data-test="panel-my-qr"
-            @click="openMyQr"
-          />
-          <q-btn
-            dense
-            flat
-            icon="add"
-            :aria-label="$t('a11y.addContact')"
-            data-test="panel-add-contact"
-            @click="openAddContact"
-          />
-        </q-item>
-        <q-separator />
+      <UiList class="full-width">
+        <UiSeparator />
+        <UiListItem class="full-width">
+          <div class="row items-center full-width no-wrap">
+            <!-- Under the phone's app header the title is already there. -->
+            <div class="col">
+              <span v-if="showTitle">{{
+                $t('contactBookDialog.contacts')
+              }}</span>
+            </div>
+            <UiButton
+              dense
+              flat
+              icon="qr_code"
+              :aria-label="$t('contactBookDialog.myQrCode')"
+              data-test="panel-my-qr"
+              @click="openMyQr"
+            />
+            <UiButton
+              dense
+              flat
+              icon="add"
+              :aria-label="$t('a11y.addContact')"
+              data-test="panel-add-contact"
+              @click="openAddContact"
+            />
+          </div>
+        </UiListItem>
+        <UiSeparator />
 
         <!-- Search input -->
-        <q-item class="q-px-sm q-py-xs full-width">
-          <q-item-section>
-            <q-input
-              v-model="search"
-              dense
-              outlined
-              rounded
-              clearable
-              class="full-width"
-              data-test="contact-search-input"
-              :placeholder="$t('contactBookDialog.search')"
-            >
-              <template #prepend>
-                <q-icon name="search" size="xs" />
-              </template>
-            </q-input>
-          </q-item-section>
-        </q-item>
+        <UiListItem class="q-px-sm q-py-xs full-width">
+          <UiInput
+            v-model="search"
+            dense
+            outlined
+            rounded
+            clearable
+            class="full-width"
+            data-test="contact-search-input"
+            :placeholder="$t('contactBookDialog.search')"
+          >
+            <template #prepend>
+              <UiIcon name="search" size="xs" />
+            </template>
+          </UiInput>
+        </UiListItem>
 
         <!-- Contacts list -->
         <template v-if="filteredContacts.length > 0">
-          <q-item-label
-            header
-            class="text-caption text-uppercase q-py-xs q-px-sm text-grey-7"
+          <div
             v-if="search && (networkResults.length > 0 || isSearchingNetwork)"
+            class="text-caption text-uppercase q-py-xs q-px-sm contacts-muted"
           >
             {{ $t('contactBookDialog.contacts') }}
-          </q-item-label>
-          <q-item
+          </div>
+          <UiListItem
             v-for="item in filteredContacts"
             :key="item.address"
             clickable
-            v-ripple
             class="q-py-sm full-width"
             data-test="contact-list-row"
             @click="openProfile(item.address)"
           >
-            <q-item-section avatar style="min-width: 44px; padding-right: 8px">
-              <q-avatar rounded size="40px">
-                <img
-                  :src="
-                    profileAvatar(item.contact?.profile?.avatar, item.address)
-                  "
-                />
-              </q-avatar>
-            </q-item-section>
-            <q-item-section class="col" style="min-width: 0">
+            <template #avatar>
+              <div style="min-width: 44px; padding-right: 8px">
+                <UiAvatar rounded size="40px">
+                  <img
+                    :src="
+                      profileAvatar(item.contact?.profile?.avatar, item.address)
+                    "
+                  />
+                </UiAvatar>
+              </div>
+            </template>
+            <div class="col" style="min-width: 0">
               <div class="name-with-badge">
-                <q-item-label lines="1" class="text-weight-medium ellipsis">
+                <div class="text-weight-medium ellipsis">
                   {{ contactDisplayName(item) }}
-                </q-item-label>
+                </div>
                 <account-badge
                   :address="item.address"
                   :name="contactDisplayName(item)"
@@ -99,13 +97,17 @@
                   :is-bot="item.contact?.profile?.isBot"
                 />
               </div>
-              <q-item-label caption lines="1" class="ellipsis">
+              <div class="text-caption contacts-muted ellipsis">
                 {{ formatAddrCompact(item.address) }}
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side style="padding-left: 4px">
-              <div class="row items-center no-wrap">
-                <q-btn
+              </div>
+            </div>
+            <template #side>
+              <div
+                class="row items-center no-wrap"
+                style="padding-left: 4px"
+                @click.stop
+              >
+                <UiButton
                   flat
                   round
                   dense
@@ -115,94 +117,90 @@
                   :aria-label="$t('chatList.directMessages')"
                   @click.stop="startChat(item.address)"
                 />
-                <q-btn
-                  flat
-                  round
-                  dense
-                  size="sm"
-                  icon="more_vert"
-                  color="grey"
-                  class="q-ml-xs"
-                  :aria-label="
-                    $t('a11y.contactActions', {
-                      name: contactDisplayName(item),
-                    })
-                  "
-                  aria-haspopup="menu"
-                  data-test="contact-actions"
-                  @click.stop
-                >
-                  <q-menu @click.stop @keydown.stop>
-                    <q-list dense>
-                      <q-item
+                <UiMenu align="end">
+                  <template #trigger>
+                    <UiButton
+                      flat
+                      round
+                      dense
+                      size="sm"
+                      icon="more_vert"
+                      class="q-ml-xs contacts-muted"
+                      :aria-label="
+                        $t('a11y.contactActions', {
+                          name: contactDisplayName(item),
+                        })
+                      "
+                      aria-haspopup="menu"
+                      data-test="contact-actions"
+                      @click.stop
+                    />
+                  </template>
+                  <template #default="{ close }">
+                    <UiList dense @click.stop @keydown.stop>
+                      <UiListItem
                         clickable
-                        v-close-popup
                         role="menuitem"
                         data-test="contact-delete-menu"
-                        @click.stop="
-                          deleteTarget = {
-                            address: item.address,
-                            name: contactDisplayName(item),
-                          }
-                        "
+                        @click.stop="requestDeleteContact(item, close)"
                       >
-                        <q-item-section avatar
-                          ><q-icon name="delete" color="negative"
-                        /></q-item-section>
-                        <q-item-section>{{
+                        <template #avatar>
+                          <UiIcon name="delete" color="negative" />
+                        </template>
+                        {{
                           $t('a11y.deleteContact', {
                             name: contactDisplayName(item),
                           })
-                        }}</q-item-section>
-                      </q-item>
-                    </q-list>
-                  </q-menu>
-                </q-btn>
+                        }}
+                      </UiListItem>
+                    </UiList>
+                  </template>
+                </UiMenu>
               </div>
-            </q-item-section>
-          </q-item>
+            </template>
+          </UiListItem>
         </template>
 
         <!-- Directory Search Loading -->
-        <q-item v-if="isSearchingNetwork" class="q-py-xs full-width">
-          <q-item-section avatar style="min-width: 44px; padding-right: 8px">
-            <q-spinner size="24px" color="primary" />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label caption>{{
-              $t('newContactDialog.loading')
-            }}</q-item-label>
-          </q-item-section>
-        </q-item>
+        <UiListItem v-if="isSearchingNetwork" class="q-py-xs full-width">
+          <template #avatar>
+            <div style="min-width: 44px; padding-right: 8px">
+              <UiSpinner size="24px" color="primary" />
+            </div>
+          </template>
+          <span class="text-caption contacts-muted">{{
+            $t('newContactDialog.loading')
+          }}</span>
+        </UiListItem>
 
         <!-- Directory Search Results -->
         <template v-if="networkResults.length > 0">
-          <q-separator v-if="filteredContacts.length > 0" class="q-my-xs" />
-          <q-item-label
-            header
-            class="text-caption text-uppercase q-py-xs q-px-sm text-grey-7"
+          <UiSeparator v-if="filteredContacts.length > 0" class="q-my-xs" />
+          <div
+            class="text-caption text-uppercase q-py-xs q-px-sm contacts-muted"
           >
             Directory
-          </q-item-label>
-          <q-item
+          </div>
+          <UiListItem
             v-for="res in networkResults"
             :key="res.address"
             clickable
-            v-ripple
             class="q-py-sm full-width"
             data-test="directory-search-result"
             @click="addAndOpenProfile(res)"
           >
-            <q-item-section avatar style="min-width: 44px; padding-right: 8px">
-              <q-avatar rounded size="40px">
-                <img :src="profileAvatar(res.avatar, res.address)" />
-              </q-avatar>
-            </q-item-section>
-            <q-item-section class="col" style="min-width: 0">
+            <template #avatar>
+              <div style="min-width: 44px; padding-right: 8px">
+                <UiAvatar rounded size="40px">
+                  <img :src="profileAvatar(res.avatar, res.address)" />
+                </UiAvatar>
+              </div>
+            </template>
+            <div class="col" style="min-width: 0">
               <div class="name-with-badge">
-                <q-item-label lines="1" class="text-weight-medium ellipsis">
+                <div class="text-weight-medium ellipsis">
                   {{ res.name || formatAddrCompact(res.address) }}
-                </q-item-label>
+                </div>
                 <account-badge
                   :address="res.address"
                   :name="res.name"
@@ -211,17 +209,17 @@
                   :is-bot="res.bot"
                 />
               </div>
-              <q-item-label caption lines="1" class="ellipsis">
+              <div class="text-caption contacts-muted ellipsis">
                 <username-handle
                   v-if="res.username"
                   :username="res.username"
                   class="q-mr-xs"
                 />{{ formatAddrCompact(res.address) }}
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side style="padding-left: 4px">
-              <div class="row items-center no-wrap">
-                <q-btn
+              </div>
+            </div>
+            <template #side>
+              <div class="row items-center no-wrap" style="padding-left: 4px">
+                <UiButton
                   flat
                   round
                   dense
@@ -231,7 +229,7 @@
                   :aria-label="$t('a11y.addContact')"
                   @click.stop="addNetworkContact(res)"
                 />
-                <q-btn
+                <UiButton
                   flat
                   round
                   dense
@@ -243,27 +241,27 @@
                   @click.stop="addAndStartChat(res)"
                 />
               </div>
-            </q-item-section>
-          </q-item>
+            </template>
+          </UiListItem>
         </template>
 
-        <q-item
+        <UiListItem
           v-if="
             filteredContacts.length === 0 &&
             networkResults.length === 0 &&
             !isSearchingNetwork
           "
         >
-          <q-item-section class="text-grey text-center q-pa-md">
+          <div class="contacts-muted text-center q-pa-md full-width">
             {{
               search
                 ? $t('contactItem.notFound')
                 : $t('contactBookDialog.empty')
             }}
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-scroll-area>
+          </div>
+        </UiListItem>
+      </UiList>
+    </UiScrollArea>
     <div
       v-if="deleteTarget"
       class="q-pa-sm"
@@ -319,6 +317,18 @@ import {
 } from '@frank/cashweb/relay/username-client'
 import AccountBadge from 'src/components/contacts/AccountBadge.vue'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
+import {
+  UiAvatar,
+  UiButton,
+  UiIcon,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiMenu,
+  UiScrollArea,
+  UiSeparator,
+  UiSpinner,
+} from 'src/components/ui'
 
 interface NetworkSearchResult {
   address: string
@@ -336,6 +346,16 @@ export default defineComponent({
     DeleteContactDialog,
     AccountBadge,
     UsernameHandle,
+    UiAvatar,
+    UiButton,
+    UiIcon,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiMenu,
+    UiScrollArea,
+    UiSeparator,
+    UiSpinner,
   },
   props: {
     showTitle: { type: Boolean, default: true },
@@ -696,6 +716,17 @@ export default defineComponent({
       }
     }
 
+    function requestDeleteContact(
+      item: { address: string; contact?: ContactState },
+      closeMenu?: () => void,
+    ) {
+      deleteTarget.value = {
+        address: item.address,
+        name: contactDisplayName(item),
+      }
+      closeMenu?.()
+    }
+
     return {
       search,
       filteredContacts,
@@ -712,6 +743,7 @@ export default defineComponent({
       openAddContact,
       openMyQr,
       onQrScanned,
+      requestDeleteContact,
       deleteTarget,
       showMyQrDialog,
       contactDisplayName,
@@ -721,8 +753,12 @@ export default defineComponent({
 </script>
 
 <style scoped lang="scss">
-:deep(.q-scrollarea__content) {
+:deep(.ui-scroll-area__content) {
   width: 100% !important;
   min-width: 100% !important;
+}
+
+.contacts-muted {
+  color: var(--q-color-text-secondary);
 }
 </style>

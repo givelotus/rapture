@@ -44,18 +44,19 @@ const mountHistory = (
     global: {
       mocks: { $t: t },
       stubs: {
-        QCardSection: { template: '<div><slot /></div>' },
-        QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<div><slot /></div>' },
-        QItemSection: { template: '<div><slot /></div>' },
-        QItemLabel: { template: '<div><slot /></div>' },
-        QBadge: { template: '<span><slot /></span>' },
-        QIcon: true,
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiList: { template: '<div><slot /></div>' },
+        UiListItem: {
+          template:
+            '<div><slot name="avatar" /><slot /><slot name="side" /></div>',
+        },
+        UiBadge: { template: '<span><slot /></span>' },
+        UiIcon: true,
         AddressText: {
           props: ['address'],
           template: '<span>{{ address }}</span>',
         },
-        QBtn: {
+        UiButton: {
           props: ['label', 'disable'],
           template:
             '<button :disabled="disable" @click="$emit(\'click\')">{{ label }}</button>',

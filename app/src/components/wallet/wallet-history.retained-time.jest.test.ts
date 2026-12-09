@@ -342,13 +342,11 @@ function render(input: Load) {
       mocks: { $t: (key: string) => key },
       stubs: Object.fromEntries(
         [
-          'QCardSection',
-          'QList',
-          'QItemLabel',
-          'QItem',
-          'QItemSection',
-          'QIcon',
-          'QBadge',
+          'UiCardSection',
+          'UiList',
+          'UiListItem',
+          'UiIcon',
+          'UiBadge',
           'AddressText',
         ].map(name => [name, { template: '<div><slot /></div>' }]),
       ),

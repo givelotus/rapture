@@ -1,37 +1,34 @@
 <template>
-  <q-badge
+  <UiBadge
     v-if="badgeInfo"
     :color="badgeInfo.color"
-    :text-color="badgeInfo.textColor"
     :outline="badgeInfo.outline"
-    class="account-badge q-ml-xs text-bold"
+    :class="['account-badge q-ml-xs text-bold', badgeInfo.toneClass]"
     :data-test="badgeInfo.testId"
     :data-testid="badgeInfo.testId"
-    style="
-      font-size: 10px;
-      padding: 2px 5px;
-      line-height: 1.1;
-      vertical-align: middle;
-      border-radius: 4px;
-    "
   >
-    <q-icon
+    <UiIcon
       v-if="badgeInfo.icon"
       :name="badgeInfo.icon"
       size="11px"
       class="q-mr-xs"
     />
     {{ $t(badgeInfo.i18nKey) }}
-  </q-badge>
+  </UiBadge>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent } from 'vue'
 import { useContactStore } from 'src/stores/contacts'
 import { inferCuratedBotAttributes } from 'src/utils/curated-bots'
+import { UiBadge, UiIcon } from '../ui'
 
 export default defineComponent({
   name: 'AccountBadge',
+  components: {
+    UiBadge,
+    UiIcon,
+  },
   props: {
     address: {
       type: String,
@@ -140,8 +137,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeFaucet',
             icon: 'payments',
-            color: 'teal-7',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--faucet',
             outline: false,
             testId: 'badge-official-faucet',
           }
@@ -150,8 +147,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeAi',
             icon: 'auto_awesome',
-            color: 'deep-purple-6',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--ai',
             outline: false,
             testId: 'badge-official-ai',
           }
@@ -160,8 +157,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialGame',
             icon: 'casino',
-            color: 'red-7',
-            textColor: 'white',
+            color: 'negative',
+            toneClass: 'account-badge--game',
             outline: false,
             testId: 'badge-official-game',
           }
@@ -170,8 +167,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialMerchant',
             icon: 'storefront',
-            color: 'green-8',
-            textColor: 'white',
+            color: 'positive',
+            toneClass: 'account-badge--merchant',
             outline: false,
             testId: 'badge-official-merchant',
           }
@@ -180,8 +177,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialModerator',
             icon: 'shield',
-            color: 'blue-8',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--moderator',
             outline: false,
             testId: 'badge-official-moderator',
           }
@@ -190,8 +187,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialAnnouncer',
             icon: 'campaign',
-            color: 'orange-8',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--announcer',
             outline: false,
             testId: 'badge-official-announcer',
           }
@@ -200,8 +197,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialBridge',
             icon: 'swap_horiz',
-            color: 'cyan-8',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--bridge',
             outline: false,
             testId: 'badge-official-bridge',
           }
@@ -210,8 +207,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialBot',
             icon: 'smart_toy',
-            color: 'purple-7',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--bot',
             outline: false,
             testId: 'badge-official-bot',
           }
@@ -220,8 +217,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeOfficialService',
             icon: 'build',
-            color: 'teal-8',
-            textColor: 'white',
+            color: undefined,
+            toneClass: 'account-badge--service',
             outline: false,
             testId: 'badge-official-service',
           }
@@ -230,7 +227,7 @@ export default defineComponent({
           i18nKey: 'profile.badgeOfficial',
           icon: 'verified',
           color: 'primary',
-          textColor: 'white',
+          toneClass: 'account-badge--official',
           outline: false,
           testId: 'badge-official',
         }
@@ -242,8 +239,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.botRoleAssistant',
             icon: 'auto_awesome',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-ai',
           }
@@ -252,8 +249,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.botRoleFaucet',
             icon: 'payments',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-faucet',
           }
@@ -262,8 +259,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeGame',
             icon: 'casino',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-game',
           }
@@ -272,8 +269,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeMerchant',
             icon: 'storefront',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-merchant',
           }
@@ -282,8 +279,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeModerator',
             icon: 'shield',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-moderator',
           }
@@ -292,8 +289,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeAnnouncer',
             icon: 'campaign',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-announcer',
           }
@@ -302,8 +299,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.badgeBridge',
             icon: 'swap_horiz',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-bridge',
           }
@@ -312,8 +309,8 @@ export default defineComponent({
           return {
             i18nKey: 'profile.accountTypeService',
             icon: 'build',
-            color: 'grey-7',
-            textColor: undefined,
+            color: undefined,
+            toneClass: 'account-badge--uncurated',
             outline: true,
             testId: 'badge-service',
           }
@@ -321,8 +318,8 @@ export default defineComponent({
         return {
           i18nKey: 'profile.badgeBot',
           icon: 'smart_toy',
-          color: 'grey-7',
-          textColor: undefined,
+          color: undefined,
+          toneClass: 'account-badge--uncurated',
           outline: true,
           testId: 'badge-bot',
         }
@@ -332,8 +329,8 @@ export default defineComponent({
         return {
           i18nKey: 'profile.accountTypeOrganization',
           icon: 'corporate_fare',
-          color: 'grey-7',
-          textColor: undefined,
+          color: undefined,
+          toneClass: 'account-badge--uncurated',
           outline: true,
           testId: 'badge-org',
         }
@@ -348,3 +345,53 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.account-badge {
+  font-size: 10px;
+  padding: 2px 5px;
+  line-height: 1.1;
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+.account-badge--faucet {
+  background: var(--q-secondary);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+
+.account-badge--ai {
+  background: var(--q-accent);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+
+.account-badge--moderator {
+  background: var(--q-info);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+
+.account-badge--announcer {
+  background: var(--q-warning);
+  color: var(--q-color-text);
+}
+
+.account-badge--bridge {
+  background: var(--q-secondary);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+
+.account-badge--bot {
+  background: var(--q-accent);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+
+.account-badge--service {
+  background: var(--q-secondary);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+
+.account-badge--uncurated {
+  color: var(--q-color-text-secondary);
+  border-color: var(--q-color-text-secondary);
+}
+</style>

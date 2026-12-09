@@ -19,75 +19,62 @@
 
     <div class="flex-break" />
     <!-- Drawer -->
-    <q-scroll-area class="settings-scroll-area col" data-scroll-key="settings">
-      <q-list>
-        <q-item clickable v-ripple @click="openProfile">
-          <q-item-section avatar>
-            <q-icon name="face" />
-          </q-item-section>
+    <UiScrollArea class="settings-scroll-area col" data-scroll-key="settings">
+      <UiList>
+        <UiListItem clickable @click="openProfile">
+          <template #avatar>
+            <UiIcon name="face" />
+          </template>
+          {{ $t('SettingPanel.profile') }}
+        </UiListItem>
 
-          <q-item-section>{{ $t('SettingPanel.profile') }}</q-item-section>
-        </q-item>
+        <UiListItem clickable @click="openSettings">
+          <template #avatar>
+            <UiIcon name="tune" />
+          </template>
+          {{ $t('SettingPanel.settings') }}
+        </UiListItem>
 
-        <q-item clickable v-ripple @click="openSettings">
-          <q-item-section avatar>
-            <q-icon name="tune" />
-          </q-item-section>
-
-          <q-item-section>{{ $t('SettingPanel.settings') }}</q-item-section>
-        </q-item>
-
-        <q-item
+        <UiListItem
           clickable
-          v-ripple
           data-test="pair-device-button"
           @click="openPairDevice"
         >
-          <q-item-section avatar>
-            <q-icon name="devices" />
-          </q-item-section>
+          <template #avatar>
+            <UiIcon name="devices" />
+          </template>
+          {{ $t('pairDevice.menuLabel') }}
+        </UiListItem>
 
-          <q-item-section>
-            {{ $t('pairDevice.menuLabel') }}
-          </q-item-section>
-        </q-item>
-
-        <q-item
+        <UiListItem
           clickable
-          v-ripple
           data-test="backup-codex32-button"
           @click="openBackup"
         >
-          <q-item-section avatar>
-            <q-icon name="security" />
-          </q-item-section>
+          <template #avatar>
+            <UiIcon name="security" />
+          </template>
+          {{ $t('accountRecovery.backup_account_codex32') }}
+        </UiListItem>
 
-          <q-item-section>
-            {{ $t('accountRecovery.backup_account_codex32') }}
-          </q-item-section>
-        </q-item>
+        <UiSeparator />
 
-        <q-separator />
+        <UiListItem clickable @click="openChangelog">
+          <template #avatar>
+            <UiIcon name="change_history" />
+          </template>
+          {{ $t('SettingPanel.changeLog') }}
+        </UiListItem>
 
-        <q-item clickable v-ripple @click="openChangelog">
-          <q-item-section avatar>
-            <q-icon name="change_history" />
-          </q-item-section>
+        <UiListItem clickable data-test="open-docs" @click="openDocs">
+          <template #avatar>
+            <UiIcon name="menu_book" />
+          </template>
+          {{ $t('docs.title') }}
+        </UiListItem>
 
-          <q-item-section>{{ $t('SettingPanel.changeLog') }}</q-item-section>
-        </q-item>
-
-        <q-item clickable v-ripple data-test="open-docs" @click="openDocs">
-          <q-item-section avatar>
-            <q-icon name="menu_book" />
-          </q-item-section>
-
-          <q-item-section>{{ $t('docs.title') }}</q-item-section>
-        </q-item>
-
-        <q-item
+        <UiListItem
           clickable
-          v-ripple
           data-test="open-about"
           @click="
             $router.push('/about').catch(() => {
@@ -95,14 +82,13 @@
             })
           "
         >
-          <q-item-section avatar>
-            <q-icon name="info" />
-          </q-item-section>
-
-          <q-item-section>{{ $t('about.menu') }}</q-item-section>
-        </q-item>
-      </q-list>
-    </q-scroll-area>
+          <template #avatar>
+            <UiIcon name="info" />
+          </template>
+          {{ $t('about.menu') }}
+        </UiListItem>
+      </UiList>
+    </UiScrollArea>
   </div>
 </template>
 
@@ -123,11 +109,23 @@ import { useProfileStore } from 'src/stores/my-profile'
 import { storeToRefs } from 'pinia'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 import { isNarrowWidth } from '../../utils/layout'
+import {
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiScrollArea,
+  UiSeparator,
+} from 'src/components/ui'
 
 export default defineComponent({
   components: {
     ContactCard,
     OwnProfileUncheckedNotice,
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiScrollArea,
+    UiSeparator,
   },
   props: {
     drawerOpen: {

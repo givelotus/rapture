@@ -79,13 +79,13 @@ function mountShell(
     global: {
       mocks: { $t: translate(options.locale ?? en) },
       stubs: {
-        QIcon: true,
-        QBtn: {
+        UiIcon: true,
+        UiButton: {
           props: ['label'],
           template: '<button>{{ label }}</button>',
         },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
       },
     },
   })

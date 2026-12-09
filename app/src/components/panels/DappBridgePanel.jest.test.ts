@@ -160,30 +160,24 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
           },
         },
         stubs: {
-          QIcon: true,
-          QBadge: {
+          UiIcon: true,
+          UiBadge: {
             props: ['label'],
             template: '<span v-bind="$attrs">{{ label }}<slot /></span>',
           },
-          QCard: {
+          UiCard: {
             template: '<div v-bind="$attrs"><slot /></div>',
           },
-          QCardSection: {
+          UiCardSection: {
             template: '<div v-bind="$attrs"><slot /></div>',
           },
-          QCardActions: {
+          UiCardActions: {
             template: '<div v-bind="$attrs"><slot /></div>',
           },
-          QSeparator: {
+          UiSeparator: {
             template: '<hr />',
           },
-          QInput: {
-            props: ['modelValue', 'label', 'placeholder'],
-            emits: ['update:modelValue'],
-            template:
-              '<input v-bind="$attrs" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-          },
-          QBtn: {
+          UiButton: {
             props: ['label'],
             emits: ['click'],
             template:

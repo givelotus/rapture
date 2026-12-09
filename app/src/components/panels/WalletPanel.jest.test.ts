@@ -28,28 +28,19 @@ function render() {
     global: {
       mocks: { $t: t, $router: { push: mockRouterPush } },
       stubs: {
-        QScrollArea: { template: '<div><slot /></div>' },
-        QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<div class="q-item"><slot /></div>' },
-        QItemSection: {
-          props: ['avatar', 'side'],
+        UiScrollArea: { template: '<div><slot /></div>' },
+        UiList: { template: '<div><slot /></div>' },
+        UiListItem: {
           template:
-            "<span :class=\"{ 'q-item-section--side': side, 'q-item-section--avatar': avatar }\"><slot /></span>",
+            '<div class="ui-list-item"><slot name="avatar" /><slot /><slot name="side" /></div>',
         },
-        QItemLabel: { template: '<span><slot /></span>' },
-        QSeparator: { template: '<hr />' },
-        QIcon: true,
-        QTooltip: { template: '<div class="q-tooltip-stub"><slot /></div>' },
-        QBtn: {
-          props: ['label', 'disable'],
-          template: '<button :disabled="disable">{{ label }}<slot /></button>',
-        },
-        QBadge: true,
+        UiSeparator: { template: '<hr />' },
+        UiIcon: true,
+        UiBadge: true,
         Codex32BackupDialog: true,
         RenameWalletDialog: true,
         MailboxStatusIndicator: true,
       },
-      directives: { ripple: {} },
     },
   })
 }
@@ -81,7 +72,7 @@ test('renders only available wallets with icon, name and one native balance line
   ]) {
     const prefix = id === 'monad' ? '' : `${id}-`
     const row = view.get(`[data-test="${prefix}wallet-row"]`)
-    expect(row.find('q-icon-stub').exists()).toBe(true)
+    expect(row.find('ui-icon-stub').exists()).toBe(true)
     expect(row.findAll('[data-test$="wallet-name-text"]')).toHaveLength(1)
     expect(row.findAll('[data-test$="wallet-chain"]')).toHaveLength(0)
     expect(row.findAll('[data-test$="wallet-balance"]')).toHaveLength(1)
@@ -422,25 +413,20 @@ test('places mailbox status indicator button as a sibling rather than nested ins
     global: {
       mocks: { $t: t, $router: { push: mockRouterPush } },
       stubs: {
-        QScrollArea: { template: '<div><slot /></div>' },
-        QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<div class="q-item"><slot /></div>' },
-        QItemSection: {
-          props: ['avatar', 'side'],
+        UiScrollArea: { template: '<div><slot /></div>' },
+        UiList: { template: '<div><slot /></div>' },
+        UiListItem: {
           template:
-            "<span :class=\"{ 'q-item-section--side': side, 'q-item-section--avatar': avatar }\"><slot /></span>",
+            '<div class="ui-list-item"><slot name="avatar" /><slot /><slot name="side" /></div>',
         },
-        QItemLabel: { template: '<span><slot /></span>' },
-        QSeparator: { template: '<hr />' },
-        QIcon: true,
-        QTooltip: true,
-        QBadge: true,
+        UiSeparator: { template: '<hr />' },
+        UiIcon: true,
+        UiBadge: true,
         MailboxStatusIndicator: {
           template:
             '<button type="button" data-testid="mailbox-status-indicator">Warning</button>',
         },
       },
-      directives: { ripple: {} },
     },
   })
   try {

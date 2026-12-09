@@ -1,5 +1,5 @@
 <template>
-  <q-card-section
+  <UiCardSection
     class="native-transfer-history"
     data-testid="native-transfer-history"
   >
@@ -22,53 +22,61 @@
     >
       {{ $t('walletPanel.historyEmpty') }}
     </p>
-    <q-list v-if="rows.length" separator>
-      <q-item-label header>{{ $t('walletHistory.transfers') }}</q-item-label>
-      <q-item
+    <UiList v-if="rows.length" separator>
+      <div class="native-transfer-group-header text-caption text-weight-medium">
+        {{ $t('walletHistory.transfers') }}
+      </div>
+      <UiListItem
         v-for="row in rows"
         :key="`${row.direction}:${row.txid}`"
-        class="q-px-none q-py-md"
+        class="items-start q-px-none q-py-md"
         data-testid="native-transfer-row"
         :data-direction="row.direction"
         :data-txid="row.txid"
       >
-        <q-item-section avatar top class="native-transfer-icon">
-          <q-icon
-            :name="row.direction === 'sent' ? 'north_east' : 'south_west'"
-            :color="row.direction === 'sent' ? 'primary' : 'positive'"
-            size="24px"
-            aria-hidden="true"
-          />
-        </q-item-section>
-        <q-item-section class="native-transfer-content">
+        <template #avatar>
+          <div class="native-transfer-icon">
+            <UiIcon
+              :name="row.direction === 'sent' ? 'north_east' : 'south_west'"
+              :color="row.direction === 'sent' ? 'primary' : 'positive'"
+              size="24px"
+              aria-hidden="true"
+            />
+          </div>
+        </template>
+        <div class="native-transfer-content">
           <div class="native-transfer-heading">
-            <q-item-label
+            <div
               class="text-weight-bold native-transfer-amount"
               data-testid="native-transfer-amount"
               :title="`${nativeAmount(row.value)} ${nativeUnit}`"
-              >{{ row.direction === 'sent' ? '-' : '+'
-              }}{{ shortenDisplayAmount(nativeAmount(row.value)) }}
-              {{ nativeUnit }}</q-item-label
             >
-            <q-badge
+              {{ row.direction === 'sent' ? '-' : '+'
+              }}{{ shortenDisplayAmount(nativeAmount(row.value)) }}
+              {{ nativeUnit }}
+            </div>
+            <UiBadge
               :color="row.state === 'confirmed' ? 'positive' : 'warning'"
+              :class="
+                row.state === 'confirmed' ? 'text-positive' : 'text-warning'
+              "
               outline
               data-testid="native-transfer-status"
             >
               {{ $t(`walletHistory.nativeTransfer.status.${row.state}`) }}
-            </q-badge>
+            </UiBadge>
           </div>
           <template v-if="row.direction === 'sent' && row.recipient">
-            <q-item-label caption class="q-mt-xs">
+            <div class="text-caption native-transfer-muted q-mt-xs">
               {{ $t('walletHistory.ecashSend.to') }}
-            </q-item-label>
+            </div>
             <div class="native-transfer-address">
               <address-text :address="row.recipient" copyable />
             </div>
           </template>
-          <q-item-label v-else caption class="q-mt-xs">
+          <div v-else class="text-caption native-transfer-muted q-mt-xs">
             {{ $t('walletHistory.nativeTransfer.received') }}
-          </q-item-label>
+          </div>
           <p
             v-if="row.fee !== undefined"
             class="text-caption q-mt-xs q-mb-none"
@@ -81,7 +89,7 @@
             }}
           </p>
           <p
-            class="text-caption text-grey-7 q-mt-xs q-mb-none"
+            class="text-caption native-transfer-muted q-mt-xs q-mb-none"
             data-testid="native-transfer-block"
           >
             {{
@@ -102,14 +110,21 @@
             class="native-transfer-action text-caption"
             >{{ $t('walletHistory.details') }}</a
           >
-        </q-item-section>
-      </q-item>
-    </q-list>
-  </q-card-section>
+        </div>
+      </UiListItem>
+    </UiList>
+  </UiCardSection>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import {
+  UiBadge,
+  UiCardSection,
+  UiIcon,
+  UiList,
+  UiListItem,
+} from 'src/components/ui'
 import AddressText from '../AddressText.vue'
 import { shortenDisplayAmount } from 'src/utils/chain-amount'
 import type { NativeTransferLoad } from './wallet-history'
@@ -143,6 +158,13 @@ const rows = computed(() =>
 </script>
 
 <style scoped>
+.native-transfer-group-header {
+  padding: 8px 0;
+  color: var(--q-color-text-secondary);
+}
+.native-transfer-muted {
+  color: var(--q-color-text-secondary);
+}
 .native-transfer-content {
   min-width: 0;
 }

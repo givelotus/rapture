@@ -3,41 +3,43 @@
     @mouseenter="$emit('mouseover-contact', address)"
     @mouseleave="$emit('mouseleave-contact', address)"
   >
-    <q-item v-if="contact === null">
-      <q-item-section avatar>
-        <q-icon color="negative" name="error" size="xl" />
-      </q-item-section>
-      <q-item-section>
-        <q-item-label>{{ $t('contactItem.notFound') }}</q-item-label>
-        <!-- TODO: Error information here -->
-      </q-item-section>
-    </q-item>
-    <q-item v-else-if="contact === 'loading'">
-      <q-item-section avatar>
-        <q-skeleton type="QAvatar" />
-      </q-item-section>
-      <q-item-section>
-        <q-item-label>
-          <q-skeleton type="text" />
-        </q-item-label>
-        <q-item-label caption>
-          <q-skeleton type="text" />
-        </q-item-label>
-      </q-item-section>
-    </q-item>
-    <q-item v-ripple v-else-if="contact && typeof contact === 'object'">
-      <q-item-section
-        avatar
-        v-close-popup
-        @click="contactClick(address, contact)"
+    <UiListItem v-if="contact === null">
+      <template #avatar>
+        <UiIcon color="negative" name="error" size="xl" />
+      </template>
+      <div class="contact-item__label">{{ $t('contactItem.notFound') }}</div>
+      <!-- TODO: Error information here -->
+    </UiListItem>
+    <UiListItem v-else-if="contact === 'loading'">
+      <template #avatar>
+        <UiSkeleton type="QAvatar" />
+      </template>
+      <div class="contact-item__label">
+        <UiSkeleton type="text" />
+      </div>
+      <div class="contact-item__caption">
+        <UiSkeleton type="text" />
+      </div>
+    </UiListItem>
+    <UiListItem v-else-if="contact && typeof contact === 'object'">
+      <template #avatar>
+        <div
+          class="contact-item__clickable"
+          @click="handleContactClick(address, contact)"
+        >
+          <UiAvatar rounded size="55px" :style="contactColorStyle">
+            <img :src="profileAvatar(contact.profile.avatar, address)" />
+          </UiAvatar>
+        </div>
+      </template>
+      <div
+        class="contact-item__clickable"
+        @click="handleContactClick(address, contact)"
       >
-        <q-avatar rounded size="55px" :style="contactColorStyle">
-          <img :src="profileAvatar(contact.profile.avatar, address)" />
-        </q-avatar>
-      </q-item-section>
-      <q-item-section v-close-popup @click="contactClick(address, contact)">
         <div class="name-with-badge">
-          <q-item-label lines="1">{{ contact.profile.name }}</q-item-label>
+          <div class="contact-item__name ellipsis" data-test="contact-name">
+            {{ contact.profile.name }}
+          </div>
           <account-badge
             :address="address"
             :account-type="contact.profile.accountType"
@@ -45,54 +47,66 @@
             :is-bot="contact.profile.isBot"
           />
         </div>
-        <q-item-label lines="1" caption>
+        <div class="contact-item__caption ellipsis">
           <span class="text-weight-bold">{{ $t('contactItem.address') }}:</span>
           {{ address }}
-        </q-item-label>
+        </div>
         <!-- Only when the contact actually advertises a price: a Monad contact has none, and the
         label used to render with nothing after it (ticket #368). -->
-        <q-item-label v-if="hasInboxPrice" caption data-testid="inbox-price">
+        <div
+          v-if="hasInboxPrice"
+          class="contact-item__caption"
+          data-testid="inbox-price"
+        >
           <span class="text-weight-bold"
             >{{ $t('contactItem.inboxPrice') }}:</span
           >
           {{ contact.inbox.acceptancePrice }}
-        </q-item-label>
-      </q-item-section>
-      <q-item-section side>
-        <q-btn
-          flat
-          round
-          dense
-          icon="more_vert"
-          :aria-label="
-            $t('a11y.contactActions', { name: contact.profile.name })
-          "
-          aria-haspopup="menu"
-          data-test="contact-item-actions"
-          @click.stop
-        >
-          <q-menu @click.stop @keydown.stop>
-            <q-list dense>
-              <q-item
-                clickable
-                v-close-popup
+        </div>
+      </div>
+      <template #side>
+        <UiMenu align="end">
+          <template #trigger>
+            <UiButton
+              flat
+              round
+              dense
+              icon="more_vert"
+              :aria-label="
+                $t('a11y.contactActions', { name: contact.profile.name })
+              "
+              aria-haspopup="menu"
+              data-test="contact-item-actions"
+              @click.stop
+            />
+          </template>
+          <template #default="{ close }">
+            <UiList dense @click.stop @keydown.stop>
+              <div
                 role="menuitem"
+                tabindex="0"
+                class="ui-menu__item ui-menu__item--danger"
                 data-test="contact-item-delete"
-                @click.stop="confirmDeleteOpen = true"
+                @click.stop="onDeleteClick(close)"
+                @keydown.enter.stop.prevent="onDeleteClick(close)"
+                @keydown.space.stop.prevent="onDeleteClick(close)"
               >
-                <q-item-section avatar
-                  ><q-icon name="delete" color="negative"
-                /></q-item-section>
-                <q-item-section>{{
+                <UiIcon name="delete" color="negative" size="18px" />
+                <span>{{
                   $t('a11y.deleteContact', { name: contact.profile.name })
-                }}</q-item-section>
-              </q-item>
-            </q-list>
-          </q-menu>
-        </q-btn>
-      </q-item-section>
-    </q-item>
-    <q-dialog v-model="confirmDeleteOpen" persistent>
+                }}</span>
+              </div>
+            </UiList>
+          </template>
+        </UiMenu>
+      </template>
+    </UiListItem>
+    <UiDialog
+      :open="confirmDeleteOpen"
+      :dismissible="false"
+      hide-header
+      @update:open="confirmDeleteOpen = $event"
+    >
       <delete-contact-dialog
         v-if="confirmDeleteOpen"
         :address="address"
@@ -104,7 +118,7 @@
         @cancel="confirmDeleteOpen = false"
         @deleted="confirmDeleteOpen = false"
       />
-    </q-dialog>
+    </UiDialog>
   </div>
 </template>
 
@@ -113,11 +127,30 @@ import { defineComponent } from 'vue'
 import type { ProfilePubKey } from 'src/utils/profile-pubkey'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
+import {
+  UiAvatar,
+  UiButton,
+  UiDialog,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiMenu,
+  UiSkeleton,
+  useClosePopup,
+} from '../ui'
 import AccountBadge from './AccountBadge.vue'
 import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
 
 export default defineComponent({
   components: {
+    UiAvatar,
+    UiButton,
+    UiDialog,
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiMenu,
+    UiSkeleton,
     AccountBadge,
     DeleteContactDialog,
   },
@@ -142,7 +175,8 @@ export default defineComponent({
     return { confirmDeleteOpen: false }
   },
   setup() {
-    return { profileAvatar }
+    const closePopup = useClosePopup()
+    return { profileAvatar, closePopup }
   },
   computed: {
     hasInboxPrice() {
@@ -162,5 +196,32 @@ export default defineComponent({
       return { boxShadow: `0 0 0 3px ${pubKeyToColor(pubKey.toBuffer())}` }
     },
   },
+  methods: {
+    handleContactClick(address: string, contact: unknown) {
+      this.contactClick(address, contact)
+      this.closePopup()
+    },
+    onDeleteClick(closeMenu: () => void) {
+      closeMenu()
+      this.confirmDeleteOpen = true
+    },
+  },
 })
 </script>
+
+<style scoped>
+.contact-item__clickable {
+  cursor: pointer;
+}
+
+.contact-item__label,
+.contact-item__name {
+  line-height: 1.3;
+}
+
+.contact-item__caption {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--q-color-text-secondary);
+}
+</style>

@@ -262,11 +262,11 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
     wrapper.unmount()
   })
 
-  it('renders the Quasar tab content as a column so Wallet and Settings pin to the bottom', async () => {
+  it('renders the rail tab list as a column so Wallet and Settings pin to the bottom', async () => {
     const { wrapper } = await mountReal(1024)
     installLeftDrawerStyles()
     const content = document.querySelector<HTMLElement>(
-      '.q-tabs__content.settings-pin-content',
+      '.ui-tabs__list.settings-pin-content',
     )
     const wallet = document.getElementById('rail-tab-wallet')!
     const settings = document.getElementById('rail-tab-settings')!
@@ -402,6 +402,7 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
             bubbles: true,
           }),
         )
+        await flushPromises()
         expect(document.activeElement).toBe(settingsTab)
         expect(forumTab.getAttribute('aria-selected')).toBe('true')
         settingsTab.dispatchEvent(
@@ -464,17 +465,17 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       const activateSettingsRow = () => {
         const row = Array.from(
           document.querySelectorAll<HTMLElement>(
-            '#rail-panel-settings .q-item',
+            '#rail-panel-settings .ui-list-item',
           ),
         ).find(
           el =>
-            el.querySelector('.q-item__section--main')?.textContent?.trim() ===
+            el.querySelector('.ui-list-item__main')?.textContent?.trim() ===
             'Settings',
         )!
         row.focus()
         expect(document.activeElement).toBe(row)
         row.dispatchEvent(
-          new KeyboardEvent('keyup', {
+          new KeyboardEvent('keydown', {
             key: 'Enter',
             keyCode: 13,
             bubbles: true,
@@ -527,7 +528,7 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
     await flushPromises()
     expect(drawerIsOverlayOpen()).toBe(true)
     const profile = Array.from(
-      document.querySelectorAll<HTMLElement>('.q-item, div'),
+      document.querySelectorAll<HTMLElement>('.ui-list-item, div'),
     ).find(el => el.textContent?.trim() === 'Profile')
     profile!.click()
     await flushPromises()

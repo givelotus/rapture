@@ -1,32 +1,37 @@
 <template>
   <!-- Payments to contacts that are not finished: signed, their funds held for them. -->
-  <q-list
+  <UiList
     v-if="payments.length > 0"
     bordered
     separator
     class="q-mt-md rounded-borders"
     data-testid="held-contact-payments"
   >
-    <q-item-label header>{{ $t('heldContactPayments.title') }}</q-item-label>
-    <q-item
+    <div class="held-contact-header text-caption text-weight-medium">
+      {{ $t('heldContactPayments.title') }}
+    </div>
+    <UiListItem
       v-for="payment in payments"
       :key="payment.ephemeralPubKey"
       data-testid="held-contact-payment"
     >
-      <q-item-section>
-        <q-item-label data-testid="held-contact-payment-amount">
+      <div>
+        <div data-testid="held-contact-payment-amount">
           {{ amountOf(payment) }}
-        </q-item-label>
-        <q-item-label caption data-testid="held-contact-payment-state">
+        </div>
+        <div
+          class="text-caption held-contact-muted"
+          data-testid="held-contact-payment-state"
+        >
           {{
             payment.olderVersion
               ? $t('heldContactPayments.state.olderVersion')
               : $t(`heldContactPayments.state.${payment.state}`)
           }}
-        </q-item-label>
-      </q-item-section>
-      <q-item-section side>
-        <q-btn
+        </div>
+      </div>
+      <template #side>
+        <UiButton
           flat
           no-caps
           color="primary"
@@ -36,13 +41,14 @@
           data-testid="held-contact-payment-finish"
           @click="finish(payment)"
         />
-      </q-item-section>
-    </q-item>
-  </q-list>
+      </template>
+    </UiListItem>
+  </UiList>
 </template>
 
 <script lang="ts">
 import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { UiButton, UiList, UiListItem } from 'src/components/ui'
 import {
   activeChain,
   ContactPaymentNotSettledError,
@@ -63,6 +69,7 @@ export const HELD_PAYMENTS_REFRESH_MS = 5_000
  */
 export default defineComponent({
   name: 'HeldContactPayments',
+  components: { UiButton, UiList, UiListItem },
   props: {
     refreshMs: { type: Number, default: HELD_PAYMENTS_REFRESH_MS },
   },
@@ -127,3 +134,14 @@ export default defineComponent({
   },
 })
 </script>
+
+<style lang="scss" scoped>
+.held-contact-header {
+  padding: 12px 16px 8px;
+  color: var(--q-color-text-secondary);
+}
+
+.held-contact-muted {
+  color: var(--q-color-text-secondary);
+}
+</style>

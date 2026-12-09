@@ -1,20 +1,23 @@
 <template>
-  <q-dialog
-    :model-value="modelValue"
-    persistent
-    @update:model-value="$emit('update:modelValue', $event)"
+  <UiDialog
+    :open="modelValue"
+    :dismissible="false"
+    hide-header
+    :show-close="false"
+    size="md"
+    @update:open="$emit('update:modelValue', $event)"
   >
-    <q-card
+    <UiCard
       style="min-width: 350px; max-width: 600px"
       data-test="backup-codex32-dialog"
     >
-      <q-card-section>
+      <UiCardSection>
         <div class="row items-center justify-between no-wrap">
           <div class="text-h6">
             {{ $t('accountRecovery.backup_account_codex32') }}
           </div>
           <div class="row items-center q-gutter-xs">
-            <q-btn
+            <UiButton
               outline
               no-caps
               size="sm"
@@ -24,24 +27,22 @@
               data-test="codex32-scheme-btn"
               @click="$emit('cycle-scheme')"
             />
-            <q-btn
-              flat
-              round
-              dense
-              size="sm"
-              icon="tune"
-              color="primary"
-              :disable="loading"
-              data-test="codex32-custom-scheme-btn"
-              @click="toggleCustomConfig"
-            >
-              <q-tooltip>{{
-                $t('accountRecovery.configure_scheme')
-              }}</q-tooltip>
-            </q-btn>
+            <UiTooltip :content="$t('accountRecovery.configure_scheme')">
+              <UiButton
+                flat
+                round
+                dense
+                size="sm"
+                icon="tune"
+                color="primary"
+                :disable="loading"
+                data-test="codex32-custom-scheme-btn"
+                @click="toggleCustomConfig"
+              />
+            </UiTooltip>
           </div>
         </div>
-        <div class="text-caption text-grey-8 q-mt-xs">
+        <div class="text-caption codex32-muted q-mt-xs">
           {{
             $t('accountRecovery.codex32_threshold_explainer', {
               threshold,
@@ -49,20 +50,20 @@
             })
           }}
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section
+      <UiCardSection
         v-if="showCustomConfig"
         class="q-py-none"
         data-test="custom-scheme-section"
       >
-        <div class="bg-grey-2 q-pa-sm rounded-borders q-mb-sm">
+        <div class="codex32-surface q-pa-sm rounded-borders q-mb-sm">
           <div class="text-caption text-weight-medium q-mb-xs">
             {{ $t('accountRecovery.custom_threshold_shares') }}
           </div>
           <div class="row items-center q-gutter-sm">
             <div class="col">
-              <q-input
+              <UiInput
                 v-model.number="customThreshold"
                 type="number"
                 dense
@@ -74,7 +75,7 @@
               />
             </div>
             <div class="col">
-              <q-input
+              <UiInput
                 v-model.number="customCount"
                 type="number"
                 dense
@@ -86,7 +87,7 @@
               />
             </div>
             <div class="col-auto">
-              <q-btn
+              <UiButton
                 unelevated
                 no-caps
                 size="sm"
@@ -99,11 +100,11 @@
             </div>
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section class="q-pt-none">
+      <UiCardSection class="q-pt-none">
         <div v-if="loading" class="text-center q-pa-md">
-          <q-spinner color="primary" size="2em" />
+          <UiSpinner color="primary" size="2em" />
           <div class="q-mt-sm">
             {{ $t('accountRecovery.generating_codex32_backup_shares') }}
           </div>
@@ -119,7 +120,7 @@
           <div
             v-for="(share, index) in shares"
             :key="index"
-            class="q-pa-sm bg-grey-2 rounded-borders"
+            class="q-pa-sm codex32-surface rounded-borders"
           >
             <div class="text-weight-bold text-caption q-mb-xs">
               {{
@@ -134,7 +135,7 @@
               {{ share }}
             </div>
             <div class="row justify-end q-mt-xs">
-              <q-btn
+              <UiButton
                 flat
                 dense
                 no-caps
@@ -154,10 +155,10 @@
             {{ copyStatus }}
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-actions align="right">
-        <q-btn
+      <UiCardActions align="right">
+        <UiButton
           flat
           no-caps
           :label="$t('close')"
@@ -165,13 +166,23 @@
           data-test="close-backup-dialog"
           @click="$emit('close')"
         />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      </UiCardActions>
+    </UiCard>
+  </UiDialog>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiDialog,
+  UiInput,
+  UiSpinner,
+  UiTooltip,
+} from 'src/components/ui'
 
 const props = withDefaults(
   defineProps<{
@@ -248,3 +259,13 @@ async function copyShare(share: string, index: number) {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.codex32-muted {
+  color: var(--q-color-text-secondary);
+}
+
+.codex32-surface {
+  background: var(--q-color-bg-active);
+}
+</style>

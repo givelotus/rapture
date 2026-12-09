@@ -46,11 +46,11 @@ describe('HeldContactPayments', () => {
       global: {
         mocks: { $t: t },
         stubs: {
-          QList: { template: '<div><slot /></div>' },
-          QItem: { template: '<div><slot /></div>' },
-          QItemSection: { template: '<div><slot /></div>' },
-          QItemLabel: { template: '<div><slot /></div>' },
-          QBtn: {
+          UiList: { template: '<div><slot /></div>' },
+          UiListItem: {
+            template: '<div><slot /><slot name="side" /></div>',
+          },
+          UiButton: {
             props: ['label'],
             template: '<button @click="$emit(\'click\')">{{ label }}</button>',
           },

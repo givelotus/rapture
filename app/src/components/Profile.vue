@@ -1,40 +1,49 @@
 <template>
   <div class="column profile-component-root">
-    <q-splitter
-      v-model="splitterSize"
-      unit="px"
-      disable
-      :horizontal="!isDesktopLayout"
+    <div
       class="col profile-splitter"
+      :class="{ 'profile-splitter--horizontal': !isDesktopLayout }"
     >
-      <template #before>
-        <q-tabs
+      <div
+        class="profile-splitter__before"
+        :style="isDesktopLayout ? { width: `${splitterSize}px` } : undefined"
+      >
+        <UiTabs
           v-model="tab"
-          :vertical="isDesktopLayout"
-          dense
+          :items="tabItems"
+          :orientation="isDesktopLayout ? 'vertical' : 'horizontal'"
+          decoupled
           class="text-primary profile-tabs"
         >
-          <q-tab
-            name="profile"
-            icon="person"
-            :label="$t('profileDialog.profile')"
-            data-test="profile-tab-edit"
-          />
-          <q-tab
-            name="identity"
-            icon="qr_code_2"
-            :label="$t('profileDialog.identityQr')"
-            data-test="profile-tab-identity"
-          />
-        </q-tabs>
-      </template>
-      <template #after>
-        <q-tab-panels v-model="tab" class="profile-tab-panels">
-          <q-tab-panel name="profile" class="q-pa-md">
+          <template #trigger="{ item }">
+            <span
+              class="profile-tab-trigger"
+              :data-test="
+                item.value === 'identity'
+                  ? 'profile-tab-identity'
+                  : 'profile-tab-edit'
+              "
+            >
+              <UiIcon
+                :name="item.value === 'identity' ? 'qr_code_2' : 'person'"
+                size="20px"
+              />
+              <span class="profile-tab-label">{{ item.label }}</span>
+            </span>
+          </template>
+        </UiTabs>
+      </div>
+      <div class="profile-splitter__after">
+        <div class="profile-tab-panels" data-test="tab-panels">
+          <div
+            v-show="tab === 'profile'"
+            class="profile-tab-panel q-pa-md"
+            data-panel="profile"
+          >
             <div class="row profile-edit-row">
               <div class="col-12 col-sm-8 profile-fields-col">
                 <div class="row q-pa-md">
-                  <q-input
+                  <UiInput
                     outlined
                     v-model="internalName"
                     :label="$t('profile.name')"
@@ -46,7 +55,7 @@
                   />
                 </div>
                 <div class="row q-pa-md">
-                  <q-input
+                  <UiInput
                     outlined
                     v-model="internalUsername"
                     :label="$t('profile.username')"
@@ -60,7 +69,7 @@
                   />
                 </div>
                 <div class="row q-pa-md">
-                  <q-input
+                  <UiInput
                     outlined
                     v-model="internalLocation"
                     :label="$t('profile.location')"
@@ -70,12 +79,12 @@
                     data-test="profile-input-location"
                   >
                     <template #prepend>
-                      <q-icon name="place" />
+                      <UiIcon name="place" />
                     </template>
-                  </q-input>
+                  </UiInput>
                 </div>
                 <div class="row q-pa-md">
-                  <q-input
+                  <UiInput
                     v-model="internalBio"
                     :label="$t('profile.bio')"
                     :hint="$t('profile.bioHint')"
@@ -86,41 +95,72 @@
                   />
                 </div>
                 <div class="row q-pa-md">
-                  <q-select
-                    outlined
-                    v-model="internalAccountType"
-                    :options="accountTypeOptions"
-                    emit-value
-                    map-options
-                    :label="$t('profile.accountType')"
-                    :hint="$t('profile.accountTypeHint')"
-                    style="width: 100%"
-                    data-test="profile-select-account-type"
-                  />
+                  <div class="profile-select-field">
+                    <label class="ui-input__label">{{
+                      $t('profile.accountType')
+                    }}</label>
+                    <UiSelect
+                      :model-value="String(internalAccountType)"
+                      :options="accountTypeOptions"
+                      :aria-label="$t('profile.accountType')"
+                      trigger-class="full-width"
+                      data-test="profile-select-account-type"
+                      @update:model-value="internalAccountType = Number($event)"
+                    />
+                    <div class="ui-input__bottom">
+                      <div class="ui-input__hint">
+                        {{ $t('profile.accountTypeHint') }}
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <div
                   v-if="internalAccountType === 1 || internalAccountType === 2"
                   class="row q-pa-md"
                 >
-                  <q-select
-                    outlined
-                    v-model="internalBotRole"
-                    :options="botRoleOptions"
-                    emit-value
-                    map-options
-                    clearable
-                    :label="$t('profile.botRole')"
-                    :hint="$t('profile.botRoleHint')"
-                    style="width: 100%"
-                    data-test="profile-select-bot-role"
-                  />
+                  <div class="profile-select-field">
+                    <label class="ui-input__label">{{
+                      $t('profile.botRole')
+                    }}</label>
+                    <div class="row items-center no-wrap q-gutter-xs">
+                      <UiSelect
+                        :model-value="
+                          internalBotRole !== undefined
+                            ? String(internalBotRole)
+                            : undefined
+                        "
+                        :options="botRoleOptions"
+                        :placeholder="$t('profile.botRole')"
+                        :aria-label="$t('profile.botRole')"
+                        trigger-class="col"
+                        data-test="profile-select-bot-role"
+                        @update:model-value="internalBotRole = Number($event)"
+                      />
+                      <UiButton
+                        v-if="internalBotRole !== undefined"
+                        flat
+                        round
+                        dense
+                        size="sm"
+                        icon="close"
+                        :aria-label="$t('close')"
+                        data-test="profile-clear-bot-role"
+                        @click="internalBotRole = undefined"
+                      />
+                    </div>
+                    <div class="ui-input__bottom">
+                      <div class="ui-input__hint">
+                        {{ $t('profile.botRoleHint') }}
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <div class="q-pa-md">
                   <div class="row items-center justify-between q-mb-sm">
                     <span class="text-subtitle2 text-weight-medium">{{
                       $t('profile.links')
                     }}</span>
-                    <q-btn
+                    <UiButton
                       outline
                       dense
                       size="sm"
@@ -140,19 +180,16 @@
                     data-test="profile-link-row"
                   >
                     <div class="col-12 col-sm-3">
-                      <q-select
-                        outlined
-                        dense
+                      <UiSelect
                         v-model="link.type"
                         :options="linkTypeOptions"
-                        emit-value
-                        map-options
-                        :label="$t('profile.linkType')"
+                        :aria-label="$t('profile.linkType')"
+                        trigger-class="full-width"
                         data-test="profile-link-type"
                       />
                     </div>
                     <div class="col-12 col-sm-5">
-                      <q-input
+                      <UiInput
                         outlined
                         dense
                         v-model="link.url"
@@ -161,7 +198,7 @@
                       />
                     </div>
                     <div class="col-10 col-sm-3">
-                      <q-input
+                      <UiInput
                         outlined
                         dense
                         v-model="link.label"
@@ -170,7 +207,7 @@
                       />
                     </div>
                     <div class="col-2 col-sm-1 text-center">
-                      <q-btn
+                      <UiButton
                         flat
                         round
                         dense
@@ -185,57 +222,59 @@
                 </div>
               </div>
               <div class="col-12 col-sm-4 q-pa-md profile-avatar-col">
-                <q-toolbar
-                  class="bg-primary text-white shadow-2 profile-avatar-toolbar"
+                <div
+                  class="row items-center justify-between no-wrap bg-primary text-white shadow-2 profile-avatar-toolbar"
                   style="border-radius: 10px 10px 0px 0px"
                 >
-                  <q-toolbar-title
+                  <div
                     class="profile-avatar-title"
                     data-test="profile-upload-avatar-title"
-                    >{{ $t('profile.uploadAvatar') }}</q-toolbar-title
                   >
-                  <q-file
+                    {{ $t('profile.uploadAvatar') }}
+                  </div>
+                  <UiInput
                     ref="filePicker"
                     v-model="avatarPath"
+                    type="file"
                     accept="image/*"
                     filled
                     class="q-sr-only"
+                    data-test="profile-avatar-file-input"
                   />
-                  <q-btn
-                    type="file"
+                  <UiButton
                     flat
                     round
                     dense
+                    text-color="white"
                     icon="add_a_photo"
                     :aria-label="$t('a11y.choosePhoto')"
+                    data-test="profile-choose-avatar-btn"
                     @click="chooseAvatar"
                   />
-                </q-toolbar>
+                </div>
                 <div>
-                  <q-img
+                  <img
                     :src="internalAvatar"
-                    spinner-color="white"
-                    class="cursor-pointer"
+                    :alt="$t('profile.uploadAvatar')"
+                    class="profile-avatar-img cursor-pointer"
                     @click="chooseAvatar"
                   />
                   <div class="text-center">
-                    <q-btn
+                    <UiButton
                       flat
                       icon="navigate_before"
                       :aria-label="$t('a11y.previousAvatar')"
-                      color="black"
                       @click="cycleAvatarLeft"
                     />
-                    <q-btn
+                    <UiButton
                       flat
                       icon="navigate_next"
                       :aria-label="$t('a11y.nextAvatar')"
-                      color="black"
                       @click="cycleAvatarRight"
                     />
                   </div>
                   <div class="q-mt-sm text-center">
-                    <q-btn
+                    <UiButton
                       outline
                       color="primary"
                       icon="qr_code_2"
@@ -248,11 +287,12 @@
                 </div>
               </div>
             </div>
-          </q-tab-panel>
+          </div>
 
-          <q-tab-panel
-            name="identity"
-            class="q-pa-md"
+          <div
+            v-show="tab === 'identity'"
+            class="profile-tab-panel q-pa-md"
+            data-panel="identity"
             data-test="profile-panel-identity"
           >
             <div class="identity-layout">
@@ -268,9 +308,9 @@
                     level="H"
                     data-test="profile-identity-qr"
                   />
-                  <q-skeleton v-else class="identity-qr-placeholder" square />
+                  <UiSkeleton v-else class="identity-qr-placeholder" square />
                 </div>
-                <div class="text-caption text-grey-7 q-mt-sm">
+                <div class="text-caption profile-muted-text q-mt-sm">
                   {{ $t('profileDialog.scanPrompt') }}
                 </div>
               </div>
@@ -280,7 +320,7 @@
                 </div>
                 <div
                   v-if="internalUsername"
-                  class="text-subtitle1 text-grey-7 q-mb-md"
+                  class="text-subtitle1 profile-muted-text q-mb-md"
                 >
                   {{ internalUsername }}
                 </div>
@@ -289,15 +329,15 @@
                   <div class="text-subtitle2 text-weight-medium q-mb-xs">
                     {{ $t('profileDialog.identityAddressLabel') }}
                   </div>
-                  <q-input
+                  <UiInput
                     outlined
                     readonly
-                    v-model="resolvedIdentityAddress"
+                    :model-value="resolvedIdentityAddress"
                     class="identity-address-input"
                     data-test="profile-identity-address-input"
                   >
                     <template #append>
-                      <q-btn
+                      <UiButton
                         flat
                         round
                         dense
@@ -309,20 +349,20 @@
                         @click="copyIdentityAddress"
                       />
                     </template>
-                  </q-input>
-                  <div class="text-caption text-grey-8 q-mt-xs">
+                  </UiInput>
+                  <div class="text-caption profile-muted-text q-mt-xs">
                     {{ $t('profileDialog.identityExplanation') }}
                   </div>
                 </div>
 
-                <q-card
+                <UiCard
                   flat
                   bordered
                   class="q-pa-sm app-banner--neutral identity-explainer-card"
                   data-test="profile-identity-explainer-card"
                 >
                   <div class="row items-center no-wrap">
-                    <q-icon
+                    <UiIcon
                       name="account_balance_wallet"
                       color="primary"
                       size="md"
@@ -338,7 +378,7 @@
                     </div>
                   </div>
                   <div class="row justify-end q-mt-xs">
-                    <q-btn
+                    <UiButton
                       flat
                       dense
                       no-caps
@@ -349,21 +389,32 @@
                       @click="navigateToWallet"
                     />
                   </div>
-                </q-card>
+                </UiCard>
               </div>
             </div>
-          </q-tab-panel>
-        </q-tab-panels>
-      </template>
-    </q-splitter>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent, ref, type PropType } from 'vue'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard, type QFile } from 'quasar'
+import { copyToClipboard } from 'quasar'
 
+import {
+  UiButton,
+  UiCard,
+  UiIcon,
+  UiInput,
+  UiSelect,
+  UiSkeleton,
+  UiTabs,
+  type UiSelectOption,
+  type UiTabItem,
+} from './ui'
 import { normalizedProfileName, profileNameRule } from '../utils/profile-name'
 import { defaultAvatars } from '../utils/constants'
 import { resizeAndCompressImage, compressAvatarFile } from '../utils/avatar'
@@ -387,9 +438,16 @@ function profileTabFromQuery(tab: unknown): 'profile' | 'identity' {
 export default defineComponent({
   components: {
     QrcodeVue,
+    UiButton,
+    UiCard,
+    UiIcon,
+    UiInput,
+    UiSelect,
+    UiSkeleton,
+    UiTabs,
   },
   setup() {
-    const filePicker = ref<QFile | null>(null)
+    const filePicker = ref<InstanceType<typeof UiInput> | null>(null)
     const chooseAvatar = (event: Event) => filePicker.value?.pickFiles(event)
     return {
       filePicker,
@@ -474,7 +532,7 @@ export default defineComponent({
       internalIdentityAddress: this.identityAddress,
       internalAccountType: this.accountType ?? 0,
       internalBotRole: this.botRole,
-      avatarPath: null,
+      avatarPath: null as File | null,
       tab: profileTabFromQuery(
         (this as { $route?: { query?: { tab?: unknown } } }).$route?.query?.tab,
       ),
@@ -491,6 +549,12 @@ export default defineComponent({
         Boolean(this.$q?.screen?.gt?.xs ?? true)
       )
     },
+    tabItems(): UiTabItem[] {
+      return [
+        { value: 'profile', label: this.$t('profileDialog.profile') },
+        { value: 'identity', label: this.$t('profileDialog.identityQr') },
+      ]
+    },
     /** Under the username field: what the account holds on the relay, when that differs from
      * what is typed. A held name cannot be given up, only replaced by claiming another. */
     usernameHint(): string {
@@ -505,27 +569,27 @@ export default defineComponent({
     resolvedIdentityAddress(): string {
       return this.identityAddress || this.internalIdentityAddress
     },
-    accountTypeOptions(): Array<{ label: string; value: number }> {
+    accountTypeOptions(): UiSelectOption[] {
       return [
-        { value: 0, label: this.$t('profile.accountTypePerson') },
-        { value: 1, label: this.$t('profile.accountTypeBot') },
-        { value: 2, label: this.$t('profile.accountTypeService') },
-        { value: 3, label: this.$t('profile.accountTypeOrganization') },
+        { value: '0', label: this.$t('profile.accountTypePerson') },
+        { value: '1', label: this.$t('profile.accountTypeBot') },
+        { value: '2', label: this.$t('profile.accountTypeService') },
+        { value: '3', label: this.$t('profile.accountTypeOrganization') },
       ]
     },
-    botRoleOptions(): Array<{ label: string; value: number }> {
+    botRoleOptions(): UiSelectOption[] {
       return [
-        { value: 0, label: this.$t('profile.botRoleGeneric') },
-        { value: 1, label: this.$t('profile.botRoleAssistant') },
-        { value: 2, label: this.$t('profile.botRoleFaucet') },
-        { value: 3, label: this.$t('profile.botRoleGame') },
-        { value: 4, label: this.$t('profile.botRoleBridge') },
-        { value: 5, label: this.$t('profile.botRoleMerchant') },
-        { value: 6, label: this.$t('profile.botRoleModerator') },
-        { value: 7, label: this.$t('profile.botRoleAnnouncer') },
+        { value: '0', label: this.$t('profile.botRoleGeneric') },
+        { value: '1', label: this.$t('profile.botRoleAssistant') },
+        { value: '2', label: this.$t('profile.botRoleFaucet') },
+        { value: '3', label: this.$t('profile.botRoleGame') },
+        { value: '4', label: this.$t('profile.botRoleBridge') },
+        { value: '5', label: this.$t('profile.botRoleMerchant') },
+        { value: '6', label: this.$t('profile.botRoleModerator') },
+        { value: '7', label: this.$t('profile.botRoleAnnouncer') },
       ]
     },
-    linkTypeOptions(): Array<{ label: string; value: string }> {
+    linkTypeOptions(): UiSelectOption[] {
       return [
         { value: 'website', label: this.$t('profile.linkTypeWebsite') },
         { value: 'x', label: this.$t('profile.linkTypeX') },
@@ -575,14 +639,20 @@ export default defineComponent({
         defaultAvatars.length
       this.selectLocalAvatar(defaultAvatars[this.defaultAvatarIndex])
     },
-    nameRule(val: string): true | string {
+    nameRule(val: unknown): true | string {
+      if (typeof val !== 'string') {
+        return profileNameRule(String(val ?? ''), (key, params) =>
+          this.$t(key, params ?? {}),
+        )
+      }
       return profileNameRule(val, (key, params) => this.$t(key, params ?? {}))
     },
-    usernameRule(val: string): true | string {
-      if (!val || !val.trim()) {
+    usernameRule(val: unknown): true | string {
+      const text = typeof val === 'string' ? val : ''
+      if (!text || !text.trim()) {
         return true
       }
-      const res = validateProfileUsername(val)
+      const res = validateProfileUsername(text)
       if (!res.valid) {
         return this.$t('profile.invalidUsername')
       }
@@ -764,41 +834,57 @@ export default defineComponent({
   height: 100%;
 }
 
-.profile-splitter :deep(> .q-splitter__before) {
-  flex: 0 0 auto !important;
+.profile-splitter--horizontal {
+  flex-direction: column;
 }
 
-.profile-splitter :deep(> .q-splitter__after) {
-  flex: 1 1 0% !important;
+.profile-splitter__before {
+  flex: 0 0 auto;
+  border-right: 1px solid
+    color-mix(in srgb, var(--q-color-text) 12%, transparent);
+}
+
+.profile-splitter--horizontal .profile-splitter__before {
+  border-right: none;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--q-color-text) 12%, transparent);
+}
+
+.profile-splitter__after {
+  flex: 1 1 0%;
   min-width: 0;
-  min-height: 0 !important;
-  height: auto !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
 }
 
-.profile-component-root :deep(.q-tab-panels) {
+.profile-tab-panels {
   position: relative;
   min-width: 0;
   max-width: 100%;
-  height: auto !important;
   min-height: 100%;
-  overflow: visible !important;
   background: var(--q-color-background);
 }
 
-.profile-component-root :deep(.q-tab-panels .q-panel) {
-  height: auto !important;
-  overflow: visible !important;
-  background: var(--q-color-background);
-}
-
-.profile-component-root :deep(.q-tab-panel) {
-  height: auto !important;
-  overflow: visible !important;
+.profile-tab-panel {
   padding-bottom: 24px;
   background: var(--q-color-background);
+}
+
+.profile-select-field {
+  width: 100%;
+}
+
+.profile-muted-text {
+  color: var(--q-color-text-secondary);
+}
+
+.profile-avatar-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
 }
 
 .identity-address-input {
@@ -806,16 +892,11 @@ export default defineComponent({
   min-width: 0;
 }
 
-.identity-address-input :deep(.q-field__control) {
+.identity-address-input :deep(.ui-input__control) {
   gap: 8px;
 }
 
-.identity-address-input :deep(.q-field__control-container) {
-  min-width: 0;
-  overflow: hidden;
-}
-
-.identity-address-input :deep(.q-field__native) {
+.identity-address-input :deep(.ui-input__native) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -823,7 +904,7 @@ export default defineComponent({
   padding-right: 4px;
 }
 
-.identity-address-input :deep(.q-field__append) {
+.identity-address-input :deep(.ui-input__append) {
   flex: 0 0 auto;
   padding-left: 4px;
 }
@@ -870,12 +951,8 @@ export default defineComponent({
   padding: 4px 12px !important;
 }
 
-.profile-add-link-btn :deep(.q-btn__content) {
+.profile-add-link-btn :deep(.ui-btn__content) {
   gap: 6px;
-}
-
-.profile-add-link-btn :deep(.on-left) {
-  margin-right: 0 !important;
 }
 
 .profile-avatar-toolbar {
@@ -898,12 +975,19 @@ export default defineComponent({
   width: 100%;
 }
 
-.profile-tabs :deep(.q-tab) {
+.profile-tabs :deep(.ui-tabs__trigger) {
   width: 100%;
   padding: 8px 14px;
 }
 
-.profile-tabs :deep(.q-tab__label) {
+.profile-tab-trigger {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.profile-tab-label {
   white-space: normal;
   text-align: center;
   line-height: 1.25;
@@ -921,9 +1005,12 @@ export default defineComponent({
   .profile-splitter {
     flex-direction: column;
   }
-  .profile-splitter :deep(> .q-splitter__before) {
+  .profile-splitter__before {
     height: auto !important;
     width: 100% !important;
+    border-right: none;
+    border-bottom: 1px solid
+      color-mix(in srgb, var(--q-color-text) 12%, transparent);
   }
   .profile-edit-row {
     flex-direction: column;
@@ -956,7 +1043,7 @@ export default defineComponent({
     width: 100%;
     text-align: center;
   }
-  .identity-details :deep(.q-card),
+  .identity-details :deep(.ui-card),
   .identity-details .q-mb-md {
     text-align: left;
   }

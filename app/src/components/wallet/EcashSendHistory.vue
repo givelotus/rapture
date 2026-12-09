@@ -1,44 +1,50 @@
 <template>
-  <q-card-section class="ecash-send-history" data-testid="ecash-send-history">
+  <UiCardSection class="ecash-send-history" data-testid="ecash-send-history">
     <p v-if="!sends.length && showEmpty" data-testid="ecash-send-empty">
       {{ $t('walletPanel.historyEmpty') }}
     </p>
-    <q-list v-else-if="sends.length" separator>
-      <q-item-label header>{{ $t('walletHistory.transfers') }}</q-item-label>
-      <q-item
+    <UiList v-else-if="sends.length" separator>
+      <div class="ecash-send-group-header text-caption text-weight-medium">
+        {{ $t('walletHistory.transfers') }}
+      </div>
+      <UiListItem
         v-for="send in [...sends].reverse()"
         :key="send.operationId"
-        class="q-px-none q-py-md"
+        class="items-start q-px-none q-py-md"
         data-testid="ecash-send-row"
         :data-operation-id="send.operationId"
       >
-        <q-item-section avatar top class="ecash-send-icon">
-          <q-icon
-            name="north_east"
-            color="primary"
-            size="24px"
-            aria-hidden="true"
-          />
-        </q-item-section>
-        <q-item-section class="ecash-send-content">
+        <template #avatar>
+          <div class="ecash-send-icon">
+            <UiIcon
+              name="north_east"
+              color="primary"
+              size="24px"
+              aria-hidden="true"
+            />
+          </div>
+        </template>
+        <div class="ecash-send-content">
           <div class="ecash-send-heading">
-            <q-item-label
+            <div
               class="text-weight-bold ecash-send-amount"
               :title="`${nativeAmount(send.valueSats)} ${nativeUnit}`"
-              >{{ shortenDisplayAmount(nativeAmount(send.valueSats)) }}
-              {{ nativeUnit }}</q-item-label
             >
-            <q-badge
+              {{ shortenDisplayAmount(nativeAmount(send.valueSats)) }}
+              {{ nativeUnit }}
+            </div>
+            <UiBadge
               :color="statusColor(send.state)"
+              :class="`text-${statusColor(send.state)}`"
               outline
               data-testid="ecash-send-status"
             >
               {{ $t(`walletHistory.ecashSend.status.${send.state}`) }}
-            </q-badge>
+            </UiBadge>
           </div>
-          <q-item-label caption class="q-mt-xs">
+          <div class="text-caption ecash-send-muted q-mt-xs">
             {{ $t('walletHistory.ecashSend.to') }}
-          </q-item-label>
+          </div>
           <div class="ecash-send-address">
             <address-text :address="send.recipient" copyable />
           </div>
@@ -61,7 +67,7 @@
               {{ $t('walletHistory.ecashSend.conflicted') }}
             </p>
             <div class="q-mt-sm">
-              <q-btn
+              <UiButton
                 outline
                 no-caps
                 color="primary"
@@ -71,7 +77,7 @@
                 data-testid="ecash-send-retry"
                 @click="onRetry(send.operationId)"
               />
-              <p class="text-caption text-grey-7 q-mt-xs q-mb-none">
+              <p class="text-caption ecash-send-muted q-mt-xs q-mb-none">
                 {{ $t('walletHistory.ecashSend.retryNote') }}
               </p>
             </div>
@@ -87,15 +93,23 @@
             class="ecash-send-action text-caption"
             >{{ $t('walletHistory.details') }}</a
           >
-        </q-item-section>
-      </q-item>
-    </q-list>
-  </q-card-section>
+        </div>
+      </UiListItem>
+    </UiList>
+  </UiCardSection>
 </template>
 
 <script setup lang="ts">
 import { reactive } from 'vue'
 import type { EcashSend } from '@frank/wallet/ecash-wallet'
+import {
+  UiBadge,
+  UiButton,
+  UiCardSection,
+  UiIcon,
+  UiList,
+  UiListItem,
+} from 'src/components/ui'
 import AddressText from '../AddressText.vue'
 import { shortenDisplayAmount } from 'src/utils/chain-amount'
 
@@ -141,6 +155,13 @@ function statusColor(state: EcashSend['state']) {
 </script>
 
 <style scoped>
+.ecash-send-group-header {
+  padding: 8px 0;
+  color: var(--q-color-text-secondary);
+}
+.ecash-send-muted {
+  color: var(--q-color-text-secondary);
+}
 .ecash-send-content {
   min-width: 0;
 }

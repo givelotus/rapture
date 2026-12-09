@@ -62,16 +62,17 @@ function panel(
       stubs: {
         ContactCard: true,
         MailboxStatusIndicator: true,
-        QScrollArea: { template: '<div><slot /></div>' },
-        QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<button><slot /></button>' },
-        QItemSection: { template: '<span><slot /></span>' },
-        QItemLabel: { template: '<span><slot /></span>' },
-        QSeparator: true,
-        QIcon: true,
-        QBadge: true,
+        UiScrollArea: { template: '<div><slot /></div>' },
+        UiList: { template: '<div><slot /></div>' },
+        UiListItem: {
+          emits: ['click'],
+          template:
+            '<button type="button" v-bind="$attrs" @click="$emit(\'click\', $event)"><slot /></button>',
+        },
+        UiSeparator: true,
+        UiIcon: true,
+        UiBadge: true,
       },
-      directives: { ripple: {} },
     },
   })
 }
