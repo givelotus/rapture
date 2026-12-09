@@ -113,11 +113,23 @@ export default defineComponent({
 }
 
 .dapp-bridge-header-icon {
-  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--q-theme-header-text, inherit);
   fill: currentColor;
 }
 
-.dapp-bridge-header-icon :deep(svg),
+.dapp-bridge-header-icon :deep(svg) {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
 .dapp-bridge-header-icon :deep(path) {
   fill: currentColor;
 }

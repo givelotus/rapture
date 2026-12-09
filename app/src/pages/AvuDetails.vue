@@ -243,7 +243,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onMounted, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import {
   UiButton,
   UiCard,
@@ -282,6 +283,36 @@ onMounted(() => {
   }
 })
 const t = useTranslate()
+const instance = getCurrentInstance()
+const activeLocale = computed(() => {
+  const proxyLocale = (
+    instance?.proxy as
+      | { $i18n?: { locale?: string | { value?: string } } }
+      | undefined
+  )?.$i18n?.locale
+  const rawProxy =
+    typeof proxyLocale === 'string'
+      ? proxyLocale
+      : typeof proxyLocale?.value === 'string'
+      ? proxyLocale.value
+      : undefined
+  if (rawProxy) return rawProxy
+
+  try {
+    const pinia = getActivePinia()
+    const storeLocale = pinia?.state?.value?.appearance?.locale
+    if (typeof storeLocale === 'string' && storeLocale) {
+      return storeLocale
+    }
+  } catch {
+    // Ignore when Pinia is not active in standalone unit tests.
+  }
+
+  if (typeof document !== 'undefined' && document.documentElement?.lang) {
+    return document.documentElement.lang
+  }
+  return undefined
+})
 const DAY = 86400
 const ranges = {
   'all': { span: Infinity, step: 30 * DAY },
@@ -322,7 +353,7 @@ function dollars(value: number): string {
 }
 function dateLabel(at: number): string {
   const short = extent.value && extent.value.max - extent.value.min <= 2 * DAY
-  return new Date(at * 1000).toLocaleString(undefined, {
+  return new Date(at * 1000).toLocaleString(activeLocale.value, {
     day: 'numeric',
     month: 'short',
     year: short ? undefined : 'numeric',
