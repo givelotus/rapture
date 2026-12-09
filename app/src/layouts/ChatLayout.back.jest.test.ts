@@ -59,33 +59,39 @@ function mountAt(
   address = OWN_ADDRESS.toLowerCase(),
 ) {
   mockOwnAddress.value = null
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
   return mount(ChatLayout, {
     global: {
       mocks: {
         $route: { params: { address } },
         $router: router,
         $t: (key: string) => key,
-        $q: { screen: { width } },
       },
       stubs: {
-        QHeader: passthrough,
-        QToolbar: passthrough,
-        QToolbarTitle: passthrough,
-        QAvatar: passthrough,
-        QBtn: defineComponent({
+        UiHeader: passthrough,
+        UiToolbar: passthrough,
+        UiAvatar: passthrough,
+        UiButton: defineComponent({
           emits: ['click'],
           setup(_props, { emit, attrs }) {
             return () => h('button', { ...attrs, onClick: () => emit('click') })
           },
         }),
-        QSpace: true,
-        QMenu: true,
-        QList: true,
-        QItem: true,
-        QItemSection: true,
-        QIcon: true,
-        QSeparator: true,
-        QDialog: true,
+        UiMenu: true,
+        UiList: true,
+        UiListItem: true,
+        UiIcon: true,
+        UiSeparator: true,
+        UiCard: true,
+        UiCardSection: true,
+        UiCardActions: true,
+        UiInput: true,
+        UiPageContainer: true,
+        UiPage: true,
         RouterView: true,
         ChatInfoView: true,
         ClearHistoryDialog: true,

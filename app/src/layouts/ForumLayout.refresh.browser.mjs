@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { spawn, execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import * as sass from 'sass'
 import {
   parse,
   compileScript,
@@ -20,7 +22,7 @@ const reference = process.argv
   ?.slice(13)
 const baselinePaths = ['app/src/layouts/ForumLayout.vue']
 const styles = []
-// Synthetic read-only store input; real ForumLayout, Quasar scroll area and touch directive.
+// Synthetic read-only store input; real ForumLayout, UiLayout, UiScrollArea and touch handler.
 const storeInputs = {
   'src/stores/forum':
     "import {reactive} from 'vue'; let requestToken; export const store=reactive({topics:[],selectedTopic:'a-very-long-topic-that-must-yield-to-actions',duration:1000,outageStatus:'ok',isRefreshing:false,getRefreshRequestToken(){return requestToken},async refreshMessages(){requestToken={};globalThis.refreshes=(globalThis.refreshes??0)+1;store.isRefreshing=true;try{await new Promise(r=>setTimeout(r,150));if(globalThis.failRefresh){store.outageStatus='outage';throw Error('fixture outage')}store.outageStatus='ok';return true}finally{store.isRefreshing=false}},setSelectedTopic(value){store.selectedTopic=value}});export const useForumStore=()=>store",
@@ -28,7 +30,10 @@ const storeInputs = {
     "export const accountStatus={revision:0,status:'ready'}",
   '@frank/wallet/chain':
     'export const activeChain={chainIdentifier:"monad-testnet"}',
-  'pinia': "import {toRefs} from 'vue'; export const storeToRefs=toRefs",
+  'pinia':
+    "import {toRefs} from 'vue'; export const storeToRefs=toRefs; export const getActivePinia=()=>undefined; export const defineStore=()=>()=>({})",
+  'src/composables/useTranslate':
+    'export const useTranslate=()=>((key:string)=>key)',
   'src/stores/topics':
     'export const useTopicStore=()=>({refreshDiscoveredTopics:async()=>{}})',
   'src/composables/useActiveWallet':
@@ -36,11 +41,11 @@ const storeInputs = {
 }
 const bundle = await build({
   stdin: {
-    contents: `import {createApp,h,nextTick,ref} from 'vue';import {createRouter,createMemoryHistory,RouterView} from 'vue-router';import * as q from 'quasar';import ForumLayout from './app/src/layouts/ForumLayout.vue';
+    contents: `import {createApp,h,nextTick,ref} from 'vue';import {createRouter,createMemoryHistory,RouterView} from 'vue-router';import {UiLayout} from './app/src/components/ui';import ForumLayout from './app/src/layouts/ForumLayout.vue';
     const tall=ref(false),media=ref(false);globalThis.setTall=value=>tall.value=value;globalThis.setMedia=value=>media.value=value;globalThis.linkClicks=0;
     const Content={render:()=>h('div',{style:{height:tall.value?'1800px':'40px'},'data-test':'feed'},media.value?[h('img',{'data-test':'feed-image',src:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%2280%22%3E%3C/svg%3E',alt:'Forum media',style:{display:'block',width:'100%',height:'80px'}}),h('a',{'data-test':'feed-link',href:'https://example.invalid/read',draggable:'true',style:{display:'block',height:'80px'},onClick:e=>{e.preventDefault();globalThis.linkClicks++}},'Linked Forum content')]: 'Read-only Forum content')};
     const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:ForumLayout,children:[{path:'forum',component:Content},{path:'new-post',component:Content}]}]});
-    const app=createApp({render:()=>h(q.QLayout,()=>h(RouterView))});app.use(router);app.use(q.Quasar,{components:Object.fromEntries(Object.entries(q).filter(([name])=>/^Q[A-Z]/.test(name)))});app.config.globalProperties.$t=key=>key;globalThis.router=router;globalThis.ready=(async()=>{await router.push('/forum');await router.isReady();document.body.innerHTML='<main id="host"></main>';app.mount('#host');await nextTick()})();`,
+    const app=createApp({render:()=>h(UiLayout,()=>h(RouterView))});app.use(router);app.config.globalProperties.$t=key=>key;globalThis.router=router;globalThis.ready=(async()=>{await router.push('/forum');await router.isReady();document.body.innerHTML='<main id="host"></main>';app.mount('#host');await nextTick()})();`,
     resolveDir: root,
     sourcefile: 'chat-list-layout-entry.ts',
     loader: 'ts',
@@ -73,8 +78,14 @@ const bundle = await build({
                   .replace(/\.(ts|vue)$/, '')
           }
           if (storeInputs[key]) return { path: key, namespace: 'store-input' }
-          if (args.path.startsWith('src/'))
-            return { path: resolve(root, 'app', args.path + '.ts') }
+          if (args.path.startsWith('src/')) {
+            const base = resolve(root, 'app', args.path)
+            if (existsSync(base + '.ts')) return { path: base + '.ts' }
+            if (existsSync(join(base, 'index.ts')))
+              return { path: join(base, 'index.ts') }
+            if (existsSync(base + '.vue')) return { path: base + '.vue' }
+            return { path: base }
+          }
         })
         builder.onLoad({ filter: /.*/, namespace: 'store-input' }, args => ({
           contents: storeInputs[args.path],
@@ -85,9 +96,10 @@ const bundle = await build({
           { filter: /(?:ForumDrawer|ExtensionPopoutBtn)\.vue$/ },
           args => ({
             contents: args.path.endsWith('ExtensionPopoutBtn.vue')
-              ? "import {h} from 'vue';import {QBtn} from 'quasar';export default {render:()=>h(QBtn,{icon:'open_in_new',flat:true,round:true,dense:true,'aria-label':'Pop Out Window'})}"
+              ? "import {h} from 'vue';import {UiButton} from '../ui';export default {render:()=>h(UiButton,{icon:'open_in_new',flat:true,round:true,dense:true,'aria-label':'Pop Out Window'})}"
               : 'export default {render: () => null}',
             loader: 'js',
+            resolveDir: dirname(args.path),
           }),
         )
         builder.onLoad({ filter: /\.vue$/ }, async args => {
@@ -101,15 +113,7 @@ const bundle = await build({
               : await readFile(args.path, 'utf8')
           const descriptor = parse(source).descriptor
           const id = relative.replace(/[^a-zA-Z0-9]/g, '-')
-          const script = compileScript(descriptor, { id })
-          const template = compileTemplate({
-            source: descriptor.template.content,
-            filename: args.path,
-            id,
-            scoped: true,
-            compilerOptions: { bindingMetadata: script.bindings },
-          })
-          if (template.errors.length) throw new Error(String(template.errors))
+          const hasScoped = descriptor.styles.some(style => style.scoped)
           for (const style of descriptor.styles)
             styles.push(
               compileStyle({
@@ -119,12 +123,39 @@ const bundle = await build({
                 scoped: style.scoped,
               }).code,
             )
+          if (descriptor.scriptSetup) {
+            const script = compileScript(descriptor, {
+              id,
+              inlineTemplate: true,
+              templateOptions: { scoped: hasScoped },
+            })
+            return {
+              contents:
+                script.content.replace('export default', 'const component =') +
+                `\n${
+                  hasScoped ? `component.__scopeId = 'data-v-${id}';` : ''
+                } export default component;`,
+              loader: 'ts',
+              resolveDir: dirname(args.path),
+            }
+          }
+          const script = compileScript(descriptor, { id })
+          const template = compileTemplate({
+            source: descriptor.template.content,
+            filename: args.path,
+            id,
+            scoped: hasScoped,
+            compilerOptions: { bindingMetadata: script.bindings },
+          })
+          if (template.errors.length) throw new Error(String(template.errors))
           return {
             contents:
               script.content.replace('export default', 'const component =') +
               '\n' +
               template.code +
-              `\ncomponent.render = render; component.__scopeId = 'data-v-${id}'; export default component;`,
+              `\ncomponent.render = render; ${
+                hasScoped ? `component.__scopeId = 'data-v-${id}';` : ''
+              } export default component;`,
             loader: 'ts',
             resolveDir: dirname(args.path),
           }
@@ -133,20 +164,14 @@ const bundle = await build({
     },
   ],
 })
-const css = await readFile(
-  join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-  'utf8',
-)
-const iconCss = await readFile(
-  join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
-  'utf8',
-)
-const font = await readFile(
-  join(
-    root,
-    'node_modules/@quasar/extras/material-icons/web-font/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ.woff2',
-  ),
-)
+const css = [
+  'app/src/css/base-tokens.scss',
+  'app/src/css/utilities.scss',
+  'app/src/components/ui/ui-layout.scss',
+  'app/src/components/ui/ui-static.scss',
+]
+  .map(file => sass.compile(join(root, file)).css)
+  .join('\n')
 const directory = await mkdtemp(join(tmpdir(), 'frank-forum-refresh-'))
 const chrome = spawn(
   process.env.FORUM_REFRESH_CHROME ??
@@ -218,11 +243,6 @@ try {
     `document.head.innerHTML = '<style></style>'; document.head.firstChild.textContent = ${JSON.stringify(
       css +
         '\n' +
-        iconCss.replace(
-          /url\([^)]*\)/g,
-          `url(data:font/woff2;base64,${font.toString('base64')})`,
-        ) +
-        '\n' +
         styles.join('\n') +
         '\nbody{margin:0;font-family:Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}',
     )} `,
@@ -240,7 +260,7 @@ try {
           )}).getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
         )
       : await evaluate(
-          "(()=>{const r=document.querySelector('.q-scrollarea__container').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+Math.min(160,r.height/2)}})()",
+          "(()=>{const r=document.querySelector('.ui-scroll-area__target').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+Math.min(160,r.height/2)}})()",
         )
     if (selector)
       assert.equal(
@@ -280,7 +300,7 @@ try {
     )
     await pause(350)
     const geometry = await evaluate(
-      "(()=>{const e=document.querySelector('[aria-label=\"a11y.forumRefresh\"]');const r=e?.getBoundingClientRect();const pull=document.querySelector('[data-test=\"forum-pull-to-refresh\"]').getBoundingClientRect();const scroll=document.querySelector('.q-scrollarea__container').getBoundingClientRect();return {button:r&&{left:r.left,right:r.right,width:r.width,height:r.height},pullHeight:pull.height,scrollHeight:scroll.height,overflow:document.documentElement.scrollWidth>innerWidth}})()",
+      "(()=>{const e=document.querySelector('[aria-label=\"a11y.forumRefresh\"]');const r=e?.getBoundingClientRect();const pull=document.querySelector('[data-test=\"forum-pull-to-refresh\"]').getBoundingClientRect();const scroll=document.querySelector('.ui-scroll-area__target').getBoundingClientRect();return {button:r&&{left:r.left,right:r.right,width:r.width,height:r.height},pullHeight:pull.height,scrollHeight:scroll.height,overflow:document.documentElement.scrollWidth>innerWidth}})()",
     )
     console.log(JSON.stringify({ width, ...geometry }))
     const shot = await call(
@@ -316,7 +336,7 @@ try {
       'physical touch shows completion feedback',
     )
     assert.equal(
-      await evaluate("!!document.querySelector('.q-spinner')"),
+      await evaluate("!!document.querySelector('.ui-spinner')"),
       false,
       'spinner completes',
     )
@@ -391,7 +411,7 @@ try {
   await pause(1000)
   const wheel = async (deltaY, deltaX = 0, modifiers = 0) => {
     const point = await evaluate(
-      "(()=>{const r=document.querySelector('.q-scrollarea__container').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+160}})()",
+      "(()=>{const r=document.querySelector('.ui-scroll-area__target').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+160}})()",
     )
     await call(
       'Input.dispatchMouseEvent',
@@ -495,13 +515,13 @@ try {
   await evaluate('setTall(true)')
   await pause(350)
   await evaluate(
-    "document.querySelector('.q-scrollarea__container').scrollTop=350",
+    "document.querySelector('.ui-scroll-area__target').scrollTop=350",
   )
   for (let n = 0; n < 14; n++) await wheel(-40)
   await pause(400)
   assert.equal(
     await evaluate(
-      "document.querySelector('.q-scrollarea__container').scrollTop",
+      "document.querySelector('.ui-scroll-area__target').scrollTop",
     ),
     0,
     'ordinary upward scrolling reached top',
@@ -566,14 +586,14 @@ try {
   await gesture()
   assert.equal(await evaluate('refreshes'), beforeFailure + 1)
   assert.equal(
-    await evaluate("!!document.querySelector('.q-spinner')"),
+    await evaluate("!!document.querySelector('.ui-spinner')"),
     false,
     'failed refresh releases spinner',
   )
   await evaluate('failRefresh=false;setTall(true)')
   await pause(350)
   await evaluate(
-    "document.querySelector('.q-scrollarea__container').scrollTop=350",
+    "document.querySelector('.ui-scroll-area__target').scrollTop=350",
   )
   await pause(350)
   const beforeScrolled = await evaluate('refreshes')
@@ -584,7 +604,7 @@ try {
     'pull while scrolled never refreshes',
   )
   await evaluate(
-    "document.querySelector('.q-scrollarea__container').scrollTop=0",
+    "document.querySelector('.ui-scroll-area__target').scrollTop=0",
   )
   await pause(350)
   await gesture()

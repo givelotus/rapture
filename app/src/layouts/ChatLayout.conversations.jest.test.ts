@@ -177,6 +177,33 @@ controls.QDialog = defineComponent({
     () =>
       props.modelValue ? h('div', slots.default?.()) : null,
 })
+const UiMenuStub = defineComponent({
+  setup:
+    (_props, { slots }) =>
+    () =>
+      h('div', [
+        slots.trigger?.(),
+        slots.default?.({ close: () => undefined }),
+      ]),
+})
+const UiInputStub = defineComponent({
+  props: { modelValue: String, label: String },
+  emits: ['update:modelValue'],
+  methods: {
+    focus() {
+      ;(this.$el as HTMLInputElement).focus()
+    },
+  },
+  setup:
+    (props, { emit }) =>
+    () =>
+      h('input', {
+        'value': props.modelValue,
+        'aria-label': props.label,
+        'onInput': (event: Event) =>
+          emit('update:modelValue', (event.target as HTMLInputElement).value),
+      }),
+})
 const translate = (key: string) =>
   key.split('.').reduce((value, part) => value?.[part], en) ?? key
 async function settle() {
@@ -208,6 +235,10 @@ async function mountedConversations(bot = false) {
       global: {
         plugins: [pinia, router],
         components: controls,
+        stubs: {
+          UiMenu: UiMenuStub,
+          UiInput: UiInputStub,
+        },
         mocks: {
           $t: translate,
           $q: { dark: { isActive: false } },
@@ -261,7 +292,7 @@ async function mountedConversations(bot = false) {
       .findAllComponents(ChatListItem)
       .find(item => item.props('conversationId') === id)
     expect(item).toBeDefined()
-    await item!.trigger('click')
+    await item!.get('.chat-list-row').trigger('click')
     await settle()
     expect(router.currentRoute.value.params.address).toBe(id)
     expect(chats.activeConversationId).toBe(id)
