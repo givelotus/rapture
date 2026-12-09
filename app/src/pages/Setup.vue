@@ -466,39 +466,32 @@
                   data-test="replace-ack"
                 />
               </div>
-              <section class="q-mt-lg q-mb-lg" data-test="mera-options">
+              <section class="q-mt-lg q-mb-lg" data-test="passkey-options">
                 <q-btn
                   color="primary"
                   no-caps
-                  class="mera-continue-btn"
-                  data-test="mera-continue"
+                  class="passkey-continue-btn"
+                  data-test="passkey-continue"
                   :disable="!mayBegin || busy"
                   :aria-expanded="passkeyChoicesOpen"
                   @click="passkeyChoicesOpen = !passkeyChoicesOpen"
                 >
-                  <img
-                    :src="meraLogo"
-                    alt=""
-                    width="24"
-                    height="24"
-                    class="mera-logo q-mr-sm"
-                    data-test="mera-logo"
-                  />
-                  <span>{{ $t('accountRecovery.mera_login') }}</span>
+                  <q-icon name="key" size="20px" class="q-mr-sm" />
+                  <span>{{ $t('accountRecovery.passkey_login') }}</span>
                 </q-btn>
                 <div
                   v-if="passkeyChoicesOpen"
                   class="q-mt-md"
-                  data-test="mera-choices"
+                  data-test="passkey-choices"
                 >
-                  <p class="q-my-sm">{{ $t('accountRecovery.mera_choose') }}</p>
+                  <p class="q-my-sm">{{ $t('accountRecovery.passkey_choose') }}</p>
                   <div class="row q-gutter-sm items-center">
                     <q-btn
                       outline
                       color="primary"
                       no-caps
-                      :label="$t('accountRecovery.mera_existing')"
-                      data-test="mera-login"
+                      :label="$t('accountRecovery.passkey_existing')"
+                      data-test="passkey-login"
                       :disable="!mayBegin || busy"
                       @click="beginPasskey('login')"
                     />
@@ -506,8 +499,8 @@
                       flat
                       color="primary"
                       no-caps
-                      :label="$t('accountRecovery.mera_new')"
-                      data-test="mera-create"
+                      :label="$t('accountRecovery.passkey_new')"
+                      data-test="passkey-create"
                       :disable="!mayBegin || busy"
                       @click="beginPasskey('create')"
                     />
@@ -516,9 +509,9 @@
                 <p
                   v-if="!passkeysSupported"
                   class="q-mt-sm"
-                  data-test="mera-unsupported"
+                  data-test="passkey-unsupported"
                 >
-                  {{ $t('accountRecovery.mera_unsupported') }}
+                  {{ $t('accountRecovery.passkey_unsupported') }}
                 </p>
               </section>
               <div class="row q-gutter-sm items-center">
@@ -977,7 +970,6 @@ import {
   type ShareVerdict,
 } from '@frank/account-recovery'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import meraLogo from '../assets/mera/mera-logo.svg'
 import { useRouter } from 'vue-router'
 import {
   onboardingReturnTarget,
@@ -995,10 +987,10 @@ import {
   recoveryErrorMessage,
 } from '../accounts/ceremony'
 import {
-  MeraAccountError,
-  supportsMeraPasskeys,
-  type MeraAccountAction,
-} from '../accounts/mera-passkey'
+  PasskeyAccountError,
+  supportsPasskeyPrf,
+  type PasskeyAccountAction,
+} from '../accounts/passkey-prf'
 import {
   legacyStatus as legacy,
   retryLegacyInspection,
@@ -1058,7 +1050,7 @@ function leaveSetup(target: string, continueOnboarding = false) {
 }
 const t = useTranslate()
 const ceremony = createAccountCeremony()
-const passkeysSupported = supportsMeraPasskeys()
+const passkeysSupported = supportsPasskeyPrf()
 const tabCoordinator = useTabCoordinatorStore()
 const showManualTabHint = ref(false)
 const offerExtensionDownload = computed(
@@ -1393,8 +1385,8 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
         mode.value = 'choice'
       }
       error.value =
-        failure instanceof MeraAccountError
-          ? t(`accountRecovery.mera_${failure.code}`)
+        failure instanceof PasskeyAccountError
+          ? t(`accountRecovery.passkey_${failure.code}`)
           : recoveryErrorMessage(failure)
       // Which share was wrong is worth knowing even when nothing could be restored.
       shareReport.value = (failure as { shares?: ShareVerdict[] })?.shares ?? []
@@ -1407,7 +1399,7 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
     if (alive && token === request) busy.value = false
   }
 }
-function beginPasskey(action: MeraAccountAction) {
+function beginPasskey(action: PasskeyAccountAction) {
   return run(async isCurrent => {
     if (!mayBegin.value) return
     shareReport.value = []
@@ -1417,7 +1409,7 @@ function beginPasskey(action: MeraAccountAction) {
     applyDiscoveredRelay(outcome, isCurrent)
     changeMode('choice')
     if (action === 'login' && outcome.loginVerification === 'unreachable')
-      error.value = t('accountRecovery.mera_verification_unreachable')
+      error.value = t('accountRecovery.passkey_verification_unreachable')
     if (
       action === 'login' &&
       mayAutoActivate &&
@@ -1747,7 +1739,7 @@ onBeforeUnmount(() => {
     transform: translateX(250%);
   }
 }
-.mera-continue-btn {
+.passkey-continue-btn {
   font-weight: 600;
   letter-spacing: 0.01em;
 }

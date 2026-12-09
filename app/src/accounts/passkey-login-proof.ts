@@ -1,13 +1,13 @@
 import axios from 'axios'
 import { decodeProfileBytes, isCborFrame } from '@frank/wallet/evm-identity'
 
-export type MeraLoginVerification = 'existing' | 'unverified' | 'unreachable'
+export type PasskeyLoginVerification = 'existing' | 'unverified' | 'unreachable'
 
 /** Read-only proof for automatic login. Legacy protobuf decoding does not verify signatures. */
-export async function verifyMeraLoginProfile(
+export async function verifyPasskeyLoginProfile(
   relayBaseUrl: string,
   address: string,
-): Promise<MeraLoginVerification> {
+): Promise<PasskeyLoginVerification> {
   let raw: Uint8Array
   try {
     const response = await axios({

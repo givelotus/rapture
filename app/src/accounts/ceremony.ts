@@ -19,7 +19,10 @@ import {
   deriveDomainRoot,
   type DomainRoot,
 } from '@frank/domain-roots'
-import { getMeraAccountRoot, type MeraAccountAction } from './mera-passkey'
+import {
+  getPasskeyAccountRoot,
+  type PasskeyAccountAction,
+} from './passkey-prf'
 import {
   activeChain,
   onActiveChainChange,
@@ -29,9 +32,9 @@ import {
 import { requireValidProfileDisplayName } from '@frank/wallet/profile-display-name'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
 import {
-  verifyMeraLoginProfile,
-  type MeraLoginVerification,
-} from './mera-login-proof'
+  verifyPasskeyLoginProfile,
+  type PasskeyLoginVerification,
+} from './passkey-login-proof'
 import { toHex } from '@frank/codec'
 import { probeDirectoryRelay } from '@frank/cashweb/relay'
 import { accountSession } from './session'
@@ -133,7 +136,7 @@ export function createAccountCeremony() {
     try {
       recovered = take()
       if (!recovered) throw new Error('Start an account ceremony first')
-      let loginVerification: MeraLoginVerification = 'unverified'
+      let loginVerification: PasskeyLoginVerification = 'unverified'
       let discoveredRelayUrl: string | undefined
       let identityDetails: { subject: string; address: string } | undefined
       if (isRestore) {
@@ -157,7 +160,7 @@ export function createAccountCeremony() {
         if (discoveredRelayUrl) loginVerification = 'existing'
         else {
           // Read only: adopting a profile before activation could overwrite another account.
-          loginVerification = await verifyMeraLoginProfile(
+          loginVerification = await verifyPasskeyLoginProfile(
             getCustomRelayBaseUrl() ?? getDefaultRelayBaseUrl(),
             identityOf(recovered).address.raw,
           )
@@ -204,10 +207,10 @@ export function createAccountCeremony() {
     cancel,
     /** Passkeys stage the same root32 account as backup recovery; composition owns activation. */
     async beginPasskey(
-      action: MeraAccountAction,
+      action: PasskeyAccountAction,
       readRoot: (
-        action: MeraAccountAction,
-      ) => Promise<Uint8Array> = getMeraAccountRoot,
+        action: PasskeyAccountAction,
+      ) => Promise<Uint8Array> = getPasskeyAccountRoot,
     ) {
       cancel()
       const chainIdentifier = activeChain.chainIdentifier

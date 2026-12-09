@@ -243,9 +243,9 @@ import {
   recoveryErrorMessage,
 } from '../accounts/ceremony'
 import {
-  MeraAccountError,
-  supportsMeraPasskeys,
-} from '../accounts/mera-passkey'
+  PasskeyAccountError,
+  supportsPasskeyPrf,
+} from '../accounts/passkey-prf'
 import { usePersistentStorageStore } from '../stores/persistent-storage'
 import { pendingRelayData, useContactStore } from '../stores/contacts'
 import {
@@ -280,7 +280,7 @@ const route = useRoute()
 const router = useRouter()
 const t = useTranslate()
 const ceremony = createAccountCeremony()
-const passkeysSupported = supportsMeraPasskeys()
+const passkeysSupported = supportsPasskeyPrf()
 const accountSyncAvailable = isAccountSyncAvailable()
 
 const bearerClaimUi = {
@@ -684,8 +684,8 @@ async function runOnboardAction(action: () => Promise<void>) {
     ceremony.cancel()
     if (alive) {
       error.value =
-        failure instanceof MeraAccountError
-          ? t(`accountRecovery.mera_${failure.code}`)
+        failure instanceof PasskeyAccountError
+          ? t(`accountRecovery.passkey_${failure.code}`)
           : recoveryErrorMessage(failure)
     }
   } finally {

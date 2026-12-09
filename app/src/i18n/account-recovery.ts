@@ -1,23 +1,25 @@
 export const en = {
-  mera_title: 'Mera',
-  mera_choose:
-    'Use an existing passkey, or create a new account with a new passkey.',
-  mera_existing: 'Use existing passkey',
-  mera_new: 'Create new passkey',
-  mera_create: 'Create with Mera',
-  mera_login: 'Continue with Mera (Passkey)',
-  mera_verification_unreachable:
+  passkey_title: 'Passkey',
+  passkey_choose:
+    'Use an existing passkey on this device, or create a new Codex32 account protected by a passkey.',
+  passkey_existing: 'Use existing passkey',
+  passkey_new: 'Create new passkey',
+  passkey_create: 'Create with Passkey',
+  passkey_login: 'Continue with Passkey',
+  passkey_verification_unreachable:
     'Could not verify your existing account. Your passkey account is ready for confirmation; check your connection before continuing.',
-  mera_description:
-    'A new passkey creates a new Frank account. Log in with your existing passkey to return to the same account on this website. You can also save recovery shares from account backup.',
-  mera_unsupported:
+  passkey_description:
+    'A new passkey protects an independent Codex32 master seed on this device. Back up Codex32 recovery shares or pair another device to restore your account anywhere.',
+  passkey_unsupported:
     'Passkeys require a secure website and a supported browser. Use account creation or recovery shares instead.',
-  mera_cancelled:
+  passkey_cancelled:
     'The passkey request was cancelled or timed out. No account was activated. Try again when ready.',
-  mera_prf:
+  passkey_prf:
     'This passkey or browser did not provide the required PRF secret. No account was activated. Try a supported passkey provider and browser, or use recovery shares.',
-  mera_failed:
-    'The passkey request could not finish. No account was activated. Retry with the same passkey. A passkey may have been created before this failure; use existing-passkey login to retry it.',
+  passkey_not_found:
+    'No passkey-protected account was found on this device. Restore your account with Codex32 recovery shares or pair from an existing device.',
+  passkey_failed:
+    'The passkey request could not finish. No account was activated. Retry with your passkey or restore with Codex32 recovery shares.',
   wallet_chain_mismatch:
     'This saved wallet does not match the network or account configuration the app is using. Restore the previous network configuration and retry opening the existing account. Its saved data has not been changed.',
   profile_relay_unchecked:
@@ -216,25 +218,27 @@ export const en = {
 }
 
 export const fr = {
-  mera_title: 'Mera',
-  mera_choose:
-    'Utilisez une clé d’accès existante ou créez un nouveau compte avec une nouvelle clé.',
-  mera_existing: 'Utiliser une clé existante',
-  mera_new: 'Créer une nouvelle clé',
-  mera_create: 'Créer avec Mera',
-  mera_login: 'Continuer avec Mera (clé d’accès)',
-  mera_verification_unreachable:
+  passkey_title: 'Clé d’accès',
+  passkey_choose:
+    'Utilisez une clé d’accès existante sur cet appareil ou créez un nouveau compte Codex32 protégé par une clé d’accès.',
+  passkey_existing: 'Utiliser une clé existante',
+  passkey_new: 'Créer une nouvelle clé',
+  passkey_create: 'Créer avec une clé d’accès',
+  passkey_login: 'Continuer avec une clé d’accès',
+  passkey_verification_unreachable:
     'Impossible de vérifier votre compte existant. Votre compte est prêt à être confirmé ; vérifiez votre connexion avant de continuer.',
-  mera_description:
-    'Une nouvelle clé d’accès crée un nouveau compte Frank. Connectez-vous avec votre clé existante pour retrouver le même compte sur ce site. Vous pouvez aussi enregistrer des parts de récupération dans la sauvegarde du compte.',
-  mera_unsupported:
+  passkey_description:
+    'Une nouvelle clé d’accès protège une graine maîtresse Codex32 indépendante sur cet appareil. Sauvegardez vos parts de récupération Codex32 ou associez un autre appareil pour restaurer votre compte partout.',
+  passkey_unsupported:
     'Les clés d’accès nécessitent un site sécurisé et un navigateur compatible. Utilisez la création de compte ou les parts de récupération.',
-  mera_cancelled:
+  passkey_cancelled:
     'La demande de clé d’accès a été annulée ou a expiré. Aucun compte n’a été activé. Réessayez lorsque vous êtes prêt.',
-  mera_prf:
+  passkey_prf:
     'Cette clé d’accès ou ce navigateur n’a pas fourni le secret PRF requis. Aucun compte n’a été activé. Essayez un fournisseur et un navigateur compatibles, ou utilisez les parts de récupération.',
-  mera_failed:
-    'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec la même clé. Une clé a peut-être été créée avant cet échec ; réessayez avec la connexion par clé existante.',
+  passkey_not_found:
+    'Aucun compte protégé par cette clé d’accès n’a été trouvé sur cet appareil. Restaurez votre compte avec vos parts Codex32 ou associez un appareil existant.',
+  passkey_failed:
+    'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec votre clé ou restaurez avec vos parts Codex32.',
   wallet_chain_mismatch:
     'Ce portefeuille enregistré ne correspond pas au réseau ou à la configuration de compte utilisé par l’application. Rétablissez la configuration réseau précédente puis réessayez d’ouvrir le compte existant. Les données enregistrées n’ont pas été modifiées.',
   profile_relay_unchecked:

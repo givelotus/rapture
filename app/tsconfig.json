@@ -41,11 +41,6 @@
     "paths": {
       "@frank/price-feeds/*": ["../packages/price-feeds/src/*"],
       "@frank/group-messaging/*": ["../packages/group-messaging/*"],
-      // Mera's compiler alias names the same declaration as its package exports.
-      // Vite resolves the runtime entry through those exports.
-      "@category-labs/mera": [
-        "../node_modules/@category-labs/mera/dist/index.d.ts"
-      ],
       "@frank/account-vault": ["../packages/account-vault/src/index.ts"],
       "@frank/account-recovery": ["../packages/account-recovery/src/index.ts"],
       "@frank/domain-roots": ["../packages/domain-roots/src/index.ts"],

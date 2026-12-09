@@ -46,15 +46,15 @@ jest.mock('../accounts/ceremony', () => ({
     err instanceof Error ? err.message : 'Account operation failed',
 }))
 
-jest.mock('../accounts/mera-passkey', () => ({
-  MeraAccountError: class MeraAccountError extends Error {
+jest.mock('../accounts/passkey-prf', () => ({
+  PasskeyAccountError: class PasskeyAccountError extends Error {
     code: string
     constructor(code: string) {
       super(code)
       this.code = code
     }
   },
-  supportsMeraPasskeys: () => true,
+  supportsPasskeyPrf: () => true,
 }))
 
 const mockNameOwnProfile = jest.fn(async () => undefined)

@@ -13,7 +13,7 @@ import {
   accountSession as mockSession,
   accountStatus,
 } from '../accounts/session'
-import { MeraAccountError } from '../accounts/mera-passkey'
+import { PasskeyAccountError } from '../accounts/passkey-prf'
 import fr from '../i18n/fr-fr'
 import Setup from './Setup.vue'
 import * as ownProfile from '../utils/own-profile'
@@ -34,9 +34,7 @@ jest.mock('../accounts/ceremony', () => ({
   recoveryErrorMessage: () => 'Account operation failed',
 }))
 const mockPush = jest.fn(async () => undefined)
-// Setup's completions replace its entry: Back never returns to setup.
 const mockReplace = jest.fn(async () => undefined)
-// Nothing in setup leaves an entry Back would return to.
 afterEach(() => expect(mockPush).not.toHaveBeenCalled())
 jest.mock('vue-router', () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
@@ -76,6 +74,7 @@ function render(locale: 'en' | 'fr' = 'en') {
         QToolbarTitle: { template: '<div><slot /></div>' },
         QPageContainer: { template: '<main><slot /></main>' },
         QPage: { template: '<div><slot /></div>' },
+        QIcon: { template: '<i />' },
         QBtn: {
           props: ['label', 'disable'],
           template: '<button :disabled="disable">{{ label }}<slot /></button>',
@@ -107,9 +106,9 @@ async function choosePasskey(
   view: ReturnType<typeof render>,
   action: 'create' | 'login',
 ) {
-  if (!view.find('[data-test="mera-choices"]').exists())
-    await view.get('[data-test="mera-continue"]').trigger('click')
-  await view.get(`[data-test="mera-${action}"]`).trigger('click')
+  if (!view.find('[data-test="passkey-choices"]').exists())
+    await view.get('[data-test="passkey-continue"]').trigger('click')
+  await view.get(`[data-test="passkey-${action}"]`).trigger('click')
 }
 beforeEach(async () => {
   setActivePinia(createPinia())
@@ -163,22 +162,23 @@ test.each(['en', 'fr'] as const)(
   async locale => {
     const view = render(locale)
     try {
-      expect(view.get('[data-test="mera-unsupported"]').text()).toBe(
-        t(locale)('accountRecovery.mera_unsupported'),
+      expect(view.get('[data-test="passkey-unsupported"]').text()).toBe(
+        t(locale)('accountRecovery.passkey_unsupported'),
       )
       for (const action of ['create', 'login'] as const) {
         for (const code of [
           'cancelled',
           'unsupported',
           'prf',
+          'not_found',
           'failed',
         ] as const) {
-          mockPasskey.mockRejectedValueOnce(new MeraAccountError(code))
+          mockPasskey.mockRejectedValueOnce(new PasskeyAccountError(code))
           await choosePasskey(view, action)
           await flushPromises()
           expect(mockPasskey).toHaveBeenLastCalledWith(action)
           expect(view.get('[data-test="account-error"]').text()).toBe(
-            t(locale)(`accountRecovery.mera_${code}`),
+            t(locale)(`accountRecovery.passkey_${code}`),
           )
           expect(mockSession.stage).not.toHaveBeenCalled()
           expect(mockSession.activatePending).not.toHaveBeenCalled()
@@ -199,10 +199,10 @@ test('passkey account replacement requires the existing explicit acknowledgement
   })
   const view = render()
   try {
-    const entry = view.get('[data-test="mera-continue"]')
+    const entry = view.get('[data-test="passkey-continue"]')
     expect(entry.attributes('disabled')).toBeDefined()
     await entry.trigger('click')
-    expect(view.find('[data-test="mera-choices"]').exists()).toBe(false)
+    expect(view.find('[data-test="passkey-choices"]').exists()).toBe(false)
     expect(mockPasskey).not.toHaveBeenCalled()
   } finally {
     view.unmount()
@@ -215,8 +215,8 @@ test.each(['loading', 'locked', 'unavailable', 'standby'] as const)(
     Object.assign(mockAccount, { status })
     const view = render()
     try {
-      expect(view.find('[data-test="mera-create"]').exists()).toBe(false)
-      expect(view.find('[data-test="mera-login"]').exists()).toBe(false)
+      expect(view.find('[data-test="passkey-create"]').exists()).toBe(false)
+      expect(view.find('[data-test="passkey-login"]').exists()).toBe(false)
       expect(mockPasskey).not.toHaveBeenCalled()
     } finally {
       view.unmount()
@@ -273,6 +273,8 @@ test.each([
       isRestore: boolean
       subject: string
       discoveredRelayUrl?: string
+      loginVerification?: string
+      attemptId?: string
     }) => void
     mockPasskey.mockImplementationOnce(
       () =>
@@ -351,26 +353,24 @@ test('a completed negative directory lookup is not retried by presentation', asy
 })
 
 test.each(['en', 'fr'] as const)(
-  'one Mera entry contains its logo and reveals explicit choices in %s',
+  'one Passkey entry reveals explicit choices in %s',
   async locale => {
     const view = render(locale)
     try {
-      const entry = view.get('[data-test="mera-continue"]')
-      expect(entry.text()).toBe(t(locale)('accountRecovery.mera_login'))
-      expect(entry.get('[data-test="mera-logo"]').attributes('alt')).toBe('')
-      expect(view.find('[data-test="mera-create"]').exists()).toBe(false)
-      expect(view.find('[data-test="mera-login"]').exists()).toBe(false)
-      expect(view.find('#mera-heading').exists()).toBe(false)
+      const entry = view.get('[data-test="passkey-continue"]')
+      expect(entry.text()).toBe(t(locale)('accountRecovery.passkey_login'))
+      expect(view.find('[data-test="passkey-create"]').exists()).toBe(false)
+      expect(view.find('[data-test="passkey-login"]').exists()).toBe(false)
       await entry.trigger('click')
       expect(mockPasskey).not.toHaveBeenCalled()
-      expect(view.get('[data-test="mera-login"]').text()).toBe(
-        t(locale)('accountRecovery.mera_existing'),
+      expect(view.get('[data-test="passkey-login"]').text()).toBe(
+        t(locale)('accountRecovery.passkey_existing'),
       )
-      expect(view.get('[data-test="mera-create"]').text()).toBe(
-        t(locale)('accountRecovery.mera_new'),
+      expect(view.get('[data-test="passkey-create"]').text()).toBe(
+        t(locale)('accountRecovery.passkey_new'),
       )
       await entry.trigger('click')
-      expect(view.find('[data-test="mera-choices"]').exists()).toBe(false)
+      expect(view.find('[data-test="passkey-choices"]').exists()).toBe(false)
     } finally {
       view.unmount()
     }
@@ -397,7 +397,7 @@ test.each(['existing', 'unverified', 'unreachable'] as const)(
       )
       if (loginVerification === 'unreachable')
         expect(view.get('[data-test="account-error"]').text()).toBe(
-          t('en')('accountRecovery.mera_verification_unreachable'),
+          t('en')('accountRecovery.passkey_verification_unreachable'),
         )
     } finally {
       view.unmount()
@@ -462,8 +462,6 @@ test.each(['adopted', 'missing', 'unreachable'] as const)(
         'attempt',
         pending.expectedActive,
       )
-      // A relay that did not answer does not hold the account back: it opens, and the
-      // profile is adopted in the background once the relay answers.
       if (profileOutcome === 'missing')
         expect(mockReplace).toHaveBeenCalledWith('/profile')
       else expect(mockReplace).toHaveBeenCalledWith('/wallet')
