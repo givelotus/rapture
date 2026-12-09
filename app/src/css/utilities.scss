@@ -1,0 +1,997 @@
+// Standalone CSS utility classes actively referenced across app/src/**/*.vue (C7).
+// Contains ONLY actively referenced non-color layout, spacing, gutter, sizing,
+// positioning, visibility, border, elevation, interaction, and typography utilities,
+// plus semantic status/brand color utilities backed by CSS custom properties.
+// Material light-mode palette classes (bg-amber-*, bg-red-*, text-grey-*, etc.)
+// are intentionally excluded.
+
+// ============================================================================
+// Flexbox & Grid Layout
+// ============================================================================
+.row,
+.column,
+.flex {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.row.inline,
+.column.inline,
+.flex.inline {
+  display: inline-flex;
+}
+
+.row.reverse {
+  flex-direction: row-reverse;
+}
+
+.column {
+  flex-direction: column;
+}
+
+.column.reverse {
+  flex-direction: column-reverse;
+}
+
+.wrap {
+  flex-wrap: wrap;
+}
+
+.no-wrap {
+  flex-wrap: nowrap;
+}
+
+.items-start {
+  align-items: flex-start;
+}
+
+.items-end {
+  align-items: flex-end;
+}
+
+.items-center {
+  align-items: center;
+}
+
+.items-baseline {
+  align-items: baseline;
+}
+
+.justify-start {
+  justify-content: flex-start;
+}
+
+.justify-end {
+  justify-content: flex-end;
+}
+
+.justify-center {
+  justify-content: center;
+}
+
+.justify-between {
+  justify-content: space-between;
+}
+
+.justify-around {
+  justify-content: space-around;
+}
+
+.flex-center {
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-break {
+  flex: 1 0 100% !important;
+  width: 0 !important;
+}
+
+.row > .col,
+.row > .col-auto,
+.row > .col-grow,
+.flex > .col,
+.flex > .col-auto,
+.flex > .col-grow {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.column > .col,
+.column > .col-auto,
+.column > .col-grow,
+.flex > .col,
+.flex > .col-auto,
+.flex > .col-grow {
+  height: auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.col {
+  flex: 10000 1 0%;
+}
+
+.col-auto,
+.col-2,
+.col-4,
+.col-5,
+.col-6,
+.col-7,
+.col-8,
+.col-10,
+.col-12 {
+  flex: 0 0 auto;
+}
+
+.col-grow {
+  flex: 1 0 auto;
+}
+
+.row > .col-2 {
+  height: auto;
+  width: 16.6667%;
+}
+
+.row > .col-4 {
+  height: auto;
+  width: 33.3333%;
+}
+
+.row > .col-5 {
+  height: auto;
+  width: 41.6667%;
+}
+
+.row > .col-6 {
+  height: auto;
+  width: 50%;
+}
+
+.row > .col-7 {
+  height: auto;
+  width: 58.3333%;
+}
+
+.row > .col-8 {
+  height: auto;
+  width: 66.6667%;
+}
+
+.row > .col-10 {
+  height: auto;
+  width: 83.3333%;
+}
+
+.row > .col-12 {
+  height: auto;
+  width: 100%;
+}
+
+.column > .col-2 {
+  height: 16.6667%;
+  width: auto;
+}
+
+.column > .col-4 {
+  height: 33.3333%;
+  width: auto;
+}
+
+.column > .col-5 {
+  height: 41.6667%;
+  width: auto;
+}
+
+.column > .col-6 {
+  height: 50%;
+  width: auto;
+}
+
+.column > .col-7 {
+  height: 58.3333%;
+  width: auto;
+}
+
+.column > .col-8 {
+  height: 66.6667%;
+  width: auto;
+}
+
+.column > .col-10 {
+  height: 83.3333%;
+  width: auto;
+}
+
+.column > .col-12 {
+  height: 100%;
+  width: auto;
+}
+
+@media (min-width: 600px) {
+  .col-sm-1,
+  .col-sm-3,
+  .col-sm-4,
+  .col-sm-5,
+  .col-sm-7,
+  .col-sm-8 {
+    flex: 0 0 auto;
+  }
+
+  .row > .col-sm-1 {
+    height: auto;
+    width: 8.3333%;
+  }
+
+  .row > .col-sm-3 {
+    height: auto;
+    width: 25%;
+  }
+
+  .row > .col-sm-4 {
+    height: auto;
+    width: 33.3333%;
+  }
+
+  .row > .col-sm-5 {
+    height: auto;
+    width: 41.6667%;
+  }
+
+  .row > .col-sm-7 {
+    height: auto;
+    width: 58.3333%;
+  }
+
+  .row > .col-sm-8 {
+    height: auto;
+    width: 66.6667%;
+  }
+
+  .column > .col-sm-1 {
+    height: 8.3333%;
+    width: auto;
+  }
+
+  .column > .col-sm-3 {
+    height: 25%;
+    width: auto;
+  }
+
+  .column > .col-sm-4 {
+    height: 33.3333%;
+    width: auto;
+  }
+
+  .column > .col-sm-5 {
+    height: 41.6667%;
+    width: auto;
+  }
+
+  .column > .col-sm-7 {
+    height: 58.3333%;
+    width: auto;
+  }
+
+  .column > .col-sm-8 {
+    height: 66.6667%;
+    width: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .col-md-6 {
+    flex: 0 0 auto;
+  }
+
+  .row > .col-md-6 {
+    height: auto;
+    width: 50%;
+  }
+
+  .column > .col-md-6 {
+    height: 50%;
+    width: auto;
+  }
+}
+
+// ============================================================================
+// Display, Sizing, Positioning & Overflow
+// ============================================================================
+.block {
+  display: block !important;
+}
+
+.inline-block {
+  display: inline-block !important;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (max-width: 599.98px) {
+  .gt-xs {
+    display: none !important;
+  }
+}
+
+.fit {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.full-width {
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+.full-height {
+  height: 100% !important;
+}
+
+.relative-position {
+  position: relative;
+}
+
+.absolute,
+.absolute-top,
+.absolute-bottom,
+.absolute-full,
+.absolute-center {
+  position: absolute;
+}
+
+.absolute-top {
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.absolute-bottom {
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.absolute-full {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.absolute-center {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.float-right {
+  float: right;
+}
+
+.overflow-hidden {
+  overflow: hidden !important;
+}
+
+.scroll {
+  overflow: auto;
+  will-change: scroll-position;
+}
+
+.no-padding {
+  padding: 0 !important;
+}
+
+// ============================================================================
+// Spacing: Padding (none: 0, xs: 4px, sm: 8px, md: 16px, lg: 24px, xl: 48px)
+// ============================================================================
+.q-pa-none {
+  padding: 0;
+}
+
+.q-pa-xs {
+  padding: 4px;
+}
+
+.q-pa-sm {
+  padding: 8px;
+}
+
+.q-pa-md {
+  padding: 16px;
+}
+
+.q-pa-lg {
+  padding: 24px;
+}
+
+.q-pa-xl {
+  padding: 48px;
+}
+
+.q-pt-none {
+  padding-top: 0;
+}
+
+.q-pt-xs {
+  padding-top: 4px;
+}
+
+.q-pt-sm {
+  padding-top: 8px;
+}
+
+.q-pt-md {
+  padding-top: 16px;
+}
+
+.q-pb-none {
+  padding-bottom: 0;
+}
+
+.q-pb-xs {
+  padding-bottom: 4px;
+}
+
+.q-pb-sm {
+  padding-bottom: 8px;
+}
+
+.q-pb-md {
+  padding-bottom: 16px;
+}
+
+.q-pl-xs {
+  padding-left: 4px;
+}
+
+.q-pl-sm {
+  padding-left: 8px;
+}
+
+.q-pl-md {
+  padding-left: 16px;
+}
+
+.q-pr-xs {
+  padding-right: 4px;
+}
+
+.q-pr-sm {
+  padding-right: 8px;
+}
+
+.q-px-none {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.q-px-xs {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.q-px-sm {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.q-px-md {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.q-px-lg {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.q-py-none {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.q-py-xs {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.q-py-sm {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.q-py-md {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.q-py-lg {
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+// ============================================================================
+// Spacing: Margin (none: 0, xs: 4px, sm: 8px, md: 16px, lg: 24px, xl: 48px)
+// ============================================================================
+.q-ma-none {
+  margin: 0;
+}
+
+.q-ma-sm {
+  margin: 8px;
+}
+
+.q-mt-none {
+  margin-top: 0;
+}
+
+.q-mt-xs {
+  margin-top: 4px;
+}
+
+.q-mt-sm {
+  margin-top: 8px;
+}
+
+.q-mt-md {
+  margin-top: 16px;
+}
+
+.q-mt-lg {
+  margin-top: 24px;
+}
+
+.q-mb-none {
+  margin-bottom: 0;
+}
+
+.q-mb-xs {
+  margin-bottom: 4px;
+}
+
+.q-mb-sm {
+  margin-bottom: 8px;
+}
+
+.q-mb-md {
+  margin-bottom: 16px;
+}
+
+.q-mb-lg {
+  margin-bottom: 24px;
+}
+
+.q-mb-xl {
+  margin-bottom: 48px;
+}
+
+.q-ml-xs {
+  margin-left: 4px;
+}
+
+.q-ml-sm {
+  margin-left: 8px;
+}
+
+.q-ml-md {
+  margin-left: 16px;
+}
+
+.q-ml-auto {
+  margin-left: auto;
+}
+
+.q-mr-xs {
+  margin-right: 4px;
+}
+
+.q-mr-sm {
+  margin-right: 8px;
+}
+
+.q-mr-md {
+  margin-right: 16px;
+}
+
+.q-mx-none {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.q-mx-xs {
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.q-mx-sm {
+  margin-left: 8px;
+  margin-right: 8px;
+}
+
+.q-mx-auto {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.q-my-none {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.q-my-xs {
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.q-my-sm {
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.q-my-md {
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+
+.q-my-lg {
+  margin-top: 24px;
+  margin-bottom: 24px;
+}
+
+// ============================================================================
+// Gutters
+// ============================================================================
+.q-gutter-x-xs,
+.q-gutter-xs {
+  margin-left: -4px;
+
+  > * {
+    margin-left: 4px;
+  }
+}
+
+.q-gutter-y-xs,
+.q-gutter-xs {
+  margin-top: -4px;
+
+  > * {
+    margin-top: 4px;
+  }
+}
+
+.q-gutter-x-sm,
+.q-gutter-sm {
+  margin-left: -8px;
+
+  > * {
+    margin-left: 8px;
+  }
+}
+
+.q-gutter-y-sm,
+.q-gutter-sm {
+  margin-top: -8px;
+
+  > * {
+    margin-top: 8px;
+  }
+}
+
+.q-gutter-md {
+  margin-left: -16px;
+
+  > * {
+    margin-left: 16px;
+  }
+}
+
+.q-gutter-y-md,
+.q-gutter-md {
+  margin-top: -16px;
+
+  > * {
+    margin-top: 16px;
+  }
+}
+
+.q-col-gutter-xs {
+  margin-left: -4px;
+  margin-top: -4px;
+
+  > * {
+    padding-left: 4px;
+    padding-top: 4px;
+  }
+}
+
+.q-col-gutter-sm {
+  margin-left: -8px;
+  margin-top: -8px;
+
+  > * {
+    padding-left: 8px;
+    padding-top: 8px;
+  }
+}
+
+.q-col-gutter-md {
+  margin-left: -16px;
+  margin-top: -16px;
+
+  > * {
+    padding-left: 16px;
+    padding-top: 16px;
+  }
+}
+
+// ============================================================================
+// Typography
+// ============================================================================
+.text-h3 {
+  font-size: 3rem;
+  font-weight: 400;
+  line-height: 3.125rem;
+  letter-spacing: normal;
+}
+
+.text-h4 {
+  font-size: 2.125rem;
+  font-weight: 400;
+  line-height: 2.5rem;
+  letter-spacing: 0.00735em;
+}
+
+.text-h5 {
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 2rem;
+  letter-spacing: normal;
+}
+
+.text-h6 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 2rem;
+  letter-spacing: 0.0125em;
+}
+
+.text-subtitle1 {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.75rem;
+  letter-spacing: 0.00937em;
+}
+
+.text-subtitle2 {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+  letter-spacing: 0.00714em;
+}
+
+.text-body1 {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5rem;
+  letter-spacing: 0.03125em;
+}
+
+.text-body2 {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  letter-spacing: 0.01786em;
+}
+
+.text-caption {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  letter-spacing: 0.03333em;
+}
+
+.text-weight-regular {
+  font-weight: 400;
+}
+
+.text-weight-medium {
+  font-weight: 500;
+}
+
+.text-weight-bold {
+  font-weight: 700;
+}
+
+.text-weight-bolder {
+  font-weight: 900;
+}
+
+.text-bold {
+  font-weight: bold;
+}
+
+.text-italic {
+  font-style: italic;
+}
+
+.text-uppercase {
+  text-transform: uppercase;
+}
+
+.text-capitalize {
+  text-transform: capitalize;
+}
+
+.text-left {
+  text-align: left;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.text-no-wrap {
+  white-space: nowrap;
+}
+
+.ellipsis {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ellipsis-2-lines {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// ============================================================================
+// Borders, Elevation & Interaction
+// ============================================================================
+.rounded-borders {
+  border-radius: var(--frank-border-radius, 12px);
+}
+
+.shadow-1 {
+  box-shadow: 0 1px 3px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+    0 1px 1px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
+    0 2px 1px -1px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
+}
+
+.shadow-2 {
+  box-shadow: 0 1px 5px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+    0 2px 2px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
+    0 3px 1px -2px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
+}
+
+.shadow-3 {
+  box-shadow: 0 1px 8px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+    0 3px 4px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
+    0 3px 3px -2px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
+}
+
+.shadow-4 {
+  box-shadow: 0 2px 4px -1px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+    0 4px 5px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
+    0 1px 10px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
+}
+
+body.body--dark {
+  .shadow-1 {
+    box-shadow: 0 1px 3px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+      0 1px 1px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
+      0 2px 1px -1px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
+  }
+
+  .shadow-2 {
+    box-shadow: 0 1px 5px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+      0 2px 2px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
+      0 3px 1px -2px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
+  }
+
+  .shadow-3 {
+    box-shadow: 0 1px 8px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+      0 3px 4px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
+      0 3px 3px -2px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
+  }
+
+  .shadow-4 {
+    box-shadow: 0 2px 4px -1px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+      0 4px 5px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
+      0 1px 10px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
+  }
+}
+
+.cursor-pointer {
+  cursor: pointer !important;
+}
+
+.no-pointer-events {
+  pointer-events: none !important;
+}
+
+.all-pointer-events {
+  pointer-events: all !important;
+}
+
+// ============================================================================
+// Semantic Status & Brand Color Utilities
+// ============================================================================
+.text-primary {
+  color: var(--q-primary) !important;
+}
+
+.text-secondary {
+  color: var(--q-secondary) !important;
+}
+
+.text-accent {
+  color: var(--q-accent) !important;
+}
+
+.text-positive {
+  color: var(--q-positive) !important;
+}
+
+.text-negative {
+  color: var(--q-negative) !important;
+}
+
+.text-warning {
+  color: var(--q-warning) !important;
+}
+
+.text-dark {
+  color: var(--q-dark) !important;
+}
+
+.text-white {
+  color: #ffffff !important;
+}
+
+.text-black {
+  color: #000000 !important;
+}
+
+.bg-primary {
+  background: var(--q-primary) !important;
+}
+
+.bg-accent {
+  background: var(--q-accent) !important;
+}
+
+.bg-positive {
+  background: var(--q-positive) !important;
+}
+
+.bg-negative {
+  background: var(--q-negative) !important;
+}
+
+.bg-warning {
+  background: var(--q-warning) !important;
+}
+
+.bg-dark {
+  background: var(--q-dark) !important;
+}
+
+.bg-white {
+  background: #ffffff !important;
+}
+
+.bg-transparent {
+  background: transparent !important;
+}
