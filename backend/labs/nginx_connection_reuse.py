@@ -118,7 +118,7 @@ async def run(args):
         try:
             upstream_reader, upstream_writer = await asyncio.open_connection("127.0.0.1", native_port)
             first = await read_head(reader)
-            assert first.startswith(b"GET /chains HTTP/1.1\r\n")
+            assert first.startswith(b"GET /api/v1/chains HTTP/1.1\r\n")
             old = b"connection: close\r\n" in first.lower()
             events.append({"peer": peer, "generation": generation, "phase": "first_request", "requested_close": old})
             upstream_writer.write(first)
@@ -133,7 +133,7 @@ async def run(args):
                 events.append({"peer": peer, "generation": generation, "phase": "actual_hyper_eof"})
                 # Deliberately withhold only EOF delivery to nginx. Response bytes are unchanged.
                 second = await read_head(reader)
-                assert second.startswith(b"GET /chains HTTP/1.1\r\n")
+                assert second.startswith(b"GET /api/v1/chains HTTP/1.1\r\n")
                 events.append({"peer": peer, "generation": generation, "phase": "nginx_reused_after_hyper_eof"})
                 writer.close()
                 await writer.wait_closed()
@@ -145,7 +145,7 @@ async def run(args):
                         if not error.partial:
                             break  # Normal nginx shutdown after the bounded proof.
                         raise
-                    assert second.startswith(b"GET /chains HTTP/1.1\r\n")
+                    assert second.startswith(b"GET /api/v1/chains HTTP/1.1\r\n")
                     upstream_writer.write(second)
                     await upstream_writer.drain()
                     response, status, _ = await read_response(upstream_reader)
@@ -318,7 +318,7 @@ http {{
             connections_to_close = [writer]
             try:
                 statuses = []
-                for path in ["/old/chains"] * 4 + ["/candidate/chains"] * 4:
+                for path in ["/old/api/v1/chains"] * 4 + ["/candidate/api/v1/chains"] * 4:
                     writer.write(f"GET {path} HTTP/1.1\r\nHost: fixture.invalid\r\n\r\n".encode())
                     await writer.drain()
                     result["requests"] += 1

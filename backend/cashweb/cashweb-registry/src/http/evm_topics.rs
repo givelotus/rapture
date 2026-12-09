@@ -1271,13 +1271,7 @@ mod tests {
         assert_eq!(status.evidence, ForumOperationEvidence::Counted);
         call(&router, "PUT", "/api/v1/topics/vote", vote.frame()).await;
         let hash = hex::encode(post.event.target_hash());
-        call(
-            &router,
-            "GET",
-            &format!("/api/v1/topics/{hash}"),
-            &[],
-        )
-        .await;
+        call(&router, "GET", &format!("/api/v1/topics/{hash}"), &[]).await;
         call(
             &router,
             "GET",
@@ -1286,13 +1280,7 @@ mod tests {
         )
         .await;
         call(&router, "GET", "/api/v1/topics/discover", &[]).await;
-        let response = call(
-            &router,
-            "POST",
-            "/api/v1/topics/status",
-            unknown.frame(),
-        )
-        .await;
+        let response = call(&router, "POST", "/api/v1/topics/status", unknown.frame()).await;
         let ValidationResult::Parsed(parsed) =
             frank_cbor::validate_frame(&response, &frank_cbor::default_context()).unwrap()
         else {
@@ -1309,21 +1297,9 @@ mod tests {
             Net::Regtest,
         );
         router = test_server_with_rpc(registry, &format!("http://{address}/")).into_router();
-        call(
-            &router,
-            "POST",
-            "/api/v1/topics/status",
-            post.frame(),
-        )
-        .await;
+        call(&router, "POST", "/api/v1/topics/status", post.frame()).await;
         call(&router, "PUT", "/api/v1/topics", post.frame()).await;
-        let view = call(
-            &router,
-            "GET",
-            &format!("/api/v1/topics/{hash}"),
-            &[],
-        )
-        .await;
+        let view = call(&router, "GET", &format!("/api/v1/topics/{hash}"), &[]).await;
         let ValidationResult::Parsed(parsed) =
             frank_cbor::validate_frame(&view, &frank_cbor::default_context()).unwrap()
         else {
@@ -1467,10 +1443,7 @@ mod tests {
                 .iter()
                 .any(|v| v.as_bytes().eq_ignore_ascii_case(b"accept")));
         }
-        for path in [
-            "/api/v1/topics?topic=old.topic",
-            "/api/v1/topics/discover",
-        ] {
+        for path in ["/api/v1/topics?topic=old.topic", "/api/v1/topics/discover"] {
             let response = router
                 .clone()
                 .oneshot(

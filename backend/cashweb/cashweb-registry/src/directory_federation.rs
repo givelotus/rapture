@@ -256,7 +256,10 @@ impl Federation {
     }
     /// Copy `subject`'s whole chain from one peer and verify it into this relay's directory.
     async fn pull(&self, runtime: &DirectoryRuntime, peer: &Url, network: &str, subject: &str) {
-        let url = join(peer, &format!("/api/v1/directory/{network}/{subject}/chain"));
+        let url = join(
+            peer,
+            &format!("/api/v1/directory/{network}/{subject}/chain"),
+        );
         let Some(response) = self.fetch(url).await else {
             return;
         };
@@ -343,7 +346,10 @@ impl Federation {
             let Ok(permit) = self.announcements.clone().try_acquire_owned() else {
                 return;
             };
-            let url = join(peer, &format!("/api/v1/directory/{network}/{subject}/announce"));
+            let url = join(
+                peer,
+                &format!("/api/v1/directory/{network}/{subject}/announce"),
+            );
             let client = self.client.clone();
             tokio::spawn(async move {
                 let _ = client.post(url).header(REPLICA_HEADER, "1").send().await;

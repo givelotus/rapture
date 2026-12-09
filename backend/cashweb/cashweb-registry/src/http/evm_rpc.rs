@@ -3690,7 +3690,8 @@ mod tests {
                 .serve(server.into_router().into_make_service()),
         );
 
-        let url = format!("ws://{relay_address}/api/v1/chain-rpc/monad-testnet/cap/{capability}/ws");
+        let url =
+            format!("ws://{relay_address}/api/v1/chain-rpc/monad-testnet/cap/{capability}/ws");
         let (mut client, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
         client
             .send(UpstreamWsMessage::Text(

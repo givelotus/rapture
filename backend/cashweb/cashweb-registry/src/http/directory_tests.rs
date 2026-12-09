@@ -303,8 +303,11 @@ async fn new_accounts_are_listed_once_in_the_order_they_first_published() {
     let list = |query: String| {
         let routes = routes.clone();
         async move {
-            let (status, _, body) =
-                get(&routes, &format!("/api/v1/directory/{NETWORK}/accounts{query}")).await;
+            let (status, _, body) = get(
+                &routes,
+                &format!("/api/v1/directory/{NETWORK}/accounts{query}"),
+            )
+            .await;
             assert_eq!(status, StatusCode::OK, "{query}");
             let value: Value = serde_json::from_slice(&body).unwrap();
             let addresses = value["accounts"]
@@ -422,15 +425,20 @@ async fn new_accounts_are_listed_once_in_the_order_they_first_published() {
         "?other=1",
     ] {
         assert_eq!(
-            get(&routes, &format!("/api/v1/directory/{NETWORK}/accounts{query}"))
-                .await
-                .0,
+            get(
+                &routes,
+                &format!("/api/v1/directory/{NETWORK}/accounts{query}")
+            )
+            .await
+            .0,
             StatusCode::BAD_REQUEST,
             "{query}"
         );
     }
     assert_eq!(
-        get(&routes, "/api/v1/directory/other-network/accounts").await.0,
+        get(&routes, "/api/v1/directory/other-network/accounts")
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
     runtime.begin_shutdown();

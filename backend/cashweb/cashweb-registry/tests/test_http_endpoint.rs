@@ -61,7 +61,10 @@ async fn test_registry_http() -> Result<()> {
     )?;
 
     // Invalid address
-    let response = client.get(format!("{}/api/v1/metadata/A", url)).send().await?;
+    let response = client
+        .get(format!("{}/api/v1/metadata/A", url))
+        .send()
+        .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     check_proto_error(
         response,
@@ -345,7 +348,10 @@ async fn test_registry_http() -> Result<()> {
     };
     let empty_response = proto::GetMetadataRangeResponse { entries: vec![] };
 
-    let response = client.get(format!("{}/api/v1/metadata", url)).send().await?;
+    let response = client
+        .get(format!("{}/api/v1/metadata", url))
+        .send()
+        .await?;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         proto::GetMetadataRangeResponse::decode(&mut response.bytes().await?)?,
@@ -489,11 +495,17 @@ async fn test_topics_http() -> Result<()> {
     let url = instance.url.clone();
 
     // Test getting a few messages before anything is posted.
-    let response = client.get(format!("{}/messages/", url)).send().await?;
+    let response = client
+        .get(format!("{}/api/v1/messages/", url))
+        .send()
+        .await?;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.content_length(), Some(0));
 
-    let response = client.get(format!("{}/messages/foo", url)).send().await?;
+    let response = client
+        .get(format!("{}/api/v1/messages/foo", url))
+        .send()
+        .await?;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.content_length(), Some(0));
@@ -506,7 +518,7 @@ async fn test_topics_http() -> Result<()> {
     };
     let (payload_one, tx) = build_signed_message(&ecc, &seckey, &mut utxos, broadcast_message)?;
     let response = client
-        .put(format!("{}/message", url))
+        .put(format!("{}/api/v1/message", url))
         .body(payload_one.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -523,7 +535,10 @@ async fn test_topics_http() -> Result<()> {
     );
 
     // Get the message and check if it was available.
-    let response = client.get(format!("{}/messages", url)).send().await?;
+    let response = client
+        .get(format!("{}/api/v1/messages", url))
+        .send()
+        .await?;
     assert_eq!(response.status(), StatusCode::OK);
     let mut body = response.bytes().await?;
     let broadcast_response = SignedPayloadSet::decode(&mut body)?;
@@ -539,7 +554,7 @@ async fn test_topics_http() -> Result<()> {
 
     // Get the full message payload and check it.
     let response = client
-        .get(format!("{}/message/{}", url, message_hash_hex))
+        .get(format!("{}/api/v1/message/{}", url, message_hash_hex))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -555,7 +570,7 @@ async fn test_topics_http() -> Result<()> {
     };
     let (payload_two, tx) = build_signed_message(&ecc, &seckey, &mut utxos, broadcast_message)?;
     let response = client
-        .put(format!("{}/message", url))
+        .put(format!("{}/api/v1/message", url))
         .body(payload_two.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -572,7 +587,10 @@ async fn test_topics_http() -> Result<()> {
     );
 
     // See if we can get both messages
-    let response = client.get(format!("{}/messages", url)).send().await?;
+    let response = client
+        .get(format!("{}/api/v1/messages", url))
+        .send()
+        .await?;
     assert_eq!(response.status(), StatusCode::OK);
     let mut body = response.bytes().await?;
     let broadcast_response = SignedPayloadSet::decode(&mut body)?;

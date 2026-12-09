@@ -2215,10 +2215,12 @@ mod tests {
         let rpc_response = router
             .clone()
             .oneshot(
-                Request::post(format!("/api/v1/chain-rpc/xec-mainnet/cap/{capability}/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(rpc_body.as_slice()))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(rpc_body.as_slice()))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2227,13 +2229,15 @@ mod tests {
         let rpc_v2_error = router
             .clone()
             .oneshot(
-                Request::post(format!("/api/v1/chain-rpc/xec-mainnet/cap/{capability}/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        br#"{"jsonrpc":"2.0","id":2,"method":"sendrawtransaction","params":["00"]}"#
-                            .as_slice(),
-                    ))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    br#"{"jsonrpc":"2.0","id":2,"method":"sendrawtransaction","params":["00"]}"#
+                        .as_slice(),
+                ))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2334,10 +2338,12 @@ mod tests {
 
         let modified = router
             .oneshot(
-                Request::post(format!("/api/v1/chain-rpc/xec-mainnet/cap/{capability}0/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(rpc_body.as_slice()))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/xec-mainnet/cap/{capability}0/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(rpc_body.as_slice()))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2555,10 +2561,12 @@ mod tests {
         let rpc_body = br#"{"jsonrpc":"1.0","id":1,"method":"getblockhash","params":[1]}"#;
         let response = router
             .oneshot(
-                Request::post(format!("/api/v1/chain-rpc/btc-mainnet/cap/{capability}/rpc"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(rpc_body.as_slice()))
-                    .unwrap(),
+                Request::post(format!(
+                    "/api/v1/chain-rpc/btc-mainnet/cap/{capability}/rpc"
+                ))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(rpc_body.as_slice()))
+                .unwrap(),
             )
             .await
             .unwrap();

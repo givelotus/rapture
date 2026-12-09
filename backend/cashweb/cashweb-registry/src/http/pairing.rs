@@ -535,7 +535,10 @@ pub fn router() -> Router {
 /// Build the ephemeral pairing rendezvous router with explicit state (used in tests).
 pub fn router_with_state(rendezvous: PairingRendezvous) -> Router {
     Router::new()
-        .route("/api/v1/pairing/sessions", routing::post(handle_create_session))
+        .route(
+            "/api/v1/pairing/sessions",
+            routing::post(handle_create_session),
+        )
         .route(
             "/api/v1/pairing/sessions/:session_id",
             routing::delete(handle_delete_session),

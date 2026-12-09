@@ -560,7 +560,10 @@ async fn read_message_body(mut body: axum::body::Body) -> Result<Bytes, Response
 /// Build the `/api/v1/groups/:group_id/*` router using the server's `Registry` group store.
 pub fn router() -> Router {
     Router::new()
-        .route("/api/v1/groups/:group_id/live", routing::get(live::handle_live))
+        .route(
+            "/api/v1/groups/:group_id/live",
+            routing::get(live::handle_live),
+        )
         .route(
             "/api/v1/groups/:group_id/epochs",
             routing::put(handle_put_group_epoch).get(handle_get_group_epoch),
@@ -2106,7 +2109,9 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -2119,7 +2124,9 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .header(HEADER_GROUP_READ_TOKEN, &read_token_0)
                     .body(Body::empty())
                     .unwrap(),
@@ -2986,7 +2993,10 @@ mod tests {
             (body.price_wei, body.price_version)
         };
         let set = |body: serde_json::Value| {
-            let (url, host) = (format!("{home}/api/v1/groups/{id}/write-price"), host.clone());
+            let (url, host) = (
+                format!("{home}/api/v1/groups/{id}/write-price"),
+                host.clone(),
+            );
             async move { put_json(url, Some(&host), &body).await }
         };
         assert_eq!(policy().await, (TEST_PRICE.to_string(), 0));
@@ -3356,8 +3366,8 @@ mod tests {
                     "packages/cashweb/jest.config.js",
                     "--runInBand",
                     "--runTestsByPath",
-                    "packages/cashweb/api/v1/groups/group-http-foreign.jest.test.ts",
-                    "packages/cashweb/api/v1/groups/group-live-http.jest.test.ts",
+                    "packages/cashweb/groups/group-http-foreign.jest.test.ts",
+                    "packages/cashweb/groups/group-live-http.jest.test.ts",
                 ])
                 .env("FRANK_GROUP_HTTP_ORIGIN_URL", origin)
                 .env("FRANK_GROUP_HTTP_HOME_URL", home)
@@ -3516,7 +3526,9 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .header(HEADER_GROUP_READ_TOKEN, &read_token_hex)
                     .header(HEADER_GROUP_UPSTREAM_RELAY, &upstream_url)
                     .header(HEADER_GROUP_SUBSCRIBER_TAG, "sub-alice")
@@ -3578,7 +3590,9 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri(format!("/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"))
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/messages?after_seq=0&limit=10"
+                    ))
                     .header(HEADER_GROUP_READ_TOKEN, &read_token_hex)
                     .header(HEADER_GROUP_UPSTREAM_RELAY, &upstream_url)
                     .header(HEADER_GROUP_SUBSCRIBER_TAG, "sub-bob")

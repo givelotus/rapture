@@ -70,10 +70,13 @@ async fn published(routes: &Router, secret: u32) -> Entry {
     let response = routes
         .clone()
         .oneshot(
-            Request::put(format!("/api/v1/directory/{NETWORK}/{}/head", account.subject))
-                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
-                .body(Body::from(account.attestation.clone()))
-                .unwrap(),
+            Request::put(format!(
+                "/api/v1/directory/{NETWORK}/{}/head",
+                account.subject
+            ))
+            .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+            .body(Body::from(account.attestation.clone()))
+            .unwrap(),
         )
         .await
         .unwrap();
@@ -96,7 +99,13 @@ fn claim(secret: u32, name: &str, issued_ms: u64) -> Vec<u8> {
 }
 
 async fn put(routes: &Router, name: &str, body: Vec<u8>) -> (StatusCode, Value) {
-    send(routes, "PUT", &format!("/api/v1/directory/user/{name}"), body).await
+    send(
+        routes,
+        "PUT",
+        &format!("/api/v1/directory/user/{name}"),
+        body,
+    )
+    .await
 }
 
 async fn get(routes: &Router, path: &str) -> (StatusCode, Value) {

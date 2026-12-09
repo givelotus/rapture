@@ -377,9 +377,7 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         ["api", "v1", "directory", _, "address", _] => {
             Cow::Borrowed("/api/v1/directory/:network/address/:address")
         }
-        ["api", "v1", "directory", "user", _] => {
-            Cow::Borrowed("/api/v1/directory/user/:username")
-        }
+        ["api", "v1", "directory", "user", _] => Cow::Borrowed("/api/v1/directory/user/:username"),
         ["api", "v1", "directory", "users"] => Cow::Borrowed("/api/v1/directory/users"),
         ["api", "v1", "relay", "info"] => Cow::Borrowed("/api/v1/relay/info"),
         ["api", "v1", "oracle", "feed"] => Cow::Borrowed("/api/v1/oracle/feed"),
@@ -430,9 +428,7 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         ["api", "v1", "mailbox", _, "notification-policy"] => {
             Cow::Borrowed("/api/v1/mailbox/:address/notification-policy")
         }
-        ["api", "v1", "push", "vapid-public-key"] => {
-            Cow::Borrowed("/api/v1/push/vapid-public-key")
-        }
+        ["api", "v1", "push", "vapid-public-key"] => Cow::Borrowed("/api/v1/push/vapid-public-key"),
         ["api", "v1", "topics"] => Cow::Borrowed("/api/v1/topics"),
         ["api", "v1", "topics", "vote"] => Cow::Borrowed("/api/v1/topics/vote"),
         ["api", "v1", "topics", "discover"] => Cow::Borrowed("/api/v1/topics/discover"),

@@ -142,7 +142,11 @@ impl Peer {
             return RelayAction::KnowsPayload;
         }
         let response = client
-            .put(format!("{}api/v1/metadata/{}", self.url, request.address.as_str()))
+            .put(format!(
+                "{}api/v1/metadata/{}",
+                self.url,
+                request.address.as_str()
+            ))
             .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
             .header(ORIGIN, own_origin)
             .body(request.signed_metadata.encode_to_vec())
@@ -446,7 +450,8 @@ mod tests {
             }
             Response::new(format!("address: {}", path).into())
         }
-        let router = axum::Router::new().route("/api/v1/metadata/:address", routing::put(handle_metadata));
+        let router =
+            axum::Router::new().route("/api/v1/metadata/:address", routing::put(handle_metadata));
 
         let ports = pick_ports(2)?;
         let port = ports[0];
@@ -655,7 +660,8 @@ mod tests {
                 .body(proto_response.encode_to_vec().into())
                 .unwrap()
         }
-        let router = axum::Router::new().route("/api/v1/metadata", routing::get(handle_metadata_range));
+        let router =
+            axum::Router::new().route("/api/v1/metadata", routing::get(handle_metadata_range));
 
         let ports = pick_ports(2)?;
         let port = ports[0];

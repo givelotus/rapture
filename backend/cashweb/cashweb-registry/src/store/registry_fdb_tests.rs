@@ -255,7 +255,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
         for account in &accounts {
             let response = http
                 .put(format!(
-                    "{}/directory/v1/{NETWORK}/{}/head",
+                    "{}/api/v1/directory/{NETWORK}/{}/head",
                     relay.origin, account.subject
                 ))
                 .header("content-type", "application/vnd.frank.cbor")
@@ -273,7 +273,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
         let name = format!("race{round:03}");
         let (on_a, on_b) = (1000 + 2 * round, 1001 + 2 * round);
         let put = |origin: &str, secret: u32| {
-            http.put(format!("{origin}/directory/user/{name}"))
+            http.put(format!("{origin}/api/v1/directory/user/{name}"))
                 .body(claim(secret, &name))
                 .send()
         };
@@ -305,7 +305,7 @@ async fn registry_is_shared_by_two_relays_through_foundationdb() {
             assert_eq!(held["subject"], subject.as_str());
             let (status, users) = json(
                 http.get(format!(
-                    "{}/directory/users?addresses={addresses}",
+                    "{}/api/v1/directory/users?addresses={addresses}",
                     relay.origin
                 ))
                 .send()

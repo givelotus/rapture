@@ -161,7 +161,9 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
         .unwrap();
     assert_eq!(wake.into_text().unwrap(), "{\"type\":\"group-wakeup\"}");
     let page = http
-        .get(format!("{consumer}/api/v1/groups/{group_id}/messages?after_seq=0"))
+        .get(format!(
+            "{consumer}/api/v1/groups/{group_id}/messages?after_seq=0"
+        ))
         .header(HEADER_GROUP_READ_TOKEN, &token_hex)
         .send()
         .await

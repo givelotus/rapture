@@ -474,7 +474,7 @@ pub struct WritePolicy {
 /// The hosting relay's write policy for `group_id`, read through `origin`.
 pub async fn write_policy(client: &reqwest::Client, origin: &str, group_id: &str) -> WritePolicy {
     let response = client
-        .get(format!("{origin}/groups/{group_id}/write-policy"))
+        .get(format!("{origin}/api/v1/groups/{group_id}/write-policy"))
         .send()
         .await
         .unwrap();

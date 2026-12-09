@@ -217,8 +217,14 @@ mod tests {
                 "/api/v1/oracle/feed?since=5",
                 "a range needs since, until and step",
             ),
-            ("/api/v1/oracle/feed?since=a&until=2&step=1", "a range needs"),
-            ("/api/v1/oracle/feed?latest&since=1&until=2&step=1", "not both"),
+            (
+                "/api/v1/oracle/feed?since=a&until=2&step=1",
+                "a range needs",
+            ),
+            (
+                "/api/v1/oracle/feed?latest&since=1&until=2&step=1",
+                "not both",
+            ),
             (
                 "/api/v1/oracle/feed?since=9&until=2&step=1",
                 "since must not be after until",

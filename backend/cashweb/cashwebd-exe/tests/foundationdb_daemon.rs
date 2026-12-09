@@ -332,7 +332,7 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     epoch.admin_sig = sign(&root, &epoch.compute_epoch_hash().unwrap());
     let http = reqwest::Client::new();
     let created = http
-        .put(format!("{}/groups/{group_id}/epochs", a.origin))
+        .put(format!("{}/api/v1/groups/{group_id}/epochs", a.origin))
         .json(&epoch)
         .send()
         .await
@@ -343,7 +343,7 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     // subscriber on its own every 5 s, so wait for one of those first: a wakeup well inside the
     // next 5 s after the append can only have come from B's commit.
     let live = format!(
-        "ws://{}/groups/{group_id}/live",
+        "ws://{}/api/v1/groups/{group_id}/live",
         a.origin.trim_start_matches("http://")
     );
     let (mut socket, _) = connect_async(&live).await.unwrap();
@@ -362,7 +362,7 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
 
     // Replica B reads the group A created and appends to it.
     let read = http
-        .get(format!("{}/groups/{group_id}/epochs", b.origin))
+        .get(format!("{}/api/v1/groups/{group_id}/epochs", b.origin))
         .send()
         .await
         .unwrap();
@@ -380,7 +380,7 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     let policy = write_policy(&http, &b.origin, &group_id).await;
     let (payment, tx_hash) = solonet.payment(payer, &policy, &envelope);
     let appended = http
-        .put(format!("{}/groups/{group_id}/messages", b.origin))
+        .put(format!("{}/api/v1/groups/{group_id}/messages", b.origin))
         .header("content-type", "application/json")
         .body(paid_body(&envelope, &payment))
         .send()
@@ -435,7 +435,7 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     let c = Relay::start(&temp.path().join("c"), &shared, &cluster, &subspace, chain);
     let page: serde_json::Value = http
         .get(format!(
-            "{}/groups/{group_id}/messages?after_seq=0",
+            "{}/api/v1/groups/{group_id}/messages?after_seq=0",
             c.origin
         ))
         .header("x-group-read-token", hex::encode(token))

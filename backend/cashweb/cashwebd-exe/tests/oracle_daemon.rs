@@ -131,8 +131,14 @@ fn an_unusable_oracle_store_does_not_stop_the_relay() {
     let dir = tempdir::TempDir::new("cashwebd-oracle-store").unwrap();
     std::fs::write(dir.path().join("registry.oracle-v1"), b"not a database").unwrap();
     let daemon = Daemon::start(dir.path(), false);
-    assert_eq!(daemon.get("/api/v1/chains").map(|(status, _)| status), Some(200));
-    assert_eq!(daemon.get("/api/v1/peers").map(|(status, _)| status), Some(200));
+    assert_eq!(
+        daemon.get("/api/v1/chains").map(|(status, _)| status),
+        Some(200)
+    );
+    assert_eq!(
+        daemon.get("/api/v1/peers").map(|(status, _)| status),
+        Some(200)
+    );
     assert_eq!(
         daemon
             .get("/api/v1/oracle/feed?latest")

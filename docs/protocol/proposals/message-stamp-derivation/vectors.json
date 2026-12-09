@@ -1146,7 +1146,7 @@
     },
     {
       "path": "packages/wallet/evm-identity.ts",
-      "sha256": "4ae3fda861b4ba62521f2b7ebe7b2e70a25ae6a4920e60c9d950a871cb79c43e"
+      "sha256": "a016f32762b65b53d200f67933a39353bf65b6220a5919f487e03b2ed87e3abb"
     },
     {
       "path": "packages/wallet/evm-wallet-material.ts",

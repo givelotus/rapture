@@ -137,7 +137,7 @@ async fn wait_ready(origin: &str) {
     let deadline = Instant::now() + Duration::from_secs(120);
     let client = http();
     loop {
-        if let Ok(response) = client.get(format!("{origin}/chains")).send().await {
+        if let Ok(response) = client.get(format!("{origin}/api/v1/chains")).send().await {
             if response.status().is_success() {
                 return;
             }
@@ -335,7 +335,7 @@ async fn put_price(
     record: &serde_json::Value,
 ) -> (u16, serde_json::Value) {
     let response = client
-        .put(format!("{origin}/groups/{}/write-price", group.id))
+        .put(format!("{origin}/api/v1/groups/{}/write-price", group.id))
         .header("content-type", "application/json")
         .body(serde_json::to_vec(record).unwrap())
         .send()
@@ -348,7 +348,7 @@ async fn put_price(
 
 async fn put_epoch(client: &reqwest::Client, origin: &str, frame: &GroupEpochFrame) -> u16 {
     let response = client
-        .put(format!("{origin}/groups/{}/epochs", frame.group_id))
+        .put(format!("{origin}/api/v1/groups/{}/epochs", frame.group_id))
         .header("content-type", "application/json")
         .body(serde_json::to_vec(frame).unwrap())
         .send()
@@ -422,7 +422,7 @@ async fn append_once(
 ) -> Result<Appended, reqwest::Error> {
     let response = client
         .put(format!(
-            "{origin}/groups/{}/messages",
+            "{origin}/api/v1/groups/{}/messages",
             write.envelope.group_id
         ))
         .header("content-type", "application/json")
@@ -467,7 +467,7 @@ async fn read_from(
     loop {
         let response = client
             .get(format!(
-                "{origin}/groups/{group}/messages?after_seq={after_seq}&limit=500"
+                "{origin}/api/v1/groups/{group}/messages?after_seq={after_seq}&limit=500"
             ))
             .header("x-group-read-token", token)
             .send()
@@ -506,7 +506,7 @@ type Socket =
 
 async fn subscribe(origin: &str, group: &Group) -> Socket {
     let url = format!(
-        "{}/groups/{}/live",
+        "{}/api/v1/groups/{}/live",
         origin.replacen("http://", "ws://", 1),
         group.id
     );
@@ -1118,7 +1118,7 @@ async fn a_stale_epoch_on_b_is_rejected_after_rotation_on_a() {
     assert_eq!(retry.disposition.as_deref(), Some("existing"));
     // The old read token no longer reads on B; the new one does, and sees no stale append.
     let old_read = client
-        .get(format!("{b}/groups/{}/messages?after_seq=0", group.id))
+        .get(format!("{b}/api/v1/groups/{}/messages?after_seq=0", group.id))
         .header("x-group-read-token", &old.token)
         .send()
         .await
@@ -1129,7 +1129,7 @@ async fn a_stale_epoch_on_b_is_rejected_after_rotation_on_a() {
     assert_eq!(messages[0].nonce, before.envelope.nonce);
     let current: GroupEpochFrame = serde_json::from_slice(
         &client
-            .get(format!("{c}/groups/{}/epochs", group.id))
+            .get(format!("{c}/api/v1/groups/{}/epochs", group.id))
             .send()
             .await
             .unwrap()
@@ -1448,7 +1448,7 @@ impl Account {
 }
 
 fn head_url(origin: &str, subject: &str) -> String {
-    format!("{origin}/directory/v1/{DIRECTORY_NETWORK}/{subject}/head")
+    format!("{origin}/api/v1/directory/{DIRECTORY_NETWORK}/{subject}/head")
 }
 
 async fn publish(client: &reqwest::Client, origin: &str, subject: &str, entry: &Signed) -> u16 {
@@ -1491,7 +1491,7 @@ async fn directory_an_entry_published_on_a_resolves_on_b_and_c() {
         assert_eq!(by_key, (200, first.attestation.clone()), "{origin} by key");
         let by_address = resolve(
             &client,
-            &format!("{origin}/directory/v1/{DIRECTORY_NETWORK}/address/{address}"),
+            &format!("{origin}/api/v1/directory/{DIRECTORY_NETWORK}/address/{address}"),
         )
         .await;
         assert_eq!(
@@ -1827,7 +1827,7 @@ async fn forum_wait_confirmed(client: &reqwest::Client, origins: &[&String], eve
     for origin in origins {
         loop {
             let response = client
-                .post(format!("{origin}/topics/status"))
+                .post(format!("{origin}/api/v1/topics/status"))
                 .header("content-type", "application/cbor")
                 .header("accept", "application/cbor")
                 .body(event.to_vec())
@@ -1856,7 +1856,7 @@ async fn forum_put_once(
     event: &[u8],
     vote: bool,
 ) -> (u16, Vec<u8>) {
-    let path = if vote { "/topics/vote" } else { "/topics" };
+    let path = if vote { "/api/v1/topics/vote" } else { "/api/v1/topics" };
     let response = client
         .put(format!("{origin}{path}"))
         .header("content-type", "application/cbor")
@@ -1890,7 +1890,7 @@ async fn forum_page(
     topic: &str,
     cursor: Option<&[u8]>,
 ) -> (Vec<([u8; 32], [u8; 32])>, Option<Vec<u8>>, u64) {
-    let mut url = format!("{origin}/topics?topic={topic}&since=0");
+    let mut url = format!("{origin}/api/v1/topics?topic={topic}&since=0");
     if let Some(cursor) = cursor {
         url.push_str("&cursor=");
         url.push_str(&frank_cbor::forum_cursor_to_transport(cursor).unwrap());
@@ -1980,7 +1980,7 @@ async fn forum_a_post_on_a_reads_on_b_and_c_and_a_vote_on_c_counts_everywhere() 
             vec![(target, wei_magnitude(2 * FORUM_BURN_WEI))],
             "{origin}"
         );
-        let view = forum_get(&client, &format!("{origin}/topics/{}", hex::encode(target))).await;
+        let view = forum_get(&client, &format!("{origin}/api/v1/topics/{}", hex::encode(target))).await;
         let frank_cbor::TypedPayload::ForumView(view) = forum_typed(&view) else {
             panic!()
         };
@@ -1989,14 +1989,14 @@ async fn forum_a_post_on_a_reads_on_b_and_c_and_a_vote_on_c_counts_everywhere() 
     // Through the round-robin proxy, every answer is the same.
     let through_proxy = forum_get(
         &client,
-        &format!("{}/topics?topic={topic}&since=0", proxy()),
+        &format!("{}/api/v1/topics?topic={topic}&since=0", proxy()),
     )
     .await;
     for _ in 0..5 {
         assert_eq!(
             forum_get(
                 &client,
-                &format!("{}/topics?topic={topic}&since=0", proxy())
+                &format!("{}/api/v1/topics?topic={topic}&since=0", proxy())
             )
             .await,
             through_proxy
@@ -2061,7 +2061,7 @@ async fn forum_one_burn_sent_to_a_and_b_and_replayed_gives_one_post_counted_once
         // One admission, one counting and one confirmation for the vote since the first read.
         assert_eq!(now, revision + 3, "{origin}");
     }
-    let discover = forum_get(&client, &format!("{c}/topics/discover")).await;
+    let discover = forum_get(&client, &format!("{c}/api/v1/topics/discover")).await;
     let frank_cbor::TypedPayload::ForumDiscoveryPage(mut page) = forum_typed(&discover) else {
         panic!()
     };
@@ -2075,7 +2075,7 @@ async fn forum_one_burn_sent_to_a_and_b_and_replayed_gives_one_post_counted_once
         let cursor = page.next_cursor.expect("the topic is listed").bytes;
         hop += 1;
         let url = format!(
-            "{}/topics/discover?cursor={}",
+            "{}/api/v1/topics/discover?cursor={}",
             relays[hop % 3],
             frank_cbor::forum_cursor_to_transport(&cursor).unwrap()
         );
