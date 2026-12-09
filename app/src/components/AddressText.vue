@@ -1,21 +1,22 @@
 <template>
   <span class="address-text">
-    <span
-      ref="container"
-      class="address-value"
-      :title="address"
-      :aria-label="address"
-    >
-      <span ref="measure" class="address-measure" aria-hidden="true">{{
-        address
-      }}</span>
-      <!-- Holds the box at the whole address's width (up to the room it has), so the width
-      measured never depends on the shortened text shown: a box sized by its content would
-      otherwise keep whatever short form one narrow moment produced. -->
-      <span class="address-sizer" aria-hidden="true">{{ address }}</span>
-      <span data-test="address-text">{{ displayed }}</span>
-      <q-tooltip>{{ address }}</q-tooltip>
-    </span>
+    <UiTooltip :content="address">
+      <span
+        ref="container"
+        class="address-value"
+        :title="address"
+        :aria-label="address"
+      >
+        <span ref="measure" class="address-measure" aria-hidden="true">{{
+          address
+        }}</span>
+        <!-- Holds the box at the whole address's width (up to the room it has), so the width
+        measured never depends on the shortened text shown: a box sized by its content would
+        otherwise keep whatever short form one narrow moment produced. -->
+        <span class="address-sizer" aria-hidden="true">{{ address }}</span>
+        <span data-test="address-text">{{ displayed }}</span>
+      </span>
+    </UiTooltip>
     <q-btn
       v-if="copyable"
       flat
@@ -33,6 +34,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyToClipboard } from 'quasar'
+import { UiTooltip } from './ui'
 import { addressCopiedNotify, errorNotify } from '../utils/notifications'
 
 const props = withDefaults(

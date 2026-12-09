@@ -8,6 +8,14 @@ const esModules = [
   'superjson',
   'copy-anything',
   'is-what',
+  'reka-ui',
+  '@vueuse',
+  '@floating-ui',
+  '@internationalized',
+  '@tanstack',
+  'aria-hidden',
+  'defu',
+  'ohash',
 ].join('|')
 
 /* eslint-env node */
@@ -135,7 +143,8 @@ module.exports = {
   transform: {
     // vue-router's CommonJS entry loads ESM-only diagnostics and devtools debounce code.
     // Transform those real dependencies; vue-router is allowlisted for nested node_modules.
-    '(nostics|perfect-debounce)/.+\\.mjs$': 'babel-jest',
+    '(nostics|perfect-debounce|ohash|defu|@vueuse|@floating-ui|@tanstack|reka-ui)/.+\\.mjs$':
+      'babel-jest',
     // See https://jestjs.io/docs/en/configuration.html#transformignorepatterns-array-string
     [`^(${esModules}).+\\.js$`]: 'babel-jest',
     '^.+\\.(ts|js|html)$': [

@@ -1,25 +1,28 @@
 <template>
-  <AppRuntime v-if="startup.phase === 'restored'" />
-  <main
-    v-else-if="startup.phase === 'failed'"
-    class="startup-failure"
-    aria-labelledby="startup-failure-title"
-  >
-    <h1 id="startup-failure-title">{{ $t('startupFailure.title') }}</h1>
-    <p role="alert">{{ $t('startupFailure.message') }}</p>
-  </main>
-  <main
-    v-else
-    class="startup-loading"
-    :aria-label="$t('startupFailure.loading')"
-    aria-busy="true"
-  >
-    <div class="startup-loading__spinner" aria-hidden="true" />
-  </main>
+  <TooltipProvider :delay-duration="250" :skip-delay-duration="100">
+    <AppRuntime v-if="startup.phase === 'restored'" />
+    <main
+      v-else-if="startup.phase === 'failed'"
+      class="startup-failure"
+      aria-labelledby="startup-failure-title"
+    >
+      <h1 id="startup-failure-title">{{ $t('startupFailure.title') }}</h1>
+      <p role="alert">{{ $t('startupFailure.message') }}</p>
+    </main>
+    <main
+      v-else
+      class="startup-loading"
+      :aria-label="$t('startupFailure.loading')"
+      aria-busy="true"
+    >
+      <div class="startup-loading__spinner" aria-hidden="true" />
+    </main>
+  </TooltipProvider>
 </template>
 
 <script lang="ts">
 import { defineAsyncComponent, defineComponent } from 'vue'
+import { TooltipProvider } from 'reka-ui'
 import { startupRestoration } from './boot/startup-state'
 
 let appRuntimePromise: Promise<typeof import('./AppRuntime.vue')> | undefined
@@ -33,6 +36,7 @@ export default defineComponent({
   components: {
     // Do not even import runtime stores/lifecycle dependencies until restoration succeeds.
     AppRuntime: defineAsyncComponent(() => preloadAppRuntime()),
+    TooltipProvider,
   },
   setup() {
     return { startup: startupRestoration }
