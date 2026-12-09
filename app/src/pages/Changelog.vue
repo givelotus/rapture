@@ -11,7 +11,9 @@
           :aria-label="$t('a11y.openNavigation')"
           :aria-expanded="myDrawerOpen"
         />
-        <div class="col ellipsis h6 q-ml-sm">Changelog</div>
+        <div class="col ellipsis h6 q-ml-sm">
+          {{ $t('SettingPanel.changeLog') }}
+        </div>
       </UiToolbar>
     </UiHeader>
 

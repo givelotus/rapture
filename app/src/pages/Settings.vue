@@ -134,6 +134,7 @@
                 outlined
                 v-model="updateInterval"
                 :label="$t('settings.contactRefreshInterval')"
+                :aria-label="$t('settings.contactRefreshInterval')"
                 type="number"
                 min="1"
                 :hint="$t('settings.contactRefreshIntervalHint')"
@@ -146,8 +147,8 @@
                 @update:model-value="updateIntervalField.schedule()"
                 @blur="updateIntervalField.commitNow()"
               />
-              <UiSeparator class="q-my-md" />
-              <div class="text-subtitle2 q-mb-sm">
+              <UiSeparator class="settings-section-divider" />
+              <div class="text-subtitle2 settings-section-subtitle q-mb-sm">
                 {{ $t('settings.networkModeTitle') }}
               </div>
               <!-- Shown, on and locked: the app runs on testnet only for now. A future
@@ -290,6 +291,7 @@
                 <UiInput
                   v-model="coldVaultAddressInput"
                   :label="$t('settings.coldVaultAddressLabel')"
+                  :aria-label="$t('settings.coldVaultAddressLabel')"
                   :hint="$t('settings.coldVaultAddressHint')"
                   dense
                   outlined
@@ -349,6 +351,11 @@
                 <UiInput
                   v-model="coldVaultMaxHotBalanceInput"
                   :label="
+                    $t('settings.coldVaultMaxHotBalanceLabel', {
+                      unit: stampCurrency.unit,
+                    })
+                  "
+                  :aria-label="
                     $t('settings.coldVaultMaxHotBalanceLabel', {
                       unit: stampCurrency.unit,
                     })
@@ -630,7 +637,7 @@
                   />
                 </div>
               </div>
-              <div class="row items-center q-gutter-sm q-mt-sm">
+              <div class="column q-gutter-y-xs q-mt-md">
                 <label
                   for="settings-locale-select"
                   class="text-caption settings-field-caption"
@@ -648,8 +655,10 @@
             </template>
 
             <template v-else-if="activeSection === 'notifications'">
-              <notification-permission-panel />
-              <UiSeparator class="q-my-md" />
+              <div class="settings-notifications-section">
+                <notification-permission-panel />
+              </div>
+              <UiSeparator class="settings-section-divider" />
               <UiInput
                 outlined
                 v-model="notificationFeeThresholdAvu"
@@ -689,7 +698,7 @@
                 {{ $t('settings.networkSettings') }}
               </div>
               <div
-                class="text-caption q-mb-sm"
+                class="text-caption settings-gateway-copy q-mb-md"
                 data-test="email-gateway-status"
               >
                 <template v-if="emailGatewayStatus === 'ready'">
@@ -726,9 +735,11 @@
               >
                 {{ emailGatewayError }}
               </div>
-              <div class="row items-center justify-between q-gutter-sm q-mt-sm">
+              <div
+                class="row items-center justify-between q-gutter-sm settings-gateway-footer"
+              >
                 <div
-                  class="col text-caption settings-muted"
+                  class="col text-caption settings-muted settings-gateway-copy"
                   style="min-width: 200px"
                   data-test="email-gateway-fee"
                 >
@@ -1648,6 +1659,29 @@ export default defineComponent({
 }
 .settings-muted {
   opacity: 0.7;
+}
+.settings-section-divider {
+  margin: 16px 0;
+}
+.settings-section-subtitle {
+  margin-top: 12px;
+}
+.settings-notifications-section :deep(#notification-permission-title) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.settings-gateway-copy {
+  line-height: 1.5;
+}
+.settings-gateway-footer {
+  margin-top: 14px;
 }
 .settings-mode-banner {
   max-width: 100%;
