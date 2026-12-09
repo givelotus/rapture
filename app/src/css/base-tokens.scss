@@ -1,0 +1,65 @@
+// Standalone base design tokens and document defaults (C7).
+// Replaces Quasar's implicit :root semantic status/dark tokens, border-box reset,
+// and local typography stack from quasar.variables.scss without external font fetches.
+// Brand/stone theme tokens (--q-primary, --q-secondary, --q-accent) are owned by
+// themes.scss and applyTheme() in utils/theme.ts.
+
+:root {
+  --q-positive: #16a34a;
+  --q-negative: #dc2626;
+  --q-info: #2563eb;
+  --q-warning: #d97706;
+  --q-dark: #130f0e;
+  --q-dark-page: #130f0e;
+
+  --q-shadow-color: #000000;
+  --q-dark-shadow-color: #ffffff;
+
+  --frank-border-radius: 12px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  --q-shadow-umbra: color-mix(in srgb, var(--q-shadow-color) 20%, transparent);
+  --q-shadow-penumbra: color-mix(
+    in srgb,
+    var(--q-shadow-color) 14%,
+    transparent
+  );
+  --q-shadow-ambient: color-mix(
+    in srgb,
+    var(--q-shadow-color) 12%,
+    transparent
+  );
+  --q-dark-shadow-umbra: color-mix(
+    in srgb,
+    var(--q-dark-shadow-color) 20%,
+    transparent
+  );
+  --q-dark-shadow-penumbra: color-mix(
+    in srgb,
+    var(--q-dark-shadow-color) 14%,
+    transparent
+  );
+  --q-dark-shadow-ambient: color-mix(
+    in srgb,
+    var(--q-dark-shadow-color) 12%,
+    transparent
+  );
+
+  min-width: 100px;
+  min-height: 100%;
+  margin: 0;
+  font-family: 'Inter', '-apple-system', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
