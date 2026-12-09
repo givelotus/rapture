@@ -3,6 +3,7 @@
 import fs from 'fs'
 import path from 'path'
 import { defineComponent, h, nextTick, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { mount } from '@vue/test-utils'
 import UiAvatar from './UiAvatar.vue'
 import UiBadge from './UiBadge.vue'
@@ -68,6 +69,44 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
       await wrapper.trigger('click')
       expect(wrapper.emitted('click')).toBeUndefined()
       wrapper.unmount()
+    })
+
+    it('renders RouterLink when `to` is set and not disabled, and falls back to disabled button when disabled', async () => {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/', component: { template: '<div />' } },
+          { path: '/setup', component: { template: '<div />' } },
+        ],
+      })
+      await router.push('/')
+      await router.isReady()
+
+      const active = mount(UiButton, {
+        props: { label: 'Get started', to: '/setup' },
+        global: { plugins: [router] },
+      })
+      expect(active.element.tagName).toBe('A')
+      expect(active.attributes('href')).toBe('/setup')
+      await active.trigger('click')
+      await nextTick()
+      await router.isReady()
+      expect(router.currentRoute.value.path).toBe('/setup')
+      active.unmount()
+
+      await router.push('/')
+      const disabled = mount(UiButton, {
+        props: { label: 'Get started', to: '/setup', disable: true },
+        global: { plugins: [router] },
+      })
+      expect(disabled.element.tagName).toBe('BUTTON')
+      expect(disabled.attributes('disabled')).toBeDefined()
+      expect(disabled.attributes('aria-disabled')).toBe('true')
+      expect(disabled.attributes('to')).toBeUndefined()
+      await disabled.trigger('click')
+      await nextTick()
+      expect(router.currentRoute.value.path).toBe('/')
+      disabled.unmount()
     })
   })
 
