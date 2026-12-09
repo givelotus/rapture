@@ -1,8 +1,8 @@
 <template>
   <div class="profile-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm profile-toolbar">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm profile-toolbar">
+        <UiButton
           flat
           dense
           round
@@ -12,12 +12,14 @@
           data-test="profile-back"
           @click="cancel"
         />
-        <q-toolbar-title class="profile-toolbar-title">{{
-          $t('profileDialog.profile')
-        }}</q-toolbar-title>
+        <h1
+          class="ui-toolbar__title col ellipsis profile-toolbar-title text-h6 q-ma-none"
+        >
+          {{ $t('profileDialog.profile') }}
+        </h1>
         <extension-popout-btn />
         <!-- Phones: back only; the navigation menu belongs to top-level pages. -->
-        <q-btn
+        <UiButton
           v-if="!narrow"
           flat
           dense
@@ -27,14 +29,14 @@
           data-test="profile-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-      </q-toolbar>
-    </q-header>
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="q-ma-none q-pa-none column no-wrap col full-height overflow-hidden"
         :style-fn="pageStyle"
       >
-        <q-card
+        <UiCard
           flat
           class="profile-card col column full-width full-height bg-transparent"
         >
@@ -53,12 +55,12 @@
             v-model:botRole="botRole"
             class="profile-body col"
           />
-          <q-separator />
-          <q-card-actions
+          <UiSeparator />
+          <UiCardActions
             align="right"
             class="profile-actions q-pa-md bg-transparent"
           >
-            <q-btn
+            <UiButton
               :label="$t('profileDialog.cancel')"
               color="negative"
               flat
@@ -67,7 +69,7 @@
               class="q-mr-sm"
               @click="cancel"
             />
-            <q-btn
+            <UiButton
               :label="
                 identical
                   ? $t('profileDialog.republish')
@@ -80,10 +82,10 @@
               :disable="profileUnchecked"
               @click="updateRelayData"
             />
-          </q-card-actions>
-        </q-card>
-      </q-page>
-    </q-page-container>
+          </UiCardActions>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -187,6 +189,17 @@ type RelayData = {
 
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
 import OwnProfileUncheckedNotice from 'src/components/OwnProfileUncheckedNotice.vue'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiToolbar,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 import { ownProfileCheck, syncOwnProfileWithRelay } from 'src/utils/own-profile'
 import { isNarrowWidth } from 'src/utils/layout'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
@@ -197,11 +210,19 @@ export default defineComponent({
     Profile,
     ExtensionPopoutBtn,
     OwnProfileUncheckedNotice,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiHeader,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+    UiToolbar,
   },
   setup() {
     const myProfile = useProfileStore()
     return {
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
       setRelayData: myProfile.setRelayData,
       storedRelayData: myProfile,
     }

@@ -58,26 +58,25 @@ function render() {
     global: {
       mocks: { $t: t, $router: { push: mockPush, replace: mockReplace } },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<div><slot /></div>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<div><slot /></div>' },
-        QBtn: {
-          props: ['label', 'disable', 'loading'],
-          template: '<button :disabled="disable">{{ label }}</button>',
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<div><slot /></div>' },
+        UiIcon: { template: '<i />' },
+        UiButton: {
+          props: ['label', 'disabled', 'loading'],
+          template: '<button :disabled="disabled">{{ label }}<slot /></button>',
         },
-        QCheckbox: true,
-        QOptionGroup: true,
-        QExpansionItem: true,
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QAvatar: { template: '<span><slot /></span>' },
-        QForm: {
+        UiCheckbox: true,
+        UiAccordion: true,
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiCardActions: { template: '<div><slot /></div>' },
+        UiAvatar: { template: '<span><slot /></span>' },
+        UiForm: {
           template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue'],
           template:
             '<textarea :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',

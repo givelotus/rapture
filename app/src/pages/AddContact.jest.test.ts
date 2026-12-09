@@ -259,10 +259,12 @@ const startConversationButton = (w: VueWrapper) =>
   w.find('[data-test="start-conversation-btn"]')
 const cancelButton = (w: VueWrapper) =>
   w.findAll('button').find(b => b.text() === 'Cancel')!
-const isBusy = (w: VueWrapper) => w.find('input').attributes('aria-busy')
+const isBusy = (w: VueWrapper) =>
+  w.find('[data-test="address-input"]').attributes('aria-busy')
 const status = (w: VueWrapper) => w.find('[role="status"]').text()
-const skeletons = (w: VueWrapper) => w.findAll('[aria-hidden="true"]')
-const notFoundCard = (w: VueWrapper) => w.find('[name="error"]')
+const skeletons = (w: VueWrapper) =>
+  w.findAll('.ui-skeleton[aria-hidden="true"]')
+const notFoundCard = (w: VueWrapper) => w.find('[data-icon-name="error"]')
 
 describe('AddContact latest lookup', () => {
   let wrapper: VueWrapper
@@ -960,7 +962,9 @@ describe('AddContact latest lookup', () => {
       expect(
         wrapper.find('[data-test="contact-lookup-reason"]').text(),
       ).toContain("Can't reach")
-      await wrapper.find('[data-test="address-input"]').trigger('keydown.enter')
+      await wrapper
+        .find('[data-test="address-input"] input')
+        .trigger('keydown.enter')
       expect(mockCreateEmailConversation).not.toHaveBeenCalled()
     })
     it('does not offer email when the discovered relay fails origin or network validation', async () => {

@@ -69,31 +69,29 @@ function render(locale: 'en' | 'fr' = 'en') {
         $router: { push: mockPush, replace: mockReplace },
       },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<div><slot /></div>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<div><slot /></div>' },
-        QIcon: { template: '<i />' },
-        QBtn: {
-          props: ['label', 'disable'],
-          template: '<button :disabled="disable">{{ label }}<slot /></button>',
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<div><slot /></div>' },
+        UiIcon: { template: '<i />' },
+        UiButton: {
+          props: ['label', 'disabled'],
+          template: '<button :disabled="disabled">{{ label }}<slot /></button>',
         },
-        QCheckbox: {
+        UiCheckbox: {
           props: ['modelValue'],
           template:
             '<input type="checkbox" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)" />',
         },
-        QOptionGroup: true,
-        QExpansionItem: true,
-        QCard: true,
-        QCardSection: true,
-        QCardActions: true,
-        QAvatar: true,
-        QForm: {
+        UiAccordion: true,
+        UiCard: true,
+        UiCardSection: true,
+        UiCardActions: true,
+        UiAvatar: true,
+        UiForm: {
           template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue'],
           template:
             '<textarea :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',

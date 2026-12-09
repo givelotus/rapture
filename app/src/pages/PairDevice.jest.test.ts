@@ -76,23 +76,23 @@ function translate(key: string): string {
 }
 
 const commonStubs = {
-  QPageContainer: { template: '<main><slot /></main>' },
-  QPage: { template: '<section><slot /></section>' },
-  QCard: { template: '<div class="q-card"><slot /></div>' },
-  QBanner: { template: '<div class="q-banner"><slot /></div>' },
-  QSeparator: { template: '<hr />' },
-  QSpinner: { template: '<span class="spinner" />' },
-  QIcon: true,
+  UiPageContainer: { template: '<main><slot /></main>' },
+  UiPage: { template: '<section><slot /></section>' },
+  UiCard: { template: '<div class="ui-card"><slot /></div>' },
+  UiBanner: { template: '<div class="ui-banner"><slot /></div>' },
+  UiSeparator: { template: '<hr />' },
+  UiSpinner: { template: '<span class="spinner" />' },
+  UiIcon: true,
   QrcodeVue: {
     props: ['value'],
     template: '<div data-test="qrcode-stub" :data-value="value" />',
   },
-  QBtn: {
+  UiButton: {
     props: ['disable', 'label', 'type'],
     template:
       '<button :type="type || \'button\'" :disabled="disable"><slot />{{ label }}</button>',
   },
-  QInput: {
+  UiInput: {
     props: ['modelValue', 'disable'],
     template:
       '<input :disabled="disable" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
