@@ -71,7 +71,7 @@ describe('read-only mail discovery through the actual CLI', () => {
     })
     await run('--json', 'mail', 'discover', '--chain', 'monad-testnet')
     expect(output).toHaveBeenCalledWith(JSON.stringify(info.emailGateway))
-    expect(fetchMock).toHaveBeenCalledWith(`${relay}/relay/v1/info`, {
+    expect(fetchMock).toHaveBeenCalledWith(`${relay}/api/v1/relay/info`, {
       headers: { accept: 'application/json' },
       cache: 'no-store',
     })

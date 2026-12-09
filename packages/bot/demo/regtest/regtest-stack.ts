@@ -7,7 +7,7 @@
  *   const stack = await startRegtestStack({ chains: ['monad-regtest'] })   // or both
  *   const xec = stack.chains['xec-regtest']
  *   await xec.fund('ecregtest:q...', 1_000_000n)     // from the faucet, confirmed in a block
- *   // wallets read and send through `${stack.relayUrl}/chain-rpc/xec-regtest/chronik`,
+ *   // wallets read and send through `${stack.relayUrl}/api/v1/chain-rpc/xec-regtest/chronik`,
  *   // and are given `xec.checkpoint` (the relay was given the same block)
  *   await xec.mine()                                  // a block now; one also comes every 3 s
  *   await stack.stop()                                // stops the relay and the nodes
@@ -33,7 +33,7 @@
  * `monad-regtest` the relay's message mailbox and EVM proxy run on it, so wallets can message and
  * pay stamps: monad-wallets.ts opens them.
  * `lotus-regtest` (a Lotus v2 `lotusd -regtest` with Chronik, LOTUSD_BIN; see lotus-regtest.ts) is a third:
- * the Lotus v2 base wallet reads and sends through `${relayUrl}/chain-rpc/lotus-regtest/chronik`.
+ * the Lotus v2 base wallet reads and sends through `${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik`.
  * `regtest:serve` (serve.ts) keeps a stack running for the app (`yarn dev`).
  */
 import { execFile } from 'child_process'
@@ -191,7 +191,7 @@ async function startRelay(params: {
   const deadline = Date.now() + 60_000
   for (;;) {
     try {
-      const response = await fetch(`${relayUrl}/chains`)
+      const response = await fetch(`${relayUrl}/api/v1/chains`)
       if (response.ok) {
         const advertised = JSON.stringify(await response.json())
         const missing = chains.filter(chain => !advertised.includes(`"${chain.chainIdentifier}"`))
@@ -204,7 +204,7 @@ async function startRelay(params: {
           chains
             .filter(chain => chain.relay.section === 'evm_rpc')
             .map(async chain => {
-              const answer = await fetch(`${relayUrl}/chain-rpc/${chain.chainIdentifier}/rpc`, {
+              const answer = await fetch(`${relayUrl}/api/v1/chain-rpc/${chain.chainIdentifier}/rpc`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),

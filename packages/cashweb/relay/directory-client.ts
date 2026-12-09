@@ -146,7 +146,7 @@ export function createDirectoryClient(options: DirectoryClientOptions) {
     origin.pathname !== '/'
   )
     throw new Error('Installed origin required')
-  const base = origin.origin + `/directory/v1/${network}/${subject}`
+  const base = origin.origin + `/api/v1/directory/${network}/${subject}`
   const context = () => {
     const ctx = snapshot(options.context())
     if (!ctx.now || !ctx.relay || ctx.relay.endpoint !== endpoint)

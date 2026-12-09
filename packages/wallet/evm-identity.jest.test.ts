@@ -218,7 +218,7 @@ describe('registerMonadIdentity', () => {
     expect(mockedAxios).toHaveBeenCalledTimes(1)
     const call = mockedAxios.mock.calls[0][0]
     expect(call.method).toBe('put')
-    expect(call.url).toBe(`${RELAY_BASE_URL}/metadata/${identity.address.raw}`)
+    expect(call.url).toBe(`${RELAY_BASE_URL}/api/v1/metadata/${identity.address.raw}`)
     expect(call.headers).toMatchObject({
       'Content-Type': 'application/x-protobuf',
     })
@@ -375,7 +375,7 @@ describe('fetchMonadIdentityPubKey / fetchMonadProfile', () => {
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'get',
-        url: `${RELAY_BASE_URL}/metadata/${identity.address.raw}`,
+        url: `${RELAY_BASE_URL}/api/v1/metadata/${identity.address.raw}`,
       }),
     )
   })
@@ -532,7 +532,7 @@ describe('fetchMonadProfilesSince', () => {
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'get',
-        url: `${RELAY_BASE_URL}/profiles`,
+        url: `${RELAY_BASE_URL}/api/v1/profiles`,
         params: { since: sinceMs },
       }),
     )
@@ -544,44 +544,6 @@ describe('fetchMonadProfilesSince', () => {
     expect(profiles[0].signedPayload.getScheme()).toBe(
       SignedPayload.SignatureScheme.ECDSA,
     )
-  })
-
-  it('falls back to /metadata/monad when /profiles returns 404', async () => {
-    mockedAxios.mockRejectedValueOnce(
-      Object.assign(new Error('not found'), {
-        isAxiosError: true,
-        response: { status: 404 },
-      }),
-    )
-    const emptyResponse = new ListMonadProfilesResponse()
-    mockedAxios.mockResolvedValueOnce({
-      status: 200,
-      data: Buffer.from(emptyResponse.serializeBinary()),
-      statusText: 'OK',
-      headers: {},
-      config: {},
-    })
-
-    const profiles = await fetchMonadProfilesSince({
-      relayBaseUrl: RELAY_BASE_URL,
-      sinceMs: 0,
-    })
-
-    expect(mockedAxios).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        method: 'get',
-        url: `${RELAY_BASE_URL}/profiles`,
-      }),
-    )
-    expect(mockedAxios).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        method: 'get',
-        url: `${RELAY_BASE_URL}/metadata/monad`,
-      }),
-    )
-    expect(profiles).toEqual([])
   })
 
   it('returns [] on an empty ListMonadProfilesResponse', async () => {
@@ -633,7 +595,7 @@ describe('searchMonadProfiles', () => {
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'get',
-        url: `${RELAY_BASE_URL}/profiles/search`,
+        url: `${RELAY_BASE_URL}/api/v1/profiles/search`,
         params: { prefix: 'ali', limit: 5 },
       }),
     )
@@ -645,44 +607,6 @@ describe('searchMonadProfiles', () => {
     expect(profiles[0].signedPayload.getScheme()).toBe(
       SignedPayload.SignatureScheme.ECDSA,
     )
-  })
-
-  it('falls back to /metadata/monad/search when /profiles/search returns 404', async () => {
-    mockedAxios.mockRejectedValueOnce(
-      Object.assign(new Error('not found'), {
-        isAxiosError: true,
-        response: { status: 404 },
-      }),
-    )
-    const emptyResponse = new ListMonadProfilesResponse()
-    mockedAxios.mockResolvedValueOnce({
-      status: 200,
-      data: Buffer.from(emptyResponse.serializeBinary()),
-      statusText: 'OK',
-      headers: {},
-      config: {},
-    })
-
-    const profiles = await searchMonadProfiles({
-      relayBaseUrl: RELAY_BASE_URL,
-      prefix: 'bob',
-    })
-
-    expect(mockedAxios).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        method: 'get',
-        url: `${RELAY_BASE_URL}/profiles/search`,
-      }),
-    )
-    expect(mockedAxios).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        method: 'get',
-        url: `${RELAY_BASE_URL}/metadata/monad/search`,
-      }),
-    )
-    expect(profiles).toEqual([])
   })
 
   it('omits `limit` from the query when not provided', async () => {
@@ -700,7 +624,7 @@ describe('searchMonadProfiles', () => {
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'get',
-        url: `${RELAY_BASE_URL}/profiles/search`,
+        url: `${RELAY_BASE_URL}/api/v1/profiles/search`,
         params: { prefix: 'bob' },
       }),
     )
@@ -755,44 +679,7 @@ describe('fetchCuratedDefaultContacts', () => {
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'get',
-        url: `${RELAY_BASE_URL}/profiles/curated-defaults`,
-      }),
-    )
-  })
-
-  it('falls back to /metadata/monad/curated-defaults when /profiles/curated-defaults returns 404', async () => {
-    mockedAxios.mockRejectedValueOnce(
-      Object.assign(new Error('not found'), {
-        isAxiosError: true,
-        response: { status: 404 },
-      }),
-    )
-    const entries = [{ address: '0x' + '33'.repeat(20), name: 'Fallback Bot' }]
-    mockedAxios.mockResolvedValueOnce({
-      status: 200,
-      data: { entries },
-      statusText: 'OK',
-      headers: {},
-      config: {},
-    })
-
-    const contacts = await fetchCuratedDefaultContacts({
-      relayBaseUrl: RELAY_BASE_URL,
-    })
-
-    expect(contacts).toEqual(entries)
-    expect(mockedAxios).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        method: 'get',
-        url: `${RELAY_BASE_URL}/profiles/curated-defaults`,
-      }),
-    )
-    expect(mockedAxios).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        method: 'get',
-        url: `${RELAY_BASE_URL}/metadata/monad/curated-defaults`,
+        url: `${RELAY_BASE_URL}/api/v1/profiles/curated-defaults`,
       }),
     )
   })
@@ -800,12 +687,6 @@ describe('fetchCuratedDefaultContacts', () => {
   it('returns [] and does not throw on a 404/network error', async () => {
     mockedAxios.mockRejectedValueOnce(
       Object.assign(new Error('not found'), {
-        isAxiosError: true,
-        response: { status: 404 },
-      }),
-    )
-    mockedAxios.mockRejectedValueOnce(
-      Object.assign(new Error('not found legacy'), {
         isAxiosError: true,
         response: { status: 404 },
       }),
@@ -903,7 +784,7 @@ describe('registerMonadIdentityCbor & dual-format CBOR/protobuf handling', () =>
       1,
       expect.objectContaining({
         method: 'get',
-        url: `${RELAY_BASE_URL}/relay/v1/info`,
+        url: `${RELAY_BASE_URL}/api/v1/relay/info`,
       }),
     )
     const sent = (mockedAxios.mock.calls[1][0] as { data: Buffer }).data
@@ -995,7 +876,7 @@ describe('registerMonadIdentityCbor & dual-format CBOR/protobuf handling', () =>
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'put',
-        url: `${RELAY_BASE_URL}/metadata/${identity.address.raw}`,
+        url: `${RELAY_BASE_URL}/api/v1/metadata/${identity.address.raw}`,
         headers: expect.objectContaining({
           'Content-Type': 'application/cbor',
           Origin: 'http://frank.local',

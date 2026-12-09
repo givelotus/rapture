@@ -25,7 +25,7 @@ describe('email gateway discovery', () => {
       discoverEmailGateway({ ...args, fetcher: fetch }),
     ).resolves.toEqual(relayInfo.emailGateway)
     expect(fetch).toHaveBeenCalledWith(
-      'https://relay.example.test/relay/v1/info',
+      'https://relay.example.test/api/v1/relay/info',
       {
         headers: { accept: 'application/json' },
         cache: 'no-store',

@@ -111,8 +111,8 @@ orders them without turning checkpoint contents into relay-visible protocol fiel
 
 The former `GET /message/monad?since=...` global feed (every client downloaded every retained
 encrypted message and filtered on the envelope's plaintext routing fields) was removed in PR #197.
-Clients now read their own mailbox (`POST /message/auth/:recipient` challenge, identity
-signature, then `GET /message/inbox/:recipient` or `GET /message/mailbox/:address`; client:
+Clients now read their own mailbox (`POST /api/v1/message/auth/:recipient` challenge, identity
+signature, then `GET /api/v1/message/inbox/:recipient` or `GET /api/v1/message/mailbox/:address`; client:
 `packages/cashweb/relay/monad-mailbox-client.ts`), which is still a polled mailbox, not yet the
 ordered journal described above. The earlier protobuf transport under `/message/monad` is gone. A scoped-but-unauthenticated
 address query would have been only a migration aid, not the final privacy boundary: normal mailbox reads must authenticate control of
@@ -172,20 +172,20 @@ registry row. The relay reads no network-tag variable.
 
 At startup `cashwebd` builds one adapter per configured chain row (EVM, Solana and Bitcoin-family
 adapters are peers, in `cashweb-registry/src/chains/`) and passes them explicitly to the mailbox
-stamp verification, the forum, the `/chain-rpc/` proxies and `GET /chains`. Every upstream proves
+stamp verification, the forum, the `/api/v1/chain-rpc/` proxies and `GET /api/v1/chains`. Every upstream proves
 its identity (EVM chain id and checkpoint block, Solana genesis hash, Bitcoin-family checkpoint
 block) before it carries any traffic; one that has not is probed again in the background and is
 never used meanwhile. Electrum is only served over the WebSocket proxy, which checks each
-connection; HTTP `/chain-rpc/:chain/rpc` refuses Electrum methods.
+connection; HTTP `/api/v1/chain-rpc/:chain/rpc` refuses Electrum methods.
 
-Direct messages (`PUT /message` and the signed inbox and mailbox reads under `/message/`) are
+Direct messages (`PUT /api/v1/message` and the signed inbox and mailbox reads under `/api/v1/message/`) are
 **enabled by default** in both shipped configs (`backend/cashweb/cashwebd.local.toml`,
 `backend/docker/cashwebd.toml`) via `[registry.evm_mailbox]`: `enabled = true`,
 `min_value_wei = "21000000000000000"` (the Monad payment floor, 10 x 21000 gas x 100 gwei; the
 relay refuses to start below it, see `docs/protocol/chains/README.md`), together with `[registry.directory]`, without which there are no
-message routes at all. A relay with the mailbox disabled answers 404 on every `/message` route, so a
+message routes at all. A relay with the mailbox disabled answers 404 on every `/api/v1/message` route, so a
 disabled default would leave the app unable to send or receive direct messages. The forum
-(`/topics`) runs when `[registry.forum] burn_address` is set.
+(`/api/v1/topics`) runs when `[registry.forum] burn_address` is set.
 
 Upstream URLs are secret-bearing and never in the files: each chain row names the environment
 variable that holds them (`MONAD_TESTNET_HTTP_RPC_URL` for the shipped `monad-testnet` row).

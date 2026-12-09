@@ -3,7 +3,7 @@
 /**
  * The oracle store against a real relay (the cashwebd-exe binary with [registry.oracle]),
  * with nothing between them stubbed: the store's own source asks the relay's
- * /oracle/v1/feed and the answer becomes the local series and the AVU rates.
+ * /api/v1/oracle/feed and the answer becomes the local series and the AVU rates.
  *
  * Runs only when FRANK_ORACLE_LIVE_RELAY_URL names a running relay, e.g.
  *   FRANK_ORACLE_LIVE_RELAY_URL=http://127.0.0.1:8098 \
@@ -45,7 +45,7 @@ live('the oracle store against a real relay', () => {
     const store = useOracleStore()
     await store.fetchLatest()
 
-    expect(requests).toEqual([`${RELAY}/oracle/v1/feed?latest`])
+    expect(requests).toEqual([`${RELAY}/api/v1/oracle/feed?latest`])
     expect(temporaryDirectFeed).not.toHaveBeenCalled()
 
     // The answer is in the local series the charts and balances read.
@@ -76,7 +76,7 @@ live('the oracle store against a real relay', () => {
     const ranges = requests.filter(url => url.includes('since='))
     expect(ranges.length).toBeGreaterThan(0)
     expect(
-      ranges.every(url => url.startsWith(`${RELAY}/oracle/v1/feed?since=`)),
+      ranges.every(url => url.startsWith(`${RELAY}/api/v1/oracle/feed?since=`)),
     ).toBe(true)
     expect(
       store.inputs?.series['price/btc-mainnet']?.points.length,

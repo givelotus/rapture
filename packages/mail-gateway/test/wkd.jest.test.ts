@@ -135,7 +135,7 @@ describe('OpenPGP Web Key Directory (WKD) server & client discovery', () => {
 
       const relayFetcher = jest.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes(`/directory/users?addresses=${encodeURIComponent(SCOPE_ALICE)}`)) {
+        if (url.includes(`/api/v1/directory/users?addresses=${encodeURIComponent(SCOPE_ALICE)}`)) {
           return new Response(
             JSON.stringify({
               users: [
@@ -149,7 +149,7 @@ describe('OpenPGP Web Key Directory (WKD) server & client discovery', () => {
             { status: 200, headers: { 'content-type': 'application/json' } },
           );
         }
-        if (url.includes('/usernames/bob')) {
+        if (url.includes('/api/v1/directory/user/bob')) {
           return new Response(
             JSON.stringify({
               address: SCOPE_ALICE,

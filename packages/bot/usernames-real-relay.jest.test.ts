@@ -120,7 +120,7 @@ min_value_wei = "0"
         throw new Error(
           `the relay exited at startup:\n${relayLog.slice(-4000)}`,
         )
-      const info = await fetch(`${relayBaseUrl}/relay/v1/info`).catch(
+      const info = await fetch(`${relayBaseUrl}/api/v1/relay/info`).catch(
         () => undefined,
       )
       if (info?.ok) return

@@ -32,7 +32,7 @@ async function main() {
     const wallet = await EcashWallet.fromDerivationMaterial({
       material: { derivation: BIP39_DERIVATION, seed },
       chronik: new ChronikClient([
-        `${base.replace(/\/$/, "")}/chain-rpc/xec-testnet/chronik`,
+        `${base.replace(/\/$/, "")}/api/v1/chain-rpc/xec-testnet/chronik`,
       ]),
       networkId: "xec-testnet",
       nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),

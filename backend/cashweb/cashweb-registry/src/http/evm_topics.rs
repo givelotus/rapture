@@ -1083,12 +1083,12 @@ mod tests {
         for (method, path, bytes) in [
             (
                 "GET",
-                format!("/message/monad/topics/{}", hex::encode([0xaa; 32])),
+                format!("/api/v1/topics/{}", hex::encode([0xaa; 32])),
                 Vec::new(),
             ),
             (
                 "PUT",
-                "/message/monad/topics/vote".into(),
+                "/api/v1/topics/vote".into(),
                 unknown.frame().to_vec(),
             ),
         ] {
@@ -1146,7 +1146,7 @@ mod tests {
             .oneshot(
                 axum::http::Request::builder()
                     .uri(format!(
-                        "/message/monad/topics/{}",
+                        "/api/v1/topics/{}",
                         hex::encode(post.event.target_hash())
                     ))
                     .header(ACCEPT, "application/cbor")
@@ -1258,7 +1258,7 @@ mod tests {
             };
             bytes
         }
-        let submitted = call(&router, "PUT", "/message/monad/topics", post.frame()).await;
+        let submitted = call(&router, "PUT", "/api/v1/topics", post.frame()).await;
         let ValidationResult::Parsed(parsed) =
             frank_cbor::validate_frame(&submitted, &frank_cbor::default_context()).unwrap()
         else {
@@ -1269,27 +1269,27 @@ mod tests {
         };
         // Counted as soon as the node took the burn; no block is waited for.
         assert_eq!(status.evidence, ForumOperationEvidence::Counted);
-        call(&router, "PUT", "/message/monad/topics/vote", vote.frame()).await;
+        call(&router, "PUT", "/api/v1/topics/vote", vote.frame()).await;
         let hash = hex::encode(post.event.target_hash());
         call(
             &router,
             "GET",
-            &format!("/message/monad/topics/{hash}"),
+            &format!("/api/v1/topics/{hash}"),
             &[],
         )
         .await;
         call(
             &router,
             "GET",
-            "/message/monad/topics?topic=test.topic&since=0",
+            "/api/v1/topics?topic=test.topic&since=0",
             &[],
         )
         .await;
-        call(&router, "GET", "/message/monad/topics/discover", &[]).await;
+        call(&router, "GET", "/api/v1/topics/discover", &[]).await;
         let response = call(
             &router,
             "POST",
-            "/message/monad/topics/status",
+            "/api/v1/topics/status",
             unknown.frame(),
         )
         .await;
@@ -1312,15 +1312,15 @@ mod tests {
         call(
             &router,
             "POST",
-            "/message/monad/topics/status",
+            "/api/v1/topics/status",
             post.frame(),
         )
         .await;
-        call(&router, "PUT", "/message/monad/topics", post.frame()).await;
+        call(&router, "PUT", "/api/v1/topics", post.frame()).await;
         let view = call(
             &router,
             "GET",
-            &format!("/message/monad/topics/{hash}"),
+            &format!("/api/v1/topics/{hash}"),
             &[],
         )
         .await;
@@ -1446,7 +1446,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     axum::http::Request::builder()
-                        .uri(format!("/message/monad/topics/{}", hex::encode(hash)))
+                        .uri(format!("/api/v1/topics/{}", hex::encode(hash)))
                         .header(ACCEPT, accept)
                         .body(axum::body::Body::empty())
                         .unwrap(),
@@ -1468,8 +1468,8 @@ mod tests {
                 .any(|v| v.as_bytes().eq_ignore_ascii_case(b"accept")));
         }
         for path in [
-            "/message/monad/topics?topic=old.topic",
-            "/message/monad/topics/discover",
+            "/api/v1/topics?topic=old.topic",
+            "/api/v1/topics/discover",
         ] {
             let response = router
                 .clone()
@@ -1530,8 +1530,8 @@ mod tests {
         drop(store);
         let router = test_server(registry).into_router();
         let paths = [
-            "/message/monad/topics?topic=test.topic&since=0",
-            "/message/monad/topics/discover",
+            "/api/v1/topics?topic=test.topic&since=0",
+            "/api/v1/topics/discover",
         ];
         let mut continuations = Vec::new();
         let mut cursors = Vec::new();
@@ -1663,7 +1663,7 @@ mod tests {
         let registry = Registry::new(db, Arc::new(UnusedChainAdapter), Net::Regtest);
         let router = test_server(registry).into_router();
 
-        for uri in ["/topics?topic=general", "/topics/discover"] {
+        for uri in ["/api/v1/topics?topic=general", "/api/v1/topics/discover"] {
             let response = router
                 .clone()
                 .oneshot(
@@ -1687,7 +1687,7 @@ mod tests {
             .clone()
             .oneshot(
                 axum::http::Request::builder()
-                    .uri(format!("/topics/{missing_hash}"))
+                    .uri(format!("/api/v1/topics/{missing_hash}"))
                     .header(ACCEPT, "application/cbor")
                     .body(axum::body::Body::empty())
                     .unwrap(),

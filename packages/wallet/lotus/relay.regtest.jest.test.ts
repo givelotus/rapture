@@ -93,7 +93,7 @@ suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
     const deadline = Date.now() + 60_000;
     for (;;) {
       try {
-        const response = await fetch(`${relayUrl}/chain-rpc/lotus-regtest/chronik/v2/status`);
+        const response = await fetch(`${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik/v2/status`);
         if (response.ok) break;
       } catch {
         // not listening yet

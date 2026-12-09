@@ -399,8 +399,8 @@ process.stdin.on('end', () => {
         })
         const handle = await startDemo(c, { ...opts, relayTimeoutS: 60 })
         try {
-          expect((await fetch(`${handle.relayUrl}/metadata/monad?since=0`)).ok).toBe(true)
-          const info = (await (await fetch(`${handle.relayUrl}/relay/v1/info`)).json()) as { network: string; endpoint: string }
+          expect((await fetch(`${handle.relayUrl}/api/v1/profiles?since=0`)).ok).toBe(true)
+          const info = (await (await fetch(`${handle.relayUrl}/api/v1/relay/info`)).json()) as { network: string; endpoint: string }
           expect(info.network).toBe('monad-testnet')
           expect(info.endpoint).toBe(handle.relayUrl)
         } finally {

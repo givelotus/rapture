@@ -26,7 +26,7 @@ export async function discoverEmailGateway({
   )
     throw new Error('Email gateway relay must use HTTPS or local loopback')
   const origin = relayUrl.origin
-  const response = await fetcher(`${origin}/relay/v1/info`, {
+  const response = await fetcher(`${origin}/api/v1/relay/info`, {
     headers: { accept: 'application/json' },
     cache: 'no-store',
   })

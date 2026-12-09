@@ -155,7 +155,7 @@ describe('distinct directory HTTPS route transport', () => {
       front = await startDirectoryRouteTransport({ bundle, nowNs: 1700000100000000000n, backendUrl: `http://127.0.0.1:${(backend.address() as { port: number }).port}` })
       expect(front.endpoint).toBe(bundle.trustInputs.endpoint)
       const request = (method: string, ca = bundle.tls.caPem) => new Promise<{ status: number; headers: import('node:http').IncomingHttpHeaders; bytes: Buffer }>((resolve, reject) => {
-        const req = tlsRequest(`${front!.endpoint}/directory/v1/monad-testnet/${p}/head`, { method, ca, rejectUnauthorized: true, checkServerIdentity: (host, peer) => {
+        const req = tlsRequest(`${front!.endpoint}/api/v1/directory/monad-testnet/${p}/head`, { method, ca, rejectUnauthorized: true, checkServerIdentity: (host, peer) => {
           const error = checkServerIdentity(host, peer); if (error) return error
           const leaf = new X509Certificate(peer.raw)
           if (createHash('sha256').update(leaf.raw).digest('hex') !== bundle.tls.leafSha256) return new Error('pin')

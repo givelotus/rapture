@@ -37,7 +37,7 @@ jest.mock('src/composables/useBalance', () => ({
   }),
 }))
 const RELAY = 'http://relay.test'
-const RPC = `${RELAY}/chain-rpc/monad-regtest/rpc`
+const RPC = `${RELAY}/api/v1/chain-rpc/monad-regtest/rpc`
 const ONE = 10n ** 18n
 /** The relay's JSON-RPC route: balances by address, and every raw transaction sent. */
 const chainBalances = new Map<string, bigint>()

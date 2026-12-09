@@ -50,11 +50,11 @@ describe('the oracle feed contract', () => {
 
   it('names the two request shapes', () => {
     expect(feedUrl('https://relay.example/', { latest: true })).toBe(
-      'https://relay.example/oracle/v1/feed?latest',
+      'https://relay.example/api/v1/oracle/feed?latest',
     )
     expect(
       feedUrl('https://relay.example', { since: 10, until: 20, step: 5 }),
-    ).toBe('https://relay.example/oracle/v1/feed?since=10&until=20&step=5')
+    ).toBe('https://relay.example/api/v1/oracle/feed?since=10&until=20&step=5')
   })
 
   it('tells a relay that does not serve the feed from one that failed', async () => {

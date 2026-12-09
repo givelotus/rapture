@@ -66,7 +66,7 @@ describe("restore-relay-discovery", () => {
     const attestation = createSignedAttestation(acc, expectedRelay);
 
     const mockFetch = jest.fn(async (url: string) => {
-      expect(url).toContain(`/directory/v1/${NETWORK}/${acc.subject}/head`);
+      expect(url).toContain(`/api/v1/directory/${NETWORK}/${acc.subject}/head`);
       return {
         status: 200,
         arrayBuffer: async () =>
@@ -119,7 +119,7 @@ describe("restore-relay-discovery", () => {
     const attestation = createSignedAttestation(acc, expectedRelay);
 
     const mockFetch = jest.fn(async (url: string) => {
-      expect(url).toContain(`/directory/v1/${NETWORK}/address/${acc.address}`);
+      expect(url).toContain(`/api/v1/directory/${NETWORK}/address/${acc.address}`);
       return {
         status: 200,
         arrayBuffer: async () =>

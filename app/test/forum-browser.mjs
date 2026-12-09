@@ -131,7 +131,7 @@ async function openTab() {
     const originalFetch=window.fetch;
     window.fetch=async function(input,init={}) {
       const url=typeof input==='string'?input:input.url;
-      if(!url.includes('/message/monad/topics'))return originalFetch.apply(this,arguments);
+      if(!url.includes('/api/v1/topics'))return originalFetch.apply(this,arguments);
       const row={url,method:init.method??'GET',headers:Object.fromEntries(new Headers(init.headers)),request:await bytes(init.body)};
       window.__forumWire.push(row);
       const response=await originalFetch.apply(this,arguments);
@@ -159,7 +159,7 @@ async function openTab() {
     const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send,setHeader=XMLHttpRequest.prototype.setRequestHeader;
     XMLHttpRequest.prototype.open=function(method,url){this.__forum={url:String(url),method,headers:{}};return open.apply(this,arguments)};
     XMLHttpRequest.prototype.setRequestHeader=function(k,v){this.__forum.headers[k.toLowerCase()]=v;return setHeader.apply(this,arguments)};
-    XMLHttpRequest.prototype.send=function(body){const row=this.__forum;if(row.url.includes('/message/monad/topics')){window.__forumWire.push(row);bytes(body).then(v=>row.request=v);this.addEventListener('loadend',()=>{row.status=this.status;row.contentType=this.getResponseHeader('content-type');bytes(this.response).then(v=>row.response=v)})}return send.apply(this,arguments)};
+    XMLHttpRequest.prototype.send=function(body){const row=this.__forum;if(row.url.includes('/api/v1/topics')){window.__forumWire.push(row);bytes(body).then(v=>row.request=v);this.addEventListener('loadend',()=>{row.status=this.status;row.contentType=this.getResponseHeader('content-type');bytes(this.response).then(v=>row.response=v)})}return send.apply(this,arguments)};
   `,
   })
   await call('Page.navigate', { url: origin + '/#/setup' })
@@ -527,7 +527,7 @@ try {
   interceptResponse = async event => {
     const url = new URL(event.params.request.url)
     if (
-      url.pathname !== '/message/monad/topics' ||
+      url.pathname !== '/api/v1/topics' ||
       url.searchParams.get('topic') !== 'news'
     ) {
       await call('Fetch.continueRequest', { requestId: event.params.requestId })
@@ -545,7 +545,7 @@ try {
   }
   await call('Fetch.enable', {
     patterns: [
-      { urlPattern: '*/message/monad/topics?*', requestStage: 'Response' },
+      { urlPattern: '*/api/v1/topics?*', requestStage: 'Response' },
     ],
   })
   const refresh = `(async()=>{
@@ -676,7 +676,7 @@ try {
     const url = new URL(event.params.request.url)
     const query = url.searchParams
     if (
-      url.pathname !== '/message/monad/topics' ||
+      url.pathname !== '/api/v1/topics' ||
       query.get('topic') !== 'news'
     ) {
       await call('Fetch.continueRequest', { requestId: event.params.requestId })
@@ -815,7 +815,7 @@ try {
   await call('Fetch.enable', {
     patterns: [
       {
-        urlPattern: '*/message/monad/topics/discover*',
+        urlPattern: '*/api/v1/topics/discover*',
         requestStage: 'Response',
       },
     ],
@@ -917,7 +917,7 @@ try {
   }
   await call('Fetch.enable', {
     patterns: [
-      { urlPattern: '*/message/monad/topics?*', requestStage: 'Request' },
+      { urlPattern: '*/api/v1/topics?*', requestStage: 'Request' },
     ],
   })
   const beforeOversize = await evaluate(

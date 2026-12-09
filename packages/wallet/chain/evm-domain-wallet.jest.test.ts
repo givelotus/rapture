@@ -1664,8 +1664,8 @@ test('a capability 401 from the relay is reported; the wallet asks nothing but t
     try {
       await expect(wallet.getBalance()).rejects.toThrow('401')
       expect(paths).toEqual([
-        '/chain-rpc/monad-testnet/capability/auth',
-        '/chain-rpc/monad-testnet/capability',
+        '/api/v1/chain-rpc/monad-testnet/capability/auth',
+        '/api/v1/chain-rpc/monad-testnet/capability',
       ])
     } finally {
       await wallet.close()

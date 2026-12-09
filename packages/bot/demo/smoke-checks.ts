@@ -263,13 +263,13 @@ export async function checkCors(handle: DemoHandle): Promise<SmokeCheck> {
     {
       // The app reaches the chain through the relay's proxy, from the page.
       name: 'relay chain RPC',
-      url: `${handle.relayUrl}/chain-rpc/monad-testnet/rpc`,
+      url: `${handle.relayUrl}/api/v1/chain-rpc/monad-testnet/rpc`,
       method: 'POST',
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
     },
     {
       name: 'relay topics',
-      url: `${handle.relayUrl}/message/monad/topics`,
+      url: `${handle.relayUrl}/api/v1/topics`,
       method: 'PUT',
       // A real (rejected) PUT: the relay's CORS layer must decorate actual responses, not only the
       // preflight. The body is not a valid post, so any status is fine; only the header matters.
@@ -282,12 +282,12 @@ export async function checkCors(handle: DemoHandle): Promise<SmokeCheck> {
       ['relay topic list', '?topic=news', 'GET'],
       ['relay topic discovery', '/discover', 'GET'],
     ].map(([name, path, method]) => ({
-      name, url: `${handle.relayUrl}/message/monad/topics${path}`,
+      name, url: `${handle.relayUrl}/api/v1/topics${path}`,
       method, body: method === 'GET' ? '' : 'x', contentType: 'application/cbor',
     })),
     {
       name: 'relay topic read',
-      url: `${handle.relayUrl}/message/monad/topics/${'00'.repeat(32)}`,
+      url: `${handle.relayUrl}/api/v1/topics/${'00'.repeat(32)}`,
       method: 'GET',
       body: '',
     },

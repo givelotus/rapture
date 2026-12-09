@@ -82,7 +82,7 @@ impl Daemon {
             .expect("cashwebd-exe starts");
         let mut daemon = Daemon { child, port, log };
         let deadline = Instant::now() + Duration::from_secs(30);
-        while daemon.get("/chains").is_none() {
+        while daemon.get("/api/v1/chains").is_none() {
             if let Some(status) = daemon.child.try_wait().unwrap() {
                 panic!("the relay exited ({status}): {}", daemon.log());
             }
@@ -131,11 +131,11 @@ fn an_unusable_oracle_store_does_not_stop_the_relay() {
     let dir = tempdir::TempDir::new("cashwebd-oracle-store").unwrap();
     std::fs::write(dir.path().join("registry.oracle-v1"), b"not a database").unwrap();
     let daemon = Daemon::start(dir.path(), false);
-    assert_eq!(daemon.get("/chains").map(|(status, _)| status), Some(200));
-    assert_eq!(daemon.get("/peers").map(|(status, _)| status), Some(200));
+    assert_eq!(daemon.get("/api/v1/chains").map(|(status, _)| status), Some(200));
+    assert_eq!(daemon.get("/api/v1/peers").map(|(status, _)| status), Some(200));
     assert_eq!(
         daemon
-            .get("/oracle/v1/feed?latest")
+            .get("/api/v1/oracle/feed?latest")
             .map(|(status, _)| status),
         Some(404)
     );
@@ -153,7 +153,7 @@ fn with_collection_off_no_provider_is_asked_and_the_seed_is_served() {
     let dir = tempdir::TempDir::new("cashwebd-oracle-off").unwrap();
     let daemon = Daemon::start(dir.path(), false);
     std::thread::sleep(Duration::from_secs(2));
-    let (status, body) = daemon.get("/oracle/v1/feed?latest").expect("an answer");
+    let (status, body) = daemon.get("/api/v1/oracle/feed?latest").expect("an answer");
     assert_eq!(status, 200);
     for series in [
         "price/btc-mainnet",
@@ -184,7 +184,7 @@ fn with_collection_off_no_provider_is_asked_and_the_seed_is_served() {
     // Its providers are unreachable and the relay still answers, from the seed.
     assert_eq!(
         daemon
-            .get("/oracle/v1/feed?latest")
+            .get("/api/v1/oracle/feed?latest")
             .map(|(status, _)| status),
         Some(200)
     );

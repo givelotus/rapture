@@ -22,7 +22,7 @@ async function main() {
   const bytes = seedHex
     ? Uint8Array.from(Buffer.from(seedHex, "hex"))
     : crypto.getRandomValues(new Uint8Array(32));
-  const chronik = new ChronikClient([`${relay}/chain-rpc/xec-testnet/chronik`]);
+  const chronik = new ChronikClient([`${relay}/api/v1/chain-rpc/xec-testnet/chronik`]);
   const chain = createEcashChain({
     networkId: "xec-testnet",
     chronik,

@@ -369,7 +369,7 @@ describe('topics.post on a fresh wallet (no funded sub-accounts)', () => {
 
     expect(burns(fake)).toHaveLength(1)
     expect(puts).toHaveLength(1)
-    expect(puts[0].url).toContain('/message/monad/topics/vote')
+    expect(puts[0].url).toContain('/api/v1/topics/vote')
     expect(burns(fake)[0].value).toBe(2n * WEIGHT)
   })
 

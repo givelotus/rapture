@@ -197,7 +197,7 @@ describe('first authenticated mail introductory postage through the production h
       gatewayDomain: 'gateway.example', sender: host.inbound, stampValue: 1000n,
       issuedMailboxLookup: createIssuedMailboxLookup(host.journal, {
         relayUrl: 'https://relay.example', operatorAccountAddress: GATEWAY,
-        fetcher: (async (url: string | URL | Request) => String(url).endsWith('/usernames/relayuser')
+        fetcher: (async (url: string | URL | Request) => String(url).endsWith('/api/v1/directory/user/relayuser')
           ? new Response(JSON.stringify({ address: RECIPIENT }), { status: 200 })
           : new Response('', { status: 404 })) as typeof fetch,
       }),

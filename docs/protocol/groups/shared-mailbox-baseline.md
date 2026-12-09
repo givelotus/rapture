@@ -115,7 +115,7 @@ hosting relay's own (owner ruling 2026-10-27: "Probably better to send it to the
 is no burn payee kind: a lab or Docker relay that should fund nobody names `0x…dEaD` as its
 address (owner ruling: "just use 0xdead"), and that address is treated specially only in being
 exempt from the protocol payment floor, since nobody moves coins sent there. `GET
-/groups/:group_id/write-policy` reports `{network, host_origin, payee, price_wei,
+/api/v1/groups/:group_id/write-policy` reports `{network, host_origin, payee, price_wei,
 price_version, min_price_wei, price_record}`: `network` is one of the protocol registry's ids,
 `payee` a lower-case `0x` address, `price_wei` the price of one write to that group now,
 `price_version` the creator's price record version (0 when the creator set none),
@@ -146,7 +146,7 @@ digest    = SHA256( lp("frank/group-write-price/v1") || lp(network) || group_id[
 admin_sig = compact secp256k1 signature of digest, low-S, hex
 ```
 
-`PUT /groups/:group_id/write-price` stores it at `'G_price:' || group_id` on the hosting relay;
+`PUT /api/v1/groups/:group_id/write-price` stores it at `'G_price:' || group_id` on the hosting relay;
 a home relay proxies it like every other group route and a relay that only mirrors the group
 refuses it (403). The host refuses: a group it does not hold (404); another network, version 0
 or price 0 (400); a signature that is not the group's root key or is high-S (403); a price
@@ -383,7 +383,7 @@ This test is ignored by default because Rust-only CI need not install Node depen
 
 ## Live wakeups and durable recovery (#70 followup)
 
-Browsers open `GET /groups/:group_id/live` only at their configured Home Relay, including foreign groups. The URL has no query parameters or credentials. The first bounded WebSocket frame carries `{ epoch, read_token, upstream_relay?, subscriber_tag? }`; TLS protects the read capability in production. The server reuses the authorized ordered-read boundary to validate the epoch/read capability and established upstream affinity. Promoted mirrors remain foreign even when a subscriber omits its upstream. Rotation invalidates subscriptions, and host composition closes old subscriptions on session cleanup, Home Relay replacement, local stop-following and epoch changes.
+Browsers open `GET /api/v1/groups/:group_id/live` only at their configured Home Relay, including foreign groups. The URL has no query parameters or credentials. The first bounded WebSocket frame carries `{ epoch, read_token, upstream_relay?, subscriber_tag? }`; TLS protects the read capability in production. The server reuses the authorized ordered-read boundary to validate the epoch/read capability and established upstream affinity. Promoted mirrors remain foreign even when a subscriber omits its upstream. Rotation invalidates subscriptions, and host composition closes old subscriptions on session cleanup, Home Relay replacement, local stop-following and epoch changes.
 
 Only `{ "type": "group-wakeup" }` travels to the browser. No message, payment, receipt or sequence is authoritative on this channel. Successful durable epoch/message commits publish best-effort local or ephemeral Core NATS hints in the separate `frank.<cluster>.grp.<group_id>` namespace (`<cluster>` is `registry.cluster.cluster_name`); publication is bounded and cannot turn a committed write into a failed acknowledgement. Notification loss, repetition or reordering is harmless because the existing authenticated range reader and signed-envelope receipt remain the sole persistence/progress owners. Startup and reconnect trigger a range read; the app drains small foreign pages and coalesces concurrent hints.
 

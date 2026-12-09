@@ -180,7 +180,7 @@ export class RelayPairingClient {
     signal?: AbortSignal,
   ): Promise<{ sessionId: string; expiresInSecs: number }> {
     const res = await this.fetchImpl(
-      `${this.relayBaseUrl}/pairing/v1/sessions`,
+      `${this.relayBaseUrl}/api/v1/pairing/sessions`,
       {
         method: 'POST',
         headers: { Accept: 'application/json' },
@@ -217,7 +217,7 @@ export class RelayPairingClient {
     signal?: AbortSignal,
   ): Promise<{ seq: number; status: number }> {
     const res = await this.fetchImpl(
-      `${this.relayBaseUrl}/pairing/v1/sessions/${encodeURIComponent(
+      `${this.relayBaseUrl}/api/v1/pairing/sessions/${encodeURIComponent(
         sessionId,
       )}/messages`,
       {
@@ -247,7 +247,7 @@ export class RelayPairingClient {
     signal?: AbortSignal,
   ): Promise<{ messages: RelayPairingMessage[]; status: number }> {
     const res = await this.fetchImpl(
-      `${this.relayBaseUrl}/pairing/v1/sessions/${encodeURIComponent(
+      `${this.relayBaseUrl}/api/v1/pairing/sessions/${encodeURIComponent(
         sessionId,
       )}/messages?role=${role}&after=${after}`,
       {
@@ -271,7 +271,7 @@ export class RelayPairingClient {
   async deleteSession(sessionId: string): Promise<void> {
     try {
       await this.fetchImpl(
-        `${this.relayBaseUrl}/pairing/v1/sessions/${encodeURIComponent(
+        `${this.relayBaseUrl}/api/v1/pairing/sessions/${encodeURIComponent(
           sessionId,
         )}`,
         { method: 'DELETE' },

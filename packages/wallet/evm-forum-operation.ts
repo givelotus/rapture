@@ -527,7 +527,7 @@ async function exchange(
   const timer = setTimeout(() => controller.abort(), FORUM_RELAY_TIMEOUT_MS)
   const response = await axios({
     method,
-    url: `${wallet.relayBaseUrl.replace(/\/+$/, '')}/message/monad/topics${
+    url: `${wallet.relayBaseUrl.replace(/\/+$/, '')}/api/v1/topics${
       method === 'post' ? '/status' : operation.kind === 'vote' ? '/vote' : ''
     }`,
     data: bound.request,

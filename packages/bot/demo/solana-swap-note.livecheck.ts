@@ -204,7 +204,7 @@ async function openAccount(relayBaseUrl: string, dir: string, state: string) {
 
   // Solana through the relay's proxy only.
   const connection = new Connection(
-    `${relayBaseUrl.replace(/\/+$/, '')}/chain-rpc/${CHAIN}/rpc`,
+    `${relayBaseUrl.replace(/\/+$/, '')}/api/v1/chain-rpc/${CHAIN}/rpc`,
     'confirmed',
   )
   // The journal of this account on this network, as the app scopes it.

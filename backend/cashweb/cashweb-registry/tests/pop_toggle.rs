@@ -114,7 +114,7 @@ async fn pop_disabled_allows_put_with_no_token_or_proof() -> Result<()> {
     let (_instance, url, address, body) = setup_and_build_request(pop_conf).await?;
 
     let response = reqwest::Client::new()
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(body)
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -146,7 +146,7 @@ async fn pop_misconfigured_still_fails_closed_when_enabled() -> Result<()> {
     let (_instance, url, address, body) = setup_and_build_request(pop_conf).await?;
 
     let response = reqwest::Client::new()
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(body)
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")

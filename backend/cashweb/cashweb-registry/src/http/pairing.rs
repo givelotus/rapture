@@ -535,13 +535,13 @@ pub fn router() -> Router {
 /// Build the ephemeral pairing rendezvous router with explicit state (used in tests).
 pub fn router_with_state(rendezvous: PairingRendezvous) -> Router {
     Router::new()
-        .route("/pairing/v1/sessions", routing::post(handle_create_session))
+        .route("/api/v1/pairing/sessions", routing::post(handle_create_session))
         .route(
-            "/pairing/v1/sessions/:session_id",
+            "/api/v1/pairing/sessions/:session_id",
             routing::delete(handle_delete_session),
         )
         .route(
-            "/pairing/v1/sessions/:session_id/messages",
+            "/api/v1/pairing/sessions/:session_id/messages",
             routing::post(handle_post_message).get(handle_poll_messages),
         )
         .layer(Extension(rendezvous))
@@ -565,7 +565,7 @@ mod tests {
         let created = router
             .clone()
             .oneshot(
-                Request::post("/pairing/v1/sessions")
+                Request::post("/api/v1/pairing/sessions")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -588,7 +588,7 @@ mod tests {
         let post_hello = router
             .clone()
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{session_id}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{session_id}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
@@ -609,7 +609,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/pairing/v1/sessions/{session_id}/messages?role=receiver&after=0"
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=receiver&after=0"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -629,7 +629,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/pairing/v1/sessions/{session_id}/messages?role=sender&after=0"
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=sender&after=0"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -646,7 +646,7 @@ mod tests {
         let post_hello_reply = router
             .clone()
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{session_id}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{session_id}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
@@ -667,7 +667,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/pairing/v1/sessions/{session_id}/messages?role=receiver&after=0"
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=receiver&after=0"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -682,7 +682,7 @@ mod tests {
         let post_confirm = router
             .clone()
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{session_id}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{session_id}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
@@ -703,7 +703,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/pairing/v1/sessions/{session_id}/messages?role=sender&after={seq1}"
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=sender&after={seq1}"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -717,7 +717,7 @@ mod tests {
         let post_confirm_reply = router
             .clone()
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{session_id}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{session_id}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
@@ -738,7 +738,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/pairing/v1/sessions/{session_id}/messages?role=receiver&after={seq2}"
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=receiver&after={seq2}"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -753,7 +753,7 @@ mod tests {
         let deleted = router
             .clone()
             .oneshot(
-                Request::delete(format!("/pairing/v1/sessions/{session_id}"))
+                Request::delete(format!("/api/v1/pairing/sessions/{session_id}"))
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -764,7 +764,7 @@ mod tests {
         let after_delete = router
             .oneshot(
                 Request::get(format!(
-                    "/pairing/v1/sessions/{session_id}/messages?role=receiver&after=0"
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=receiver&after=0"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -812,7 +812,7 @@ mod tests {
         let created = router
             .clone()
             .oneshot(
-                Request::post("/pairing/v1/sessions")
+                Request::post("/api/v1/pairing/sessions")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -832,7 +832,7 @@ mod tests {
 
         let resp = router
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{session_id}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{session_id}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(oversized))
                     .unwrap(),
@@ -850,7 +850,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::get(format!(
-                        "/pairing/v1/sessions/{bad_id}/messages?role=sender&after=0"
+                        "/api/v1/pairing/sessions/{bad_id}/messages?role=sender&after=0"
                     ))
                     .body(Body::empty())
                     .unwrap(),
@@ -913,7 +913,7 @@ mod tests {
         let first = router
             .clone()
             .oneshot(
-                Request::post("/pairing/v1/sessions")
+                Request::post("/api/v1/pairing/sessions")
                     .header("x-forwarded-for", "203.0.113.1, 198.51.100.77")
                     .body(Body::empty())
                     .unwrap(),
@@ -930,7 +930,7 @@ mod tests {
         let second = router
             .clone()
             .oneshot(
-                Request::post("/pairing/v1/sessions")
+                Request::post("/api/v1/pairing/sessions")
                     .header("x-forwarded-for", "203.0.113.2, 198.51.100.77")
                     .body(Body::empty())
                     .unwrap(),
@@ -945,7 +945,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::get(format!(
-                        "/pairing/v1/sessions/{sid}/messages?role=sender&after=0"
+                        "/api/v1/pairing/sessions/{sid}/messages?role=sender&after=0"
                     ))
                     .header("x-forwarded-for", format!("{spoofed}, 198.51.100.77"))
                     .body(Body::empty())
@@ -957,7 +957,7 @@ mod tests {
         }
         let third_op = router
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{sid}/messages"))
                     .header("x-forwarded-for", "203.0.113.12, 198.51.100.77")
                     .body(Body::from("not even parsed before rate check"))
                     .unwrap(),
@@ -973,7 +973,7 @@ mod tests {
         let created = router
             .clone()
             .oneshot(
-                Request::post("/pairing/v1/sessions")
+                Request::post("/api/v1/pairing/sessions")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -987,7 +987,7 @@ mod tests {
         let bad_role = router
             .clone()
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{sid}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
@@ -1007,7 +1007,7 @@ mod tests {
             let ok = router
                 .clone()
                 .oneshot(
-                    Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                    Request::post(format!("/api/v1/pairing/sessions/{sid}/messages"))
                         .header(header::CONTENT_TYPE, "application/json")
                         .body(Body::from(
                             serde_json::json!({
@@ -1026,7 +1026,7 @@ mod tests {
 
         let over_limit = router
             .oneshot(
-                Request::post(format!("/pairing/v1/sessions/{sid}/messages"))
+                Request::post(format!("/api/v1/pairing/sessions/{sid}/messages"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({

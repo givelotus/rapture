@@ -188,7 +188,7 @@ mod tests {
                 .await
                 .unwrap();
         });
-        let url = format!("ws://{address}/groups/{}/live", "11".repeat(32));
+        let url = format!("ws://{address}/api/v1/groups/{}/live", "11".repeat(32));
         let error = connect_async(format!("{url}?read_token=forbidden"))
             .await
             .unwrap_err();

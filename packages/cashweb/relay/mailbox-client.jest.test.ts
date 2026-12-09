@@ -515,7 +515,7 @@ describe("canonical private mailbox", () => {
       )
     ).toContain("/message/monad/inbox/");
     expect(
-      requests.every(([url]) => url.startsWith(auth.relayBaseUrl + "/message/"))
+      requests.every(([url]) => url.startsWith(auth.relayBaseUrl + "/api/v1/message/"))
     ).toBe(true);
     expect(
       requests.every(
@@ -562,7 +562,7 @@ describe("canonical private mailbox", () => {
         )
       );
       expect(new URL(requests[1][0]).pathname).toBe(
-        `/message/mailbox/${auth.recipient}`
+        `/api/v1/message/mailbox/${auth.recipient}`
       );
     }
   );
@@ -779,7 +779,7 @@ describe("canonical private mailbox", () => {
     const proxied = { ...auth, relayBaseUrl: "http://localhost:8080" };
     expect((await fetchCanonicalInboxPage(proxied)).records).toHaveLength(1);
     expect(
-      requests[0][0].startsWith("http://localhost:8080/message/auth/")
+      requests[0][0].startsWith("http://localhost:8080/api/v1/message/auth/")
     ).toBe(true);
     const signed = mailboxAuthDigest(
       buildMailboxAuthPreimage(challenge, auth.recipient, endpoint)
@@ -992,7 +992,7 @@ describe("canonical private mailbox", () => {
     expect(mockWsInstances).toHaveLength(1);
     expect(mockWsInstances[0].url).toContain("ngrok-skip-browser-warning=1");
     expect(mockWsInstances[0].url).toContain(
-      "wss://preachy-bauble-onscreen.ngrok-free.dev/message/mailbox/"
+      "wss://preachy-bauble-onscreen.ngrok-free.dev/api/v1/message/mailbox/"
     );
     handle.close();
   });
@@ -1043,7 +1043,7 @@ describe("canonical private mailbox", () => {
     });
     expect(mockWsInstances).toHaveLength(1);
     expect(mockWsInstances[0].url).not.toContain("ngrok-skip-browser-warning");
-    expect(mockWsInstances[0].url).toContain("/message/mailbox/");
+    expect(mockWsInstances[0].url).toContain("/api/v1/message/mailbox/");
     handle.close();
   });
 });

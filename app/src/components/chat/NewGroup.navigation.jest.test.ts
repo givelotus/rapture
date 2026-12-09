@@ -409,7 +409,7 @@ it('loads other relays from a home relay on loopback HTTP (a local lab)', async 
     // The real discovery reads the response body as a stream.
     for (let i = 0; i < 10; i += 1) await flushPromises()
     expect(peersFetch).toHaveBeenCalledWith(
-      'http://127.0.0.1:8080/peers',
+      'http://127.0.0.1:8080/api/v1/peers',
       expect.anything(),
     )
     expect(form.vm.relayOptions).toEqual([

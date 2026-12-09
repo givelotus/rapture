@@ -61,7 +61,7 @@ async fn test_registry_http() -> Result<()> {
     )?;
 
     // Invalid address
-    let response = client.get(format!("{}/metadata/A", url)).send().await?;
+    let response = client.get(format!("{}/api/v1/metadata/A", url)).send().await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     check_proto_error(
         response,
@@ -74,7 +74,7 @@ async fn test_registry_http() -> Result<()> {
     // Expected "lotus" address prefix
     let response = client
         .get(format!(
-            "{}/metadata/fooR16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyVbTkkA",
+            "{}/api/v1/metadata/fooR16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyVbTkkA",
             url
         ))
         .send()
@@ -91,7 +91,7 @@ async fn test_registry_http() -> Result<()> {
     // Expected regtest, got mainnet address
     let response = client
         .get(format!(
-            "{}/metadata/lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi",
+            "{}/api/v1/metadata/lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi",
             url
         ))
         .send()
@@ -108,7 +108,7 @@ async fn test_registry_http() -> Result<()> {
     // Expected P2PKH, got P2SH
     let response = client
         .get(format!(
-            "{}/metadata/lotusR1PrQReKdmXH6hyCk4NFR398HeWxvJWW4Hie3rA",
+            "{}/api/v1/metadata/lotusR1PrQReKdmXH6hyCk4NFR398HeWxvJWW4Hie3rA",
             url
         ))
         .send()
@@ -123,7 +123,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Metadata not found for that address (yet)
     let response = client
-        .get(format!("{}/metadata/{}", url, address))
+        .get(format!("{}/api/v1/metadata/{}", url, address))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
@@ -191,7 +191,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Missing Content-Type (should be application/x-protobuf).
     let response = client
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .send()
         .await?;
@@ -206,7 +206,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Missing 'Origin' header
     let response = client
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .send()
@@ -216,7 +216,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Invalid ECDSA signature: sig is empty
     let response = client
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -238,7 +238,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Now request succeeds
     let response = client
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -256,7 +256,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Query metadata
     let response = client
-        .get(format!("{}/metadata/{}", url, address))
+        .get(format!("{}/api/v1/metadata/{}", url, address))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -268,7 +268,7 @@ async fn test_registry_http() -> Result<()> {
 
     // PUT again works
     let response = client
-        .put(format!("{}/metadata/{}", url, address))
+        .put(format!("{}/api/v1/metadata/{}", url, address))
         .body(signed_metadata.encode_to_vec())
         .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
         .header(ORIGIN, "http://localhost")
@@ -286,7 +286,7 @@ async fn test_registry_http() -> Result<()> {
 
     // Test querying a range of metdata now.
     let response = client
-        .get(format!("{}/metadata?start_timestamp=abc", url))
+        .get(format!("{}/api/v1/metadata?start_timestamp=abc", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -299,7 +299,7 @@ async fn test_registry_http() -> Result<()> {
     .await?;
 
     let response = client
-        .get(format!("{}/metadata?end_timestamp=abc", url))
+        .get(format!("{}/api/v1/metadata?end_timestamp=abc", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -312,7 +312,7 @@ async fn test_registry_http() -> Result<()> {
     .await?;
 
     let response = client
-        .get(format!("{}/metadata?num_items=abc", url))
+        .get(format!("{}/api/v1/metadata?num_items=abc", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -325,7 +325,7 @@ async fn test_registry_http() -> Result<()> {
     .await?;
 
     let response = client
-        .get(format!("{}/metadata?last_address=abc", url))
+        .get(format!("{}/api/v1/metadata?last_address=abc", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -345,7 +345,7 @@ async fn test_registry_http() -> Result<()> {
     };
     let empty_response = proto::GetMetadataRangeResponse { entries: vec![] };
 
-    let response = client.get(format!("{}/metadata", url)).send().await?;
+    let response = client.get(format!("{}/api/v1/metadata", url)).send().await?;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         proto::GetMetadataRangeResponse::decode(&mut response.bytes().await?)?,
@@ -353,7 +353,7 @@ async fn test_registry_http() -> Result<()> {
     );
 
     let response = client
-        .get(format!("{}/metadata?start_timestamp=1234", url))
+        .get(format!("{}/api/v1/metadata?start_timestamp=1234", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -363,7 +363,7 @@ async fn test_registry_http() -> Result<()> {
     );
 
     let response = client
-        .get(format!("{}/metadata?start_timestamp=1235", url))
+        .get(format!("{}/api/v1/metadata?start_timestamp=1235", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -373,7 +373,7 @@ async fn test_registry_http() -> Result<()> {
     );
 
     let response = client
-        .get(format!("{}/metadata?end_timestamp=1235", url))
+        .get(format!("{}/api/v1/metadata?end_timestamp=1235", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -383,7 +383,7 @@ async fn test_registry_http() -> Result<()> {
     );
 
     let response = client
-        .get(format!("{}/metadata?end_timestamp=1234", url))
+        .get(format!("{}/api/v1/metadata?end_timestamp=1234", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -393,7 +393,7 @@ async fn test_registry_http() -> Result<()> {
     );
 
     let response = client
-        .get(format!("{}/metadata?num_items=0", url))
+        .get(format!("{}/api/v1/metadata?num_items=0", url))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -405,7 +405,7 @@ async fn test_registry_http() -> Result<()> {
     // Timestamp before entry (last_address takes no effect)
     let response = client
         .get(format!(
-            "{}/metadata?start_timestamp={}&last_address={}",
+            "{}/api/v1/metadata?start_timestamp={}&last_address={}",
             url, 1233, address
         ))
         .send()
@@ -419,7 +419,7 @@ async fn test_registry_http() -> Result<()> {
     // Timestamp at entry, skipped as it's equal (or greater) than the last_address
     let response = client
         .get(format!(
-            "{}/metadata?start_timestamp={}&last_address={}",
+            "{}/api/v1/metadata?start_timestamp={}&last_address={}",
             url, 1234, address
         ))
         .send()
@@ -438,7 +438,7 @@ async fn test_registry_http() -> Result<()> {
     );
     let response = client
         .get(format!(
-            "{}/metadata?start_timestamp={}&last_address={}",
+            "{}/api/v1/metadata?start_timestamp={}&last_address={}",
             url, 1234, empty_address
         ))
         .send()

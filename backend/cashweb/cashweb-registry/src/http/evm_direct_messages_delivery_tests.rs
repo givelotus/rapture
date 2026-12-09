@@ -446,7 +446,7 @@ impl Relay {
     }
     async fn put(&self, request: &ExactRequest) -> (u16, serde_json::Value) {
         let response = reqwest::Client::new()
-            .put(format!("{}/message", self.url))
+            .put(format!("{}/api/v1/message", self.url))
             .header("content-type", request.content_type())
             .body(request.body().to_vec())
             .send()
@@ -822,7 +822,7 @@ async fn with_the_monad_rpc_down_at_startup_a_paid_message_is_still_delivered() 
 
     let request = message(50, 2);
     let response = client
-        .put(format!("{url}/message"))
+        .put(format!("{url}/api/v1/message"))
         .header("content-type", request.content_type())
         .body(request.body().to_vec())
         .send()
@@ -839,7 +839,7 @@ async fn with_the_monad_rpc_down_at_startup_a_paid_message_is_still_delivered() 
 
     // The chain's RPC proxy route, meanwhile, answers unavailable rather than forwarding.
     let proxied = client
-        .post(format!("{url}/chain-rpc/{NETWORK}/rpc"))
+        .post(format!("{url}/api/v1/chain-rpc/{NETWORK}/rpc"))
         .header("content-type", "application/json")
         .body(r#"{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}"#)
         .send()
@@ -872,7 +872,7 @@ async fn a_failed_broadcast_never_puts_the_node_url_in_a_log_line_or_the_answer(
     .await;
     let request = message(60, 2);
     let response = reqwest::Client::new()
-        .put(format!("{url}/message"))
+        .put(format!("{url}/api/v1/message"))
         .header("content-type", request.content_type())
         .body(request.body().to_vec())
         .send()
@@ -1202,7 +1202,7 @@ async fn a_restart_between_storing_and_broadcasting_is_repaired_by_the_resend() 
     )
     .await;
     let response = reqwest::Client::new()
-        .put(format!("{url}/message"))
+        .put(format!("{url}/api/v1/message"))
         .header("content-type", request.content_type())
         .body(request.body().to_vec())
         .send()
@@ -1468,7 +1468,7 @@ async fn a_delivered_message_is_read_back_over_http_and_a_login_works_once() {
     assert_eq!(
         client
             .get(format!(
-                "{url}/message/auth/{recipient}?resource=inbox&{page}"
+                "{url}/api/v1/message/auth/{recipient}?resource=inbox&{page}"
             ))
             .header("x-frank-mailbox-subject", point)
             .send()
@@ -1499,7 +1499,7 @@ async fn a_delivered_message_is_read_back_over_http_and_a_login_works_once() {
     .await;
     assert_ne!(origin, "https://other-relay.example");
     let response = client
-        .get(format!("{url}/message/inbox/{recipient}?{page}"))
+        .get(format!("{url}/api/v1/message/inbox/{recipient}?{page}"))
         .headers(elsewhere)
         .send()
         .await
@@ -1516,7 +1516,7 @@ async fn a_delivered_message_is_read_back_over_http_and_a_login_works_once() {
     .await;
     let inbox = || {
         client
-            .get(format!("{url}/message/inbox/{recipient}?{page}"))
+            .get(format!("{url}/api/v1/message/inbox/{recipient}?{page}"))
             .headers(login.clone())
             .send()
     };
@@ -1547,7 +1547,7 @@ async fn a_delivered_message_is_read_back_over_http_and_a_login_works_once() {
     )
     .await;
     let response = client
-        .get(format!("{url}/message/mailbox/{recipient}?{page}"))
+        .get(format!("{url}/api/v1/message/mailbox/{recipient}?{page}"))
         .headers(login)
         .send()
         .await
@@ -1790,7 +1790,7 @@ async fn mailbox_socket(relay: &Relay, account: usize) -> MailboxSocket {
     .await;
     let field = |name: &str| headers[name].to_str().unwrap().to_owned();
     let url = format!(
-        "{}/message/mailbox/{}/ws?epoch={}&nonce={}&token={}&expires_at_ms={}&signature={}&subject={}",
+        "{}/api/v1/message/mailbox/{}/ws?epoch={}&nonce={}&token={}&expires_at_ms={}&signature={}&subject={}",
         relay.url.replacen("http", "ws", 1),
         address.to_hex(),
         field("x-frank-mailbox-epoch"),
@@ -2154,7 +2154,7 @@ async fn the_largest_message_is_admitted_and_one_byte_more_is_refused_with_nothi
         ),
     ] {
         let response = reqwest::Client::new()
-            .put(format!("{}/message", relay.url))
+            .put(format!("{}/api/v1/message", relay.url))
             .header(
                 "content-type",
                 "multipart/form-data; boundary=frank-oversized",

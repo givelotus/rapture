@@ -79,7 +79,7 @@ async function main(): Promise<number> {
   let wallet: Awaited<ReturnType<ReturnType<typeof createEcashChain>["createWallet"]>> | Awaited<ReturnType<ReturnType<typeof createUtxoChain>["createWallet"]>>;
   let seen: (txid: string) => Promise<boolean>;
   if (entry.wallet.indexer === "chronik") {
-    const chronik = new ChronikClient([`${relay}/chain-rpc/${chainIdentifier}/chronik`]);
+    const chronik = new ChronikClient([`${relay}/api/v1/chain-rpc/${chainIdentifier}/chronik`]);
     // Given only for a regtest network; the wallet refuses one for a public network.
     const [height, hash] = (process.env.FRANK_UTXO_CHECKPOINT ?? "").split(":");
     const ecash = createEcashChain({

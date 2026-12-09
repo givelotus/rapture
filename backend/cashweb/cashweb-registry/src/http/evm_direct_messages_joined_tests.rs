@@ -217,7 +217,7 @@ impl Joined {
         let client = reqwest::Client::new();
         for (index, account) in fixture.accounts.iter().enumerate() {
             let head = format!(
-                "{url}/directory/v1/{}/{}/head",
+                "{url}/api/v1/directory/{}/{}/head",
                 account.network, account.subject
             );
             assert_eq!(client.get(&head).send().await.unwrap().status(), 404);

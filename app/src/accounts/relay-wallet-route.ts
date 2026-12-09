@@ -44,7 +44,7 @@ async function fetchDiscovery(relay: string): Promise<RelayDiscoveryDocument> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS)
   const document = (async (): Promise<RelayDiscoveryDocument> => {
-    const response = await fetch(`${relay}/chains`, {
+    const response = await fetch(`${relay}/api/v1/chains`, {
       cache: 'no-store',
       signal: controller.signal,
     })

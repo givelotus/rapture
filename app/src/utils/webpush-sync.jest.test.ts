@@ -72,7 +72,7 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
     })
   })
 
-  it('subscribes via PushManager using relay /push/vapid-public-key', async () => {
+  it('subscribes via PushManager using relay /api/v1/push/vapid-public-key', async () => {
     const subscribeCalls: Array<{
       userVisibleOnly: boolean
       applicationServerKey: Uint8Array
@@ -99,7 +99,7 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
 
     const fetchMock = (async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString()
-      expect(url).toBe('https://relay.example/push/vapid-public-key')
+      expect(url).toBe('https://relay.example/api/v1/push/vapid-public-key')
       return new Response(
         JSON.stringify({ vapid_public_key: SAMPLE_VAPID_PUBKEY }),
         { status: 200, headers: { 'content-type': 'application/json' } },

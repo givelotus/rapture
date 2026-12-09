@@ -645,7 +645,7 @@ it.each([
       // Every external attempt was rejected above; any other destination fails
       // this test after cleanup, even if production caught its transport error.
       for (const [url, init] of rejectedExternalCalls) {
-        expect(url).toBe('http://127.0.0.1:8098/chains')
+        expect(url).toBe('http://127.0.0.1:8098/api/v1/chains')
         expect(init).toMatchObject({ cache: 'no-store' })
       }
     }

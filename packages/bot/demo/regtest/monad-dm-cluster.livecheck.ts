@@ -178,7 +178,7 @@ async function waitForRelay(relay: Relay) {
   const deadline = Date.now() + 120_000
   for (;;) {
     try {
-      const answer = await fetch(`${base}/chain-rpc/monad-regtest/rpc`, {
+      const answer = await fetch(`${base}/api/v1/chain-rpc/monad-regtest/rpc`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
@@ -225,7 +225,7 @@ function forward(relay: Relay, request: Captured, onSent?: () => void): Promise<
   })
 }
 
-const isDm = (url: string) => (url === '/message' || url.startsWith('/message/') || url.startsWith('/message?')) && !url.startsWith('/message/monad/topics')
+const isDm = (url: string) => (url === '/api/v1/message' || url.startsWith('/api/v1/message/') || url.startsWith('/api/v1/message?'))
 
 /** Which replica answers: `route` picks for direct-message requests; the others take turns. */
 class Proxy {
@@ -307,7 +307,7 @@ class Proxy {
     // Everything else the wallets publish (directory entries, profiles) is in the shared store,
     // so the replicas that are up take it in turn.
     const up = ALL.filter(relay => this.alive.has(relay))
-    const relay = request.url.startsWith('/chain-rpc/') ? up[0] : up[this.otherTurn++ % up.length]
+    const relay = request.url.startsWith('/api/v1/chain-rpc/') ? up[0] : up[this.otherTurn++ % up.length]
     const answer = await forward(relay, request)
     this.served.push({ relay, method: request.method, url: request.url, status: answer.status })
     return answer
@@ -333,7 +333,7 @@ class Proxy {
 
 // ---------------------------------------------------------------------------------------------
 
-const isPut = (request: Captured) => request.method === 'PUT' && request.url.split('?')[0] === '/message'
+const isPut = (request: Captured) => request.method === 'PUT' && request.url.split('?')[0] === '/api/v1/message'
 
 /** The first part (the delivery frame) of a multipart direct-message request. */
 function deliveryPart(request: Captured): Buffer {
@@ -397,7 +397,7 @@ async function main() {
     // One provisioned VAPID key: every replica serves the same push identity.
     const vapidKeys = await Promise.all(
       ALL.map(async relay => {
-        const answer = await fetch(`http://127.0.0.1:${RELAYS[relay]}/push/vapid-public-key`)
+        const answer = await fetch(`http://127.0.0.1:${RELAYS[relay]}/api/v1/push/vapid-public-key`)
         assert.equal(answer.status, 200, `relay ${relay} serves its VAPID key`)
         return answer.text()
       }),
@@ -437,7 +437,7 @@ async function main() {
       }
       unsubscribe()
       const { payments, paidWei } = await paidOnce(monad, bob, digest, text, stamp)
-      const puts = proxy.served.filter(s => s.method === 'PUT' && s.url.split('?')[0] === '/message').map(s => s.relay)
+      const puts = proxy.served.filter(s => s.method === 'PUT' && s.url.split('?')[0] === '/api/v1/message').map(s => s.relay)
       assert.ok(puts.length > 0 && puts.every(r => r === 'a'))
       assert.ok(proxy.served.some(s => s.method === 'WS' && s.relay === 'b'))
       console.log(`1. paid message ${digest} admitted on A was pushed on bob's websocket held on B; ${paidWei} wei for a ${stamp} wei stamp in ${payments} mined payment(s)`)
@@ -472,14 +472,14 @@ async function main() {
         Array.from({ length: BURST }, (_, i) => senders[i % senders.length].send(bob.address, [{ type: 'text', text: `burst ${i}` }], 0n)),
       )
       assert.equal(new Set(digests).size, BURST)
-      const putRelays = new Set(proxy.served.filter(s => s.method === 'PUT' && s.url.split('?')[0] === '/message').map(s => s.relay))
+      const putRelays = new Set(proxy.served.filter(s => s.method === 'PUT' && s.url.split('?')[0] === '/api/v1/message').map(s => s.relay))
       assert.deepEqual([...putRelays].sort(), ['a', 'b', 'c'])
       console.log(`2. ${BURST} concurrent messages to bob from ${senders.length} senders through A, B and C admitted in ${Date.now() - startedBurst} ms`)
       // Read back page by page, each page from the next replica.
       const pages: Relay[] = []
       proxy.route = request => {
         const relay = ALL[pages.length % ALL.length]
-        if (request.method === 'GET' && /^\/message\/(inbox|mailbox)\//.test(request.url)) pages.push(relay)
+        if (request.method === 'GET' && /^\/api\/v1\/message\/(inbox|mailbox)\//.test(request.url)) pages.push(relay)
         return relay
       }
       const scan = await bob.chain.directMessages.scanAuthenticatedMailbox!({ wallet: bob.handle, sinceMs: 0 })
@@ -522,8 +522,8 @@ async function main() {
     {
       const reads: Captured[] = []
       proxy.route = request => {
-        if (request.method === 'POST' && request.url.startsWith('/message/auth/')) return 'a'
-        if (request.method === 'GET' && /^\/message\/(inbox|mailbox)\//.test(request.url)) {
+        if (request.method === 'POST' && request.url.startsWith('/api/v1/message/auth/')) return 'a'
+        if (request.method === 'GET' && /^\/api\/v1\/message\/(inbox|mailbox)\//.test(request.url)) {
           reads.push(request)
           return 'b'
         }
@@ -566,7 +566,7 @@ async function main() {
       const text = `A killed ${when}`
       const digest = await alice.send(bob.address, [{ type: 'text', text }], stamp)
       const { payments, paidWei } = await paidOnce(monad, bob, digest, text, stamp)
-      const retries = proxy.served.filter(s => s.method === 'PUT' && s.url.split('?')[0] === '/message' && s.relay === 'b')
+      const retries = proxy.served.filter(s => s.method === 'PUT' && s.url.split('?')[0] === '/api/v1/message' && s.relay === 'b')
       assert.ok(retries.length >= 1, 'the retry went to B')
       console.log(`5. A killed ${when}: the wallet's retry was answered by B (${retries.map(r => r.status).join(', ')}); one row, ${paidWei} wei for a ${stamp} wei stamp in ${payments} mined payment(s), no second copy`)
       proxy.reset()
@@ -797,7 +797,7 @@ async function main() {
       )
       // One byte over the relay's request limit: refused before it is read, nothing stored.
       const before = (await lab.messageObjects()).length
-      const oversized = await fetch(`http://127.0.0.1:${RELAYS.a}/message`, {
+      const oversized = await fetch(`http://127.0.0.1:${RELAYS.a}/api/v1/message`, {
         method: 'PUT',
         headers: { 'content-type': 'multipart/form-data; boundary=frank-oversized' },
         body: new Uint8Array(REQUEST_LIMIT + 1).fill(0x2d),

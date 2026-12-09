@@ -598,7 +598,7 @@ async fn final_answer(fixture: NativeDirectoryFixture, busy: bool) -> (u16, Stri
         .to_hex();
         let challenge = client
             .post(format!(
-                "{url}/message/auth/{recipient}?resource=inbox&since=0&limit=50&max_bytes={MAX_REQUEST_BYTES}"
+                "{url}/api/v1/message/auth/{recipient}?resource=inbox&since=0&limit=50&max_bytes={MAX_REQUEST_BYTES}"
             ))
             .header("x-frank-mailbox-subject", &account.subject)
             .send()
@@ -607,7 +607,7 @@ async fn final_answer(fixture: NativeDirectoryFixture, busy: bool) -> (u16, Stri
         assert_eq!(challenge.status().as_u16(), 503);
     }
     let response = client
-        .put(format!("{url}/message"))
+        .put(format!("{url}/api/v1/message"))
         .header("content-type", request.content_type())
         .body(request.body().to_vec())
         .send()
@@ -735,7 +735,7 @@ async fn zero_stamp_message_is_admitted_and_delivered_immediately() {
 
     let client = reqwest::Client::new();
     let response = client
-        .put(format!("{url}/message"))
+        .put(format!("{url}/api/v1/message"))
         .header("content-type", request.content_type())
         .body(request.body().to_vec())
         .send()
@@ -821,7 +821,7 @@ async fn private_headers(
     );
     let response = client
         .post(format!(
-            "{url}/message/auth/{}?{query}",
+            "{url}/api/v1/message/auth/{}?{query}",
             binding.recipient.to_hex()
         ))
         .header("x-frank-mailbox-subject", point)
@@ -1269,7 +1269,7 @@ async fn one_signed_payment_cannot_be_claimed_for_a_second_message() {
     let (rpc_url, rpc_stop, rpc_task) = serve_http(rpc).await;
     let put = |url: String, request: ExactRequest| async move {
         let response = reqwest::Client::new()
-            .put(format!("{url}/message"))
+            .put(format!("{url}/api/v1/message"))
             .header("content-type", request.content_type())
             .body(request.body().to_vec())
             .send()
@@ -1404,7 +1404,7 @@ async fn notification_policy_challenge_for(
     let response = reqwest::Client::new()
         .request(
             method,
-            format!("{url}/message/monad/mailbox/{owner_hex}/notification-policy"),
+            format!("{url}/api/v1/mailbox/{owner_hex}/notification-policy"),
         )
         .send()
         .await
@@ -1494,7 +1494,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         let owner_addr =
             crate::evm_stamp_stealth::recipient_address_from_public_key(&pubkey_bytes).unwrap();
         let owner_hex = owner_addr.to_hex();
-        let policy_url = format!("{url}/message/monad/mailbox/{owner_hex}/notification-policy");
+        let policy_url = format!("{url}/api/v1/mailbox/{owner_hex}/notification-policy");
         let client = reqwest::Client::new();
 
         // 1. Unauthenticated GET is answered with 401 and a challenge, never the policy.
@@ -1537,7 +1537,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
 
         // 1b. GET /push/vapid-public-key returns a persistent 65-byte P-256 public key
         let vapid_res = reqwest::Client::new()
-            .get(format!("{url}/push/vapid-public-key"))
+            .get(format!("{url}/api/v1/push/vapid-public-key"))
             .send()
             .await
             .unwrap();
@@ -1749,7 +1749,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         // Deliver a sub-threshold message (1 wei < 100 wei) without wakeup token:
         // Must still be stored in `'I'` (#1367), but must NOT emit a blind wakeup.
         let sub_res = reqwest::Client::new()
-            .put(format!("{url}/message"))
+            .put(format!("{url}/api/v1/message"))
             .header("content-type", genuine.content_type())
             .body(genuine.body().to_vec())
             .send()
@@ -1762,7 +1762,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         // Deliver with valid contact wakeup token preimage: bypasses threshold, emits blind wakeup {"type":"sync"},
         // and dispatches real RFC 8292 WebPush HTTP POST to the push subscription endpoint.
         let bypass_res = reqwest::Client::new()
-            .put(format!("{url}/message"))
+            .put(format!("{url}/api/v1/message"))
             .header("content-type", genuine.content_type())
             .header("x-cashweb-wakeup-token", std::str::from_utf8(preimage).unwrap())
             .body(genuine.body().to_vec())

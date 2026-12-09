@@ -60,7 +60,7 @@ async function main() {
     console.log(
       `stack up in ${Math.round((Date.now() - startedAt) / 1000)} s: relay ${stack.relayUrl} on ${monad.chainIdentifier} (checkpoint block ${monad.checkpoint.height} ${monad.checkpoint.hash}), chain at block ${await monad.provider.getBlockNumber()}`,
     )
-    const chains = (await (await fetch(`${stack.relayUrl}/chains`)).json()) as {
+    const chains = (await (await fetch(`${stack.relayUrl}/api/v1/chains`)).json()) as {
       chains: Array<{
         id: string
         network: string

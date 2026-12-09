@@ -108,13 +108,13 @@ export function normalizeGroupRelayOrigin(relayUrl: string): string {
 
 /**
  * HTTP client for the shared group mailbox endpoints on `cashweb-registry` (Issues #70 & #1365):
- * - `PUT /groups/:group_id/epochs` (with optional `If-Match` CAS header)
- * - `GET /groups/:group_id/epochs` (public root-signed certificate)
- * - `PUT /groups/:group_id/messages` (authenticated via outer shared write signature `write_sig`,
+ * - `PUT /api/v1/groups/:group_id/epochs` (with optional `If-Match` CAS header)
+ * - `GET /api/v1/groups/:group_id/epochs` (public root-signed certificate)
+ * - `PUT /api/v1/groups/:group_id/messages` (authenticated via outer shared write signature `write_sig`,
  *   paid for with one signed transaction to the hosting relay's payee)
- * - `GET /groups/:group_id/write-policy` (what a write to the group pays its host, and whom)
- * - `PUT /groups/:group_id/write-price` (the creator sets or changes the group's price)
- * - `GET /groups/:group_id/messages?after_seq=&limit=` (authenticated via `X-Group-Read-Token`)
+ * - `GET /api/v1/groups/:group_id/write-policy` (what a write to the group pays its host, and whom)
+ * - `PUT /api/v1/groups/:group_id/write-price` (the creator sets or changes the group's price)
+ * - `GET /api/v1/groups/:group_id/messages?after_seq=&limit=` (authenticated via `X-Group-Read-Token`)
  */
 /**
  * A group write refused for good, before anything was stored: a `402` naming a
@@ -271,7 +271,7 @@ export class GroupRelayClient {
       !/^[0-9a-f]{64}$/.test(readTokenHex)
     )
       throw new Error('Invalid group subscription capability')
-    const url = new URL(`/groups/${groupId}/live`, this.transportUrl)
+    const url = new URL(`/api/v1/groups/${groupId}/live`, this.transportUrl)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     let closed = false,
       running = false,
@@ -393,7 +393,7 @@ export class GroupRelayClient {
       headers['If-Match'] = expectedPrevEpochHash.trim().toLowerCase()
     }
     const response = await this.http.put<PublishEpochResponse>(
-      `${this.transportUrl}/groups/${cleanGroupId}/epochs`,
+      `${this.transportUrl}/api/v1/groups/${cleanGroupId}/epochs`,
       wireBody,
       { headers },
     )
@@ -422,7 +422,7 @@ export class GroupRelayClient {
       throw new Error('Invalid requested group epoch')
     const cleanGroupId = normalizeGroupId(groupIdHex)
     const response = await this.http.get<Record<string, unknown>>(
-      `${this.transportUrl}/groups/${cleanGroupId}/epochs`,
+      `${this.transportUrl}/api/v1/groups/${cleanGroupId}/epochs`,
       {
         headers: this.routingHeaders(),
         ...(epoch === undefined ? {} : { params: { epoch } }),
@@ -471,7 +471,7 @@ export class GroupRelayClient {
   ): Promise<GroupWritePolicy> {
     const cleanGroupId = normalizeGroupId(groupIdHex)
     const response = await this.http.get<unknown>(
-      `${this.transportUrl}/groups/${cleanGroupId}/write-policy`,
+      `${this.transportUrl}/api/v1/groups/${cleanGroupId}/write-policy`,
       { headers: this.routingHeaders() },
     )
     const policy = parseGroupWritePolicy(
@@ -497,7 +497,7 @@ export class GroupRelayClient {
       throw new Error('Write price is for another group')
     const response = await this.http
       .put<unknown>(
-        `${this.transportUrl}/groups/${cleanGroupId}/write-price`,
+        `${this.transportUrl}/api/v1/groups/${cleanGroupId}/write-price`,
         record,
         { headers: this.routingHeaders() },
       )
@@ -525,7 +525,7 @@ export class GroupRelayClient {
     const cleanGroupId = normalizeGroupId(groupIdHex)
     const response = await this.http
       .put<SendGroupMessageResponse>(
-        `${this.transportUrl}/groups/${cleanGroupId}/messages`,
+        `${this.transportUrl}/api/v1/groups/${cleanGroupId}/messages`,
         {
           group_id: cleanGroupId,
           epoch: envelope.epoch,
@@ -572,7 +572,7 @@ export class GroupRelayClient {
   ): Promise<FetchGroupMessagesResponse> {
     const cleanGroupId = normalizeGroupId(groupIdHex)
     const response = await this.http.get<FetchGroupMessagesResponse>(
-      `${this.transportUrl}/groups/${cleanGroupId}/messages`,
+      `${this.transportUrl}/api/v1/groups/${cleanGroupId}/messages`,
       {
         params: {
           after_seq: afterSeq,

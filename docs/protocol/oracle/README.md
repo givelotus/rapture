@@ -18,8 +18,8 @@ parser). The TypeScript types and parser are `packages/price-feeds/src/feed.ts`.
 
 There are two shapes, and only two.
 
-    GET /oracle/v1/feed?latest
-    GET /oracle/v1/feed?since=<unixSeconds>&until=<unixSeconds>&step=<seconds>
+    GET /api/v1/oracle/feed?latest
+    GET /api/v1/oracle/feed?since=<unixSeconds>&until=<unixSeconds>&step=<seconds>
 
 **Latest** is what the app polls, app-wide, every 10 minutes while its window is visible and
 never while it is hidden. The answer carries the current value of every series and nothing else:

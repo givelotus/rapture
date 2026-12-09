@@ -19,7 +19,7 @@ const vendor = names.find(n => n.startsWith('vendor-vue-') && n.endsWith('.js'))
 const contacts = names.find(n => n.startsWith('contacts-') && n.endsWith('.js'))
 const server = createServer(async (req, res) => {
   try {
-    if (req.url.startsWith('/groups/')) {
+    if (req.url.startsWith('/api/v1/groups/')) {
       requests.push({
         method: req.method,
         url: req.url,
@@ -162,7 +162,7 @@ try {
   assert.deepEqual(requests, [
     {
       method: 'GET',
-      url: '/groups/' + '11'.repeat(32) + '/epochs',
+      url: '/api/v1/groups/' + '11'.repeat(32) + '/epochs',
       upstream: 'https://foreign.example',
     },
   ])

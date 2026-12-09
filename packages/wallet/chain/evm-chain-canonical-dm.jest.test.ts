@@ -418,7 +418,7 @@ async function fixture(funded = true) {
     | 'sender_unpublished' = 'delivered'
   const fetch: CanonicalFetch = async (url, init) => {
     if (
-      (url !== RELAY + '/message' && url !== RELAY + '/message/monad/cbor') ||
+      (url !== RELAY + '/api/v1/message') ||
       (init.method !== 'POST' && init.method !== 'PUT')
     )
       throw new Error(`unexpected relay request ${init.method} ${url}`)
@@ -569,7 +569,7 @@ function relayMailbox(
     } else {
       expect(input.method).toBe('GET')
       reads.push(url)
-      const combined = new URL(url).pathname.startsWith('/message/mailbox/')
+      const combined = new URL(url).pathname.startsWith('/api/v1/message/mailbox/')
       const line = (value: string) => Buffer.from(value)
       const page = Buffer.concat([
         ...records

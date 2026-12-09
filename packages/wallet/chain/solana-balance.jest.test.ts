@@ -15,7 +15,7 @@ describe('solana-balance', () => {
         relayBaseUrl: 'http://127.0.0.1:8098/',
       })
       expect(urls).toEqual([
-        'http://127.0.0.1:8098/chain-rpc/solana-devnet/rpc',
+        'http://127.0.0.1:8098/api/v1/chain-rpc/solana-devnet/rpc',
         DEFAULT_SOLANA_RPC_URLS['solana-devnet'],
       ])
     })
@@ -66,7 +66,7 @@ describe('solana-balance', () => {
           formatted: '1.000000001 dSOL',
         })
         expect(mockFetch).toHaveBeenCalledWith(
-          'http://127.0.0.1:8098/chain-rpc/solana-devnet/rpc',
+          'http://127.0.0.1:8098/api/v1/chain-rpc/solana-devnet/rpc',
           expect.objectContaining({
             method: 'POST',
             body: JSON.stringify({
@@ -137,7 +137,7 @@ describe('solana-balance', () => {
       })
 
       expect(mockFetch).toHaveBeenCalledWith(
-        'http://127.0.0.1:8098/chain-rpc/solana-devnet/rpc',
+        'http://127.0.0.1:8098/api/v1/chain-rpc/solana-devnet/rpc',
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
@@ -177,7 +177,7 @@ describe('solana-balance', () => {
       expect(mockFetch).toHaveBeenCalledTimes(2)
       expect(mockFetch).toHaveBeenNthCalledWith(
         1,
-        'http://127.0.0.1:8098/chain-rpc/solana-devnet/rpc',
+        'http://127.0.0.1:8098/api/v1/chain-rpc/solana-devnet/rpc',
         expect.anything(),
       )
       expect(mockFetch).toHaveBeenNthCalledWith(

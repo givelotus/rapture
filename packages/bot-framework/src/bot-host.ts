@@ -1372,7 +1372,7 @@ export class FrankBotHost {
     // Start message polling loop: a bot's mailbox is read on every tick while it is active and
     // every idle interval otherwise; the relay's push reads it as soon as a message arrives.
     console.log(
-      `[bot-host] Polling messages (/message/monad/inbox) every ${this.options.pollIntervalMs}ms while active, ${this.options.idlePollIntervalMs}ms while idle`
+      `[bot-host] Polling messages (/api/v1/message/inbox) every ${this.options.pollIntervalMs}ms while active, ${this.options.idlePollIntervalMs}ms while idle`
     );
     for (const [id, instance] of this.instances)
       this.openMailboxPush(id, instance);

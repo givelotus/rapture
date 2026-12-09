@@ -11,8 +11,8 @@ use crate::{
     http::curated_defaults::{handle_get_curated_default_contacts, CuratedDefaultContact},
     http::error::HttpRegistryError,
     http::evm_profile::{
-        fetch_profile_raw_or_not_found, handle_get_evm_profile, handle_list_evm_profiles,
-        handle_put_evm_profile, handle_search_evm_profiles, BoundedProfileBody,
+        fetch_profile_raw_or_not_found, handle_list_evm_profiles, handle_search_evm_profiles,
+        BoundedProfileBody,
     },
     http::evm_rpc::{
         handle_issue_rpc_capability, handle_issue_rpc_capability_challenge,
@@ -364,92 +364,106 @@ async fn log_request<B>(
 fn safe_log_path(path: &str) -> Cow<'_, str> {
     let segments = path.trim_matches('/').split('/').collect::<Vec<_>>();
     match segments.as_slice() {
-        ["directory", "v1", _, subject, "head"] if *subject != "address" => {
-            Cow::Borrowed("/directory/v1/:network/:subject/head")
-        }
-        ["directory", "v1", _, _, "statements", _] => {
-            Cow::Borrowed("/directory/v1/:network/:subject/statements/:t1")
-        }
-        ["relay", "v1", "info"] => Cow::Borrowed("/relay/v1/info"),
         [".well-known", "cashweb.json"] => Cow::Borrowed("/.well-known/cashweb.json"),
-        ["usernames", _] => Cow::Borrowed("/usernames/:username"),
-        ["directory", "user", _] => Cow::Borrowed("/directory/user/:username"),
-        ["directory", "users"] => Cow::Borrowed("/directory/users"),
-        ["oracle", "v1", "feed"] => Cow::Borrowed("/oracle/v1/feed"),
-        ["directory", "v1", _, "address", _] => {
-            Cow::Borrowed("/directory/v1/:network/address/:address")
+        ["api", "v1", "directory", _, subject, "head"] if *subject != "address" => {
+            Cow::Borrowed("/api/v1/directory/:network/:subject/head")
         }
-        ["chains"] => Cow::Borrowed("/chains"),
-        ["peers"] => Cow::Borrowed("/peers"),
-        ["metadata"] => Cow::Borrowed("/metadata"),
-        ["metadata", _] => Cow::Borrowed("/metadata/:address"),
-        ["metadata", "monad"] => Cow::Borrowed("/metadata/monad"),
-        ["metadata", "monad", "curated-defaults"] => {
-            Cow::Borrowed("/metadata/monad/curated-defaults")
+        ["api", "v1", "directory", _, _, "statements", _] => {
+            Cow::Borrowed("/api/v1/directory/:network/:subject/statements/:t1")
         }
-        ["metadata", "monad", "search"] => Cow::Borrowed("/metadata/monad/search"),
-        ["metadata", "monad", _] => Cow::Borrowed("/metadata/monad/:address"),
-        ["profiles"] => Cow::Borrowed("/profiles"),
-        ["profiles", "curated-defaults"] => Cow::Borrowed("/profiles/curated-defaults"),
-        ["profiles", "search"] => Cow::Borrowed("/profiles/search"),
-        ["chain-rpc", _, "rpc"] => Cow::Borrowed("/chain-rpc/:chain/rpc"),
-        ["chain-rpc", _, "rpc", "auth"] => Cow::Borrowed("/chain-rpc/:chain/rpc/auth"),
-        ["chain-rpc", _, "capability"] => Cow::Borrowed("/chain-rpc/:chain/capability"),
-        ["chain-rpc", _, "capability", "auth"] => {
-            Cow::Borrowed("/chain-rpc/:chain/capability/auth")
+        ["api", "v1", "directory", _, "accounts"] => {
+            Cow::Borrowed("/api/v1/directory/:network/accounts")
         }
-        ["chain-rpc", _, "cap", _, "rpc"] => Cow::Borrowed("/chain-rpc/:chain/cap/:capability/rpc"),
-        ["chain-rpc", _, "cap", _, "ws"] => Cow::Borrowed("/chain-rpc/:chain/cap/:capability/ws"),
-        ["chain-rpc", _, "cap", _, "chronik", ..] => {
-            Cow::Borrowed("/chain-rpc/:chain/cap/:capability/chronik/*path")
+        ["api", "v1", "directory", _, "address", _] => {
+            Cow::Borrowed("/api/v1/directory/:network/address/:address")
         }
-        ["chain-rpc", _, "chronik", ..] => Cow::Borrowed("/chain-rpc/:chain/chronik/*path"),
-        ["chain-rpc", _, "electrum"] => Cow::Borrowed("/chain-rpc/:chain/electrum"),
-        ["chain-rpc", _, "chronik-auth", ..] => {
-            Cow::Borrowed("/chain-rpc/:chain/chronik-auth/*path")
+        ["api", "v1", "directory", "user", _] => {
+            Cow::Borrowed("/api/v1/directory/user/:username")
         }
-        ["message"] => Cow::Borrowed("/message"),
-        ["message", "auth", _] => Cow::Borrowed("/message/auth/:recipient"),
-        ["message", "inbox", _] => Cow::Borrowed("/message/inbox/:recipient"),
-        ["message", "mailbox", _] => Cow::Borrowed("/message/mailbox/:address"),
-        ["message", "mailbox", _, "ws"] => Cow::Borrowed("/message/mailbox/:address/ws"),
-        ["message", "mailbox", _, "notification-policy"] => {
-            Cow::Borrowed("/message/mailbox/:address/notification-policy")
+        ["api", "v1", "directory", "users"] => Cow::Borrowed("/api/v1/directory/users"),
+        ["api", "v1", "relay", "info"] => Cow::Borrowed("/api/v1/relay/info"),
+        ["api", "v1", "oracle", "feed"] => Cow::Borrowed("/api/v1/oracle/feed"),
+        ["api", "v1", "chains"] => Cow::Borrowed("/api/v1/chains"),
+        ["api", "v1", "peers"] => Cow::Borrowed("/api/v1/peers"),
+        ["api", "v1", "metadata"] => Cow::Borrowed("/api/v1/metadata"),
+        ["api", "v1", "metadata", _] => Cow::Borrowed("/api/v1/metadata/:address"),
+        ["api", "v1", "profiles"] => Cow::Borrowed("/api/v1/profiles"),
+        ["api", "v1", "profiles", "curated-defaults"] => {
+            Cow::Borrowed("/api/v1/profiles/curated-defaults")
         }
-        ["message", "monad", "mailbox", _, "notification-policy"] => {
-            Cow::Borrowed("/message/monad/mailbox/:address/notification-policy")
+        ["api", "v1", "profiles", "search"] => Cow::Borrowed("/api/v1/profiles/search"),
+        ["api", "v1", "chain-rpc", _, "rpc"] => Cow::Borrowed("/api/v1/chain-rpc/:chain/rpc"),
+        ["api", "v1", "chain-rpc", _, "rpc", "auth"] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/rpc/auth")
         }
-        ["mailbox", _, "notification-policy"] => {
-            Cow::Borrowed("/mailbox/:address/notification-policy")
+        ["api", "v1", "chain-rpc", _, "capability"] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/capability")
         }
-        ["push", "vapid-public-key"] => Cow::Borrowed("/push/vapid-public-key"),
-        ["message", "push", "vapid-public-key"] => Cow::Borrowed("/message/push/vapid-public-key"),
-        ["topics"] => Cow::Borrowed("/topics"),
-        ["topics", "vote"] => Cow::Borrowed("/topics/vote"),
-        ["topics", "discover"] => Cow::Borrowed("/topics/discover"),
-        ["topics", "status"] => Cow::Borrowed("/topics/status"),
-        ["topics", _] => Cow::Borrowed("/topics/:payload_hash"),
-        ["message", "monad", "topics"] => Cow::Borrowed("/message/monad/topics"),
-        ["message", "monad", "topics", "vote"] => Cow::Borrowed("/message/monad/topics/vote"),
-        ["message", "monad", "topics", "discover"] => {
-            Cow::Borrowed("/message/monad/topics/discover")
+        ["api", "v1", "chain-rpc", _, "capability", "auth"] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/capability/auth")
         }
-        ["message", "monad", "topics", "status"] => Cow::Borrowed("/message/monad/topics/status"),
-        ["message", "monad", "topics", _] => Cow::Borrowed("/message/monad/topics/:payload_hash"),
-        ["groups", _, "epochs"] => Cow::Borrowed("/groups/:group_id/epochs"),
-        ["groups", _, "messages"] => Cow::Borrowed("/groups/:group_id/messages"),
-        ["groups", _, "write-policy"] => Cow::Borrowed("/groups/:group_id/write-policy"),
-        ["pairing", "v1", "sessions"] => Cow::Borrowed("/pairing/v1/sessions"),
-        ["pairing", "v1", "sessions", _] => Cow::Borrowed("/pairing/v1/sessions/:session_id"),
-        ["pairing", "v1", "sessions", _, "messages"] => {
-            Cow::Borrowed("/pairing/v1/sessions/:session_id/messages")
+        ["api", "v1", "chain-rpc", _, "cap", _, "rpc"] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/cap/:capability/rpc")
         }
-        _ if segments.first() == Some(&"pairing") => Cow::Borrowed("/pairing/*redacted"),
+        ["api", "v1", "chain-rpc", _, "cap", _, "ws"] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/cap/:capability/ws")
+        }
+        ["api", "v1", "chain-rpc", _, "cap", _, "chronik", ..] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/cap/:capability/chronik/*path")
+        }
+        ["api", "v1", "chain-rpc", _, "chronik", ..] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/chronik/*path")
+        }
+        ["api", "v1", "chain-rpc", _, "electrum"] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/electrum")
+        }
+        ["api", "v1", "chain-rpc", _, "chronik-auth", ..] => {
+            Cow::Borrowed("/api/v1/chain-rpc/:chain/chronik-auth/*path")
+        }
+        ["api", "v1", "message"] => Cow::Borrowed("/api/v1/message"),
+        ["api", "v1", "message", "auth", _] => Cow::Borrowed("/api/v1/message/auth/:recipient"),
+        ["api", "v1", "message", "inbox", _] => Cow::Borrowed("/api/v1/message/inbox/:recipient"),
+        ["api", "v1", "message", "mailbox", _] => Cow::Borrowed("/api/v1/message/mailbox/:address"),
+        ["api", "v1", "message", "mailbox", _, "ws"] => {
+            Cow::Borrowed("/api/v1/message/mailbox/:address/ws")
+        }
+        ["api", "v1", "mailbox", _, "notification-policy"] => {
+            Cow::Borrowed("/api/v1/mailbox/:address/notification-policy")
+        }
+        ["api", "v1", "push", "vapid-public-key"] => {
+            Cow::Borrowed("/api/v1/push/vapid-public-key")
+        }
+        ["api", "v1", "topics"] => Cow::Borrowed("/api/v1/topics"),
+        ["api", "v1", "topics", "vote"] => Cow::Borrowed("/api/v1/topics/vote"),
+        ["api", "v1", "topics", "discover"] => Cow::Borrowed("/api/v1/topics/discover"),
+        ["api", "v1", "topics", "status"] => Cow::Borrowed("/api/v1/topics/status"),
+        ["api", "v1", "topics", _] => Cow::Borrowed("/api/v1/topics/:payload_hash"),
+        ["api", "v1", "groups", _, "live"] => Cow::Borrowed("/api/v1/groups/:group_id/live"),
+        ["api", "v1", "groups", _, "epochs"] => Cow::Borrowed("/api/v1/groups/:group_id/epochs"),
+        ["api", "v1", "groups", _, "messages"] => {
+            Cow::Borrowed("/api/v1/groups/:group_id/messages")
+        }
+        ["api", "v1", "groups", _, "write-policy"] => {
+            Cow::Borrowed("/api/v1/groups/:group_id/write-policy")
+        }
+        ["api", "v1", "groups", _, "write-price"] => {
+            Cow::Borrowed("/api/v1/groups/:group_id/write-price")
+        }
+        ["api", "v1", "pairing", "sessions"] => Cow::Borrowed("/api/v1/pairing/sessions"),
+        ["api", "v1", "pairing", "sessions", _] => {
+            Cow::Borrowed("/api/v1/pairing/sessions/:session_id")
+        }
+        ["api", "v1", "pairing", "sessions", _, "messages"] => {
+            Cow::Borrowed("/api/v1/pairing/sessions/:session_id/messages")
+        }
+        _ if segments.iter().any(|segment| *segment == "pairing") => {
+            Cow::Borrowed("/api/v1/pairing/*redacted")
+        }
         // Unknown paths under this namespace are fail-closed. Routers may percent-decode
         // or normalize segments differently than this logging middleware, so no
         // chain-rpc-shaped miss is allowed to copy attacker-controlled path text to logs.
         _ if segments.iter().any(|segment| *segment == "chain-rpc") => {
-            Cow::Borrowed("/chain-rpc/*redacted")
+            Cow::Borrowed("/api/v1/chain-rpc/*redacted")
         }
         // Never log an unclassified raw path: percent-encoding and case variants can disguise
         // credential-bearing route segments from a literal matcher.
@@ -463,17 +477,21 @@ mod request_log_tests {
 
     #[test]
     fn directory_identity_and_evidence_hash_never_enter_request_log_paths() {
-        let head = "/directory/v1/sentinel-network/sentinel-principal/head";
-        let history = "/directory/v1/sentinel-network/sentinel-principal/statements/sentinel-hash";
-        assert_eq!(safe_log_path(head), "/directory/v1/:network/:subject/head");
+        let head = "/api/v1/directory/sentinel-network/sentinel-principal/head";
+        let history =
+            "/api/v1/directory/sentinel-network/sentinel-principal/statements/sentinel-hash";
+        assert_eq!(
+            safe_log_path(head),
+            "/api/v1/directory/:network/:subject/head"
+        );
         assert_eq!(
             safe_log_path(history),
-            "/directory/v1/:network/:subject/statements/:t1"
+            "/api/v1/directory/:network/:subject/statements/:t1"
         );
         for path in [
             head,
             history,
-            "/directory/v1/sentinel-network/sentinel-principal/unrecognized",
+            "/api/v1/directory/sentinel-network/sentinel-principal/unrecognized",
         ] {
             let logged = safe_log_path(path);
             assert!(!logged.contains("sentinel"));
@@ -484,49 +502,53 @@ mod request_log_tests {
     fn capability_credentials_never_enter_request_log_paths() {
         let token = "sentinel-capability-secret";
         for transport in ["rpc", "ws"] {
-            let path = format!("/chain-rpc/monad-testnet/cap/{token}/{transport}");
+            let path = format!("/api/v1/chain-rpc/monad-testnet/cap/{token}/{transport}");
             let logged = safe_log_path(&path);
             assert!(!logged.contains(token));
             assert_eq!(
                 logged,
-                format!("/chain-rpc/:chain/cap/:capability/{transport}")
+                format!("/api/v1/chain-rpc/:chain/cap/:capability/{transport}")
             );
         }
-        let chronik_path =
-            format!("/chain-rpc/xec-mainnet/cap/{token}/chronik/script/p2pkh/sensitive/utxos");
+        let chronik_path = format!(
+            "/api/v1/chain-rpc/xec-mainnet/cap/{token}/chronik/script/p2pkh/sensitive/utxos"
+        );
         let logged = safe_log_path(&chronik_path);
         assert!(!logged.contains(token));
         assert!(!logged.contains("sensitive"));
-        assert_eq!(logged, "/chain-rpc/:chain/cap/:capability/chronik/*path");
+        assert_eq!(
+            logged,
+            "/api/v1/chain-rpc/:chain/cap/:capability/chronik/*path"
+        );
         for malformed in [
-            format!("/chain-rpc/monad-testnet/cap/{token}"),
-            format!("/chain-rpc/monad-testnet/cap/{token}/rpc/extra"),
-            format!("/chain-rpc/monad-testnet/cap/{token}/unknown"),
-            format!("/chain-rpc//monad-testnet/cap/{token}/rpc"),
+            format!("/api/v1/chain-rpc/monad-testnet/cap/{token}"),
+            format!("/api/v1/chain-rpc/monad-testnet/cap/{token}/rpc/extra"),
+            format!("/api/v1/chain-rpc/monad-testnet/cap/{token}/unknown"),
+            format!("/api/v1/chain-rpc//monad-testnet/cap/{token}/rpc"),
             format!("/prefix/chain-rpc/monad-testnet/cap/{token}/rpc"),
-            format!("/chain-rpc/monad-testnet/c%61p/{token}/rpc"),
-            format!("/chain-rpc/monad-testnet/CAP/{token}/rpc"),
-            format!("/chain%2Drpc/monad-testnet/cap/{token}/rpc"),
-            format!("/CHAIN-RPC/monad-testnet/cap/{token}/rpc"),
+            format!("/api/v1/chain-rpc/monad-testnet/c%61p/{token}/rpc"),
+            format!("/api/v1/chain-rpc/monad-testnet/CAP/{token}/rpc"),
+            format!("/api/v1/chain%2Drpc/monad-testnet/cap/{token}/rpc"),
+            format!("/api/v1/CHAIN-RPC/monad-testnet/cap/{token}/rpc"),
         ] {
             let logged = safe_log_path(&malformed);
             assert!(!logged.contains(token));
             assert!(matches!(
                 logged.as_ref(),
-                "/chain-rpc/*redacted" | "/*redacted"
+                "/api/v1/chain-rpc/*redacted" | "/*redacted"
             ));
         }
         assert_eq!(
-            safe_log_path("/chain-rpc/monad-testnet/rpc"),
-            "/chain-rpc/:chain/rpc"
+            safe_log_path("/api/v1/chain-rpc/monad-testnet/rpc"),
+            "/api/v1/chain-rpc/:chain/rpc"
         );
         assert_eq!(
-            safe_log_path("/message/mailbox/0x08d818283fbf30eae4ff96b7a8428739b2aecb11"),
-            "/message/mailbox/:address"
+            safe_log_path("/api/v1/message/mailbox/0x08d818283fbf30eae4ff96b7a8428739b2aecb11"),
+            "/api/v1/message/mailbox/:address"
         );
         for path in [
-            "/chain-rpc/xec-mainnet/chronik/script/p2pkh/sentinel-wallet/history",
-            "/chain-rpc/xec-mainnet/chronik-auth/script/p2pkh/sentinel-wallet/utxos",
+            "/api/v1/chain-rpc/xec-mainnet/chronik/script/p2pkh/sentinel-wallet/history",
+            "/api/v1/chain-rpc/xec-mainnet/chronik-auth/script/p2pkh/sentinel-wallet/utxos",
         ] {
             let logged = safe_log_path(path);
             assert!(!logged.contains("sentinel-wallet"));
@@ -537,24 +559,24 @@ mod request_log_tests {
     #[test]
     fn pairing_session_id_never_enters_request_log_paths() {
         let sid = "0123456789abcdef0123456789abcdef";
-        let messages_path = format!("/pairing/v1/sessions/{sid}/messages");
-        let session_path = format!("/pairing/v1/sessions/{sid}");
+        let messages_path = format!("/api/v1/pairing/sessions/{sid}/messages");
+        let session_path = format!("/api/v1/pairing/sessions/{sid}");
         assert_eq!(
-            safe_log_path("/pairing/v1/sessions"),
-            "/pairing/v1/sessions"
+            safe_log_path("/api/v1/pairing/sessions"),
+            "/api/v1/pairing/sessions"
         );
         assert_eq!(
             safe_log_path(&session_path),
-            "/pairing/v1/sessions/:session_id"
+            "/api/v1/pairing/sessions/:session_id"
         );
         assert_eq!(
             safe_log_path(&messages_path),
-            "/pairing/v1/sessions/:session_id/messages"
+            "/api/v1/pairing/sessions/:session_id/messages"
         );
         for path in [
             session_path.as_str(),
             messages_path.as_str(),
-            "/pairing/v1/sessions/secret/extra",
+            "/api/v1/pairing/sessions/secret/extra",
         ] {
             let logged = safe_log_path(path);
             assert!(!logged.contains(sid));
@@ -622,87 +644,47 @@ impl RegistryServer {
                 "/.well-known/cashweb.json",
                 routing::get(handle_get_well_known_cashweb),
             )
-            .route("/chains", routing::get(handle_get_chains))
-            .route("/peers", routing::get(handle_get_peers))
-            .route("/metadata", routing::get(handle_get_metadata_range))
+            .route("/api/v1/chains", routing::get(handle_get_chains))
+            .route("/api/v1/peers", routing::get(handle_get_peers))
+            .route("/api/v1/metadata", routing::get(handle_get_metadata_range))
             .route(
-                "/metadata/:addr",
+                "/api/v1/metadata/:addr",
                 routing::put(handle_put_registry).get(handle_get_registry),
-            )
-            // Monad-native profile registration (ticket #45), additive alongside the Lotus-only
-            // route above (a different path depth, so no route-matching conflict) -- see
-            // `crate::http::evm_profile`'s module docs for why a Monad address is *also*
-            // handled by `handle_put_registry`/`handle_get_registry` themselves (the plain route
-            // above), not only here.
-            .route(
-                "/metadata/monad/:addr",
-                routing::put(handle_put_evm_profile).get(handle_get_evm_profile),
-            )
-            // `GET /metadata/monad?since=<timestamp>` (ticket #75): registration discovery, e.g.
-            // for a bot to auto-greet/auto-fund new signups -- see
-            // `crate::http::evm_profile`'s module docs. No `:addr` segment, so this can't
-            // collide with the route directly above.
-            .route("/metadata/monad", routing::get(handle_list_evm_profiles))
-            // `GET /metadata/monad/curated-defaults` (ticket #49): the relay's operator-curated
-            // default-contacts list -- see `crate::http::curated_defaults`'s module docs for the
-            // security-model rationale. A static segment, so axum/matchit matches it in
-            // preference to the dynamic `/metadata/monad/:addr` route above -- the exact same
-            // static-vs-dynamic precedence already relied on for `/message/monad/topics` vs.
-            // `/message/monad/topics/:payload_hash` further below, so there's no routing
-            // collision here either.
-            .route(
-                "/metadata/monad/curated-defaults",
-                routing::get(handle_get_curated_default_contacts),
-            )
-            // `GET /metadata/monad/search?prefix=<text>&limit=<n>` (ticket #48): prefix-search
-            // registered profiles by normalized `display_name` -- see
-            // `crate::http::evm_profile`'s module docs for the design this implements. Another
-            // static segment alongside `/metadata/monad/curated-defaults` above, so the same
-            // static-vs-dynamic precedence reasoning already documented there applies here too:
-            // this can't collide with the dynamic `/metadata/monad/:addr` route.
-            .route(
-                "/metadata/monad/search",
-                routing::get(handle_search_evm_profiles),
             )
             // Canonical network-agnostic profile endpoints (docs/backend-topology.md)
             .route(
-                "/profiles/curated-defaults",
+                "/api/v1/profiles/curated-defaults",
                 routing::get(handle_get_curated_default_contacts),
             )
-            .route("/profiles/search", routing::get(handle_search_evm_profiles))
-            .route("/profiles", routing::get(handle_list_evm_profiles))
-            // Protobuf topic endpoints are deprecated and dead; canonical CBOR topic
-            // endpoints (/topics and /message/monad/topics) are the only active routes.
             .route(
-                "/messages/:topic",
-                routing::any(|| async { StatusCode::GONE }),
+                "/api/v1/profiles/search",
+                routing::get(handle_search_evm_profiles),
             )
-            .route("/messages", routing::any(|| async { StatusCode::GONE }))
-            .route(
-                "/message/:payload_hash",
-                routing::any(|| async { StatusCode::GONE }),
-            );
+            .route("/api/v1/profiles", routing::get(handle_list_evm_profiles));
         let router = if rpc_enabled {
             router
-                .route("/chain-rpc/:chain/rpc", routing::post(handle_proxy_rpc))
                 .route(
-                    "/chain-rpc/:chain/rpc/auth",
+                    "/api/v1/chain-rpc/:chain/rpc",
+                    routing::post(handle_proxy_rpc),
+                )
+                .route(
+                    "/api/v1/chain-rpc/:chain/rpc/auth",
                     routing::post(handle_issue_rpc_challenge),
                 )
                 .route(
-                    "/chain-rpc/:chain/capability/auth",
+                    "/api/v1/chain-rpc/:chain/capability/auth",
                     routing::post(handle_issue_rpc_capability_challenge),
                 )
                 .route(
-                    "/chain-rpc/:chain/capability",
+                    "/api/v1/chain-rpc/:chain/capability",
                     routing::post(handle_issue_rpc_capability),
                 )
                 .route(
-                    "/chain-rpc/:chain/cap/:capability/rpc",
+                    "/api/v1/chain-rpc/:chain/cap/:capability/rpc",
                     routing::post(handle_proxy_rpc_capability),
                 )
                 .route(
-                    "/chain-rpc/:chain/cap/:capability/ws",
+                    "/api/v1/chain-rpc/:chain/cap/:capability/ws",
                     routing::get(handle_proxy_ws),
                 )
         } else {
@@ -711,84 +693,46 @@ impl RegistryServer {
         let router = if bitcoin_proxy_enabled {
             router
                 .route(
-                    "/chain-rpc/:chain/chronik/*path",
+                    "/api/v1/chain-rpc/:chain/chronik/*path",
                     routing::any(proxy_chronik),
                 )
                 .route(
-                    "/chain-rpc/:chain/electrum",
+                    "/api/v1/chain-rpc/:chain/electrum",
                     routing::get(crate::http::electrum_proxy::handle_electrum_ws),
                 )
                 .route(
-                    "/chain-rpc/:chain/chronik-auth/*path",
+                    "/api/v1/chain-rpc/:chain/chronik-auth/*path",
                     routing::post(issue_chronik_challenge),
                 )
                 .route(
-                    "/chain-rpc/:chain/cap/:capability/chronik/*path",
+                    "/api/v1/chain-rpc/:chain/cap/:capability/chronik/*path",
                     routing::any(proxy_chronik_capability),
                 )
         } else {
             router
         };
         let mut router = router
-            // Canonical chain-agnostic topic post + burn-weighted vote routes (`/topics*`) alongside
-            // backwards-compatible `/message/monad/topics*` aliases.
+            // Canonical chain-agnostic topic post + burn-weighted vote routes (`/api/v1/topics*`).
             .route(
-                "/topics",
+                "/api/v1/topics",
                 routing::put(handle_put_forum_post).get(handle_list_forum_posts),
             )
-            .route("/topics/vote", routing::put(handle_put_forum_vote))
+            .route("/api/v1/topics/vote", routing::put(handle_put_forum_vote))
             .route(
-                "/topics/discover",
+                "/api/v1/topics/discover",
                 routing::get(handle_list_forum_discovery),
             )
-            .route("/topics/status", routing::post(handle_forum_status))
-            .route("/topics/:payload_hash", routing::get(handle_get_forum_post))
+            .route("/api/v1/topics/status", routing::post(handle_forum_status))
             .route(
-                "/message/monad/topics",
-                routing::put(handle_put_forum_post).get(handle_list_forum_posts),
-            )
-            .route(
-                "/message/monad/topics/vote",
-                routing::put(handle_put_forum_vote),
-            )
-            // `GET /message/monad/topics/discover` (ticket #72): topic-discovery listing -- see
-            // `crate::http::evm_topics::handle_list_forum_discovery`'s docs. Another static segment at
-            // the same path depth as "vote" above, so the same "static segments take priority
-            // over the `:payload_hash` wildcard segment at this position" reasoning already
-            // documented just above applies here too: this can't be shadowed by, or shadow,
-            // `/message/monad/topics/:payload_hash` below.
-            .route(
-                "/message/monad/topics/discover",
-                routing::get(handle_list_forum_discovery),
-            )
-            .route(
-                "/message/monad/topics/status",
-                routing::post(handle_forum_status),
-            )
-            .route(
-                "/message/monad/topics/:payload_hash",
+                "/api/v1/topics/:payload_hash",
                 routing::get(handle_get_forum_post),
             )
             .route(
-                "/push/vapid-public-key",
+                "/api/v1/push/vapid-public-key",
                 routing::get(crate::http::evm_direct_messages::handle_get_vapid_public_key),
             )
             .route(
-                "/message/push/vapid-public-key",
-                routing::get(crate::http::evm_direct_messages::handle_get_vapid_public_key),
-            )
-            .route(
-                "/message/monad/mailbox/:address/notification-policy",
-                routing::get(crate::http::evm_direct_messages::handle_get_notification_policy)
-                    .put(crate::http::evm_direct_messages::handle_put_notification_policy),
-            )
-            .route(
-                "/message/mailbox/:address/notification-policy",
-                routing::get(crate::http::evm_direct_messages::handle_get_notification_policy)
-                    .put(crate::http::evm_direct_messages::handle_put_notification_policy),
-            )
-            .route(
-                "/mailbox/:address/notification-policy",
+                "/api/v1/mailbox/:address/notification-policy",
                 routing::get(crate::http::evm_direct_messages::handle_get_notification_policy)
                     .put(crate::http::evm_direct_messages::handle_put_notification_policy),
             )
@@ -801,17 +745,26 @@ impl RegistryServer {
             router = router
                 // The one message transport.
                 .route(
-                    "/message",
+                    "/api/v1/message",
                     routing::on(
                         routing::MethodFilter::POST | routing::MethodFilter::PUT,
                         handle_put,
                     ),
                 )
-                .route("/message/auth/:recipient", routing::post(handle_challenge))
-                .route("/message/inbox/:recipient", routing::get(handle_inbox))
-                .route("/message/mailbox/:address", routing::get(handle_mailbox))
                 .route(
-                    "/message/mailbox/:address/ws",
+                    "/api/v1/message/auth/:recipient",
+                    routing::post(handle_challenge),
+                )
+                .route(
+                    "/api/v1/message/inbox/:recipient",
+                    routing::get(handle_inbox),
+                )
+                .route(
+                    "/api/v1/message/mailbox/:address",
+                    routing::get(handle_mailbox),
+                )
+                .route(
+                    "/api/v1/message/mailbox/:address/ws",
                     routing::get(handle_mailbox_ws),
                 );
         }
@@ -828,20 +781,32 @@ impl RegistryServer {
             // A relay without the oracle answers 404 here even when it serves the web app for
             // unknown paths: 404 is how a client learns the relay has no feed.
             None => router.route(
-                "/oracle/v1/feed",
+                "/api/v1/oracle/feed",
                 routing::any(|| async { StatusCode::NOT_FOUND }),
             ),
         };
         if let Some(spa_dir) = &self.spa_dir {
+            use tower::ServiceExt;
             use tower_http::services::{ServeDir, ServeFile};
             let index_file = spa_dir.join("index.html");
             let serve_dir = ServeDir::new(spa_dir).fallback(ServeFile::new(index_file));
-            router = router.fallback(axum::routing::get_service(serve_dir).handle_error(
-                |err: std::io::Error| async move {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Unhandled static file error: {}", err),
-                    )
+            router = router.fallback(routing::any(
+                move |req: axum::http::Request<axum::body::Body>| {
+                    let serve_dir = serve_dir.clone();
+                    async move {
+                        let path = req.uri().path();
+                        if path == "/api" || path.starts_with("/api/") {
+                            return StatusCode::NOT_FOUND.into_response();
+                        }
+                        match serve_dir.oneshot(req).await {
+                            Ok(response) => response.into_response(),
+                            Err(err) => (
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                format!("Unhandled static file error: {}", err),
+                            )
+                                .into_response(),
+                        }
+                    }
                 },
             ));
         }
@@ -1493,7 +1458,7 @@ mod spa_tests {
         );
         let response = server
             .into_router()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -1554,7 +1519,7 @@ mod spa_tests {
         );
         let response = server
             .into_router()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         let document: serde_json::Value =
@@ -1581,7 +1546,7 @@ mod spa_tests {
 
         let response = router
             .clone()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -1614,7 +1579,7 @@ mod spa_tests {
         let response = router
             .clone()
             .oneshot(
-                Request::get("/oracle/v1/feed?latest")
+                Request::get("/api/v1/oracle/feed?latest")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1622,10 +1587,24 @@ mod spa_tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
+        // Unknown `/api/*` paths return 404, never `index.html`.
+        for unknown_api in ["/api", "/api/v1/does-not-exist", "/api/v2/chains"] {
+            let response = router
+                .clone()
+                .oneshot(Request::get(unknown_api).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "Unknown API path {unknown_api} must return 404"
+            );
+        }
+
         // 1. API routes take precedence and are not shadowed
         let response = router
             .clone()
-            .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+            .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -1679,7 +1658,7 @@ mod spa_tests {
             .oneshot(
                 Request::builder()
                     .method("OPTIONS")
-                    .uri("/groups/00/epochs")
+                    .uri("/api/v1/groups/00/epochs")
                     .header("origin", "https://app.example")
                     .header("access-control-request-method", "PUT")
                     .header(

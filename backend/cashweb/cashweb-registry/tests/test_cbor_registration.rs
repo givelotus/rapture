@@ -313,7 +313,7 @@ async fn test_create_persist_restart_read_verify_lookup() {
 
         let req = Request::builder()
             .method("PUT")
-            .uri(format!("/metadata/{}", address.to_hex()))
+            .uri(format!("/api/v1/metadata/{}", address.to_hex()))
             .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
             .header("Origin", "http://frank.local")
             .body(Body::from(cbor_bytes.clone()))
@@ -332,7 +332,7 @@ async fn test_create_persist_restart_read_verify_lookup() {
         // 3. GET /metadata/:addr returns exact CBOR bytes and application/cbor
         let req = Request::builder()
             .method("GET")
-            .uri(format!("/metadata/{}", address.to_hex()))
+            .uri(format!("/api/v1/metadata/{}", address.to_hex()))
             .body(Body::empty())
             .unwrap();
 
@@ -345,10 +345,10 @@ async fn test_create_persist_restart_read_verify_lookup() {
         let body = hyper::body::to_bytes(resp.into_body()).await.unwrap();
         assert_eq!(body.to_vec(), cbor_bytes);
 
-        // 4. Discovery via /metadata/monad?since=0 includes exact CBOR bytes
+        // 4. Discovery via /api/v1/profiles?since=0 includes exact CBOR bytes
         let req = Request::builder()
             .method("GET")
-            .uri("/metadata/monad?since=0")
+            .uri("/api/v1/profiles?since=0")
             .body(Body::empty())
             .unwrap();
 
@@ -363,7 +363,7 @@ async fn test_create_persist_restart_read_verify_lookup() {
         // 5. Prefix search by display_name
         let req = Request::builder()
             .method("GET")
-            .uri("/metadata/monad/search?prefix=ali")
+            .uri("/api/v1/profiles/search?prefix=ali")
             .body(Body::empty())
             .unwrap();
 
@@ -378,7 +378,7 @@ async fn test_create_persist_restart_read_verify_lookup() {
         // 6. Canonical network-agnostic routes: /profiles/search and /profiles
         let req = Request::builder()
             .method("GET")
-            .uri("/profiles/search?prefix=ali")
+            .uri("/api/v1/profiles/search?prefix=ali")
             .body(Body::empty())
             .unwrap();
 
@@ -391,7 +391,7 @@ async fn test_create_persist_restart_read_verify_lookup() {
 
         let req = Request::builder()
             .method("GET")
-            .uri("/profiles?since=0")
+            .uri("/api/v1/profiles?since=0")
             .body(Body::empty())
             .unwrap();
 
@@ -432,7 +432,7 @@ async fn test_typescript_rust_byte_identity_for_actual_production_record() {
 
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(frame_bytes.clone()))
@@ -444,7 +444,7 @@ async fn test_typescript_rust_byte_identity_for_actual_production_record() {
     // Verify GET returns exact byte identity
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .body(Body::empty())
         .unwrap();
 
@@ -456,7 +456,7 @@ async fn test_typescript_rust_byte_identity_for_actual_production_record() {
     // Search by name "alice" finds this profile
     let req = Request::builder()
         .method("GET")
-        .uri("/metadata/monad/search?prefix=alice")
+        .uri("/api/v1/profiles/search?prefix=alice")
         .body(Body::empty())
         .unwrap();
 
@@ -492,7 +492,7 @@ async fn test_wrong_network_and_altered_signature_rejection() {
 
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(wrong_net_bytes))
@@ -517,7 +517,7 @@ async fn test_wrong_network_and_altered_signature_rejection() {
 
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address2.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address2.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(bad_sig_bytes))
@@ -550,7 +550,7 @@ async fn test_duplicate_replay_and_non_monotonic_revision_rejection() {
     // 1. Initial PUT accepted
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_rev1.clone()))
@@ -561,7 +561,7 @@ async fn test_duplicate_replay_and_non_monotonic_revision_rejection() {
     // 2. Exact duplicate/replay rejected
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_rev1.clone()))
@@ -582,7 +582,7 @@ async fn test_duplicate_replay_and_non_monotonic_revision_rejection() {
     );
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_rev_lower))
@@ -603,7 +603,7 @@ async fn test_duplicate_replay_and_non_monotonic_revision_rejection() {
     );
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_rev_higher.clone()))
@@ -636,7 +636,7 @@ async fn test_unsupported_algorithm_handling() {
 
         let req = Request::builder()
             .method("PUT")
-            .uri(format!("/metadata/{}", address.to_hex()))
+            .uri(format!("/api/v1/metadata/{}", address.to_hex()))
             .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
             .header("Origin", "http://frank.local")
             .body(Body::from(cbor_bytes))
@@ -673,7 +673,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     // 1. Register legacy protobuf
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", legacy_addr.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", legacy_addr.to_hex()))
         .header(CONTENT_TYPE, "application/x-protobuf")
         .header("Origin", "http://frank.local")
         .body(Body::from(legacy_bytes.clone()))
@@ -684,7 +684,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     // 2. Register CBOR
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", cbor_addr.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", cbor_addr.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_bytes.clone()))
@@ -695,7 +695,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     // 3. GET legacy returns exact protobuf bytes and application/x-protobuf
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", legacy_addr.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", legacy_addr.to_hex()))
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -710,7 +710,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     // 4. GET CBOR returns exact CBOR bytes and application/cbor
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", cbor_addr.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", cbor_addr.to_hex()))
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -722,10 +722,10 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     let body = hyper::body::to_bytes(resp.into_body()).await.unwrap();
     assert_eq!(body.to_vec(), cbor_bytes);
 
-    // 5. Listing /metadata/monad?since=0 contains BOTH records with exact stored bytes
+    // 5. Listing /api/v1/profiles?since=0 contains BOTH records with exact stored bytes
     let req = Request::builder()
         .method("GET")
-        .uri("/metadata/monad?since=0")
+        .uri("/api/v1/profiles?since=0")
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -751,7 +751,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     );
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", legacy_addr.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", legacy_addr.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_over_legacy.clone()))
@@ -762,7 +762,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     // Old name "legacyuser" is no longer found in search
     let req = Request::builder()
         .method("GET")
-        .uri("/metadata/monad/search?prefix=legacy")
+        .uri("/api/v1/profiles/search?prefix=legacy")
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -774,7 +774,7 @@ async fn test_legacy_record_coexistence_without_rewriting() {
     // New name "updateduser" is found
     let req = Request::builder()
         .method("GET")
-        .uri("/metadata/monad/search?prefix=updated")
+        .uri("/api/v1/profiles/search?prefix=updated")
         .body(Body::empty())
         .unwrap();
     let resp = router.oneshot(req).await.unwrap();
@@ -811,7 +811,7 @@ async fn test_rollback_on_failed_write_leaves_no_partial_state() {
 
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(bad_cbor))
@@ -822,7 +822,7 @@ async fn test_rollback_on_failed_write_leaves_no_partial_state() {
     // 1. GET returns 404
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -831,7 +831,7 @@ async fn test_rollback_on_failed_write_leaves_no_partial_state() {
     // 2. Listing is empty
     let req = Request::builder()
         .method("GET")
-        .uri("/metadata/monad?since=0")
+        .uri("/api/v1/profiles?since=0")
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -842,7 +842,7 @@ async fn test_rollback_on_failed_write_leaves_no_partial_state() {
     // 3. Search is empty
     let req = Request::builder()
         .method("GET")
-        .uri("/metadata/monad/search?prefix=ghost")
+        .uri("/api/v1/profiles/search?prefix=ghost")
         .body(Body::empty())
         .unwrap();
     let resp = router.oneshot(req).await.unwrap();
@@ -874,7 +874,7 @@ async fn test_max_integer_and_timestamp_boundaries() {
 
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_bytes.clone()))
@@ -885,7 +885,7 @@ async fn test_max_integer_and_timestamp_boundaries() {
 
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -928,7 +928,7 @@ async fn test_address_mismatch_rejection() {
     // PUT attestation for Address A to Address B route
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address_b.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address_b.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(cbor_bytes_a.clone()))
@@ -940,7 +940,7 @@ async fn test_address_mismatch_rejection() {
     // Verify Address B was never created
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", address_b.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address_b.to_hex()))
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -949,7 +949,7 @@ async fn test_address_mismatch_rejection() {
     // Verify Address A was never created either
     let req = Request::builder()
         .method("GET")
-        .uri(format!("/metadata/{}", address_a.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address_a.to_hex()))
         .body(Body::empty())
         .unwrap();
     let resp = router.clone().oneshot(req).await.unwrap();
@@ -979,7 +979,7 @@ async fn test_oversized_payload_rejection_sec1() {
     let oversized = vec![0u8; 1_048_577];
     let req = Request::builder()
         .method("PUT")
-        .uri(format!("/metadata/{}", address.to_hex()))
+        .uri(format!("/api/v1/metadata/{}", address.to_hex()))
         .header(CONTENT_TYPE, CONTENT_TYPE_CBOR)
         .header("Origin", "http://frank.local")
         .body(Body::from(oversized))
@@ -991,7 +991,7 @@ async fn test_oversized_payload_rejection_sec1() {
 
 #[tokio::test]
 async fn conditional_metadata_matches_exact_raw_rows_in_both_routes_and_representations() {
-    for prefix in ["/metadata/", "/metadata/monad/"] {
+    for prefix in ["/api/v1/metadata/"] {
         for cbor in [false, true] {
             let tempdir = tempdir::TempDir::new("profile-conditional-http").unwrap();
             let key = seckey(19);
@@ -1068,7 +1068,7 @@ async fn conditional_metadata_matches_exact_raw_rows_in_both_routes_and_represen
                     .unwrap();
                 assert_eq!(response.status(), expected);
             }
-            for get_prefix in ["/metadata/", "/metadata/monad/"] {
+            for get_prefix in ["/api/v1/metadata/"] {
                 let response = router
                     .clone()
                     .oneshot(
@@ -1149,7 +1149,7 @@ async fn conditional_metadata_matches_exact_raw_rows_in_both_routes_and_represen
                     .clone()
                     .oneshot(
                         Request::builder()
-                            .uri(format!("/metadata/monad/search?prefix={name}"))
+                            .uri(format!("/api/v1/profiles/search?prefix={name}"))
                             .body(Body::empty())
                             .unwrap(),
                     )

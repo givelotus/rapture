@@ -513,7 +513,7 @@ mod tests {
         let response = router
             .oneshot(
                 Request::builder()
-                    .uri("/metadata/monad/search?prefix=ali")
+                    .uri("/api/v1/profiles/search?prefix=ali")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -530,7 +530,7 @@ mod tests {
 
     #[tokio::test]
     async fn conditional_create_preserves_a_profile_published_after_observed_absence() {
-        for prefix in ["/metadata/", "/metadata/monad/"] {
+        for prefix in ["/api/v1/metadata/"] {
             let (_tempdir, registry) = test_registry("profile-create-race");
             let (winner, address) = sign_evm_profile(1, &named_profile(100, "Winner"));
             let (stale, _) = sign_evm_profile(1, &named_profile(200, "Stale"));

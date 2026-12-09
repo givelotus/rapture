@@ -793,7 +793,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
     let list_resp = router
         .clone()
         .oneshot(
-            Request::get("/topics?topic=lotus&network=lotus-testnet")
+            Request::get("/api/v1/topics?topic=lotus&network=lotus-testnet")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::empty())
                 .unwrap(),
@@ -816,7 +816,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
 
     let disc_resp = router
         .oneshot(
-            Request::get("/topics/discover")
+            Request::get("/api/v1/topics/discover")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::empty())
                 .unwrap(),
@@ -1545,7 +1545,7 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
     };
     let router = server.into_router();
     let response = router
-        .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+        .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -1645,7 +1645,7 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
     };
     let resp = exclusive_server
         .into_router()
-        .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+        .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -1697,7 +1697,7 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
     };
     let resp = dual_server
         .into_router()
-        .oneshot(Request::get("/chains").body(Body::empty()).unwrap())
+        .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -2087,13 +2087,13 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     );
     let router = axum::Router::new()
         .route(
-            "/message",
+            "/api/v1/message",
             axum::routing::put(crate::http::evm_direct_messages::handle_put),
         )
         .layer(axum::Extension(server.clone()));
     let evm_resp = router
         .oneshot(
-            Request::put("/message")
+            Request::put("/api/v1/message")
                 .header(header::CONTENT_TYPE, evm_ct)
                 .body(Body::from(evm_body))
                 .unwrap(),
@@ -2273,7 +2273,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
     let evm_post_resp = router
         .clone()
         .oneshot(
-            Request::put("/topics")
+            Request::put("/api/v1/topics")
                 .header(header::CONTENT_TYPE, "application/cbor")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::from(evm_post))
@@ -2303,7 +2303,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
     let evm_vote_resp = router
         .clone()
         .oneshot(
-            Request::put("/topics/vote")
+            Request::put("/api/v1/topics/vote")
                 .header(header::CONTENT_TYPE, "application/cbor")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::from(evm_vote))
@@ -2341,7 +2341,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
     let ok_post_resp = router
         .clone()
         .oneshot(
-            Request::put("/topics")
+            Request::put("/api/v1/topics")
                 .header(header::CONTENT_TYPE, "application/cbor")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::from(lotus_post))
@@ -2355,7 +2355,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
     let list_resp = router
         .clone()
         .oneshot(
-            Request::get("/topics?topic=lotus-only")
+            Request::get("/api/v1/topics?topic=lotus-only")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::empty())
                 .unwrap(),
@@ -2380,7 +2380,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
     let discover_resp = router
         .clone()
         .oneshot(
-            Request::get("/topics/discover")
+            Request::get("/api/v1/topics/discover")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::empty())
                 .unwrap(),
@@ -2407,7 +2407,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
     // 6. Explicitly requesting ?network=monad-testnet is rejected.
     let monad_list_resp = router
         .oneshot(
-            Request::get("/topics?topic=lotus-only&network=monad-testnet")
+            Request::get("/api/v1/topics?topic=lotus-only&network=monad-testnet")
                 .header(header::ACCEPT, "application/cbor")
                 .body(Body::empty())
                 .unwrap(),

@@ -110,7 +110,7 @@ export function openRelayUtxoChain(params: {
     const chain = createLotusChain({
       chainIdentifier,
       indexer: chronikLotusIndexer({
-        url: `${relay}/chain-rpc/${chainIdentifier}/chronik`,
+        url: `${relay}/api/v1/chain-rpc/${chainIdentifier}/chronik`,
       }),
       checkpoint,
       storeFor: (firstAddress, run) =>
@@ -156,7 +156,7 @@ export function openRelayUtxoChain(params: {
       if (closed) throw new Error("UTXO wallet is closed");
     };
     const chronik = new ChronikClient([
-      `${relay}/chain-rpc/${chainIdentifier}/chronik`,
+      `${relay}/api/v1/chain-rpc/${chainIdentifier}/chronik`,
     ]);
     const makeChain = (options?: {
       ecashWalletFactory?: EcashWalletFactory;

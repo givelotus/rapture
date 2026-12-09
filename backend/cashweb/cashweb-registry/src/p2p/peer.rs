@@ -142,7 +142,7 @@ impl Peer {
             return RelayAction::KnowsPayload;
         }
         let response = client
-            .put(format!("{}metadata/{}", self.url, request.address.as_str()))
+            .put(format!("{}api/v1/metadata/{}", self.url, request.address.as_str()))
             .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
             .header(ORIGIN, own_origin)
             .body(request.signed_metadata.encode_to_vec())
@@ -197,7 +197,7 @@ impl Peer {
             return RelayAction::KnowsPayload;
         }
         let response = client
-            .put(format!("{}message", self.url))
+            .put(format!("{}api/v1/message", self.url))
             .header(CONTENT_TYPE, CONTENT_TYPE_PROTOBUF)
             .header(ORIGIN, own_origin)
             .body(request.signed_message.encode_to_vec())
@@ -240,7 +240,7 @@ impl Peer {
         use prost::Message;
         let response = client
             .get(format!(
-                "{}metadata?start_timestamp={}&last_address={}",
+                "{}api/v1/metadata?start_timestamp={}&last_address={}",
                 self.url, timestamp, address,
             ))
             .send()
@@ -446,7 +446,7 @@ mod tests {
             }
             Response::new(format!("address: {}", path).into())
         }
-        let router = axum::Router::new().route("/metadata/:address", routing::put(handle_metadata));
+        let router = axum::Router::new().route("/api/v1/metadata/:address", routing::put(handle_metadata));
 
         let ports = pick_ports(2)?;
         let port = ports[0];
@@ -655,7 +655,7 @@ mod tests {
                 .body(proto_response.encode_to_vec().into())
                 .unwrap()
         }
-        let router = axum::Router::new().route("/metadata", routing::get(handle_metadata_range));
+        let router = axum::Router::new().route("/api/v1/metadata", routing::get(handle_metadata_range));
 
         let ports = pick_ports(2)?;
         let port = ports[0];

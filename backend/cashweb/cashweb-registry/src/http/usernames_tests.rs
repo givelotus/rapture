@@ -70,7 +70,7 @@ async fn published(routes: &Router, secret: u32) -> Entry {
     let response = routes
         .clone()
         .oneshot(
-            Request::put(format!("/directory/v1/{NETWORK}/{}/head", account.subject))
+            Request::put(format!("/api/v1/directory/{NETWORK}/{}/head", account.subject))
                 .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
                 .body(Body::from(account.attestation.clone()))
                 .unwrap(),
@@ -96,7 +96,7 @@ fn claim(secret: u32, name: &str, issued_ms: u64) -> Vec<u8> {
 }
 
 async fn put(routes: &Router, name: &str, body: Vec<u8>) -> (StatusCode, Value) {
-    send(routes, "PUT", &format!("/directory/user/{name}"), body).await
+    send(routes, "PUT", &format!("/api/v1/directory/user/{name}"), body).await
 }
 
 async fn get(routes: &Router, path: &str) -> (StatusCode, Value) {
@@ -121,7 +121,7 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
     let t = now_ms();
 
     assert_eq!(
-        get(&routes, "/directory/user/alice").await.0,
+        get(&routes, "/api/v1/directory/user/alice").await.0,
         StatusCode::NOT_FOUND
     );
 
@@ -145,7 +145,7 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
     assert_eq!(again["issued_ms"], t);
 
     // Lookup, with `@` and upper case accepted, returns the holder and the signed claim.
-    let (status, found) = get(&routes, "/directory/user/@ALICE").await;
+    let (status, found) = get(&routes, "/api/v1/directory/user/@ALICE").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found["address"], alice.address.to_lowercase());
     assert_eq!(found["subject"], alice.subject);
@@ -159,7 +159,7 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
         .clone()
         .oneshot(
             Request::get(format!(
-                "/directory/v1/{NETWORK}/address/{}",
+                "/api/v1/directory/{NETWORK}/address/{}",
                 found["address"].as_str().unwrap()
             ))
             .body(Body::empty())
@@ -173,20 +173,20 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
         put(&routes, "bobby", claim(43, "bobby", t)).await.0,
         StatusCode::OK
     );
-    let (status, body) = get(&routes, "/directory/users?prefix=al").await;
+    let (status, body) = get(&routes, "/api/v1/directory/users?prefix=al").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(names(&body), ["alice"]);
     assert_eq!(body["users"][0]["address"], alice.address.to_lowercase());
-    let (_, body) = get(&routes, "/directory/users?prefix=%40B&limit=5").await;
+    let (_, body) = get(&routes, "/api/v1/directory/users?prefix=%40B&limit=5").await;
     assert_eq!(names(&body), ["bobby"]);
-    let (_, body) = get(&routes, "/directory/users?prefix=zz").await;
+    let (_, body) = get(&routes, "/api/v1/directory/users?prefix=zz").await;
     assert_eq!(names(&body), Vec::<&str>::new());
 
     // Names of given addresses; an address with no name is simply absent.
     let (status, body) = get(
         &routes,
         &format!(
-            "/directory/users?addresses={},0x{},{}",
+            "/api/v1/directory/users?addresses={},0x{},{}",
             bob.address,
             "11".repeat(20),
             alice.address
@@ -197,12 +197,12 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
     assert_eq!(names(&body), ["bobby", "alice"]);
 
     for bad in [
-        "/directory/users",
-        "/directory/users?prefix=a&addresses=0x00",
-        "/directory/users?prefix=a&limit=0",
-        "/directory/users?prefix=a&limit=101",
-        "/directory/users?addresses=nope",
-        "/directory/users?other=1",
+        "/api/v1/directory/users",
+        "/api/v1/directory/users?prefix=a&addresses=0x00",
+        "/api/v1/directory/users?prefix=a&limit=0",
+        "/api/v1/directory/users?prefix=a&limit=101",
+        "/api/v1/directory/users?addresses=nope",
+        "/api/v1/directory/users?other=1",
     ] {
         assert_eq!(get(&routes, bad).await.0, StatusCode::BAD_REQUEST, "{bad}");
     }
@@ -226,11 +226,11 @@ async fn a_holder_can_change_its_name_and_the_old_one_is_released() {
         StatusCode::OK
     );
     assert_eq!(
-        get(&routes, "/directory/user/alice").await.0,
+        get(&routes, "/api/v1/directory/user/alice").await.0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        get(&routes, "/directory/user/alice2").await.1["address"],
+        get(&routes, "/api/v1/directory/user/alice2").await.1["address"],
         alice.address.to_lowercase()
     );
     // Replaying the old claim does not move the account back.
@@ -297,15 +297,15 @@ async fn bad_claims_are_refused_and_claim_nothing() {
     invalid(status, &body, "invalid-claim");
     let (status, body) = put(&routes, "alice", vec![7; 2048]).await;
     invalid(status, &body, "invalid-claim");
-    let (status, body) = get(&routes, "/directory/user/a").await;
+    let (status, body) = get(&routes, "/api/v1/directory/user/a").await;
     invalid(status, &body, "invalid-username");
 
     assert_eq!(
-        get(&routes, "/directory/user/alice").await.0,
+        get(&routes, "/api/v1/directory/user/alice").await.0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        names(&get(&routes, "/directory/users?prefix=").await.1),
+        names(&get(&routes, "/api/v1/directory/users?prefix=").await.1),
         Vec::<&str>::new()
     );
     runtime.begin_shutdown();
@@ -327,7 +327,7 @@ async fn a_reserved_name_goes_only_to_the_key_it_is_reserved_for() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"], "taken");
     assert_eq!(
-        get(&routes, "/directory/user/qwen").await.0,
+        get(&routes, "/api/v1/directory/user/qwen").await.0,
         StatusCode::NOT_FOUND
     );
     // Names that are not reserved are unaffected.
@@ -341,7 +341,7 @@ async fn a_reserved_name_goes_only_to_the_key_it_is_reserved_for() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["subject"], bot.subject);
     assert_eq!(
-        get(&routes, "/directory/user/qwen").await.1["address"],
+        get(&routes, "/api/v1/directory/user/qwen").await.1["address"],
         bot.address.to_lowercase()
     );
     assert_eq!(
@@ -373,18 +373,18 @@ async fn reserving_a_name_someone_already_took_hides_it_and_gives_it_to_the_rese
     // The operator reserves it and restarts on the same database.
     let (runtime, routes) = relay_reserving(root.path(), &[("faucet", &bot.subject)]).await;
     assert_eq!(
-        get(&routes, "/directory/user/faucet").await.0,
+        get(&routes, "/api/v1/directory/user/faucet").await.0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        names(&get(&routes, "/directory/users?prefix=fau").await.1),
+        names(&get(&routes, "/api/v1/directory/users?prefix=fau").await.1),
         Vec::<&str>::new()
     );
     assert_eq!(
         names(
             &get(
                 &routes,
-                &format!("/directory/users?addresses={}", squatter.address)
+                &format!("/api/v1/directory/users?addresses={}", squatter.address)
             )
             .await
             .1
@@ -396,7 +396,7 @@ async fn reserving_a_name_someone_already_took_hides_it_and_gives_it_to_the_rese
         StatusCode::OK
     );
     assert_eq!(
-        get(&routes, "/directory/user/faucet").await.1["subject"],
+        get(&routes, "/api/v1/directory/user/faucet").await.1["subject"],
         bot.subject
     );
     // The squatter holds nothing now and can claim another name.
@@ -404,7 +404,7 @@ async fn reserving_a_name_someone_already_took_hides_it_and_gives_it_to_the_rese
         names(
             &get(
                 &routes,
-                &format!("/directory/users?addresses={}", squatter.address)
+                &format!("/api/v1/directory/users?addresses={}", squatter.address)
             )
             .await
             .1
@@ -455,7 +455,7 @@ async fn two_keys_racing_for_one_name_have_exactly_one_winner() {
         let name = format!("race{round}");
         let attempts = keys.iter().map(|key| {
             let body = claim(*key, &name, t);
-            let request = Request::put(format!("/directory/user/{name}"))
+            let request = Request::put(format!("/api/v1/directory/user/{name}"))
                 .header(header::CONTENT_LENGTH, body.len())
                 .body(Body::from(body))
                 .unwrap();

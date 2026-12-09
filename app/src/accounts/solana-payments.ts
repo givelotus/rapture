@@ -218,7 +218,7 @@ export function createSolanaPaymentContexts(deps: {
           await barrier
           requireCurrent(entry)
           const transport = createSolanaHttpTransport(
-            `${capturedRelay}/chain-rpc/${encodeURIComponent(
+            `${capturedRelay}/api/v1/chain-rpc/${encodeURIComponent(
               chainIdentifier,
             )}/rpc`,
             (url, init) =>

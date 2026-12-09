@@ -179,9 +179,9 @@ describe('#703/#778 canonical Qwen composition on the open directory', () => {
     )
     await publishQwenDirectoryEntry({ directory: bot.directory, label: 'test' })
     expect(directoryRequests()).toEqual([
-      'GET /relay/v1/info',
-      `GET /directory/v1/${NETWORK}/P/head`,
-      `PUT /directory/v1/${NETWORK}/P/head`,
+      'GET /api/v1/relay/info',
+      `GET /api/v1/directory/${NETWORK}/P/head`,
+      `PUT /api/v1/directory/${NETWORK}/P/head`,
     ])
     // The relay holds exactly one entry: the bot's own key, signed by the bot, naming this relay.
     expect([...relay.subjects()]).toEqual([bot.wallet.subject])
@@ -210,8 +210,8 @@ describe('#703/#778 canonical Qwen composition on the open directory', () => {
       label: 'test',
     })
     expect(directoryRequests()).toEqual([
-      'GET /relay/v1/info',
-      `GET /directory/v1/${NETWORK}/P/head`,
+      'GET /api/v1/relay/info',
+      `GET /api/v1/directory/${NETWORK}/P/head`,
     ])
     expect(relay.chain(bot.wallet.subject)).toHaveLength(1)
     expect((await again.directory.selfCurrent()).evidence.hash).toEqual(

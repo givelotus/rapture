@@ -128,7 +128,7 @@ integration(
       // Charlie was removed. Omitting the upstream must not authenticate against the
       // promoted mirror's stale old certificate and read capability.
       const omitted = new NodeWebSocket(
-        `${homeUrl!.replace(/^http/, 'ws')}/groups/${id}/live`,
+        `${homeUrl!.replace(/^http/, 'ws')}/api/v1/groups/${id}/live`,
       )
       sockets.push(omitted)
       await new Promise<void>((resolve, reject) => {

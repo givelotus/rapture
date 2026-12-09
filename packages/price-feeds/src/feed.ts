@@ -258,7 +258,7 @@ export type FeedRequest =
   | { latest: true }
   | { since: number; until: number; step: number }
 
-export const ORACLE_FEED_PATH = '/oracle/v1/feed'
+export const ORACLE_FEED_PATH = '/api/v1/oracle/feed'
 
 export function feedUrl(relayBaseUrl: string, request: FeedRequest): string {
   const base = `${relayBaseUrl.replace(/\/+$/, '')}${ORACLE_FEED_PATH}`

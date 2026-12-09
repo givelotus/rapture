@@ -12,7 +12,7 @@ export async function verifyPasskeyLoginProfile(
   try {
     const response = await axios({
       method: 'get',
-      url: `${relayBaseUrl.replace(/\/+$/, '')}/metadata/${address}`,
+      url: `${relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${address}`,
       responseType: 'arraybuffer',
       signal: AbortSignal.timeout(10000),
     })

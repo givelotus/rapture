@@ -294,7 +294,7 @@ export function evidenceUrl(value) {
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol))
       return '[URL scheme omitted]'
     const path = url.pathname.replace(
-      /(\/chain-rpc\/[^/]+\/cap\/)[^/]+/g,
+      /(\/api\/v1\/chain-rpc\/[^/]+\/cap\/)[^/]+/g,
       '$1[redacted]',
     )
     return (url.protocol + '//' + url.host + path).slice(0, 512)

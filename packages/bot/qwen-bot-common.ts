@@ -426,7 +426,7 @@ export function openQwenDirectory(params: {
   // When the relay last answered a head read for a key, so a forced read can tell an answer the
   // relay gave just now from one the shared directory remembered.
   const answeredAt = new Map<string, number>()
-  const headRead = /\/directory\/v1\/[^/]+\/((?:02|03)[0-9a-f]{64})\/head$/
+  const headRead = /\/api\/v1\/directory\/[^/]+\/((?:02|03)[0-9a-f]{64})\/head$/
   const directory = openBotDirectory({
     handle: params.wallet.handle,
     subject: params.wallet.subject,

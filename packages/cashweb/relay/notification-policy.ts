@@ -483,7 +483,7 @@ export async function getMailboxNotificationPolicy(
   const address = auth.address.trim().toLowerCase()
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
-  )}/message/monad/mailbox/${address}/notification-policy`
+  )}/api/v1/mailbox/${address}/notification-policy`
   const response = await authorizedPolicyRequest(url, 'GET', auth, fetchImpl)
   if (!response.ok) {
     throw new Error(
@@ -505,7 +505,7 @@ export async function putMailboxNotificationPolicy(
   const address = auth.address.trim().toLowerCase()
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
-  )}/message/monad/mailbox/${address}/notification-policy`
+  )}/api/v1/mailbox/${address}/notification-policy`
   const response = await authorizedPolicyRequest(
     url,
     'PUT',
@@ -635,8 +635,7 @@ export async function fetchRelayVapidPublicKey(
   }
   const base = normalizeRelayUrl(relayBaseUrl)
   for (const path of [
-    '/push/vapid-public-key',
-    '/message/push/vapid-public-key',
+    '/api/v1/push/vapid-public-key',
   ]) {
     try {
       const response = await fetchImpl(`${base}${path}`, {

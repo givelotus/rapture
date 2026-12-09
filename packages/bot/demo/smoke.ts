@@ -36,7 +36,7 @@ export async function checkProtectedRelayRpc(handle: DemoHandle, user: RealWalle
   const name = 'protected-relay-rpc'
   const identity = user.handle.identity
   const provider = createMonadJsonRpcProvider({
-    rpcUrl: `${handle.relayUrl}/chain-rpc/monad-testnet/rpc`,
+    rpcUrl: `${handle.relayUrl}/api/v1/chain-rpc/monad-testnet/rpc`,
     chainId: 10143,
     relayAuth: {
       chain: 'monad-testnet',

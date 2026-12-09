@@ -135,7 +135,7 @@ it('composes canonical Solana from the same receive-address root and sends only 
   )
   expect(binding.wallet.chainIdentifier).toBe('solana-devnet')
   expect(mockRpcUrl).toHaveBeenCalledWith(
-    'https://relay.invalid/chain-rpc/solana-devnet/rpc',
+    'https://relay.invalid/api/v1/chain-rpc/solana-devnet/rpc',
   )
   const onSigned = jest.fn(async () => undefined)
   const result = await context.chain.nativeTransfers.send({

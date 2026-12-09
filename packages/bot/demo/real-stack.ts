@@ -175,7 +175,7 @@ export async function startRealRelay(options: {
   const deadline = Date.now() + (options.timeoutS ?? 1800) * 1000
   for (;;) {
     try {
-      if ((await fetch(`${url}/relay/v1/info`)).ok) break
+      if ((await fetch(`${url}/api/v1/relay/info`)).ok) break
     } catch {
       /* not up yet */
     }

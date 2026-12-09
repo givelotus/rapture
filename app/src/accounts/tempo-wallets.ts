@@ -73,7 +73,7 @@ async function openVerifiedTempoRpc(
     throw new Error('Tempo relay authentication is unavailable')
   const publicKey = await accountSession.getCurvePublicKey('secp256k1')
   const provider = createMonadJsonRpcProvider({
-    rpcUrl: `${base}/chain-rpc/${chainIdentifier}/rpc`,
+    rpcUrl: `${base}/api/v1/chain-rpc/${chainIdentifier}/rpc`,
     chainId: entry.nativeChainId,
     relayAuth: {
       chain: chainIdentifier,

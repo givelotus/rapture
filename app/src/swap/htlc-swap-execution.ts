@@ -129,7 +129,9 @@ export async function openAppSwapCapabilities(
   const relay = input.relayBaseUrl.replace(/\/+$/, '')
   const xec = xecHtlcSwapCapabilityOf({
     wallet: xecWallet,
-    chronik: new ChronikClient([`${relay}/chain-rpc/${xecChain}/chronik`]),
+    chronik: new ChronikClient([
+      `${relay}/api/v1/chain-rpc/${xecChain}/chronik`,
+    ]),
     finality: { kind: 'avalanche' },
   })
   if (!xec) throw new Error('The eCash wallet has no HTLC capability')

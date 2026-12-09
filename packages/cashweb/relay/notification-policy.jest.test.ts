@@ -325,7 +325,7 @@ describe('notification-policy (#384, #1574)', () => {
     expect(verifyWakeupCapability(bobPreimage, aliceMuted)).toBe(true)
   })
 
-  test('decodes VAPID base64url public keys and fetches from /push/vapid-public-key', async () => {
+  test('decodes VAPID base64url public keys and fetches from /api/v1/push/vapid-public-key', async () => {
     const samplePub =
       'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM'
     const bytes = urlBase64ToUint8Array(samplePub)
@@ -334,7 +334,7 @@ describe('notification-policy (#384, #1574)', () => {
     expect(bytes[0]).toBe(0x04)
 
     const mockFetch = (async (url: string) => {
-      expect(url).toBe('https://relay.frank.test/push/vapid-public-key')
+      expect(url).toBe('https://relay.frank.test/api/v1/push/vapid-public-key')
       return {
         ok: true,
         status: 200,

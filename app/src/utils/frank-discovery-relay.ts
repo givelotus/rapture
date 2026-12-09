@@ -15,7 +15,7 @@ export async function assertDiscoveryRelay(
   const abort = new AbortController()
   const timeout = setTimeout(() => abort.abort(), 5000)
   try {
-    const response = await fetch(`${endpoint}/relay/v1/info`, {
+    const response = await fetch(`${endpoint}/api/v1/relay/info`, {
       signal: abort.signal,
       credentials: 'omit',
       redirect: 'error',

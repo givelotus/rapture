@@ -1070,7 +1070,7 @@ describe('visible read-only startup failure', () => {
         await new NativePromise(resolve => setTimeout(resolve, 0))
       }
       expect(requested.filter(url => url.includes('/oracle/'))).toEqual([
-        `${relay}/oracle/v1/feed?latest`,
+        `${relay}/api/v1/oracle/feed?latest`,
       ])
       expect(oracle.rates.monad).toBeGreaterThan(0)
     } finally {

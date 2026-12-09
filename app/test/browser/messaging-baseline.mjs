@@ -243,7 +243,7 @@ return fs.readFileSync(path.join(root,'test/browser/messaging-baseline',name),'u
     if (
       [
         '/fixture/profiles/curated-defaults',
-        '/profiles/curated-defaults',
+        '/api/v1/profiles/curated-defaults',
       ].includes(req.url)
     ) {
       res.writeHead(200, { 'Content-Type': 'application/json' })

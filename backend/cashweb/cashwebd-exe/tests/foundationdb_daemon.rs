@@ -417,16 +417,16 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     let (new, _) = signed_profile(2_000, "NewName");
     for profile in [&old, &new] {
         let response = http
-            .put(format!("{}/metadata/monad/{address}", a.origin))
+            .put(format!("{}/api/v1/metadata/{address}", a.origin))
             .body(profile.clone())
             .send()
             .await
             .unwrap();
         assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
     }
-    let listed = list_profiles(&http, format!("{}/metadata/monad?since=0", b.origin)).await;
+    let listed = list_profiles(&http, format!("{}/api/v1/profiles?since=0", b.origin)).await;
     assert_eq!(listed, vec![(address.clone(), new.clone())]);
-    let found = |prefix: &str| format!("{}/metadata/monad/search?prefix={prefix}", b.origin);
+    let found = |prefix: &str| format!("{}/api/v1/profiles/search?prefix={prefix}", b.origin);
     assert_eq!(list_profiles(&http, found("old")).await, vec![]);
     assert_eq!(list_profiles(&http, found("new")).await.len(), 1);
 
@@ -451,7 +451,7 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     assert_eq!(messages[0]["nonce"], envelope.nonce);
     // ... and the profile, with A gone.
     let fetched = http
-        .get(format!("{}/metadata/monad/{address}", c.origin))
+        .get(format!("{}/api/v1/metadata/{address}", c.origin))
         .send()
         .await
         .unwrap();

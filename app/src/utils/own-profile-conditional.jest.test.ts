@@ -58,7 +58,7 @@ const raw = (
   })
 const response = (data: unknown) => ({ data, status: 200, headers: {} })
 const metadataGet = (call: { method: string; url: string }) =>
-  call.method === 'get' && call.url.includes('/metadata/')
+  call.method === 'get' && call.url.includes('/api/v1/metadata/')
 
 beforeEach(() => {
   setActivePinia(createPinia())

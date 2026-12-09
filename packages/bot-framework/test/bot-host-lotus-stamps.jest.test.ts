@@ -180,7 +180,7 @@ function createStampKeyDeriverForSecret(
 function mockChainsFetch(acceptedPaymentNetworks: string[]): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.endsWith("/chains")) {
+    if (url.endsWith("/api/v1/chains")) {
       return new Response(
         JSON.stringify({
           schema_version: 1,

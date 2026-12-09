@@ -1224,11 +1224,10 @@ async function fetchAccountPublicKeyFromRelay(
 ): Promise<string | undefined> {
   const base = relayUrl.replace(/\/+$/, '');
   const urls = [
-    `${base}/directory/users?addresses=${encodeURIComponent(accountAddress)}`,
+    `${base}/api/v1/directory/users?addresses=${encodeURIComponent(accountAddress)}`,
     ...(localPart
       ? [
-          `${base}/usernames/${encodeURIComponent(localPart)}`,
-          `${base}/directory/user/${encodeURIComponent(localPart)}`,
+          `${base}/api/v1/directory/user/${encodeURIComponent(localPart)}`,
         ]
       : []),
   ];

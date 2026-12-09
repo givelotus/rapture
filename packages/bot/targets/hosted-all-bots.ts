@@ -167,7 +167,7 @@ async function verifyHostedRoutes(rpcUrl: string) {
   const [nativeId, block, relay] = await Promise.all([
     rpc("eth_chainId", []),
     rpc("eth_getBlockByNumber", [`0x${checkpoint.height.toString(16)}`, false]),
-    fetch(`${relayBaseUrl}/relay/v1/info`, {
+    fetch(`${relayBaseUrl}/api/v1/relay/info`, {
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     }),

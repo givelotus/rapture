@@ -2368,7 +2368,7 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           const rpcUrl = `${config.relayBaseUrl.replace(
             /\/$/,
             ""
-          )}/chain-rpc/${encodeURIComponent(config.rpcChain)}/rpc`;
+          )}/api/v1/chain-rpc/${encodeURIComponent(config.rpcChain)}/rpc`;
           const relayAuth = {
             chain: config.rpcChain,
             customer: identity.address.raw,

@@ -592,7 +592,7 @@ pub(crate) fn issue_capability(
             .auth
             .issue_capability(customer, &chain_id, now_ms(), ttl_ms);
     Ok(Json(RpcCapabilityBody {
-        rpc_path: Some(format!("/chain-rpc/{chain_id}/cap/{token}/rpc")),
+        rpc_path: Some(format!("/api/v1/chain-rpc/{chain_id}/cap/{token}/rpc")),
         chronik_path: None,
         ws_path: None,
         expires_at_ms,
@@ -998,7 +998,7 @@ mod tests {
             let (capability, _) =
                 auth.auth
                     .issue_capability(Address([7; 20]), chain, now_ms(), 60 * 60 * 1000);
-            Request::post(format!("/chain-rpc/{chain}/cap/{capability}/rpc"))
+            Request::post(format!("/api/v1/chain-rpc/{chain}/cap/{capability}/rpc"))
                 .header(axum::http::header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     r#"{"jsonrpc":"2.0","id":1,"method":"getSlot","params":[]}"#,

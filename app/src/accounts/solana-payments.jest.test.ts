@@ -293,7 +293,9 @@ function fixture(historical = false) {
         method: string
         params: unknown[]
       }
-      const chainIdentifier = String(url).split('/chain-rpc/')[1].split('/')[0]
+      const chainIdentifier = String(url)
+        .split('/api/v1/chain-rpc/')[1]
+        .split('/')[0]
       const genesis = getChainRegistryEntry(
         chainIdentifier,
       )?.identityProbes.find(probe => probe.kind === 'genesis-hash')
@@ -668,7 +670,7 @@ test('relay replacement never redirects a captured context and peek remains a re
   expect(next).not.toBe(owner)
   expect(
     String(f.fetcher.mock.calls[f.fetcher.mock.calls.length - 1][0]),
-  ).toContain('https://new-relay.invalid/chain-rpc/solana-devnet/rpc')
+  ).toContain('https://new-relay.invalid/api/v1/chain-rpc/solana-devnet/rpc')
   await f.contexts.close()
   await f.session.close()
 })

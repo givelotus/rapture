@@ -78,7 +78,7 @@ export type OpenDirectoryErrorCode =
   | 'fork'
   /** The relay refused to store this account's entry. */
   | 'rejected'
-  /** `/relay/v1/info` is missing or malformed, is for another network, names another host than
+  /** `/api/v1/relay/info` is missing or malformed, is for another network, names another host than
    * the configured relay, offers a binding shorter than 30 days, or keeps changing. */
   | 'relay-info'
   /** Local directory storage failed. */
@@ -217,7 +217,7 @@ export interface OpenDirectory {
   ): Promise<HistoricalEvidence | undefined>
   /**
    * Whether the configured relay says it delivers to accounts that live on other relays
-   * (`forwarding: true` in `/relay/v1/info`). Absent or unreadable counts as no.
+   * (`forwarding: true` in `/api/v1/relay/info`). Absent or unreadable counts as no.
    */
   forwarding(): Promise<boolean>
   /** Like `peerCurrent({ address })` but an unpublished address is a typed error. */
@@ -305,7 +305,7 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
     throw new Error('Exact directory identity required')
   const selfAddress: string = rawAddress
   const origin = new URL(deps.relayBaseUrl).origin
-  const base = `${origin}/directory/v1/${network}`
+  const base = `${origin}/api/v1/directory/${network}`
   const handles = new Map<string, Handle>()
   const opening = new Map<string, Promise<Handle>>()
   const queues = new Map<string, Promise<unknown>>()
@@ -781,7 +781,7 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
   }
 
   async function relayBinding(): Promise<RelayBinding> {
-    const response = await request(`${origin}/relay/v1/info`, 'GET', {
+    const response = await request(`${origin}/api/v1/relay/info`, 'GET', {
       accept: 'application/json',
       limit: INFO_LIMIT,
     })
