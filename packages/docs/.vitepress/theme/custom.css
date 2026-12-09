@@ -69,3 +69,22 @@
 .language-cddl {
   border-left: 3px solid #f59e0b;
 }
+
+/* Keep VitePress navbar in mobile hamburger mode below 1150px so tablet viewports
+   (e.g. 768px embedded in /#/docs) never overflow horizontally. */
+@media (max-width: 1150px) {
+  .VPNavBar .VPNavBarMenu,
+  .VPNavBar .VPNavBarAppearance,
+  .VPNavBar .VPNavBarSocialLinks,
+  .VPNavBar .VPNavBarExtra {
+    display: none !important;
+  }
+
+  .VPNavBar .VPNavBarHamburger {
+    display: flex !important;
+  }
+
+  .VPNavScreen {
+    display: block !important;
+  }
+}
