@@ -67,7 +67,7 @@ const stubs: Record<string, any> = Object.fromEntries(
     .map(n => [n, keepClass()]),
 )
 const setScrollPosition = jest.fn()
-stubs.QScrollArea = defineComponent({
+const UiScrollAreaStub = defineComponent({
   emits: ['scroll'],
   methods: {
     getScrollTarget: () => ({ scrollTop: 0, scrollHeight: 900 }),
@@ -81,6 +81,17 @@ stubs.QScrollArea = defineComponent({
     )
   },
 })
+stubs.QScrollArea = UiScrollAreaStub
+stubs.UiScrollArea = UiScrollAreaStub
+stubs.UiPageContainer = keepClass()
+stubs.UiPage = keepClass()
+stubs.UiFooter = keepClass()
+stubs.UiBanner = keepClass()
+stubs.UiButton = keepClass('button')
+stubs.UiCard = keepClass()
+stubs.UiIcon = keepClass('span')
+stubs.UiPageSticky = keepClass()
+stubs.UiInnerLoading = keepClass()
 const Blank = defineComponent({ setup: () => () => h('div') })
 const MessageStub = defineComponent({
   inheritAttrs: false,
@@ -104,17 +115,72 @@ const BannerStackStub = defineComponent({
     ])
   },
 })
-const ResizeObserverStub = defineComponent({
-  name: 'QResizeObserver',
-  emits: ['resize'],
-  setup: () => () => h('span', { 'data-testid': 'banner-resize-observer' }),
-})
+const observedResizeCallbacks = new Map<Element, ResizeObserverCallback>()
+
+class MockResizeObserver {
+  private callback: ResizeObserverCallback
+  private targets = new Set<Element>()
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback
+  }
+  observe(target: Element) {
+    this.targets.add(target)
+    observedResizeCallbacks.set(target, this.callback)
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target)
+    if (observedResizeCallbacks.get(target) === this.callback) {
+      observedResizeCallbacks.delete(target)
+    }
+  }
+  disconnect() {
+    for (const target of this.targets) {
+      if (observedResizeCallbacks.get(target) === this.callback) {
+        observedResizeCallbacks.delete(target)
+      }
+    }
+    this.targets.clear()
+  }
+}
+
+;(
+  globalThis as typeof globalThis & { ResizeObserver?: typeof ResizeObserver }
+).ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+
+function makeObserverProxy(
+  wrapper: { get: (selector: string) => { element: Element } },
+  selector: string,
+) {
+  return {
+    vm: {
+      $emit(_event: 'resize', size: { width: number; height: number }) {
+        const el = wrapper.get(selector).element
+        const cb = observedResizeCallbacks.get(el)
+        if (!cb) {
+          throw new Error(`No ResizeObserver registered for ${selector}`)
+        }
+        cb(
+          [
+            {
+              target: el,
+              contentRect: {
+                width: size.width,
+                height: size.height,
+              } as DOMRectReadOnly,
+            } as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        )
+      },
+    },
+  }
+}
 
 // The page has two observers: the banner overlay's and the message list's.
 const bannerObserver = (wrapper: { get: (selector: string) => any }) =>
-  wrapper.get('.chat-banner-overlay').getComponent(ResizeObserverStub)
+  makeObserverProxy(wrapper, '.chat-banner-overlay')
 const listObserver = (wrapper: { get: (selector: string) => any }) =>
-  wrapper.get('.chat-message-list').getComponent(ResizeObserverStub)
+  makeObserverProxy(wrapper, '.chat-message-list')
 
 function message(payloadDigest: string) {
   return {
@@ -142,7 +208,16 @@ async function mountChat(messages: ReturnType<typeof message>[] = []) {
         ChatMessageComponent: MessageStub,
         ChatMessageReply: Blank,
         ChatBannerStack: BannerStackStub,
-        QResizeObserver: ResizeObserverStub,
+        UiPageContainer: keepClass(),
+        UiPage: keepClass(),
+        UiFooter: keepClass(),
+        UiScrollArea: UiScrollAreaStub,
+        UiBanner: keepClass(),
+        UiButton: keepClass('button'),
+        UiCard: keepClass(),
+        UiIcon: keepClass('span'),
+        UiPageSticky: keepClass(),
+        UiInnerLoading: keepClass(),
       },
       mocks: {
         $route: { params: { address: DEALER } },

@@ -115,36 +115,32 @@ describe('Forum.vue outage and degraded states (#533)', () => {
             template:
               '<div class="forum-post-stub" :data-digest="message.payloadDigest">{{ message.entries[0]?.message }}</div>',
           },
-          QSpinnerPuff: {
-            name: 'QSpinnerPuff',
-            template: '<div class="q-spinner-puff-stub" />',
+          UiSpinner: {
+            name: 'UiSpinner',
+            template: '<div class="ui-spinner-stub" />',
           },
-          QBanner: {
-            name: 'QBanner',
+          UiBanner: {
+            name: 'UiBanner',
             template:
-              '<div class="q-banner" role="alert"><slot name="avatar" /><slot /><slot name="action" /></div>',
+              '<div class="ui-banner" role="alert"><slot name="avatar" /><slot /><slot name="action" /></div>',
           },
-          QBtn: {
-            name: 'QBtn',
+          UiButton: {
+            name: 'UiButton',
             props: ['label', 'loading'],
             template:
               '<button :disabled="loading">{{ label }}<slot /></button>',
           },
-          QIcon: {
-            name: 'QIcon',
+          UiIcon: {
+            name: 'UiIcon',
             props: ['name'],
             template: '<i :data-icon="name">{{ name }}</i>',
           },
-          QChip: {
-            name: 'QChip',
+          UiChip: {
+            name: 'UiChip',
             props: ['removable'],
             emits: ['remove'],
             template:
-              '<span class="q-chip"><slot /><button v-if="removable" class="chip-remove" @click="$emit(\'remove\')">x</button></span>',
-          },
-          QSpace: {
-            name: 'QSpace',
-            template: '<span class="q-space" />',
+              '<span class="ui-chip"><slot /><button v-if="removable" class="chip-remove" @click="$emit(\'remove\')">x</button></span>',
           },
         },
       },
@@ -156,7 +152,7 @@ describe('Forum.vue outage and degraded states (#533)', () => {
     expect(store.hasFetchedOnce).toBe(false)
     const wrapper = mountForum()
 
-    expect(wrapper.find('.q-spinner-puff-stub').exists()).toBe(true)
+    expect(wrapper.find('.ui-spinner-stub').exists()).toBe(true)
     expect(wrapper.find('[data-test="forum-outage-state"]').exists()).toBe(
       false,
     )
