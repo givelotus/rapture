@@ -298,15 +298,7 @@ export default configure(ctx => {
       // ticket #42: separate from 'setup-apis' (the pre-existing Lotus boot sequence) -- see this
       // boot file's own header comment for why.
       'direct-messages',
-      // Was `ctx.mode.electron ? 'electron' : 'capacitor'` -- an unconditional fallback that
-      // loaded the capacitor boot file (and its `@capacitor/core` import) for *any* non-electron
-      // mode, including plain SPA. Under webpack this silently resolved anyway; found live under
-      // Vite (ticket #51 migration) as `Failed to resolve import "@capacitor/core"` for an SPA
-      // dev server that was never going to run on a device at all. Loading platform-specific boot
-      // code outside its actual platform never made sense regardless of whether a bundler happens
-      // to tolerate it -- scoped to the modes that are actually true instead.
       ctx.mode.electron && 'electron',
-      ctx.mode.capacitor && 'capacitor',
     ].filter(Boolean),
 
     // https://quasar.dev/quasar-cli/quasar-conf-js#Property%3A-css
@@ -336,11 +328,6 @@ export default configure(ctx => {
 
       // Quasar plugins
       plugins: ['Notify', 'Loading', 'Dialog'],
-
-      // Android's Back button is boot/capacitor.ts's (utils/navigation handleHardwareBack).
-      config: {
-        capacitor: { backButton: false },
-      },
     },
 
     // https://quasar.dev/quasar-cli/cli-documentation/supporting-ie
@@ -786,12 +773,6 @@ export default configure(ctx => {
     // Full list of options: https://quasar.dev/quasar-cli/developing-cordova-apps/configuring-cordova
     cordova: {
       // noIosLegacyBuildFlag: true, // uncomment only if you know what you are doing
-    },
-
-    // Full list of options: https://quasar.dev/quasar-cli/developing-capacitor-apps/configuring-capacitor
-    capacitor: {
-      hideSplashscreen: true,
-      iosStatusBarPadding: true,
     },
 
     // Full list of options: https://quasar.dev/quasar-cli/developing-electron-apps/configuring-electron
