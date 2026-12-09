@@ -1007,7 +1007,7 @@ export const rawFrFR = {
     backToConversations: 'Retour aux conversations',
     selectChatOrAddContact:
       'Sélectionnez une conversation ou ajoutez un contact pour commencer à échanger.',
-    searchPlaceholder: 'Rechercher messages, sujets, contacts…',
+    searchPlaceholder: 'Rechercher…',
     searchShortcut: '{placeholder} (raccourci ⌘K)',
     clearSearch: 'Effacer la recherche',
     noSearchResults: 'Aucun message ou conversation correspondant trouvé.',
@@ -1537,6 +1537,7 @@ export const rawFrFR = {
       'Un paiement annoncé par un expéditeur ({amount}) n’est pas arrivé.',
   },
   setup: {
+    localAccountReady: 'Compte local prêt.',
     loginOrSignUp: 'Connexion/Inscription',
     welcome: 'Bienvenue',
     welcomeToStampChat: 'Bienvenue sur Frank !',
@@ -2390,6 +2391,7 @@ export const rawFrFR = {
       'Impossible de vérifier les mises à jour. Veuillez réessayer.',
     reloadAndClearCache: 'Recharger et vider le cache',
     clearCacheConfirm: 'Voulez-vous vraiment vider le cache et recharger ?',
+    clearCacheConfirmAction: 'Confirmer',
     frankTitle: 'À propos de Frank',
     frankIntro:
       'Frank est une messagerie cryptographique décentralisée et souveraine conçue pour {network}, prolongeant et faisant évoluer le protocole Stamp. Elle combine des identités cryptographiques sans permission avec une résistance économique réelle au spam.',
