@@ -330,7 +330,7 @@ export function ensureManifestIcons(targetDir, manifest) {
  *    Chrome, Safari, and Firefox do NOT make the popup window visible until the document finishes
  *    parsing `<head>` scripts and fires `DOMContentLoaded` / `window.onload` so the browser can
  *    measure the popup's layout dimensions. If `index.html` contains a static `<script type="module">`
- *    importing a multi-megabyte bundle (`ethers`, `@noble/*`, `vue`, `quasar`, `level-js`), the
+ *    importing a multi-megabyte bundle (`ethers`, `@noble/*`, `vue`, `reka-ui`, `level-js`), the
  *    browser blocks `window.onload` until the entire static module graph is fetched, parsed, and
  *    evaluated—causing a 1–2 second dead pause after clicking the icon before the popup even appears.
  *    `transformExtensionIndexHtml()` above fixes this by setting explicit `400x600` inline CSS
