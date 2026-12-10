@@ -201,10 +201,7 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
       method: string
       body: Record<string, unknown>
     }> = []
-    const fetchMock = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    const fetchMock = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString()
       const method = (init?.method ?? 'GET').toUpperCase()
       const parsed = JSON.parse(String(init?.body ?? '{}'))

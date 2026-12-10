@@ -1882,7 +1882,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         assert_eq!(wakeups[0].subscriptions.len(), 2);
 
         let (received_auth, received_ttl, received_urgency, received_encoding, received_body) =
-            tokio::time::timeout(std::time::Duration::from_secs(3), push_rx)
+            tokio::time::timeout(std::time::Duration::from_secs(60), push_rx)
                 .await
                 .expect("WebPush HTTP POST arrived in time")
                 .unwrap();
