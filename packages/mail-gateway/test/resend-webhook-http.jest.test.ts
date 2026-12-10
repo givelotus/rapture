@@ -67,4 +67,51 @@ describe('journaled Resend HTTP host', () => {
       await server.stop();
     }
   });
+
+  it('serves GET /.well-known/handle.json (open-handle/1) alongside /.well-known/cashweb.json with CORS and Cache-Control headers', async () => {
+    const handle = jest.fn(async () => ({ kind: 'admitted' as const, admissions: [] }));
+    const server = new ResendWebhookHttp({
+      importer: { handle } as unknown as ResendInboundWebhook,
+      port: 0,
+      host: '127.0.0.1',
+      directoryUrl: 'https://dir.signet.mx',
+      relayUrl: 'https://relay.signet.mx',
+      mailGatewayDomain: 'signet.mx',
+      network: 'mainnet',
+    });
+    await server.start();
+    try {
+      const base = server.address();
+      const handleResp = await fetch(`${base}/.well-known/handle.json`);
+      expect(handleResp.status).toBe(200);
+      expect(handleResp.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(handleResp.headers.get('access-control-allow-origin')).toBe('*');
+      expect(handleResp.headers.get('cache-control')).toBe('public, max-age=3600');
+      expect(await handleResp.json()).toEqual({
+        version: 1,
+        directory: 'https://dir.signet.mx',
+        relay: 'https://relay.signet.mx',
+        mail_gateway: 'signet.mx',
+        network: 'mainnet',
+      });
+
+      const cashwebResp = await fetch(`${base}/.well-known/cashweb.json`);
+      expect(cashwebResp.status).toBe(200);
+      expect(await cashwebResp.json()).toEqual({
+        version: 1,
+        relay: 'https://relay.signet.mx',
+        mail_gateway: 'signet.mx',
+        network: 'mainnet',
+      });
+
+      const optionsResp = await fetch(`${base}/.well-known/handle.json`, { method: 'OPTIONS' });
+      expect(optionsResp.status).toBe(204);
+      expect(optionsResp.headers.get('access-control-allow-origin')).toBe('*');
+
+      const postResp = await fetch(`${base}/.well-known/handle.json`, { method: 'POST' });
+      expect(postResp.status).toBe(405);
+    } finally {
+      await server.stop();
+    }
+  });
 });

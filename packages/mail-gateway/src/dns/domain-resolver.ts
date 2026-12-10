@@ -45,10 +45,12 @@ export function normalizeDomain(domain: string): string {
 }
 
 /**
- * Resolves dual-protocol Frank domain routing information:
- * 1. Resolves DNS SRV `_cashweb._tcp.<domain>` for native Frank federated Cashweb relays.
- *    Checks the legacy label if the canonical label is absent. If resolution yields no relay, provides fallback heuristic `relay.<domain>:443`.
- * 2. Resolves DNS MX `<domain>` for standard Internet email delivery to the Frank Email Gateway.
+ * Resolves dual-protocol domain routing information (`open-handle/1` §3.2 & §3.4):
+ * 1. Resolves DNS SRV `_handle._tcp.<domain>`, falling back to transition label
+ *    `_cashweb._tcp.<domain>` only when `_handle._tcp` is absent (`ENODATA`/`ENOTFOUND`/empty).
+ *    Legacy `_frank._tcp` is retired and never queried.
+ *    If resolution yields no relay, provides fallback heuristic `relay.<domain>:443`.
+ * 2. Resolves DNS MX `<domain>` for standard Internet email delivery to the Email Gateway.
  */
 export async function resolveFrankDomain(
   domain: string,
@@ -64,13 +66,14 @@ export async function resolveFrankDomain(
     (async () => {
       let records: dns.SrvRecord[];
       try {
-        records = await resolveSrvFn(`_cashweb._tcp.${normalizedDomain}`);
+        records = await resolveSrvFn(`_handle._tcp.${normalizedDomain}`);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== 'ENODATA' && code !== 'ENOTFOUND') throw error;
         records = [];
       }
-      return records.length ? records : resolveSrvFn(`_frank._tcp.${normalizedDomain}`);
+      if (records.length > 0) return records;
+      return resolveSrvFn(`_cashweb._tcp.${normalizedDomain}`);
     })(),
     resolveMxFn(normalizedDomain),
   ]);
