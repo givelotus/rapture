@@ -32,6 +32,17 @@ describePluginContract({
       },
       preview: 'Contact state',
     },
+    {
+      item: {
+        type: 'contact-state',
+        address: CONTACT,
+        present: true,
+        setAt: 1760000000002,
+        inboundWakeupToken: 'aa'.repeat(32),
+        outboundWakeupToken: 'bb'.repeat(32),
+      },
+      preview: 'Contact state',
+    },
   ],
 })
 

@@ -494,6 +494,7 @@ async function apply(
                   {
                     type: 'conversation-state',
                     conversationId: step.conversationId,
+                    kind: 'direct',
                     peer: chats.conversations[step.conversationId].address,
                     clearedBefore: step.deletedAt,
                   },

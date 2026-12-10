@@ -29,11 +29,46 @@ export class PasskeyAccountError extends Error {
 }
 
 export const PASSKEY_PRF_SALT_DOMAIN = DEFAULT_PRF_DOMAIN_TAG
+export const PASSKEY_BACKUP_ID_DOMAIN = 'frank-passkey-backup-id-v1'
 /**
  * Pre-user format break: replaces legacy 1-layer `frank.passkey-prf.vaults.v1`
  * with the converged 2-layer DEK+KEK `@givelotus/passkey-envelope` format.
  */
 export const PASSKEY_WRAPPED_VAULT_STORAGE_KEY = 'frank.passkey-prf.vaults.v2'
+
+/**
+ * Derives an unguessable, PRF-scoped relay backup lookup capability:
+ * `SHA256("frank-passkey-backup-id-v1" || prfOutput)` (lowercase 64-char hex).
+ *
+ * Scoped strictly to the synced WebAuthn PRF output (never `credentialId` or wallet address)
+ * so a second device can locate an opt-in encrypted passkey-envelope backup without leaking
+ * account identity to the relay.
+ */
+export async function derivePasskeyBackupId(
+  prfOutput: Uint8Array,
+): Promise<string> {
+  if (!(prfOutput instanceof Uint8Array) || prfOutput.byteLength !== 32) {
+    throw new PasskeyAccountError('prf')
+  }
+  if (typeof globalThis.crypto?.subtle?.digest !== 'function') {
+    throw new PasskeyAccountError('unsupported')
+  }
+  const prefix = new TextEncoder().encode(PASSKEY_BACKUP_ID_DOMAIN)
+  const preimage = new Uint8Array(prefix.byteLength + prfOutput.byteLength)
+  preimage.set(prefix, 0)
+  preimage.set(prfOutput, prefix.byteLength)
+  try {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', preimage)
+    const bytes = new Uint8Array(digest)
+    let hex = ''
+    for (let i = 0; i < bytes.byteLength; i++) {
+      hex += bytes[i]!.toString(16).padStart(2, '0')
+    }
+    return hex
+  } finally {
+    preimage.fill(0)
+  }
+}
 
 export interface PasskeyCredentialSlotMeta {
   /** Base64url-encoded WebAuthn credential ID. */

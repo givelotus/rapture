@@ -326,6 +326,7 @@ describe('a conversation deleted on one device', () => {
       {
         type: 'conversation-state',
         conversationId: WITH_PEER,
+        kind: 'direct',
         peer: PEER,
         clearedBefore: 2000,
       },
@@ -745,6 +746,7 @@ describe('a conversation deleted on one device', () => {
     const forged: MessageItem = {
       type: 'conversation-state',
       conversationId: WITH_PEER,
+      kind: 'direct',
       peer: PEER,
       clearedBefore: 9000,
     }
@@ -809,6 +811,7 @@ describe('a conversation read on one device', () => {
       {
         type: 'conversation-state',
         conversationId: WITH_PEER,
+        kind: 'direct',
         peer: PEER,
         readUpTo: 2000,
       },
@@ -1080,6 +1083,7 @@ describe('a conversation subject set on one device', () => {
       {
         type: 'conversation-state',
         conversationId: WITH_PEER,
+        kind: 'direct',
         peer: PEER,
         subject: 'Audit thread',
         subjectSetAt: 2500,
@@ -1307,5 +1311,123 @@ describe('a conversation subject set on one device', () => {
       await deliver(rowByRow, ...order.map(each => [each]))
       expect(shown(rowByRow)).toEqual(shown(one))
     }
+  })
+
+  it('syncs conversation-scoped mute across devices via conversation-state notes', async () => {
+    const one = device('mute-one')
+    const two = device('mute-two')
+    await deliver(one, HISTORY)
+    await deliver(two, HISTORY)
+
+    at(5000)
+    await on(one, chats =>
+      chats.setConversationMute({
+        conversationId: WITH_PEER,
+        duration: '1h',
+        now: 5000,
+      }),
+    )
+    const muteNote = await notes(one)
+    expect(muteNote).toHaveLength(1)
+    expect(muteNote[0].message.items[0]).toMatchObject({
+      type: 'conversation-state',
+      conversationId: WITH_PEER,
+      kind: 'direct',
+      peer: PEER,
+      mutedUntil: 5000 + 60 * 60 * 1000,
+      mutedSetAt: 5000,
+    })
+
+    await deliver(two, muteNote)
+    expect(two.chats.conversations[WITH_PEER]?.mutedUntil).toBe(
+      5000 + 60 * 60 * 1000,
+    )
+
+    at(6000)
+    await on(two, chats =>
+      chats.setConversationMute({
+        conversationId: WITH_PEER,
+        duration: 'unmute',
+        now: 6000,
+      }),
+    )
+    const unmuteNote = await notes(two)
+    await deliver(one, unmuteNote)
+    expect(one.chats.conversations[WITH_PEER]?.mutedUntil).toBe(0)
+  })
+
+  it('buffers unseen kind:group notes without fabricating kind:direct conversations and notes group readUpTo/mute/left', async () => {
+    const GROUP_ID = 'cd'.repeat(32)
+    const GROUP_CONV_ID = '22222222-2222-4222-8222-222222222222'
+    const two = device('group-two')
+    const unseenGroupNote: ConversationStateItem = {
+      type: 'conversation-state',
+      conversationId: GROUP_CONV_ID,
+      kind: 'group',
+      groupId: GROUP_ID,
+      readUpTo: 4200,
+      mutedUntil: 9999999999999,
+      mutedSetAt: 4201,
+      membershipStatus: 'left',
+      membershipStatusSetAt: 4202,
+    }
+    await on(two, chats =>
+      chats.applyConversationStateExclusive(unseenGroupNote, ME),
+    )
+    // Must NOT fabricate a kind:'direct' conversation for an unseen group!
+    expect(two.chats.conversations[GROUP_CONV_ID]).toBeUndefined()
+    expect(two.chats.pendingGroupStates[GROUP_CONV_ID]).toMatchObject({
+      groupId: GROUP_ID,
+      readUpTo: 4200,
+      mutedUntil: 9999999999999,
+      membershipStatus: 'left',
+    })
+
+    // On a device that HAS the group conversation, readUpTo uses group address and emits kind:'group' note.
+    const one = device('group-one')
+    const groupAddr = `group:${GROUP_ID}`
+    await on(one, chats => {
+      chats.conversations[GROUP_CONV_ID] = {
+        id: GROUP_CONV_ID,
+        kind: 'group',
+        address: groupAddr,
+        groupId: GROUP_ID,
+        membershipStatus: 'joined',
+        participants: [ME, PEER],
+        messages: [
+          {
+            outbound: false,
+            senderAddress: PEER,
+            destinationAddress: groupAddr,
+            serverTime: 3500,
+            receivedTime: 3500,
+            payloadDigest: 'grp-msg-1',
+            items: [{ type: 'text', text: 'hello group' }],
+            stampValue: 0,
+          },
+        ],
+        totalUnreadMessages: 1,
+        totalUnreadValue: 0,
+        totalValue: 0,
+        lastReceived: 3500,
+        lastRead: 3500,
+      }
+      chats.setConversationMute({
+        conversationId: GROUP_CONV_ID,
+        duration: '8h',
+        now: 5000,
+      })
+    })
+    const grpNotes = await notes(one)
+    expect(grpNotes).toHaveLength(1)
+    expect(grpNotes[0].message.items[0]).toMatchObject({
+      type: 'conversation-state',
+      conversationId: GROUP_CONV_ID,
+      kind: 'group',
+      groupId: GROUP_ID,
+      readUpTo: 3500,
+      mutedUntil: 5000 + 8 * 60 * 60 * 1000,
+      mutedSetAt: 5000,
+    })
   })
 })

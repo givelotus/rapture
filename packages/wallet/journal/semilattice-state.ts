@@ -753,7 +753,8 @@ export function eventToDeltaState(event: JournalEvent): JournalSemilatticeState 
 
     case 'conversation-state': {
       const { item } = event
-      const base = createBottomConversationState(item.conversationId, item.peer)
+      const peerOrGroup = item.peer ?? (item.groupId ? `group:${item.groupId}` : '')
+      const base = createBottomConversationState(item.conversationId, peerOrGroup)
       const hasSubject =
         item.subject !== undefined && item.subjectSetAt !== undefined
       const conv: ConversationSemilatticeState = {

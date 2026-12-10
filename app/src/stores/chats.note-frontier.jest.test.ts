@@ -46,6 +46,7 @@ const ID = '11111111-1111-4111-8111-111111111111'
 const note: ConversationStateItem = {
   type: 'conversation-state',
   conversationId: ID,
+  kind: 'direct',
   peer: PEER,
   clearedBefore: 50,
   readUpTo: 200,

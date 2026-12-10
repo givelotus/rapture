@@ -5517,6 +5517,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           {
             type: 'conversation-state',
             conversationId: THEIR_ID,
+            kind: 'direct',
             peer: RECIPIENT_ADDRESS,
             clearedBefore: cleared,
           },
@@ -5533,6 +5534,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           {
             type: 'conversation-state',
             conversationId: THEIR_ID,
+            kind: 'direct',
             peer: RECIPIENT_ADDRESS,
             clearedBefore: cleared,
           },

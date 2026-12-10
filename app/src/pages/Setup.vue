@@ -73,6 +73,46 @@
           >
             {{ error }}
           </p>
+          <UiCard
+            v-if="
+              passkeyNotFound &&
+              !tabCoordinator.otherTabActive &&
+              account.status !== 'standby'
+            "
+            flat
+            bordered
+            class="q-mb-md"
+            data-test="passkey-not-found-recovery-sheet"
+          >
+            <UiCardSection class="q-pb-xs">
+              <div class="text-subtitle2">
+                {{ $t('accountRecovery.passkey_not_found_sheet_title') }}
+              </div>
+              <p class="text-body2 q-mt-xs q-mb-none">
+                {{ $t('accountRecovery.passkey_not_found_sheet_body') }}
+              </p>
+            </UiCardSection>
+            <UiCardSection class="column q-gutter-sm">
+              <UiButton
+                color="primary"
+                unelevated
+                no-caps
+                icon="devices"
+                :label="$t('accountRecovery.passkey_not_found_pair_device')"
+                to="/pair-device/receive"
+                data-test="passkey-recovery-pair-device"
+              />
+              <UiButton
+                outline
+                color="primary"
+                no-caps
+                icon="key"
+                :label="$t('accountRecovery.passkey_not_found_restore_code')"
+                to="/setup?mode=restore"
+                data-test="passkey-recovery-restore-code"
+              />
+            </UiCardSection>
+          </UiCard>
           <UiButton
             v-if="
               (account.status === 'locked' ||
@@ -1206,6 +1246,7 @@ const heading = ref<HTMLElement>()
 const busy = ref(false)
 const activating = ref(false)
 const error = ref('')
+const passkeyNotFound = ref(false)
 const threshold = ref<2 | 3>(2)
 const shareCount = ref<3 | 5>(3)
 const shareIndex = ref(0)
@@ -1290,6 +1331,7 @@ function changeMode(value: Mode) {
   }
   mode.value = value
   error.value = ''
+  passkeyNotFound.value = false
   focus()
 }
 function cancel() {
@@ -1390,6 +1432,7 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
     activeChain.chainIdentifier === chainIdentifier
   busy.value = true
   error.value = ''
+  passkeyNotFound.value = false
   try {
     await work(isCurrent)
   } catch (failure) {
@@ -1404,6 +1447,8 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
       if (!wasLegacy && !isVerification) {
         mode.value = 'choice'
       }
+      passkeyNotFound.value =
+        failure instanceof PasskeyAccountError && failure.code === 'not_found'
       error.value =
         failure instanceof PasskeyAccountError
           ? t(`accountRecovery.passkey_${failure.code}`)

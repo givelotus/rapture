@@ -364,6 +364,7 @@ export const NEVER_FROM_A_PEER_SAMPLES: MessageItem[] = [
   {
     type: 'conversation-state',
     conversationId: '123e4567-e89b-52d3-a456-426614174000',
+    kind: 'direct',
     peer: '0x' + 'b2'.repeat(20),
     clearedBefore: 1760000000000,
   },

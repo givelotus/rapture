@@ -10,6 +10,7 @@ import {
   addPasskeyKekSlot,
   bytesToBase64Url,
   createPasskeyWrappedVault,
+  derivePasskeyBackupId,
   generateIndependentCodex32Root,
   getPasskeyAccountRoot,
   removePasskeyKekSlot,
@@ -153,4 +154,19 @@ test('supports Multi-KEK wrap enrollment and removal without rotating the seed',
   )
   const stillWorks = await unlockPasskeyWrappedVault(v3, cred2, prf2)
   assert.deepEqual(Buffer.from(stillWorks), Buffer.from(seed))
+})
+
+test('derivePasskeyBackupId produces deterministic 64-hex PRF-scoped capability and rejects bad input', async () => {
+  const prfA = new Uint8Array(32).fill(0x42)
+  const prfB = new Uint8Array(32).fill(0x43)
+  const idA1 = await derivePasskeyBackupId(prfA)
+  const idA2 = await derivePasskeyBackupId(prfA)
+  const idB = await derivePasskeyBackupId(prfB)
+  assert.match(idA1, /^[0-9a-f]{64}$/)
+  assert.equal(idA1, idA2)
+  assert.notEqual(idA1, idB)
+  await assert.rejects(
+    () => derivePasskeyBackupId(new Uint8Array(16)),
+    (err: unknown) => err instanceof PasskeyAccountError && err.code === 'prf',
+  )
 })

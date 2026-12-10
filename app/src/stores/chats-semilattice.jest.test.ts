@@ -225,6 +225,7 @@ describe('chats store semilattice convergence & outbox/tombstone/checkpoint note
       item: {
         type: 'conversation-state',
         conversationId: CONV_ID,
+        kind: 'direct',
         peer: PEER_ADDRESS,
         clearedBefore: 1_500,
         readUpTo: 1_500,

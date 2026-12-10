@@ -406,24 +406,57 @@ export interface ReceivedCoinItem {
  * `peer` is the conversation's peer address, so a frontend that has not seen the conversation
  * yet can record the fact for it.
  */
+export type ConversationStateKind = 'direct' | 'group'
+
+export type ConversationMembershipStatus =
+  | 'invited'
+  | 'joined'
+  | 'declined'
+  | 'left'
+  | 'removed'
+
+/**
+ * What one frontend of an account notes to the account's other frontends about one conversation.
+ * Carried in a self-addressed note (`SELF_ONLY_ITEM_TYPES`), so every device converges on the
+ * same conversation state (direct or group) regardless of delivery order:
+ * - `clearedBefore`: the conversation was deleted with everything up to this relay time (ms).
+ *   The latest wins.
+ * - `readUpTo`: messages from others up to this relay time (ms) have been read. The highest wins.
+ * - `subject` with `subjectSetAt` (`direct` only): the conversation's subject was set to this text
+ *   (empty: removed) at this time (ms). Later time wins; tie breaks by greater text.
+ * - `mutedUntil` with `mutedSetAt`: mute deadline in epoch ms (`0` = unmuted, `MAX_TIMESTAMP_MS` =
+ *   forever) set at `mutedSetAt` (ms). Later `mutedSetAt` wins; tie breaks by greater `mutedUntil`.
+ * - `membershipStatus` with `membershipStatusSetAt` (`group` only): local group membership state
+ *   (e.g. `'left'`, `'joined'`, `'removed'`) set at `membershipStatusSetAt` (ms). Later wins.
+ */
 export interface ConversationStateItem {
   type: 'conversation-state'
   /** 16 bytes as lowercase `8-4-4-4-12` text. */
   conversationId: string
-  peer: string
+  /** Whether this conversation is a direct (or email-gateway) thread or a group. */
+  kind: ConversationStateKind
+  /** Canonical peer address (`direct` only). */
+  peer?: string
+  /** 32-byte lowercase hex group ID (`group` only). */
+  groupId?: string
   clearedBefore?: number
   readUpTo?: number
   subject?: string
   subjectSetAt?: number
+  mutedUntil?: number
+  mutedSetAt?: number
+  membershipStatus?: ConversationMembershipStatus
+  membershipStatusSetAt?: number
 }
 
 /**
  * What one frontend of an account notes to the account's other frontends about one contact: the
- * user added it (`present: true`) or removed it (`present: false`) at `setAt` (ms). Carried in a
- * note the account sends itself, so every frontend, and one restored later from the seed, ends
- * with the same contacts. The later `setAt` wins; at the same time a removal wins. A note may be
- * applied twice and notes may be applied in any order. It carries no profile: each frontend reads
- * that from the directory.
+ * user added it (`present: true`) or removed it (`present: false`) at `setAt` (ms), along with
+ * any bilateral wakeup token preimages exchanged with the peer. Carried in a note the account
+ * sends itself, so every frontend, and one restored later from the seed, ends with the same
+ * contacts. The later `setAt` wins; at the same time a removal wins. A note may be applied twice
+ * and notes may be applied in any order. It carries no profile: each frontend reads that from the
+ * directory. Mute is strictly conversation-scoped on `ConversationStateItem`.
  */
 export interface ContactStateItem {
   type: 'contact-state'
@@ -431,6 +464,10 @@ export interface ContactStateItem {
   address: string
   present: boolean
   setAt: number
+  /** 32-byte hex wakeup token preimage we issued to this contact. */
+  inboundWakeupToken?: string
+  /** 32-byte hex wakeup token preimage this contact issued to us. */
+  outboundWakeupToken?: string
 }
 
 /**

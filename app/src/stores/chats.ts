@@ -45,7 +45,9 @@ import { desktopNotify } from '../utils/notifications'
 import {
   acknowledgeServiceWorkerWakeupHandled,
   deriveLocalPeerWakeupCapabilitySync,
+  requestRelayNotificationPolicySync,
 } from '../utils/webpush-sync'
+import { MAX_TIMESTAMP_MS } from '@frank/cashweb/message-items/cbor-fields'
 import { store } from '../adapters/level-message-store'
 import {
   isChainAddress,
@@ -449,12 +451,77 @@ export interface Conversation {
    * mailbox does not say so yet. Cleared once the note is sent, or a later subject replaces
    * this one. */
   subjectToNote?: boolean
+  /** Mute deadline in epoch ms (`0` or unset = unmuted; `CONVERSATION_MUTE_FOREVER_MS` = forever). */
+  mutedUntil?: number
+  /** Timestamp (ms) when `mutedUntil` was last changed (LWW conflict resolution). */
+  mutedSetAt?: number
+  /** Mute state changed locally and has not yet been noted to the self-mailbox. */
+  mutedToNote?: boolean
+  /** Timestamp (ms) when `membershipStatus` was last changed locally (LWW for group sync). */
+  membershipStatusSetAt?: number
+  /** Group membership status changed locally and has not yet been noted to the self-mailbox. */
+  membershipStatusToNote?: boolean
   /** The account whose user last deleted, named or created this conversation on this device
    * (`accountTag`). Only that account notes the deletion and the subject: the store can still
    * hold conversations of an account that was replaced here. */
   actedBy?: string
   verifiedGateway?: boolean
   screenerStatus?: 'pending' | 'approved' | 'dismissed'
+}
+
+export const CONVERSATION_MUTE_FOREVER_MS = MAX_TIMESTAMP_MS
+export const CONVERSATION_MUTE_1H_MS = 60 * 60 * 1000
+export const CONVERSATION_MUTE_8H_MS = 8 * 60 * 60 * 1000
+export type ConversationMuteDuration = '1h' | '8h' | 'forever' | 'unmute'
+
+export function isConversationMuted(
+  conv: Pick<Conversation, 'mutedUntil'> | null | undefined,
+  now = Date.now(),
+): boolean {
+  return Boolean(conv?.mutedUntil && conv.mutedUntil > now)
+}
+
+export function muteReplaces(
+  current: Pick<Conversation, 'mutedUntil' | 'mutedSetAt'>,
+  mutedUntil: number,
+  mutedSetAt: number,
+): boolean {
+  const currentAt = current.mutedSetAt ?? -1
+  if (mutedSetAt > currentAt) return true
+  if (mutedSetAt < currentAt) return false
+  return mutedUntil > (current.mutedUntil ?? 0)
+}
+
+const MEMBERSHIP_STATUS_RANK: Record<GroupMembershipStatus, number> = {
+  invited: 0,
+  joined: 1,
+  declined: 2,
+  left: 3,
+  removed: 4,
+}
+
+export function membershipStatusReplaces(
+  current: Pick<Conversation, 'membershipStatus' | 'membershipStatusSetAt'>,
+  status: GroupMembershipStatus,
+  setAt: number,
+): boolean {
+  const currentAt = current.membershipStatusSetAt ?? -1
+  if (setAt > currentAt) return true
+  if (setAt < currentAt) return false
+  const currentRank = current.membershipStatus
+    ? MEMBERSHIP_STATUS_RANK[current.membershipStatus]
+    : -1
+  return MEMBERSHIP_STATUS_RANK[status] > currentRank
+}
+
+export interface PendingGroupConversationState {
+  groupId: string
+  clearedBefore?: number
+  readUpTo?: number
+  mutedUntil?: number
+  mutedSetAt?: number
+  membershipStatus?: GroupMembershipStatus
+  membershipStatusSetAt?: number
 }
 
 import {
@@ -530,6 +597,7 @@ export interface State {
   logicalMessages: Record<string, LogicalMessageRecord | undefined>
   lastReceived: number | null
   composeFocusRequest: ComposeFocusRequest | null
+  pendingGroupStates: Record<string, PendingGroupConversationState>
 }
 
 /**
@@ -553,6 +621,7 @@ function freshChatsState(): State {
     lastReceived: null,
     activeConversationId: null,
     composeFocusRequest: null,
+    pendingGroupStates: {},
   }
 }
 
@@ -779,21 +848,35 @@ const readNotedAt = new Map<string, number>()
 /**
  * What this device still has to note to the account's other devices about a conversation: the
  * facts it holds beyond what the account's mailbox is known to say. `undefined` when there is
- * nothing to say, and for a conversation with no peer address (a group): only conversations
- * with one peer are noted.
+ * nothing to say. Supports both direct/email conversations (`kind: 'direct'`) and groups
+ * (`kind: 'group'`).
  */
 function conversationStateToNote(
   conversation: Conversation,
   ownAddress: string,
   activeConversationId: string | null,
 ): ConversationStateItem | undefined {
-  if (!isChainAddress(conversation.address)) return undefined
-  const note: ConversationStateItem = {
-    type: 'conversation-state',
-    conversationId: conversation.id,
-    peer: conversation.address,
+  let note: ConversationStateItem
+  if (conversation.kind === 'group') {
+    const rawGroupId =
+      conversation.groupId ?? conversation.groupState?.groupIdHex
+    if (!rawGroupId || !/^[0-9a-f]{64}$/i.test(rawGroupId)) return undefined
+    note = {
+      type: 'conversation-state',
+      conversationId: conversation.id,
+      kind: 'group',
+      groupId: rawGroupId.toLowerCase(),
+    }
+  } else {
+    if (!isChainAddress(conversation.address)) return undefined
+    note = {
+      type: 'conversation-state',
+      conversationId: conversation.id,
+      kind: 'direct',
+      peer: conversation.address,
+    }
   }
-  // A deletion and a subject are noted by the account whose user made them.
+  // A deletion, subject, mute, or group membership status is noted by the account whose user made them.
   const ours =
     conversation.actedBy !== undefined && conversation.actedBy === accountTag()
   const cleared = clearedUpTo(conversation)
@@ -817,9 +900,29 @@ function conversationStateToNote(
     note.subject = usableSubject(conversation.name ?? conversation.topic) ?? ''
     note.subjectSetAt = conversation.nameSetAt ?? 0
   }
+  if (
+    ours &&
+    conversation.mutedToNote &&
+    conversation.mutedSetAt !== undefined
+  ) {
+    note.mutedUntil = Math.trunc(conversation.mutedUntil ?? 0)
+    note.mutedSetAt = Math.trunc(conversation.mutedSetAt)
+  }
+  if (
+    ours &&
+    conversation.membershipStatusToNote &&
+    conversation.kind === 'group' &&
+    conversation.membershipStatus !== undefined &&
+    conversation.membershipStatusSetAt !== undefined
+  ) {
+    note.membershipStatus = conversation.membershipStatus
+    note.membershipStatusSetAt = Math.trunc(conversation.membershipStatusSetAt)
+  }
   return note.clearedBefore === undefined &&
     note.readUpTo === undefined &&
-    note.subject === undefined
+    note.subject === undefined &&
+    note.mutedUntil === undefined &&
+    note.membershipStatus === undefined
     ? undefined
     : note
 }
@@ -830,20 +933,25 @@ function conversationStateToNote(
  * are never unread, and one still on its way carries this device's clock, so `lastRead` itself
  * is not a time the other devices share.) Zero when nothing of the peer's has been read.
  *
- * Only messages sent to `ownAddress` count: this device's store can still hold conversations of
- * an account that was replaced here, and what was read there is not this account's to note.
+ * For direct/email conversations, only messages sent to `ownAddress` count; for group
+ * conversations, messages addressed to the group's own identifier (`conversation.address`) count.
  */
 function readUpTo(conversation: Conversation, ownAddress: string): number {
   let read = 0
-  for (const message of conversation.messages)
+  const isGroup = conversation.kind === 'group'
+  const groupAddrLower = isGroup ? conversation.address.toLowerCase() : ''
+  for (const message of conversation.messages) {
+    if (isOwnMessage(message) || !message.destinationAddress) continue
+    const matchesDestination = isGroup
+      ? message.destinationAddress.toLowerCase() === groupAddrLower
+      : sameCanonicalAddress(message.destinationAddress, ownAddress)
     if (
-      !isOwnMessage(message) &&
-      !!message.destinationAddress &&
-      sameCanonicalAddress(message.destinationAddress, ownAddress) &&
+      matchesDestination &&
       message.serverTime <= conversation.lastRead &&
       message.serverTime > read
     )
       read = message.serverTime
+  }
   return read
 }
 
@@ -870,6 +978,18 @@ function recordNoted(
       (usableSubject(conversation.name ?? conversation.topic) ?? '')
   )
     conversation.subjectToNote = undefined
+  if (
+    note.mutedUntil !== undefined &&
+    note.mutedSetAt === (conversation.mutedSetAt ?? 0) &&
+    note.mutedUntil === (conversation.mutedUntil ?? 0)
+  )
+    conversation.mutedToNote = undefined
+  if (
+    note.membershipStatus !== undefined &&
+    note.membershipStatusSetAt === (conversation.membershipStatusSetAt ?? 0) &&
+    note.membershipStatus === conversation.membershipStatus
+  )
+    conversation.membershipStatusToNote = undefined
 }
 
 /** The ID of the note stating exactly these facts: the same on every device, so two devices
@@ -877,9 +997,13 @@ function recordNoted(
 function conversationNoteId(note: ConversationStateItem): Uint8Array {
   return uuidv5Bytes(
     new Uint8Array(16),
-    `frank-conversation-state:${note.conversationId}:${
+    `frank-conversation-state:${note.kind}:${note.conversationId}:${
       note.clearedBefore ?? ''
-    }:${note.readUpTo ?? ''}:${note.subjectSetAt ?? ''}:${note.subject ?? ''}`,
+    }:${note.readUpTo ?? ''}:${note.subjectSetAt ?? ''}:${note.subject ?? ''}:${
+      note.mutedSetAt ?? ''
+    }:${note.mutedUntil ?? ''}:${note.membershipStatusSetAt ?? ''}:${
+      note.membershipStatus ?? ''
+    }`,
   )
 }
 
@@ -912,6 +1036,7 @@ export type RestorableState = {
   messages?: Record<string, Message | undefined>
   logicalMessages?: Record<string, LogicalMessageRecord | undefined>
   lastReceived: number | null
+  pendingGroupStates?: Record<string, PendingGroupConversationState>
 }
 
 /**
@@ -2010,6 +2135,111 @@ async function adoptPublishedAdminEpochs(
   return true
 }
 
+function mergePendingGroupConversationState(
+  pending: Record<string, PendingGroupConversationState>,
+  id: string,
+  note: ConversationStateItem,
+): void {
+  const groupId = note.groupId?.toLowerCase()
+  if (!groupId) return
+  const existing = pending[id] ?? { groupId }
+  if (existing.groupId !== groupId) return
+  if (note.clearedBefore !== undefined) {
+    existing.clearedBefore = Math.max(
+      existing.clearedBefore ?? -1,
+      note.clearedBefore,
+    )
+  }
+  if (note.readUpTo !== undefined) {
+    existing.readUpTo = Math.max(existing.readUpTo ?? 0, note.readUpTo)
+  }
+  if (
+    note.mutedUntil !== undefined &&
+    note.mutedSetAt !== undefined &&
+    muteReplaces(existing, note.mutedUntil, note.mutedSetAt)
+  ) {
+    existing.mutedUntil = note.mutedUntil
+    existing.mutedSetAt = note.mutedSetAt
+  }
+  if (
+    note.membershipStatus !== undefined &&
+    note.membershipStatusSetAt !== undefined &&
+    membershipStatusReplaces(
+      existing,
+      note.membershipStatus,
+      note.membershipStatusSetAt,
+    )
+  ) {
+    existing.membershipStatus = note.membershipStatus
+    existing.membershipStatusSetAt = note.membershipStatusSetAt
+  }
+  pending[id] = existing
+}
+
+function applyPendingGroupStateToConversation(
+  conv: Conversation,
+  pendingGroupStates: Record<string, PendingGroupConversationState> | undefined,
+  activeConversationId: string | null = null,
+): void {
+  if (!pendingGroupStates || conv.kind !== 'group') return
+  const pending = pendingGroupStates[conv.id]
+  if (!pending) return
+  const convGroupId = (conv.groupId ?? conv.groupState?.groupIdHex)?.toLowerCase()
+  if (convGroupId && pending.groupId !== convGroupId) return
+  if (
+    pending.clearedBefore !== undefined &&
+    pending.clearedBefore > (clearedUpTo(conv) ?? -Infinity)
+  ) {
+    conv.clearedBefore = pending.clearedBefore
+    if (conv.messages.length === 0) conv.deletedAt = pending.clearedBefore
+  }
+  if (pending.readUpTo !== undefined && pending.readUpTo > conv.lastRead) {
+    conv.lastRead = pending.readUpTo
+    recomputeChatAccounting(conv, activeConversationId)
+  }
+  if (
+    pending.mutedUntil !== undefined &&
+    pending.mutedSetAt !== undefined &&
+    muteReplaces(conv, pending.mutedUntil, pending.mutedSetAt)
+  ) {
+    conv.mutedUntil = pending.mutedUntil
+    conv.mutedSetAt = pending.mutedSetAt
+  }
+  if (
+    pending.membershipStatus !== undefined &&
+    pending.membershipStatusSetAt !== undefined &&
+    membershipStatusReplaces(
+      conv,
+      pending.membershipStatus,
+      pending.membershipStatusSetAt,
+    )
+  ) {
+    conv.membershipStatus = pending.membershipStatus
+    conv.membershipStatusSetAt = pending.membershipStatusSetAt
+  }
+  recordNoted(conv, {
+    type: 'conversation-state',
+    conversationId: conv.id,
+    kind: 'group',
+    groupId: pending.groupId,
+    ...(pending.clearedBefore !== undefined
+      ? { clearedBefore: pending.clearedBefore }
+      : {}),
+    ...(pending.readUpTo !== undefined ? { readUpTo: pending.readUpTo } : {}),
+    ...(pending.mutedUntil !== undefined && pending.mutedSetAt !== undefined
+      ? { mutedUntil: pending.mutedUntil, mutedSetAt: pending.mutedSetAt }
+      : {}),
+    ...(pending.membershipStatus !== undefined &&
+    pending.membershipStatusSetAt !== undefined
+      ? {
+          membershipStatus: pending.membershipStatus,
+          membershipStatusSetAt: pending.membershipStatusSetAt,
+        }
+      : {}),
+  })
+  delete pendingGroupStates[conv.id]
+}
+
 function applyGroupFeatureItem(
   conversations: Record<string, Conversation>,
   item: MessageItem,
@@ -2021,6 +2251,8 @@ function applyGroupFeatureItem(
     items: MessageItem[]
   },
   ownAddress: string | null,
+  pendingGroupStates?: Record<string, PendingGroupConversationState>,
+  activeConversationId: string | null = null,
 ): void {
   if (item.type !== 'group-welcome' && item.type !== 'group-control') return
   // An invitation this account sent to someone else is shown as sent. It is the invitee's
@@ -2033,9 +2265,19 @@ function applyGroupFeatureItem(
   )
     return
   try {
-    if (item.type === 'group-welcome')
-      applyGroupWelcomeItem(conversations, item, message, ownAddress)
-    else applyGroupControlItem(conversations, item, message, ownAddress)
+    if (item.type === 'group-welcome') {
+      const conv = applyGroupWelcomeItem(
+        conversations,
+        item,
+        message,
+        ownAddress,
+      )
+      applyPendingGroupStateToConversation(
+        conv,
+        pendingGroupStates,
+        activeConversationId,
+      )
+    } else applyGroupControlItem(conversations, item, message, ownAddress)
   } catch {
     const frame = encodeItemFrames(messageItems, [item])[0]
     const index = message.items.indexOf(item)
@@ -2565,6 +2807,19 @@ export async function rehydrateChat(
     }
   }
 
+  const pendingGroupStates: Record<string, PendingGroupConversationState> = {
+    ...(chatState.pendingGroupStates ?? {}),
+  }
+  for (const conv of Object.values(conversations)) {
+    if (conv.kind === 'group') {
+      applyPendingGroupStateToConversation(
+        conv,
+        pendingGroupStates,
+        chatState.activeConversationId ?? null,
+      )
+    }
+  }
+
   return {
     conversations,
     messages,
@@ -2572,6 +2827,7 @@ export async function rehydrateChat(
     activeConversationId: chatState.activeConversationId ?? null,
     lastReceived,
     composeFocusRequest: null,
+    pendingGroupStates,
   }
 }
 
@@ -2945,6 +3201,12 @@ export const useChatStore = defineStore('chats', {
     },
     getConversation: state => (id: string) => {
       return state.conversations[id]
+    },
+    isMuted: state => (conversationId: string) => {
+      return isConversationMuted(state.conversations[conversationId])
+    },
+    getMutedUntil: state => (conversationId: string) => {
+      return state.conversations[conversationId]?.mutedUntil ?? 0
     },
     getConversationsForAddress: state => (address: string) => {
       try {
@@ -4864,11 +5126,79 @@ export const useChatStore = defineStore('chats', {
       note: ConversationStateItem,
       ownAddress: string | null,
     ): Promise<void> {
-      let peer: string
       let id: string
       try {
-        peer = toChainDisplayAddress(note.peer)
         id = canonicalConversationId(note.conversationId)
+      } catch {
+        console.warn('conversation note: invalid conversationId', note)
+        return
+      }
+      if (note.kind === 'group') {
+        const groupId = note.groupId?.toLowerCase()
+        if (!groupId || !/^[0-9a-f]{64}$/.test(groupId)) {
+          console.warn('conversation note: invalid groupId', note)
+          return
+        }
+        const conv = this.conversations[id]
+        if (!conv) {
+          // Buffer pending group facts without ever fabricating a `kind: 'direct'` conversation.
+          if (!this.pendingGroupStates) this.pendingGroupStates = {}
+          mergePendingGroupConversationState(this.pendingGroupStates, id, note)
+          return
+        }
+        if (conv.kind !== 'group') {
+          console.warn(`conversation note: ${id} is not a group; ignored`)
+          return
+        }
+        const convGroupId = (
+          conv.groupId ?? conv.groupState?.groupIdHex
+        )?.toLowerCase()
+        if (convGroupId && convGroupId !== groupId) {
+          console.warn(
+            `conversation note: ${id} belongs to another group; ignored`,
+          )
+          return
+        }
+        if (note.clearedBefore !== undefined)
+          await this.applyClearedBeforeExclusive(conv, note.clearedBefore)
+        if (note.readUpTo !== undefined && note.readUpTo > conv.lastRead) {
+          conv.lastRead = note.readUpTo
+          recomputeChatAccounting(conv, this.activeConversationId)
+        }
+        if (
+          note.mutedUntil !== undefined &&
+          note.mutedSetAt !== undefined &&
+          muteReplaces(conv, note.mutedUntil, note.mutedSetAt)
+        ) {
+          conv.mutedUntil = note.mutedUntil
+          conv.mutedSetAt = note.mutedSetAt
+        }
+        if (
+          note.membershipStatus !== undefined &&
+          note.membershipStatusSetAt !== undefined &&
+          membershipStatusReplaces(
+            conv,
+            note.membershipStatus,
+            note.membershipStatusSetAt,
+          )
+        ) {
+          conv.membershipStatus = note.membershipStatus
+          conv.membershipStatusSetAt = note.membershipStatusSetAt
+          if (
+            (note.membershipStatus === 'left' ||
+              note.membershipStatus === 'removed') &&
+            this.activeConversationId === conv.id
+          ) {
+            this.activeConversationId = null
+          }
+        }
+        recordNoted(conv, note)
+        return
+      }
+      let peer: string
+      try {
+        if (!note.peer) throw new Error('missing peer')
+        peer = toChainDisplayAddress(note.peer)
       } catch {
         console.warn('conversation note: not a conversation of one peer', note)
         return
@@ -4910,7 +5240,43 @@ export const useChatStore = defineStore('chats', {
         conv.lastRead = note.readUpTo
         recomputeChatAccounting(conv, this.activeConversationId)
       }
+      let muteChanged = false
+      if (
+        note.mutedUntil !== undefined &&
+        note.mutedSetAt !== undefined &&
+        muteReplaces(conv, note.mutedUntil, note.mutedSetAt)
+      ) {
+        conv.mutedUntil = note.mutedUntil
+        conv.mutedSetAt = note.mutedSetAt
+        muteChanged = true
+      }
       recordNoted(conv, note)
+      if (muteChanged) {
+        void requestRelayNotificationPolicySync()
+      }
+    },
+    setConversationMute({
+      conversationId,
+      duration,
+      now = Date.now(),
+    }: {
+      conversationId: string
+      duration: ConversationMuteDuration
+      now?: number
+    }): void {
+      const conv = this.conversations[conversationId]
+      if (!conv) return
+      const mutedSetAt = Math.max(now, (conv.mutedSetAt ?? 0) + 1)
+      let mutedUntil = 0
+      if (duration === '1h') mutedUntil = now + CONVERSATION_MUTE_1H_MS
+      else if (duration === '8h') mutedUntil = now + CONVERSATION_MUTE_8H_MS
+      else if (duration === 'forever') mutedUntil = CONVERSATION_MUTE_FOREVER_MS
+      conv.mutedUntil = mutedUntil
+      conv.mutedSetAt = mutedSetAt
+      conv.mutedToNote = true
+      conv.actedBy = accountTag()
+      void this.noteConversationStates()
+      void requestRelayNotificationPolicySync()
     },
     /**
      * The conversation was deleted, on another device of this account, with everything up to
@@ -5047,6 +5413,7 @@ export const useChatStore = defineStore('chats', {
           {
             type: 'conversation-state',
             conversationId: entry.conversationId,
+            kind: 'direct',
             peer: entry.peer,
             ...(entry.clearedBefore === undefined
               ? {}
@@ -5420,7 +5787,14 @@ export const useChatStore = defineStore('chats', {
           items: [...wrapper.message.items],
         }
         for (const item of message.items)
-          applyGroupFeatureItem(this.conversations, item, message, ownAddress)
+          applyGroupFeatureItem(
+            this.conversations,
+            item,
+            message,
+            ownAddress,
+            this.pendingGroupStates,
+            this.activeConversationId,
+          )
         groupRecords++
       }
       // A later durable receipt is a restart frontier even before the poll advances its
@@ -6158,7 +6532,14 @@ export const useChatStore = defineStore('chats', {
           })
 
         for (const item of message.items ?? []) {
-          applyGroupFeatureItem(this.conversations, item, message, ownAddress)
+          applyGroupFeatureItem(
+            this.conversations,
+            item,
+            message,
+            ownAddress,
+            this.pendingGroupStates,
+            this.activeConversationId,
+          )
         }
 
         if (index in this.messages) {
@@ -8293,12 +8674,20 @@ export const useChatStore = defineStore('chats', {
     ): Promise<Conversation | undefined> {
       const conv = this.conversations[conversationId]
       if (!conv || conv.kind !== 'group') return undefined
+      const now = Date.now()
       conv.membershipStatus = 'left'
-      conv.updatedAt = Date.now()
+      conv.membershipStatusSetAt = Math.max(
+        now,
+        (conv.membershipStatusSetAt ?? 0) + 1,
+      )
+      conv.membershipStatusToNote = true
+      conv.actedBy = accountTag()
+      conv.updatedAt = now
       if (this.activeConversationId === conversationId) {
         this.activeConversationId = null
       }
       await this.flushPersistence?.()
+      void this.noteConversationStates()
       return conv
     },
     async notifyReceivedMessages(
@@ -8378,12 +8767,15 @@ export const useChatStore = defineStore('chats', {
                 : `\u{1F4F7} ${params?.count} photos`,
             )
           : textItem.text
-        if (contact?.notify) {
+        const conv = stored.conversationId
+          ? this.conversations[stored.conversationId]
+          : undefined
+        if (!isConversationMuted(conv) && contact?.notify !== false) {
           acknowledgeServiceWorkerWakeupHandled()
           desktopNotify(
             senderName,
             body,
-            contact.profile.avatar ?? '',
+            contact?.profile?.avatar ?? '',
             async () =>
               this.setActiveConversation(stored.conversationId!, {
                 requestFocus: true,
@@ -8405,6 +8797,7 @@ export const useChatStore = defineStore('chats', {
           ]),
         ),
         lastReceived: state.lastReceived ?? 0,
+        pendingGroupStates: state.pendingGroupStates ?? {},
       }
       return storage.put('chats', JSON.stringify(chats))
     },
