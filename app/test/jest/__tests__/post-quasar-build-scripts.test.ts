@@ -9,7 +9,9 @@ describe('post-Quasar extension and Electron build scripts', () => {
       fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'),
     )
     expect(pkg.scripts['prebuild:electron']).toBe('yarn prepare:packages')
-    expect(pkg.scripts['build:electron']).toBe('node scripts/build-electron.mjs')
+    expect(pkg.scripts['build:electron']).toBe(
+      'node scripts/build-electron.mjs',
+    )
     expect(pkg.scripts['build:extensions']).toBe(
       'node scripts/build-extension.mjs',
     )
