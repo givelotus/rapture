@@ -29,7 +29,7 @@
 //!      where `t7_commitment = frank_cbor::topic_vote_commitment(network, target_hash)`.
 //!    - **Down-vote:** `branches == [t7_commitment, LOTUS_TOPIC_VOTE_DOWN_TAG]` (2 branches,
 //!      75-byte output), where `LOTUS_TOPIC_VOTE_DOWN_TAG = BLAKE3("frank/lotus-topic-vote/v1\0down")`.
-//!    - Both layouts place `t7_commitment` at `branches[0]` so Chronik `/v2/branches/outputs` can
+//!    - Both layouts place `t7_commitment` at `branches[0]` so Chronik `/branches/outputs` can
 //!      index burns directly by `t7_commitment`, while preserving unambiguous vote direction.
 //!
 //! 2. **Group write payment commitment (`PUT /groups/:group_id/messages`):**

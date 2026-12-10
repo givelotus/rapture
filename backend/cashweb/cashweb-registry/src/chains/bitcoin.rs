@@ -6,7 +6,6 @@ use std::{fmt, time::Duration};
 use bitcoinsuite_chronik_client::proto;
 use cashweb_config::{BitcoinProxyChainConf, ProtocolChainDescriptor, ProtocolProxyCapability};
 use prost::Message;
-use serde::Deserialize;
 use serde_json::json;
 use url::Url;
 
@@ -392,8 +391,8 @@ impl BitcoinChainAdapter {
         Err(last_err)
     }
 
-    /// Query confirmed unspent outputs locked to `branch_root` via Lotus v2 Chronik
-    /// `POST /v2/branches/utxos`.
+    /// Query confirmed unspent outputs locked to `branch_root` via Lotus Chronik
+    /// `POST /branches/utxos` (binary Protobuf).
     pub async fn chronik_v2_branch_utxos(
         &self,
         branch_root: &[u8; 32],
@@ -403,82 +402,90 @@ impl BitcoinChainAdapter {
         if urls.is_empty() {
             return Err(format!("chain {}: no verified Chronik upstream", self.id()));
         }
-        let body = json!({
-            "any_branch": [hex::encode(branch_root)],
-            "page_size": page_size.clamp(1, 100),
-        });
+        let body = crate::lotus_index_proto::BranchQueryRequest {
+            any_branch: vec![branch_root.to_vec()],
+            page_size: Some(page_size.clamp(1, 100)),
+            ..Default::default()
+        }
+        .encode_to_vec();
         let mut last_err = String::from("no verified Chronik upstream answered");
         for base in &urls {
             let Ok(url) =
-                crate::http::bitcoin_proxy::chronik_endpoint_url(base, "v2/branches/utxos", None)
+                crate::http::bitcoin_proxy::chronik_endpoint_url(base, "branches/utxos", None)
             else {
-                last_err = "invalid Chronik v2/branches/utxos URL".to_owned();
+                last_err = "invalid Chronik branches/utxos URL".to_owned();
                 continue;
             };
             let response = match self
                 .client
                 .post(url)
                 .timeout(self.timeout)
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(body.to_string())
+                .header(reqwest::header::CONTENT_TYPE, "application/x-protobuf")
+                .header(reqwest::header::ACCEPT, "application/x-protobuf")
+                .body(body.clone())
                 .send()
                 .await
             {
                 Ok(resp) => resp,
                 Err(_) => {
-                    last_err = "Chronik v2/branches/utxos request failed".to_owned();
+                    last_err = "Chronik branches/utxos request failed".to_owned();
                     continue;
                 }
             };
             if !response.status().is_success() {
-                last_err = format!(
-                    "Chronik v2/branches/utxos HTTP {}",
-                    response.status().as_u16()
-                );
+                last_err = format!("Chronik branches/utxos HTTP {}", response.status().as_u16());
                 continue;
             }
             let Ok(bytes) = response.bytes().await else {
-                last_err = "Chronik v2/branches/utxos body read failed".to_owned();
+                last_err = "Chronik branches/utxos body read failed".to_owned();
                 continue;
             };
-            let Ok(parsed) = serde_json::from_slice::<ChronikV2OutputsResponse>(&bytes) else {
-                last_err = "Chronik v2/branches/utxos returned malformed JSON".to_owned();
+            let Ok(parsed) = crate::lotus_index_proto::BranchQueryResponse::decode(bytes.as_ref())
+            else {
+                last_err = "Chronik branches/utxos returned malformed Protobuf".to_owned();
                 continue;
             };
-            let mut outputs = Vec::with_capacity(parsed.outputs.len());
-            for entry in parsed.outputs {
-                let rec = entry.record;
+            let mut outputs = Vec::with_capacity(parsed.items.len());
+            for entry in parsed.items {
+                let Some(rec) = entry.record else {
+                    continue;
+                };
                 if rec.spend.is_some() {
                     continue;
                 }
-                let Ok(txid_vec) = hex::decode(&rec.txid) else {
+                let Ok(txid) = <[u8; 32]>::try_from(rec.txid) else {
                     continue;
                 };
-                let Ok(txid) = <[u8; 32]>::try_from(txid_vec) else {
+                let Ok(flags) = u8::try_from(rec.flags) else {
                     continue;
                 };
-                let Ok(value) = rec.value.parse::<u64>() else {
-                    continue;
-                };
-                let Ok(height) = rec.creation.height.parse::<u64>() else {
+                let Some(creation) = rec.creation else {
                     continue;
                 };
                 let mut branches = Vec::with_capacity(rec.branches.len());
-                for b in &rec.branches {
-                    if let Ok(decoded) = hex::decode(b) {
-                        if let Ok(arr) = <[u8; 32]>::try_from(decoded) {
-                            branches.push(arr);
-                        }
+                for b in rec.branches {
+                    if let Ok(arr) = <[u8; 32]>::try_from(b) {
+                        branches.push(arr);
                     }
                 }
+                let paths = rec
+                    .paths
+                    .into_iter()
+                    .map(|p| {
+                        p.indices
+                            .into_iter()
+                            .filter_map(|i| u8::try_from(i).ok())
+                            .collect()
+                    })
+                    .collect();
                 outputs.push(ChronikV2BranchOutput {
                     txid,
                     out_idx: rec.out_idx,
-                    flags: rec.flags,
-                    value,
+                    flags,
+                    value: rec.value,
                     branches,
-                    paths: rec.paths,
-                    height,
+                    paths,
+                    height: creation.height,
                 });
             }
             return Ok(outputs);
@@ -524,7 +531,7 @@ pub enum ChronikTxStatus {
     Unknown,
 }
 
-/// One confirmed unspent output returned by Lotus v2 Chronik `POST /v2/branches/utxos`.
+/// One confirmed unspent output returned by Lotus Chronik `POST /branches/utxos`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChronikV2BranchOutput {
     /// Wire-order BLAKE3 txid.
@@ -541,33 +548,6 @@ pub struct ChronikV2BranchOutput {
     pub paths: Vec<Vec<u8>>,
     /// Creation block height.
     pub height: u64,
-}
-
-#[derive(Deserialize)]
-struct ChronikV2OutputsResponse {
-    outputs: Vec<ChronikV2OutputEntry>,
-}
-
-#[derive(Deserialize)]
-struct ChronikV2OutputEntry {
-    record: ChronikV2Record,
-}
-
-#[derive(Deserialize)]
-struct ChronikV2Record {
-    txid: String,
-    out_idx: u32,
-    flags: u8,
-    value: String,
-    branches: Vec<String>,
-    paths: Vec<Vec<u8>>,
-    creation: ChronikV2Creation,
-    spend: Option<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct ChronikV2Creation {
-    height: String,
 }
 
 fn normalize_chronik_broadcast_reason(raw: &str) -> String {

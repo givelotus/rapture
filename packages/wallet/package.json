@@ -16,6 +16,7 @@
     "@frank/contracts": "*",
     "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
     "@frank/price-feeds": "*",
+    "@givelotus/chronik-client": "^0.1.0",
     "@givelotus/lotus-wallet": "^0.1.0",
     "@givelotus/wallet-core": "^0.1.0",
     "@noble/curves": "1.9.1",

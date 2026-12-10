@@ -67,6 +67,7 @@
     "@frank/directory-admission": "*",
     "@frank/cashweb": "*",
     "@frank/wallet": "*",
+    "@givelotus/chronik-client": "^0.1.0",
     "axios": "^0.24.0",
     "bip39": "^3.0.2",
     "ethers": "^6.17.0",

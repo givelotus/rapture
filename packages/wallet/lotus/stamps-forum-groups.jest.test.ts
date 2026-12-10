@@ -481,7 +481,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     }
   });
 
-  it("does NOT prune a claimed stealth stamp when Chronik /v2 lags behind GET /tx/:id === confirmed, and prunes only once /v2/branches/outputs confirms spend", async () => {
+  it("does NOT prune a claimed stealth stamp when Chronik confirmed index lags behind GET /tx/:id === confirmed, and prunes only once /branches/outputs confirms spend", async () => {
     const sender = await createFundedWallet({ seedFill: 0x35, initialAtoms: 50_000n });
     const recipient = await createFundedWallet({ seedFill: 0x36, initialAtoms: 0n });
     const recipientStampSecret = new Uint8Array(32).fill(0x59);
@@ -509,13 +509,13 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       expectedBranchRoot: paid.branchRootHex,
     });
 
-    // Simulate Chronik /v2 lag: GET /tx/:id says "confirmed", but /v2/branches/utxos and
-    // /v2/branches/outputs have NOT indexed the block yet.
+    // Simulate Chronik confirmed-index lag: GET /tx/:id says "confirmed", but /branches/utxos and
+    // /branches/outputs have NOT indexed the block yet.
     recipient.mock.txStates.set(paid.txid, "confirmed");
     expect(await recipient.wallet.getBalance()).toBe(8_000n);
     expect(recipient.wallet.coins().filter((c) => c.origin === "stamp")).toHaveLength(1);
 
-    // Now simulate /v2/branches/outputs indexing the exact (txid, vout) with spend !== null (spent: true).
+    // Now simulate /branches/outputs indexing the exact (txid, vout) with spend !== null (spent: true).
     recipient.mock.outputsByRoot.set(paid.branchRootHex, [
       {
         txid: paid.txid,

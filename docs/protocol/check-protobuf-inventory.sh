@@ -38,6 +38,8 @@ classify() {
       owner="cashweb-registry Monad mailbox" family="Monad stamped direct message" disposition="retained constrained legacy reader" group="monad-message-mirror" ;;
     backend/cashweb/cashweb-registry/proto/evm_profile.proto)
       owner="cashweb-registry Monad profiles" family="Monad profile discovery" disposition="retained constrained legacy reader" group="monad-profile-backend" ;;
+    backend/cashweb/cashweb-registry/proto/lotus_index.proto)
+      owner="Chronik Lotus index upstream RPC" family="Chronik Lotus confirmed index" disposition="third-party/non-CashWeb" group="lotus-chronik-upstream" ;;
     backend/cashweb/cashweb-registry/proto/registry.proto)
       owner="cashweb-registry legacy directory" family="Lotus registry and federation transport" disposition="retained reader plus transport-only responses" group="lotus-registry-backend" ;;
     backend/cashweb/cashweb-registry/proto/topic_message.proto)

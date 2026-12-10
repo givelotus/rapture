@@ -1,9 +1,5 @@
-import {
-  BroadcastTxRequest,
-  BroadcastTxResponse,
-  Error as ChronikError,
-  Tx,
-} from "chronik-client/dist/proto/chronik";
+import { CoreProto } from "@givelotus/chronik-client";
+const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
 import { chronikLotusIndexer, LotusBroadcastRefused } from "./chronik";
 import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
@@ -24,18 +20,38 @@ test("looks up the legacy txid and recognizes the relay's redacted 404", async (
   const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.transactionState(txid)).resolves.toBe("unknown");
-  expect(fetch).toHaveBeenCalledWith(`${base}/tx/${legacyChronikTxid(txid)}`);
+  expect(fetch).toHaveBeenCalledWith(
+    `${base}/tx/${legacyChronikTxid(txid)}`,
+    expect.objectContaining({ method: "GET" })
+  );
 });
 
 test("distinguishes a mempool transaction, confirmation, and a failed upstream", async () => {
-  const tx = Tx.fromPartial({ txid: fromHex(txid) });
-  const confirmed = Tx.fromPartial({ ...tx, block: { height: 103 } });
+  const tx = {
+    txid: fromHex(txid),
+    version: 7,
+    inputs: [],
+    outputs: [],
+    lockTime: 0,
+    block: undefined,
+    timeFirstSeen: 0n,
+    size: 0,
+    isCoinbase: false,
+    tokenEntries: [],
+    tokenFailedParsings: [],
+    tokenStatus: 0,
+    isFinal: false,
+  };
+  const confirmed = {
+    ...tx,
+    block: { height: 103, hash: new Uint8Array(32), timestamp: 0n, isFinal: false },
+  };
   const fetch = jest
     .fn()
     .mockResolvedValueOnce(protobuf(Tx.encode(tx).finish()))
     .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).finish()))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
-    .mockResolvedValueOnce(new Response(null, { status: 502 }));
+    .mockResolvedValue(new Response(null, { status: 502 }));
   const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.transactionState(txid)).resolves.toBe("pending");
@@ -51,7 +67,7 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
     .mockResolvedValueOnce(
       protobuf(ChronikError.encode({ msg: "min relay fee not met" }).finish(), 400)
     )
-    .mockResolvedValueOnce(new Response(null, { status: 502 }));
+    .mockResolvedValue(new Response(null, { status: 502 }));
   const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.broadcast("0123")).resolves.toBeUndefined();
@@ -59,7 +75,7 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
   expect(path).toBe(`${base}/broadcast-tx`);
   expect(request).toMatchObject({
     method: "POST",
-    headers: { "content-type": "application/x-protobuf" },
+    headers: expect.objectContaining({ "content-type": "application/x-protobuf" }),
   });
   expect(BroadcastTxRequest.decode(request.body).rawTx).toEqual(fromHex("0123"));
   await expect(indexer.broadcast("0123")).rejects.toBeInstanceOf(LotusBroadcastRefused);

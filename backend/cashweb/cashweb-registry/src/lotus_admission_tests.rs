@@ -1,6 +1,6 @@
 //! End-to-end unit and HTTP integration tests for Lotus v7 relay admission:
 //! - Mock Chronik `/broadcast-tx` (accepted, idempotent already-known/in-mempool, mempool conflict),
-//!   `/tx/:id` (mempool, confirmed, 404 unknown), and `/v2/branches/utxos`.
+//!   `/tx/:id` (mempool, confirmed, 404 unknown), and `/branches/utxos`.
 //! - Lotus v7 DM stamp admission (`validate_canonical_payment_set` + `broadcast_lotus_payments`).
 //! - Lotus v7 Forum post & vote `IS_BURN` admission (`check_topic_burn_before_broadcast` + `submit_lotus`).
 //! - Lotus v7 Group write payment (`verify_lotus_group_write_payment` + `GroupWriteRuntime`).
@@ -218,42 +218,67 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
             }),
         )
         .route(
-            "/v2/branches/utxos",
-            post(|| async {
-                let body = serde_json::json!({
-                    "confirmed_only": true,
-                    "cursor": null,
-                    "outputs": [
-                        {
-                            "record": {
-                                "txid": hex::encode([0x55u8; 32]),
-                                "out_idx": 0,
-                                "flags": 0,
-                                "value": "12000",
-                                "branches": [hex::encode([0x77u8; 32])],
-                                "paths": [[0]],
-                                "creation": { "height": "42", "tx_index": 1 },
-                                "spend": null
-                            }
+            "/branches/utxos",
+            post(|body: axum::body::Bytes| async move {
+                let req = crate::lotus_index_proto::BranchQueryRequest::decode(body.as_ref())
+                    .expect("valid BranchQueryRequest protobuf");
+                assert_eq!(req.any_branch, vec![vec![0x77u8; 32]]);
+                let resp = crate::lotus_index_proto::BranchQueryResponse {
+                    items: vec![
+                        crate::lotus_index_proto::BranchMatch {
+                            record: Some(crate::lotus_index_proto::LotusOutputRecord {
+                                txid: vec![0x55u8; 32],
+                                out_idx: 0,
+                                flags: 0,
+                                value: 12_000,
+                                branches: vec![vec![0x77u8; 32]],
+                                paths: vec![crate::lotus_index_proto::LotusBranchPath {
+                                    indices: vec![0],
+                                }],
+                                creation: Some(crate::lotus_index_proto::LotusTxLocation {
+                                    height: 42,
+                                    tx_index: 1,
+                                    ..Default::default()
+                                }),
+                                spend: None,
+                                ..Default::default()
+                            }),
+                            matching_positions: vec![0],
                         },
-                        {
-                            "record": {
-                                "txid": hex::encode([0x66u8; 32]),
-                                "out_idx": 1,
-                                "flags": 0,
-                                "value": "9999",
-                                "branches": [hex::encode([0x77u8; 32])],
-                                "paths": [[0]],
-                                "creation": { "height": "41", "tx_index": 1 },
-                                "spend": { "txid": hex::encode([0x88u8; 32]) }
-                            }
-                        }
-                    ]
-                });
+                        crate::lotus_index_proto::BranchMatch {
+                            record: Some(crate::lotus_index_proto::LotusOutputRecord {
+                                txid: vec![0x66u8; 32],
+                                out_idx: 1,
+                                flags: 0,
+                                value: 9_999,
+                                branches: vec![vec![0x77u8; 32]],
+                                paths: vec![crate::lotus_index_proto::LotusBranchPath {
+                                    indices: vec![0],
+                                }],
+                                creation: Some(crate::lotus_index_proto::LotusTxLocation {
+                                    height: 41,
+                                    tx_index: 1,
+                                    ..Default::default()
+                                }),
+                                spend: Some(crate::lotus_index_proto::LotusSpendInfo {
+                                    transaction: Some(crate::lotus_index_proto::LotusTxLocation {
+                                        txid: vec![0x88u8; 32],
+                                        ..Default::default()
+                                    }),
+                                    input_index: 0,
+                                }),
+                                ..Default::default()
+                            }),
+                            matching_positions: vec![0],
+                        },
+                    ],
+                    exhausted: true,
+                    ..Default::default()
+                };
                 (
                     StatusCode::OK,
-                    [(header::CONTENT_TYPE, "application/json")],
-                    body.to_string(),
+                    [(header::CONTENT_TYPE, "application/x-protobuf")],
+                    resp.encode_to_vec(),
                 )
             }),
         );
@@ -333,7 +358,7 @@ async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utx
         }
     );
 
-    // 5. POST /v2/branches/utxos (skips spent record)
+    // 5. POST /branches/utxos (skips spent record)
     let utxos = adapter
         .chronik_v2_branch_utxos(&[0x77; 32], 50)
         .await

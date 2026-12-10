@@ -25,6 +25,7 @@ import {
   type LotusV2SignatureTemplate,
 } from "@frank/nakamoto/lotus-v2";
 
+import { ChronikClient } from "@givelotus/chronik-client";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, rpcTxid, toHex } from "./network";
@@ -59,14 +60,13 @@ suite("Lotus v2 nakamoto chain objects on a real regtest node", () => {
   let node: LotusRegtest;
 
   const utxosOf = async (root: string): Promise<Utxo[]> => {
-    const response = await fetch(`${node.chronikUrl}/v2/branches/utxos`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ any_branch: [root], page_size: 100 }),
-    });
-    const page = (await response.json()) as { outputs?: { record: Utxo }[] };
-    if (!page.outputs) throw new Error(`Chronik refused the query: ${JSON.stringify(page)}`);
-    return page.outputs.map((o) => o.record);
+    const chronik = new ChronikClient({ baseUrl: node.chronikUrl });
+    const page = await chronik.branchUtxos({ anyBranch: [root], pageSize: 100 });
+    return page.items.map(({ record }) => ({
+      txid: record.txid,
+      out_idx: record.outIdx,
+      value: record.value.toString(),
+    }));
   };
 
   /** Broadcast, check the node names the TxID nakamoto computed, and mine it. */

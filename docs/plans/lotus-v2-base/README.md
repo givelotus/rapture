@@ -290,7 +290,7 @@ Tests take the binary from `LOTUSD_BIN` (or `lotusd` on `PATH`).
 | Lotus v2 protocol identity (id, family, network, CAIP-2, proxy capabilities, probes)                | `docs/protocol/chains/v1.json` row `lotus-v2-regtest`                                                                                                                                                                                                                                            |
 | Presentation (kind `lotus`, unit, 6 decimals, wallet indexer `chronik`)                             | client extension in `packages/wallet/chain/chains-registry.ts`                                                                                                                                                                                                                                   |
 | ChainID, address format, keyhash program, output/tx framing, TxID, signing message                  | `@frank/nakamoto/lotus-v2` (stage 2; pure, no I/O). The wallet's `lotus-v2/network.ts` adds only the regtest-only rule, hex and the RPC id order                                                                                                                                                 |
-| Which coins are unspent                                                                             | the chain, read through Chronik `/v2/branches/utxos`; rebuilt on every sync, never cached for selection                                                                                                                                                                                          |
+| Which coins are unspent                                                                             | the chain, read through Chronik `/branches/utxos`; rebuilt on every sync, never cached for selection                                                                                                                                                                                             |
 | Next receive/change index, recorded sends (exact signed bytes + claimed inputs), inputs known spent | the wallet's durable store (`LotusV2WalletStore`), one per wallet, keyed by chain and first address                                                                                                                                                                                              |
 | Keys and signing                                                                                    | the wallet's HD account from the `ecash-bch-wallet` domain root (the Bitcoin-family root), path `m/44'/10605'/0'` (SLIP-44 coin type of Lotus), receive `0/i`, change `1/i`; x-only BIP340 keys                                                                                                  |
 | Adapter choice for a Chronik wallet row                                                             | registry `kind` (`ecash` -> eCash SDK wallet, `lotus` -> Lotus v2 wallet) in `openRelayUtxoChain`, replacing the identifier list                                                                                                                                                                 |
@@ -326,7 +326,7 @@ A keyring plus a flat coin list, like `UtxoWallet`:
   bytes may have been broadcast by another holder, for example another tab via `onSigned`).
 - **Coinbase maturity.** A coinbase output (Chronik `creation.tx_index === 0`) is neither balance
   nor selectable until the next block is 100 above it (the node's `nSpendHeight - height >= 100`),
-  read against the `/v2/status` tip.
+  read against the `/status` tip.
 - **Keys on the coins.** Each coin carries its spend key, as the owner's wallet model rules
   (memory: "store the key on the coin"; a derivation reference was rejected). The independent
   review asked to derive keys at signing time instead; that conflicts with the owner ruling and
@@ -398,7 +398,7 @@ Ownership and dependency direction:
 | Wallet rows                                  | `buildWalletConfigs(MAIN_WALLET_CHAIN)` (`app/src/utils/wallet-configs.ts`): the base network's row, keyed by its canonical id, is first, `isMain` ("Main wallet", `/wallet`, the `wallet-row`/`wallet-balance` test ids) and replaces its kind's row; the Monad row stays as `isMessaging` (mailbox indicator, stamp/contact-payment features, "Monad"). `MAIN_WALLET_ID` / `MESSAGING_WALLET_ID`.                                                                                            |
 | Main balance figure                          | `useChainBalance(MAIN_WALLET_ID)` (Wallet page) and `useMainBalance()` (the drawer), through the existing family-neutral reader: a Bitcoin-family row opens `openUtxoWallet` (relay operator checkpoint, `openRelayUtxoChain`, session custody).                                                                                                                                                                                                                                               |
 | Receive / Send                               | Wallet page: a Bitcoin-family network without a presentation adapter is opened as the session's UTXO wallet (`rotatesReceiveAddress` defaults by family, as Send and the balance already choose); Send goes to `/send?chainIdentifier=lotus-v2-regtest` (`createNativeTransferContext`, unchanged).                                                                                                                                                                                            |
-| History                                      | family-neutral `NativeWalletHandle.getNativeTransfers()` / `NativeTransferRecord` (`chain-wallet.ts`). Lotus: sends from the wallet store's `sends[]` (pending while the send's record is unmined, then confirmed, block height from its change output), receipts from Chronik `/v2/branches/outputs` on the receive addresses, one row per transaction. Shown by `NativeTransferHistory.vue`, read again whenever History is; the last rows stay on a failed read.                            |
+| History                                      | family-neutral `NativeWalletHandle.getNativeTransfers()` / `NativeTransferRecord` (`chain-wallet.ts`). Lotus: sends from the wallet store's `sends[]` (pending while the send's record is unmined, then confirmed, block height from its change output), receipts from Chronik `/branches/outputs` on the receive addresses, one row per transaction. Shown by `NativeTransferHistory.vue`, read again whenever History is; the last rows stay on a failed read.                               |
 | Settings                                     | Network section: "Main balance: Lotus Regtest · messages and stamps on Monad Regtest".                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Not changed: stamps, contact payments, the balance breakdown, AVU rates (shown only where a rate
@@ -438,8 +438,8 @@ stopped with its chain retained, and recovering or disposing of it is the owner'
 
 ## Relay
 
-Landed: the Chronik proxy allows `GET /v2/status`, `GET /v2/utxos/:txid/:idx`,
-`POST /v2/branches/utxos` and `POST /v2/branches/outputs` (public reads, JSON content type; one
+Landed: the Chronik proxy allows `GET /status`, `GET /outputs/:txid/:out_idx`,
+`POST /branches/utxos` and `POST /branches/outputs` (public reads, Protobuf/Proto3 JSON content type; one
 anonymous unit per request), and `GET /chains` advertises `operator_checkpoint` for a
 Bitcoin-family **regtest** row whose probes leave the checkpoint to the operator (hash in the
 node's display hex, no `0x`). A protocol-pinned row (for example `xec-testnet`) is never
@@ -511,7 +511,7 @@ matches the pinned source generation. The relay network-tag table covers the row
   never-mined change addresses would be missed on restore.
 - F13: relay cost of `/v2` reads is one anonymous unit per request regardless of the branches or
   page size asked for.
-- F14: sync batching: the wallet reads one address per request; `/v2/branches/*` accepts several.
+- F14: sync batching: the wallet reads one address per request; `/branches/*` accepts several.
 - F15: the wallet store is keyed by chain and first address, not bound to the run's checkpoint; a
   new regtest chain with the same seed reuses the old store's indices and records.
 - F6: coin expiry (`expiration_height`) is not exposed by Chronik or `gettxout`; the wallet
