@@ -13,6 +13,7 @@
     "dev": "APP_MODE=electron vite --mode electron",
     "dev:browser": "APP_MODE=spa vite --mode spa",
     "build": "yarn build:pwa && node scripts/build-extension.mjs --skip-pwa-build && yarn build:electron",
+    "prebuild:electron": "yarn prepare:packages",
     "build:electron": "node scripts/build-electron.mjs",
     "prebuild:spa": "yarn prepare:packages",
     "build:spa": "APP_MODE=spa vite build --mode spa",

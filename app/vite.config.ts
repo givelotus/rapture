@@ -195,13 +195,23 @@ function renderIndexHtml(html: string, brand: BrandConfig): string {
   return result
 }
 
-function indexHtmlEjsPlugin(brand: BrandConfig): Plugin {
+function indexHtmlEjsPlugin(
+  brand: BrandConfig,
+  appMode: 'pwa' | 'spa' | 'electron',
+): Plugin {
   return {
     name: 'frank:index-html-ejs',
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
-        return renderIndexHtml(html, brand)
+        let rendered = renderIndexHtml(html, brand)
+        if (appMode !== 'pwa') {
+          rendered = rendered.replace(
+            /\s*<link[^>]*\brel=["']?manifest["']?[^>]*>/gi,
+            '',
+          )
+        }
+        return rendered
       },
     },
   }
@@ -426,7 +436,7 @@ export default defineConfig(({ command, mode }) => {
     },
     plugins: [
       vue(),
-      indexHtmlEjsPlugin(activeBrand),
+      indexHtmlEjsPlugin(activeBrand, appMode),
       globalPolyfills,
       globalInject,
       protobufCjsInterop(),

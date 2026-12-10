@@ -43,7 +43,7 @@ export function buildContentScripts(
 
 /**
  * Toolbar/extension icons. These are transparent marks published by the brand
- * build (config/brands.json `publicIcons` -> quasar.config.js
+ * build (config/brands.json `publicIcons` -> vite.config.ts
  * brandPublicIconsPlugin). The `icons/icon-*.png` launcher icons are opaque
  * ink-on-paper squares for home screens and must not be used here: browsers
  * (Safari especially) draw them as a coloured square in the toolbar.
