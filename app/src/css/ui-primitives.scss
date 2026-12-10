@@ -4,13 +4,22 @@
 //   - UiSelect:  7100
 //   - UiTooltip: 7200
 
-:root {
+:root,
+body,
+body[data-signet-theme] {
   --ui-z-dialog-overlay: 7000;
   --ui-z-dialog-content: 7001;
   --ui-z-select: 7100;
   --ui-z-tooltip: 7200;
 
+  --ui-viewport-width: var(--frank-vw, 100%);
+  --ui-viewport-height: var(--frank-vh, 100dvh);
+  --ui-bottom-nav-offset: var(--frank-bottom-nav-offset, 0px);
+
+  --ui-surface-bg: var(--q-color-background, #faf6f3);
+  --ui-surface-paper: var(--q-color-bg-surface, #ffffff);
   --ui-surface-elevated: var(--q-color-bg-surface, #ffffff);
+  --ui-surface-active: var(--q-color-bg-active, #f0e6e0);
   --ui-surface-subtle: color-mix(
     in srgb,
     var(--q-color-background, #faf6f3) 92%,
@@ -22,11 +31,22 @@
     var(--q-color-text, #1f1612) 18%
   );
   --ui-surface-overlay: rgba(19, 15, 14, 0.56);
-  --ui-border: color-mix(
+  --ui-bg: var(--ui-surface-bg);
+  --ui-surface: var(--ui-surface-paper);
+
+  --ui-ink-primary: var(--q-color-text, #1f1612);
+  --ui-ink-secondary: var(--q-color-text-secondary, rgba(31, 22, 18, 0.74));
+  --ui-ink-muted: var(--q-color-text-muted, var(--ui-ink-secondary));
+  --ui-ink-on-accent: var(--q-on-primary-color-text, #ffffff);
+  --ui-ink: var(--ui-ink-primary);
+  --ui-on-accent: var(--ui-ink-on-accent);
+
+  --ui-border-default: color-mix(
     in srgb,
     var(--q-color-text, #1f1612) 14%,
     transparent
   );
+  --ui-border: var(--ui-border-default);
   --ui-border-strong: color-mix(
     in srgb,
     var(--q-color-text, #1f1612) 28%,
@@ -37,17 +57,59 @@
     var(--q-color-text, #1f1612) 8%,
     transparent
   );
+
+  --ui-accent-primary: var(--q-primary, #c8431e);
+  --ui-accent-hover: var(--q-secondary, var(--q-primary, #c8431e));
+  --ui-accent-text: var(--q-theme-primary-text, var(--q-primary, #c8431e));
+  --ui-primary: var(--q-primary, #c8431e);
+  --ui-secondary: var(--q-secondary, #9c2e14);
+  --ui-accent: var(--q-accent, #d97706);
+  --ui-primary-text: var(--q-theme-primary-text, var(--q-primary, #c8431e));
+  --ui-secondary-text: var(
+    --q-theme-secondary-text,
+    var(--q-secondary, #9c2e14)
+  );
+  --ui-header-bg: var(
+    --q-theme-header,
+    var(--q-color-bg-header, var(--q-primary, #c8431e))
+  );
+  --ui-header-ink: var(
+    --q-theme-header-text,
+    var(--q-color-header-text, var(--q-on-primary-color-text, #ffffff))
+  );
+
+  --ui-positive: var(--q-positive, #16a34a);
+  --ui-success: var(--q-positive, #16a34a);
+  --ui-negative: var(--q-negative, #dc2626);
+  --ui-danger: var(--q-negative, #dc2626);
+  --ui-danger-bg: var(--q-alert-error-bg, #ffebee);
+  --ui-danger-text: var(--q-alert-error-text, #b71c1c);
+  --ui-danger-border: var(--q-alert-error-border, rgba(220, 38, 38, 0.25));
+  --ui-warning: var(--q-warning, #d97706);
+  --ui-warning-bg: var(--q-alert-warning-bg, #fff8e1);
+  --ui-warning-text: var(--q-alert-warning-text, #5d4037);
+  --ui-warning-border: var(--q-alert-warning-border, rgba(217, 119, 6, 0.3));
+  --ui-info: var(--q-info, #2563eb);
+  --ui-neutral-bg: var(--q-alert-neutral-bg, #eeeeee);
+  --ui-neutral-text: var(--q-alert-neutral-text, #212121);
+  --ui-neutral-border: var(--q-alert-neutral-border, rgba(0, 0, 0, 0.12));
+
   --ui-shadow-sm: 0 1px 2px rgba(19, 15, 14, 0.16);
   --ui-shadow-md: 0 8px 24px rgba(19, 15, 14, 0.16);
   --ui-shadow-lg: 0 18px 44px rgba(19, 15, 14, 0.24);
+  --ui-focus-color: var(--q-theme-primary-text, var(--q-primary, #c8431e));
   --ui-focus-ring: 2px solid
     var(--q-theme-primary-text, var(--q-primary, #c8431e));
   --ui-tooltip-bg: var(--q-color-text, #1f1612);
   --ui-tooltip-fg: var(--q-color-background, #faf6f3);
 }
 
-body.body--dark {
+body.body--dark,
+body.body--dark[data-signet-theme] {
+  --ui-surface-bg: var(--q-color-background, #130f0e);
+  --ui-surface-paper: var(--q-color-bg-surface, #1e1816);
   --ui-surface-elevated: var(--q-color-bg-surface, #1e1816);
+  --ui-surface-active: var(--q-color-bg-active, #2a201c);
   --ui-surface-subtle: color-mix(
     in srgb,
     var(--q-color-background, #130f0e) 90%,
@@ -59,11 +121,14 @@ body.body--dark {
     var(--q-color-text, #f4ede8) 22%
   );
   --ui-surface-overlay: rgba(0, 0, 0, 0.68);
-  --ui-border: color-mix(
+  --ui-ink-primary: var(--q-color-text, #f4ede8);
+  --ui-ink-secondary: var(--q-color-text-secondary, rgba(244, 237, 232, 0.76));
+  --ui-border-default: color-mix(
     in srgb,
     var(--q-color-text, #f4ede8) 14%,
     transparent
   );
+  --ui-border: var(--ui-border-default);
   --ui-border-strong: color-mix(
     in srgb,
     var(--q-color-text, #f4ede8) 28%,
@@ -74,6 +139,15 @@ body.body--dark {
     var(--q-color-text, #f4ede8) 8%,
     transparent
   );
+  --ui-danger-bg: var(--q-alert-error-bg, rgba(220, 38, 38, 0.18));
+  --ui-danger-text: var(--q-alert-error-text, #fecaca);
+  --ui-danger-border: var(--q-alert-error-border, rgba(248, 113, 113, 0.35));
+  --ui-warning-bg: var(--q-alert-warning-bg, rgba(217, 119, 6, 0.16));
+  --ui-warning-text: var(--q-alert-warning-text, #fde68a);
+  --ui-warning-border: var(--q-alert-warning-border, rgba(251, 191, 36, 0.35));
+  --ui-neutral-bg: var(--q-alert-neutral-bg, rgba(255, 255, 255, 0.08));
+  --ui-neutral-text: var(--q-alert-neutral-text, rgba(255, 255, 255, 0.88));
+  --ui-neutral-border: var(--q-alert-neutral-border, rgba(255, 255, 255, 0.16));
   --ui-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ui-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
   --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);

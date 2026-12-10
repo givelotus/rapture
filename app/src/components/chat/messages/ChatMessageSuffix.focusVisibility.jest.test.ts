@@ -23,7 +23,7 @@ function translator(messages: unknown) {
 
 function installProductionVisibilityCss(): void {
   const css = readFileSync(join(process.cwd(), 'src/css/app.scss'), 'utf8')
-  const srOnly = css.match(/\.q-sr-only\s*\{[^}]*\}/)?.[0] ?? ''
+  const srOnly = css.match(/\.q-sr-only[^{]*\{[^}]*\}/)?.[0] ?? ''
   const focus =
     css.match(/\.outgoing-focus-target:focus-visible\s*\{[^}]*\}/)?.[0] ?? ''
   const style = document.createElement('style')

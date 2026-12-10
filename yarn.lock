@@ -1742,6 +1742,13 @@
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
+"@givelotus/ui@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/ui/-/ui-0.2.0.tgz#fe7ce3a0cfa7777c2bf6ea4539d1741e2a0ed5e7"
+  integrity sha512-Xa6/3AcnK0SQV+0xS9Cq/pHZNK+C4tdVYzx5jY2nne+mQbOjVCY3e3qH7hnVI6GlGyVKRog2+CYNHhP9pMwBGg==
+  dependencies:
+    reka-ui "^2.12.0"
+
 "@givelotus/wallet-core@^0.1.0":
   version "0.1.0"
   resolved "https://registry.yarnpkg.com/@givelotus/wallet-core/-/wallet-core-0.1.0.tgz#27e5bc1a94ca04caa06a3f798cd02dec80bbba79"

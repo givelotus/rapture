@@ -1,4 +1,5 @@
 // app global css in Sass form
+@use '../../../node_modules/@givelotus/ui/dist/style';
 @use 'base-tokens.scss';
 @use 'light-mode.scss';
 @use 'dark-mode.scss';
@@ -62,7 +63,8 @@ body {
 
 // Quasar does not define this. The outgoing live region stays in the accessibility
 // tree and must not paint a second copy of the status (#393).
-.q-sr-only {
+.q-sr-only,
+.ui-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
