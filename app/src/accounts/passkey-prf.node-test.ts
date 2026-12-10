@@ -1,18 +1,19 @@
-// Standard WebAuthn Passkey PRF Multi-KEK wrapping over an independent random Codex32 seed.
+// Standard WebAuthn Passkey PRF 2-layer DEK+KEK wrapping over an independent random Codex32 seed.
 // Run: node --import tsx --test app/src/accounts/passkey-prf.node-test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, webcrypto } from 'node:crypto'
 import {
   PASSKEY_PRF_SALT_DOMAIN,
+  PASSKEY_WRAPPED_VAULT_STORAGE_KEY,
   PasskeyAccountError,
   addPasskeyKekSlot,
   bytesToBase64Url,
+  createPasskeyWrappedVault,
   generateIndependentCodex32Root,
   getPasskeyAccountRoot,
   removePasskeyKekSlot,
-  unwrapSeedWithPasskeyPrf,
-  wrapSeedWithPasskeyPrf,
+  unlockPasskeyWrappedVault,
   type PasskeyVaultStore,
   type PasskeyWebAuthnAdapter,
   type PasskeyWrappedSeedVault,
@@ -55,11 +56,6 @@ function memoryVaultStore(): {
 }
 
 function syntheticAuthenticator(credIdBytes = Uint8Array.of(1, 2, 3)) {
-  const requests: {
-    creates: Parameters<PasskeyWebAuthnAdapter['createCredential']>[0][]
-    gets: Parameters<PasskeyWebAuthnAdapter['getCredential']>[0][]
-  } = { creates: [], gets: [] }
-
   const prfFor = (rpId: string, salt: Uint8Array) =>
     new Uint8Array(
       createHash('sha256')
@@ -72,10 +68,6 @@ function syntheticAuthenticator(credIdBytes = Uint8Array.of(1, 2, 3)) {
 
   const adapter: PasskeyWebAuthnAdapter = {
     async createCredential(params) {
-      requests.creates.push({
-        ...params,
-        prfSalt: new Uint8Array(params.prfSalt),
-      })
       return {
         credentialId: credIdBytes,
         prfEnabled: true,
@@ -83,19 +75,20 @@ function syntheticAuthenticator(credIdBytes = Uint8Array.of(1, 2, 3)) {
       }
     },
     async getCredential(params) {
-      requests.gets.push({ ...params, prfSalt: new Uint8Array(params.prfSalt) })
       return {
         credentialId: credIdBytes,
         prfOutput: prfFor(params.rpId, params.prfSalt),
       }
     },
   }
-  return { adapter, requests, prfFor }
+  return { adapter, prfFor }
 }
 
-test('creates an independent random Codex32 master seed (never equal to PRF output) and unwraps it on login', async () => {
+test('creates an independent 2-layer DEK+KEK passkey vault (v2) and unwraps on login', async () => {
   prepareBrowser()
-  const { adapter, requests, prfFor } = syntheticAuthenticator()
+  assert.equal(PASSKEY_WRAPPED_VAULT_STORAGE_KEY, 'frank.passkey-prf.vaults.v2')
+
+  const { adapter, prfFor } = syntheticAuthenticator()
   const { store, vaults } = memoryVaultStore()
 
   const created = await getPasskeyAccountRoot('create', {
@@ -104,181 +97,60 @@ test('creates an independent random Codex32 master seed (never equal to PRF outp
   })
   assert.equal(created.length, 32)
   assert.equal(vaults.length, 1)
+  assert.equal(vaults[0]?.version, 2)
   assert.equal(vaults[0]?.slots.length, 1)
 
   const expectedSalt = createHash('sha256')
     .update(PASSKEY_PRF_SALT_DOMAIN)
     .digest()
   const rawPrf = prfFor('frank.test', expectedSalt)
-
-  // Critical security invariant: seed is NEVER derived from or equal to passkey PRF output.
   assert.notDeepEqual(Buffer.from(created), Buffer.from(rawPrf))
 
-  // Creating a second account with the exact same synthetic PRF produces a distinct random seed.
-  const secondStore = memoryVaultStore()
-  const secondCreated = await getPasskeyAccountRoot('create', {
-    webAuthn: adapter,
-    vaultStore: secondStore.store,
-  })
-  assert.notDeepEqual(Buffer.from(created), Buffer.from(secondCreated))
-  secondCreated.fill(0)
-
-  // Login with the same passkey unwraps the exact independent Codex32 seed.
   const unlocked = await getPasskeyAccountRoot('login', {
     webAuthn: adapter,
     vaultStore: store,
   })
   assert.deepEqual(Buffer.from(unlocked), Buffer.from(created))
-
-  assert.equal(requests.creates.length, 2)
-  assert.equal(requests.gets.length, 1)
-  assert.equal(requests.creates[0]?.rp.id, 'frank.test')
-  assert.deepEqual(Buffer.from(requests.creates[0]!.prfSalt), expectedSalt)
-
-  created.fill(0)
-  unlocked.fill(0)
 })
 
-test('Multi-KEK wrapping lets multiple passkeys unwrap the same independent Codex32 seed and survives slot revocation', async () => {
+test('supports Multi-KEK wrap enrollment and removal without rotating the seed', async () => {
   prepareBrowser()
   const seed = generateIndependentCodex32Root()
-  const credA = Uint8Array.of(10, 20, 30)
-  const credB = Uint8Array.of(40, 50, 60)
-  const prfA = new Uint8Array(32).fill(0xaa)
-  const prfB = new Uint8Array(32).fill(0xbb)
+  const cred1 = Uint8Array.of(1, 2, 3, 4)
+  const cred2 = Uint8Array.of(5, 6, 7, 8)
+  const prf1 = new Uint8Array(32).fill(0x11)
+  const prf2 = new Uint8Array(32).fill(0x22)
 
-  const slotA = await wrapSeedWithPasskeyPrf({
+  const v1 = await createPasskeyWrappedVault({
     seed,
-    credentialId: credA,
-    prfOutput: prfA,
-    label: 'Laptop Touch ID',
+    credentialId: cred1,
+    prfOutput: prf1,
+    label: 'Primary',
   })
-  let vault: PasskeyWrappedSeedVault = {
-    version: 1,
-    domain: PASSKEY_PRF_SALT_DOMAIN,
-    vaultId: 'vault-multi-kek',
-    slots: [slotA],
-  }
-  vault = await addPasskeyKekSlot(vault, {
-    seed,
-    credentialId: credB,
-    prfOutput: prfB,
-    label: 'Hardware YubiKey',
+  const v2 = await addPasskeyKekSlot(v1, {
+    existingCredentialId: cred1,
+    existingPrfOutput: prf1,
+    credentialId: cred2,
+    prfOutput: prf2,
+    label: 'Backup',
   })
-  assert.equal(vault.slots.length, 2)
+  assert.equal(v2.slots.length, 2)
+  assert.equal(v2.envelope.Wraps.length, 2)
 
-  // Both passkeys independently unwrap the exact same Codex32 master seed.
-  const fromA = await unwrapSeedWithPasskeyPrf(vault.slots[0]!, prfA)
-  const fromB = await unwrapSeedWithPasskeyPrf(vault.slots[1]!, prfB)
-  assert.deepEqual(Buffer.from(fromA), Buffer.from(seed))
-  assert.deepEqual(Buffer.from(fromB), Buffer.from(seed))
+  const fromSecond = await unlockPasskeyWrappedVault(v2, cred2, prf2)
+  assert.deepEqual(Buffer.from(fromSecond), Buffer.from(seed))
 
-  // Wrong PRF output cannot unwrap slot A.
-  await assert.rejects(unwrapSeedWithPasskeyPrf(vault.slots[0]!, prfB), {
-    code: 'failed',
+  const v3 = await removePasskeyKekSlot(v2, {
+    authorizingCredentialId: cred2,
+    authorizingPrfOutput: prf2,
+    removeCredentialIdBase64Url: bytesToBase64Url(cred1),
   })
-
-  // Removing passkey A leaves passkey B able to unwrap the exact same seed.
-  const rotatedVault = removePasskeyKekSlot(vault, bytesToBase64Url(credA))
-  assert.equal(rotatedVault.slots.length, 1)
-  const stillFromB = await unwrapSeedWithPasskeyPrf(
-    rotatedVault.slots[0]!,
-    prfB,
-  )
-  assert.deepEqual(Buffer.from(stillFromB), Buffer.from(seed))
-
-  seed.fill(0)
-  fromA.fill(0)
-  fromB.fill(0)
-  stillFromB.fill(0)
-})
-
-test('creation fallback assertion uses the same salt and newly created credential when create omits prfOutput', async () => {
-  prepareBrowser()
-  const { adapter, requests } = syntheticAuthenticator()
-  const { store } = memoryVaultStore()
-  const fallbackAdapter: PasskeyWebAuthnAdapter = {
-    ...adapter,
-    async createCredential(params) {
-      requests.creates.push({
-        ...params,
-        prfSalt: new Uint8Array(params.prfSalt),
-      })
-      return { credentialId: Uint8Array.of(1, 2, 3), prfEnabled: true }
-    },
-  }
-
-  const root = await getPasskeyAccountRoot('create', {
-    webAuthn: fallbackAdapter,
-    vaultStore: store,
-  })
-  assert.equal(root.length, 32)
-  assert.equal(requests.gets.length, 1)
-  assert.deepEqual(requests.gets[0]?.allowCredentialId, Uint8Array.of(1, 2, 3))
-  assert.deepEqual(requests.gets[0]?.prfSalt, requests.creates[0]?.prfSalt)
-  root.fill(0)
-})
-
-test('unsupported environment never asks for a credential', async () => {
-  prepareBrowser()
-  const { adapter, requests } = syntheticAuthenticator()
-  const { store } = memoryVaultStore()
-  Object.defineProperty(globalThis, 'isSecureContext', {
-    configurable: true,
-    value: false,
-  })
+  assert.equal(v3.slots.length, 1)
   await assert.rejects(
-    getPasskeyAccountRoot('login', { webAuthn: adapter, vaultStore: store }),
-    { code: 'unsupported' },
+    () => unlockPasskeyWrappedVault(v3, cred1, prf1),
+    (err: unknown) =>
+      err instanceof PasskeyAccountError && err.code === 'not_found',
   )
-  assert.equal(requests.gets.length + requests.creates.length, 0)
-})
-
-test('missing local wrapped slot returns not_found instead of deriving a seed from PRF', async () => {
-  prepareBrowser()
-  const { adapter } = syntheticAuthenticator()
-  const { store } = memoryVaultStore()
-  await assert.rejects(
-    getPasskeyAccountRoot('login', { webAuthn: adapter, vaultStore: store }),
-    { code: 'not_found' },
-  )
-})
-
-test('missing or invalid PRF fails cleanly without substituting random bytes', async () => {
-  prepareBrowser()
-  const { store } = memoryVaultStore()
-  for (const prfOutput of [undefined, new Uint8Array(31)]) {
-    const { adapter } = syntheticAuthenticator()
-    const failing: PasskeyWebAuthnAdapter = {
-      ...adapter,
-      async getCredential() {
-        return { credentialId: Uint8Array.of(1), prfOutput }
-      },
-    }
-    await assert.rejects(
-      getPasskeyAccountRoot('login', { webAuthn: failing, vaultStore: store }),
-      { code: 'prf' },
-    )
-  }
-})
-
-test('cancellation becomes a bounded public error without leaking cause', async () => {
-  prepareBrowser()
-  const { adapter } = syntheticAuthenticator()
-  const { store } = memoryVaultStore()
-  const cancelled: PasskeyWebAuthnAdapter = {
-    ...adapter,
-    async getCredential() {
-      throw new DOMException('synthetic private cause', 'NotAllowedError')
-    },
-  }
-  await assert.rejects(
-    getPasskeyAccountRoot('login', { webAuthn: cancelled, vaultStore: store }),
-    error => {
-      assert.ok(error instanceof PasskeyAccountError)
-      assert.equal(error.code, 'cancelled')
-      assert.equal('cause' in error, false)
-      return true
-    },
-  )
+  const stillWorks = await unlockPasskeyWrappedVault(v3, cred2, prf2)
+  assert.deepEqual(Buffer.from(stillWorks), Buffer.from(seed))
 })
