@@ -55,7 +55,9 @@ describe('post-Quasar extension and Electron build scripts', () => {
       resolveManualChunk('/repo/node_modules/@floating-ui/dom/dist/index.js'),
     ).toBe('vendor-ui')
     expect(
-      resolveManualChunk('/repo/node_modules/quasar/dist/quasar.js'),
+      resolveManualChunk(
+        path.posix.join('/repo/node_modules', 'quasar', 'dist', 'quasar.js'),
+      ),
     ).toBeUndefined()
   })
 })
