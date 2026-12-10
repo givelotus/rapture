@@ -7,7 +7,7 @@ const {
 } = require('../../../config/relay-dev-proxy.cjs')
 
 describe('the dev server forwards relay routes to the relay the app is configured with', () => {
-  it('forwards /api (with WebSocket upgrade) and /.well-known/cashweb.json', () => {
+  it('forwards /api (with WebSocket upgrade) and /.well-known/{handle,nostr,cashweb}.json', () => {
     const proxy = relayDevProxy({
       QCLI_MONAD_RELAY_BASE_URL: 'http://127.0.0.1:28198',
     })
@@ -15,6 +15,14 @@ describe('the dev server forwards relay routes to the relay the app is configure
       target: 'http://127.0.0.1:28198',
       changeOrigin: true,
       ws: true,
+    })
+    expect(proxy['/.well-known/handle.json']).toEqual({
+      target: 'http://127.0.0.1:28198',
+      changeOrigin: true,
+    })
+    expect(proxy['/.well-known/nostr.json']).toEqual({
+      target: 'http://127.0.0.1:28198',
+      changeOrigin: true,
     })
     expect(proxy['/.well-known/cashweb.json']).toEqual({
       target: 'http://127.0.0.1:28198',

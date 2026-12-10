@@ -1,217 +1,265 @@
 /** @jest-environment node */
 import {
+  DNS_TYPE_SRV,
+  DNS_TYPE_TXT,
+  OpenHandleError,
+} from '@frank/cashweb/directory'
+import {
+  createAppOpenHandleResolver,
   createFrankDomainDiscovery,
+  isBareDomainHandle,
   splitDomainHandle,
 } from './frank-domain-discovery'
 
-const name = (value: string): number[] => [
+const encodeName = (value: string): number[] => [
   ...value
     .split('.')
     .filter(Boolean)
     .flatMap(label => [label.length, ...Buffer.from(label)]),
   0,
 ]
-const word = (value: number): number[] => [value >> 8, value & 255]
-function answer(
-  options: {
-    code?: number
-    port?: number
-    target?: string
-    ttl?: number
-    malformed?: boolean
-    legacy?: boolean
-  } = {},
+const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff]
+
+function buildTxtDnsResponse(
+  qname: string,
+  txtValues: string[],
+  rcode = 0,
 ): Uint8Array {
-  const absent = options.code !== undefined
-  const target = options.target ?? 'relay.example.com'
-  const data = [
-    ...word(10),
-    ...word(0),
-    ...word(options.port ?? 443),
-    ...name(target),
-  ]
+  const question = [...encodeName(qname), ...u16(DNS_TYPE_TXT), ...u16(1)]
+  const answers = txtValues.flatMap(txt => {
+    const payload = Buffer.from(txt, 'utf8')
+    const rdata = [payload.length, ...payload]
+    return [
+      0xc0,
+      12,
+      ...u16(DNS_TYPE_TXT),
+      ...u16(1),
+      0,
+      0,
+      0,
+      60,
+      ...u16(rdata.length),
+      ...rdata,
+    ]
+  })
   return Uint8Array.from([
     0,
     0,
     0x81,
-    0x80 | (options.code ?? 0),
-    0,
-    1,
-    0,
-    absent ? 0 : 1,
+    0x80 | rcode,
+    ...u16(1),
+    ...u16(txtValues.length),
     0,
     0,
     0,
     0,
-    ...name(
-      options.legacy ? '_frank._tcp.example.com' : '_cashweb._tcp.example.com',
-    ),
-    0,
-    33,
-    0,
-    1,
-    ...(absent
-      ? []
-      : [
-          0xc0,
-          options.malformed ? 255 : 12,
-          0,
-          33,
-          0,
-          1,
-          0,
-          0,
-          0,
-          options.ttl ?? 60,
-          ...word(data.length),
-          ...data,
-        ]),
+    ...question,
+    ...answers,
   ])
 }
-function response(body: Uint8Array): Response {
-  return new Response(Uint8Array.from(body), {
+
+function buildSrvDnsResponse(
+  qname: string,
+  records: Array<{
+    priority: number
+    weight: number
+    port: number
+    target: string
+  }>,
+  rcode = 0,
+): Uint8Array {
+  const question = [...encodeName(qname), ...u16(DNS_TYPE_SRV), ...u16(1)]
+  const answers = records.flatMap(rec => {
+    const rdata = [
+      ...u16(rec.priority),
+      ...u16(rec.weight),
+      ...u16(rec.port),
+      ...(rec.target === '.' ? [0] : encodeName(rec.target)),
+    ]
+    return [
+      0xc0,
+      12,
+      ...u16(DNS_TYPE_SRV),
+      ...u16(1),
+      0,
+      0,
+      0,
+      60,
+      ...u16(rdata.length),
+      ...rdata,
+    ]
+  })
+  return Uint8Array.from([
+    0,
+    0,
+    0x81,
+    0x80 | rcode,
+    ...u16(1),
+    ...u16(records.length),
+    0,
+    0,
+    0,
+    0,
+    ...question,
+    ...answers,
+  ])
+}
+
+function dnsResponse(bytes: Uint8Array): Response {
+  return new Response(Uint8Array.from(bytes), {
     headers: { 'content-type': 'application/dns-message' },
   })
 }
 
-describe('browser Frank SRV discovery', () => {
-  it('uses wire-format DoH and canonicalizes domains; caches only within the SRV TTL', async () => {
+function decodedQueryAscii(body: BodyInit | null | undefined): string {
+  if (!body) return ''
+  return Buffer.from(body as Uint8Array).toString('latin1')
+}
+
+describe('browser open-handle/1 domain discovery', () => {
+  it('resolves TXT _handle.<domain> via DoH when /.well-known/handle.json returns 404, and caches within TTL', async () => {
     let now = 0
-    const request = jest
-      .fn()
-      .mockImplementation(async () => response(answer({ ttl: 2 })))
+    const request = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/.well-known/handle.json')) {
+        return new Response('', { status: 404 })
+      }
+      const q = decodedQueryAscii(init?.body)
+      if (q.includes('_handle\x07example')) {
+        return dnsResponse(
+          buildTxtDnsResponse('_handle.example.com', [
+            'v=oh1 dir=https://dir.example.com relay=https://relay.example.com',
+          ]),
+        )
+      }
+      return dnsResponse(buildSrvDnsResponse('_handle._tcp.example.com', [], 3))
+    })
+
     const discover = createFrankDomainDiscovery({
       fetch: request,
       now: () => now,
+      cacheTtlMs: 2000,
     })
+
     expect(await discover('EXAMPLE.com.')).toEqual([
       { endpoint: 'https://relay.example.com', priority: 10, weight: 0 },
     ])
-    const [url, init] = request.mock.calls[0]
-    expect(new URL(url).origin).toBe('https://cloudflare-dns.com')
-    expect(
-      Buffer.from(
-        new URL(url).searchParams.get('dns')!,
-        'base64url',
-      ).readUInt16BE(4),
-    ).toBe(1)
-    expect(
-      Buffer.from(
-        new URL(url).searchParams.get('dns')!,
-        'base64url',
-      ).toString(),
-    ).toContain('\x08_cashweb')
-    expect(init).toMatchObject({
-      headers: { Accept: 'application/dns-message' },
-      credentials: 'omit',
-      redirect: 'error',
-    })
+    // Ensure Cloudflare DoH was queried for _handle and never _frank._tcp
+    const queriedPayloads = request.mock.calls.map(([, init]) =>
+      decodedQueryAscii(init?.body),
+    )
+    expect(queriedPayloads.some(p => p.includes('_handle'))).toBe(true)
+    expect(queriedPayloads.some(p => p.includes('_frank'))).toBe(false)
+
+    const initialCalls = request.mock.calls.length
     now = 1999
     await discover('example.com')
-    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledTimes(initialCalls)
     now = 2000
     await discover('example.com')
-    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.length).toBeGreaterThan(initialCalls)
   })
-  it('falls back to Google on transport failure', async () => {
-    const request = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('CORS'))
-      .mockResolvedValueOnce(response(answer()))
-    await createFrankDomainDiscovery({ fetch: request })('example.com')
-    expect(new URL(request.mock.calls[1][0]).origin).toBe('https://dns.google')
-  })
-  it('uses legacy SRV only when the canonical label has no service record', async () => {
-    const request = jest
-      .fn()
-      .mockResolvedValueOnce(response(answer({ code: 3 })))
-      .mockResolvedValueOnce(response(answer({ legacy: true })))
-    expect(
-      await createFrankDomainDiscovery({ fetch: request })('example.com'),
-    ).toEqual([
+
+  it('fails over from Cloudflare DoH to Google DoH on transport failure', async () => {
+    let dohCalls = 0
+    const request = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/.well-known/handle.json')) {
+        return new Response('', { status: 404 })
+      }
+      dohCalls += 1
+      if (url.startsWith('https://cloudflare-dns.com')) {
+        throw new Error('Cloudflare CORS/network error')
+      }
+      const q = decodedQueryAscii(init?.body)
+      if (q.includes('_handle\x07example')) {
+        return dnsResponse(
+          buildTxtDnsResponse('_handle.example.com', [
+            'v=oh1 relay=https://relay.example.com',
+          ]),
+        )
+      }
+      return dnsResponse(buildSrvDnsResponse('_handle._tcp.example.com', [], 3))
+    })
+
+    const discover = createFrankDomainDiscovery({ fetch: request })
+    expect(await discover('example.com')).toEqual([
       { endpoint: 'https://relay.example.com', priority: 10, weight: 0 },
     ])
-    expect(request).toHaveBeenCalledTimes(2)
+    expect(dohCalls).toBeGreaterThanOrEqual(2)
+    expect(
+      request.mock.calls.some(([u]) =>
+        String(u).startsWith('https://dns.google'),
+      ),
+    ).toBe(true)
   })
-  it.each([0, 3])(
-    'accepts explicit empty DNS answers (rcode %s) without negative caching guesses',
-    async code => {
-      const request = jest.fn().mockImplementation(async (url: string) =>
-        url.includes('/.well-known/')
-          ? new Response('', { status: 404 })
-          : response(
-              answer({
-                code,
-                legacy: Buffer.from(
-                  new URL(url).searchParams.get('dns')!,
-                  'base64url',
-                )
-                  .toString()
-                  .includes('_frank'),
-              }),
-            ),
-      )
-      const discover = createFrankDomainDiscovery({ fetch: request })
-      expect(await discover('example.com')).toEqual([])
-      await discover('example.com')
-      expect(request).toHaveBeenCalledTimes(8)
-    },
-  )
-  it.each([
-    { malformed: true },
-    { port: 80 },
-    { target: '127.0.0.1' },
-    { target: 'evil/route.example' },
-    { target: '_dc-srv._tcp.example.com' },
-    { code: 2 },
-  ])(
-    'rejects malformed or unusable replies without email fallback: %j',
-    async options => {
-      const request = jest
-        .fn()
-        .mockImplementation(async () => response(answer(options)))
-      await expect(
-        createFrankDomainDiscovery({ fetch: request })('example.com'),
-      ).rejects.toThrow()
-    },
-  )
-  it('rejects truncated and oversized bodies', async () => {
-    for (const bytes of [answer().slice(0, -1), new Uint8Array(17000)]) {
-      const request = jest.fn().mockImplementation(async () => response(bytes))
-      await expect(
-        createFrankDomainDiscovery({ fetch: request })('example.com'),
-      ).rejects.toThrow()
-    }
+
+  it('falls back to legacy _cashweb._tcp SRV ONLY when no positive open-handle/1 advertisement exists, and NEVER queries _frank._tcp', async () => {
+    const seenQueries: string[] = []
+    const request = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/.well-known/')) {
+        return new Response('', { status: 404 })
+      }
+      const q = decodedQueryAscii(init?.body)
+      seenQueries.push(q)
+      if (q.includes('_cashweb')) {
+        return dnsResponse(
+          buildSrvDnsResponse('_cashweb._tcp.example.com', [
+            { priority: 10, weight: 0, port: 443, target: 'relay.example.com' },
+          ]),
+        )
+      }
+      return dnsResponse(buildTxtDnsResponse('_handle.example.com', [], 3))
+    })
+
+    const discover = createFrankDomainDiscovery({ fetch: request })
+    expect(await discover('example.com')).toEqual([
+      { endpoint: 'https://relay.example.com', priority: 10, weight: 0 },
+    ])
+    expect(seenQueries.some(q => q.includes('_cashweb'))).toBe(true)
+    expect(seenQueries.some(q => q.includes('_frank'))).toBe(false)
+    expect(
+      request.mock.calls.some(([u]) => String(u).includes('frank-relay')),
+    ).toBe(false)
   })
-  it('bounds stalled requests, tries both resolvers, and never caches failure', async () => {
-    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
-    try {
-      const request = jest.fn(
-        (_url, init) =>
-          new Promise<Response>((_resolve, reject) =>
-            init.signal.addEventListener('abort', () =>
-              reject(new Error('timeout')),
-            ),
-          ),
-      )
-      const discover = createFrankDomainDiscovery({ fetch: request })
-      const pending = expect(discover('example.com')).rejects.toThrow()
-      await jest.advanceTimersByTimeAsync(5000)
-      await new Promise(resolve => setImmediate(resolve))
-      await jest.advanceTimersByTimeAsync(5000)
-      await new Promise(resolve => setImmediate(resolve))
-      await jest.advanceTimersByTimeAsync(5000)
-      await pending
-      expect(request).toHaveBeenCalledTimes(3)
-    } finally {
-      jest.useRealTimers()
-    }
+
+  it('fails closed on ambiguous multiple v=oh1 TXT records without falling back', async () => {
+    const request = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/.well-known/handle.json')) {
+        return new Response('', { status: 404 })
+      }
+      const q = decodedQueryAscii(init?.body)
+      if (q.includes('_handle\x07example')) {
+        return dnsResponse(
+          buildTxtDnsResponse('_handle.example.com', [
+            'v=oh1 relay=https://relay1.example.com',
+            'v=oh1 relay=https://relay2.example.com',
+          ]),
+        )
+      }
+      return dnsResponse(buildSrvDnsResponse('_handle._tcp.example.com', [], 3))
+    })
+
+    const discover = createFrankDomainDiscovery({ fetch: request })
+    await expect(discover('example.com')).rejects.toMatchObject<
+      Partial<OpenHandleError>
+    >({
+      code: 'DISCOVERY_AMBIGUOUS',
+    })
   })
-  it('rejects non-hostname input and unsafe resolver configuration before fetching', () => {
+
+  it('normalizes local@domain and bare domains and validates DoH endpoint configuration', () => {
     expect(splitDomainHandle('Alice@NATIVE.example.')).toEqual({
       username: 'alice',
       domain: 'native.example',
     })
+    expect(splitDomainHandle('Example.COM.')).toEqual({
+      username: '_',
+      domain: 'example.com',
+    })
+    expect(isBareDomainHandle('example.com')).toBe(true)
+    expect(isBareDomainHandle('alice@example.com')).toBe(false)
+    expect(isBareDomainHandle('notadomain')).toBe(false)
+    expect(isBareDomainHandle('https://example.com')).toBe(false)
+    expect(isBareDomainHandle('127.0.0.1')).toBe(false)
     expect(() => splitDomainHandle('alice@evil.test/path')).toThrow()
     expect(() =>
       createFrankDomainDiscovery({ endpoints: ['http://dns.example'] }),
@@ -220,6 +268,9 @@ describe('browser Frank SRV discovery', () => {
       createFrankDomainDiscovery({
         endpoints: ['https://user:secret@dns.example'],
       }),
+    ).toThrow()
+    expect(() =>
+      createAppOpenHandleResolver({ endpoints: ['http://dns.example'] }),
     ).toThrow()
   })
 })

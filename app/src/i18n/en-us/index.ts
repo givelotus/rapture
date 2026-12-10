@@ -1620,6 +1620,12 @@ export const rawEnUS = {
         'The server returned an entry for this address that is not signed by it, has expired or conflicts with one seen before. It was not used.',
       'messaging-off':
         'Your own account is still being published. Contacts can be added once messaging is on.',
+      'key-changed':
+        'Security warning: This handle’s identity key changed unexpectedly and was blocked. Do not add this contact until you verify the new key out of band.',
+      'handle-revoked':
+        'Security warning: This handle has been permanently revoked by its owner and cannot be added.',
+      'keyChangedTitle': 'Identity Key Changed',
+      'handleRevokedTitle': 'Handle Revoked',
     },
     newContact: 'New Contact',
     add: 'Add',

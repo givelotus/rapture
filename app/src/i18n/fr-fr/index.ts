@@ -1666,6 +1666,12 @@ export const rawFrFR = {
         'Le serveur a renvoyé pour cette adresse une entrée qui n’est pas signée par elle, qui a expiré ou qui contredit une entrée déjà vue. Elle n’a pas été utilisée.',
       'messaging-off':
         'Votre propre compte est encore en cours de publication. Les contacts pourront être ajoutés une fois la messagerie activée.',
+      'key-changed':
+        'Avertissement de sécurité : la clé d’identité de cet identifiant a changé de façon inattendue et a été bloquée. N’ajoutez pas ce contact avant d’avoir vérifié la nouvelle clé hors bande.',
+      'handle-revoked':
+        'Avertissement de sécurité : cet identifiant a été définitivement révoqué par son propriétaire et ne peut pas être ajouté.',
+      'keyChangedTitle': 'Clé d’identité modifiée',
+      'handleRevokedTitle': 'Identifiant révoqué',
     },
     newContact: 'Nouveau contact',
     add: 'Ajouter',

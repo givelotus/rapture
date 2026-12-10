@@ -1,121 +1,81 @@
+/**
+ * Browser HTTPS well-known domain discovery delegated to `@frank/cashweb/directory`
+ * (`open-handle/1` `/.well-known/handle.json`, with read-only transition fallback to
+ * `/.well-known/cashweb.json` ONLY when no positive `open-handle/1` advertisement exists).
+ *
+ * Legacy `/.well-known/frank-relay` is permanently retired.
+ */
+import {
+  discoverOpenHandleDomain,
+  OpenHandleError,
+  type OpenHandleDomainDiscovery,
+} from '@frank/cashweb/directory'
 import type { DiscoveredRelay } from './frank-domain-discovery'
 
-/** An HTTP 200 document is a positive advertisement even when its contents are invalid.
- * Do not turn that failure into an email suggestion after an empty SRV lookup. */
+const DEFAULT_WELL_KNOWN_TTL_SECONDS = 60
+
+/**
+ * An HTTP 200 document is a positive advertisement even when its contents are invalid.
+ * Do not turn that failure into an email suggestion after an empty DNS lookup.
+ */
 export class WellKnownDiscoveryError extends Error {
-  constructor(readonly advertised: boolean) {
-    super('The domain’s CashWeb discovery document could not be verified.')
+  constructor(
+    readonly advertised: boolean,
+    message = 'The domain’s Open Handle discovery document could not be verified.',
+  ) {
+    super(message)
+    this.name = 'WellKnownDiscoveryError'
   }
+}
+
+export interface WellKnownDiscoveryResult {
+  relays: DiscoveredRelay[]
+  ttl: number
+  discovery: OpenHandleDomainDiscovery
+}
+
+export function extractRelaysFromDiscovery(
+  discovery: OpenHandleDomainDiscovery,
+): DiscoveredRelay[] {
+  if (discovery.relays && discovery.relays.length > 0) {
+    return discovery.relays.map(r => ({
+      endpoint: r.endpoint,
+      priority: r.priority,
+      weight: r.weight,
+    }))
+  }
+  if (discovery.relay) {
+    return [{ endpoint: discovery.relay, priority: 10, weight: 0 }]
+  }
+  return []
 }
 
 export async function discoverWellKnown(
   domain: string,
   request: typeof fetch = globalThis.fetch,
-): Promise<{ relays: DiscoveredRelay[]; ttl: number } | null> {
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), 5000)
-  let advertised = false
+): Promise<WellKnownDiscoveryResult | null> {
+  const safeFetch: typeof fetch = (input, init) =>
+    request(input, { credentials: 'omit', ...init })
   try {
-    const init: RequestInit = {
-      headers: { Accept: 'application/json' },
-      signal: abort.signal,
-      credentials: 'omit',
-      redirect: 'error',
-    }
-    let response = await request(
-      `https://${domain}/.well-known/cashweb.json`,
-      init,
-    )
-    const legacy = response.status === 404 || response.status === 410
-    if (legacy) {
-      response = await request(
-        `https://${domain}/.well-known/frank-relay`,
-        init,
-      )
-      if (response.status === 404 || response.status === 410) return null
-    }
-    advertised = response.status === 200
-    if (
-      !advertised ||
-      response.headers.get('content-type')?.split(';')[0] !== 'application/json'
-    )
-      throw new Error('Missing discovery document')
-    const reader = response.body?.getReader()
-    if (!reader) throw new Error('Empty discovery document')
-    const decoder = new TextDecoder('utf-8', { fatal: true })
-    let text = '',
-      size = 0
-    try {
-      for (;;) {
-        const chunk = await reader.read()
-        if (chunk.done) break
-        if ((size += chunk.value.length) > 4096)
-          throw new Error('Discovery document too large')
-        text += decoder.decode(chunk.value, { stream: true })
-      }
-    } finally {
-      await reader.cancel()
-    }
-    const document: unknown = JSON.parse(text + decoder.decode())
-    if (!document || typeof document !== 'object')
-      throw new Error('Invalid discovery document')
-    const value = document as {
-      version?: unknown
-      relay?: unknown
-      relays?: unknown
-    }
-    const records = legacy
-      ? value.relays
-      : [{ endpoint: value.relay, priority: 10 }]
-    if (
-      value.version !== 1 ||
-      !Array.isArray(records) ||
-      !records.length ||
-      records.length > 8
-    )
-      throw new Error('Invalid discovery document')
-    const seen = new Set<string>()
-    const relays = records.map((item: unknown): DiscoveredRelay => {
-      if (!item || typeof item !== 'object') throw new Error('Invalid relay')
-      const relay = item as { endpoint?: unknown; priority?: unknown }
-      if (
-        typeof relay.endpoint !== 'string' ||
-        typeof relay.priority !== 'number' ||
-        !Number.isInteger(relay.priority) ||
-        relay.priority < 0 ||
-        relay.priority > 65535
-      )
-        throw new Error('Invalid relay')
-      const url = new URL(relay.endpoint)
-      if (
-        url.protocol !== 'https:' ||
-        url.port ||
-        url.origin !== relay.endpoint ||
-        url.username ||
-        url.password ||
-        !url.hostname.includes('.') ||
-        /^[0-9.]+$/.test(url.hostname) ||
-        !url.hostname
-          .split('.')
-          .every(label =>
-            /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
-          ) ||
-        seen.has(relay.endpoint)
-      )
-        throw new Error('Invalid relay origin')
-      seen.add(relay.endpoint)
-      return { endpoint: relay.endpoint, priority: relay.priority, weight: 0 }
+    const discovery = await discoverOpenHandleDomain(domain, {
+      mode: 'https-first',
+      fetch: safeFetch,
+      allowLegacyCashwebFallback: true,
     })
-    const cache = response.headers.get('cache-control') ?? ''
-    const age = /(?:^|,)\s*max-age\s*=\s*(\d+)\s*(?:,|$)/i.exec(cache)
-    const ttl = /\b(?:no-store|no-cache|private)\b/i.test(cache)
-      ? 0
-      : Math.min(300, Number(age?.[1] ?? 0))
-    return { relays: relays.sort((a, b) => a.priority - b.priority), ttl }
+    if (!discovery) return null
+    return {
+      relays: extractRelaysFromDiscovery(discovery),
+      ttl: DEFAULT_WELL_KNOWN_TTL_SECONDS,
+      discovery,
+    }
   } catch (error) {
     if (error instanceof WellKnownDiscoveryError) throw error
-    throw new WellKnownDiscoveryError(advertised)
-  } finally {
-    clearTimeout(timer)
+    if (error instanceof OpenHandleError) {
+      const advertised =
+        error.code === 'DISCOVERY_FAILED' ||
+        error.code === 'SIZE_LIMIT_EXCEEDED'
+      throw new WellKnownDiscoveryError(advertised, error.message)
+    }
+    throw new WellKnownDiscoveryError(false)
   }
 }

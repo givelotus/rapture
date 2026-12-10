@@ -146,6 +146,7 @@ jest.mock('./utils/own-address', () => ({
 jest.mock('./utils/frank-domain-discovery', () => ({
   ...jest.requireActual('./utils/frank-domain-discovery'),
   discoverFrankDomain: jest.fn(async () => []),
+  resolveAppOpenHandle: jest.fn(async () => null),
 }))
 jest.mock('./utils/directory-peer', () => ({
   ...jest.requireActual('./utils/directory-peer'),

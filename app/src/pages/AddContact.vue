@@ -126,6 +126,10 @@
         </UiCardSection>
         <div class="q-sr-only" role="status" aria-live="polite">
           <span v-if="lookupPending">{{ $t('newContactDialog.loading') }}</span>
+          <span v-else-if="isSecurityBlocked">
+            {{ securityBlockTitle }}:
+            {{ $t(`newContactDialog.lookup.${lookupFailure}`) }}
+          </span>
           <span v-else-if="showNotFound">{{
             $t('newContactDialog.notFound')
           }}</span>
@@ -147,6 +151,29 @@
               </div>
               <div class="q-mt-xs">
                 <UiSkeleton type="text" animation="none" />
+              </div>
+            </UiListItem>
+          </UiCardSection>
+          <UiCardSection
+            v-else-if="isSecurityBlocked"
+            class="q-py-none"
+            role="alert"
+            data-test="open-handle-security-warning"
+          >
+            <UiListItem
+              class="rounded-borders add-contact-security-warning q-my-xs"
+            >
+              <template #avatar>
+                <UiIcon color="negative" name="gpp_bad" size="xl" />
+              </template>
+              <div class="text-weight-bold text-negative">
+                {{ securityBlockTitle }}
+              </div>
+              <div
+                class="text-caption add-contact-muted"
+                data-test="contact-lookup-reason"
+              >
+                {{ $t(`newContactDialog.lookup.${lookupFailure}`) }}
               </div>
             </UiListItem>
           </UiCardSection>
@@ -356,8 +383,11 @@ import QrScannerDialog from 'src/components/dialogs/QrScannerDialog.vue'
 import IdentityQrDialog from 'src/components/dialogs/IdentityQrDialog.vue'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
+import { OpenHandleError } from '@frank/cashweb/directory'
 import {
   discoverFrankDomain,
+  isBareDomainHandle,
+  resolveAppOpenHandle,
   splitDomainHandle,
 } from 'src/utils/frank-domain-discovery'
 import { discoverWellKnown } from 'src/utils/frank-wellknown-discovery'
@@ -366,6 +396,11 @@ import { relayHandleOf, resolveUsername } from 'src/utils/contact-username'
 import { isValidCanonicalUsername } from '@frank/codec'
 
 type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
+
+type AddContactLookupFailure =
+  | ContactLookupFailure
+  | 'key-changed'
+  | 'handle-revoked'
 
 type AcceptedLookup = {
   resolvedAddress: string
@@ -405,7 +440,7 @@ export default defineComponent({
       lookupPending: false,
       emailFallbackAllowed: false,
       // Why the directory has no usable entry for the typed address, when it said so.
-      lookupFailure: null as ContactLookupFailure | null,
+      lookupFailure: null as AddContactLookupFailure | null,
     }
   },
   setup() {
@@ -439,11 +474,23 @@ export default defineComponent({
     isContactMode(): boolean {
       return !this.isConversationMode
     },
+    isSecurityBlocked(): boolean {
+      return (
+        this.lookupFailure === 'key-changed' ||
+        this.lookupFailure === 'handle-revoked'
+      )
+    },
+    securityBlockTitle(): string {
+      return this.lookupFailure === 'key-changed'
+        ? this.$t('newContactDialog.lookup.keyChangedTitle')
+        : this.$t('newContactDialog.lookup.handleRevokedTitle')
+    },
     isEmailRecipient(): boolean {
       return (
         this.isConversationMode &&
         this.emailFallbackAllowed &&
         !this.lookupPending &&
+        !this.isSecurityBlocked &&
         EMAIL_REGEX.test(this.address.trim())
       )
     },
@@ -518,8 +565,9 @@ export default defineComponent({
     },
     canAdd(): boolean {
       return (
-        this.acceptedLookup !== null ||
-        this.matchingExistingContacts.length === 1
+        !this.isSecurityBlocked &&
+        (this.acceptedLookup !== null ||
+          this.matchingExistingContacts.length === 1)
       )
     },
     contact(): Partial<ContactState> | null {
@@ -528,6 +576,7 @@ export default defineComponent({
     showNotFound(): boolean {
       return (
         !this.lookupPending &&
+        !this.isSecurityBlocked &&
         this.contact === null &&
         !this.isEmailRecipient &&
         this.matchingExistingContacts.length === 0 &&
@@ -619,18 +668,40 @@ export default defineComponent({
 
       const normalizedAddress = this.canonicalizeAddress(newAddress)
       if (!normalizedAddress) {
+        const trimmed = newAddress.trim()
+        // Bare domain handle (e.g. "example.com" -> "_@example.com" per open-handle/1 §2.2).
+        if (
+          this.matchingExistingContacts.length === 0 &&
+          isBareDomainHandle(trimmed)
+        ) {
+          this.lookupPending = true
+          const fireBareDomain = () => {
+            this.lookupSchedule.timer = null
+            this.lookupSchedule.lastFiredAt = Date.now()
+            void this.lookupDomainHandle(generation, trimmed)
+          }
+          if (busy) {
+            this.lookupSchedule.timer = setTimeout(
+              fireBareDomain,
+              LOOKUP_DEBOUNCE_MS,
+            )
+          } else {
+            fireBareDomain()
+          }
+          return
+        }
         // Not an address: a bare "name" that fits the username rules is a username, the same
         // as "@name", unless it matches saved contacts, whose suggestions are shown instead
         // (type "@name" to ask the relay regardless). Anything else stays unresolved.
         if (
           this.matchingExistingContacts.length === 0 &&
-          isValidCanonicalUsername(newAddress.trim().toLowerCase())
+          isValidCanonicalUsername(trimmed.toLowerCase())
         ) {
           this.lookupPending = true
           const fireBareUsername = () => {
             this.lookupSchedule.timer = null
             this.lookupSchedule.lastFiredAt = Date.now()
-            void this.lookupByUsername(generation, newAddress.trim())
+            void this.lookupByUsername(generation, trimmed)
           }
           if (busy) {
             this.lookupSchedule.timer = setTimeout(
@@ -754,12 +825,73 @@ export default defineComponent({
       const current = () =>
         generation === this.lookupGeneration &&
         activeChain.chainIdentifier === chainIdentifier
+      const isEmailFormat = EMAIL_REGEX.test(typed)
       try {
+        const openHandleResult = await resolveAppOpenHandle(typed)
+        if (!current()) return
+        if (openHandleResult) {
+          const relayEndpoint =
+            openHandleResult.record.messaging?.cashweb?.relay ??
+            openHandleResult.discovery.relay ??
+            openHandleResult.discovery.relays?.[0]?.endpoint
+          const payments = openHandleResult.record.payments
+          const paymentCandidates = payments
+            ? [
+                payments[chainIdentifier]?.address,
+                ...Object.values(payments).map(p => p?.address),
+              ]
+            : []
+          for (const candidate of paymentCandidates) {
+            if (typeof candidate !== 'string' || !candidate.trim()) continue
+            const normalized = this.canonicalizeAddress(candidate)
+            if (!normalized) continue
+            await this.lookup(
+              generation,
+              normalized.chainAddress,
+              normalized.resolvedAddress,
+              openHandleResult.handle.handle,
+              relayEndpoint,
+            )
+            return
+          }
+          if (relayEndpoint) {
+            await assertDiscoveryRelay(relayEndpoint, chainIdentifier)
+            if (!current()) return
+            const holder = await resolveUsername(
+              openHandleResult.handle.local,
+              relayEndpoint,
+            )
+            if (!current()) return
+            if (holder) {
+              const normalized = this.canonicalizeAddress(holder.address)
+              if (
+                !normalized ||
+                holder.username !== openHandleResult.handle.local
+              )
+                throw new Error('Invalid username response')
+              await this.lookup(
+                generation,
+                normalized.chainAddress,
+                normalized.resolvedAddress,
+                openHandleResult.handle.handle,
+                relayEndpoint,
+              )
+              return
+            }
+          }
+          if (isEmailFormat) {
+            this.emailFallbackAllowed = true
+          }
+          return
+        }
+
         const { username, domain } = splitDomainHandle(typed)
         const relays = await discoverFrankDomain(domain)
         if (!current()) return
         if (!relays.length) {
-          this.emailFallbackAllowed = true
+          if (isEmailFormat) {
+            this.emailFallbackAllowed = true
+          }
           return
         }
         // A reachable native service that has no such username may offer email explicitly.
@@ -774,7 +906,9 @@ export default defineComponent({
             const holder = await resolveUsername(username, relay.endpoint)
             if (!current()) return
             if (!holder) {
-              this.emailFallbackAllowed = true
+              if (isEmailFormat) {
+                this.emailFallbackAllowed = true
+              }
               return
             }
             const normalized = this.canonicalizeAddress(holder.address)
@@ -812,8 +946,30 @@ export default defineComponent({
           }
         }
         throw failure ?? new Error('No reachable relay')
-      } catch {
-        if (current()) this.lookupFailure = 'unreachable'
+      } catch (error) {
+        if (!current()) return
+        if (error instanceof OpenHandleError) {
+          if (error.code === 'KEY_CHANGED') {
+            this.lookupFailure = 'key-changed'
+            return
+          }
+          if (error.code === 'HANDLE_REVOKED') {
+            this.lookupFailure = 'handle-revoked'
+            return
+          }
+          if (
+            error.code === 'ERR_SEQ_ROLLBACK' ||
+            error.code === 'INVALID_SIGNATURE' ||
+            error.code === 'HANDLE_MISMATCH' ||
+            error.code === 'INVALID_RECORD' ||
+            error.code === 'UNSUPPORTED_ALGORITHM' ||
+            error.code === 'DISCOVERY_AMBIGUOUS'
+          ) {
+            this.lookupFailure = 'refused'
+            return
+          }
+        }
+        this.lookupFailure = 'unreachable'
       } finally {
         if (current()) this.lookupPending = false
       }
@@ -1069,6 +1225,9 @@ export default defineComponent({
 }
 .add-contact-email-affordance {
   background-color: color-mix(in srgb, var(--q-primary) 10%, transparent);
+}
+.add-contact-security-warning {
+  background-color: color-mix(in srgb, var(--q-negative) 12%, transparent);
 }
 .add-contact-slide-enter-active,
 .add-contact-slide-leave-active {
