@@ -1,9 +1,26 @@
-/** Browser DNS-over-HTTPS discovery. DNS selects a relay; signed directory admission
- * remains responsible for accepting an account's identity. Nothing here is persisted. */
+/**
+ * Browser Open Handle Discovery (`open-handle/1`) delegated to `@frank/cashweb/directory`.
+ *
+ * Uses `/.well-known/handle.json` and RFC 8484 DoH (`TXT _handle.<domain>`,
+ * `SRV _handle._tcp.<domain>`), with read-only transition fallback to
+ * `/.well-known/cashweb.json` / `_cashweb._tcp` ONLY when no positive `open-handle/1`
+ * advertisement exists. Legacy `_frank._tcp` and `/.well-known/frank-relay` are retired.
+ */
 import {
-  discoverWellKnown,
-  WellKnownDiscoveryError,
-} from './frank-wellknown-discovery'
+  createDohDnsClient,
+  discoverOpenHandleDomain,
+  normalizeOpenHandle,
+  normalizeOpenHandleDomain,
+  OpenHandleError,
+  resolveOpenHandle,
+  selectOrderedSrvRelays,
+  type OpenHandleDnsClient,
+  type OpenHandlePinStore,
+  type OpenHandleResolutionResult,
+  type OpenHandleTransportOptions,
+} from '@frank/cashweb/directory'
+import { extractRelaysFromDiscovery } from './frank-wellknown-discovery'
+import { openHandlePinStore } from './open-handle-pin-store'
 
 export const DEFAULT_DOH_ENDPOINTS = [
   'https://cloudflare-dns.com/dns-query',
@@ -15,157 +32,101 @@ export interface DiscoveredRelay {
   priority: number
   weight: number
 }
-type Answer = { relays: DiscoveredRelay[]; ttl: number; unavailable?: boolean }
-const MAX_BYTES = 16_384
-const MAX_RECORDS = 64
 
-function hostname(input: string): string {
-  const value = input.toLowerCase().replace(/\.$/, '')
-  if (
-    value.length > 253 ||
-    /^[0-9.]+$/.test(value) ||
-    !value.includes('.') ||
-    !value
-      .split('.')
-      .every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
-  )
-    throw new Error('Invalid domain name')
-  return value
+const DEFAULT_CACHE_TTL_MS = 60_000
+const MAX_CACHE_ENTRIES = 128
+
+function validateDohEndpoints(endpoints: readonly string[]): void {
+  if (!endpoints.length || endpoints.length > 4) {
+    throw new Error('Configure 1–4 DoH endpoints')
+  }
+  for (const endpoint of endpoints) {
+    const url = new URL(endpoint)
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash) {
+      throw new Error('DoH requires a trusted HTTPS endpoint')
+    }
+  }
 }
 
+interface TrackedDnsClient extends OpenHandleDnsClient {
+  didAnswer(): boolean
+}
+
+function createFailoverDohDnsClient(
+  endpoints: readonly string[],
+  transportOptions: OpenHandleTransportOptions,
+): TrackedDnsClient {
+  const clients = endpoints.map(endpoint =>
+    createDohDnsClient(endpoint, transportOptions),
+  )
+  let answered = false
+
+  return {
+    didAnswer: () => answered,
+    async resolveTxt(name: string) {
+      let lastError: unknown
+      for (const client of clients) {
+        try {
+          const result = await client.resolveTxt(name)
+          answered = true
+          return result
+        } catch (error) {
+          lastError = error
+        }
+      }
+      throw lastError
+    },
+    async resolveSrv(name: string) {
+      let lastError: unknown
+      for (const client of clients) {
+        try {
+          const result = await client.resolveSrv!(name)
+          answered = true
+          return result
+        } catch (error) {
+          lastError = error
+        }
+      }
+      throw lastError
+    },
+  }
+}
+
+/**
+ * Splits a handle (`local@domain` or bare `domain`) using the normative `open-handle/1`
+ * normalizer. Bare domains normalize to `username: '_'`.
+ */
 export function splitDomainHandle(input: string): {
   username: string
   domain: string
 } {
-  const parts = input.trim().split('@')
-  if (parts.length !== 2 || !parts[0] || /\s/.test(parts[0]))
-    throw new Error('Invalid account handle')
-  return { username: parts[0].toLowerCase(), domain: hostname(parts[1]) }
+  const normalized = normalizeOpenHandle(input)
+  return {
+    username: normalized.local,
+    domain: normalized.domain,
+  }
 }
 
-function query(name: string): Uint8Array {
-  const labels = name.split('.')
-  // ID zero is recommended for DoH (HTTP supplies request/response correlation).
-  return Uint8Array.from([
-    0,
-    0,
-    1,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    ...labels.flatMap(label => [
-      label.length,
-      ...Array.from(label, c => c.charCodeAt(0)),
-    ]),
-    0,
-    0,
-    33,
-    0,
-    1,
-  ])
-}
-
-/** Minimal bounded DNS wire reader; compression pointers may never cycle or escape the body. */
-function decode(bytes: Uint8Array, question: string): Answer {
-  if (bytes.length < 12 || bytes.length > MAX_BYTES)
-    throw new Error('Invalid DNS response size')
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const u16 = (at: number) => view.getUint16(at)
-  const flags = u16(2)
-  const code = flags & 15
+/**
+ * Returns true when `input` is a valid bare domain handle (e.g. `example.com`)
+ * that normalizes to `_@<domain>` under `open-handle/1` §2.2.
+ */
+export function isBareDomainHandle(input: string): boolean {
+  const trimmed = input.trim()
   if (
-    u16(0) !== 0 ||
-    !(flags & 0x8000) ||
-    flags & 0x7a00 ||
-    ![0, 3].includes(code) ||
-    u16(4) !== 1
-  )
-    throw new Error('DNS query failed')
-  function name(at: number): { value: string; end: number } {
-    const seen = new Set<number>()
-    const labels: string[] = []
-    let end: number | undefined
-    let size = 0
-    for (;;) {
-      if (at >= bytes.length || seen.has(at))
-        throw new Error('Invalid DNS name')
-      seen.add(at)
-      const length = bytes[at++]
-      if (length === 0)
-        return { value: labels.join('.').toLowerCase(), end: end ?? at }
-      if ((length & 0xc0) === 0xc0) {
-        if (at >= bytes.length) throw new Error('Invalid DNS pointer')
-        const pointer = ((length & 63) << 8) | bytes[at++]
-        if (pointer >= at - 2) throw new Error('Invalid DNS pointer')
-        end ??= at
-        at = pointer
-      } else {
-        if (
-          length > 63 ||
-          at + length > bytes.length ||
-          (size += length + 1) > 254
-        )
-          throw new Error('Invalid DNS label')
-        labels.push(String.fromCharCode(...bytes.slice(at, at + length)))
-        at += length
-      }
-    }
+    !trimmed ||
+    trimmed.includes('@') ||
+    trimmed.includes('://') ||
+    /\s/.test(trimmed) ||
+    !trimmed.includes('.')
+  ) {
+    return false
   }
-  const q = name(12)
-  if (q.value !== question || u16(q.end) !== 33 || u16(q.end + 2) !== 1)
-    throw new Error('DNS question mismatch')
-  let at = q.end + 4
-  const answers = u16(6)
-  const count = answers + u16(8) + u16(10)
-  if (count > MAX_RECORDS) throw new Error('Too many DNS records')
-  const relays: DiscoveredRelay[] = []
-  let ttl = 300
-  let unavailable = false
-  for (let i = 0; i < count; i++) {
-    const owner = name(at)
-    at = owner.end
-    const type = u16(at),
-      cls = u16(at + 2),
-      lifetime = view.getUint32(at + 4),
-      length = u16(at + 8)
-    at += 10
-    const end = at + length
-    if (end > bytes.length) throw new Error('Truncated DNS record')
-    if (i < answers && type === 33 && cls === 1) {
-      if (owner.value !== question || length < 7)
-        throw new Error('Unexpected SRV record')
-      const target = name(at + 6)
-      if (target.end !== end) throw new Error('Invalid SRV target')
-      ttl = Math.min(ttl, lifetime)
-      if (!target.value) unavailable = true
-      else {
-        if (u16(at + 4) !== 443)
-          throw new Error('Frank relay must use HTTPS port 443')
-        relays.push({
-          endpoint: `https://${hostname(target.value)}`,
-          priority: u16(at),
-          weight: u16(at + 2),
-        })
-      }
-    } else if (i < answers) {
-      // No alias chasing: unexpected answers must never become email fallback.
-      throw new Error('Unexpected DNS answer')
-    }
-    at = end
+  try {
+    return normalizeOpenHandle(trimmed).isBareDomain
+  } catch {
+    return false
   }
-  if (
-    at !== bytes.length ||
-    (code === 3 && answers !== 0) ||
-    (unavailable && relays.length)
-  )
-    throw new Error('Inconsistent DNS response')
-  return { relays, ttl: relays.length || unavailable ? ttl : 0, unavailable }
 }
 
 /** Configure trusted resolvers at composition time, never from recipient input. */
@@ -175,134 +136,124 @@ export function createFrankDomainDiscovery(
     fetch?: typeof fetch
     now?: () => number
     random?: () => number
+    mode?: 'dns-first' | 'https-first'
+    cacheTtlMs?: number
   } = {},
 ) {
   const endpoints = options.endpoints ?? DEFAULT_DOH_ENDPOINTS
-  if (!endpoints.length || endpoints.length > 4)
-    throw new Error('Configure 1–4 DoH endpoints')
-  for (const endpoint of endpoints) {
-    const url = new URL(endpoint)
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash)
-      throw new Error('DoH requires a trusted HTTPS endpoint')
-  }
-  const cache = new Map<string, { answer: Answer; until: number }>()
+  validateDohEndpoints(endpoints)
+  const cache = new Map<string, { relays: DiscoveredRelay[]; until: number }>()
   const now = options.now ?? Date.now
-  async function lookupSrv(question: string): Promise<Answer | undefined> {
-    if (question.length > 253)
-      throw new Error('Domain name is too long for service discovery')
-    const wire = query(question)
-    const encoded = btoa(String.fromCharCode(...wire))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '')
-    for (const endpoint of endpoints) {
-      const abort = new AbortController()
-      const timeout = setTimeout(() => abort.abort(), 5000)
-      try {
-        const url = new URL(endpoint)
-        url.searchParams.set('dns', encoded)
-        const response = await (options.fetch ?? globalThis.fetch)(
-          url.toString(),
-          {
-            headers: { Accept: 'application/dns-message' },
-            signal: abort.signal,
-            credentials: 'omit',
-            redirect: 'error',
-          },
-        )
-        if (
-          !response.ok ||
-          response.headers.get('content-type')?.split(';')[0] !==
-            'application/dns-message'
-        )
-          throw new Error('DoH request failed')
-        const reader = response.body?.getReader()
-        if (!reader) throw new Error('Missing DNS response')
-        const chunks: Uint8Array[] = []
-        let length = 0
-        try {
-          for (;;) {
-            const next = await reader.read()
-            if (next.done) break
-            length += next.value.length
-            if (length > MAX_BYTES) throw new Error('DNS response too large')
-            chunks.push(next.value)
-          }
-        } finally {
-          await reader.cancel()
-        }
-        const body = new Uint8Array(length)
-        let offset = 0
-        for (const chunk of chunks) {
-          body.set(chunk, offset)
-          offset += chunk.length
-        }
-        return decode(body, question)
-      } catch {
-        /* Try the next configured resolver; never turn failure into absence. */
-      } finally {
-        clearTimeout(timeout)
-      }
-    }
-    return undefined
-  }
+  const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS
+
   return async (domain: string): Promise<DiscoveredRelay[]> => {
-    const canonical = hostname(domain)
+    const canonical = normalizeOpenHandleDomain(domain)
     const existing = cache.get(canonical)
-    let answer =
-      existing && existing.until > now() ? existing.answer : undefined
-    if (!answer) {
-      answer = await lookupSrv(`_cashweb._tcp.${canonical}`)
-      if (answer && !answer.relays.length && !answer.unavailable) {
-        // During migration, existing domains can still advertise the legacy label.
-        answer = await lookupSrv(`_frank._tcp.${canonical}`)
-      }
-      if (!answer?.relays.length) {
-        const srvAbsent = answer !== undefined
-        try {
-          const wellKnown = await discoverWellKnown(
-            canonical,
-            options.fetch ?? globalThis.fetch,
-          )
-          if (wellKnown) answer = wellKnown
-        } catch (error) {
-          // With authoritative SRV absence and no positive HTTP advertisement, retain
-          // the explicit email action (ordinary email domains often block browser CORS).
-          // An advertised but invalid native service must remain a visible failure.
-          if (
-            !srvAbsent ||
-            !(error instanceof WellKnownDiscoveryError) ||
-            error.advertised
-          )
-            throw error
+    if (existing && existing.until > now()) {
+      return [...existing.relays]
+    }
+
+    const rawFetch = options.fetch ?? globalThis.fetch
+    const fetchImpl: typeof fetch = (input, init) =>
+      rawFetch(input, { credentials: 'omit', ...init })
+    const dns = createFailoverDohDnsClient(endpoints, { fetch: fetchImpl })
+
+    let relays: DiscoveredRelay[]
+    try {
+      const discovery = await discoverOpenHandleDomain(canonical, {
+        mode: options.mode ?? 'https-first',
+        dns,
+        fetch: fetchImpl,
+        random: options.random,
+        allowLegacyCashwebFallback: true,
+      })
+      relays = discovery ? extractRelaysFromDiscovery(discovery) : []
+    } catch (error) {
+      // Ordinary email domains often block browser CORS on `/.well-known/handle.json`.
+      // If DoH authoritatively confirmed NXDOMAIN/NODATA for `_handle` and `_handle._tcp`,
+      // check read-only `_cashweb._tcp` SRV and otherwise return [] so email fallback stays usable.
+      // Never swallow positive malformed documents, ambiguous DNS, or DoH failures.
+      if (
+        error instanceof OpenHandleError &&
+        error.code === 'TRANSPORT_ERROR' &&
+        dns.didAnswer()
+      ) {
+        const legacySrv = await dns.resolveSrv!(`_cashweb._tcp.${canonical}`)
+        if (legacySrv.status === 'ok' && legacySrv.records.length > 0) {
+          const selected = selectOrderedSrvRelays(legacySrv.records, {
+            random: options.random,
+          })
+          relays = selected.optedOut ? [] : [...selected.relays]
+        } else {
+          relays = []
         }
+      } else {
+        throw error
       }
-      if (!answer)
-        throw new Error(
-          'Domain discovery failed. Check your connection and try again.',
-        )
-      if (cache.size >= 128) cache.delete(cache.keys().next().value!)
-      cache.set(canonical, { answer, until: now() + answer.ttl * 1000 })
     }
-    // RFC 2782: lowest priority first, weighted selection within each priority group.
-    const remaining = [...answer.relays]
-    const ordered: DiscoveredRelay[] = []
-    while (remaining.length) {
-      const priority = Math.min(...remaining.map(r => r.priority))
-      const group = remaining
-        .filter(r => r.priority === priority)
-        .sort((a, b) => a.weight - b.weight)
-      let pick = Math.floor(
-        (options.random ?? Math.random)() *
-          (group.reduce((sum, r) => sum + r.weight, 0) + 1),
-      )
-      const selected =
-        group.find(r => (pick -= r.weight) <= 0) ?? group[group.length - 1]
-      ordered.push(selected)
-      remaining.splice(remaining.indexOf(selected), 1)
+
+    if (relays.length > 0 && cacheTtlMs > 0) {
+      if (cache.size >= MAX_CACHE_ENTRIES) {
+        cache.delete(cache.keys().next().value!)
+      }
+      cache.set(canonical, { relays: [...relays], until: now() + cacheTtlMs })
     }
-    return ordered
+    return relays
   }
 }
 
 export const discoverFrankDomain = createFrankDomainDiscovery()
+
+/**
+ * Creates a full `open-handle/1` resolver (Level 1 + Level 2 + signature verification +
+ * persistent TOFU key pinning) backed by failover DoH and the browser pin store.
+ *
+ * Returns `null` when no `open-handle/1` record exists (`NOT_FOUND` or CORS-blocked apex
+ * with authoritative DNS absence). Throws {@link OpenHandleError} for all security/integrity
+ * failures (`KEY_CHANGED`, `HANDLE_REVOKED`, `ERR_SEQ_ROLLBACK`, `INVALID_SIGNATURE`, etc.)
+ * and transport/discovery errors.
+ */
+export function createAppOpenHandleResolver(
+  options: {
+    endpoints?: readonly string[]
+    fetch?: typeof fetch
+    pinStore?: OpenHandlePinStore
+    mode?: 'dns-first' | 'https-first'
+    now?: () => Date
+  } = {},
+) {
+  const endpoints = options.endpoints ?? DEFAULT_DOH_ENDPOINTS
+  validateDohEndpoints(endpoints)
+
+  return async (
+    input: string,
+    overrides?: { pinStore?: OpenHandlePinStore },
+  ): Promise<OpenHandleResolutionResult | null> => {
+    const rawFetch = options.fetch ?? globalThis.fetch
+    const fetchImpl: typeof fetch = (input, init) =>
+      rawFetch(input, { credentials: 'omit', ...init })
+    const dns = createFailoverDohDnsClient(endpoints, { fetch: fetchImpl })
+    try {
+      return await resolveOpenHandle(input, {
+        mode: options.mode ?? 'https-first',
+        dns,
+        fetch: fetchImpl,
+        pinStore: overrides?.pinStore ?? options.pinStore ?? openHandlePinStore,
+        now: options.now,
+        allowLegacyCashwebFallback: true,
+      })
+    } catch (error) {
+      if (error instanceof OpenHandleError) {
+        if (error.code === 'NOT_FOUND') {
+          return null
+        }
+        if (error.code === 'TRANSPORT_ERROR' && dns.didAnswer()) {
+          return null
+        }
+      }
+      throw error
+    }
+  }
+}
+
+export const resolveAppOpenHandle = createAppOpenHandleResolver()

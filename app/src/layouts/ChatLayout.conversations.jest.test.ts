@@ -95,6 +95,7 @@ jest.mock('vue-router', () => {
 jest.mock('../utils/frank-domain-discovery', () => ({
   ...jest.requireActual('../utils/frank-domain-discovery'),
   discoverFrankDomain: jest.fn(async () => []),
+  resolveAppOpenHandle: jest.fn(async () => null),
 }))
 jest.mock('../utils/directory-peer', () => ({
   fetchContactProfile: jest.fn(async () => undefined),
