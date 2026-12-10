@@ -51,6 +51,7 @@
     "@frank/bot": "*",
     "@frank/codex32": "*",
     "@frank/domain-roots": "*",
+    "@givelotus/browser-connect": "^0.2.0",
     "@electron/remote": "^2.0.8",
     "@frank/cashweb": "*",
     "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",

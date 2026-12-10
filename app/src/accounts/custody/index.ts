@@ -10,11 +10,14 @@ import {
 } from '@frank/account-recovery'
 import type { DomainRoot } from '@frank/domain-roots'
 import {
-  assertSignInCurrent,
-  CashWebSignInError,
-  parseCashWebSignInRequest,
-} from '@frank/codec/cashweb-sign-in'
-import { signCashWebSiteRequest } from './cashweb-sign-in'
+  WalletConnectError,
+  type SignChallengeCapabilityInput,
+  type WalletAuthenticateResult,
+} from '@givelotus/browser-connect/wallet'
+import {
+  deriveBrowserConnectPublicKey,
+  signBrowserConnectChallenge,
+} from './cashweb-sign-in'
 import {
   capture,
   captureBip39,
@@ -60,10 +63,15 @@ export {
   type SignedNostrEvent,
   type UnsignedNostrEvent,
 } from './nostr'
+export {
+  deriveBrowserConnectPublicKey,
+  signBrowserConnectChallenge,
+  type BrowserConnectSeedMaterial,
+} from './cashweb-sign-in'
 export type {
   AccountCustody,
   ActiveCustody,
-  CashWebSignInApproval,
+  BrowserConnectKeyAccess,
   CustodyErrorCode,
   CustodySnapshot,
   ExpectedActive,
@@ -415,66 +423,112 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
           throw error
         }
       }),
-    async prepareCashWebSignIn(input) {
-      const request = parseCashWebSignInRequest(input)
-      const checkTime = () =>
-        assertSignInCurrent(request, Math.floor(Date.now() / 1000))
-      checkTime()
-      const state = await read().catch(error => {
+    async openBrowserConnectSession() {
+      const initial = await read().catch(error => {
         throw normalized(error)
       })
-      const account = state.active
-      if (!account) throw new CashWebSignInError('unavailable')
-      check()
-      checkTime()
-
-      const checkAccount = async () => {
-        const latest = await read()
-        if (latest.revision !== state.revision || !same(latest.active, account))
-          throw new CashWebSignInError('cancelled')
-        check()
+      const boundAccount = initial.active
+      const boundRevision = initial.revision
+      const assertLive = async () => {
+        if (closed) {
+          throw new WalletConnectError(
+            'disconnected',
+            'Account custody was closed.',
+          )
+        }
+        const latest = await read().catch(() => {
+          throw new WalletConnectError(
+            'disconnected',
+            'Account custody is no longer available.',
+          )
+        })
+        if (
+          !boundAccount ||
+          latest.revision !== boundRevision ||
+          !same(latest.active, boundAccount)
+        ) {
+          throw new WalletConnectError(
+            'disconnected',
+            'Active account changed during authentication.',
+          )
+        }
       }
-      let used = false
-      return Object.freeze({
-        request,
-        async approve(assertLive: () => void) {
-          if (used) throw new CashWebSignInError('cancelled')
-          used = true
-          let bytes: Uint8Array | null = null
-          try {
-            assertLive()
-            checkTime()
-            await checkAccount()
-            const format = historical(account) ? 'bip39' : 'root32'
-            if (format === 'bip39') {
-              bytes = await openBip39Seed(account)
-            } else {
-              bytes = await vault.openAccountRoot(account.receipt)
-              if (!bytes) throw new CashWebSignInError('unsupported')
-              if (
-                !isAccountRootOf(
-                  bytes,
-                  decodeRecoveryDescriptor(account.descriptor),
-                )
+      const withMaterial = async <T>(
+        use: (material: {
+          readonly format: 'root32' | 'bip39'
+          readonly bytes: Uint8Array
+        }) => T,
+      ): Promise<T> => {
+        let bytes: Uint8Array | null = null
+        try {
+          await assertLive()
+          const account = boundAccount!
+          const format = historical(account) ? 'bip39' : 'root32'
+          if (format === 'bip39') {
+            bytes = await openBip39Seed(account)
+          } else {
+            bytes = await vault.openAccountRoot(account.receipt)
+            if (!bytes) {
+              throw new WalletConnectError(
+                'account_unsupported',
+                'This saved account cannot sign in to websites. Restore it from your backup and try again.',
               )
-                throw new CustodyError('conflict')
             }
-            await checkAccount()
-            assertLive()
-            checkTime()
-            const assertion = signCashWebSiteRequest(request, { format, bytes })
-            await checkAccount()
-            assertLive()
-            checkTime()
-            return assertion
-          } catch (error) {
-            if (error instanceof CashWebSignInError) throw error
-            if (error instanceof CustodyError && error.code === 'closed')
-              throw new CashWebSignInError('cancelled')
-            throw new CashWebSignInError('unavailable')
-          } finally {
-            bytes?.fill(0)
+            if (
+              !isAccountRootOf(
+                bytes,
+                decodeRecoveryDescriptor(account.descriptor),
+              )
+            ) {
+              throw new CustodyError('conflict')
+            }
           }
+          await assertLive()
+          const result = use({ format, bytes })
+          await assertLive()
+          return result
+        } catch (error) {
+          if (error instanceof WalletConnectError) throw error
+          if (error instanceof CustodyError && error.code === 'closed') {
+            throw new WalletConnectError(
+              'disconnected',
+              'Account custody was closed.',
+            )
+          }
+          throw new WalletConnectError(
+            'wallet_locked',
+            'Account custody could not complete authentication.',
+          )
+        } finally {
+          bytes?.fill(0)
+        }
+      }
+      return Object.freeze({
+        async isUnlocked(): Promise<boolean> {
+          if (closed || !boundAccount) return false
+          try {
+            const latest = await read()
+            return (
+              !closed &&
+              latest.revision === boundRevision &&
+              same(latest.active, boundAccount)
+            )
+          } catch {
+            return false
+          }
+        },
+        assertLive,
+        derivePublicKey(origin: string, index = 0): Promise<string> {
+          return withMaterial(material =>
+            deriveBrowserConnectPublicKey(origin, material, index),
+          )
+        },
+        signChallenge(
+          input: SignChallengeCapabilityInput,
+        ): Promise<WalletAuthenticateResult> {
+          return withMaterial(material =>
+            signBrowserConnectChallenge(input, material),
+          )
         },
       })
     },

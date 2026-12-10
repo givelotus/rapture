@@ -1685,6 +1685,14 @@
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
+"@givelotus/browser-connect@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/browser-connect/-/browser-connect-0.2.0.tgz#c9ec505421b0b937dbdb8f8296233f3eee4fdda7"
+  integrity sha512-ub82AoW7/ycPMZqioLVJt+HRdWjrH6WWWJfIOLET2la1K4O4CRp580w3+WvVWyLJbf/4PU7pxH9qptQWMLD3UQ==
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
 "@hapi/address@^5.1.1":
   version "5.1.1"
   resolved "https://registry.yarnpkg.com/@hapi/address/-/address-5.1.1.tgz#e9925fc1b65f5cc3fbea821f2b980e4652e84cb6"
