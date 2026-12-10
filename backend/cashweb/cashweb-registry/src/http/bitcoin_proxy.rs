@@ -2822,7 +2822,7 @@ mod tests {
         let status_ok = router
             .clone()
             .oneshot(
-                Request::get("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status")
+                Request::get("/api/v1/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status")
                     .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
                     .body(Body::empty())
                     .unwrap(),
@@ -2847,7 +2847,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::post(format!(
-                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/status"
+                    "/api/v1/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/status"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2870,11 +2870,13 @@ mod tests {
         let outputs_no_query = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/branches/outputs")
-                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(req_body.to_string()))
-                    .unwrap(),
+                Request::post(
+                    "/api/v1/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/branches/outputs",
+                )
+                .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(req_body.to_string()))
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -2900,7 +2902,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::post(format!(
-                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555"
+                    "/api/v1/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555"
                 ))
                 .header(axum::http::header::CONTENT_TYPE, "application/json")
                 .body(Body::from(req_body.to_string()))
@@ -2926,7 +2928,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs"
+                    "/api/v1/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2944,7 +2946,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::post(format!(
-                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs?unknown=1"
+                    "/api/v1/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs?unknown=1"
                 ))
                 .header(axum::http::header::CONTENT_TYPE, "application/json")
                 .body(Body::from(req_body.to_string()))
@@ -2962,7 +2964,7 @@ mod tests {
         let outputs_extra_query = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&extra=1")
+                Request::post("/api/v1/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&extra=1")
                     .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
                     .header(axum::http::header::CONTENT_TYPE, "application/json")
                     .body(Body::from(req_body.to_string()))
@@ -2981,7 +2983,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::get(format!(
-                    "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/blocks"
+                    "/api/v1/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/blocks"
                 ))
                 .body(Body::empty())
                 .unwrap(),
@@ -2995,10 +2997,12 @@ mod tests {
         let status_bad_query = router
             .clone()
             .oneshot(
-                Request::get("/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status?foo=bar")
-                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
-                    .body(Body::empty())
-                    .unwrap(),
+                Request::get(
+                    "/api/v1/chain-rpc/lotus-testnet/chronik/v2/explorer/v1/status?foo=bar",
+                )
+                .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                .body(Body::empty())
+                .unwrap(),
             )
             .await
             .unwrap();
@@ -3016,7 +3020,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::post(format!(
-                        "/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs{bad_query}"
+                        "/api/v1/chain-rpc/lotus-testnet/cap/{capability}/chronik/v2/explorer/v1/branches/outputs{bad_query}"
                     ))
                     .header(axum::http::header::CONTENT_TYPE, "application/json")
                     .body(Body::from(req_body.to_string()))
@@ -3033,7 +3037,7 @@ mod tests {
         let auth_ok = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555")
+                Request::post("/api/v1/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555")
                     .header(PROXY_METHOD_HEADER, "POST")
                     .header(RPC_CUSTOMER_HEADER, &customer)
                     .body(Body::from(req_body.to_string()))
@@ -3046,7 +3050,7 @@ mod tests {
         let auth_status_ok = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
+                Request::post("/api/v1/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
                     .header(PROXY_METHOD_HEADER, "GET")
                     .header(RPC_CUSTOMER_HEADER, &customer)
                     .body(Body::empty())
@@ -3059,7 +3063,7 @@ mod tests {
         let auth_wrong_method = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
+                Request::post("/api/v1/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/status")
                     .header(PROXY_METHOD_HEADER, "POST")
                     .header(RPC_CUSTOMER_HEADER, &customer)
                     .body(Body::empty())
@@ -3076,7 +3080,7 @@ mod tests {
         let auth_wrong_route = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/blocks")
+                Request::post("/api/v1/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/blocks")
                     .header(PROXY_METHOD_HEADER, "GET")
                     .header(RPC_CUSTOMER_HEADER, &customer)
                     .body(Body::empty())
@@ -3093,7 +3097,7 @@ mod tests {
         let auth_bad_query = router
             .clone()
             .oneshot(
-                Request::post("/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&")
+                Request::post("/api/v1/chain-rpc/lotus-testnet/chronik-auth/v2/explorer/v1/branches/outputs?snapshot_token=snapshot-5555&")
                     .header(PROXY_METHOD_HEADER, "POST")
                     .header(RPC_CUSTOMER_HEADER, &customer)
                     .body(Body::from(req_body.to_string()))
