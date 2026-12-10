@@ -38,7 +38,9 @@ for (const input of Object.keys(bundle.metafile.inputs)) {
       packages.some(name =>
         absolute.startsWith(join(root, 'packages', name, 'src/')),
       ) ||
-      /^node_modules\/@givelotus\/browser-connect\/dist\/.+\.js$/.test(input) ||
+      /^node_modules\/@givelotus\/(browser-connect|recovery-code)\/dist\/.+\.js$/.test(
+        input,
+      ) ||
       /^node_modules\/@frank\/nakamoto\/dist\/(bech32|base32|convert-bits|encoding-error|integer|bytes|secp256k1|backend|backend\/types|backend\/noble|point-tables|base58|base58check|constructors|keys|hd)\.js$/.test(
         input,
       ) ||

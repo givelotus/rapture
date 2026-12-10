@@ -56,6 +56,8 @@
     "@frank/cashweb": "*",
     "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
     "@frank/wallet": "*",
+    "@givelotus/passkey-envelope": "^0.1.0",
+    "@givelotus/sync-pairing": "^0.2.0",
     "@solana/codecs-strings": "8.4.0",
     "axios": "^0.24.0",
     "bip39": "^3.0.2",

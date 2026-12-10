@@ -18,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@givelotus/recovery-code": "^0.2.0",
     "@noble/hashes": "1.8.0"
   },
   "devDependencies": {

@@ -6,9 +6,82 @@ import type { NativeAssetChain } from "../chain/active-chain";
 import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
 import type { ChainTransaction, NativeWalletHandle } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
+import type { LotusV2WalletAdapter } from "@givelotus/wallet-core";
+import {
+  LOTUS_V2_MAINNET,
+  LOTUS_V2_REGTEST,
+  LOTUS_V2_TESTNET,
+  type LotusV2ChainDescriptor,
+} from "@givelotus/lotus-wallet";
 import type { LotusIndexer } from "./chronik";
 import { parseLotusRecipient } from "./network";
 import { LotusWallet, lotusNetworkOf, type LotusWalletStore } from "./wallet";
+
+/** Resolves the canonical `@givelotus/lotus-wallet` chain descriptor for a Lotus network. */
+export function lotusWalletChainDescriptor(chainIdentifier: string): LotusV2ChainDescriptor {
+  const network = lotusNetworkOf(chainIdentifier);
+  if (network === "testnet") return LOTUS_V2_TESTNET;
+  return network === "regtest" ? LOTUS_V2_REGTEST : LOTUS_V2_MAINNET;
+}
+
+/**
+ * Exposes a `@frank/wallet` {@link LotusWallet} as a `@givelotus/wallet-core`
+ * {@link LotusV2WalletAdapter} (`family: 'bitcoin'`, `kind: 'lotus-v2'`).
+ */
+export function asLotusV2WalletAdapter(wallet: LotusWallet): LotusV2WalletAdapter {
+  const descriptor = lotusWalletChainDescriptor(wallet.chainIdentifier);
+  return {
+    family: "bitcoin",
+    kind: "lotus-v2",
+    chainIdentifier: wallet.chainIdentifier,
+    metadata: Object.freeze({
+      chainIdentifier: wallet.chainIdentifier,
+      family: "bitcoin",
+      kind: "lotus-v2",
+      symbol: descriptor.symbol,
+      decimals: descriptor.decimals,
+      caip2: descriptor.caip2,
+    }),
+    async balance() {
+      const confirmed = await wallet.getBalance();
+      return {
+        confirmed,
+        unconfirmed: 0n,
+        spendable: confirmed,
+        total: confirmed,
+        unit: "atoms",
+      };
+    },
+    async receiveAddress() {
+      return { address: wallet.identity.address.raw };
+    },
+    async estimate(request) {
+      const plan = await wallet.planSend({
+        recipient: { raw: request.to },
+        value: request.amount,
+      });
+      return {
+        fee: plan.fee,
+        feeUnit: "atoms",
+        totalCost: request.amount + plan.fee,
+      };
+    },
+    async send(request) {
+      const tx = await wallet.sendNative({
+        recipient: { raw: request.to },
+        value: request.amount,
+      });
+      return {
+        txid: tx.txHash,
+        rawTxHex: tx.rawTransactions?.[0],
+        broadcast: request.broadcastMode !== "external" && request.deferBroadcast !== true,
+      };
+    },
+    async history() {
+      return { items: [] };
+    },
+  };
+}
 
 export interface LotusChainConfig {
   readonly chainIdentifier: string;
