@@ -70,10 +70,12 @@ import {
  */
 function docsPage(raw: unknown): string {
   const value = Array.isArray(raw) ? raw[0] : raw
-  if (typeof value !== 'string' || !value) return ''
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
   // Relative to the docs root and nowhere else: no scheme, no host, no way up.
-  if (/^[/\\]|:|\.\./.test(value)) return ''
-  return value
+  if (/^[/\\]|:|\.\./.test(trimmed)) return ''
+  return trimmed
 }
 
 export default defineComponent({

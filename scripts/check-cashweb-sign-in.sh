@@ -46,9 +46,9 @@ fi
 export CASHWEB_PWA_NGINX_ORIGIN="http://$listener"
 
 curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 10 \
-  --output "$scratch_dir/sign-in-guide.html" \
-  "$CASHWEB_PWA_NGINX_ORIGIN/docs/sdks/cashweb-sign-in.html"
-grep -Fq 'Continue with Rapture' "$scratch_dir/sign-in-guide.html"
+  --output "$scratch_dir/sign-in.html" \
+  "$CASHWEB_PWA_NGINX_ORIGIN/sign-in"
+grep -Fq 'id="cashweb-sign-in"' "$scratch_dir/sign-in.html"
 
 export APP_BRAND=rapture
 export APP_DIST_DIR="$scratch_dir/pwa"

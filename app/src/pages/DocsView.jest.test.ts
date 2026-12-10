@@ -65,16 +65,19 @@ describe('DocsView', () => {
       wrapper.get('[data-test="docs-external-link"]').attributes('href'),
     ).toBe(`${baseUrl}guide/introduction`)
 
-    route.query = { page: 'https://evil.example/phish' }
-    await flushPromises()
-    expect(
-      wrapper.get('[data-test="docs-external-link"]').attributes('href'),
-    ).toBe(baseUrl)
-
-    route.query = { page: '../secret' }
-    await flushPromises()
-    expect(
-      wrapper.get('[data-test="docs-external-link"]').attributes('href'),
-    ).toBe(baseUrl)
+    for (const unsafe of [
+      'https://evil.example/phish',
+      'javascript:alert(1)',
+      '  javascript:alert(1)  ',
+      '//evil.example',
+      '  //evil.example  ',
+      '../secret',
+    ]) {
+      route.query = { page: unsafe }
+      await flushPromises()
+      expect(
+        wrapper.get('[data-test="docs-external-link"]').attributes('href'),
+      ).toBe(baseUrl)
+    }
   })
 })
