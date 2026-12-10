@@ -1693,6 +1693,48 @@
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
+"@givelotus/lotus-wallet@^0.1.0":
+  version "0.1.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.1.0.tgz#e3675681acbba53c0c6dad4aa150b437b4f7b859"
+  integrity sha512-cIhJN/nwaalMA9CWHmeM/h5jkoWWqPKF6FG4g6xJcEfEtHWR8Bs9htSBdiW/1XdLMj8KDvoYicILpm5ograIvA==
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
+"@givelotus/open-handle@^0.1.0":
+  version "0.1.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/open-handle/-/open-handle-0.1.0.tgz#e4a9ddbc18eb5da015a4a15a0bb49f489dbbc5ac"
+  integrity sha512-MK19HdIroe9E3muhN2+7A2TS/I9t/q20kQvGsmlngjlSsakiIckNxEDO6OI1x5lhR8hl0f3LtOukNqNJlOUsoQ==
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
+"@givelotus/passkey-envelope@^0.1.0":
+  version "0.1.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/passkey-envelope/-/passkey-envelope-0.1.0.tgz#ad3e3127d66cd2c26230e9fe39c4cc1324829180"
+  integrity sha512-5wPnIVT2cTZL+1LP7Zx/jEeWD7jGV4V9T6cKQzgCjzjPhRk2rN1f1xhCUswoZABK+6TBlNwLWt2Vrb73yxlqkg==
+
+"@givelotus/recovery-code@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/recovery-code/-/recovery-code-0.2.0.tgz#69749fbe6ff085c11a0c96a1798d1bd52cfb1bc5"
+  integrity sha512-He6UlE3kWLEEMIKq5n31k8do1WUF8QqUnVxh7UUkC9LBMjlzF6En8k0ZPdkzT0bzK2JarLWeEPnYV3cD96sG2g==
+  dependencies:
+    "@noble/hashes" "1.8.0"
+
+"@givelotus/sync-pairing@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/sync-pairing/-/sync-pairing-0.2.0.tgz#073b879e41e03d17a1ea4147113037cdf40ccd6c"
+  integrity sha512-DcjdO212k3bZ3zxmKjzg0mRPLT7/SgzcrD0deFanOMr+4l1plSF3VmbDwTlhhku28FUBmzaA9/eGz7qs8i3O8g==
+  dependencies:
+    "@noble/ciphers" "1.3.0"
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
+"@givelotus/wallet-core@^0.1.0":
+  version "0.1.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/wallet-core/-/wallet-core-0.1.0.tgz#27e5bc1a94ca04caa06a3f798cd02dec80bbba79"
+  integrity sha512-+RKakpn/zw1uHp3p420BHfFjrUdi/ABZ4F1OZC4JXlsLEu/WKRlg55a67faJqfYM999JPxLCcTxULytS3NKrZQ==
+
 "@hapi/address@^5.1.1":
   version "5.1.1"
   resolved "https://registry.yarnpkg.com/@hapi/address/-/address-5.1.1.tgz#e9925fc1b65f5cc3fbea821f2b980e4652e84cb6"
