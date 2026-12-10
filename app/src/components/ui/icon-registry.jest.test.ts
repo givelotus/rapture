@@ -13,7 +13,7 @@ import {
   parseSvgIconSpec,
   resolveSvgIcon,
 } from './icon-registry'
-import UiIcon from './UiIcon.vue'
+import { UiIcon } from './index'
 
 const APP_SRC_DIR = path.resolve(__dirname, '../..')
 

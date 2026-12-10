@@ -16,14 +16,17 @@ import {
   useClosePopup,
   usePopupClose,
 } from './popup-close'
-import UiMenu from './UiMenu.vue'
-import UiContextMenu from './UiContextMenu.vue'
-import UiCombobox from './UiCombobox.vue'
-import UiTabs from './UiTabs.vue'
-import UiAccordion from './UiAccordion.vue'
-import UiSlider from './UiSlider.vue'
-import UiCheckbox from './UiCheckbox.vue'
-import UiToast from './UiToast.vue'
+import {
+  UI_FORM_KEY,
+  UiAccordion,
+  UiCheckbox,
+  UiCombobox,
+  UiContextMenu,
+  UiMenu,
+  UiSlider,
+  UiTabs,
+  UiToast,
+} from './index'
 import {
   clearToasts,
   dismissToast,
@@ -140,10 +143,11 @@ describe('popup-close helper', () => {
     ).not.toThrow()
   })
 
-  it('coordinates top-most Escape across mixed Quasar and Reka overlays', () => {
-    const quasarDialog = document.createElement('div')
-    quasarDialog.className = 'q-dialog--modal'
-    document.body.appendChild(quasarDialog)
+  it('coordinates top-most Escape across stacked [data-ui-overlay] portals and host extraSelector', () => {
+    const lowerDialog = document.createElement('div')
+    lowerDialog.setAttribute('data-ui-overlay', 'dialog')
+    lowerDialog.setAttribute('data-state', 'open')
+    document.body.appendChild(lowerDialog)
 
     const rekaMenu = document.createElement('div')
     rekaMenu.setAttribute('data-ui-overlay', 'menu')
@@ -151,7 +155,7 @@ describe('popup-close helper', () => {
     document.body.appendChild(rekaMenu)
 
     try {
-      expect(isTopMostOverlay(quasarDialog)).toBe(false)
+      expect(isTopMostOverlay(lowerDialog)).toBe(false)
       expect(isTopMostOverlay(rekaMenu)).toBe(true)
 
       const lowerEscape = new KeyboardEvent('keydown', {
@@ -159,7 +163,7 @@ describe('popup-close helper', () => {
         bubbles: true,
         cancelable: true,
       })
-      expect(coordinateOverlayEscape(lowerEscape, quasarDialog)).toBe(false)
+      expect(coordinateOverlayEscape(lowerEscape, lowerDialog)).toBe(false)
       expect(lowerEscape.defaultPrevented).toBe(true)
 
       const topEscape = new KeyboardEvent('keydown', {
@@ -184,7 +188,7 @@ describe('popup-close helper', () => {
       ).toBe(false)
       expect(persistentEscape.defaultPrevented).toBe(true)
     } finally {
-      quasarDialog.remove()
+      lowerDialog.remove()
       rekaMenu.remove()
     }
   })
@@ -391,7 +395,7 @@ describe('UiCombobox', () => {
     expect((wrapper.vm as unknown as { topic: string }).topic).toBe('new-topic')
   })
 
-  it('participates in UiForm :rules validation via Symbol.for("frank:ui-form") and expose validate()', async () => {
+  it('participates in UiForm :rules validation via UI_FORM_KEY and expose validate()', async () => {
     const registeredFields: Array<{
       validate: () => Promise<boolean> | boolean
       resetValidation: () => void
@@ -400,12 +404,13 @@ describe('UiCombobox', () => {
     const Host = defineComponent({
       components: { UiCombobox },
       setup() {
-        provide(Symbol.for('frank:ui-form'), {
+        provide(UI_FORM_KEY, {
           registerField: (field: {
             validate: () => Promise<boolean> | boolean
             resetValidation: () => void
           }) => {
             registeredFields.push(field)
+            return () => undefined
           },
         })
         const value = ref('')
