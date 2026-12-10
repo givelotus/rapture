@@ -49,7 +49,6 @@ const coreRegistry = Object.freeze({
   }),
 } as const)
 
-export const CASHWEB_SIGN_IN_DOMAIN_PURPOSE = 'cashweb-sign-in' as const
 export const NOSTR_DOMAIN_PURPOSE = 'nostr' as const
 export const OPENPGP_DOMAIN_PURPOSE = 'openpgp' as const
 export const OPENPGP_INFO_LABEL = 'frank.openpgp.v1' as const
@@ -68,11 +67,7 @@ const registry = Object.freeze({
     label: OPENPGP_INFO_LABEL,
     interpretation: 'openpgp-ed25519-x25519-master-seed',
   }),
-  [CASHWEB_SIGN_IN_DOMAIN_PURPOSE]: Object.freeze({
-    code: 7,
-    label: 'frank/domain-root/v1/cashweb-sign-in',
-    interpretation: 'cashweb-sign-in-site-seed-root',
-  }),
+  // code 7 (cashweb-sign-in) retired and reserved; website sign-in uses SLIP-0013 via @givelotus/browser-connect.
   [NOSTR_DOMAIN_PURPOSE]: Object.freeze({
     code: 8,
     label: 'frank/domain-root/v1/nostr',

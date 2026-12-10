@@ -5,6 +5,11 @@ set -euo pipefail
 unset CDPATH
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+if [[ -e packages/nakamoto ]]; then
+  printf '%s\n' "ERROR: stale packages/nakamoto directory exists; @frank/nakamoto must resolve exclusively to published @givelotus/nakamoto (remove packages/nakamoto)." >&2
+  exit 1
+fi
+
 yarn install --ignore-engines --frozen-lockfile
 
 printf '%s\n' 'Checking crypto-box'

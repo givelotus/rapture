@@ -1,4 +1,3 @@
-import { installCashWebSignIn } from './cashweb-sign-in-inpage'
 import { installNostrInpageProvider } from './nostr-inpage'
 
 export const FRANK_DAPP_BRIDGE_CHANNEL = 'frank-dapp-bridge-v1'
@@ -378,8 +377,6 @@ export function installInpageProvider(
     }
     return null
   }
-
-  installCashWebSignIn(win)
 
   const instanceUuid =
     typeof win.__FRANK_EIP6963_INSTANCE_UUID__ === 'string' &&

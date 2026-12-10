@@ -9,13 +9,14 @@ import {
 import { createVaultWriteIntent, openPreviewVault } from '@frank/account-vault'
 import { aad } from '../../../../../packages/account-vault/src/encoding'
 import {
-  CASHWEB_SIGN_IN_REQUEST,
-  CashWebSignInError,
-  encodeSignInBase64url,
-} from '@frank/codec/cashweb-sign-in'
+  formatUtcTimestamp,
+  WalletConnectError,
+} from '@givelotus/browser-connect/wallet'
 import { DOMAIN_PURPOSES, type DomainRoot } from '@frank/domain-roots'
 import {
+  deriveBrowserConnectPublicKey,
   openAccountCustody,
+  signBrowserConnectChallenge,
   CustodyError,
   type AccountCustody,
   type CustodySnapshot,
@@ -605,26 +606,94 @@ async function regressions() {
     )
     roots.forEach(root => root.bytes.fill(0))
     capability.close()
-    const now = Math.floor(Date.now() / 1000)
-    const signIn = await later.prepareCashWebSignIn({
-      type: CASHWEB_SIGN_IN_REQUEST,
-      origin: 'https://shop.example',
-      nonce: encodeSignInBase64url(new Uint8Array(32)),
-      issuedAt: now,
-      expiresAt: now + 180,
-    })
-    let signInUnavailable = false
+    const nowMs = Date.now()
+    const connectKeys = await later.openBrowserConnectSession()
+    assert(
+      await connectKeys.isUnlocked(),
+      'older rootless account still reports unlocked prior to consent',
+    )
+    let signInUnsupported = false
     try {
-      await signIn.approve(() => undefined)
+      await connectKeys.signChallenge({
+        origin: 'https://shop.example',
+        nonce: '0123456789abcdef0123456789abcdef',
+        issuedAt: formatUtcTimestamp(nowMs),
+        expiresAt: formatUtcTimestamp(nowMs + 180_000),
+        action: 'login',
+      })
     } catch (error) {
-      signInUnavailable =
-        error instanceof CashWebSignInError && error.code === 'unsupported'
+      signInUnsupported =
+        error instanceof WalletConnectError &&
+        error.code === 'account_unsupported'
     }
     assert(
-      signInUnavailable,
-      'stored purpose roots cannot substitute for a sign-in root',
+      signInUnsupported,
+      'stored purpose roots cannot substitute for a sign-in root (must emit account_unsupported)',
     )
     equal(await record(), before, 'opening an older account rewrites nothing')
+
+    // Canonical browser-connect-auth/1 golden vectors (64-byte BIP-39 & 32-byte root32)
+    const fromHex = (hex: string) =>
+      Uint8Array.from(
+        Array.from({ length: hex.length / 2 }, (_, i) =>
+          Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16),
+        ),
+      )
+    const zeroAux = new Uint8Array(32)
+    const bip39Seed = fromHex(
+      '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f',
+    )
+    equal(
+      deriveBrowserConnectPublicKey('https://lotus.net', {
+        format: 'bip39',
+        bytes: bip39Seed,
+      }),
+      '879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a',
+      '64-byte BIP-39 SLIP-0013 pubkey matches canonical vector 1',
+    )
+    const sig1 = signBrowserConnectChallenge(
+      {
+        origin: 'https://lotus.net',
+        nonce: '0123456789abcdef0123456789abcdef',
+        issuedAt: '2026-12-08T00:00:00Z',
+        expiresAt: '2026-12-08T00:05:00Z',
+        action: 'login',
+        aux: zeroAux,
+      },
+      { format: 'bip39', bytes: bip39Seed },
+    )
+    equal(
+      sig1.signature,
+      'c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f',
+      '64-byte BIP-39 BIP-340 signature matches canonical vector 1',
+    )
+    const root32Seed = fromHex(
+      '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f',
+    )
+    equal(
+      deriveBrowserConnectPublicKey('https://example.org', {
+        format: 'root32',
+        bytes: root32Seed,
+      }),
+      'afbbb2a2f08df17c870ca2ad8edea6e0a7c6a5b1c0cda94b588dbb7534bc7d8e',
+      '32-byte root32 SLIP-0013 pubkey matches canonical vector 2',
+    )
+    const sig2 = signBrowserConnectChallenge(
+      {
+        origin: 'https://example.org',
+        nonce: 'r0ot32_Test-Nonce_0123456789abcdef012345678',
+        issuedAt: '2026-12-08T00:00:00Z',
+        expiresAt: '2026-12-08T00:05:00Z',
+        action: 'login',
+        aux: zeroAux,
+      },
+      { format: 'root32', bytes: root32Seed },
+    )
+    equal(
+      sig2.signature,
+      'b48f6341eb49ee75b823f36ed396cc4e0695b313c7f272016bd460f063405f726992242034ba8bd8570db3678411ff6d6fed06fad16be6962e999b9f043f5ce3',
+      '32-byte root32 BIP-340 signature matches canonical vector 2',
+    )
   })
 
   await test('intent abort and crash after intent keep account incomplete; stable same-input retry', async () => {
