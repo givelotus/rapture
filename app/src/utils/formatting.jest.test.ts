@@ -37,7 +37,7 @@ function encoded(
   hash: Uint8Array,
   kind: 'p2pkh' | 'p2sh',
   chain: ChainDescriptor,
-  encoding: 'cashaddr' | 'base58check' | 'lotus',
+  encoding: 'cashaddr' | 'base58check' | 'lotus-legacy',
 ): string {
   const text = encodeAddress(destination(hash, kind), chain, encoding)
   if (!text.ok) throw new Error(text.error.code)
@@ -143,7 +143,7 @@ describe('address string colors', () => {
         )
         const cashaddr = encoded(hash, type, network.bch, 'cashaddr')
         const legacy = encoded(hash, type, network.bch, 'base58check')
-        const lotus = encoded(hash, type, network.xpi, 'lotus')
+        const lotus = encoded(hash, type, network.xpi, 'lotus-legacy')
         const forms = [
           legacy,
           cashaddr,
@@ -165,10 +165,10 @@ describe('address string colors', () => {
 
   it('colors the pinned mainnet and regtest Lotus vectors', () => {
     const hash = Buffer.from('b50b86a893d80c9e2ee72b199612374b7b4c1cd8', 'hex')
-    expect(encoded(hash, 'p2pkh', XPI_MAINNET, 'lotus')).toBe(
+    expect(encoded(hash, 'p2pkh', XPI_MAINNET, 'lotus-legacy')).toBe(
       'lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi',
     )
-    expect(encoded(hash, 'p2pkh', XPI_REGTEST, 'lotus')).toBe(
+    expect(encoded(hash, 'p2pkh', XPI_REGTEST, 'lotus-legacy')).toBe(
       'lotusR16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyVqAied',
     )
     expectSameColor(

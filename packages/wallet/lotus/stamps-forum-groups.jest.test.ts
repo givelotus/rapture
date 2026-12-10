@@ -24,10 +24,10 @@ import {
 import { privateKeyFromSecretBytes, publicFromPrivate } from "@frank/nakamoto";
 import {
   blake3Hash,
-  decodeLotusV2Transaction,
-  encodeLotusV2Output,
-  verifyLotusV2Signature,
-} from "@frank/nakamoto/lotus-v2";
+  decodeLotusTransaction,
+  encodeLotusOutput,
+  verifyLotusSignature,
+} from "@frank/nakamoto/lotus";
 
 import { LotusBroadcastRefused, type LotusIndexedCoin, type LotusIndexer } from "./chronik";
 import { buildLotusGroupWritePayment } from "./group-write-payer";
@@ -93,9 +93,9 @@ function makeMockIndexer() {
     },
     async broadcast(rawHex) {
       broadcasted.push(rawHex);
-      const decoded = decodeLotusV2Transaction(lotusChain("regtest"), fromHex(rawHex));
-      const { lotusV2TransactionIdentities } = await import("@frank/nakamoto/lotus-v2");
-      const txid = toHex(lotusV2TransactionIdentities(lotusChain("regtest"), decoded).txid);
+      const decoded = decodeLotusTransaction(lotusChain("regtest"), fromHex(rawHex));
+      const { lotusTransactionIdentities } = await import("@frank/nakamoto/lotus");
+      const txid = toHex(lotusTransactionIdentities(lotusChain("regtest"), decoded).txid);
       const refusal = broadcastRefusals.get(txid);
       if (refusal) throw new LotusBroadcastRefused(refusal);
       txStates.set(txid, "pending");
@@ -197,7 +197,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     );
 
     // Strictly decode raw v7 tx and confirm output 0 pays the exact T3a branch root.
-    const decoded = decodeLotusV2Transaction(lotusChain("regtest"), payment.rawBytes);
+    const decoded = decodeLotusTransaction(lotusChain("regtest"), payment.rawBytes);
     expect(decoded.outputs.length).toBe(2); // stamp + self-change
     expect(decoded.outputs[0]!.burn).toBeFalsy();
     expect(decoded.outputs[0]!.value).toBe(2_500n);
@@ -250,9 +250,9 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     mock.txStates.set(p3.txid, "pending");
 
     // Verify exact chaining: TX1 spent aa..aa:0, TX2 spent TX1:1, TX3 spent TX2:1.
-    const d1 = decodeLotusV2Transaction(lotusChain("regtest"), p1.rawBytes);
-    const d2 = decodeLotusV2Transaction(lotusChain("regtest"), p2.rawBytes);
-    const d3 = decodeLotusV2Transaction(lotusChain("regtest"), p3.rawBytes);
+    const d1 = decodeLotusTransaction(lotusChain("regtest"), p1.rawBytes);
+    const d2 = decodeLotusTransaction(lotusChain("regtest"), p2.rawBytes);
+    const d3 = decodeLotusTransaction(lotusChain("regtest"), p3.rawBytes);
     expect(d1.inputs[0]!.kind).toBe("spend");
     expect(toHex(d1.inputs[0]!.prevTxid)).toBe("aa".repeat(32));
     expect(d2.inputs[0]!.kind).toBe("spend");
@@ -448,8 +448,8 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         outputs: [{ kind: "spendable", value: 4_000n, root: destRoot }],
         skipSync: true,
       });
-      const stampTx = decodeLotusV2Transaction(chain, stampPayment.rawBytes);
-      const spendTx = decodeLotusV2Transaction(chain, spend.rawBytes);
+      const stampTx = decodeLotusTransaction(chain, stampPayment.rawBytes);
+      const spendTx = decodeLotusTransaction(chain, spend.rawBytes);
       const stampInputIdx = spendTx.inputs.findIndex(
         (inp) => inp.kind === "spend" && toHex(inp.prevTxid) === stampPayment.txid
       );
@@ -460,7 +460,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         expect(witness.arguments).toHaveLength(2);
         const [signature, xOnlyPubkey] = witness.arguments;
         expect(
-          verifyLotusV2Signature(
+          verifyLotusSignature(
             chain,
             spendTx,
             spendTx.inputs.map((inp) => {
@@ -553,10 +553,10 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(upOut.branches).toEqual([toHex(commitment)]);
     expect(downOut.branches).toEqual([toHex(commitment), LOTUS_TOPIC_VOTE_DOWN_TAG_HEX]);
     expect(
-      encodeLotusV2Output({ value: 5_000n, burn: true, branches: [commitment], paths: [] }).length
+      encodeLotusOutput({ value: 5_000n, burn: true, branches: [commitment], paths: [] }).length
     ).toBe(43);
     expect(
-      encodeLotusV2Output({
+      encodeLotusOutput({
         value: 1_500n,
         burn: true,
         branches: [commitment, LOTUS_TOPIC_VOTE_DOWN_TAG],
@@ -578,9 +578,9 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       const burnRaw =
         "burnTxs" in parsed.typed ? parsed.typed.burnTxs[0]! : new Uint8Array();
       seenBurnTxs.push(burnRaw);
-      const decoded = decodeLotusV2Transaction(lotusChain("regtest"), burnRaw);
-      const { lotusV2TransactionIdentities } = await import("@frank/nakamoto/lotus-v2");
-      const txid = lotusV2TransactionIdentities(lotusChain("regtest"), decoded).txid;
+      const decoded = decodeLotusTransaction(lotusChain("regtest"), burnRaw);
+      const { lotusTransactionIdentities } = await import("@frank/nakamoto/lotus");
+      const txid = lotusTransactionIdentities(lotusChain("regtest"), decoded).txid;
       const firstIn = decoded.inputs[0]!;
       const sender = lotusOutpointDedupSender(toHex(firstIn.prevTxid), firstIn.prevIndex);
       const burn = decoded.outputs.find((o) => o.burn)!;
@@ -638,13 +638,13 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(receivedUrls[1]).toBe("https://relay.example/api/v1/topics/vote");
 
     // Verify decoded raw burn transactions match lotus.rs byte-for-byte.
-    const decodedPostTx = decodeLotusV2Transaction(lotusChain("regtest"), seenBurnTxs[0]!);
+    const decodedPostTx = decodeLotusTransaction(lotusChain("regtest"), seenBurnTxs[0]!);
     expect(decodedPostTx.outputs[0]!.burn).toBe(true);
     expect(decodedPostTx.outputs[0]!.paths).toEqual([]);
     expect(decodedPostTx.outputs[0]!.value).toBe(5_000n);
     expect(decodedPostTx.outputs[0]!.branches.map(toHex)).toEqual([toHex(commitment)]);
 
-    const decodedVoteTx = decodeLotusV2Transaction(lotusChain("regtest"), seenBurnTxs[1]!);
+    const decodedVoteTx = decodeLotusTransaction(lotusChain("regtest"), seenBurnTxs[1]!);
     expect(decodedVoteTx.outputs[0]!.burn).toBe(true);
     expect(decodedVoteTx.outputs[0]!.paths).toEqual([]);
     expect(decodedVoteTx.outputs[0]!.value).toBe(1_500n);
@@ -686,7 +686,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     });
     expect(result.commitmentHex).toBe(toHex(expectedCommitment));
 
-    const decoded = decodeLotusV2Transaction(lotusChain("regtest"), result.rawBytes);
+    const decoded = decodeLotusTransaction(lotusChain("regtest"), result.rawBytes);
     // Output 0: spendable native output to payee_branch_root
     expect(decoded.outputs[0]!.burn).toBeFalsy();
     expect(decoded.outputs[0]!.value).toBe(2_500n);

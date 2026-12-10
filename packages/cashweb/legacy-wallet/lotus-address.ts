@@ -365,7 +365,7 @@ function lotusFromParsed(parsed: ParsedHash, networkName: string): string {
     const encoded = encodeAddress(
       { kind: 'p2sh', hash: parsed.hash as ScriptHash },
       chainForNetworkName(networkName),
-      'lotus',
+      'lotus-legacy',
     )
     if (!encoded.ok) throw new Error(encoded.error.code)
     return encoded.value
@@ -450,7 +450,7 @@ export function lotusFromAddress(
       const encoded = encodeAddress(
         decoded.value.destination,
         chainForNetworkName(networkName),
-        'lotus',
+        'lotus-legacy',
       )
       if (!encoded.ok) throw new Error(encoded.error.code)
       return encoded.value
@@ -462,7 +462,7 @@ export function lotusFromAddress(
     const encoded = encodeAddress(
       { kind: 'p2sh', hash: hash as ScriptHash },
       chainForNetworkName(networkName),
-      'lotus',
+      'lotus-legacy',
     )
     if (!encoded.ok) throw new Error(encoded.error.code)
     return encoded.value

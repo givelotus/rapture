@@ -8,9 +8,9 @@ import {
 } from '@frank/codec'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '@frank/nakamoto'
 import {
-  decodeLotusV2Transaction,
-  lotusV2TransactionIdentities,
-} from '@frank/nakamoto/lotus-v2'
+  decodeLotusTransaction,
+  lotusTransactionIdentities,
+} from '@frank/nakamoto/lotus'
 import type {
   LotusIndexedCoin,
   LotusIndexer,
@@ -250,8 +250,8 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
         throw new Error('bad frame')
       const burnRaw =
         'burnTxs' in parsed.typed ? parsed.typed.burnTxs[0]! : new Uint8Array()
-      const decoded = decodeLotusV2Transaction(lotusChain('regtest'), burnRaw)
-      const txid = lotusV2TransactionIdentities(
+      const decoded = decodeLotusTransaction(lotusChain('regtest'), burnRaw)
+      const txid = lotusTransactionIdentities(
         lotusChain('regtest'),
         decoded,
       ).txid

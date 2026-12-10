@@ -4,11 +4,11 @@
  * (SPEC C-15, C-17, C-20 step 9), reproduced here over the decoded transaction.
  */
 import {
-  decodeLotusV2Transaction,
-  encodeLotusV2Output,
-  LOTUS_V2_REGTEST,
-  type LotusV2Output,
-} from "@frank/nakamoto/lotus-v2";
+  decodeLotusTransaction,
+  encodeLotusOutput,
+  LOTUS_REGTEST,
+  type LotusOutput,
+} from "@frank/nakamoto/lotus";
 import { sha256 } from "@noble/hashes/sha2";
 
 import { NativeCommitmentUnsupportedError } from "../chain/chain-wallet";
@@ -44,7 +44,7 @@ function x402QuoteCommitment(quote: string): Uint8Array {
 
 const FLAG_IS_BURN = 0x02;
 /** The output flags byte as lotusd and the Explorer report it (consensus C09). */
-const flagsOf = (output: LotusV2Output) =>
+const flagsOf = (output: LotusOutput) =>
   (output.tokenId ? 0x01 : 0) | (output.burn ? FLAG_IS_BURN : 0) | (output.stateRoot ? 0x04 : 0);
 
 /**
@@ -53,7 +53,7 @@ const flagsOf = (output: LotusV2Output) =>
  * transaction's `IS_BURN` outputs together carry exactly one branch word, equal to the commitment.
  */
 function x402Accepts(
-  outputs: readonly LotusV2Output[],
+  outputs: readonly LotusOutput[],
   vout: number,
   terms: { pay: string; amt: bigint; commitment: string }
 ): true | string {
@@ -88,7 +88,7 @@ describe("lotusCommitmentOutput", () => {
     const commitment = x402QuoteCommitment("q1.abc.def");
     const spec = lotusCommitmentOutput(commitment);
     expect(spec).toEqual({ kind: "burn", value: 0n, branches: [toHex(commitment)] });
-    const encoded = encodeLotusV2Output(toLotusOutput(spec));
+    const encoded = encodeLotusOutput(toLotusOutput(spec));
     // flags || value(u64 LE) || Vec(branch) || Vec(Vec(CS)): 0x02, eight zero bytes, one branch, no paths.
     expect(toHex(encoded)).toBe(`02${"00".repeat(8)}01${toHex(commitment)}00`);
   });
@@ -120,7 +120,7 @@ describe("planLotusSend with a commitment", () => {
     secret: scalar(1),
   });
   const commitment = x402QuoteCommitment("q1.abc.def");
-  const burnBytes = BigInt(encodeLotusV2Output(toLotusOutput(lotusCommitmentOutput(commitment))).length);
+  const burnBytes = BigInt(encodeLotusOutput(toLotusOutput(lotusCommitmentOutput(commitment))).length);
   const value = 1_000_000n;
 
   it("pays for the commitment output's bytes, and only those", () => {
@@ -191,7 +191,7 @@ describe("LotusWallet.sendNative with a commitment", () => {
     const sent = await wallet.sendNative({ recipient: { raw: payee.address }, value: amt, commitment, maxFee: fee });
     expect(broadcasts).toEqual(sent.rawTransactions);
     const raw = fromHex(sent.rawTransactions[0]!);
-    const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, raw);
+    const tx = decodeLotusTransaction(LOTUS_REGTEST, raw);
     expect(tx.outputs).toHaveLength(3);
     const [paid, burn, change] = tx.outputs;
     expect(paid).toMatchObject({ value: amt, paths: [[0]] });
@@ -213,7 +213,7 @@ describe("LotusWallet.sendNative with a commitment", () => {
   it("a plain send carries no burn output, so x402 refuses it", async () => {
     const { wallet } = await fundedWallet(10_000_000n);
     const sent = await wallet.sendNative({ recipient: { raw: payee.address }, value: amt });
-    const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, fromHex(sent.rawTransactions[0]!));
+    const tx = decodeLotusTransaction(LOTUS_REGTEST, fromHex(sent.rawTransactions[0]!));
     expect(tx.outputs.some((o) => o.burn)).toBe(false);
     expect(x402Accepts(tx.outputs, 0, { pay: payee.root, amt, commitment: toHex(commitment) })).toBe(
       "missing_commitment"

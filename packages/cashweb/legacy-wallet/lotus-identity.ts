@@ -127,7 +127,7 @@ export function lotusP2pkhFromHash(
   const encoded = encodeAddress(
     { kind: 'p2pkh', hash: branded.value },
     chainForNetworkName(networkName),
-    'lotus',
+    'lotus-legacy',
   )
   if (!encoded.ok) throw new Error(encoded.error.code)
   return encoded.value

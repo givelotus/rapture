@@ -37,7 +37,7 @@ function lotusOf(pub: Uint8Array, networkName: 'livenet' | 'testnet'): string {
     pubkeyHashFromBytes(cryptoBackend.hash160(Uint8Array.from(pub))),
   )
   const chain = networkName === 'testnet' ? XPI_TESTNET : XPI_MAINNET
-  return must(encodeAddress({ kind: 'p2pkh', hash }, chain, 'lotus'))
+  return must(encodeAddress({ kind: 'p2pkh', hash }, chain, 'lotus-legacy'))
 }
 
 function childPoint(secret: Uint8Array): Buffer {

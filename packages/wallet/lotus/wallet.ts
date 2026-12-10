@@ -36,7 +36,7 @@ import {
   recoverLotusPaymentCodeSpendKey,
   recoverLotusPaymentCodeTarget,
   type LotusPaymentCode,
-} from "@frank/nakamoto/lotus-v2";
+} from "@frank/nakamoto/lotus";
 import { ChronikClient, type LotusOutputRecord } from "@givelotus/chronik-client";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { blake3 } from "@noble/hashes/blake3";

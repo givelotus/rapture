@@ -1,11 +1,11 @@
 import {
-  LOTUS_V2_REGTEST,
-  decodeLotusV2Transaction,
+  LOTUS_REGTEST,
+  decodeLotusTransaction,
   deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
   createLotusPaymentCodeOutputs,
   lotusPaymentCodeNotificationTag,
-} from "@frank/nakamoto/lotus-v2";
+} from "@frank/nakamoto/lotus";
 import { LotusProto } from "@givelotus/chronik-client";
 import {
   parseLotusRecipient,
@@ -24,7 +24,7 @@ const bytes = (fill: number) => new Uint8Array(32).fill(fill);
 describe("Lotus wallet payment-code support", () => {
   it("accepts a checksummed current-network type-2 address but never treats it as a spend root", () => {
     const keys = deriveLotusPaymentCodeKeys(bytes(41));
-    const address = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, keys.code);
+    const address = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, keys.code);
     const parsed = parseLotusRecipient("regtest", address);
     expect(parsed.raw).toBe(address);
     expect(parsed.paymentCode).toEqual(keys.code);
@@ -87,7 +87,7 @@ describe("Lotus wallet payment-code support", () => {
     });
     const receiverKeys = deriveLotusPaymentCodeKeys(bytes(23));
     const recipient = {
-      raw: encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, receiverKeys.code),
+      raw: encodeLotusPaymentCodeAddress(LOTUS_REGTEST, receiverKeys.code),
     };
     const value = 2_000_000n;
     const quote = await wallet.estimateFee({ recipient, value });
@@ -105,8 +105,8 @@ describe("Lotus wallet payment-code support", () => {
     expect(wasDurableAtSigning).toBe(true);
     expect(broadcasted).not.toBe("");
     expect(sent.rawTransactions).toEqual([broadcasted]);
-    const tx = decodeLotusV2Transaction(
-      LOTUS_V2_REGTEST,
+    const tx = decodeLotusTransaction(
+      LOTUS_REGTEST,
       Uint8Array.from(Buffer.from(broadcasted, "hex"))
     );
     expect(tx.outputs).toHaveLength(3); // notification, payment, change
@@ -127,10 +127,10 @@ describe("Lotus wallet payment-code support", () => {
     const walletSeed = bytes(63);
     const keys = deriveLotusPaymentCodeKeys(walletSeed);
     const oneTime = createLotusPaymentCodeOutputs(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       {
-        chainId: LOTUS_V2_REGTEST.chainId,
-        genesis: LOTUS_V2_REGTEST.genesisHash,
+        chainId: LOTUS_REGTEST.chainId,
+        genesis: LOTUS_REGTEST.genesisHash,
       },
       keys.code,
       bytes(7),
@@ -188,8 +188,8 @@ describe("Lotus wallet payment-code support", () => {
     let transactionState: "unknown" | "confirmed" = "unknown";
     const base = "https://chronik.example";
     const binding = {
-      chainId: LOTUS_V2_REGTEST.chainId,
-      genesis: LOTUS_V2_REGTEST.genesisHash,
+      chainId: LOTUS_REGTEST.chainId,
+      genesis: LOTUS_REGTEST.genesisHash,
     };
     const fetcher: typeof fetch = async (input, init) => {
       const url = String(input);
@@ -230,7 +230,7 @@ describe("Lotus wallet payment-code support", () => {
       const anyBranchHex = query.anyBranch.map(toHex);
       const items =
         anyBranchHex[0] ===
-        toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
+        toHex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
           ? notifications
           : notifications.length > 0 &&
             anyBranchHex.includes(toHex(oneTime.payment.branches[0]!))
@@ -307,10 +307,10 @@ describe("Lotus wallet payment-code support", () => {
     const walletSeed = bytes(71);
     const keys = deriveLotusPaymentCodeKeys(walletSeed);
     const oneTime = createLotusPaymentCodeOutputs(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       {
-        chainId: LOTUS_V2_REGTEST.chainId,
-        genesis: LOTUS_V2_REGTEST.genesisHash,
+        chainId: LOTUS_REGTEST.chainId,
+        genesis: LOTUS_REGTEST.genesisHash,
       },
       keys.code,
       bytes(11),
@@ -364,8 +364,8 @@ describe("Lotus wallet payment-code support", () => {
     };
     const base = "https://chronik.example";
     const binding = {
-      chainId: LOTUS_V2_REGTEST.chainId,
-      genesis: LOTUS_V2_REGTEST.genesisHash,
+      chainId: LOTUS_REGTEST.chainId,
+      genesis: LOTUS_REGTEST.genesisHash,
     };
     const fetcher: typeof fetch = async (input, init) => {
       const url = String(input);
@@ -406,7 +406,7 @@ describe("Lotus wallet payment-code support", () => {
       const anyBranchHex = query.anyBranch.map(toHex);
       const items =
         anyBranchHex[0] ===
-        toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
+        toHex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
           ? [{ record: burn, matchingPositions: [0] }]
           : anyBranchHex.includes(toHex(oneTime.payment.branches[0]!))
           ? [{ record: spoofedMultiBranchOutput, matchingPositions: [1] }]

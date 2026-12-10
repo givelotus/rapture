@@ -54,7 +54,7 @@
     "@givelotus/browser-connect": "^0.2.0",
     "@electron/remote": "^2.0.8",
     "@frank/cashweb": "*",
-    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.2.0",
     "@frank/wallet": "*",
     "@givelotus/passkey-envelope": "^0.1.0",
     "@givelotus/sync-pairing": "^0.2.0",

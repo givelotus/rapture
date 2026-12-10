@@ -14,7 +14,7 @@
     "@frank/codec": "*",
     "@frank/directory-admission": "*",
     "@frank/domain-roots": "*",
-    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.2.0",
     "@frank/swap-protocol": "*",
     "@frank/wallet": "*",
     "axios": "^0.24.0",

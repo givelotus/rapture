@@ -10,20 +10,20 @@
  */
 import { privateKeyFromSecretBytes, signingKey } from "@frank/nakamoto";
 import {
-  decodeLotusV2Transaction,
-  encodeLotusV2Address,
-  encodeLotusV2Transaction,
-  LOTUS_V2_REGTEST,
-  lotusV2BranchLeaf,
-  lotusV2BranchNode,
-  type LotusV2Output,
-  lotusV2PublicKeyTemplate,
-  lotusV2TemplatePaymentSize,
-  lotusV2TransactionIdentities,
-  signLotusV2Transaction,
-  type LotusV2SigningMode,
-  type LotusV2SignatureTemplate,
-} from "@frank/nakamoto/lotus-v2";
+  decodeLotusTransaction,
+  encodeLotusAddress,
+  encodeLotusTransaction,
+  LOTUS_REGTEST,
+  lotusBranchLeaf,
+  lotusBranchNode,
+  type LotusOutput,
+  lotusPublicKeyTemplate,
+  lotusTemplatePaymentSize,
+  lotusTransactionIdentities,
+  signLotusTransaction,
+  type LotusSigningMode,
+  type LotusSignatureTemplate,
+} from "@frank/nakamoto/lotus";
 
 import { ChronikClient } from "@givelotus/chronik-client";
 import { nodeSuiteReady } from "../node-binaries.testutil";
@@ -32,7 +32,7 @@ import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, rpcTxid, toHex } from 
 
 const lotusd = findLotusd();
 const suite = nodeSuiteReady("lotus chain-objects.regtest", [lotusdBinary(lotusd)]) ? describe : describe.skip;
-const chain = LOTUS_V2_REGTEST;
+const chain = LOTUS_REGTEST;
 const XPI = 1_000_000n;
 
 const secret = (n: number) => {
@@ -48,7 +48,7 @@ const signer = (n: number) => {
   if (!made.ok) throw new Error("signer");
   return made.value;
 };
-const oneBranch = (value: bigint, root: Uint8Array): LotusV2Output => ({ value, branches: [root], paths: [[0]] });
+const oneBranch = (value: bigint, root: Uint8Array): LotusOutput => ({ value, branches: [root], paths: [[0]] });
 
 interface Utxo {
   readonly txid: string;
@@ -92,12 +92,12 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
       lotusKeyhashDestination("regtest", lotusXOnlyKey(secret(100 + i)))
     );
     const total = coins.reduce((sum, c) => sum + BigInt(c.value), 0n);
-    const fee = BigInt(lotusV2TemplatePaymentSize(owner.template, 5, 37));
+    const fee = BigInt(lotusTemplatePaymentSize(owner.template, 5, 37));
     const each = (total - fee) / 37n;
     const outputs = payees.map((p, i) =>
       oneBranch(i === 36 ? total - fee - each * 36n : each, fromHex(p.root, 32))
     );
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs: coins.map((c) => ({
         prevTxid: fromHex(c.txid, 32),
@@ -118,24 +118,24 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
   }, 180_000);
 
   it("a type-0 address over a two-leaf script tree spends through a membership proof in modes 01 and 02", async () => {
-    const left = lotusV2PublicKeyTemplate(lotusXOnlyKey(secret(21)));
-    const right = lotusV2PublicKeyTemplate(lotusXOnlyKey(secret(22)));
-    const leftLeaf = lotusV2BranchLeaf(chain, left.script);
-    const rightLeaf = lotusV2BranchLeaf(chain, right.script);
-    const root = lotusV2BranchNode(chain, leftLeaf, rightLeaf);
-    const address = encodeLotusV2Address(chain, 0, root);
+    const left = lotusPublicKeyTemplate(lotusXOnlyKey(secret(21)));
+    const right = lotusPublicKeyTemplate(lotusXOnlyKey(secret(22)));
+    const leftLeaf = lotusBranchLeaf(chain, left.script);
+    const rightLeaf = lotusBranchLeaf(chain, right.script);
+    const root = lotusBranchNode(chain, leftLeaf, rightLeaf);
+    const address = encodeLotusAddress(chain, 0, root);
     expect(address).toMatch(/^rxpi1q/);
     await node.fund(address, 3n * XPI);
     await node.fund(address, 4n * XPI);
     const coins = (await utxosOf(toHex(root))).sort((a, b) => Number(BigInt(a.value) - BigInt(b.value)));
     expect(coins.map((c) => BigInt(c.value))).toEqual([3n * XPI, 4n * XPI]);
     const payee = lotusKeyhashDestination("regtest", lotusXOnlyKey(secret(23)));
-    const spends: [Utxo, LotusV2SignatureTemplate, Uint8Array, number, LotusV2SigningMode][] = [
+    const spends: [Utxo, LotusSignatureTemplate, Uint8Array, number, LotusSigningMode][] = [
       [coins[0]!, left, rightLeaf, 21, 1],
       [coins[1]!, right, leftLeaf, 22, 2],
     ];
     const fee = 1_000n;
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs: spends.map(([coin, template, sibling, key, mode]) => ({
         prevTxid: fromHex(coin.txid, 32),
@@ -164,11 +164,11 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
     expect(ids.length).toBeGreaterThanOrEqual(2);
     for (const id of ids) {
       const raw = fromHex(await node.rpc<string>("getrawtransaction", [id, false]));
-      const tx = decodeLotusV2Transaction(chain, raw);
-      expect(encodeLotusV2Transaction(chain, tx)).toEqual(raw);
-      expect(rpcTxid(toHex(lotusV2TransactionIdentities(chain, tx).txid))).toBe(id);
+      const tx = decodeLotusTransaction(chain, raw);
+      expect(encodeLotusTransaction(chain, tx)).toEqual(raw);
+      expect(rpcTxid(toHex(lotusTransactionIdentities(chain, tx).txid))).toBe(id);
     }
-    const coinbase = decodeLotusV2Transaction(
+    const coinbase = decodeLotusTransaction(
       chain,
       fromHex(await node.rpc<string>("getrawtransaction", [ids[0], false]))
     );

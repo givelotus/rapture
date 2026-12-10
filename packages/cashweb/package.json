@@ -13,7 +13,7 @@
     "@noble/hashes": "1.8.0",
     "@givelotus/open-handle": "^0.1.0",
     "@frank/crypto-box": "*",
-    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.2.0",
     "atob": "^2.1.2",
     "axios": "^0.24.0",
     "bluebird": "^3.7.2",

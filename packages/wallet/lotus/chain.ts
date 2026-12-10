@@ -6,38 +6,38 @@ import type { NativeAssetChain } from "../chain/active-chain";
 import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
 import type { ChainTransaction, NativeWalletHandle } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
-import type { LotusV2WalletAdapter } from "@givelotus/wallet-core";
+import type { LotusWalletAdapter } from "@givelotus/wallet-core";
 import {
-  LOTUS_V2_MAINNET,
-  LOTUS_V2_REGTEST,
-  LOTUS_V2_TESTNET,
-  type LotusV2ChainDescriptor,
+  LOTUS_MAINNET,
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+  type LotusChainDescriptor,
 } from "@givelotus/lotus-wallet";
 import type { LotusIndexer } from "./chronik";
 import { parseLotusRecipient } from "./network";
 import { LotusWallet, lotusNetworkOf, type LotusWalletStore } from "./wallet";
 
 /** Resolves the canonical `@givelotus/lotus-wallet` chain descriptor for a Lotus network. */
-export function lotusWalletChainDescriptor(chainIdentifier: string): LotusV2ChainDescriptor {
+export function lotusWalletChainDescriptor(chainIdentifier: string): LotusChainDescriptor {
   const network = lotusNetworkOf(chainIdentifier);
-  if (network === "testnet") return LOTUS_V2_TESTNET;
-  return network === "regtest" ? LOTUS_V2_REGTEST : LOTUS_V2_MAINNET;
+  if (network === "testnet") return LOTUS_TESTNET;
+  return network === "regtest" ? LOTUS_REGTEST : LOTUS_MAINNET;
 }
 
 /**
  * Exposes a `@frank/wallet` {@link LotusWallet} as a `@givelotus/wallet-core`
- * {@link LotusV2WalletAdapter} (`family: 'bitcoin'`, `kind: 'lotus-v2'`).
+ * {@link LotusWalletAdapter} (`family: 'bitcoin'`, `kind: 'lotus'`).
  */
-export function asLotusWalletAdapter(wallet: LotusWallet): LotusV2WalletAdapter {
+export function asLotusWalletAdapter(wallet: LotusWallet): LotusWalletAdapter {
   const descriptor = lotusWalletChainDescriptor(wallet.chainIdentifier);
   return {
     family: "bitcoin",
-    kind: "lotus-v2",
+    kind: "lotus",
     chainIdentifier: wallet.chainIdentifier,
     metadata: Object.freeze({
       chainIdentifier: wallet.chainIdentifier,
       family: "bitcoin",
-      kind: "lotus-v2",
+      kind: "lotus",
       symbol: descriptor.symbol,
       decimals: descriptor.decimals,
       caip2: descriptor.caip2,

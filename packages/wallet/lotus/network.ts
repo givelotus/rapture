@@ -15,21 +15,21 @@
 import { privateKeyFromSecretBytes, publicFromPrivate, signingKey } from "@frank/nakamoto";
 import {
   blake3Hash,
-  decodeLotusV2Address,
+  decodeLotusAddress,
   decodeLotusPaymentCodeAddress,
-  encodeLotusV2KeyhashAddress,
-  encodeLotusV2Output,
-  LOTUS_V2_REGTEST,
-  LOTUS_V2_TESTNET,
-  lotusV2BranchLeaf,
-  lotusV2Keyhash,
-  lotusV2KeyhashTemplate,
-  lotusV2TemplatePaymentSize,
-  signLotusV2Transaction,
-  type LotusV2ChainDescriptor,
-  type LotusV2Output,
-} from "@frank/nakamoto/lotus-v2";
-import type { LotusPaymentCode } from "@frank/nakamoto/lotus-v2";
+  encodeLotusKeyhashAddress,
+  encodeLotusOutput,
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+  lotusBranchLeaf,
+  lotusKeyhash,
+  lotusKeyhashTemplate,
+  lotusTemplatePaymentSize,
+  signLotusTransaction,
+  type LotusChainDescriptor,
+  type LotusOutput,
+} from "@frank/nakamoto/lotus";
+import type { LotusPaymentCode } from "@frank/nakamoto/lotus";
 import { randomBytes } from "@noble/hashes/utils";
 
 export type LotusNetwork = "regtest" | "testnet";
@@ -50,9 +50,9 @@ export function requireLotusNetwork(network: string): LotusNetwork {
 }
 
 /** The nakamoto descriptor of a network the wallet supports. */
-export function lotusChain(network: LotusNetwork): LotusV2ChainDescriptor {
+export function lotusChain(network: LotusNetwork): LotusChainDescriptor {
   requireLotusNetwork(network);
-  return network === "testnet" ? LOTUS_V2_TESTNET : LOTUS_V2_REGTEST;
+  return network === "testnet" ? LOTUS_TESTNET : LOTUS_REGTEST;
 }
 
 export function toHex(bytes: Uint8Array): string {
@@ -93,7 +93,7 @@ export function rpcTxid(txid: string): string {
  * {@link LotusUnsupportedNetworkError} for a well-formed address of another network.
  */
 export function lotusAddressRoot(network: LotusNetwork, address: string): string {
-  const decoded = decodeLotusV2Address(lotusChain(network), address);
+  const decoded = decodeLotusAddress(lotusChain(network), address);
   if (decoded.ok) {
     if (decoded.value.type === 1) return toHex(decoded.value.root);
     throw new Error("payment-code address is not a spend destination");
@@ -137,10 +137,10 @@ export function lotusXOnlyKey(secret: Uint8Array): Uint8Array {
 /** The type-1 keyhash address, branch root and spend template of an x-only key. */
 export function lotusKeyhashDestination(network: LotusNetwork, xOnlyPublicKey: Uint8Array) {
   const chain = lotusChain(network);
-  const template = lotusV2KeyhashTemplate(xOnlyPublicKey);
+  const template = lotusKeyhashTemplate(xOnlyPublicKey);
   return {
-    address: encodeLotusV2KeyhashAddress(chain, lotusV2Keyhash(xOnlyPublicKey)),
-    root: toHex(lotusV2BranchLeaf(chain, template.script)),
+    address: encodeLotusKeyhashAddress(chain, lotusKeyhash(xOnlyPublicKey)),
+    root: toHex(lotusBranchLeaf(chain, template.script)),
     template,
   };
 }
@@ -209,27 +209,27 @@ export interface SignedNativeTransaction {
   readonly size: number;
 }
 
-const ANY_KEYHASH_TEMPLATE = lotusV2KeyhashTemplate(new Uint8Array(32));
+const ANY_KEYHASH_TEMPLATE = lotusKeyhashTemplate(new Uint8Array(32));
 
 /** Exact signed size of an ordinary keyhash payment, known before signing (FULL signatures). */
 export function keyhashPaymentSize(inputCount: number, outputCount: number): number {
-  return lotusV2TemplatePaymentSize(ANY_KEYHASH_TEMPLATE, inputCount, outputCount);
+  return lotusTemplatePaymentSize(ANY_KEYHASH_TEMPLATE, inputCount, outputCount);
 }
 
-const oneBranch = (value: bigint, root: string): LotusV2Output => ({
+const oneBranch = (value: bigint, root: string): LotusOutput => ({
   value,
   branches: [fromHex(root, 32)],
   paths: [[0]],
 });
 
-const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusV2Output({
+const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusOutput({
   value: 0n,
   branches: [new Uint8Array(32)],
   paths: [[0]],
 }).length;
 
-/** Convert a wallet-level output spec into nakamoto's `LotusV2Output`. */
-export function toLotusOutput(spec: LotusOutputSpec): LotusV2Output {
+/** Convert a wallet-level output spec into nakamoto's `LotusOutput`. */
+export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
   if (spec.kind === "burn") {
     if (spec.branches.length === 0 || spec.branches.length > 16)
       throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
@@ -253,7 +253,7 @@ export function keyhashTransactionSize(
 ): number {
   const baseWithOneSpendable = keyhashPaymentSize(inputCount, 1);
   const outputsBytes = outputs.reduce(
-    (sum, spec) => sum + encodeLotusV2Output(toLotusOutput(spec)).length,
+    (sum, spec) => sum + encodeLotusOutput(toLotusOutput(spec)).length,
     0
   );
   return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes;
@@ -293,7 +293,7 @@ export function signKeyhashTransaction(params: {
         signer: signer.value,
       };
     });
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs,
       outputs: encodedOutputs,
