@@ -162,7 +162,7 @@ function buildWalletItemConfig(kind: string): WalletItemConfig {
 }
 
 // Derived from PROTOCOL_CHAINS so adding a chain to the registry automatically populates WALLET_CONFIGS.
-// A row stands for a kind chosen by the testnet/mainnet setting. Lotus v2 is
+// A row stands for a kind chosen by the testnet/mainnet setting. Lotus is
 // a deployment-selected base wallet and is opened by its canonical identifier.
 const discoveredKinds = Array.from(
   new Set(

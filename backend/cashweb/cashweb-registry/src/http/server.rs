@@ -132,7 +132,7 @@ async fn handle_get_chains(Extension(server): Extension<RegistryServer>) -> Json
             }
         })
         .collect();
-    // Stamps and forum burns are accepted on the relay network (and any configured Lotus v2
+    // Stamps and forum burns are accepted on the relay network (and any configured Lotus
     // payment network) while a service that takes them is on.
     // When `[registry.lotus_payment].exclusive = true`, ONLY the configured Lotus payment network
     // is advertised (never `registry.network`).

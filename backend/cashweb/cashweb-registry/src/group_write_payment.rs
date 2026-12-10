@@ -398,10 +398,10 @@ pub fn verify_group_write_payment(
     })
 }
 
-/// The hosting relay's Lotus v2 terms for paid group writes.
+/// The hosting relay's Lotus terms for paid group writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LotusGroupWritePolicy {
-    /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
+    /// Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: String,
     /// P01 32-byte `ChainID` for `network`.
     pub chain_id: [u8; 32],
@@ -416,7 +416,7 @@ pub struct LotusGroupWritePolicy {
 /// A Lotus v7 group write payment that passed every static check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedLotusGroupPayment {
-    /// Canonical Lotus v2 chain identifier.
+    /// Canonical Lotus chain identifier.
     pub network: String,
     /// Wire-order BLAKE3 `TxID`.
     pub txid: Hash32,

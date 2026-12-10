@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 /**
- * INTEGRATION: the app opens the account's main balance, Lotus v2, through the REAL relay binary
+ * INTEGRATION: the app opens the account's main balance, Lotus, through the REAL relay binary
  * on a real `lotusd -regtest` with Chronik (packages/bot/demo/regtest, `lotus-regtest`).
  *
  * The path is the app's own: the host's base-chain composition (`resolveMainWalletChain`), the
@@ -13,7 +13,7 @@
  *   FRANK_REQUIRE_NODES=1 LOTUSD_BIN=<lotus>/daemon/.build/v2-current/lotusd \
  *     CASHWEBD_BIN=<cashwebd-exe> yarn --cwd app jest src/accounts/base-wallet.regtest.jest.test.ts
  *
- * Without LOTUSD_BIN the suite reports NOT RUN (fails under FRANK_REQUIRE_NODES=1). Lotus v2
+ * Without LOTUSD_BIN the suite reports NOT RUN (fails under FRANK_REQUIRE_NODES=1). Lotus
  * publishes no release, so no hosted CI job runs it (packages/wallet/ci-anvil-suites.jest.test.ts).
  */
 import { existsSync } from 'fs'
@@ -26,7 +26,7 @@ import type { RegtestStack } from '../../../packages/bot/demo/regtest/regtest-st
 const lotusd = process.env.LOTUSD_BIN
 const suite = nodeSuiteReady('app base-wallet.regtest', [
   {
-    name: 'a Lotus v2 lotusd with Chronik',
+    name: 'a Lotus lotusd with Chronik',
     found: lotusd !== undefined && existsSync(lotusd),
     hint: 'set LOTUSD_BIN to a lotusd built from the Lotus repository v2 series',
   },
@@ -56,7 +56,7 @@ jest.mock('@frank/wallet/chain', () => ({
   loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: mockRelayUrl }),
 }))
 
-suite('the app opens its Lotus v2 main balance through the real relay', () => {
+suite('the app opens its Lotus main balance through the real relay', () => {
   jest.setTimeout(300_000)
   let stack: RegtestStack
   const storage = new Map<string, string>()

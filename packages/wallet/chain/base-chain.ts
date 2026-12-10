@@ -2,7 +2,7 @@
  * Which network is the account's base wallet (balance, receive, send, history), by configuration.
  *
  * This is separate from the messaging chain (`ActiveChain`, EVM: identity, directory, DM stamps),
- * which stage 1 of the Lotus v2 base-coin plan leaves on Monad (docs/plans/lotus-v2-base). Host
+ * which stage 1 of the Lotus base-coin plan leaves on Monad (docs/plans/lotus-base). Host
  * composition reads `QCLI_FRANK_BASE_CHAIN` (browser) or `FRANK_BASE_CHAIN` (Node) and passes it
  * here. Absent: there is no separate base wallet and the messaging chain's wallet is the base, as
  * before. Present: it must be a canonical identifier whose client registry row has a wallet; an

@@ -1,7 +1,7 @@
 /**
- * The wallet's boundary to the Lotus v2 chain objects in `@frank/nakamoto/lotus-v2`.
+ * The wallet's boundary to the Lotus chain objects in `@frank/nakamoto`.
  *
- * Nakamoto owns every Lotus v2 byte: addresses, the keyhash template, v7 framing, TxID and
+ * Nakamoto owns every Lotus byte: addresses, the keyhash template, v7 framing, TxID and
  * BIP340 signing. This module adds only what is the wallet's: hex at the
  * storage and indexer boundaries, the supported-network boundary, and the node's JSON-RPC
  * id order. The commissioned testnet has a distinct signing identity from regtest.
@@ -37,7 +37,7 @@ export type LotusNetwork = "regtest" | "testnet";
 export class LotusUnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
     super(
-      `Lotus v2 native transactions are unavailable on ${JSON.stringify(requested)}`
+      `Lotus native transactions are unavailable on ${JSON.stringify(requested)}`
     );
     this.name = "LotusUnsupportedNetworkError";
   }
@@ -148,7 +148,7 @@ export function lotusKeyhashDestination(network: LotusNetwork, xOnlyPublicKey: U
 /**
  * Derive the 32-byte keyhash branch root (lowercase hex) from a 33-byte compressed secp256k1
  * public key (such as a T3a-derived DM stamp child public key).
- * Matches `backend/cashweb/cashweb-registry/src/lotus_v2.rs::keyhash_branch_root_from_compressed`.
+ * Matches `backend/cashweb/cashweb-registry/src/lotus.rs::keyhash_branch_root_from_compressed`.
  */
 export function lotusKeyhashBranchRootFromCompressed(
   network: LotusNetwork,
@@ -167,7 +167,7 @@ export function lotusKeyhashBranchRootFromCompressed(
 /**
  * Domain-tagged 32-byte marker placed as `branches[1]` on a Lotus v7 Forum `IS_BURN` output
  * to mark a Down-vote (`BLAKE3("frank/lotus-topic-vote/v1\0down")`).
- * Matches `backend/cashweb/cashweb-registry/src/lotus_v2.rs::lotus_topic_vote_down_tag`.
+ * Matches `backend/cashweb/cashweb-registry/src/lotus.rs::lotus_topic_vote_down_tag`.
  */
 export const LOTUS_TOPIC_VOTE_DOWN_TAG: Uint8Array = blake3Hash(
   new TextEncoder().encode("frank/lotus-topic-vote/v1\0down")

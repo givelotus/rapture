@@ -1035,7 +1035,7 @@ export function createAccountSession(deps: {
           }
         const result = await relay.createWallet(
           material,
-          // Stealth custody is the eCash and Electrum adapters'; the Lotus v2 one takes none.
+          // Stealth custody is the eCash and Electrum adapters'; the Lotus one takes none.
           entry.kind === 'ecash' && ecashCustody
             ? {
                 ecashWalletFactory: guardConstruction(

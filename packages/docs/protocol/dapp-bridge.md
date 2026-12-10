@@ -1,6 +1,6 @@
 # dApp Provider, Multi-Platform Extension Bridge & `lotus-connect/1` Protocol (`#1708`, `#1709`, `#1710`)
 
-The app provides an origin-verified, anti-supercookie multi-chain dApp provider and signing bridge (`@frank/wallet/dapp-bridge`) across Desktop Chrome/Brave/Edge (`chrome.sidePanel`), Firefox (`browser.sidebarAction`), Safari Web Extensions (macOS & iOS), and the standalone PWA, together with the **Consolidated W3C `MessagePort` Browser Connect Protocol (`lotus-connect/1`)** for Lotus V2 (`@lotus/v2-payment-compiler/transaction-runtime`, `lotus-v2/contract-artifact/2`, `lotus-v2/policy-artifact/1`, and Lotus V2 PSBT Profile 1 `0x4c560001`) and multi-chain CAIP-2 providers.
+The app provides an origin-verified, anti-supercookie multi-chain dApp provider and signing bridge (`@frank/wallet/dapp-bridge`) across Desktop Chrome/Brave/Edge (`chrome.sidePanel`), Firefox (`browser.sidebarAction`), Safari Web Extensions (macOS & iOS), and the standalone PWA, together with the **Consolidated W3C `MessagePort` Browser Connect Protocol (`lotus-connect/1`)** for Lotus (`@lotus/payment-compiler/transaction-runtime`, `lotus/contract-artifact/2`, `lotus/policy-artifact/1`, and Lotus PSBT Profile 1 `0x4c560001`) and multi-chain CAIP-2 providers.
 
 ---
 
@@ -87,7 +87,7 @@ Every chain in the protocol registry (`docs/protocol/chains/v1.json`, validated 
 
 ## 5. Consolidated W3C `MessagePort` Browser Connect Protocol (`lotus-connect/1`)
 
-Alongside legacy ecosystem shims, the app implements the canonical **`lotus-connect/1`** protocol specified in the Lotus V2 Specifications (`docs/lotus-v2/browser-connect.md`).
+Alongside legacy ecosystem shims, the app implements the canonical **`lotus-connect/1`** protocol specified in the Lotus Specifications (`docs/lotus/browser-connect.md`).
 
 ### 5.1 W3C `MessageChannel` (`MessagePort`) Handshake & Structured Clone Transport
 Instead of polluting `window.*` or broadcasting JSON strings over `window.postMessage(..., '*')`, a web application opens a dedicated W3C `MessageChannel` and transfers `channel.port2` to the isolated content script:
@@ -108,28 +108,28 @@ window.postMessage(
 ```
 
 - **Point-to-Point Isolation**: Once `port2` is transferred, third-party scripts on the page cannot eavesdrop on or inject messages into the `port1 <-> port2` pipe.
-- **Native Structured Clone**: Binary `Uint8Array` payloads (Lotus V2 v7 wire templates, sparse-state `CoinProof`s, PSBT bytes, signatures), `bigint` atom amounts, and `lotus-v2/contract-artifact/2` structures traverse the `MessagePort` directly without hex/Base64 encoding overhead.
+- **Native Structured Clone**: Binary `Uint8Array` payloads (Lotus v7 wire templates, sparse-state `CoinProof`s, PSBT bytes, signatures), `bigint` atom amounts, and `lotus/contract-artifact/2` structures traverse the `MessagePort` directly without hex/Base64 encoding overhead.
 - **Unspoofable Origin Binding**: `content.ts` attaches `origin: window.location.origin`, `href: window.location.href`, and `isTopFrame: window.top === window` to every forwarded request.
 
-### 5.2 Connectless Intent Fulfillment (`wallet_fulfillIntent`) & Lotus V2 Compiler Integration
+### 5.2 Connectless Intent Fulfillment (`wallet_fulfillIntent`) & Lotus Compiler Integration
 `wallet_fulfillIntent` allows a webpage to request a payment, token transfer, or smart-contract covenant interaction **without calling `connect()` or learning the user's persistent address or UTXO inventory**.
 
-On Lotus V2 (`bip122:000000000abc0cde58ee7e919d3d4de1`, `bip122:00000000080a6c9633aae9d24b9acda1`, `bip122:xpi-regtest`), `wallet_fulfillIntent` integrates directly with `@lotus/v2-payment-compiler/transaction-runtime` (`prepareTransactionCall` and `finalizeTransactionCall`):
+On Lotus (`bip122:000000000abc0cde58ee7e919d3d4de1`, `bip122:00000000080a6c9633aae9d24b9acda1`, `bip122:xpi-regtest`), `wallet_fulfillIntent` integrates directly with `@lotus/payment-compiler/transaction-runtime` (`prepareTransactionCall` and `finalizeTransactionCall`):
 
-1. **Accepted Lotus V2 Intent Payloads**:
-   - **Mode A (`lotus-v2-transaction-intent`)**: A partial `TransactionIntent` (`profile: 'P01-P02-P03-candidate-2026-10-14'`, 32-byte `chainId`, `dustLimitAtoms`) containing protocol `SpendInput`s (with `lotus-v2/contract-artifact/2` witnesses, resolved `Coin-v2` bytes, and `COIN_PROOF`s) or `MintInput`s, protocol `AssetOutput`s (with optional `lotus-v2/policy-artifact/1` provenance), and symbolic wallet placeholders (`$WALLET_FUNDING_INPUTS`, `$WALLET_FRESH_RECEIVE_POLICY`, `$WALLET_PERSONA_POLICY`, `$WALLET_CHANGE_OUTPUT`).
-   - **Mode B (`lotus-v2-psbt`)**: A binary **Lotus V2 PSBT Profile 1 (`version = 0x4c560001`, magic `70736274ff`, proprietary `lotus-v2`)** `Uint8Array` document (`TX_TEMPLATE`, `CHAIN_ID`, `UTXO_ROOT`, per-input `COIN`, `COIN_PROOF`, `ARGUMENTS`, `SIGN_REQUEST`).
+1. **Accepted Lotus Intent Payloads**:
+   - **Mode A (`lotus-transaction-intent`)**: A partial `TransactionIntent` (`profile: 'P01-P02-P03-candidate-2026-10-14'`, 32-byte `chainId`, `dustLimitAtoms`) containing protocol `SpendInput`s (with `lotus/contract-artifact/2` witnesses, resolved `Coin` bytes, and `COIN_PROOF`s) or `MintInput`s, protocol `AssetOutput`s (with optional `lotus/policy-artifact/1` provenance), and symbolic wallet placeholders (`$WALLET_FUNDING_INPUTS`, `$WALLET_FRESH_RECEIVE_POLICY`, `$WALLET_PERSONA_POLICY`, `$WALLET_CHANGE_OUTPUT`).
+   - **Mode B (`lotus-psbt`)**: A binary **Lotus PSBT Profile 1 (`version = 0x4c560001`, magic `70736274ff`, proprietary `lotus`)** `Uint8Array` document (`TX_TEMPLATE`, `CHAIN_ID`, `UTXO_ROOT`, per-input `COIN`, `COIN_PROOF`, `ARGUMENTS`, `SIGN_REQUEST`).
 2. **Enclave Verification & Completion Pipeline**:
    - Verifies `caip2` and the 32-byte `ChainID` against the active chain configuration.
    - Authenticates every protocol `COIN` via its sparse-tree `COIN_PROOF` against the app's independently validated `UTXO_ROOT` / header commitment (`psbt.md`).
-   - Runs `assertContractArtifact` on every `lotus-v2/contract-artifact/2` (`sorted-leaves-largest-power-split-v1` method tree, leaf/proof membership, and branch root equality) and validates `lotus-v2/policy-artifact/1` branch-and-path encodings.
+   - Runs `assertContractArtifact` on every `lotus/contract-artifact/2` (`sorted-leaves-largest-power-split-v1` method tree, leaf/proof membership, and branch root equality) and validates `lotus/policy-artifact/1` branch-and-path encodings.
    - Substitutes `$WALLET_FRESH_RECEIVE_POLICY` with a freshly derived Type-1 x-only BLAKE3 keyhash policy (`DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, `branches=[BranchLeaf(program)]`, `paths=[[0]]`), privately selects uncorrelated funding UTXOs (`planUtxoPersonaJitInputSelection`) to satisfy the native XPI deficit + complete-wire byte floor + `2 * dustLimitAtoms * tokenOutputCount` + P05 parabolic fee floor, and appends a fresh change output.
    - Executes `prepareTransactionCall(completeIntent)` to obtain the deterministic `TransactionPlan` (`txid`, `feeAtoms`, `tokenDeltas`, `tokenBurns`, `FullSignatureRequest[]`).
    - Renders the human-readable approval prompt: formats native XPI to **2 decimal places (`1.00 XPI`)** by default with expandable 6-decimal atom (`1 XPI = 10^6 atoms`) inspection, displays per-token deltas/burns and verified `artifact.contract` + `methodName` provenance, signs each `FullSignatureRequest.digest` with BIP-340 Schnorr (`scheme = 0`), runs `finalizeTransactionCall(plan, signatures)`, and broadcasts or returns `{ txid, txhash, wire }`.
 
-### 5.3 Lotus V2 Application Message Signing (`lotus-chain-bound-compact-ecdsa-v1`) & Session Keys
+### 5.3 Lotus Application Message Signing (`lotus-chain-bound-compact-ecdsa-v1`) & Session Keys
 - **Origin-Bound Message Signing (`wallet_signMessage`)**:
-  Uses the exact preimage from `docs/lotus-v2/message-signing.md`:
+  Uses the exact preimage from `docs/lotus/message-signing.md`:
   $$\text{preimage} = \text{CompactSize}(22) \parallel \text{"Lotus Signed Message:\textbackslash n"} \parallel \texttt{0x01} \parallel \text{ChainID}[32] \parallel \text{CompactSize}(\text{len}(\text{message})) \parallel \text{message}$$
   hashed with double-SHA256 and signed with 65-byte RFC 6979 low-$S$ recoverable ECDSA (`header = 31..34`), verified against the origin's Type-1 `xpi1p...` persona address via `BLAKE3(xonly_public_key) == address.payload`. Web session challenges enforce mandatory `Origin: <https://origin>` and `Nonce:` binding so a signature from one site can never be replayed on another.
 - **Scoped Session Keys (`wallet_requestSession`)**:

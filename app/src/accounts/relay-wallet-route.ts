@@ -106,7 +106,7 @@ export async function relayAcceptedPaymentNetworks(
 }
 
 /**
- * Return the canonical Lotus v2 payment network (`lotus-testnet` or `lotus-regtest`)
+ * Return the canonical Lotus payment network (`lotus-testnet` or `lotus-regtest`)
  * advertised by the relay's `GET /chains` `accepted_payment_networks`, or `undefined` when the
  * relay only accepts EVM payments.
  */

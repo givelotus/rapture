@@ -1,8 +1,8 @@
 /**
- * A real Lotus v2 regtest node with Chronik, for suites that exercise the Lotus wallet.
+ * A real Lotus regtest node with Chronik, for suites that exercise the Lotus wallet.
  *
  * `findLotusd` finds the binary: LOTUSD_BIN when set (the only candidate; a set path that does
- * not exist is missing), else `lotusd` on PATH. Lotus v2 publishes no release, so this is a
+ * not exist is missing), else `lotusd` on PATH. Lotus publishes no release, so this is a
  * local build of the Lotus repository's v2 series (for example
  * `<lotus>/daemon/.build/v2/src/lotusd`). Suites pass `lotusdBinary(findLotusd())` to
  * `nodeSuiteReady`, which skips them as NOT RUN, or fails them under FRANK_REQUIRE_NODES=1.
@@ -35,7 +35,7 @@ export function findLotusd(env: Env = process.env): string | undefined {
 }
 
 export const lotusdBinary = (path: string | undefined): NodeBinary => ({
-  name: "a Lotus v2 lotusd with Chronik",
+  name: "a Lotus lotusd with Chronik",
   found: path !== undefined,
   hint: "set LOTUSD_BIN to a lotusd built from the Lotus repository's v2 series (daemon/.build/v2/src/lotusd), or put it on PATH",
 });

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 /**
- * The Wallet page when the host configures Lotus v2 as the account's main balance
+ * The Wallet page when the host configures Lotus as the account's main balance
  * (QCLI_FRANK_BASE_CHAIN=lotus-regtest, accounts/base-wallet.ts): `/wallet` is the Lotus
  * wallet, its receive address and History come from the session's Lotus wallet (opened through
  * `openUtxoWallet`, as Send and the balance open it), and Send goes to its canonical network.
@@ -203,7 +203,7 @@ function mountWallet() {
   })
 }
 
-describe('Wallet page with Lotus v2 as the main balance', () => {
+describe('Wallet page with Lotus as the main balance', () => {
   beforeEach(() => {
     mockOpenUtxoWallet.mockClear()
     mockGetChainAddress.mockClear()

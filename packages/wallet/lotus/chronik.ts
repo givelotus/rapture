@@ -1,5 +1,5 @@
 /**
- * What the Lotus v2 wallet reads from a Lotus node's Chronik, and the one implementation of it.
+ * What the Lotus wallet reads from a Lotus node's Chronik, and the one implementation of it.
  *
  * - Unspent coins, address history, and status come from the unified bare-root Lotus confirmed-index
  *   routes (`/status`, `/branches/utxos`, `/branches/outputs`) over binary Protobuf via

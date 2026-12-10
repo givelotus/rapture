@@ -135,7 +135,7 @@ pub fn canonical_stamp_destination(
     Ok((encoded, address))
 }
 
-/// Public T3a child keyhash branch root (32 bytes) for a Lotus v2 stamp destination.
+/// Public T3a child keyhash branch root (32 bytes) for a Lotus stamp destination.
 pub fn canonical_stamp_lotus_branch_root(
     network: &str,
     stamp_key: &AccountRef,

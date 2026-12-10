@@ -70,7 +70,7 @@ pub(crate) async fn handle_put(
     .await
     .map_err(|_| CanonicalError::Unavailable)??;
     let request = ExactRequest::parse(bytes, content_type)?;
-    // Family dispatch: if the delivery frame names this relay's configured Lotus v2 payment
+    // Family dispatch: if the delivery frame names this relay's configured Lotus payment
     // network, validate Lotus v7 stamp transactions and broadcast via Chronik; otherwise use
     // the relay's EVM mailbox network.
     let delivery_network = delivery_frame_network(&request);

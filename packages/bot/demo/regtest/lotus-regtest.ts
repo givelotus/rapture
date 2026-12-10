@@ -1,10 +1,10 @@
 /**
- * A Lotus v2 regtest network: one real `lotusd -regtest` (the Lotus repository's v2 series, with
+ * A Lotus regtest network: one real `lotusd -regtest` (with
  * Chronik) on free local ports, with a faucet and a block driver.
  *
- * The node is LOTUSD_BIN (Lotus v2 publishes no release; for example
- * `<lotus>/daemon/.build/v2-current/lotusd`). It is only ever started with `-regtest`: Lotus v2
- * native transactions exist only there (docs/plans/lotus-v2-base).
+ * The node is LOTUSD_BIN (Lotus publishes no release; for example
+ * `<lotus>/daemon/.build/lotusd`). It is only ever started with `-regtest`: Lotus
+ * native transactions exist only there (docs/plans/lotus-base).
  *
  * The faucet is the public test key whose native coinbases the node mines (scalar 7, as in
  * packages/wallet/lotus/lotusd-regtest.testutil.ts). `fund` pays from a matured coinbase with
@@ -164,7 +164,7 @@ export async function startLotusRegtest(options: {
     name: LOTUS_REGTEST_CHAIN,
     command: lotusd,
     args: [
-      // Regtest only, always: Lotus v2 native transactions exist nowhere else.
+      // Regtest only, always: Lotus native transactions exist nowhere else.
       '-regtest',
       `-datadir=${dataDir}`,
       '-server',

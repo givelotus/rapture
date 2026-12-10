@@ -1,6 +1,6 @@
 /**
  * Focused unit tests for Wave 3A Lotus v7 client capabilities:
- * - DM stamp construction & T3a branch-root agreement with `lotus_v2.rs`
+ * - DM stamp construction & T3a branch-root agreement with `lotus.rs`
  * - Local unconfirmed-change chaining (3 rapid consecutive DMs from 1 confirmed UTXO) & cascade rollback
  * - Recipient stealth stamp claiming (deriving one-time x-only secret & spending the received stamp)
  * - Forum `IS_BURN` Up/Down + `createLotusTopicOperations`
@@ -637,7 +637,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(voteRes.transactionHashes).toHaveLength(1);
     expect(receivedUrls[1]).toBe("https://relay.example/api/v1/topics/vote");
 
-    // Verify decoded raw burn transactions match lotus_v2.rs byte-for-byte.
+    // Verify decoded raw burn transactions match lotus.rs byte-for-byte.
     const decodedPostTx = decodeLotusV2Transaction(lotusChain("regtest"), seenBurnTxs[0]!);
     expect(decodedPostTx.outputs[0]!.burn).toBe(true);
     expect(decodedPostTx.outputs[0]!.paths).toEqual([]);

@@ -1,6 +1,6 @@
 /**
- * The Lotus v2 network as a `NativeAssetChain`: amounts, addresses and native transfers over a
- * {@link LotusWallet} using the Lotus v2 network selected by the protocol registry.
+ * The Lotus network as a `NativeAssetChain`: amounts, addresses and native transfers over a
+ * {@link LotusWallet} using the Lotus network selected by the protocol registry.
  */
 import type { NativeAssetChain } from "../chain/active-chain";
 import { formatBaseUnit, parseBaseUnit } from "../chain/base-unit";
@@ -28,7 +28,7 @@ export function lotusWalletChainDescriptor(chainIdentifier: string): LotusV2Chai
  * Exposes a `@frank/wallet` {@link LotusWallet} as a `@givelotus/wallet-core`
  * {@link LotusV2WalletAdapter} (`family: 'bitcoin'`, `kind: 'lotus-v2'`).
  */
-export function asLotusV2WalletAdapter(wallet: LotusWallet): LotusV2WalletAdapter {
+export function asLotusWalletAdapter(wallet: LotusWallet): LotusV2WalletAdapter {
   const descriptor = lotusWalletChainDescriptor(wallet.chainIdentifier);
   return {
     family: "bitcoin",
@@ -101,7 +101,7 @@ export interface LotusChain extends Omit<NativeAssetChain, "createWallet"> {
 
 function requireLotusWallet(wallet: NativeWalletHandle, chainIdentifier: string): LotusWallet {
   if (!(wallet instanceof LotusWallet) || wallet.chainIdentifier !== chainIdentifier)
-    throw new Error(`Expected a Lotus v2 wallet on ${chainIdentifier}, got ${wallet.chainIdentifier}`);
+    throw new Error(`Expected a Lotus wallet on ${chainIdentifier}, got ${wallet.chainIdentifier}`);
   return wallet;
 }
 

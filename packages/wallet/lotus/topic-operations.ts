@@ -1,7 +1,7 @@
 /**
  * Lotus v7 adapter for the family-neutral Forum operation capability (`TopicOperationCapability`).
  *
- * Matches `backend/cashweb/cashweb-registry/src/lotus_v2.rs::extract_forum_burn` byte-for-byte:
+ * Matches `backend/cashweb/cashweb-registry/src/lotus.rs::extract_forum_burn` byte-for-byte:
  * - Up-vote / Post burn: `flags = 0x02` (`IS_BURN`), `paths = []`, `branches = [t7_commitment]`, `value > 0`
  * - Down-vote: `flags = 0x02` (`IS_BURN`), `paths = []`,
  *   `branches = [t7_commitment, BLAKE3("frank/lotus-topic-vote/v1\0down")]`, `value > 0`
@@ -39,7 +39,7 @@ const OUTPOINT_DEDUP_PREFIX = new TextEncoder().encode("frank/lotus-outpoint-ded
 
 /**
  * Derive the 20-byte deterministic payer dedup key from a transaction's first input outpoint,
- * matching `backend/cashweb/cashweb-registry/src/lotus_v2.rs::first_outpoint_dedup_key`.
+ * matching `backend/cashweb/cashweb-registry/src/lotus.rs::first_outpoint_dedup_key`.
  */
 export function lotusOutpointDedupSender(prevTxidHex: string, prevIndex: number): Uint8Array {
   const prevTxid = fromHex(prevTxidHex, 32);

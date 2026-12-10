@@ -1,5 +1,5 @@
 /**
- * The commitment output on Lotus v2 sends: built as the one `IS_BURN` output whose only branch is
+ * The commitment output on Lotus sends: built as the one `IS_BURN` output whose only branch is
  * the commitment, counted in the size and fee, and accepted by x402-lotus's `lotus-xpi` check
  * (SPEC C-15, C-17, C-20 step 9), reproduced here over the decoded transaction.
  */

@@ -8,7 +8,7 @@ describe("base chain by configuration", () => {
     expect(resolveBaseChain(" ")).toBeUndefined();
   });
 
-  it("resolves the configured Lotus v2 regtest row", () => {
+  it("resolves the configured Lotus regtest row", () => {
     const entry = resolveBaseChain("lotus-regtest")!;
     expect(entry).toMatchObject({ id: "lotus-regtest", family: "bitcoin", kind: "lotus", nativeDecimals: 6 });
     expect(entry.wallet).toEqual({ indexer: "chronik" });
@@ -21,7 +21,7 @@ describe("base chain by configuration", () => {
 });
 
 describe("openRelayUtxoChain picks the adapter by registry kind", () => {
-  it("opens the Lotus v2 adapter for the lotus row, and requires the run's checkpoint", () => {
+  it("opens the Lotus adapter for the lotus row, and requires the run's checkpoint", () => {
     expect(() =>
       openRelayUtxoChain({ chainIdentifier: "lotus-regtest", relayBaseUrl: "http://relay.invalid" })
     ).toThrow(/operator checkpoint/);
@@ -42,7 +42,7 @@ describe("openRelayUtxoChain picks the adapter by registry kind", () => {
     ).toThrow(/No wallet is available/);
   });
 
-  it("the Lotus chain itself refuses any row that is not Lotus v2 regtest", async () => {
+  it("the Lotus chain itself refuses any row that is not Lotus regtest", async () => {
     const { createLotusChain } = await import("../lotus/chain");
     for (const chainIdentifier of ["xec-regtest", "xpi-mainnet", "monad-testnet"])
       expect(() =>

@@ -1,11 +1,11 @@
 /**
- * INTEGRATION: `@frank/nakamoto/lotus-v2` chain objects against a real `lotusd -regtest`, beyond
+ * INTEGRATION: `@frank/nakamoto` Lotus chain objects against a real `lotusd -regtest`, beyond
  * what the wallet itself builds: wide transactions (several odd layers in the indexed input and
  * output trees), a coin locked to an explicit two-leaf script tree (type-0 address) spent through
  * a membership proof with both partial signing modes, and parsing the node's own transactions,
  * coinbases included.
  *
- * Needs a Lotus v2 lotusd (LOTUSD_BIN, see lotusd-regtest.testutil.ts). Without one the suite
+ * Needs a Lotus lotusd (LOTUSD_BIN, see lotusd-regtest.testutil.ts). Without one the suite
  * reports itself as NOT RUN, or fails under FRANK_REQUIRE_NODES=1. Regtest only.
  */
 import { privateKeyFromSecretBytes, signingKey } from "@frank/nakamoto";
@@ -31,7 +31,7 @@ import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "
 import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, rpcTxid, toHex } from "./network";
 
 const lotusd = findLotusd();
-const suite = nodeSuiteReady("lotus-v2 chain-objects.regtest", [lotusdBinary(lotusd)]) ? describe : describe.skip;
+const suite = nodeSuiteReady("lotus chain-objects.regtest", [lotusdBinary(lotusd)]) ? describe : describe.skip;
 const chain = LOTUS_V2_REGTEST;
 const XPI = 1_000_000n;
 
@@ -56,7 +56,7 @@ interface Utxo {
   readonly value: string;
 }
 
-suite("Lotus v2 nakamoto chain objects on a real regtest node", () => {
+suite("Lotus nakamoto chain objects on a real regtest node", () => {
   let node: LotusRegtest;
 
   const utxosOf = async (root: string): Promise<Utxo[]> => {

@@ -1,6 +1,6 @@
 /**
  * Lotus v7 direct-message stamp payer matching the Wave 2 relay verifier
- * (`backend/cashweb/cashweb-registry/src/lotus_v2.rs` & `evm_dm_payment.rs`) byte-for-byte.
+ * (`backend/cashweb/cashweb-registry/src/lotus.rs` & `evm_dm_payment.rs`) byte-for-byte.
  *
  * Each stamp payment sends `valueAtoms` (>= dust) to the recipient's T3a-derived 32-byte
  * keyhash branch root (`canonical_stamp_lotus_branch_root`), returning the signed v7 raw
@@ -197,7 +197,7 @@ export class LotusStampPayer {
 
 /**
  * Freeze a Lotus-paid canonical direct message into the exact multipart `CanonicalExactRequest`
- * expected by `backend/cashweb/cashweb-registry/src/http/evm_direct_messages.rs` & `lotus_v2.rs`.
+ * expected by `backend/cashweb/cashweb-registry/src/http/evm_direct_messages.rs` & `lotus.rs`.
  */
 export function freezeLotusPaidDirectMessage(params: {
   readonly network: string;

@@ -354,7 +354,7 @@ export interface BotHostOptions {
   /** The longest one relay or wallet call of a bot's poll, or one send of a stored reply, may
    * take before the host stops waiting for it. Default: 30 seconds. */
   callTimeoutMs?: number;
-  /** Optional Lotus v2 payment network override (`lotus-testnet`, `lotus-regtest`, or
+  /** Optional Lotus payment network override (`lotus-testnet`, `lotus-regtest`, or
    * `"evm"` to disable Lotus stamps). When omitted, reads `FRANK_PAYMENT_NETWORK` /
    * `LOTUS_PAYMENT_NETWORK` or auto-discovers from the relay's `GET /chains`. */
   lotusPaymentNetwork?: "lotus-testnet" | "lotus-regtest" | "evm";

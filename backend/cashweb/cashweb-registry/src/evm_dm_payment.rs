@@ -185,7 +185,7 @@ pub(crate) fn validate_canonical_payment_set(
     let payments = canonical_signed_set(&request, &policy)?;
     // Each payment is a coin its recipient must move again: none may be below the network's
     // payment floor (`payment_floor_multiple` x one transfer at the minimum gas price on EVM,
-    // or `min_value_atoms` on Lotus v2). Decided from the bytes, before anything is stored or
+    // or `min_value_atoms` on Lotus). Decided from the bytes, before anything is stored or
     // broadcast.
     if payments
         .iter()
@@ -763,7 +763,7 @@ pub(crate) fn judge_payments(
 }
 
 /// Total decoded payment value paid to the recipient's stamp destinations, used by the existing
-/// wakeup policy. Excludes sender change outputs on UTXO chains (Lotus v2). This is not payment
+/// wakeup policy. Excludes sender change outputs on UTXO chains (Lotus). This is not payment
 /// settlement evidence and does not alter the durable admitted policy or recipient amount.
 pub(crate) fn submitted_stamp_value_wei(claim: &crate::store::evm_direct_messages::Claim) -> u128 {
     if let Some(chain_id) = crate::lotus::chain_id_for_network(&claim.policy.network) {

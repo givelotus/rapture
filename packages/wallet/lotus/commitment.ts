@@ -1,5 +1,5 @@
 /**
- * Pure Lotus v2 commitment & payment output builders delegated to `@givelotus/lotus-wallet`.
+ * Pure Lotus commitment & payment output builders delegated to `@givelotus/lotus-wallet`.
  */
 export {
   LOTUS_COMMITMENT_BYTES,
