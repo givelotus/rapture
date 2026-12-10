@@ -19,10 +19,7 @@ import {
   deriveDomainRoot,
   type DomainRoot,
 } from '@frank/domain-roots'
-import {
-  getPasskeyAccountRoot,
-  type PasskeyAccountAction,
-} from './passkey-prf'
+import { getPasskeyAccountRoot, type PasskeyAccountAction } from './passkey-prf'
 import {
   activeChain,
   onActiveChainChange,
