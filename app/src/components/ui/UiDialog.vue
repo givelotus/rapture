@@ -21,6 +21,8 @@
 </template>
 
 <script lang="ts">
+export type { UiDialogSize } from '@givelotus/ui'
+
 export default {
   inheritAttrs: false,
 }
@@ -28,8 +30,6 @@ export default {
 
 <script setup lang="ts">
 import { UiDialog as BaseUiDialog, type UiDialogSize } from '@givelotus/ui'
-
-export type { UiDialogSize }
 
 withDefaults(
   defineProps<{

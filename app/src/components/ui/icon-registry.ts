@@ -4,8 +4,4 @@ export {
   resolveSvgIcon,
   parseSvgIconSpec,
 } from '@givelotus/ui'
-export type {
-  ParsedSvgPath,
-  ParsedSvgIcon,
-  UiIconName,
-} from '@givelotus/ui'
+export type { ParsedSvgPath, ParsedSvgIcon, UiIconName } from '@givelotus/ui'

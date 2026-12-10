@@ -4,7 +4,4 @@ export {
   provideUiLayoutShell,
   useUiLayoutShell,
 } from '@givelotus/ui'
-export type {
-  UiPageStyleFn,
-  UiLayoutShellContext,
-} from '@givelotus/ui'
+export type { UiPageStyleFn, UiLayoutShellContext } from '@givelotus/ui'

@@ -127,8 +127,7 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
         setup() {
           provideUiContext({
             linkComponent: RouterLink,
-            translate: (key: string) =>
-              key === 'remove' ? 'Supprimer' : key,
+            translate: (key: string) => (key === 'remove' ? 'Supprimer' : key),
           })
           return () =>
             h('div', [
