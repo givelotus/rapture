@@ -302,7 +302,6 @@ import { useChatDeletionNavigation } from 'src/utils/chat-deletion-navigation'
 import {
   type Conversation,
   type ConversationMuteDuration,
-  isConversationMuted,
   useChatStore,
 } from 'src/stores/chats'
 import { picturePreviewText } from '../../utils/chat-attachments'
@@ -424,7 +423,10 @@ export default defineComponent({
   computed: {
     isMuted(): boolean {
       if (this.conversation) {
-        return isConversationMuted(this.conversation)
+        return Boolean(
+          this.conversation.mutedUntil &&
+            this.conversation.mutedUntil > Date.now(),
+        )
       }
       if (this.effectiveId && this.chats.isMuted) {
         return this.chats.isMuted(this.effectiveId)
