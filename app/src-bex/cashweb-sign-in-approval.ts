@@ -108,7 +108,10 @@ export function mountCashWebSignInApproval(
         if (!abort.signal.aborted) {
           port.postMessage(response)
         }
-        if ('error' in response && response.error.code === 'account_unsupported') {
+        if (
+          'error' in response &&
+          response.error.code === 'account_unsupported'
+        ) {
           // C5/C6/C9: Keep approval window open with recovery guidance + Close button.
           renderConnectError(root, 'account_unsupported', {
             walletHref,

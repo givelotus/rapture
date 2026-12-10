@@ -56,7 +56,10 @@ function authenticatedOrigin(
     throw new WalletConnectError('origin_mismatch', 'Invalid sender URL.')
   }
   const origin = normalizeOrigin(url.origin)
-  if (sender.origin !== undefined && normalizeOrigin(sender.origin) !== origin) {
+  if (
+    sender.origin !== undefined &&
+    normalizeOrigin(sender.origin) !== origin
+  ) {
     throw new WalletConnectError(
       'origin_mismatch',
       'Sender origin disagrees with tab URL.',
@@ -162,7 +165,10 @@ export function installCashWebSignInBackground(
             void Promise.resolve(grants.delete(origin))
               .then(() => {
                 if (!disconnected) {
-                  respond(port, successResponse(request.id, { disconnected: true }))
+                  respond(
+                    port,
+                    successResponse(request.id, { disconnected: true }),
+                  )
                 }
               })
               .catch(() => {
@@ -171,7 +177,10 @@ export function installCashWebSignInBackground(
                     port,
                     errorResponse(
                       request.id,
-                      new WalletConnectError('disconnected', messages.disconnected),
+                      new WalletConnectError(
+                        'disconnected',
+                        messages.disconnected,
+                      ),
                       walletName,
                     ),
                   )

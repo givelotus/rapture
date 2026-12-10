@@ -9,10 +9,7 @@ import {
   type ConnectRuntimePort,
 } from './cashweb-sign-in-channel'
 
-function createMockPort(
-  name: string,
-  sender?: ConnectRuntimePort['sender'],
-) {
+function createMockPort(name: string, sender?: ConnectRuntimePort['sender']) {
   const messageListeners: Array<(msg: unknown) => void> = []
   const disconnectListeners: Array<() => void> = []
   const posted: unknown[] = []
@@ -128,7 +125,10 @@ function createMockExtensionScope() {
       },
       onUpdated: {
         addListener: (
-          fn: (tabId: number, changes: { status?: string; url?: string }) => void,
+          fn: (
+            tabId: number,
+            changes: { status?: string; url?: string },
+          ) => void,
         ) => onUpdatedListeners.push(fn),
         removeListener: jest.fn(),
       },
@@ -328,14 +328,28 @@ describe('browser-connect/1 extension background & content', () => {
     const cleanup = installCashWebSignInContent(fakeWin, runtime)
 
     // Probe without user activation is NOT canceled (zero passive fingerprint)
-    const passiveProbe = { cancelable: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
-    for (const fn of listeners.get('browser-connect:probe') ?? []) fn(passiveProbe)
+    const passiveProbe = {
+      cancelable: true,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true
+      },
+    }
+    for (const fn of listeners.get('browser-connect:probe') ?? [])
+      fn(passiveProbe)
     expect(passiveProbe.defaultPrevented).toBe(false)
 
     // Probe with user activation IS canceled
     userActive = true
-    const activeProbe = { cancelable: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
-    for (const fn of listeners.get('browser-connect:probe') ?? []) fn(activeProbe)
+    const activeProbe = {
+      cancelable: true,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true
+      },
+    }
+    for (const fn of listeners.get('browser-connect:probe') ?? [])
+      fn(activeProbe)
     expect(activeProbe.defaultPrevented).toBe(true)
 
     // handshake-discover replies with handshake-offer
@@ -362,7 +376,11 @@ describe('browser-connect/1 extension background & content', () => {
     )
 
     // handshake-init targeted at a DIFFERENT wallet is ignored
-    const portOther: any = { start: jest.fn(), postMessage: jest.fn(), close: jest.fn() }
+    const portOther: any = {
+      start: jest.fn(),
+      postMessage: jest.fn(),
+      close: jest.fn(),
+    }
     for (const fn of listeners.get('message') ?? []) {
       fn({
         isTrusted: true,
@@ -379,7 +397,11 @@ describe('browser-connect/1 extension background & content', () => {
     expect(runtime.connect).not.toHaveBeenCalled()
 
     // handshake-init targeted at this wallet connects and sends handshake-ack
-    const portSelf: any = { start: jest.fn(), postMessage: jest.fn(), close: jest.fn() }
+    const portSelf: any = {
+      start: jest.fn(),
+      postMessage: jest.fn(),
+      close: jest.fn(),
+    }
     for (const fn of listeners.get('message') ?? []) {
       fn({
         isTrusted: true,
@@ -393,7 +415,9 @@ describe('browser-connect/1 extension background & content', () => {
         },
       })
     }
-    expect(runtime.connect).toHaveBeenCalledWith({ name: CONNECT_DOCUMENT_PORT })
+    expect(runtime.connect).toHaveBeenCalledWith({
+      name: CONNECT_DOCUMENT_PORT,
+    })
     expect(portSelf.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         protocol: 'browser-connect/1',

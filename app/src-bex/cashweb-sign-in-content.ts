@@ -21,7 +21,9 @@ const CONTENT_GUARD_KEY = '__FRANK_BROWSER_CONNECT_CONTENT_CLEANUP__'
 
 export function installCashWebSignInContent(
   win: Window & Record<string, any>,
-  runtime: { connect(options: { name: string }): ConnectRuntimePort } | undefined,
+  runtime:
+    | { connect(options: { name: string }): ConnectRuntimePort }
+    | undefined,
 ): () => void {
   if (typeof win?.[CONTENT_GUARD_KEY] === 'function') {
     try {

@@ -78,10 +78,14 @@ function createInHarnessRp({ origin, walletEndpoint, rpClientBundle }) {
     <script src="/rp-client.js"></script>
     <script>
       document.getElementById('btn-ext').addEventListener('click', () => {
-        window.__lastAuth = window.runBrowserConnect('extension', ${JSON.stringify(walletEndpoint)})
+        window.__lastAuth = window.runBrowserConnect('extension', ${JSON.stringify(
+          walletEndpoint,
+        )})
       })
       document.getElementById('btn-web').addEventListener('click', () => {
-        window.__lastAuth = window.runBrowserConnect('web', ${JSON.stringify(walletEndpoint)})
+        window.__lastAuth = window.runBrowserConnect('web', ${JSON.stringify(
+          walletEndpoint,
+        )})
       })
     </script>
   </body>
@@ -303,9 +307,7 @@ try {
       'undefined',
     )
     const promptOpened = context.waitForEvent('page')
-    await page
-      .locator(method === 'extension' ? '#btn-ext' : '#btn-web')
-      .click()
+    await page.locator(method === 'extension' ? '#btn-ext' : '#btn-web').click()
     const prompt = await promptOpened
     if (method === 'extension') {
       await prompt.waitForURL(
@@ -318,7 +320,9 @@ try {
     }
     await prompt.getByText(site, { exact: true }).waitFor()
     await prompt.getByRole('button', { name: 'Sign in', exact: true }).click()
-    const verified = await page.evaluate(() => Reflect.get(window, '__lastAuth'))
+    const verified = await page.evaluate(() =>
+      Reflect.get(window, '__lastAuth'),
+    )
     assert.match(verified.pubkey, /^[0-9a-f]{64}$/)
     assert.equal(verified.origin, site)
     await page.close()
