@@ -218,3 +218,20 @@ test('opening a chat with an address looks the peer up without making them a con
   expect(mockContacts.refreshPeerProfiles).toHaveBeenCalledWith([peer])
   expect(mockContacts.fetchAndAddContact).not.toHaveBeenCalled()
 })
+
+test.each([
+  '/u/alice',
+  '/u/alice@rapture.im',
+  '/@alice',
+  '/@alice@rapture.im',
+  '/join-group',
+  '/join-group/preview',
+])(
+  'unauthenticated invitees keep public invite route %s without being bounced to /setup',
+  async path => {
+    mockStatus.status = 'fresh'
+    expect(
+      await mockGuard({ path, fullPath: path, params: {} }, {}),
+    ).toBeUndefined()
+  },
+)

@@ -118,6 +118,10 @@ export default () => {
       to.path === '/onboard' ||
       to.path.startsWith('/onboard/') ||
       to.path.startsWith('/claim=') ||
+      to.path.startsWith('/u/') ||
+      (to.path.startsWith('/@') && to.path.length > 2) ||
+      to.path === '/join-group' ||
+      to.path.startsWith('/join-group/') ||
       to.path === '/changelog' ||
       to.path === '/about' ||
       to.path === '/avu' ||

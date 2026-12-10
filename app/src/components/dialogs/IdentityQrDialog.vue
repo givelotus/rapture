@@ -228,6 +228,21 @@
             class="q-mb-xs"
             data-test="claim-link-note-input"
           />
+          <div
+            v-if="claimFundingBreakdownSummary"
+            class="text-caption q-mb-xs"
+            data-test="claim-link-funding-summary"
+          >
+            {{ claimFundingBreakdownSummary }}
+          </div>
+          <div
+            v-if="claimFundingError"
+            role="alert"
+            class="text-caption text-negative q-mb-xs"
+            data-test="claim-link-funding-error"
+          >
+            {{ claimFundingError }}
+          </div>
           <div class="identity-qr-action-grid q-mt-xs">
             <UiButton
               unelevated
@@ -236,8 +251,12 @@
               size="sm"
               color="primary"
               class="identity-qr-primary-btn"
-              :label="claimUiLabels.generateClaimLink"
-              :disable="!resolvedAddress"
+              :label="
+                fundingClaimLink
+                  ? claimUiLabels.sendingClaimLink
+                  : claimUiLabels.generateClaimLink
+              "
+              :disable="!resolvedAddress || fundingClaimLink"
               data-test="generate-claim-link-btn"
               @click="generateFundedClaimLink"
             />
@@ -265,7 +284,7 @@
           </div>
         </div>
 
-        <!-- 1-Click Web App (signet.mx) <-> Browser Extension Account Sync -->
+        <!-- 1-Click Web App <-> Browser Extension Account Sync -->
         <div
           class="q-mt-sm q-pa-sm identity-qr-panel"
           data-test="identity-qr-sync-section"
@@ -531,6 +550,21 @@
             class="q-mb-xs"
             data-test="claim-link-note-input"
           />
+          <div
+            v-if="claimFundingBreakdownSummary"
+            class="text-caption q-mb-xs"
+            data-test="claim-link-funding-summary"
+          >
+            {{ claimFundingBreakdownSummary }}
+          </div>
+          <div
+            v-if="claimFundingError"
+            role="alert"
+            class="text-caption text-negative q-mb-xs"
+            data-test="claim-link-funding-error"
+          >
+            {{ claimFundingError }}
+          </div>
           <div class="identity-qr-action-grid q-mt-xs">
             <UiButton
               unelevated
@@ -539,8 +573,12 @@
               size="sm"
               color="primary"
               class="identity-qr-primary-btn"
-              :label="claimUiLabels.generateClaimLink"
-              :disable="!resolvedAddress"
+              :label="
+                fundingClaimLink
+                  ? claimUiLabels.sendingClaimLink
+                  : claimUiLabels.generateClaimLink
+              "
+              :disable="!resolvedAddress || fundingClaimLink"
               data-test="generate-claim-link-btn"
               @click="generateFundedClaimLink"
             />
@@ -568,7 +606,7 @@
           </div>
         </div>
 
-        <!-- 1-Click Web App (signet.mx) <-> Browser Extension Account Sync -->
+        <!-- 1-Click Web App <-> Browser Extension Account Sync -->
         <div
           class="q-mt-sm q-pa-sm identity-qr-panel"
           data-test="identity-qr-sync-section"
@@ -639,7 +677,20 @@ import { ownUsername } from 'src/utils/own-username'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
 import { isRawQrAddress } from 'src/components/dialogs/QrScannerDialog.vue'
 import { isDevicePairingUri } from '@frank/wallet/device-pairing'
-import { createClaimLink } from '../../../../packages/wallet/claim-link'
+import { getActiveBrand } from 'src/config/brand'
+import { createNativeTransferContext } from 'src/accounts/native-transfer'
+import {
+  activeChain,
+  getChainRegistryEntry,
+  onActiveChainChange,
+} from '@frank/wallet/chain'
+import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
+import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
+import {
+  calculateFamilyClaimFundingBreakdown,
+  createClaimLink,
+  validateClaimFundingHeadroom,
+} from '../../../../packages/wallet/claim-link'
 import {
   getExtensionRuntime,
   isBrowserExtensionRuntime,
@@ -649,13 +700,41 @@ import {
   RuntimeEnvironmentKind,
 } from '../../../src-bex/runtime-adapter'
 
-function parseGiftAmountAtomic(raw: string): bigint {
+export interface ClaimLinkFundingExecutor {
+  getBalance(): Promise<bigint>
+  estimateFundingFee?(recipient: string, amountAtomic: bigint): Promise<bigint>
+  fundBearer(
+    recipient: string,
+    amountAtomic: bigint,
+  ): Promise<{ txHash: string }>
+}
+
+function tryParseChainAmountAtomic(
+  raw: string,
+  decimals: number,
+): bigint | null {
   const trimmed = String(raw ?? '').trim()
-  if (!trimmed) return BigInt(0)
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(trimmed)
-  if (!match) return BigInt(0)
-  const fracStr = (match[2] ?? '').slice(0, 18).padEnd(18, '0')
-  return BigInt(match[1] + fracStr)
+  if (!trimmed) return null
+  try {
+    return parseBaseUnit(trimmed, decimals)
+  } catch {
+    return null
+  }
+}
+
+export function resolveActiveBrandOrigin(): string {
+  const configured = getActiveBrand().accountSyncOrigin?.trim()
+  if (configured) {
+    return configured.replace(/\/+$/, '')
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    /^https?:\/\//i.test(window.location.origin)
+  ) {
+    return window.location.origin.replace(/\/+$/, '')
+  }
+  return 'https://app.rapture.im'
 }
 
 function extractScannablePeerTarget(raw: string): string | null {
@@ -730,6 +809,14 @@ export default defineComponent({
       type: String as PropType<RuntimeEnvironmentKind | ''>,
       default: '',
     },
+    chainIdentifier: {
+      type: String,
+      default: '',
+    },
+    claimFundingExecutor: {
+      type: Object as PropType<ClaimLinkFundingExecutor | undefined>,
+      default: undefined,
+    },
   },
   emits: ['update:modelValue', 'go-to-wallet', 'scan'],
   setup(props, { emit }) {
@@ -740,10 +827,39 @@ export default defineComponent({
       avatar?: string
     }>({})
 
+    const liveActiveChainId = ref(activeChain.chainIdentifier)
+    const stopActiveChainWatch = onActiveChainChange(nextChain => {
+      liveActiveChainId.value = nextChain.chainIdentifier
+    })
+
+    const effectiveChainIdentifier = computed(
+      () => props.chainIdentifier || liveActiveChainId.value,
+    )
+
     const showClaimLinkCreator = ref(false)
-    const claimLinkAmount = ref('0.05')
+    const claimLinkAmount = ref(
+      defaultStaticStampForChain(
+        props.chainIdentifier || activeChain.chainIdentifier,
+      ),
+    )
     const claimLinkNote = ref('')
     const generatedClaimLinkUrl = ref('')
+    const fundingClaimLink = ref(false)
+    const claimFundingError = ref('')
+    const fundingTxHash = ref('')
+
+    watch(effectiveChainIdentifier, nextChainId => {
+      claimLinkAmount.value = defaultStaticStampForChain(nextChainId)
+      generatedClaimLinkUrl.value = ''
+      claimFundingError.value = ''
+      fundingTxHash.value = ''
+    })
+
+    watch([claimLinkAmount, claimLinkNote], () => {
+      generatedClaimLinkUrl.value = ''
+      claimFundingError.value = ''
+      fundingTxHash.value = ''
+    })
 
     const detectedRuntimeKind = computed<RuntimeEnvironmentKind>(() => {
       if (props.runtimeKindOverride) {
@@ -772,6 +888,7 @@ export default defineComponent({
       giftAmountLabel: t('identityQr.giftAmountLabel'),
       welcomeNoteLabel: t('identityQr.welcomeNoteLabel'),
       generateClaimLink: t('identityQr.generateClaimLink'),
+      sendingClaimLink: t('sendContactDialog.sending'),
       copyClaimLink: t('identityQr.copyClaimLink'),
       startCameraBtn: t('identityQr.startCameraBtn'),
       stopCameraBtn: t('identityQr.stopCameraBtn'),
@@ -977,6 +1094,7 @@ export default defineComponent({
     }
     onBeforeUnmount(() => {
       disposed = true
+      stopActiveChainWatch()
       stopScanner()
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -1000,31 +1118,205 @@ export default defineComponent({
       () => props.avatar || internalProfile.value.avatar || '',
     )
 
+    const brandOrigin = computed(() => resolveActiveBrandOrigin())
+
     const inviteLinkUrl = computed(() => {
+      if (displayUsername.value) {
+        const cleanHandle = displayUsername.value.replace(/^@+/, '')
+        return `${brandOrigin.value}/#/@${encodeURIComponent(cleanHandle)}`
+      }
       if (!resolvedAddress.value) return ''
       const peer = encodeURIComponent(resolvedAddress.value)
       const peerName = encodeURIComponent(displayName.value || '')
       return peerName
-        ? `https://signet.mx/#/onboard?peer=${peer}&peerName=${peerName}`
-        : `https://signet.mx/#/onboard?peer=${peer}`
+        ? `${brandOrigin.value}/#/onboard?peer=${peer}&peerName=${peerName}`
+        : `${brandOrigin.value}/#/onboard?peer=${peer}`
+    })
+
+    const computedFundingBreakdown = computed(() => {
+      const chainId = effectiveChainIdentifier.value
+      const entry = getChainRegistryEntry(chainId)
+      if (!entry || entry.nativeDecimals === null) return null
+      const decimals = entry.nativeDecimals
+      const giftAtomic = tryParseChainAmountAtomic(
+        claimLinkAmount.value,
+        decimals,
+      )
+      if (giftAtomic === null) return null
+      const replyStampAtomic =
+        tryParseChainAmountAtomic(
+          defaultStaticStampForChain(chainId),
+          decimals,
+        ) ?? 0n
+      try {
+        return {
+          entry,
+          decimals,
+          breakdown: calculateFamilyClaimFundingBreakdown({
+            chainIdentifier: chainId,
+            giftAmountAtomic: giftAtomic,
+            replyStampAtomic,
+            replyCount: 1,
+          }),
+        }
+      } catch {
+        return null
+      }
+    })
+
+    const claimFundingBreakdownSummary = computed(() => {
+      const current = computedFundingBreakdown.value
+      if (!current) return ''
+      const formattedTotal = formatBaseUnit(
+        current.breakdown.totalFundingRequiredAtomic,
+        current.decimals,
+      )
+      return `${t('sendContactDialog.total')}: ${formattedTotal} ${
+        current.entry.unit
+      }`
     })
 
     const toggleClaimLinkCreator = () => {
       showClaimLinkCreator.value = !showClaimLinkCreator.value
+      claimFundingError.value = ''
     }
 
-    const generateFundedClaimLink = () => {
-      if (!resolvedAddress.value) return
-      const amountAtomic = parseGiftAmountAtomic(claimLinkAmount.value)
-      const trimmedNote = claimLinkNote.value.trim()
-      const created = createClaimLink({
-        baseUrl: 'https://signet.mx/#/onboard',
-        senderAddress: resolvedAddress.value,
-        senderName: displayName.value || undefined,
-        amountAtomic,
-        ...(trimmedNote ? { note: trimmedNote } : {}),
-      })
-      generatedClaimLinkUrl.value = created.url
+    async function buildDefaultFundingExecutor(
+      chainId: string,
+    ): Promise<ClaimLinkFundingExecutor> {
+      const transferCtx = await createNativeTransferContext(chainId)
+      const binding = await transferCtx.captureWallet()
+      return {
+        async getBalance() {
+          await binding.assertCurrent()
+          return transferCtx.chain.nativeTransfers.getBalance({
+            wallet: binding.wallet,
+          })
+        },
+        async estimateFundingFee(recipient: string, amountAtomic: bigint) {
+          await binding.assertCurrent()
+          if (
+            typeof transferCtx.chain.nativeTransfers.estimateLegacyFee !==
+            'function'
+          ) {
+            return 0n
+          }
+          const quote =
+            await transferCtx.chain.nativeTransfers.estimateLegacyFee({
+              wallet: binding.wallet,
+              recipient: { raw: recipient },
+              value: amountAtomic,
+            })
+          return quote.totalFee
+        },
+        async fundBearer(recipient: string, amountAtomic: bigint) {
+          await binding.assertCurrent()
+          const sent = await transferCtx.chain.nativeTransfers.send({
+            wallet: binding.wallet,
+            recipient: { raw: recipient },
+            value: amountAtomic,
+          })
+          return { txHash: sent.txHash }
+        },
+      }
+    }
+
+    const generateFundedClaimLink = async () => {
+      if (!resolvedAddress.value || fundingClaimLink.value) return
+      generatedClaimLinkUrl.value = ''
+      claimFundingError.value = ''
+      fundingTxHash.value = ''
+
+      const current = computedFundingBreakdown.value
+      if (!current || current.breakdown.giftAmountAtomic <= 0n) {
+        const msg = t('sendContactDialog.invalidAmount')
+        claimFundingError.value = msg
+        errorNotify(new Error(msg), {
+          fallbackKey: 'sendContactDialog.invalidAmount',
+        })
+        return
+      }
+
+      fundingClaimLink.value = true
+      try {
+        const chainId = current.entry.id
+        const trimmedNote = claimLinkNote.value.trim()
+        const created = createClaimLink({
+          baseUrl: `${brandOrigin.value}/#/onboard`,
+          chainIdentifier: chainId,
+          senderAddress: resolvedAddress.value,
+          senderName: displayName.value || undefined,
+          amountAtomic: current.breakdown.giftAmountAtomic,
+          totalFundedAtomic: current.breakdown.totalFundingRequiredAtomic,
+          ...(trimmedNote ? { note: trimmedNote } : {}),
+        })
+
+        const executor =
+          props.claimFundingExecutor ??
+          (await buildDefaultFundingExecutor(chainId))
+        const [availableBalanceAtomic, fundingTxFeeAtomic] = await Promise.all([
+          executor.getBalance(),
+          executor.estimateFundingFee
+            ? executor
+                .estimateFundingFee(
+                  created.bearerDestination.address,
+                  current.breakdown.totalFundingRequiredAtomic,
+                )
+                .catch(() => 0n)
+            : Promise.resolve(0n),
+        ])
+
+        const headroom = validateClaimFundingHeadroom({
+          breakdown: current.breakdown,
+          availableBalanceAtomic,
+          fundingTxFeeAtomic,
+        })
+
+        if (!headroom.ok) {
+          let msg: string
+          if (
+            headroom.reason === 'below_dust_floor' &&
+            headroom.minimumDeliverableAtomic !== undefined
+          ) {
+            const minFormatted = `${formatBaseUnit(
+              headroom.minimumDeliverableAtomic,
+              current.decimals,
+            )} ${current.entry.unit}`
+            msg = t('sendContactDialog.belowMinimum', { amount: minFormatted })
+          } else if (headroom.reason === 'insufficient_balance') {
+            msg = t('sendStealthDialog.insufficientFunds')
+          } else {
+            msg = t('sendContactDialog.invalidAmount')
+          }
+          claimFundingError.value = msg
+          errorNotify(new Error(msg), {
+            fallbackKey: 'sendStealthDialog.insufficientFunds',
+          })
+          return
+        }
+
+        const funded = await executor.fundBearer(
+          created.bearerDestination.address,
+          current.breakdown.totalFundingRequiredAtomic,
+        )
+        if (disposed) return
+        fundingTxHash.value = funded.txHash
+        generatedClaimLinkUrl.value = created.url
+      } catch (err) {
+        if (disposed) return
+        const msg =
+          err instanceof Error && err.message
+            ? err.message
+            : t('sendContactDialog.notSent')
+        claimFundingError.value = msg
+        errorNotify(err, {
+          fallbackKey: 'sendContactDialog.notSent',
+        })
+      } finally {
+        if (!disposed) {
+          fundingClaimLink.value = false
+        }
+      }
     }
 
     const openInSidePanel = async () => {
@@ -1088,6 +1380,10 @@ export default defineComponent({
       claimLinkAmount,
       claimLinkNote,
       generatedClaimLinkUrl,
+      fundingClaimLink,
+      claimFundingError,
+      fundingTxHash,
+      claimFundingBreakdownSummary,
       claimUiLabels,
       detectedRuntimeKind,
       isExtensionMode,

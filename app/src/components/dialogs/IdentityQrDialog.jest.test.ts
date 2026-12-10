@@ -1,11 +1,12 @@
 /**
  * @jest-environment jsdom
- * @jest-environment-options {"url": "https://signet.mx/"}
+ * @jest-environment-options {"url": "https://app.rapture.im/"}
  */
 
 import { mount, flushPromises } from '@vue/test-utils'
 import IdentityQrDialog from './IdentityQrDialog.vue'
 import { setOwnUsername } from 'src/utils/own-username'
+import { parseClaimLink } from '../../../../packages/wallet/claim-link'
 import enUS from '../../i18n/en-us'
 
 const mockCopy = jest.fn()
@@ -91,7 +92,7 @@ describe('IdentityQrDialog', () => {
           UiInput: {
             props: ['modelValue'],
             template:
-              '<div><input :value="modelValue" readonly /><slot name="append" /></div>',
+              '<div><input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /><slot name="append" /></div>',
           },
         },
         ...options,
@@ -262,4 +263,146 @@ describe('IdentityQrDialog', () => {
       wrapper.unmount()
     },
   )
+
+  it('uses active brand accountSyncOrigin (https://app.rapture.im for rapture) for invite links without hardcoded domains', async () => {
+    const prevBrand = process.env.APP_BRAND
+    process.env.APP_BRAND = 'rapture'
+    try {
+      setOwnUsername(null)
+      const wrapperNoHandle = mountDialog({ inline: true })
+      await flushPromises()
+      await wrapperNoHandle
+        .get('[data-test="copy-invite-link-btn"]')
+        .trigger('click')
+      expect(mockCopy).toHaveBeenCalledWith(
+        'https://app.rapture.im/#/onboard?peer=0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3&peerName=Shammah',
+      )
+      wrapperNoHandle.unmount()
+
+      mockCopy.mockClear()
+      setOwnUsername('shammah')
+      const wrapperWithHandle = mountDialog({ inline: true })
+      await flushPromises()
+      await wrapperWithHandle
+        .get('[data-test="copy-invite-link-btn"]')
+        .trigger('click')
+      expect(mockCopy).toHaveBeenCalledWith('https://app.rapture.im/#/@shammah')
+      wrapperWithHandle.unmount()
+    } finally {
+      if (prevBrand === undefined) {
+        delete process.env.APP_BRAND
+      } else {
+        process.env.APP_BRAND = prevBrand
+      }
+      setOwnUsername(null)
+    }
+  })
+
+  it('enforces fee headroom (gift + sweep fee + reply stamp) and blocks unfunded claim link exposure on insufficient balance', async () => {
+    const prevBrand = process.env.APP_BRAND
+    process.env.APP_BRAND = 'rapture'
+    const fundBearer = jest.fn(async () => ({ txHash: '11'.repeat(32) }))
+    try {
+      const wrapper = mountDialog({
+        inline: true,
+        chainIdentifier: 'lotus-testnet',
+        claimFundingExecutor: {
+          getBalance: async () => 1_500_000n, // below 5 XPI gift + 1 XPI reply stamp + sweep fee
+          estimateFundingFee: async () => 200n,
+          fundBearer,
+        },
+      })
+      await flushPromises()
+
+      await wrapper
+        .get('[data-test="toggle-claim-link-creator-btn"]')
+        .trigger('click')
+      await wrapper
+        .get('[data-test="claim-link-amount-input"] input')
+        .setValue('5')
+      await wrapper
+        .get('[data-test="generate-claim-link-btn"]')
+        .trigger('click')
+      await flushPromises()
+
+      expect(fundBearer).not.toHaveBeenCalled()
+      expect(
+        wrapper.find('[data-test="generated-claim-link-output"]').exists(),
+      ).toBe(false)
+      expect(wrapper.get('[data-test="claim-link-funding-error"]').text()).toBe(
+        enUS.sendStealthDialog.insufficientFunds,
+      )
+      expect(mockErrorNotify).toHaveBeenCalled()
+      wrapper.unmount()
+    } finally {
+      if (prevBrand === undefined) {
+        delete process.env.APP_BRAND
+      } else {
+        process.env.APP_BRAND = prevBrand
+      }
+    }
+  })
+
+  it('executes real funding to the derived Lotus bearer destination before exposing the brand-origin claim link', async () => {
+    const prevBrand = process.env.APP_BRAND
+    process.env.APP_BRAND = 'rapture'
+    let fundedRecipient = ''
+    let fundedAmount = 0n
+    const fundBearer = jest.fn(
+      async (recipient: string, amountAtomic: bigint) => {
+        fundedRecipient = recipient
+        fundedAmount = amountAtomic
+        return { txHash: '22'.repeat(32) }
+      },
+    )
+    try {
+      const wrapper = mountDialog({
+        inline: true,
+        chainIdentifier: 'lotus-testnet',
+        claimFundingExecutor: {
+          getBalance: async () => 25_000_000n,
+          estimateFundingFee: async () => 200n,
+          fundBearer,
+        },
+      })
+      await flushPromises()
+
+      await wrapper
+        .get('[data-test="toggle-claim-link-creator-btn"]')
+        .trigger('click')
+      await wrapper
+        .get('[data-test="claim-link-amount-input"] input')
+        .setValue('5')
+      await wrapper
+        .get('[data-test="claim-link-note-input"] input')
+        .setValue('Welcome to Rapture!')
+      await wrapper
+        .get('[data-test="generate-claim-link-btn"]')
+        .trigger('click')
+      await flushPromises()
+
+      expect(fundBearer).toHaveBeenCalledTimes(1)
+      expect(fundedRecipient).toMatch(/^txpi1[a-z0-9]+$/)
+      expect(fundedAmount).toBeGreaterThan(6_000_000n) // 5 XPI gift + 1 XPI reply stamp + v7 sweep fee
+
+      const output = wrapper.get('[data-test="generated-claim-link-output"]')
+      const url = output.text().trim()
+      expect(url.startsWith('https://app.rapture.im/#claim=')).toBe(true)
+
+      const parsed = parseClaimLink(url)
+      expect(parsed).not.toBeNull()
+      expect(parsed?.chainIdentifier).toBe('lotus-testnet')
+      expect(parsed?.amountAtomic).toBe(5_000_000n)
+      expect(parsed?.totalFundedAtomic).toBe(fundedAmount)
+      expect(parsed?.bearerDestination.address).toBe(fundedRecipient)
+      expect(parsed?.note).toBe('Welcome to Rapture!')
+      wrapper.unmount()
+    } finally {
+      if (prevBrand === undefined) {
+        delete process.env.APP_BRAND
+      } else {
+        process.env.APP_BRAND = prevBrand
+      }
+    }
+  })
 })
