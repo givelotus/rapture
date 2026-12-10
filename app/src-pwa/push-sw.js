@@ -62,9 +62,6 @@
 
   async function handlePushWakeup(rawPayloadText) {
     var payload = parseBlindPushPayload(rawPayloadText)
-    if (!payload) {
-      return
-    }
     var nowMs = Date.now()
     var clients =
       sw.clients && typeof sw.clients.matchAll === 'function'
@@ -74,34 +71,39 @@
           })
         : []
 
-    var anyFocused = false
-    for (var i = 0; i < clients.length; i++) {
-      var client = clients[i]
-      if (client.focused) {
-        anyFocused = true
+    var anyVisible = false
+    if (payload) {
+      for (var i = 0; i < clients.length; i++) {
+        var client = clients[i]
+        if (client.focused || client.visibilityState === 'visible') {
+          anyVisible = true
+        }
+        try {
+          client.postMessage({
+            type: BLIND_WAKEUP_MESSAGE_TYPE,
+            payload: { type: 'sync' },
+            timestampMs: nowMs,
+          })
+        } catch (_err) {
+          // Ignore postMessage errors on closing tabs
+        }
       }
-      try {
-        client.postMessage({
-          type: BLIND_WAKEUP_MESSAGE_TYPE,
-          payload: { type: 'sync' },
-          timestampMs: nowMs,
-        })
-      } catch (_err) {
-        // Ignore postMessage errors on closing tabs
-      }
-    }
 
-    if (anyFocused) {
-      return
-    }
-
-    if (clients.length > 0) {
-      await delay(BACKGROUND_DEDUP_GRACE_MS)
-      if (lastClientHandledAtMs >= nowMs) {
-        return
+      if (!anyVisible && clients.length > 0) {
+        await delay(BACKGROUND_DEDUP_GRACE_MS)
       }
     }
 
+    var handledByClient =
+      !payload ||
+      anyVisible ||
+      (clients.length > 0 && lastClientHandledAtMs >= nowMs)
+
+    // Unconditionally call showNotification on every push event for strict
+    // iOS/WebKit `userVisibleOnly: true` compliance (C8). Uses a replaceable
+    // tag with `renotify: false` and `silent: true` when handled by a visible
+    // foreground client (or acknowledged background client), and a full alert
+    // when backgrounded/closed.
     if (
       sw.registration &&
       typeof sw.registration.showNotification === 'function'
@@ -110,6 +112,7 @@
         body: BLIND_WAKEUP_NOTIFICATION_BODY,
         tag: BLIND_WAKEUP_NOTIFICATION_TAG,
         renotify: false,
+        silent: handledByClient,
         data: { type: 'sync', timestampMs: nowMs },
       })
     }

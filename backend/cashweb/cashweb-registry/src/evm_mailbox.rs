@@ -159,6 +159,10 @@ pub(crate) enum MailboxResource {
     NotificationPolicyRead,
     /// Owner replacement of the mailbox notification policy (`PUT .../notification-policy`).
     NotificationPolicyWrite,
+    /// Owner per-device push subscription upsert (`PUT .../push-subscriptions`).
+    PushSubscriptionWrite,
+    /// Owner per-device push subscription removal (`DELETE .../push-subscriptions`).
+    PushSubscriptionDelete,
 }
 
 impl MailboxResource {
@@ -169,6 +173,8 @@ impl MailboxResource {
             Self::MailboxStream => 5,
             Self::NotificationPolicyRead => 6,
             Self::NotificationPolicyWrite => 7,
+            Self::PushSubscriptionWrite => 8,
+            Self::PushSubscriptionDelete => 9,
         }
     }
 }
@@ -244,6 +250,8 @@ impl MailboxRequestBinding {
             MailboxResource::MailboxStream => (b"GET", b"mailbox-ws/"),
             MailboxResource::NotificationPolicyRead => (b"GET", b"notification-policy/"),
             MailboxResource::NotificationPolicyWrite => (b"PUT", b"notification-policy/"),
+            MailboxResource::PushSubscriptionWrite => (b"PUT", b"push-subscriptions/"),
+            MailboxResource::PushSubscriptionDelete => (b"DELETE", b"push-subscriptions/"),
         };
         bytes.extend_from_slice(method);
         bytes.extend_from_slice(b"\0/message/monad/");
@@ -386,7 +394,9 @@ impl MailboxAuthState {
             MailboxResource::Inbox | MailboxResource::Mailbox => 8 + 32,
             MailboxResource::MailboxStream
             | MailboxResource::NotificationPolicyRead
-            | MailboxResource::NotificationPolicyWrite => return None,
+            | MailboxResource::NotificationPolicyWrite
+            | MailboxResource::PushSubscriptionWrite
+            | MailboxResource::PushSubscriptionDelete => return None,
         };
         let unsigned_len = 2 + 20 + position_len;
         let decoded_len = unsigned_len + 32;
@@ -420,7 +430,9 @@ impl MailboxAuthState {
             },
             MailboxResource::MailboxStream
             | MailboxResource::NotificationPolicyRead
-            | MailboxResource::NotificationPolicyWrite => return None,
+            | MailboxResource::NotificationPolicyWrite
+            | MailboxResource::PushSubscriptionWrite
+            | MailboxResource::PushSubscriptionDelete => return None,
         })
     }
 }
