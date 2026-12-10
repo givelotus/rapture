@@ -171,6 +171,8 @@ module.exports = {
     '<rootDir>/test/jest/__tests__/App.spec.ts',
     '<rootDir>/test/jest/__tests__/QBtn-demo.spec.ts',
   ],
+  // Recycle Jest workers before accumulated jsdom/module state hits V8's 4 GB heap limit.
+  workerIdleMemoryLimit: '1024MB',
   // Under FRANK_REQUIRE_NODES=1, fails a run that skipped a test or ran none.
   ...require('../scripts/jest/require-nodes-reporter.cjs').requireNodesReporters(),
 }
