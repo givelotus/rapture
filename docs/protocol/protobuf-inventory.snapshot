@@ -1694,6 +1694,1975 @@ descriptor: |
     syntax: "proto3"
   }
 ---
+source: backend/cashweb/cashweb-registry/proto/lotus_index.proto
+owner: Chronik Lotus index upstream RPC
+family: Chronik Lotus confirmed index
+disposition: third-party/non-CashWeb
+explicit_source_group: lotus-chronik-upstream
+descriptor: |
+  file {
+    name: "backend/cashweb/cashweb-registry/proto/lotus_index.proto"
+    package: "chronik"
+    message_type {
+      name: "LotusAnchor"
+      field {
+        name: "block_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "blockId"
+      }
+      field {
+        name: "height"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "height"
+      }
+    }
+    message_type {
+      name: "LotusBinding"
+      field {
+        name: "chain_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "chainId"
+      }
+      field {
+        name: "genesis"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "genesis"
+      }
+      field {
+        name: "profile_id"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "profileId"
+      }
+    }
+    message_type {
+      name: "LotusSnapshot"
+      field {
+        name: "chain_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "chainId"
+      }
+      field {
+        name: "genesis"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "genesis"
+      }
+      field {
+        name: "profile_id"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "profileId"
+      }
+      field {
+        name: "tip"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "tip"
+      }
+      field {
+        name: "height"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "height"
+      }
+      field {
+        name: "service_epoch"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "serviceEpoch"
+      }
+      field {
+        name: "generation"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "generation"
+      }
+    }
+    message_type {
+      name: "LotusCoverage"
+      field {
+        name: "from_height"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "fromHeight"
+      }
+      field {
+        name: "through_height"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "throughHeight"
+      }
+      field {
+        name: "complete"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "complete"
+      }
+      field {
+        name: "scope"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "scope"
+      }
+    }
+    message_type {
+      name: "LotusError"
+      field {
+        name: "code"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "code"
+      }
+      field {
+        name: "message"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "message"
+      }
+      field {
+        name: "snapshot"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+    }
+    message_type {
+      name: "LotusCapabilities"
+      field {
+        name: "blocks"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "blocks"
+      }
+      field {
+        name: "transactions"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "transactions"
+      }
+      field {
+        name: "transaction_wire"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "transactionWire"
+      }
+      field {
+        name: "outputs"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "outputs"
+      }
+      field {
+        name: "assets"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "assets"
+      }
+      field {
+        name: "asset_events"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "assetEvents"
+      }
+      field {
+        name: "branches"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "branches"
+      }
+      field {
+        name: "accepted_pool"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "acceptedPool"
+      }
+      field {
+        name: "detached_history"
+        number: 9
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "detachedHistory"
+      }
+      field {
+        name: "finality"
+        number: 10
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "finality"
+      }
+    }
+    message_type {
+      name: "LotusLimits"
+      field {
+        name: "request_bytes"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "requestBytes"
+      }
+      field {
+        name: "response_bytes"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "responseBytes"
+      }
+      field {
+        name: "page_size"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "pageSize"
+      }
+      field {
+        name: "cursor_bytes"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "cursorBytes"
+      }
+      field {
+        name: "wire_chunk_bytes"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "wireChunkBytes"
+      }
+      field {
+        name: "examined_records"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "examinedRecords"
+      }
+      field {
+        name: "key_reads"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "keyReads"
+      }
+    }
+    message_type {
+      name: "LotusStatusResponse"
+      field {
+        name: "ready"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "ready"
+      }
+      field {
+        name: "reason"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "reason"
+      }
+      field {
+        name: "indexed_anchor"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAnchor"
+        json_name: "indexedAnchor"
+      }
+      field {
+        name: "authoritative_anchor"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAnchor"
+        json_name: "authoritativeAnchor"
+      }
+      field {
+        name: "service_epoch"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "serviceEpoch"
+      }
+      field {
+        name: "generation"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        oneof_index: 0
+        json_name: "generation"
+        proto3_optional: true
+      }
+      field {
+        name: "binding"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBinding"
+        json_name: "binding"
+      }
+      field {
+        name: "coverage"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "capabilities"
+        number: 9
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCapabilities"
+        json_name: "capabilities"
+      }
+      field {
+        name: "limits"
+        number: 10
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusLimits"
+        json_name: "limits"
+      }
+      oneof_decl {
+        name: "_generation"
+      }
+    }
+    message_type {
+      name: "LotusTxLocation"
+      field {
+        name: "block_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "blockId"
+      }
+      field {
+        name: "height"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "height"
+      }
+      field {
+        name: "tx_index"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "txIndex"
+      }
+      field {
+        name: "txid"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txid"
+      }
+      field {
+        name: "txhash"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txhash"
+      }
+    }
+    message_type {
+      name: "LotusSpendInfo"
+      field {
+        name: "transaction"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxLocation"
+        json_name: "transaction"
+      }
+      field {
+        name: "input_index"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "inputIndex"
+      }
+    }
+    message_type {
+      name: "LotusBranchPath"
+      field {
+        name: "indices"
+        number: 1
+        label: LABEL_REPEATED
+        type: TYPE_UINT32
+        json_name: "indices"
+      }
+    }
+    message_type {
+      name: "LotusOutputRecord"
+      field {
+        name: "txid"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txid"
+      }
+      field {
+        name: "out_idx"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "outIdx"
+      }
+      field {
+        name: "flags"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "flags"
+      }
+      field {
+        name: "value"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "value"
+      }
+      field {
+        name: "has_token"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "hasToken"
+      }
+      field {
+        name: "token_id"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "tokenId"
+      }
+      field {
+        name: "is_burn"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "isBurn"
+      }
+      field {
+        name: "has_state"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "hasState"
+      }
+      field {
+        name: "state_root"
+        number: 9
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "stateRoot"
+      }
+      field {
+        name: "branches"
+        number: 10
+        label: LABEL_REPEATED
+        type: TYPE_BYTES
+        json_name: "branches"
+      }
+      field {
+        name: "paths"
+        number: 11
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBranchPath"
+        json_name: "paths"
+      }
+      field {
+        name: "is_legacy"
+        number: 12
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "isLegacy"
+      }
+      field {
+        name: "legacy_script"
+        number: 13
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "legacyScript"
+      }
+      field {
+        name: "creation"
+        number: 14
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxLocation"
+        json_name: "creation"
+      }
+      field {
+        name: "spend"
+        number: 15
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSpendInfo"
+        json_name: "spend"
+      }
+    }
+    message_type {
+      name: "LotusWireRange"
+      field {
+        name: "offset"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "offset"
+      }
+      field {
+        name: "length"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "length"
+      }
+    }
+    message_type {
+      name: "BranchPositionClause"
+      field {
+        name: "position"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "position"
+      }
+      field {
+        name: "roots"
+        number: 2
+        label: LABEL_REPEATED
+        type: TYPE_BYTES
+        json_name: "roots"
+      }
+    }
+    message_type {
+      name: "BranchQueryRequest"
+      field {
+        name: "any_branch"
+        number: 1
+        label: LABEL_REPEATED
+        type: TYPE_BYTES
+        json_name: "anyBranch"
+      }
+      field {
+        name: "positions"
+        number: 2
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.BranchPositionClause"
+        json_name: "positions"
+      }
+      field {
+        name: "page_size"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        oneof_index: 0
+        json_name: "pageSize"
+        proto3_optional: true
+      }
+      field {
+        name: "cursor"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "cursor"
+      }
+      field {
+        name: "include_burn"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        oneof_index: 1
+        json_name: "includeBurn"
+        proto3_optional: true
+      }
+      oneof_decl {
+        name: "_page_size"
+      }
+      oneof_decl {
+        name: "_include_burn"
+      }
+    }
+    message_type {
+      name: "BranchMatch"
+      field {
+        name: "record"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusOutputRecord"
+        json_name: "record"
+      }
+      field {
+        name: "matching_positions"
+        number: 2
+        label: LABEL_REPEATED
+        type: TYPE_UINT32
+        json_name: "matchingPositions"
+      }
+    }
+    message_type {
+      name: "BranchQueryResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.BranchMatch"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+      field {
+        name: "posting_reads"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "postingReads"
+      }
+      field {
+        name: "work"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "work"
+      }
+    }
+    message_type {
+      name: "LotusOutputResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "output"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusOutputRecord"
+        json_name: "output"
+      }
+    }
+    message_type {
+      name: "LotusBlockHeader"
+      field {
+        name: "prev_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "prevId"
+      }
+      field {
+        name: "bits"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "bits"
+      }
+      field {
+        name: "time"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "time"
+      }
+      field {
+        name: "nonce"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "nonce"
+      }
+      field {
+        name: "version"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "version"
+      }
+      field {
+        name: "size"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "size"
+      }
+      field {
+        name: "height"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "height"
+      }
+      field {
+        name: "tx_root"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txRoot"
+      }
+      field {
+        name: "state_root"
+        number: 9
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "stateRoot"
+      }
+    }
+    message_type {
+      name: "LotusBlockSummary"
+      field {
+        name: "block_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "blockId"
+      }
+      field {
+        name: "prev_id"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "prevId"
+      }
+      field {
+        name: "height"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "height"
+      }
+      field {
+        name: "time"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "time"
+      }
+      field {
+        name: "size"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "size"
+      }
+      field {
+        name: "tx_count"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "txCount"
+      }
+      field {
+        name: "status"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "status"
+      }
+      field {
+        name: "confirmations"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "confirmations"
+      }
+    }
+    message_type {
+      name: "LotusBlockDetail"
+      field {
+        name: "summary"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBlockSummary"
+        json_name: "summary"
+      }
+      field {
+        name: "header_wire"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "headerWire"
+      }
+      field {
+        name: "body_availability"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "bodyAvailability"
+      }
+      field {
+        name: "finality"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "finality"
+      }
+      field {
+        name: "header"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBlockHeader"
+        json_name: "header"
+      }
+    }
+    message_type {
+      name: "LotusBlocksResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBlockSummary"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusBlockResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "block"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBlockDetail"
+        json_name: "block"
+      }
+    }
+    message_type {
+      name: "LotusBlockTxLocation"
+      field {
+        name: "block_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "blockId"
+      }
+      field {
+        name: "height"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "height"
+      }
+      field {
+        name: "tx_index"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "txIndex"
+      }
+    }
+    message_type {
+      name: "LotusTxSummary"
+      field {
+        name: "txid"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txid"
+      }
+      field {
+        name: "txhash"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txhash"
+      }
+      field {
+        name: "location"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusBlockTxLocation"
+        json_name: "location"
+      }
+      field {
+        name: "status"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "status"
+      }
+      field {
+        name: "confirmations"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "confirmations"
+      }
+      field {
+        name: "input_count"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "inputCount"
+      }
+      field {
+        name: "output_count"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "outputCount"
+      }
+      field {
+        name: "wire_size"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "wireSize"
+      }
+    }
+    message_type {
+      name: "LotusTxDetail"
+      field {
+        name: "summary"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxSummary"
+        json_name: "summary"
+      }
+      field {
+        name: "lock"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "lock"
+      }
+      field {
+        name: "core_available"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "coreAvailable"
+      }
+      field {
+        name: "witness_available"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "witnessAvailable"
+      }
+      field {
+        name: "wire_available"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "wireAvailable"
+      }
+      field {
+        name: "finality"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "finality"
+      }
+      field {
+        name: "accounting_availability"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "accountingAvailability"
+      }
+    }
+    message_type {
+      name: "LotusBlockTxsResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxSummary"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusTxResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "tx"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxDetail"
+        json_name: "tx"
+      }
+    }
+    message_type {
+      name: "LotusCoinbaseData"
+      field {
+        name: "present"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "present"
+      }
+      field {
+        name: "wire_ref"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusWireRange"
+        json_name: "wireRef"
+      }
+    }
+    message_type {
+      name: "LotusResolvedCoin"
+      field {
+        name: "availability"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "availability"
+      }
+      field {
+        name: "output"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusOutputRecord"
+        json_name: "output"
+      }
+    }
+    message_type {
+      name: "LotusTxInputRecord"
+      field {
+        name: "input_index"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "inputIndex"
+      }
+      field {
+        name: "flags"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "flags"
+      }
+      field {
+        name: "kind"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "kind"
+      }
+      field {
+        name: "prev_txid"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "prevTxid"
+      }
+      field {
+        name: "prev_index"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "prevIndex"
+      }
+      field {
+        name: "sequence"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "sequence"
+      }
+      field {
+        name: "path_index"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        oneof_index: 0
+        json_name: "pathIndex"
+        proto3_optional: true
+      }
+      field {
+        name: "witness_count"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "witnessCount"
+      }
+      field {
+        name: "coinbase_data"
+        number: 9
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoinbaseData"
+        json_name: "coinbaseData"
+      }
+      field {
+        name: "resolved_coin"
+        number: 10
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusResolvedCoin"
+        json_name: "resolvedCoin"
+      }
+      oneof_decl {
+        name: "_path_index"
+      }
+    }
+    message_type {
+      name: "LotusTxInputsResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxInputRecord"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusTxOutputsResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusOutputRecord"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusWitnessTableRef"
+      field {
+        name: "count"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "count"
+      }
+      field {
+        name: "table_ref"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusWireRange"
+        json_name: "tableRef"
+      }
+    }
+    message_type {
+      name: "LotusWitnessRecord"
+      field {
+        name: "witness_index"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        json_name: "witnessIndex"
+      }
+      field {
+        name: "script"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusWireRange"
+        json_name: "script"
+      }
+      field {
+        name: "siblings"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusWitnessTableRef"
+        json_name: "siblings"
+      }
+      field {
+        name: "arguments"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusWitnessTableRef"
+        json_name: "arguments"
+      }
+    }
+    message_type {
+      name: "LotusTxWitnessesResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusWitnessRecord"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusTxWireResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "txid"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txid"
+      }
+      field {
+        name: "txhash"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "txhash"
+      }
+      field {
+        name: "total_bytes"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "totalBytes"
+      }
+      field {
+        name: "offset"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "offset"
+      }
+      field {
+        name: "wire_bytes"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "wireBytes"
+      }
+      field {
+        name: "next_offset"
+        number: 9
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        oneof_index: 0
+        json_name: "nextOffset"
+        proto3_optional: true
+      }
+      oneof_decl {
+        name: "_next_offset"
+      }
+    }
+    message_type {
+      name: "LotusAssetMetadata"
+      field {
+        name: "availability"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "availability"
+      }
+      field {
+        name: "name"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        oneof_index: 0
+        json_name: "name"
+        proto3_optional: true
+      }
+      field {
+        name: "symbol"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        oneof_index: 1
+        json_name: "symbol"
+        proto3_optional: true
+      }
+      field {
+        name: "decimals"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT32
+        oneof_index: 2
+        json_name: "decimals"
+        proto3_optional: true
+      }
+      field {
+        name: "issuer"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        oneof_index: 3
+        json_name: "issuer"
+        proto3_optional: true
+      }
+      field {
+        name: "mint_cap"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        oneof_index: 4
+        json_name: "mintCap"
+        proto3_optional: true
+      }
+      oneof_decl {
+        name: "_name"
+      }
+      oneof_decl {
+        name: "_symbol"
+      }
+      oneof_decl {
+        name: "_decimals"
+      }
+      oneof_decl {
+        name: "_issuer"
+      }
+      oneof_decl {
+        name: "_mint_cap"
+      }
+    }
+    message_type {
+      name: "LotusAssetSupply"
+      field {
+        name: "availability"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "availability"
+      }
+    }
+    message_type {
+      name: "LotusAssetSummary"
+      field {
+        name: "token_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "tokenId"
+      }
+      field {
+        name: "first_seen"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxLocation"
+        json_name: "firstSeen"
+      }
+      field {
+        name: "event_count"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "eventCount"
+      }
+      field {
+        name: "output_count"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_UINT64
+        json_name: "outputCount"
+      }
+      field {
+        name: "metadata"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAssetMetadata"
+        json_name: "metadata"
+      }
+      field {
+        name: "supply"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAssetSupply"
+        json_name: "supply"
+      }
+    }
+    message_type {
+      name: "LotusAssetEvent"
+      field {
+        name: "token_id"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_BYTES
+        json_name: "tokenId"
+      }
+      field {
+        name: "location"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusTxLocation"
+        json_name: "location"
+      }
+      field {
+        name: "spent_units"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "spentUnits"
+      }
+      field {
+        name: "output_units"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "outputUnits"
+      }
+      field {
+        name: "explicit_burn_units"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "explicitBurnUnits"
+      }
+      field {
+        name: "minted_units"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "mintedUnits"
+      }
+      field {
+        name: "implicit_burn_units"
+        number: 7
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "implicitBurnUnits"
+      }
+      field {
+        name: "has_mint_input"
+        number: 8
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "hasMintInput"
+      }
+    }
+    message_type {
+      name: "LotusAssetsResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAssetSummary"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusAssetResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "asset"
+        number: 4
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAssetSummary"
+        json_name: "asset"
+      }
+    }
+    message_type {
+      name: "LotusAssetEventsResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusAssetEvent"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    message_type {
+      name: "LotusAssetOutputsResponse"
+      field {
+        name: "snapshot_token"
+        number: 1
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "snapshotToken"
+      }
+      field {
+        name: "snapshot"
+        number: 2
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusSnapshot"
+        json_name: "snapshot"
+      }
+      field {
+        name: "coverage"
+        number: 3
+        label: LABEL_OPTIONAL
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusCoverage"
+        json_name: "coverage"
+      }
+      field {
+        name: "items"
+        number: 4
+        label: LABEL_REPEATED
+        type: TYPE_MESSAGE
+        type_name: ".chronik.LotusOutputRecord"
+        json_name: "items"
+      }
+      field {
+        name: "next_cursor"
+        number: 5
+        label: LABEL_OPTIONAL
+        type: TYPE_STRING
+        json_name: "nextCursor"
+      }
+      field {
+        name: "exhausted"
+        number: 6
+        label: LABEL_OPTIONAL
+        type: TYPE_BOOL
+        json_name: "exhausted"
+      }
+    }
+    syntax: "proto3"
+  }
+---
 source: backend/cashweb/cashweb-registry/proto/registry.proto
 owner: cashweb-registry legacy directory
 family: Lotus registry and federation transport
