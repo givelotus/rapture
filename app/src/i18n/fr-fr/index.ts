@@ -715,8 +715,9 @@ export const rawFrFR = {
   docs: {
     title: 'Documentation',
     header: 'Documentation et protocole',
-    openInTab: 'Ouvrir dans un onglet',
-    iframeTitle: 'Documentation de Frank',
+    openInTab: 'Ouvrir la documentation',
+    externalDescription:
+      'Les spécifications du protocole, les guides d’architecture et la documentation des SDK de Frank sont publiés sur le web.',
   },
   walletPanel: {
     title: 'Portefeuilles',

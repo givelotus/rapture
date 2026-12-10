@@ -115,22 +115,6 @@ function buildBrandTarget(brandSlug, customDistDir) {
   if (res.status !== 0) {
     process.exit(res.status ?? 1)
   }
-  // Vite copies public/docs fallback. Replace it with the built docs in this build's output.
-  const docs = spawnSync('yarn', ['docs:dist'], {
-    cwd: path.resolve(appDir, '..'),
-    stdio: 'inherit',
-    env: {
-      ...env,
-      DOCS_OUT_DIR: path.resolve(
-        appDir,
-        env.APP_DIST_DIR || 'dist/pwa',
-        'docs',
-      ),
-    },
-  })
-  if (docs.status !== 0) {
-    process.exit(docs.status ?? 1)
-  }
   if (resolved.id === 'rapture') {
     writeCashWebSignIn(path.resolve(appDir, env.APP_DIST_DIR || 'dist/pwa'))
   }

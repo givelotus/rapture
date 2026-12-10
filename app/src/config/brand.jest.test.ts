@@ -4,7 +4,9 @@ import fs from 'fs'
 import path from 'path'
 import {
   BUILTIN_BRANDS,
+  DEFAULT_DOCS_URL,
   applyBrandToLocaleMessages,
+  getBrandDocsUrl,
   resolveAppBrand,
 } from './brand'
 import zlib from 'zlib'
@@ -134,6 +136,29 @@ describe('Multi-brand whitebox configuration', () => {
     expect(withOverrides.appId).toBe('xyz.cipher.app')
     expect(withOverrides.themeColor).toBe('#0f172a')
     expect(withOverrides.heroLogo).toBe('brand-signet/raster/icon-512x512.png')
+  })
+
+  it('resolves brand-specific public documentation URLs without hardcoding one brand', () => {
+    expect(getBrandDocsUrl(resolveAppBrand({ APP_BRAND: 'rapture' }))).toBe(
+      'https://rapture.im/docs/',
+    )
+    expect(getBrandDocsUrl(resolveAppBrand({ APP_BRAND: 'signet' }))).toBe(
+      'https://signet.mx/docs/',
+    )
+    expect(getBrandDocsUrl(resolveAppBrand({ APP_BRAND: 'frank' }))).toBe(
+      'https://signet.mx/docs/',
+    )
+    expect(
+      getBrandDocsUrl(resolveAppBrand({ APP_BRAND: 'custom-project' })),
+    ).toBe(DEFAULT_DOCS_URL)
+    expect(
+      getBrandDocsUrl(
+        resolveAppBrand({
+          APP_BRAND: 'custom-project',
+          APP_BRAND_DOCS_URL: 'https://docs.example.test/docs',
+        }),
+      ),
+    ).toBe('https://docs.example.test/docs/')
   })
 
   it('rewrites English and French locale dictionaries for Plainspoken, Signet, Stamp, and Lotus', () => {

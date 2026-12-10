@@ -113,9 +113,9 @@ describe('Welcome: landing page for visitors without an account', () => {
 
     const docsBtn = wrapper.find('[data-test="btn-read-docs"]')
     expect(docsBtn.exists()).toBe(true)
-    expect(docsBtn.attributes('data-to') || docsBtn.attributes('to')).toBe(
-      '/docs',
-    )
+    expect(docsBtn.attributes('href')).toBe('https://signet.mx/docs/')
+    expect(docsBtn.attributes('target')).toBe('_blank')
+    expect(docsBtn.attributes('rel')).toBe('noopener noreferrer')
     expect(docsBtn.text()).toContain('Read Documentation')
   })
 

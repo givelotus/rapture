@@ -41,9 +41,7 @@ export default withMermaid(
     description:
       'Protocol Specifications, High-Assurance Architecture, and Developer Documentation',
     base,
-    outDir:
-      process.env.DOCS_OUT_DIR ||
-      path.resolve(__dirname, '../../../app/public/docs'),
+    outDir: process.env.DOCS_OUT_DIR || path.resolve(__dirname, 'dist'),
     cleanUrls: true,
     lastUpdated: true,
 

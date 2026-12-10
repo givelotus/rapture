@@ -207,8 +207,11 @@
               no-caps
               class="welcome-docs welcome-text-secondary"
               icon="menu_book"
+              icon-right="open_in_new"
               :label="$t('welcome.readDocs')"
-              to="/docs"
+              :href="docsUrl"
+              target="_blank"
+              rel="noopener noreferrer"
               data-test="btn-read-docs"
             />
           </div>
@@ -315,7 +318,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
-import { getActiveBrand } from '../config/brand'
+import { getActiveBrand, getBrandDocsUrl } from '../config/brand'
 import { useStampCurrency } from '../composables/useStampCurrency'
 import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
@@ -385,6 +388,7 @@ export default defineComponent({
     ]
 
     const brand = getActiveBrand()
+    const docsUrl = getBrandDocsUrl(brand)
     const { isLotusStamp } = useStampCurrency()
     const primaryNetworkName = computed(() =>
       isLotusStamp.value ? 'Lotus' : 'Monad',
@@ -393,6 +397,7 @@ export default defineComponent({
       isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
     )
     return {
+      docsUrl,
       isDarkTheme,
       primaryNetworkName,
       networkBadgeKey,
