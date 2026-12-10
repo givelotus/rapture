@@ -104,10 +104,14 @@ pub struct LotusPaymentPolicy {
     pub exclusive: bool,
     /// Minimum DM stamp payment in Lotus atoms.
     pub min_value_atoms: u64,
-    /// Optional 32-byte Lotus branch root receiving paid group writes on this network.
-    pub group_writes_payee_branch_root: Option<[u8; 32]>,
-    /// Minimum group write price in Lotus atoms.
-    pub group_writes_min_price_atoms: u64,
+    /// Minimum protocol-level group write burn in Lotus atoms.
+    pub group_writes_min_burn_atoms: u64,
+    /// Optional 32-byte Lotus branch root for direct-`PUT` relay admission stamps (never required
+    /// on mirrored writes; off by default).
+    pub group_writes_stamp_payee_branch_root: Option<[u8; 32]>,
+    /// Minimum direct-`PUT` relay admission stamp in Lotus atoms (enforced only when
+    /// `group_writes_stamp_payee_branch_root` is `Some`).
+    pub group_writes_stamp_min_atoms: u64,
 }
 
 /// The relay's network and the adapters of every chain it is configured for.
@@ -161,15 +165,16 @@ impl RelayChains {
                     lotus_desc.id
                 )));
             }
-            let payee_branch_root = lotus_conf
-                .payee_branch_root()
+            let stamp_payee_branch_root = lotus_conf
+                .stamp_payee_branch_root()
                 .map_err(|e| ChainsStartError::InvalidConfig(e.to_string()))?;
             chains.lotus_payment = Some(LotusPaymentPolicy {
                 network: lotus_desc.id.as_str(),
                 exclusive: lotus_conf.exclusive,
                 min_value_atoms: lotus_conf.min_value_atoms,
-                group_writes_payee_branch_root: payee_branch_root,
-                group_writes_min_price_atoms: lotus_conf.group_writes_min_price_atoms,
+                group_writes_min_burn_atoms: lotus_conf.group_writes_min_burn_atoms,
+                group_writes_stamp_payee_branch_root: stamp_payee_branch_root,
+                group_writes_stamp_min_atoms: lotus_conf.group_writes_stamp_min_atoms,
             });
         }
         if (conf.evm_mailbox.enabled || conf.forum.is_some()) && chains.network_adapter().is_none()

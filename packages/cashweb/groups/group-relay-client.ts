@@ -219,7 +219,10 @@ function groupWriteRefusal(
   const definitive =
     status === 403 ||
     status === 404 ||
-    (status === 402 && code !== undefined && code.startsWith('group_payment_'))
+    (status === 402 &&
+      code !== undefined &&
+      (code.startsWith('group_payment_') ||
+        code.startsWith('group_relay_stamp_')))
   if (status === 503 && code !== undefined && code.startsWith('group_payment_'))
     return new GroupWriteDeferredError(
       code,
@@ -521,6 +524,7 @@ export class GroupRelayClient {
     groupIdHex: string,
     envelope: SealedGroupMessageEnvelope,
     payment: GroupWritePaymentWire,
+    relayStamp?: GroupWritePaymentWire,
   ): Promise<SendGroupMessageResponse> {
     const cleanGroupId = normalizeGroupId(groupIdHex)
     const response = await this.http
@@ -536,6 +540,14 @@ export class GroupRelayClient {
             network: payment.network,
             raw_transaction: payment.raw_transaction,
           },
+          ...(relayStamp
+            ? {
+                relay_stamp: {
+                  network: relayStamp.network,
+                  raw_transaction: relayStamp.raw_transaction,
+                },
+              }
+            : {}),
         },
         { headers: this.routingHeaders() },
       )

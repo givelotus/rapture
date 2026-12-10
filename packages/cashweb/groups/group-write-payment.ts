@@ -33,6 +33,8 @@ import {
 } from './group-crypto'
 
 export const GROUP_WRITE_COMMITMENT_DOMAIN = 'frank/group-write-payment/v1'
+export const GROUP_WRITE_BURN_COMMITMENT_DOMAIN = 'frank/group-write-burn/v1'
+export const GROUP_WRITE_RELAY_STAMP_DOMAIN = 'frank/group-write-relay-stamp/v1'
 export const GROUP_WRITE_PRICE_DOMAIN = 'frank/group-write-price/v1'
 export const GROUP_WRITE_LOKAD_ID = 'GRPW'
 export const GROUP_WRITE_CALLDATA_VERSION = 0x01
@@ -68,6 +70,26 @@ function u128Be(value: bigint): Uint8Array {
   return out
 }
 
+/** Optional direct-`PUT` relay admission stamp terms advertised by a hosting relay (`#1842`). */
+export interface LotusRelayStampPolicy {
+  /** Canonical origin of the relay requiring this direct-`PUT` admission stamp. */
+  readonly hostOrigin: string
+  /** 64-character lowercase hex 32-byte Lotus branch root receiving the stamp. */
+  readonly payeeBranchRoot: string
+  /** Minimum stamp value in Lotus atoms. */
+  readonly minStampAtoms: bigint
+}
+
+/** Lotus burn-based paid group write policy advertised by `GET /groups/:id/write-policy` (`#1842`). */
+export interface LotusGroupWritePolicy {
+  /** Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`). */
+  readonly network: string
+  /** Minimum protocol-level on-chain burn in Lotus atoms. */
+  readonly minBurnAtoms: bigint
+  /** Optional direct-`PUT` relay admission stamp terms; absent when not required. */
+  readonly relayStamp?: LotusRelayStampPolicy
+}
+
 /** What a write to one group pays its hosting relay, as `GET /groups/:id/write-policy` reports
  * it (proxied to the host by a home relay). */
 export interface GroupWritePolicy {
@@ -87,6 +109,8 @@ export interface GroupWritePolicy {
   /** The creator's signed record `priceWei` comes from; absent while there is none. Checked
    * against the group's root key when the caller names it (`GroupWritePolicyGroup`). */
   readonly priceRecord?: GroupWritePriceRecord
+  /** Optional Lotus burn-based paid group write policy (`#1842`). */
+  readonly lotusBurn?: LotusGroupWritePolicy
 }
 
 /** The group a policy is read for, so its creator's price record is checked against the key
@@ -232,6 +256,7 @@ export function parseGroupWritePolicy(
     !verifyGroupWritePriceRecord(priceRecord, body.network, group)
   )
     throw new Error("Group write price is not signed by the group's root key")
+  const lotusBurn = parseLotusGroupWritePolicy(body.lotus_burn, hostOrigin)
   return {
     network: body.network,
     priceWei,
@@ -240,6 +265,48 @@ export function parseGroupWritePolicy(
     hostOrigin,
     payee: getAddress(body.payee.toLowerCase()),
     ...(priceRecord ? { priceRecord } : {}),
+    ...(lotusBurn ? { lotusBurn } : {}),
+  }
+}
+
+function parseLotusGroupWritePolicy(
+  raw: unknown,
+  expectedHostOrigin: string,
+): LotusGroupWritePolicy | undefined {
+  if (raw === null || raw === undefined) return undefined
+  const body = raw as Record<string, unknown>
+  if (
+    !body ||
+    !isCanonicalChainIdentifier(body.network) ||
+    typeof body.min_burn_atoms !== 'number' ||
+    !Number.isSafeInteger(body.min_burn_atoms) ||
+    body.min_burn_atoms <= 0
+  )
+    throw new Error('Invalid Lotus group write burn policy')
+  let relayStamp: LotusRelayStampPolicy | undefined
+  if (body.relay_stamp !== null && body.relay_stamp !== undefined) {
+    const stamp = body.relay_stamp as Record<string, unknown>
+    if (
+      !stamp ||
+      typeof stamp.host_origin !== 'string' ||
+      stamp.host_origin !== expectedHostOrigin ||
+      typeof stamp.payee_branch_root !== 'string' ||
+      !/^[0-9a-fA-F]{64}$/.test(stamp.payee_branch_root) ||
+      typeof stamp.min_stamp_atoms !== 'number' ||
+      !Number.isSafeInteger(stamp.min_stamp_atoms) ||
+      stamp.min_stamp_atoms <= 0
+    )
+      throw new Error('Invalid Lotus group relay stamp policy')
+    relayStamp = {
+      hostOrigin: stamp.host_origin,
+      payeeBranchRoot: stamp.payee_branch_root.toLowerCase(),
+      minStampAtoms: BigInt(stamp.min_stamp_atoms),
+    }
+  }
+  return {
+    network: body.network,
+    minBurnAtoms: BigInt(body.min_burn_atoms),
+    ...(relayStamp ? { relayStamp } : {}),
   }
 }
 
@@ -319,6 +386,53 @@ export function groupWriteCommitment(params: {
   return sha256(
     concatBytes(
       lengthPrefixed(GROUP_WRITE_COMMITMENT_DOMAIN),
+      lengthPrefixed(params.network),
+      lengthPrefixed(params.hostOrigin),
+      groupId,
+      u64Be(params.epoch),
+      params.signingDigest,
+    ),
+  )
+}
+
+/** Relay-agnostic protocol-level burn commitment for a paid group write (`#1842`).
+ * Deliberately omits `hostOrigin` so any relay or client can independently verify the on-chain
+ * burn proof and mirror groups freely. */
+export function groupWriteBurnCommitment(params: {
+  network: string
+  groupIdHex: string
+  epoch: number
+  signingDigest: Uint8Array
+}): Uint8Array {
+  const groupId = hexToBytes(params.groupIdHex)
+  if (groupId.length !== 32 || params.signingDigest.length !== 32)
+    throw new Error('Invalid group write target')
+  return sha256(
+    concatBytes(
+      lengthPrefixed(GROUP_WRITE_BURN_COMMITMENT_DOMAIN),
+      lengthPrefixed(params.network),
+      groupId,
+      u64Be(params.epoch),
+      params.signingDigest,
+    ),
+  )
+}
+
+/** Optional direct-`PUT` relay admission stamp commitment (`#1842`), separate from the
+ * protocol-level burn commitment. */
+export function groupWriteRelayStampCommitment(params: {
+  network: string
+  hostOrigin: string
+  groupIdHex: string
+  epoch: number
+  signingDigest: Uint8Array
+}): Uint8Array {
+  const groupId = hexToBytes(params.groupIdHex)
+  if (groupId.length !== 32 || params.signingDigest.length !== 32)
+    throw new Error('Invalid group write target')
+  return sha256(
+    concatBytes(
+      lengthPrefixed(GROUP_WRITE_RELAY_STAMP_DOMAIN),
       lengthPrefixed(params.network),
       lengthPrefixed(params.hostOrigin),
       groupId,

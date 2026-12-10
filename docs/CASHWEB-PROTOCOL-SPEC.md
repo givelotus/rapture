@@ -39,6 +39,8 @@ the conformance index. It intentionally does not duplicate every numbered CBOR f
 5. Transitional documents, including
    [`protocol/cbor/topic-http-coexistence.md`](protocol/cbor/topic-http-coexistence.md), define a
    bounded coexistence path. They cannot silently redefine record identity or extend the target.
+6. [`protocol/groups/paid-group-writes.md`](protocol/groups/paid-group-writes.md) defines
+   burn-based paid group writes (`#1842`) and the optional direct-`PUT` relay admission stamp.
 
 If prose and executable structure conflict, implementations MUST fail closed and the conflict MUST
 be resolved in these sources; an implementation must not guess. The currently known intentional

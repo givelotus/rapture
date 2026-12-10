@@ -3,7 +3,7 @@ import {
   groupTestPaymentFor,
   groupTestSigningKey,
 } from './group-test.testutil'
-import type { AxiosInstance } from 'axios'
+import axios, { type AxiosInstance } from 'axios'
 import { keccak256 } from 'ethers'
 import {
   decryptGroupRoster,
@@ -514,5 +514,84 @@ describe('group write refusals', () => {
       expect(error).toBeInstanceOf(GroupWriteDeferredError)
       expect(error.reason).toBe(reason)
     }
+  })
+
+  test('402 group_relay_stamp_* errors are classified as definitive GroupWriteRefusedError', async () => {
+    for (const [body, code, reason] of [
+      [
+        { error: 'group_relay_stamp_required', reason: 'missing' },
+        'group_relay_stamp_required',
+        'missing',
+      ],
+      [
+        { error: 'group_relay_stamp_invalid', reason: 'wrong_payee' },
+        'group_relay_stamp_invalid',
+        'wrong_payee',
+      ],
+      [
+        { error: 'group_relay_stamp_invalid', reason: 'underpaid' },
+        'group_relay_stamp_invalid',
+        'underpaid',
+      ],
+    ] as const) {
+      const error = await write(answering(402, body)).catch(e => e)
+      expect(error).toBeInstanceOf(GroupWriteRefusedError)
+      expect(error).toMatchObject({ status: 402, code, reason })
+    }
+  })
+
+  test('sendGroupMessage serializes optional relay_stamp when provided and omits it when absent', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const http = axios.create({
+      adapter: async config => {
+        const parsed =
+          typeof config.data === 'string'
+            ? (JSON.parse(config.data) as Record<string, unknown>)
+            : (config.data as Record<string, unknown>)
+        bodies.push(parsed)
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            group_id: '11'.repeat(32),
+            epoch: 1,
+            nonce: '02'.repeat(24),
+            ciphertext: 'deadbeef',
+            write_sig: '03'.repeat(64),
+            server_seq: bodies.length,
+            server_time_ms: 1700000000000,
+            payment_tx_hash: `0x${'aa'.repeat(32)}`,
+          },
+        }
+      },
+    })
+    const client = new GroupRelayClient('https://relay.example', {
+      axiosInstance: http,
+    })
+    const envelope = {
+      epoch: 1,
+      nonce: '02'.repeat(24),
+      ciphertext: 'deadbeef',
+      write_sig: '03'.repeat(64),
+    } as never
+    const burnPayment = { network: 'lotus-testnet', raw_transaction: '0700' }
+    const relayStamp = { network: 'lotus-testnet', raw_transaction: '0701' }
+
+    await client.sendGroupMessage('11'.repeat(32), envelope, burnPayment)
+    expect(bodies[0]).toMatchObject({ payment: burnPayment })
+    expect(bodies[0]).not.toHaveProperty('relay_stamp')
+
+    await client.sendGroupMessage(
+      '11'.repeat(32),
+      envelope,
+      burnPayment,
+      relayStamp,
+    )
+    expect(bodies[1]).toMatchObject({
+      payment: burnPayment,
+      relay_stamp: relayStamp,
+    })
   })
 })

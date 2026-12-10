@@ -32,13 +32,14 @@
 //!    - Both layouts place `t7_commitment` at `branches[0]` so Chronik `/branches/outputs` can
 //!      index burns directly by `t7_commitment`, while preserving unambiguous vote direction.
 //!
-//! 2. **Group write payment commitment (`PUT /groups/:group_id/messages`):**
-//!    - The transaction carries:
-//!      - One spendable native output (`flags == 0x00`, `paths == [[0]]`,
-//!        `branches == [payee_branch_root]`) with `value >= price_atoms` paying the hosting relay.
-//!      - One native `IS_BURN` output (`flags == 0x02`, `paths == []`, `value >= 0`) with
-//!        `branches == [commitment]`, where
-//!        `commitment = group_write_commitment(network, host_origin, target)`.
+//! 2. **Group write burn commitment (`PUT /groups/:group_id/messages`, `#1842`):**
+//!    - Protocol-level validity is a relay-agnostic native `IS_BURN` output (`flags == 0x02`,
+//!      `paths == []`, `branches == [burn_commitment]`) burning `value >= min_burn_atoms`, where
+//!      `burn_commitment = group_write_burn_commitment(network, target)` (no `host_origin` and no
+//!      relay-specific payee).
+//!    - Separately, an operator may optionally require a direct-`PUT` relay admission stamp
+//!      transaction paying `payee_branch_root` (`value >= min_stamp_atoms`) with a 0-value
+//!      `IS_BURN` output committing to `group_write_relay_stamp_commitment(network, host_origin, target)`.
 
 use std::collections::HashSet;
 
@@ -481,6 +482,22 @@ impl DecodedLotusTx {
     pub fn has_burn_commitment(&self, commitment: &[u8; 32]) -> bool {
         self.native_burn_outputs()
             .any(|burn| burn.branches.len() == 1 && &burn.branches[0] == commitment)
+    }
+
+    /// Sum the burned value across all native `IS_BURN` outputs carrying `branches == [commitment]`.
+    /// Returns `Ok(None)` when no matching `IS_BURN` output exists, or `Err` on `u64` overflow.
+    pub fn burn_commitment_value(&self, commitment: &[u8; 32]) -> Result<Option<u64>, LotusError> {
+        let mut found = false;
+        let mut total: u64 = 0;
+        for burn in self.native_burn_outputs() {
+            if burn.branches.len() == 1 && &burn.branches[0] == commitment {
+                found = true;
+                total = total
+                    .checked_add(burn.value_atoms)
+                    .ok_or(LotusError::MalformedOutput("burn value overflow"))?;
+            }
+        }
+        Ok(found.then_some(total))
     }
 
     /// Derive a deterministic `(payer[20], nonce: u64)` dedup key from the first input outpoint
@@ -1222,6 +1239,91 @@ mod tests {
         assert_eq!(
             decoded_down.extract_forum_burn(&commitment).unwrap(),
             Some((VoteDirection::Down, 6_789))
+        );
+    }
+
+    #[test]
+    fn burn_commitment_value_sums_rejects_overflow_and_ignores_uncommitted_or_non_native_burns() {
+        let commitment = [0x42; 32];
+        let other = [0x99; 32];
+
+        // (a) Sums multiple matching IS_BURN outputs.
+        let multi_tx = test_builder::build_v7_tx(
+            [0x10; 32],
+            0,
+            &[
+                test_builder::TestOutput::NativeBurn {
+                    value: 1_200,
+                    branches: vec![commitment],
+                },
+                test_builder::TestOutput::NativeBurn {
+                    value: 800,
+                    branches: vec![commitment],
+                },
+            ],
+        );
+        let decoded_multi = decode_lotus_tx(&multi_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+        assert_eq!(
+            decoded_multi.burn_commitment_value(&commitment),
+            Ok(Some(2_000))
+        );
+
+        // (b) Rejects u64 overflow across matching IS_BURN outputs.
+        // Construct a DecodedLotusTx directly with values exceeding u64::MAX when summed.
+        let mut overflow_tx = decoded_multi.clone();
+        overflow_tx.outputs[0].value = u64::MAX - 10;
+        overflow_tx.outputs[1].value = 20;
+        assert_eq!(
+            overflow_tx.burn_commitment_value(&commitment),
+            Err(LotusError::MalformedOutput("burn value overflow"))
+        );
+
+        // (c) Rejects uncommitted-burn bypass: 0-value committed output + high-value uncommitted burn
+        // must report only the committed output's 0 atoms, never the uncommitted 50_000 atoms.
+        let bypass_tx = test_builder::build_v7_tx(
+            [0x11; 32],
+            0,
+            &[
+                test_builder::TestOutput::NativeBurn {
+                    value: 0,
+                    branches: vec![commitment],
+                },
+                test_builder::TestOutput::NativeBurn {
+                    value: 50_000,
+                    branches: vec![other],
+                },
+            ],
+        );
+        let decoded_bypass = decode_lotus_tx(&bypass_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+        assert_eq!(
+            decoded_bypass.burn_commitment_value(&commitment),
+            Ok(Some(0))
+        );
+
+        // (d) Ignores HAS_TOKEN (0x03) and HAS_STATE (0x06) burn outputs.
+        let mut non_native_tx = decoded_multi.clone();
+        non_native_tx.outputs[0].flags = OUTPUT_FLAG_IS_BURN | OUTPUT_FLAG_HAS_TOKEN; // 0x03
+        non_native_tx.outputs[0].token_id = Some([0x77; 32]);
+        non_native_tx.outputs[1].flags = OUTPUT_FLAG_IS_BURN | OUTPUT_FLAG_HAS_STATE; // 0x06
+        non_native_tx.outputs[1].state_root = Some([0x88; 32]);
+        assert_eq!(non_native_tx.burn_commitment_value(&commitment), Ok(None));
+
+        // Confirm raw wire-level IS_BURN | HAS_STATE (0x06) is also rejected at decode time.
+        let mut raw_state_burn = test_builder::build_v7_tx(
+            [0x12; 32],
+            0,
+            &[test_builder::TestOutput::NativeBurn {
+                value: 1_000,
+                branches: vec![commitment],
+            }],
+        );
+        // Flip the output's flags byte from 0x02 to 0x06 (last 1 + 8 + 1 + 32 + 1 = 43 bytes).
+        let out_flags_idx = raw_state_burn.len() - 43;
+        assert_eq!(raw_state_burn[out_flags_idx], OUTPUT_FLAG_IS_BURN);
+        raw_state_burn[out_flags_idx] = OUTPUT_FLAG_IS_BURN | OUTPUT_FLAG_HAS_STATE;
+        assert_eq!(
+            decode_lotus_tx(&raw_state_burn, LOTUS_TESTNET_CHAIN_ID),
+            Err(LotusError::MalformedOutput("invalid output flags"))
         );
     }
 }

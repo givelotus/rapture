@@ -610,8 +610,12 @@ fn default_lotus_min_value_atoms() -> u64 {
     546
 }
 
-fn default_lotus_group_write_min_price_atoms() -> u64 {
+fn default_lotus_group_write_min_burn_atoms() -> u64 {
     1_000
+}
+
+fn default_lotus_group_write_stamp_min_atoms() -> u64 {
+    546
 }
 
 /// Optional Lotus (v7 native transaction) payment admission configuration
@@ -629,31 +633,38 @@ pub struct LotusPaymentConf {
     /// Minimum DM stamp payment value in Lotus atoms (default: 546).
     #[serde(default = "default_lotus_min_value_atoms")]
     pub min_value_atoms: u64,
-    /// Optional 64-character hex 32-byte Lotus branch root receiving paid group writes.
+    /// Minimum protocol-level group write burn in Lotus atoms (default: 1000).
+    /// Any relay or client can independently verify this on-chain burn with zero relay-specific
+    /// payee baked into the group message.
+    #[serde(default = "default_lotus_group_write_min_burn_atoms")]
+    pub group_writes_min_burn_atoms: u64,
+    /// Optional 64-character hex 32-byte Lotus branch root for a relay-level direct-`PUT`
+    /// admission stamp (off by default when omitted; never required on mirrored writes).
     #[serde(default)]
-    pub group_writes_payee_branch_root: Option<String>,
-    /// Minimum group write price in Lotus atoms (default: 1000).
-    #[serde(default = "default_lotus_group_write_min_price_atoms")]
-    pub group_writes_min_price_atoms: u64,
+    pub group_writes_stamp_payee_branch_root: Option<String>,
+    /// Minimum direct-`PUT` relay admission stamp in Lotus atoms (default: 546). Enforced only
+    /// when `group_writes_stamp_payee_branch_root` is configured.
+    #[serde(default = "default_lotus_group_write_stamp_min_atoms")]
+    pub group_writes_stamp_min_atoms: u64,
 }
 
 impl LotusPaymentConf {
-    /// Parse `group_writes_payee_branch_root`, if configured, as 32 raw bytes.
-    pub fn payee_branch_root(&self) -> Result<Option<[u8; 32]>, RegistryConfigError> {
-        let Some(raw) = self.group_writes_payee_branch_root.as_deref() else {
+    /// Parse `group_writes_stamp_payee_branch_root`, if configured, as 32 raw bytes.
+    pub fn stamp_payee_branch_root(&self) -> Result<Option<[u8; 32]>, RegistryConfigError> {
+        let Some(raw) = self.group_writes_stamp_payee_branch_root.as_deref() else {
             return Ok(None);
         };
         let stripped = raw.strip_prefix("0x").unwrap_or(raw);
         if stripped.len() != 64 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(RegistryConfigError::InvalidLotusPayment(
-                "group_writes_payee_branch_root must be 64 hex characters (32 bytes)".into(),
+                "group_writes_stamp_payee_branch_root must be 64 hex characters (32 bytes)".into(),
             ));
         }
         let mut out = [0u8; 32];
         for (i, slot) in out.iter_mut().enumerate() {
             *slot = u8::from_str_radix(&stripped[2 * i..2 * i + 2], 16).map_err(|_| {
                 RegistryConfigError::InvalidLotusPayment(
-                    "group_writes_payee_branch_root is not valid hex".into(),
+                    "group_writes_stamp_payee_branch_root is not valid hex".into(),
                 )
             })?;
         }
@@ -677,12 +688,19 @@ impl LotusPaymentConf {
                 "min_value_atoms must be between 1 and 2^62".into(),
             ));
         }
-        if self.payee_branch_root()?.is_some()
-            && (self.group_writes_min_price_atoms == 0
-                || self.group_writes_min_price_atoms > LOTUS_MAX_MONEY)
+        if self.group_writes_min_burn_atoms == 0
+            || self.group_writes_min_burn_atoms > LOTUS_MAX_MONEY
         {
             return Err(RegistryConfigError::InvalidLotusPayment(
-                "group_writes_min_price_atoms must be between 1 and 2^62".into(),
+                "group_writes_min_burn_atoms must be between 1 and 2^62".into(),
+            ));
+        }
+        if self.stamp_payee_branch_root()?.is_some()
+            && (self.group_writes_stamp_min_atoms == 0
+                || self.group_writes_stamp_min_atoms > LOTUS_MAX_MONEY)
+        {
+            return Err(RegistryConfigError::InvalidLotusPayment(
+                "group_writes_stamp_min_atoms must be between 1 and 2^62".into(),
             ));
         }
         let has_chronik = bitcoin_proxy.enabled
@@ -4505,16 +4523,20 @@ min_value_wei = "0"
             r#"
             network = "lotus-testnet"
             min_value_atoms = 1000
-            group_writes_payee_branch_root = "1111111111111111111111111111111111111111111111111111111111111111"
-            group_writes_min_price_atoms = 2000
+            group_writes_min_burn_atoms = 2000
+            group_writes_stamp_payee_branch_root = "1111111111111111111111111111111111111111111111111111111111111111"
+            group_writes_stamp_min_atoms = 600
             "#,
         )
         .unwrap();
         assert!(!conf.exclusive, "exclusive must default to false");
         assert_eq!(conf.validate(&bitcoin_proxy), Ok(()));
-        assert_eq!(conf.payee_branch_root().unwrap(), Some([0x11; 32]));
+        assert_eq!(conf.group_writes_min_burn_atoms, 2000);
+        assert_eq!(conf.stamp_payee_branch_root().unwrap(), Some([0x11; 32]));
+        assert_eq!(conf.group_writes_stamp_min_atoms, 600);
 
-        // Exclusive mode parses and requires valid Lotus network + Chronik upstream.
+        // Exclusive mode parses and requires valid Lotus network + Chronik upstream;
+        // relay stamp is optional and off by default.
         let exclusive_conf: super::LotusPaymentConf = toml::from_str(
             r#"
             network = "lotus-testnet"
@@ -4524,6 +4546,8 @@ min_value_wei = "0"
         )
         .unwrap();
         assert!(exclusive_conf.exclusive);
+        assert_eq!(exclusive_conf.group_writes_min_burn_atoms, 1000);
+        assert_eq!(exclusive_conf.stamp_payee_branch_root().unwrap(), None);
         assert_eq!(exclusive_conf.validate(&bitcoin_proxy), Ok(()));
 
         // Rejects non-Lotus network.
@@ -4534,17 +4558,23 @@ min_value_wei = "0"
             Err(super::RegistryConfigError::InvalidLotusPayment(_))
         ));
 
-        // Rejects zero min_value_atoms.
+        // Rejects zero min_value_atoms or zero group_writes_min_burn_atoms.
         let mut zero_min = conf.clone();
         zero_min.min_value_atoms = 0;
         assert!(matches!(
             zero_min.validate(&bitcoin_proxy),
             Err(super::RegistryConfigError::InvalidLotusPayment(_))
         ));
+        let mut zero_burn = conf.clone();
+        zero_burn.group_writes_min_burn_atoms = 0;
+        assert!(matches!(
+            zero_burn.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
 
-        // Rejects malformed payee branch root.
+        // Rejects malformed optional stamp payee branch root.
         let mut bad_payee = conf.clone();
-        bad_payee.group_writes_payee_branch_root = Some("1234".into());
+        bad_payee.group_writes_stamp_payee_branch_root = Some("1234".into());
         assert!(matches!(
             bad_payee.validate(&bitcoin_proxy),
             Err(super::RegistryConfigError::InvalidLotusPayment(_))
