@@ -20,6 +20,7 @@ import { initReplyPlugin } from '@frank/wallet/message-item-plugins/reply/plugin
 import { initCalendarInvitePlugin } from '@frank/wallet/message-item-plugins/calendar-invite/plugin'
 import { initCalendarRsvpPlugin } from '@frank/wallet/message-item-plugins/calendar-rsvp/plugin'
 import { initContactCardPlugin } from '@frank/wallet/message-item-plugins/contact-card/plugin'
+import { installMessageActionPlugins } from '@frank/wallet/message-item-plugins/default-registry'
 import { createArticlePlugin } from '@frank/wallet/message-item-plugins/article'
 
 // Groups currently support conversation content (including articles). Payment and game
@@ -40,6 +41,7 @@ for (const [type, init] of [
     init,
   )
 messageItems.registerApplication(createArticlePlugin())
+installMessageActionPlugins(messageItems)
 
 /** Group content uses the same composed item codecs and limits as direct messages. */
 export function encodeGroupItems(items: MessageItem[]): Uint8Array {
