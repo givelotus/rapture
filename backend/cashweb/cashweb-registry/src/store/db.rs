@@ -22,6 +22,7 @@
 //! | `pc` | profile count (little-endian u64, atomic add); derived | `evm_profiles.rs` |
 //! | `u/n` name | username record (JSON) | `directory_usernames.rs` |
 //! | `u/a` address | name; derived reverse index | `directory_usernames.rs` |
+//! | `h/` local | `open-handle/1` signed handle record (JSON) | `open_handles.rs` |
 //! | `x/` key ++ part_be32 | parts of a value longer than the store's value limit | this module |
 //!
 //! Every derived row is written in the same transaction as the record it is derived from, and
@@ -43,6 +44,7 @@ use crate::store::kv_store::{
     KvError, KvTransaction, RelayKvStore, RocksDbKvStore, Transact, MAX_VALUE_BYTES,
 };
 use crate::store::metadata::DbMetadata;
+use crate::store::open_handles::DbOpenHandles;
 use crate::store::topics::DbTopics;
 
 /// Format marker key; present once any registry row has been written by this format.
@@ -63,6 +65,7 @@ const OWNED_PREFIXES: &[&[u8]] = &[
     b"pn/",
     b"pc",
     b"u/",
+    b"h/",
     PART_PREFIX,
 ];
 /// Rows read per transaction by scans that may cover the whole registry.
@@ -444,6 +447,11 @@ impl Db {
     /// Returns `DbDirectoryUsernames`, the store of unique usernames.
     pub fn directory_usernames(&self) -> DbDirectoryUsernames<'_> {
         DbDirectoryUsernames::new(self)
+    }
+
+    /// Returns `DbOpenHandles`, the store of signed `open-handle/1` documents.
+    pub fn open_handles(&self) -> DbOpenHandles<'_> {
+        DbOpenHandles::new(self)
     }
 
     /// The RocksDB driver's database, for tests that copy or inspect it directly.

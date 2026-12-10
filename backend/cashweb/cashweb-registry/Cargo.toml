@@ -130,6 +130,10 @@ md-5 = "0.10"
 hmac = "0.12"
 sha2 = "0.10"
 secp256k1-abc = { git = "https://github.com/raipay/secp256k1-abc" }
+# Open Handle Discovery (`open-handle/1`) Ed25519 signature verification and RFC 8785 JCS float
+# formatting; both crates are already locked in the workspace Cargo.lock.
+ed25519-dalek = { version = "2", default-features = false }
+ryu = "1"
 
 # Canonical message routes read the request body incrementally under a byte cap
 # (`hyper::body::HttpBody::data`), and router-level tests read response bodies back. Only usable
