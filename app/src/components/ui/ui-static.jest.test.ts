@@ -3,33 +3,36 @@
 import fs from 'fs'
 import path from 'path'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterLink } from 'vue-router'
 import { mount } from '@vue/test-utils'
-import UiAvatar from './UiAvatar.vue'
-import UiBadge from './UiBadge.vue'
-import UiBanner from './UiBanner.vue'
-import UiButton from './UiButton.vue'
-import UiCard from './UiCard.vue'
-import UiCardActions from './UiCardActions.vue'
-import UiCardSection from './UiCardSection.vue'
-import UiChip from './UiChip.vue'
-import UiFooter from './UiFooter.vue'
-import UiForm from './UiForm.vue'
-import UiHeader from './UiHeader.vue'
-import UiInnerLoading from './UiInnerLoading.vue'
-import UiInput from './UiInput.vue'
-import { UI_LAYOUT_SHELL_KEY } from './UiLayoutShell'
-import UiList from './UiList.vue'
-import UiListItem from './UiListItem.vue'
-import UiPage from './UiPage.vue'
-import UiPageContainer from './UiPageContainer.vue'
-import UiPageSticky from './UiPageSticky.vue'
-import UiProgress from './UiProgress.vue'
-import UiScrollArea from './UiScrollArea.vue'
-import UiSeparator from './UiSeparator.vue'
-import UiSkeleton from './UiSkeleton.vue'
-import UiSpinner from './UiSpinner.vue'
-import UiToolbar from './UiToolbar.vue'
+import {
+  UI_LAYOUT_SHELL_KEY,
+  UiAvatar,
+  UiBadge,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiChip,
+  UiFooter,
+  UiForm,
+  UiHeader,
+  UiInnerLoading,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiPage,
+  UiPageContainer,
+  UiPageSticky,
+  UiProgress,
+  UiScrollArea,
+  UiSeparator,
+  UiSkeleton,
+  UiSpinner,
+  UiToolbar,
+  provideUiContext,
+} from './index'
 
 describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
   describe('UiButton', () => {
@@ -107,6 +110,47 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
       await nextTick()
       expect(router.currentRoute.value.path).toBe('/')
       disabled.unmount()
+    })
+
+    it('wires RouterLink and localized labels via provideUiContext', async () => {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/', component: { template: '<div />' } },
+          { path: '/wallet', component: { template: '<div />' } },
+        ],
+      })
+      await router.push('/')
+      await router.isReady()
+
+      const Host = defineComponent({
+        setup() {
+          provideUiContext({
+            linkComponent: RouterLink,
+            translate: (key: string) =>
+              key === 'remove' ? 'Supprimer' : key,
+          })
+          return () =>
+            h('div', [
+              h(UiButton, { label: 'Open wallet', to: '/wallet' }),
+              h(UiChip, { label: 'Tag', removable: true }),
+            ])
+        },
+      })
+
+      const wrapper = mount(Host, {
+        global: { plugins: [router] },
+      })
+      const link = wrapper.find('a.ui-btn')
+      expect(link.exists()).toBe(true)
+      expect(link.attributes('href')).toBe('/wallet')
+      await link.trigger('click')
+      await nextTick()
+      expect(router.currentRoute.value.path).toBe('/wallet')
+
+      const removeBtn = wrapper.find('.ui-chip__remove')
+      expect(removeBtn.attributes('aria-label')).toBe('Supprimer')
+      wrapper.unmount()
     })
   })
 

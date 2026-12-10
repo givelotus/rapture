@@ -23,8 +23,10 @@
 
 <script lang="ts">
 import { defineAsyncComponent, defineComponent } from 'vue'
+import { RouterLink } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
-import UiToast from './components/ui/UiToast.vue'
+import { UiToast, provideUiContext } from './components/ui'
+import { useTranslate } from './composables/useTranslate'
 import { startupRestoration } from './boot/startup-state'
 
 let appRuntimePromise: Promise<typeof import('./AppRuntime.vue')> | undefined
@@ -42,6 +44,8 @@ export default defineComponent({
     UiToast,
   },
   setup() {
+    const translate = useTranslate()
+    provideUiContext({ linkComponent: RouterLink, translate })
     return { startup: startupRestoration }
   },
 })
