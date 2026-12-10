@@ -138,8 +138,7 @@ async fn handle_get_chains(Extension(server): Extension<RegistryServer>) -> Json
     // is advertised (never `registry.network`).
     let takes_payments = server.evm_mailbox.as_enabled().is_some() || server.forum.is_some();
     let accepted_payment_networks = if let Some(lotus) = server.chains.lotus_payment() {
-        let accepts_lotus = takes_payments
-            || (server.group_writes.is_some() && lotus.group_writes_payee_branch_root.is_some());
+        let accepts_lotus = takes_payments || server.group_writes.is_some();
         if lotus.exclusive {
             if accepts_lotus {
                 vec![lotus.network.to_owned()]

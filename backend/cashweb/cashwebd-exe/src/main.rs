@@ -918,16 +918,17 @@ async fn run(
     .map_err(bitcoinsuite_error::Report::msg)
     .wrap_err("Invalid registry.group_writes")?;
     if let Some((lotus_policy, lotus_adapter)) = chains.lotus_payment_adapter() {
-        if let Some(payee_branch_root) = lotus_policy.group_writes_payee_branch_root {
-            group_writes = group_writes
-                .with_lotus(
-                    Arc::clone(lotus_adapter),
-                    payee_branch_root,
-                    lotus_policy.group_writes_min_price_atoms,
-                )
-                .map_err(bitcoinsuite_error::Report::msg)
-                .wrap_err("Invalid registry.lotus_payment group_writes")?;
-        }
+        let stamp_policy = lotus_policy
+            .group_writes_stamp_payee_branch_root
+            .map(|root| (root, lotus_policy.group_writes_stamp_min_atoms));
+        group_writes = group_writes
+            .with_lotus_burn(
+                Arc::clone(lotus_adapter),
+                lotus_policy.group_writes_min_burn_atoms,
+                stamp_policy,
+            )
+            .map_err(bitcoinsuite_error::Report::msg)
+            .wrap_err("Invalid registry.lotus_payment group_writes")?;
         if lotus_policy.exclusive {
             group_writes = group_writes
                 .with_lotus_exclusive(lotus_policy.network)

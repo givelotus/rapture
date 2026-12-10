@@ -1507,10 +1507,9 @@ impl GroupStore {
                 // A payment this host already refused as underpaid is refused for good: the
                 // writer was told so and may have let its coin go.
                 if tx.get(&refused_key)?.is_some() {
-                    let required = effective_price_wei(
-                        get_write_price(tx, &group_id)?.as_ref(),
-                        min_price_wei,
-                    );
+                    let creator = get_write_price(tx, &group_id)?
+                        .filter(|record| record.network == payment.network);
+                    let required = effective_price_wei(creator.as_ref(), min_price_wei);
                     return Ok(Some(Err(GroupError::Underpaid {
                         required,
                         actual: payment.value_wei,
@@ -1529,8 +1528,9 @@ impl GroupStore {
                 // The price in force when the write commits: a creator's change orders against
                 // this transaction, so a write is accepted at the old price only if it commits
                 // first, and is otherwise refused here, before its payment is handed to anyone.
-                let required =
-                    effective_price_wei(get_write_price(tx, &group_id)?.as_ref(), min_price_wei);
+                let creator = get_write_price(tx, &group_id)?
+                    .filter(|record| record.network == payment.network);
+                let required = effective_price_wei(creator.as_ref(), min_price_wei);
                 if payment.value_wei < required {
                     // Committed with the refusal, after the acceptance check above: this
                     // payment can never fund the write later, so "underpaid" is final.

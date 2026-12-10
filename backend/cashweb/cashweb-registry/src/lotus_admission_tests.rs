@@ -47,8 +47,9 @@ use crate::{
     evm_topic_cbor::{check_topic_burn_before_broadcast, parse_topic_event, TopicBurnError},
     evm_topic_verify::VoteDirection,
     group_write_payment::{
-        group_write_commitment, verify_lotus_group_write_payment, GroupPaymentError,
-        GroupWriteTarget, LotusGroupWritePolicy,
+        group_write_burn_commitment, group_write_relay_stamp_commitment,
+        verify_lotus_group_relay_stamp, verify_lotus_group_write_burn, GroupPaymentError,
+        GroupWriteTarget, LotusGroupWritePolicy, LotusRelayStampPolicy,
     },
     http::{
         groups::{GroupWritePaymentWire, GroupWriteRefusal, GroupWriteRuntime},
@@ -396,113 +397,93 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
     envelope.write_sig = hex::encode(secp.sign(&msg, &write_sk).serialize_compact());
 
     let host_origin = "https://relay.example";
-    let payee_root = [0x91; 32];
     let target = GroupWriteTarget {
         group_id: group_id_bytes,
         epoch: envelope.epoch,
         signing_digest: digest,
     };
-    let commitment = group_write_commitment("lotus-testnet", host_origin, &target);
+    let burn_commitment = group_write_burn_commitment("lotus-testnet", &target);
 
     let policy = LotusGroupWritePolicy {
         network: "lotus-testnet".into(),
         chain_id: LOTUS_TESTNET_CHAIN_ID,
-        host_origin: host_origin.into(),
-        payee_branch_root: payee_root,
-        min_price_atoms: 2_000,
+        min_burn_atoms: 2_000,
+        relay_stamp: None,
     };
 
-    // Valid Lotus v7 payment: pays payee_root 2500 atoms + 0-value IS_BURN commitment
+    // Valid Lotus v7 burn: 2500 atoms permanently burned to burn_commitment (zero payee!)
     let valid_raw = build_v7_tx(
         [0x10; 32],
         0,
-        &[
-            TestOutput::SpendableNative {
-                value: 2_500,
-                branch_root: payee_root,
-            },
-            TestOutput::NativeBurn {
-                value: 0,
-                branches: vec![commitment],
-            },
-        ],
+        &[TestOutput::NativeBurn {
+            value: 2_500,
+            branches: vec![burn_commitment],
+        }],
     );
     let decoded = decode_lotus_tx(&valid_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
     let verified =
-        verify_lotus_group_write_payment(&policy, 2_000, &target, "lotus-testnet", &valid_raw)
+        verify_lotus_group_write_burn(&policy, 2_000, &target, "lotus-testnet", &valid_raw)
             .unwrap();
     assert_eq!(verified.txid.0, decoded.txid);
-    assert_eq!(verified.value_atoms, 2_500);
-
-    // Wrong payee branch root
-    let wrong_payee_raw = build_v7_tx(
-        [0x11; 32],
-        0,
-        &[
-            TestOutput::SpendableNative {
-                value: 2_500,
-                branch_root: [0x92; 32],
-            },
-            TestOutput::NativeBurn {
-                value: 0,
-                branches: vec![commitment],
-            },
-        ],
-    );
-    assert!(matches!(
-        verify_lotus_group_write_payment(
-            &policy,
-            2_000,
-            &target,
-            "lotus-testnet",
-            &wrong_payee_raw
-        ),
-        Err(GroupPaymentError::WrongLotusPayee { .. })
-    ));
+    assert_eq!(verified.burn_atoms, 2_500);
 
     // Wrong IS_BURN commitment
     let wrong_commit_raw = build_v7_tx(
         [0x12; 32],
         0,
-        &[
-            TestOutput::SpendableNative {
-                value: 2_500,
-                branch_root: payee_root,
-            },
-            TestOutput::NativeBurn {
-                value: 0,
-                branches: vec![[0xff; 32]],
-            },
-        ],
+        &[TestOutput::NativeBurn {
+            value: 2_500,
+            branches: vec![[0xff; 32]],
+        }],
     );
     assert_eq!(
-        verify_lotus_group_write_payment(
+        verify_lotus_group_write_burn(&policy, 2_000, &target, "lotus-testnet", &wrong_commit_raw),
+        Err(GroupPaymentError::WrongCommitment)
+    );
+
+    // Mismatched group_id rejected
+    let wrong_group_target = GroupWriteTarget {
+        group_id: [0xaa; 32],
+        ..target
+    };
+    assert_eq!(
+        verify_lotus_group_write_burn(
             &policy,
             2_000,
-            &target,
+            &wrong_group_target,
             "lotus-testnet",
-            &wrong_commit_raw
+            &valid_raw
         ),
         Err(GroupPaymentError::WrongCommitment)
     );
 
-    // Underpaid
+    // Mismatched signing_digest (messageDigest) rejected
+    let wrong_digest_target = GroupWriteTarget {
+        signing_digest: [0xbb; 32],
+        ..target
+    };
+    assert_eq!(
+        verify_lotus_group_write_burn(
+            &policy,
+            2_000,
+            &wrong_digest_target,
+            "lotus-testnet",
+            &valid_raw
+        ),
+        Err(GroupPaymentError::WrongCommitment)
+    );
+
+    // Insufficient burn (< min_burn_atoms) rejected as Underpaid
     let underpaid_raw = build_v7_tx(
         [0x13; 32],
         0,
-        &[
-            TestOutput::SpendableNative {
-                value: 1_999,
-                branch_root: payee_root,
-            },
-            TestOutput::NativeBurn {
-                value: 0,
-                branches: vec![commitment],
-            },
-        ],
+        &[TestOutput::NativeBurn {
+            value: 1_999,
+            branches: vec![burn_commitment],
+        }],
     );
     assert!(matches!(
-        verify_lotus_group_write_payment(&policy, 2_000, &target, "lotus-testnet", &underpaid_raw),
+        verify_lotus_group_write_burn(&policy, 2_000, &target, "lotus-testnet", &underpaid_raw),
         Err(GroupPaymentError::Underpaid {
             required: 2_000,
             actual: 1_999,
@@ -510,7 +491,13 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
         })
     ));
 
-    // Runtime verify + check_funded + broadcast via Chronik mock
+    // Wrong network rejected
+    assert!(matches!(
+        verify_lotus_group_write_burn(&policy, 2_000, &target, "lotus-regtest", &valid_raw),
+        Err(GroupPaymentError::WrongNetwork { .. })
+    ));
+
+    // Runtime verify + check_funded + broadcast via Chronik mock (no optional relay stamp)
     let conf = cashweb_config::GroupWritesConf {
         min_price_wei: "1000".into(),
         payee: "0x000000000000000000000000000000000000dEaD".into(),
@@ -518,14 +505,37 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
     let runtime =
         GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
             .unwrap()
-            .with_lotus(Arc::clone(&adapter), payee_root, 2_000)
+            .with_lotus_burn(Arc::clone(&adapter), 2_000, None)
             .unwrap();
+    let policy_body = runtime.body(None);
+    let advertised = policy_body.lotus_burn.expect("lotus_burn advertised");
+    assert_eq!(advertised.network, "lotus-testnet");
+    assert_eq!(advertised.min_burn_atoms, 2_000);
+    assert!(advertised.relay_stamp.is_none());
+
     let wire = GroupWritePaymentWire {
         network: "lotus-testnet".into(),
         raw_transaction: hex::encode(&valid_raw),
     };
-    let runtime_verified = runtime.verify(&group_id, &envelope, &wire, None).unwrap();
+    let runtime_verified = runtime
+        .verify(&group_id, &envelope, &wire, None, None)
+        .unwrap();
     assert_eq!(runtime_verified.tx_hash().0, decoded.txid);
+    assert_eq!(runtime.min_price_for(&runtime_verified), 2_000);
+
+    // Relay-agnostic portability: exact same burn tx verifies on a different relay origin!
+    let other_relay = GroupWriteRuntime::without_upstream(
+        "monad-testnet",
+        &conf,
+        &"https://mirror-relay.example".parse().unwrap(),
+    )
+    .unwrap()
+    .with_lotus_burn(Arc::clone(&adapter), 2_000, None)
+    .unwrap();
+    let mirrored_ok = other_relay
+        .verify(&group_id, &envelope, &wire, None, None)
+        .unwrap();
+    assert_eq!(mirrored_ok.tx_hash().0, decoded.txid);
 
     // 1. Accepted by Chronik -> check_funded passes
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
@@ -791,8 +801,9 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
                 network: "lotus-testnet",
                 exclusive: false,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: None,
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: None,
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let server = RegistryServer {
@@ -1368,8 +1379,9 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
                 network,
                 exclusive: false,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: None,
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: None,
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let dm_server = RegistryServer {
@@ -1533,8 +1545,9 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
                 network: "lotus-testnet",
                 exclusive: false,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: Some([0x11; 32]),
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: Some([0x11; 32]),
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let conf = cashweb_config::GroupWritesConf {
@@ -1645,8 +1658,9 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
                 network: "lotus-testnet",
                 exclusive: true,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: Some([0x11; 32]),
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: Some([0x11; 32]),
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let exclusive_server = RegistryServer {
@@ -1697,8 +1711,9 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
                 network: "lotus-testnet",
                 exclusive: false,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: Some([0x11; 32]),
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: Some([0x11; 32]),
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let dual_server = RegistryServer {
@@ -1778,8 +1793,9 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
                 network: "lotus-testnet",
                 exclusive: true,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: None,
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: None,
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let server = RegistryServer {
@@ -2263,8 +2279,9 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
                 network: "lotus-testnet",
                 exclusive: true,
                 min_value_atoms: 546,
-                group_writes_payee_branch_root: None,
-                group_writes_min_price_atoms: 1_000,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: None,
+                group_writes_stamp_min_atoms: 546,
             }),
     );
     let server = RegistryServer {
@@ -2468,26 +2485,19 @@ async fn exclusive_mode_group_writes_reject_evm_and_accept_lotus() {
     envelope.write_sig = hex::encode(secp.sign(&msg, &write_sk).serialize_compact());
 
     let host_origin = "https://relay.example";
-    let payee_root = [0x66; 32];
     let target = GroupWriteTarget {
         group_id: group_id_bytes,
         epoch: envelope.epoch,
         signing_digest: digest,
     };
-    let commitment = group_write_commitment("lotus-testnet", host_origin, &target);
+    let burn_commitment = group_write_burn_commitment("lotus-testnet", &target);
     let valid_lotus_raw = build_v7_tx(
         [0x77; 32],
         0,
-        &[
-            TestOutput::SpendableNative {
-                value: 2_000,
-                branch_root: payee_root,
-            },
-            TestOutput::NativeBurn {
-                value: 0,
-                branches: vec![commitment],
-            },
-        ],
+        &[TestOutput::NativeBurn {
+            value: 2_000,
+            branches: vec![burn_commitment],
+        }],
     );
     let decoded = decode_lotus_tx(&valid_lotus_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
 
@@ -2498,18 +2508,18 @@ async fn exclusive_mode_group_writes_reject_evm_and_accept_lotus() {
     let runtime =
         GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
             .unwrap()
-            .with_lotus(Arc::clone(&adapter), payee_root, 2_000)
+            .with_lotus_burn(Arc::clone(&adapter), 2_000, None)
             .unwrap()
             .with_lotus_exclusive("lotus-testnet")
             .unwrap();
 
-    // 1. Lotus ("lotus-testnet") group write payment verifies and passes check_funded.
+    // 1. Lotus ("lotus-testnet") group write burn verifies and passes check_funded.
     let lotus_wire = GroupWritePaymentWire {
         network: "lotus-testnet".into(),
         raw_transaction: hex::encode(&valid_lotus_raw),
     };
     let verified = runtime
-        .verify(&group_id, &envelope, &lotus_wire, None)
+        .verify(&group_id, &envelope, &lotus_wire, None, None)
         .unwrap();
     assert_eq!(verified.tx_hash().0, decoded.txid);
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
@@ -2521,7 +2531,7 @@ async fn exclusive_mode_group_writes_reject_evm_and_accept_lotus() {
         raw_transaction: "02c0".into(),
     };
     assert_eq!(
-        runtime.verify(&group_id, &envelope, &evm_wire, None),
+        runtime.verify(&group_id, &envelope, &evm_wire, None, None),
         Err(GroupWriteRefusal::Payment(
             GroupPaymentError::WrongNetwork {
                 expected: "lotus-testnet".into(),
@@ -2529,4 +2539,205 @@ async fn exclusive_mode_group_writes_reject_evm_and_accept_lotus() {
             }
         ))
     );
+}
+
+#[tokio::test]
+async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mirror() {
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = Arc::new(BitcoinChainAdapter::assume_verified(
+        "lotus-testnet",
+        vec![],
+        vec![url],
+    ));
+
+    let secp = Secp256k1::new();
+    let write_sk = SecretKey::from_slice(&[0x33; 32]).unwrap();
+    let write_pk = PublicKey::from_secret_key(&secp, &write_sk).serialize();
+    let group_id_bytes = derive_group_id(&write_pk);
+    let group_id = hex::encode(group_id_bytes);
+    let mut envelope = GroupMessageEnvelope {
+        group_id: group_id.clone(),
+        epoch: 2,
+        ciphertext: "cafebabe".into(),
+        nonce: "000000000000000000000001".into(),
+        write_sig: String::new(),
+    };
+    let digest = envelope.signing_digest().unwrap();
+    let msg = secp256k1_abc::Message::from_slice(&digest).unwrap();
+    envelope.write_sig = hex::encode(secp.sign(&msg, &write_sk).serialize_compact());
+
+    let host_origin = "https://stamped-relay.example";
+    let stamp_payee_root = [0x91; 32];
+    let target = GroupWriteTarget {
+        group_id: group_id_bytes,
+        epoch: envelope.epoch,
+        signing_digest: digest,
+    };
+
+    // Protocol-level burn tx (relay-agnostic: zero payee, zero host_origin)
+    let burn_commitment = group_write_burn_commitment("lotus-testnet", &target);
+    let burn_raw = build_v7_tx(
+        [0x40; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 2_000,
+            branches: vec![burn_commitment],
+        }],
+    );
+    let burn_wire = GroupWritePaymentWire {
+        network: "lotus-testnet".into(),
+        raw_transaction: hex::encode(&burn_raw),
+    };
+
+    // Optional direct-PUT relay admission stamp tx
+    let stamp_commitment =
+        group_write_relay_stamp_commitment("lotus-testnet", host_origin, &target);
+    let valid_stamp_raw = build_v7_tx(
+        [0x41; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 600,
+                branch_root: stamp_payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![stamp_commitment],
+            },
+        ],
+    );
+    let valid_stamp_wire = GroupWritePaymentWire {
+        network: "lotus-testnet".into(),
+        raw_transaction: hex::encode(&valid_stamp_raw),
+    };
+
+    let conf = cashweb_config::GroupWritesConf {
+        min_price_wei: "1000".into(),
+        payee: "0x000000000000000000000000000000000000dEaD".into(),
+    };
+    let runtime =
+        GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
+            .unwrap()
+            .with_lotus_burn(Arc::clone(&adapter), 2_000, Some((stamp_payee_root, 546)))
+            .unwrap();
+
+    // Policy advertises both min_burn_atoms and optional relay_stamp
+    let advertised = runtime.body(None).lotus_burn.expect("lotus_burn");
+    let advertised_stamp = advertised.relay_stamp.expect("relay_stamp");
+    assert_eq!(advertised_stamp.host_origin, host_origin);
+    assert_eq!(
+        advertised_stamp.payee_branch_root,
+        hex::encode(stamp_payee_root)
+    );
+    assert_eq!(advertised_stamp.min_stamp_atoms, 546);
+
+    // 1. Direct PUT without relay_stamp -> rejected with RelayStampRequired
+    assert_eq!(
+        runtime.verify(&group_id, &envelope, &burn_wire, None, None),
+        Err(GroupWriteRefusal::RelayStampRequired)
+    );
+
+    // 2. Direct PUT with wrong payee / wrong commitment / underpaid relay_stamp -> RelayStampInvalid
+    let stamp_policy = LotusRelayStampPolicy {
+        host_origin: host_origin.into(),
+        payee_branch_root: stamp_payee_root,
+        min_stamp_atoms: 546,
+    };
+    let lotus_policy = runtime.lotus_policy().unwrap();
+    let wrong_payee_stamp = build_v7_tx(
+        [0x42; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 600,
+                branch_root: [0x92; 32],
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![stamp_commitment],
+            },
+        ],
+    );
+    assert!(matches!(
+        verify_lotus_group_relay_stamp(
+            lotus_policy,
+            &stamp_policy,
+            &target,
+            "lotus-testnet",
+            &wrong_payee_stamp
+        ),
+        Err(GroupPaymentError::WrongLotusPayee { .. })
+    ));
+    assert!(matches!(
+        runtime.verify(
+            &group_id,
+            &envelope,
+            &burn_wire,
+            Some(&GroupWritePaymentWire {
+                network: "lotus-testnet".into(),
+                raw_transaction: hex::encode(&wrong_payee_stamp),
+            }),
+            None,
+        ),
+        Err(GroupWriteRefusal::RelayStampInvalid(
+            GroupPaymentError::WrongLotusPayee { .. }
+        ))
+    ));
+
+    let underpaid_stamp = build_v7_tx(
+        [0x43; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 545,
+                branch_root: stamp_payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![stamp_commitment],
+            },
+        ],
+    );
+    assert!(matches!(
+        runtime.verify(
+            &group_id,
+            &envelope,
+            &burn_wire,
+            Some(&GroupWritePaymentWire {
+                network: "lotus-testnet".into(),
+                raw_transaction: hex::encode(&underpaid_stamp),
+            }),
+            None,
+        ),
+        Err(GroupWriteRefusal::RelayStampInvalid(
+            GroupPaymentError::Underpaid {
+                required: 546,
+                actual: 545,
+                ..
+            }
+        ))
+    ));
+
+    // 3. Direct PUT with valid burn + valid relay_stamp -> passes and broadcasts BOTH via Chronik!
+    let verified = runtime
+        .verify(
+            &group_id,
+            &envelope,
+            &burn_wire,
+            Some(&valid_stamp_wire),
+            None,
+        )
+        .unwrap();
+    let decoded_burn = decode_lotus_tx(&burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_burn.txid);
+    runtime.check_funded(&verified).await.unwrap();
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 2);
+
+    // 4. Mirrored ingestion on the SAME stamp-enforcing relay: valid burn ONLY (NO relay_stamp) PASSES!
+    let mirrored = runtime
+        .verify_mirrored_lotus_burn(&group_id, &envelope, &burn_wire)
+        .unwrap();
+    assert_eq!(mirrored.txid.0, decoded_burn.txid);
+    assert_eq!(mirrored.burn_atoms, 2_000);
 }

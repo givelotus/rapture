@@ -38,8 +38,12 @@ use crate::{
     store::groups::{derive_group_id, parse_group_id_hex, verify_secp256k1_sig, GroupError},
 };
 
-/// Domain separator of the payment commitment.
+/// Domain separator of the EVM relay-bound payment commitment.
 pub const GROUP_WRITE_COMMITMENT_DOMAIN: &str = "frank/group-write-payment/v1";
+/// Domain separator of the relay-agnostic protocol-level burn commitment (`#1842`).
+pub const GROUP_WRITE_BURN_COMMITMENT_DOMAIN: &str = "frank/group-write-burn/v1";
+/// Domain separator of the optional direct-`PUT` relay-level admission stamp commitment (`#1842`).
+pub const GROUP_WRITE_RELAY_STAMP_DOMAIN: &str = "frank/group-write-relay-stamp/v1";
 /// Four-byte tag at the start of a group-write payment's calldata.
 pub const GROUP_WRITE_LOKAD_ID: [u8; 4] = *b"GRPW";
 /// Calldata layout version after [`GROUP_WRITE_LOKAD_ID`].
@@ -398,24 +402,67 @@ pub fn verify_group_write_payment(
     })
 }
 
-/// The hosting relay's Lotus terms for paid group writes.
+/// Relay-agnostic protocol-level burn commitment for a paid group write (`#1842`).
+///
+/// Deliberately omits `host_origin` and any relay payee so any relay or client can independently
+/// verify the on-chain burn against its own `min_burn_atoms` floor and mirror groups freely.
+pub fn group_write_burn_commitment(network: &str, target: &GroupWriteTarget) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    length_prefixed(&mut hasher, GROUP_WRITE_BURN_COMMITMENT_DOMAIN.as_bytes());
+    length_prefixed(&mut hasher, network.as_bytes());
+    hasher.update(target.group_id);
+    hasher.update(target.epoch.to_be_bytes());
+    hasher.update(target.signing_digest);
+    hasher.finalize().into()
+}
+
+/// Optional relay-level direct-`PUT` admission stamp commitment (`#1842`).
+///
+/// Separate from [`group_write_burn_commitment`]: binds `host_origin` so an operator's optional
+/// direct-`PUT` stamp cannot be replayed across relays, and is never required on mirrored writes.
+pub fn group_write_relay_stamp_commitment(
+    network: &str,
+    host_origin: &str,
+    target: &GroupWriteTarget,
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    length_prefixed(&mut hasher, GROUP_WRITE_RELAY_STAMP_DOMAIN.as_bytes());
+    length_prefixed(&mut hasher, network.as_bytes());
+    length_prefixed(&mut hasher, host_origin.as_bytes());
+    hasher.update(target.group_id);
+    hasher.update(target.epoch.to_be_bytes());
+    hasher.update(target.signing_digest);
+    hasher.finalize().into()
+}
+
+/// Optional direct-`PUT` relay-level admission stamp terms (escape hatch, off by default).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LotusRelayStampPolicy {
+    /// This relay's public origin, as [`canonical_host_origin`] spells it.
+    pub host_origin: String,
+    /// The relay's 32-byte Lotus branch root receiving optional direct-`PUT` stamps.
+    pub payee_branch_root: [u8; 32],
+    /// Minimum admission stamp value in Lotus atoms.
+    pub min_stamp_atoms: u64,
+}
+
+/// The relay's Lotus terms for burn-based paid group writes (`#1842`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LotusGroupWritePolicy {
     /// Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: String,
     /// P01 32-byte `ChainID` for `network`.
     pub chain_id: [u8; 32],
-    /// This relay's public origin, as [`canonical_host_origin`] spells it.
-    pub host_origin: String,
-    /// The relay's 32-byte Lotus branch root receiving paid group writes.
-    pub payee_branch_root: [u8; 32],
-    /// Minimum price in Lotus atoms.
-    pub min_price_atoms: u64,
+    /// Minimum protocol-level on-chain burn in Lotus atoms.
+    pub min_burn_atoms: u64,
+    /// Optional direct-`PUT` relay admission stamp policy. `None` by default; never required
+    /// when mirroring/ingesting already-burned writes from peers.
+    pub relay_stamp: Option<LotusRelayStampPolicy>,
 }
 
-/// A Lotus v7 group write payment that passed every static check.
+/// A Lotus v7 protocol-level group write burn that passed every static check.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VerifiedLotusGroupPayment {
+pub struct VerifiedLotusGroupBurn {
     /// Canonical Lotus chain identifier.
     pub network: String,
     /// Wire-order BLAKE3 `TxID`.
@@ -424,23 +471,39 @@ pub struct VerifiedLotusGroupPayment {
     pub dedup_payer: Address,
     /// Deterministic 64-bit dedup nonce derived from the first spent outpoint.
     pub dedup_nonce: u64,
-    /// 32-byte Lotus branch root paid.
-    pub payee_branch_root: [u8; 32],
-    /// Total atoms paid to `payee_branch_root`.
-    pub value_atoms: u64,
+    /// Total atoms permanently burned to `group_write_burn_commitment(network, target)`.
+    pub burn_atoms: u64,
     /// Raw signed Lotus v7 transaction bytes to broadcast via Chronik after commit.
     pub raw_transaction: Vec<u8>,
 }
 
-/// Verify a Lotus v7 transaction pays `policy.payee_branch_root` at least `price_atoms` and
-/// carries a native `IS_BURN` output committing to `group_write_commitment(network, host_origin, target)`.
-pub fn verify_lotus_group_write_payment(
+/// A Lotus v7 optional direct-`PUT` relay admission stamp that passed every static check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedLotusRelayStamp {
+    /// Canonical Lotus chain identifier.
+    pub network: String,
+    /// Wire-order BLAKE3 `TxID`.
+    pub txid: Hash32,
+    /// 32-byte Lotus branch root paid.
+    pub payee_branch_root: [u8; 32],
+    /// Total atoms paid to `payee_branch_root`.
+    pub value_atoms: u64,
+    /// Raw signed Lotus v7 stamp transaction bytes to broadcast via Chronik after commit.
+    pub raw_transaction: Vec<u8>,
+}
+
+/// Verify a Lotus v7 transaction carries a native `IS_BURN` output committing to
+/// `group_write_burn_commitment(network, target)` burning at least `min_burn_atoms`.
+///
+/// Relay-agnostic: checks zero relay payee and zero `host_origin`, so both direct `PUT`
+/// admission and mirrored peer ingestion use the exact same burn validity rule.
+pub fn verify_lotus_group_write_burn(
     policy: &LotusGroupWritePolicy,
-    price_atoms: u64,
+    min_burn_atoms: u64,
     target: &GroupWriteTarget,
     network: &str,
     raw_transaction: &[u8],
-) -> Result<VerifiedLotusGroupPayment, GroupPaymentError> {
+) -> Result<VerifiedLotusGroupBurn, GroupPaymentError> {
     if network != policy.network {
         return Err(GroupPaymentError::WrongNetwork {
             expected: policy.network.clone(),
@@ -456,29 +519,77 @@ pub fn verify_lotus_group_write_payment(
     if decoded.is_coinbase() {
         return Err(GroupPaymentError::Malformed);
     }
-    let commitment = group_write_commitment(&policy.network, &policy.host_origin, target);
-    if !decoded.has_burn_commitment(&commitment) {
-        return Err(GroupPaymentError::WrongCommitment);
-    }
-    let Some((_, paid_atoms)) = decoded.value_paid_to_branch_root(&policy.payee_branch_root) else {
-        return Err(GroupPaymentError::WrongLotusPayee {
-            expected: policy.payee_branch_root,
-        });
+    let commitment = group_write_burn_commitment(&policy.network, target);
+    let burn_atoms = match decoded.burn_commitment_value(&commitment) {
+        Ok(Some(atoms)) => atoms,
+        Ok(None) => return Err(GroupPaymentError::WrongCommitment),
+        Err(_) => return Err(GroupPaymentError::Malformed),
     };
-    if paid_atoms < price_atoms {
+    if burn_atoms < min_burn_atoms {
         return Err(GroupPaymentError::Underpaid {
-            required: u128::from(price_atoms),
-            actual: u128::from(paid_atoms),
+            required: u128::from(min_burn_atoms),
+            actual: u128::from(burn_atoms),
             tx_hash: decoded.txid,
         });
     }
     let (dedup_payer, dedup_nonce) = decoded.first_outpoint_dedup_key();
-    Ok(VerifiedLotusGroupPayment {
+    Ok(VerifiedLotusGroupBurn {
         network: policy.network.clone(),
         txid: Hash32(decoded.txid),
         dedup_payer: Address(dedup_payer),
         dedup_nonce,
-        payee_branch_root: policy.payee_branch_root,
+        burn_atoms,
+        raw_transaction: raw_transaction.to_vec(),
+    })
+}
+
+/// Verify an optional Lotus v7 direct-`PUT` relay admission stamp transaction pays
+/// `stamp_policy.payee_branch_root` at least `stamp_policy.min_stamp_atoms` and carries a
+/// native `IS_BURN` output committing to `group_write_relay_stamp_commitment`.
+pub fn verify_lotus_group_relay_stamp(
+    policy: &LotusGroupWritePolicy,
+    stamp_policy: &LotusRelayStampPolicy,
+    target: &GroupWriteTarget,
+    network: &str,
+    raw_transaction: &[u8],
+) -> Result<VerifiedLotusRelayStamp, GroupPaymentError> {
+    if network != policy.network {
+        return Err(GroupPaymentError::WrongNetwork {
+            expected: policy.network.clone(),
+            actual: network.to_owned(),
+        });
+    }
+    let decoded = crate::lotus::decode_lotus_tx_with_limit(
+        raw_transaction,
+        policy.chain_id,
+        MAX_GROUP_PAYMENT_BYTES,
+    )
+    .map_err(|_| GroupPaymentError::Malformed)?;
+    if decoded.is_coinbase() {
+        return Err(GroupPaymentError::Malformed);
+    }
+    let commitment =
+        group_write_relay_stamp_commitment(&policy.network, &stamp_policy.host_origin, target);
+    if !decoded.has_burn_commitment(&commitment) {
+        return Err(GroupPaymentError::WrongCommitment);
+    }
+    let Some((_, paid_atoms)) = decoded.value_paid_to_branch_root(&stamp_policy.payee_branch_root)
+    else {
+        return Err(GroupPaymentError::WrongLotusPayee {
+            expected: stamp_policy.payee_branch_root,
+        });
+    };
+    if paid_atoms < stamp_policy.min_stamp_atoms {
+        return Err(GroupPaymentError::Underpaid {
+            required: u128::from(stamp_policy.min_stamp_atoms),
+            actual: u128::from(paid_atoms),
+            tx_hash: decoded.txid,
+        });
+    }
+    Ok(VerifiedLotusRelayStamp {
+        network: policy.network.clone(),
+        txid: Hash32(decoded.txid),
+        payee_branch_root: stamp_policy.payee_branch_root,
         value_atoms: paid_atoms,
         raw_transaction: raw_transaction.to_vec(),
     })

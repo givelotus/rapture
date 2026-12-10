@@ -309,6 +309,26 @@ fn payment_refusal_response(refusal: GroupWriteRefusal) -> Response {
             }),
         )
             .into_response(),
+        GroupWriteRefusal::RelayStampRequired => (
+            StatusCode::PAYMENT_REQUIRED,
+            Json(PaymentErrorBody {
+                error: "group_relay_stamp_required",
+                reason: "missing",
+                detail: "this relay requires a direct-PUT admission stamp; see \
+                         GET /api/v1/groups/:group_id/write-policy"
+                    .into(),
+            }),
+        )
+            .into_response(),
+        GroupWriteRefusal::RelayStampInvalid(error) => (
+            StatusCode::PAYMENT_REQUIRED,
+            Json(PaymentErrorBody {
+                error: "group_relay_stamp_invalid",
+                reason: error.reason(),
+                detail: error.to_string(),
+            }),
+        )
+            .into_response(),
     }
 }
 
@@ -1032,7 +1052,11 @@ async fn put_group_message_impl(
     // A retry of a write this relay already accepted gets its original receipt before its
     // payment is looked at: the receipt stands whatever the price or payee is now, and nothing
     // is handed to the chain again.
-    let GroupWriteRequest { envelope, payment } = request;
+    let GroupWriteRequest {
+        envelope,
+        payment,
+        relay_stamp,
+    } = request;
     let receipt = {
         let (group_id, envelope) = (group_id.clone(), envelope.clone());
         on_store(&store, move |store| {
@@ -1063,7 +1087,13 @@ async fn put_group_message_impl(
         Ok(price) => price,
         Err(e) => return group_error_response(e),
     };
-    let verified = match writes.verify(&group_id, &envelope, &payment, creator_price.as_ref()) {
+    let verified = match writes.verify(
+        &group_id,
+        &envelope,
+        &payment,
+        relay_stamp.as_ref(),
+        creator_price.as_ref(),
+    ) {
         Ok(verified) => verified,
         // Below the price read above. `underpaid` is final for the writer, so it is answered
         // only from a transaction that finds no acceptance of this write and records the
@@ -1095,11 +1125,11 @@ async fn put_group_message_impl(
     // The payment's record is written in the write's acceptance transaction, so one payment
     // funds one write even when replicas race.
     let fact = writes.fact(&verified);
-    let min_price_wei = writes.policy().min_price_wei;
+    let min_price = writes.min_price_for(&verified);
     let accepted = {
         let group_id = group_id.clone();
         on_store(&store, move |store| {
-            store.put_paid_message(&group_id, envelope, &fact, min_price_wei)
+            store.put_paid_message(&group_id, envelope, &fact, min_price)
         })
         .await
     };
@@ -1756,6 +1786,7 @@ mod tests {
                 &canonical(host_origin),
                 envelope,
             )),
+            relay_stamp: None,
         }
     }
 
@@ -2474,6 +2505,7 @@ mod tests {
         let other = |payment: GroupWritePaymentWire| GroupWriteRequest {
             envelope: message.clone(),
             payment: Some(payment),
+            relay_stamp: None,
         };
         let mut other_write = message.clone();
         other_write.nonce = hex::encode([9u8; 24]);
@@ -2482,6 +2514,7 @@ mod tests {
                 GroupWriteRequest {
                     envelope: message.clone(),
                     payment: None,
+                    relay_stamp: None,
                 },
                 "group_payment_required",
                 "missing",
@@ -2629,6 +2662,7 @@ mod tests {
                 &canonical(&host),
                 &message,
             )),
+            relay_stamp: None,
         };
         let first_hash = tx_hash(first.payment.as_ref().unwrap());
         assert_ne!(first_hash, tx_hash(second.payment.as_ref().unwrap()));
@@ -2646,6 +2680,7 @@ mod tests {
             GroupWriteRequest {
                 envelope: message.clone(),
                 payment: None,
+                relay_stamp: None,
             },
         ] {
             let retry = put_json(url.clone(), None, &request).await;
@@ -2859,7 +2894,7 @@ mod tests {
         assert_eq!(store.list_messages(&id, 0, 10).unwrap(), vec![a.clone()]);
         // The payment's record was written with the write it funded.
         let verified = test_writes(TEST_HOST)
-            .verify(&id, &message, request.payment.as_ref().unwrap(), None)
+            .verify(&id, &message, request.payment.as_ref().unwrap(), None, None)
             .unwrap();
         let record = store
             .payment_record(&verified.tx_hash().0)
@@ -3067,6 +3102,7 @@ mod tests {
                 &canonical(&host),
                 &message,
             )),
+            relay_stamp: None,
         };
         let accepted = put_json(
             format!("{home}/api/v1/groups/{id}/messages"),
@@ -3099,6 +3135,7 @@ mod tests {
                     &canonical(&host),
                     &next,
                 )),
+                relay_stamp: None,
             },
         )
         .await;
@@ -3197,6 +3234,7 @@ mod tests {
             GroupWriteRequest {
                 envelope: message.clone(),
                 payment: None,
+                relay_stamp: None,
             },
         ] {
             let (status, disposition, body) = put(changed(), &id, &retry).await;

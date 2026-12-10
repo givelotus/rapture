@@ -32,13 +32,14 @@
 //!    - Both layouts place `t7_commitment` at `branches[0]` so Chronik `/branches/outputs` can
 //!      index burns directly by `t7_commitment`, while preserving unambiguous vote direction.
 //!
-//! 2. **Group write payment commitment (`PUT /groups/:group_id/messages`):**
-//!    - The transaction carries:
-//!      - One spendable native output (`flags == 0x00`, `paths == [[0]]`,
-//!        `branches == [payee_branch_root]`) with `value >= price_atoms` paying the hosting relay.
-//!      - One native `IS_BURN` output (`flags == 0x02`, `paths == []`, `value >= 0`) with
-//!        `branches == [commitment]`, where
-//!        `commitment = group_write_commitment(network, host_origin, target)`.
+//! 2. **Group write burn commitment (`PUT /groups/:group_id/messages`, `#1842`):**
+//!    - Protocol-level validity is a relay-agnostic native `IS_BURN` output (`flags == 0x02`,
+//!      `paths == []`, `branches == [burn_commitment]`) burning `value >= min_burn_atoms`, where
+//!      `burn_commitment = group_write_burn_commitment(network, target)` (no `host_origin` and no
+//!      relay-specific payee).
+//!    - Separately, an operator may optionally require a direct-`PUT` relay admission stamp
+//!      transaction paying `payee_branch_root` (`value >= min_stamp_atoms`) with a 0-value
+//!      `IS_BURN` output committing to `group_write_relay_stamp_commitment(network, host_origin, target)`.
 
 use std::collections::HashSet;
 
@@ -481,6 +482,22 @@ impl DecodedLotusTx {
     pub fn has_burn_commitment(&self, commitment: &[u8; 32]) -> bool {
         self.native_burn_outputs()
             .any(|burn| burn.branches.len() == 1 && &burn.branches[0] == commitment)
+    }
+
+    /// Sum the burned value across all native `IS_BURN` outputs carrying `branches == [commitment]`.
+    /// Returns `Ok(None)` when no matching `IS_BURN` output exists, or `Err` on `u64` overflow.
+    pub fn burn_commitment_value(&self, commitment: &[u8; 32]) -> Result<Option<u64>, LotusError> {
+        let mut found = false;
+        let mut total: u64 = 0;
+        for burn in self.native_burn_outputs() {
+            if burn.branches.len() == 1 && &burn.branches[0] == commitment {
+                found = true;
+                total = total
+                    .checked_add(burn.value_atoms)
+                    .ok_or(LotusError::MalformedOutput("burn value overflow"))?;
+            }
+        }
+        Ok(found.then_some(total))
     }
 
     /// Derive a deterministic `(payer[20], nonce: u64)` dedup key from the first input outpoint

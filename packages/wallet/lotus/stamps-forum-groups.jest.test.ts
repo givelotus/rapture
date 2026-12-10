@@ -4,9 +4,13 @@
  * - Local unconfirmed-change chaining (3 rapid consecutive DMs from 1 confirmed UTXO) & cascade rollback
  * - Recipient stealth stamp claiming (deriving one-time x-only secret & spending the received stamp)
  * - Forum `IS_BURN` Up/Down + `createLotusTopicOperations`
- * - Group write payment tx construction (`payee_branch_root` + `IS_BURN` `[group_write_commitment]`)
+ * - Group write burn tx construction (`IS_BURN` `[group_write_burn_commitment]`, relay-agnostic)
+ *   and optional direct-`PUT` relay admission stamp (`payee_branch_root` + `IS_BURN` stamp commitment)
  */
-import { groupWriteCommitment } from "@frank/cashweb/groups/group-write-payment";
+import {
+  groupWriteBurnCommitment,
+  groupWriteRelayStampCommitment,
+} from "@frank/cashweb/groups/group-write-payment";
 import {
   canonicalStampDestination,
   createCanonicalStampProof,
@@ -30,7 +34,7 @@ import {
 } from "@frank/nakamoto/lotus";
 
 import { LotusBroadcastRefused, type LotusIndexedCoin, type LotusIndexer } from "./chronik";
-import { buildLotusGroupWritePayment } from "./group-write-payer";
+import { buildLotusGroupRelayStamp, buildLotusGroupWriteBurn } from "./group-write-payer";
 import {
   fromHex,
   LOTUS_TOPIC_VOTE_DOWN_TAG,
@@ -654,51 +658,90 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     ]);
   });
 
-  it("constructs a Lotus v7 Group write payment with payee_branch_root and IS_BURN commitment", async () => {
+  it("constructs a relay-agnostic Lotus v7 Group write burn and optional direct-PUT relay stamp", async () => {
     const { wallet } = await createFundedWallet({ seedFill: 0x71, initialAtoms: 100_000n });
-    const payeeBranchRoot = "91".repeat(32);
     const groupIdHex = "22".repeat(32);
     const signingDigest = new Uint8Array(32).fill(0x88);
     const hostOrigin = "https://relay.example";
+    const stampPayeeBranchRoot = "91".repeat(32);
 
-    const result = await buildLotusGroupWritePayment({
+    // 1. Protocol-level burn: relay-agnostic (zero hostOrigin, zero payee_branch_root)
+    const burn = await buildLotusGroupWriteBurn({
+      wallet,
+      groupIdHex,
+      epoch: 3,
+      signingDigest,
+      burnAtoms: 2_500n,
+    });
+
+    const expectedBurnCommitment = groupWriteBurnCommitment({
+      network: "lotus-regtest",
+      groupIdHex,
+      epoch: 3,
+      signingDigest,
+    });
+
+    expect(burn.network).toBe("lotus-regtest");
+    expect(burn.wire).toEqual({
+      network: "lotus-regtest",
+      raw_transaction: burn.raw,
+    });
+    expect(burn.commitmentHex).toBe(toHex(expectedBurnCommitment));
+
+    const decodedBurn = decodeLotusTransaction(lotusChain("regtest"), burn.rawBytes);
+    // Output 0: valued IS_BURN carrying [group_write_burn_commitment]
+    expect(decodedBurn.outputs[0]!.burn).toBe(true);
+    expect(decodedBurn.outputs[0]!.value).toBe(2_500n);
+    expect(decodedBurn.outputs[0]!.paths).toEqual([]);
+    expect(decodedBurn.outputs[0]!.branches.map(toHex)).toEqual([toHex(expectedBurnCommitment)]);
+    // Output 1: self-change (zero relay payee output!)
+    expect(decodedBurn.outputs).toHaveLength(2);
+    expect(decodedBurn.outputs[1]!.burn).toBeFalsy();
+    expect(decodedBurn.outputs[1]!.value).toBe(100_000n - 2_500n - burn.feeAtoms);
+
+    // Rejects zero/negative burn amount
+    await expect(
+      buildLotusGroupWriteBurn({
+        wallet,
+        groupIdHex,
+        epoch: 3,
+        signingDigest,
+        burnAtoms: 0n,
+      })
+    ).rejects.toThrow(RangeError);
+
+    // 2. Optional direct-PUT relay admission stamp (separate tx chained off unconfirmed change)
+    const stamp = await buildLotusGroupRelayStamp({
       wallet,
       hostOrigin,
       groupIdHex,
       epoch: 3,
       signingDigest,
-      payeeBranchRoot,
-      priceAtoms: 2_500n,
+      payeeBranchRoot: stampPayeeBranchRoot,
+      stampAtoms: 600n,
+      skipSync: true,
     });
 
-    const expectedCommitment = groupWriteCommitment({
+    const expectedStampCommitment = groupWriteRelayStampCommitment({
       network: "lotus-regtest",
       hostOrigin,
       groupIdHex,
       epoch: 3,
       signingDigest,
     });
+    expect(stamp.commitmentHex).toBe(toHex(expectedStampCommitment));
+    expect(stamp.commitmentHex).not.toBe(burn.commitmentHex);
 
-    expect(result.network).toBe("lotus-regtest");
-    expect(result.wire).toEqual({
-      network: "lotus-regtest",
-      raw_transaction: result.raw,
-    });
-    expect(result.commitmentHex).toBe(toHex(expectedCommitment));
-
-    const decoded = decodeLotusTransaction(lotusChain("regtest"), result.rawBytes);
-    // Output 0: spendable native output to payee_branch_root
-    expect(decoded.outputs[0]!.burn).toBeFalsy();
-    expect(decoded.outputs[0]!.value).toBe(2_500n);
-    expect(decoded.outputs[0]!.paths).toEqual([[0]]);
-    expect(decoded.outputs[0]!.branches.map(toHex)).toEqual([payeeBranchRoot]);
-    // Output 1: 0-value IS_BURN carrying [group_write_commitment]
-    expect(decoded.outputs[1]!.burn).toBe(true);
-    expect(decoded.outputs[1]!.value).toBe(0n);
-    expect(decoded.outputs[1]!.paths).toEqual([]);
-    expect(decoded.outputs[1]!.branches.map(toHex)).toEqual([toHex(expectedCommitment)]);
-    // Output 2: self-change
-    expect(decoded.outputs[2]!.burn).toBeFalsy();
-    expect(decoded.outputs[2]!.value).toBe(100_000n - 2_500n - result.feeAtoms);
+    const decodedStamp = decodeLotusTransaction(lotusChain("regtest"), stamp.rawBytes);
+    // Output 0: spendable native output to stampPayeeBranchRoot
+    expect(decodedStamp.outputs[0]!.burn).toBeFalsy();
+    expect(decodedStamp.outputs[0]!.value).toBe(600n);
+    expect(decodedStamp.outputs[0]!.paths).toEqual([[0]]);
+    expect(decodedStamp.outputs[0]!.branches.map(toHex)).toEqual([stampPayeeBranchRoot]);
+    // Output 1: 0-value IS_BURN carrying [group_write_relay_stamp_commitment]
+    expect(decodedStamp.outputs[1]!.burn).toBe(true);
+    expect(decodedStamp.outputs[1]!.value).toBe(0n);
+    expect(decodedStamp.outputs[1]!.paths).toEqual([]);
+    expect(decodedStamp.outputs[1]!.branches.map(toHex)).toEqual([toHex(expectedStampCommitment)]);
   });
 });

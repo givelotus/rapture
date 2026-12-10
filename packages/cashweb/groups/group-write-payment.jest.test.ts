@@ -11,10 +11,12 @@ import {
   acceptPriceRecordVersion,
   assertGroupWritePayment,
   GroupWritePriceReplayError,
+  groupWriteBurnCommitment,
   groupWriteCalldata,
   groupWriteCommitment,
   groupWritePaymentPlan,
   groupWritePriceDigest,
+  groupWriteRelayStampCommitment,
   parseGroupWritePolicy,
   signGroupWritePrice,
   verifyGroupWritePriceRecord,
@@ -319,5 +321,110 @@ describe('group write payment', () => {
     expect(() => acceptPriceRecordVersion(noRecord, 2)).toThrow(
       GroupWritePriceReplayError,
     )
+  })
+
+  test('groupWriteBurnCommitment is relay-agnostic and distinct from relay stamp commitment', () => {
+    const signingDigest = hexToBytes('33'.repeat(32))
+    const burn = groupWriteBurnCommitment({
+      network: 'lotus-testnet',
+      groupIdHex: '11'.repeat(32),
+      epoch: 1,
+      signingDigest,
+    })
+    const burnOtherGroup = groupWriteBurnCommitment({
+      network: 'lotus-testnet',
+      groupIdHex: '22'.repeat(32),
+      epoch: 1,
+      signingDigest,
+    })
+    const burnOtherDigest = groupWriteBurnCommitment({
+      network: 'lotus-testnet',
+      groupIdHex: '11'.repeat(32),
+      epoch: 1,
+      signingDigest: hexToBytes('44'.repeat(32)),
+    })
+    const stampA = groupWriteRelayStampCommitment({
+      network: 'lotus-testnet',
+      hostOrigin: 'https://relay-a.example',
+      groupIdHex: '11'.repeat(32),
+      epoch: 1,
+      signingDigest,
+    })
+    const stampB = groupWriteRelayStampCommitment({
+      network: 'lotus-testnet',
+      hostOrigin: 'https://relay-b.example',
+      groupIdHex: '11'.repeat(32),
+      epoch: 1,
+      signingDigest,
+    })
+    expect(burn).toHaveLength(32)
+    expect(bytesToHex(burn)).not.toBe(bytesToHex(burnOtherGroup))
+    expect(bytesToHex(burn)).not.toBe(bytesToHex(burnOtherDigest))
+    expect(bytesToHex(burn)).not.toBe(bytesToHex(stampA))
+    expect(bytesToHex(stampA)).not.toBe(bytesToHex(stampB))
+  })
+
+  test('parseGroupWritePolicy parses optional lotus_burn with and without relay_stamp', () => {
+    const burnOnly = parseGroupWritePolicy(
+      {
+        ...policyBody,
+        lotus_burn: {
+          network: 'lotus-testnet',
+          min_burn_atoms: 2000,
+        },
+      },
+      'https://relay.example',
+      GROUP,
+    )
+    expect(burnOnly.lotusBurn).toEqual({
+      network: 'lotus-testnet',
+      minBurnAtoms: 2000n,
+    })
+
+    const withStamp = parseGroupWritePolicy(
+      {
+        ...policyBody,
+        lotus_burn: {
+          network: 'lotus-testnet',
+          min_burn_atoms: 2000,
+          relay_stamp: {
+            host_origin: 'https://relay.example',
+            payee_branch_root: '91'.repeat(32),
+            min_stamp_atoms: 546,
+          },
+        },
+      },
+      'https://relay.example',
+      GROUP,
+    )
+    expect(withStamp.lotusBurn).toEqual({
+      network: 'lotus-testnet',
+      minBurnAtoms: 2000n,
+      relayStamp: {
+        hostOrigin: 'https://relay.example',
+        payeeBranchRoot: '91'.repeat(32),
+        minStampAtoms: 546n,
+      },
+    })
+
+    // Rejects mismatched relay_stamp host_origin
+    expect(() =>
+      parseGroupWritePolicy(
+        {
+          ...policyBody,
+          lotus_burn: {
+            network: 'lotus-testnet',
+            min_burn_atoms: 2000,
+            relay_stamp: {
+              host_origin: 'https://other-relay.example',
+              payee_branch_root: '91'.repeat(32),
+              min_stamp_atoms: 546,
+            },
+          },
+        },
+        'https://relay.example',
+        GROUP,
+      ),
+    ).toThrow()
   })
 })

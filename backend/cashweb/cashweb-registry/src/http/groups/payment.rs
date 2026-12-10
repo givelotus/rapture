@@ -10,9 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::{
     chains::{BitcoinChainAdapter, EvmChainAdapter},
     group_write_payment::{
-        canonical_host_origin, verify_group_write_payment, verify_lotus_group_write_payment,
-        GroupPaymentError, GroupWritePolicy, GroupWritePrice, GroupWriteTarget,
-        LotusGroupWritePolicy, VerifiedGroupPayment, VerifiedLotusGroupPayment,
+        canonical_host_origin, verify_group_write_payment, verify_lotus_group_relay_stamp,
+        verify_lotus_group_write_burn, GroupPaymentError, GroupWritePolicy, GroupWritePrice,
+        GroupWriteTarget, LotusGroupWritePolicy, LotusRelayStampPolicy, VerifiedGroupPayment,
+        VerifiedLotusGroupBurn, VerifiedLotusRelayStamp,
     },
     store::groups::{parse_group_id_hex, GroupError, GroupMessageEnvelope, GroupWritePaymentFact},
 };
@@ -26,16 +27,21 @@ pub struct GroupWritePaymentWire {
     pub raw_transaction: String,
 }
 
-/// `PUT /groups/:group_id/messages` body: the sealed envelope plus its payment. The payment is
-/// an admission fact of the hosting relay and is never part of the stored message row.
+/// `PUT /groups/:group_id/messages` body: the sealed envelope plus its payment (and optional
+/// direct-`PUT` relay admission stamp). Neither payment nor stamp is part of the stored message row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupWriteRequest {
     /// The sealed-sender envelope the group's write key signed.
     #[serde(flatten)]
     pub envelope: GroupMessageEnvelope,
-    /// The payment for this write. Required for every new write.
+    /// The protocol-level payment (or Lotus burn) for this write. Required for every new write.
     #[serde(default)]
     pub payment: Option<GroupWritePaymentWire>,
+    /// Optional relay-level direct-`PUT` admission stamp (Lotus only). Required only when the
+    /// hosting relay explicitly advertises `lotus_burn.relay_stamp`; never required on mirrored
+    /// writes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_stamp: Option<GroupWritePaymentWire>,
 }
 
 impl GroupWriteRequest {
@@ -76,8 +82,35 @@ impl GroupWriteRequest {
             }
             Some(_) => return Err(GroupError::InvalidInput("payment must be a map".into())),
         };
-        Ok(Self { envelope, payment })
+        Ok(Self {
+            envelope,
+            payment,
+            relay_stamp: None,
+        })
     }
+}
+
+/// Optional direct-`PUT` relay admission stamp terms advertised in `GET /groups/:id/write-policy`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LotusRelayStampPolicyBody {
+    /// Canonical origin of the relay requiring this direct-`PUT` admission stamp.
+    pub host_origin: String,
+    /// 64-character lowercase hex 32-byte Lotus branch root receiving the stamp.
+    pub payee_branch_root: String,
+    /// Minimum stamp value in Lotus atoms.
+    pub min_stamp_atoms: u64,
+}
+
+/// Lotus burn-based paid group write policy advertised in `GET /groups/:id/write-policy`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LotusGroupWritePolicyBody {
+    /// Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`).
+    pub network: String,
+    /// Minimum protocol-level on-chain burn in Lotus atoms.
+    pub min_burn_atoms: u64,
+    /// Optional direct-`PUT` relay admission stamp terms. Absent when not required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_stamp: Option<LotusRelayStampPolicyBody>,
 }
 
 /// Body of `GET /groups/:group_id/write-policy`: what a write to a group this relay hosts must
@@ -100,6 +133,20 @@ pub struct GroupWritePolicyBody {
     /// The creator's signed price record `price_wei` comes from, so a member checks it against
     /// the group's root key; `null` while there is none.
     pub price_record: Option<GroupWritePrice>,
+    /// Burn-based Lotus group write policy (`#1842`), present when `[registry.lotus_payment]` is
+    /// configured on this relay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lotus_burn: Option<LotusGroupWritePolicyBody>,
+}
+
+/// Verified Lotus v7 group write proof: the relay-agnostic protocol burn plus any optional
+/// direct-`PUT` relay admission stamp.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedLotusGroupWrite {
+    /// Protocol-level burn commitment proof (relay-agnostic).
+    pub burn: VerifiedLotusGroupBurn,
+    /// Optional direct-`PUT` relay admission stamp (present only when configured & provided).
+    pub relay_stamp: Option<VerifiedLotusRelayStamp>,
 }
 
 /// A verified group write payment across supported payment families.
@@ -107,16 +154,16 @@ pub struct GroupWritePolicyBody {
 pub enum VerifiedGroupWritePayment {
     /// Verified signed EVM transaction.
     Evm(VerifiedGroupPayment),
-    /// Verified Lotus v7 transaction with `IS_BURN` write commitment.
-    Lotus(VerifiedLotusGroupPayment),
+    /// Verified Lotus v7 burn commitment (+ optional direct-`PUT` relay stamp).
+    Lotus(VerifiedLotusGroupWrite),
 }
 
 impl VerifiedGroupWritePayment {
-    /// Transaction hash (Keccak256 on EVM, wire-order BLAKE3 TxID on Lotus).
+    /// Transaction hash (Keccak256 on EVM, wire-order BLAKE3 TxID of the burn tx on Lotus).
     pub fn tx_hash(&self) -> crate::evm_rpc::Hash32 {
         match self {
             Self::Evm(payment) => payment.tx_hash,
-            Self::Lotus(payment) => payment.txid,
+            Self::Lotus(payment) => payment.burn.txid,
         }
     }
 }
@@ -217,24 +264,40 @@ impl GroupWriteRuntime {
         })
     }
 
-    /// Enable Lotus v7 group write payments alongside EVM on `adapter`'s canonical network.
-    pub fn with_lotus(
+    /// Enable burn-based Lotus v7 group writes (`#1842`) on `adapter`'s canonical network, with
+    /// an optional direct-`PUT` relay admission stamp `(payee_branch_root, min_stamp_atoms)`.
+    pub fn with_lotus_burn(
         mut self,
         adapter: Arc<BitcoinChainAdapter>,
-        payee_branch_root: [u8; 32],
-        min_price_atoms: u64,
+        min_burn_atoms: u64,
+        relay_stamp: Option<([u8; 32], u64)>,
     ) -> Result<Self, String> {
         let network = adapter.id();
         let chain_id = crate::lotus::chain_id_for_network(network)
             .ok_or_else(|| format!("{network} is not a Lotus network"))?;
+        if min_burn_atoms == 0 {
+            return Err("min_burn_atoms must be above zero".into());
+        }
+        let relay_stamp = match relay_stamp {
+            Some((payee_branch_root, min_stamp_atoms)) => {
+                if min_stamp_atoms == 0 {
+                    return Err("min_stamp_atoms must be above zero".into());
+                }
+                Some(LotusRelayStampPolicy {
+                    host_origin: self.policy.host_origin.clone(),
+                    payee_branch_root,
+                    min_stamp_atoms,
+                })
+            }
+            None => None,
+        };
         self.lotus = Some(LotusGroupPaymentRuntime {
             adapter,
             policy: LotusGroupWritePolicy {
                 network: network.to_owned(),
                 chain_id,
-                host_origin: self.policy.host_origin.clone(),
-                payee_branch_root,
-                min_price_atoms,
+                min_burn_atoms,
+                relay_stamp,
             },
         });
         Ok(self)
@@ -255,9 +318,37 @@ impl GroupWriteRuntime {
         &self.policy
     }
 
+    /// The Lotus burn policy, if configured on this relay.
+    pub fn lotus_policy(&self) -> Option<&LotusGroupWritePolicy> {
+        self.lotus.as_ref().map(|lotus| &lotus.policy)
+    }
+
+    /// The minimum price in the unit of `payment` (wei for EVM, atoms for Lotus burn).
+    pub fn min_price_for(&self, payment: &VerifiedGroupWritePayment) -> u128 {
+        match payment {
+            VerifiedGroupWritePayment::Evm(_) => self.policy.min_price_wei,
+            VerifiedGroupWritePayment::Lotus(_) => self
+                .lotus
+                .as_ref()
+                .map_or(0, |lotus| u128::from(lotus.policy.min_burn_atoms)),
+        }
+    }
+
     /// The policy of a group whose creator price record is `creator`, as
     /// `GET /groups/:group_id/write-policy` reports it.
     pub fn body(&self, creator: Option<&GroupWritePrice>) -> GroupWritePolicyBody {
+        let lotus_burn =
+            self.lotus.as_ref().map(|lotus| LotusGroupWritePolicyBody {
+                network: lotus.policy.network.clone(),
+                min_burn_atoms: lotus.policy.min_burn_atoms,
+                relay_stamp: lotus.policy.relay_stamp.as_ref().map(|stamp| {
+                    LotusRelayStampPolicyBody {
+                        host_origin: stamp.host_origin.clone(),
+                        payee_branch_root: hex::encode(stamp.payee_branch_root),
+                        min_stamp_atoms: stamp.min_stamp_atoms,
+                    }
+                }),
+            });
         GroupWritePolicyBody {
             network: self.policy.network.clone(),
             host_origin: self.policy.host_origin.clone(),
@@ -266,16 +357,18 @@ impl GroupWriteRuntime {
             price_version: creator.map_or(0, |record| record.version),
             min_price_wei: self.policy.min_price_wei.to_string(),
             price_record: creator.cloned(),
+            lotus_burn,
         }
     }
 
-    /// Check `payment` pays for exactly `envelope` on this relay, at least the group's price
-    /// given its creator price record `creator`.
+    /// Check `payment` (and optional direct-`PUT` `relay_stamp`) for `envelope` on this relay,
+    /// at least the group's price / `min_burn_atoms`.
     pub fn verify(
         &self,
         path_group_id: &str,
         envelope: &GroupMessageEnvelope,
         payment: &GroupWritePaymentWire,
+        relay_stamp: Option<&GroupWritePaymentWire>,
         creator: Option<&GroupWritePrice>,
     ) -> Result<VerifiedGroupWritePayment, GroupWriteRefusal> {
         let target = GroupWriteTarget {
@@ -293,21 +386,48 @@ impl GroupWriteRuntime {
             .map_err(|_| GroupWriteRefusal::Payment(GroupPaymentError::Malformed))?;
         if let Some(lotus) = &self.lotus {
             if payment.network == lotus.policy.network {
-                return verify_lotus_group_write_payment(
+                let burn = verify_lotus_group_write_burn(
                     &lotus.policy,
-                    lotus.policy.min_price_atoms,
+                    lotus.policy.min_burn_atoms,
                     &target,
                     &payment.network,
                     &raw,
                 )
-                .map(VerifiedGroupWritePayment::Lotus)
-                .map_err(GroupWriteRefusal::Payment);
+                .map_err(GroupWriteRefusal::Payment)?;
+                let verified_stamp = match &lotus.policy.relay_stamp {
+                    None => None,
+                    Some(stamp_policy) => {
+                        let Some(stamp_wire) = relay_stamp else {
+                            return Err(GroupWriteRefusal::RelayStampRequired);
+                        };
+                        let stamp_raw = stamp_wire
+                            .raw_transaction
+                            .strip_prefix("0x")
+                            .unwrap_or(&stamp_wire.raw_transaction);
+                        let stamp_raw = hex::decode(stamp_raw).map_err(|_| {
+                            GroupWriteRefusal::RelayStampInvalid(GroupPaymentError::Malformed)
+                        })?;
+                        let verified = verify_lotus_group_relay_stamp(
+                            &lotus.policy,
+                            stamp_policy,
+                            &target,
+                            &stamp_wire.network,
+                            &stamp_raw,
+                        )
+                        .map_err(GroupWriteRefusal::RelayStampInvalid)?;
+                        Some(verified)
+                    }
+                };
+                return Ok(VerifiedGroupWritePayment::Lotus(VerifiedLotusGroupWrite {
+                    burn,
+                    relay_stamp: verified_stamp,
+                }));
             }
         }
         if let Some(expected_lotus) = &self.lotus_exclusive_network {
             if &payment.network == expected_lotus {
                 return Err(GroupWriteRefusal::CheckUnavailable(
-                    "Lotus group write payee is not configured".into(),
+                    "Lotus group write burn runtime is not configured".into(),
                 ));
             }
             return Err(GroupWriteRefusal::Payment(
@@ -328,6 +448,45 @@ impl GroupWriteRuntime {
         .map_err(GroupWriteRefusal::Payment)
     }
 
+    /// Verify a mirrored Lotus group write burn fetched from a peer relay.
+    ///
+    /// Checks ONLY the relay-agnostic protocol-level burn commitment against this relay's
+    /// `min_burn_atoms` floor. Never requires a direct-`PUT` relay admission stamp, even when
+    /// this relay enforces one on direct `PUT` submissions.
+    pub fn verify_mirrored_lotus_burn(
+        &self,
+        path_group_id: &str,
+        envelope: &GroupMessageEnvelope,
+        payment: &GroupWritePaymentWire,
+    ) -> Result<VerifiedLotusGroupBurn, GroupWriteRefusal> {
+        let Some(lotus) = &self.lotus else {
+            return Err(GroupWriteRefusal::CheckUnavailable(
+                "Lotus group write burn runtime is not configured".into(),
+            ));
+        };
+        let target = GroupWriteTarget {
+            group_id: parse_group_id_hex(path_group_id).map_err(GroupWriteRefusal::Group)?,
+            epoch: envelope.epoch,
+            signing_digest: envelope
+                .signing_digest()
+                .map_err(GroupWriteRefusal::Group)?,
+        };
+        let raw = payment
+            .raw_transaction
+            .strip_prefix("0x")
+            .unwrap_or(&payment.raw_transaction);
+        let raw = hex::decode(raw)
+            .map_err(|_| GroupWriteRefusal::Payment(GroupPaymentError::Malformed))?;
+        verify_lotus_group_write_burn(
+            &lotus.policy,
+            lotus.policy.min_burn_atoms,
+            &target,
+            &payment.network,
+            &raw,
+        )
+        .map_err(GroupWriteRefusal::Payment)
+    }
+
     /// What the store records of a verified payment, in the write's acceptance transaction.
     pub fn fact(&self, payment: &VerifiedGroupWritePayment) -> GroupWritePaymentFact {
         match payment {
@@ -339,18 +498,14 @@ impl GroupWriteRuntime {
                 value_wei: payment.value_wei,
                 nonce: payment.nonce,
             },
-            VerifiedGroupWritePayment::Lotus(payment) => {
-                let mut payee = [0u8; 20];
-                payee.copy_from_slice(&payment.payee_branch_root[..20]);
-                GroupWritePaymentFact {
-                    network: payment.network.clone(),
-                    tx_hash: payment.txid.0,
-                    payer: payment.dedup_payer.0,
-                    payee,
-                    value_wei: u128::from(payment.value_atoms),
-                    nonce: payment.dedup_nonce,
-                }
-            }
+            VerifiedGroupWritePayment::Lotus(payment) => GroupWritePaymentFact {
+                network: payment.burn.network.clone(),
+                tx_hash: payment.burn.txid.0,
+                payer: payment.burn.dedup_payer.0,
+                payee: [0u8; 20],
+                value_wei: u128::from(payment.burn.burn_atoms),
+                nonce: payment.burn.dedup_nonce,
+            },
         }
     }
 
@@ -381,7 +536,7 @@ impl GroupWriteRuntime {
                 }
                 evm
             }
-            VerifiedGroupWritePayment::Lotus(lotus_payment) => {
+            VerifiedGroupWritePayment::Lotus(lotus_write) => {
                 use crate::chains::bitcoin::ChronikBroadcastOutcome;
                 let Some(lotus) = &self.lotus else {
                     return Err(GroupWriteRefusal::CheckUnavailable(
@@ -393,31 +548,38 @@ impl GroupWriteRuntime {
                         "no verified Lotus Chronik upstream is available".into(),
                     ));
                 }
-                return match tokio::time::timeout(
-                    NODE_TIMEOUT,
-                    lotus
-                        .adapter
-                        .chronik_broadcast_tx(&lotus_payment.raw_transaction),
-                )
-                .await
-                {
-                    Ok(
-                        ChronikBroadcastOutcome::Accepted { .. }
-                        | ChronikBroadcastOutcome::AlreadyKnown,
-                    ) => Ok(()),
-                    Ok(ChronikBroadcastOutcome::Refused {
-                        is_conflict: true, ..
-                    }) => Err(GroupWriteRefusal::StaleNonce),
-                    Ok(ChronikBroadcastOutcome::Refused {
-                        is_conflict: false, ..
-                    }) => Err(GroupWriteRefusal::NotReady("payment_refused")),
-                    Ok(ChronikBroadcastOutcome::Unavailable(error)) => {
-                        Err(GroupWriteRefusal::CheckUnavailable(error))
+                let mut txs: Vec<&[u8]> = vec![&lotus_write.burn.raw_transaction];
+                if let Some(stamp) = &lotus_write.relay_stamp {
+                    txs.push(&stamp.raw_transaction);
+                }
+                for raw in txs {
+                    match tokio::time::timeout(
+                        NODE_TIMEOUT,
+                        lotus.adapter.chronik_broadcast_tx(raw),
+                    )
+                    .await
+                    {
+                        Ok(
+                            ChronikBroadcastOutcome::Accepted { .. }
+                            | ChronikBroadcastOutcome::AlreadyKnown,
+                        ) => {}
+                        Ok(ChronikBroadcastOutcome::Refused {
+                            is_conflict: true, ..
+                        }) => return Err(GroupWriteRefusal::StaleNonce),
+                        Ok(ChronikBroadcastOutcome::Refused {
+                            is_conflict: false, ..
+                        }) => return Err(GroupWriteRefusal::NotReady("payment_refused")),
+                        Ok(ChronikBroadcastOutcome::Unavailable(error)) => {
+                            return Err(GroupWriteRefusal::CheckUnavailable(error))
+                        }
+                        Err(_) => {
+                            return Err(GroupWriteRefusal::CheckUnavailable(
+                                "no answer from Chronik in time".into(),
+                            ))
+                        }
                     }
-                    Err(_) => Err(GroupWriteRefusal::CheckUnavailable(
-                        "no answer from Chronik in time".into(),
-                    )),
-                };
+                }
+                return Ok(());
             }
         };
         let chain = match &self.node {
@@ -481,52 +643,65 @@ impl GroupWriteRuntime {
                 }
                 evm
             }
-            VerifiedGroupWritePayment::Lotus(lotus_payment) => {
+            VerifiedGroupWritePayment::Lotus(lotus_write) => {
                 use crate::chains::bitcoin::ChronikBroadcastOutcome;
-                let tx_hash = hex::encode(lotus_payment.txid.0);
                 let Some(lotus) = &self.lotus else {
                     return;
                 };
-                match tokio::time::timeout(
-                    NODE_TIMEOUT,
-                    lotus
-                        .adapter
-                        .chronik_broadcast_tx(&lotus_payment.raw_transaction),
-                )
-                .await
-                {
-                    Ok(ChronikBroadcastOutcome::Accepted { .. }) => tracing::event!(
-                        tracing::Level::DEBUG,
-                        group_id,
-                        tx_hash = %tx_hash,
-                        "Lotus group write payment broadcast"
-                    ),
-                    Ok(ChronikBroadcastOutcome::AlreadyKnown) => tracing::event!(
-                        tracing::Level::DEBUG,
-                        group_id,
-                        tx_hash = %tx_hash,
-                        "Lotus group write payment already held by Chronik"
-                    ),
-                    Ok(ChronikBroadcastOutcome::Refused { reason, .. }) => tracing::event!(
-                        tracing::Level::WARN,
-                        group_id,
-                        tx_hash = %tx_hash,
-                        reason = %reason,
-                        "Lotus group write payment refused by Chronik; the write is stored"
-                    ),
-                    Ok(ChronikBroadcastOutcome::Unavailable(reason)) => tracing::event!(
-                        tracing::Level::WARN,
-                        group_id,
-                        tx_hash = %tx_hash,
-                        reason = %reason,
-                        "Lotus group write payment not broadcast by the relay; the write is stored"
-                    ),
-                    Err(_) => tracing::event!(
-                        tracing::Level::WARN,
-                        group_id,
-                        tx_hash = %tx_hash,
-                        "Lotus group write payment: no answer from Chronik in time"
-                    ),
+                let mut txs: Vec<(&str, [u8; 32], &[u8])> = vec![(
+                    "burn",
+                    lotus_write.burn.txid.0,
+                    &lotus_write.burn.raw_transaction,
+                )];
+                if let Some(stamp) = &lotus_write.relay_stamp {
+                    txs.push(("relay_stamp", stamp.txid.0, &stamp.raw_transaction));
+                }
+                for (kind, txid, raw) in txs {
+                    let tx_hash = hex::encode(txid);
+                    match tokio::time::timeout(
+                        NODE_TIMEOUT,
+                        lotus.adapter.chronik_broadcast_tx(raw),
+                    )
+                    .await
+                    {
+                        Ok(ChronikBroadcastOutcome::Accepted { .. }) => tracing::event!(
+                            tracing::Level::DEBUG,
+                            group_id,
+                            kind,
+                            tx_hash = %tx_hash,
+                            "Lotus group write transaction broadcast"
+                        ),
+                        Ok(ChronikBroadcastOutcome::AlreadyKnown) => tracing::event!(
+                            tracing::Level::DEBUG,
+                            group_id,
+                            kind,
+                            tx_hash = %tx_hash,
+                            "Lotus group write transaction already held by Chronik"
+                        ),
+                        Ok(ChronikBroadcastOutcome::Refused { reason, .. }) => tracing::event!(
+                            tracing::Level::WARN,
+                            group_id,
+                            kind,
+                            tx_hash = %tx_hash,
+                            reason = %reason,
+                            "Lotus group write transaction refused by Chronik; the write is stored"
+                        ),
+                        Ok(ChronikBroadcastOutcome::Unavailable(reason)) => tracing::event!(
+                            tracing::Level::WARN,
+                            group_id,
+                            kind,
+                            tx_hash = %tx_hash,
+                            reason = %reason,
+                            "Lotus group write transaction not broadcast by the relay; the write is stored"
+                        ),
+                        Err(_) => tracing::event!(
+                            tracing::Level::WARN,
+                            group_id,
+                            kind,
+                            tx_hash = %tx_hash,
+                            "Lotus group write transaction: no answer from Chronik in time"
+                        ),
+                    }
                 }
                 return;
             }
@@ -591,6 +766,10 @@ pub enum GroupWriteRefusal {
     Group(GroupError),
     /// The payment does not pay for this write.
     Payment(GroupPaymentError),
+    /// This relay requires an optional direct-`PUT` admission stamp, and none was attached.
+    RelayStampRequired,
+    /// The optional direct-`PUT` admission stamp is invalid.
+    RelayStampInvalid(GroupPaymentError),
     /// The payment pays for this write but its nonce is already used (`402
     /// group_payment_unfunded`, reason `stale_nonce`): it can never land.
     StaleNonce,
