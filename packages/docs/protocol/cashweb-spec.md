@@ -3,7 +3,7 @@
 **Status**: Normative Human Semantics and Protocol Index  
 **Primary Specification**: [CashWeb protocol specification](/protocol/cashweb-full-spec)
 
-The proposed [CashWeb Sign-In v1](/protocol/cashweb-full-spec#cashweb-sign-in-v1) lets sites verify a pairwise identity through a wallet extension or an HTTPS handoff.
+Website authentication uses [browser-connect/1](/protocol/cashweb-full-spec#cashweb-sign-in-v1) (`@givelotus/browser-connect`) to verify a pairwise SLIP-0013/BIP-340 identity over an extension `MessagePort` or hosted `/connect` popup.
 
 ---
 

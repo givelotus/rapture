@@ -212,7 +212,7 @@ export default withMermaid(
               link: '/protocol/cashweb-full-spec',
             },
             {
-              text: 'Continue with Rapture',
+              text: 'Browser Connect (Sign in)',
               link: '/sdks/cashweb-sign-in',
             },
             {

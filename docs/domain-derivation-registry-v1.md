@@ -51,12 +51,14 @@ purpose only when the account's recorded registry version contains it.
 ### Optional purposes
 
 The implemented `openpgp` extension occupies code `6` with label
-`frank.openpgp.v1`. The proposed sign-in extension reserves code `7`, purpose
-`cashweb-sign-in`, exact label `frank/domain-root/v1/cashweb-sign-in`, and
-32-byte output `D` for the origin-specific Ed25519 schedule in
-[CashWeb Sign-In v1](CASHWEB-PROTOCOL-SPEC.md#34-cashweb-sign-in-v1).
-These optional purposes sit outside the required list serialized in a vault.
-Code `7` requires the sign-in implementation and conformance checks before use.
+`frank.openpgp.v1`. Code `7` (`cashweb-sign-in`, label
+`frank/domain-root/v1/cashweb-sign-in`) is **retired and permanently reserved**
+without reuse: website authentication is unified on `browser-connect/1`
+(`@givelotus/browser-connect`), which derives SLIP-0013 per-origin BIP-340
+identities directly from the raw master seed bytes (`root32` 32-byte Codex32
+root or 64-byte historical BIP-39 seed) for cross-wallet parity. The `nostr`
+extension occupies code `8` (`frank/domain-root/v1/nostr`). These optional
+purposes sit outside the required list serialized in a vault.
 
 ## Ownership and cleanup
 

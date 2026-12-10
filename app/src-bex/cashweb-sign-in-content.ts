@@ -1,122 +1,203 @@
 import {
-  assertSignInCurrent,
-  CashWebSignInError,
-  isCashWebSignInFailureCode,
-  parseCashWebSignInAssertion,
-  parseCashWebSignInRequest,
-  parseSignInOrigin,
-} from '@frank/codec/cashweb-sign-in'
+  BROWSER_CONNECT_PROTOCOL,
+  createWalletConnectMessages,
+  errorResponse,
+  handshakeAck,
+  handshakeOffer,
+  isHandshakeDiscover,
+  isHandshakeInit,
+  isTrustedPortEvent,
+  normalizeOrigin,
+  WalletConnectError,
+} from '@givelotus/browser-connect/wallet'
+import { getActiveBrand } from '../src/config/brand'
 import {
-  isSignInCallId,
-  SIGN_IN_DOCUMENT_PORT,
-  SIGN_IN_PAGE_MESSAGE,
-  type SignInPort,
-  type SignInReply,
+  CONNECT_DOCUMENT_PORT,
+  connectWalletId,
+  type ConnectRuntimePort,
 } from './cashweb-sign-in-channel'
 
+const CONTENT_GUARD_KEY = '__FRANK_BROWSER_CONNECT_CONTENT_CLEANUP__'
+
 export function installCashWebSignInContent(
-  win: Window,
-  runtime: { connect(options: { name: string }): SignInPort } | undefined,
+  win: Window & Record<string, any>,
+  runtime:
+    | { connect(options: { name: string }): ConnectRuntimePort }
+    | undefined,
 ): () => void {
+  if (typeof win?.[CONTENT_GUARD_KEY] === 'function') {
+    try {
+      win[CONTENT_GUARD_KEY]()
+    } catch {
+      // Ignore cleanup errors from prior injection.
+    }
+  }
   if (
+    !win ||
     win.top !== win ||
-    win.location?.protocol !== 'https:' ||
     !runtime ||
     typeof runtime.connect !== 'function'
-  )
+  ) {
     return () => undefined
+  }
   let origin: string
   try {
-    origin = parseSignInOrigin(win.location.origin)
+    origin = normalizeOrigin(win.location?.origin)
   } catch {
     return () => undefined
   }
-  const calls = new Set<() => void>()
-  const cancel = () => calls.forEach(stop => stop())
-  const relay = (event: MessageEvent) => {
-    if (
-      !event.isTrusted ||
-      event.source !== win ||
-      event.origin !== origin ||
-      event.data?.channel !== SIGN_IN_PAGE_MESSAGE ||
-      !isSignInCallId(event.data.id) ||
-      event.ports.length !== 1
-    )
+
+  const brand = getActiveBrand()
+  const walletId = connectWalletId()
+  const walletName = brand.productName
+  const messages = createWalletConnectMessages(walletName)
+  const activePorts = new Set<() => void>()
+
+  const closeAll = () => {
+    for (const stop of Array.from(activePorts)) {
+      stop()
+    }
+    activePorts.clear()
+  }
+
+  // Click-only cancelable DOM probe (C5): zero passive fingerprinting.
+  const onProbe = (event: Event) => {
+    if (!event.cancelable) return
+    if (!win.navigator?.userActivation?.isActive) return
+    event.preventDefault()
+  }
+
+  const onMessage = (event: MessageEvent) => {
+    if (event.isTrusted !== true) return
+    if (event.source !== win) return
+    let eventOrigin: string
+    try {
+      eventOrigin = normalizeOrigin(event.origin)
+    } catch {
       return
-    const page = event.ports[0]
-    const id: string = event.data.id
-    let port: SignInPort | undefined
-    let ended = false
-    let timeout: number | undefined
-    const finish = (reply: SignInReply) => {
-      if (ended) return
-      ended = true
-      calls.delete(stop)
-      win.clearTimeout(timeout)
+    }
+    if (eventOrigin !== origin) return
+
+    if (isHandshakeDiscover(event.data)) {
+      if (!win.navigator?.userActivation?.isActive) return
+      win.postMessage(
+        handshakeOffer({
+          discoveryId: event.data.discoveryId,
+          walletId,
+          name: walletName,
+        }),
+        origin,
+      )
+      return
+    }
+
+    if (!isHandshakeInit(event.data, walletId)) return
+    if (!event.ports || event.ports.length !== 1) return
+    if (!win.navigator?.userActivation?.isActive) return
+
+    const pagePort = event.ports[0]!
+    let bgPort: ConnectRuntimePort | undefined
+    let closed = false
+
+    const stop = () => {
+      if (closed) return
+      closed = true
+      activePorts.delete(stop)
       try {
-        page.postMessage(reply)
-      } finally {
-        page.close()
-        port?.disconnect()
+        pagePort.close()
+      } catch {
+        // already closed
+      }
+      try {
+        bgPort?.disconnect()
+      } catch {
+        // already disconnected
       }
     }
-    const stop = () => finish({ id, error: 'cancelled' })
-    if (calls.size) {
-      finish({ id, error: 'unavailable' })
+
+    try {
+      bgPort = runtime.connect({ name: CONNECT_DOCUMENT_PORT })
+    } catch {
+      try {
+        pagePort.postMessage({
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          type: 'handshake-error',
+          error: { code: 'unavailable', message: messages.unavailable },
+        })
+      } finally {
+        stop()
+      }
       return
     }
-    try {
-      const request = parseCashWebSignInRequest(event.data.request)
-      if (!win.navigator.userActivation?.isActive || request.origin !== origin)
-        throw new CashWebSignInError('invalid_request')
-      assertSignInCurrent(request, Math.floor(Date.now() / 1000))
-      port = runtime.connect({ name: SIGN_IN_DOCUMENT_PORT })
-      calls.add(stop)
-      timeout = win.setTimeout(
-        () => finish({ id, error: 'expired' }),
-        Math.max(0, request.expiresAt * 1000 - Date.now()),
-      )
-      port.onDisconnect.addListener(stop)
-      port.onMessage.addListener(value => {
-        const reply = value as Partial<SignInReply> | null
-        if (!reply || reply.id !== id) return
-        if ('error' in reply && isCashWebSignInFailureCode(reply.error)) {
-          finish({ id, error: reply.error })
-          return
-        }
+
+    activePorts.add(stop)
+
+    bgPort.onDisconnect.addListener(() => {
+      stop()
+    })
+
+    bgPort.onMessage.addListener(reply => {
+      if (closed) return
+      try {
+        pagePort.postMessage(reply)
+      } catch {
+        stop()
+      }
+    })
+
+    pagePort.onmessage = (portEvent: MessageEvent) => {
+      if (closed) return
+      if (!isTrustedPortEvent(portEvent)) return
+      try {
+        bgPort!.postMessage(portEvent.data)
+      } catch {
+        const id =
+          typeof portEvent.data === 'object' &&
+          portEvent.data !== null &&
+          typeof (portEvent.data as { id?: unknown }).id === 'string'
+            ? (portEvent.data as { id: string }).id
+            : ''
         try {
-          assertSignInCurrent(request, Math.floor(Date.now() / 1000))
-          const assertion = parseCashWebSignInAssertion(
-            'assertion' in reply ? reply.assertion : undefined,
+          pagePort.postMessage(
+            errorResponse(
+              id,
+              new WalletConnectError('disconnected', messages.disconnected),
+              walletName,
+            ),
           )
-          if (assertion.nonce !== request.nonce)
-            throw new CashWebSignInError('invalid_request')
-          finish({ id, assertion })
-        } catch (error) {
-          finish({
-            id,
-            error:
-              error instanceof CashWebSignInError ? error.code : 'unavailable',
-          })
+        } catch {
+          // ignore
         }
-      })
-      port.postMessage({ id, request })
-    } catch (error) {
-      finish({
-        id,
-        error: error instanceof CashWebSignInError ? error.code : 'unavailable',
-      })
+        stop()
+      }
+    }
+    pagePort.onmessageerror = () => stop()
+    pagePort.start()
+    pagePort.postMessage(
+      handshakeAck({
+        walletId,
+        name: walletName,
+      }),
+    )
+  }
+
+  win.addEventListener('browser-connect:probe', onProbe)
+  win.addEventListener('message', onMessage)
+  win.addEventListener('pagehide', closeAll)
+  win.addEventListener('popstate', closeAll)
+  win.addEventListener('hashchange', closeAll)
+
+  const cleanup = () => {
+    closeAll()
+    win.removeEventListener('browser-connect:probe', onProbe)
+    win.removeEventListener('message', onMessage)
+    win.removeEventListener('pagehide', closeAll)
+    win.removeEventListener('popstate', closeAll)
+    win.removeEventListener('hashchange', closeAll)
+    if (win[CONTENT_GUARD_KEY] === cleanup) {
+      delete win[CONTENT_GUARD_KEY]
     }
   }
-  win.addEventListener('message', relay)
-  win.addEventListener('pagehide', cancel)
-  win.addEventListener('popstate', cancel)
-  win.addEventListener('hashchange', cancel)
-  return () => {
-    cancel()
-    win.removeEventListener('message', relay)
-    win.removeEventListener('pagehide', cancel)
-    win.removeEventListener('popstate', cancel)
-    win.removeEventListener('hashchange', cancel)
-  }
+  win[CONTENT_GUARD_KEY] = cleanup
+  return cleanup
 }

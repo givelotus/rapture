@@ -8,7 +8,11 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'esbuild'
-import { createCashWebSignInRp } from '../../../packages/frank-codec/examples/cashweb-sign-in/rp.mts'
+import {
+  createAuthChallenge,
+  MemoryChallengeStore,
+  verifyAuthWithStore,
+} from '@givelotus/browser-connect/server'
 
 const load = createRequire(import.meta.url)
 const { chromium } = load(process.env.CASHWEB_PLAYWRIGHT ?? 'playwright')
@@ -17,17 +21,124 @@ if (!nginxOrigin)
   throw new Error(
     'Set CASHWEB_PWA_NGINX_ORIGIN to the built Rapture PWA nginx listener',
   )
-const temporary = await mkdtemp(join(tmpdir(), 'cashweb-sign-in-'))
+const temporary = await mkdtemp(join(tmpdir(), 'browser-connect-e2e-'))
 const fixturePage =
   '<!doctype html><script src="/cashweb-sign-in-test-fixture.js"></script>'
 const resources = []
-const returnPath = '/cashweb/sign-in/v1/return'
 const fixtureRoot = new URL('cashweb-sign-in-fixture.ts', import.meta.url)
 const extensionRoot =
   process.env.CASHWEB_EXTENSION_DIR ??
   new URL('../../dist/extensions/chrome/', import.meta.url)
 const certPath = join(temporary, 'cert.pem')
 const keyPath = join(temporary, 'key.pem')
+
+async function buildRpClientBundle() {
+  const result = await build({
+    stdin: {
+      contents: `
+        import { requestWalletAuth } from '@givelotus/browser-connect/client'
+        window.runBrowserConnect = async (transport, walletUrl) => {
+          const res = await fetch('/api/challenge', { method: 'POST' })
+          const challenge = await res.json()
+          const proof = await requestWalletAuth(challenge, {
+            transport,
+            walletUrl,
+          })
+          const verifyRes = await fetch('/api/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(proof),
+          })
+          const verified = await verifyRes.json()
+          if (!verifyRes.ok) throw new Error(verified.error || 'verify failed')
+          document.getElementById('status').textContent = 'Signed in: ' + verified.pubkey
+          return verified
+        }
+      `,
+      resolveDir: process.cwd(),
+      loader: 'js',
+    },
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    write: false,
+  })
+  return result.outputFiles[0].contents
+}
+
+function createInHarnessRp({ origin, walletEndpoint, rpClientBundle }) {
+  const store = new MemoryChallengeStore()
+  const html = `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>RP</title></head>
+  <body>
+    <h1 id="status">Ready</h1>
+    <button id="btn-ext" type="button">Continue with Extension</button>
+    <button id="btn-web" type="button">Continue with Web Wallet</button>
+    <script src="/rp-client.js"></script>
+    <script>
+      document.getElementById('btn-ext').addEventListener('click', () => {
+        window.__lastAuth = window.runBrowserConnect('extension', ${JSON.stringify(
+          walletEndpoint,
+        )})
+      })
+      document.getElementById('btn-web').addEventListener('click', () => {
+        window.__lastAuth = window.runBrowserConnect('web', ${JSON.stringify(
+          walletEndpoint,
+        )})
+      })
+    </script>
+  </body>
+</html>`
+
+  return async (request, response) => {
+    const url = new URL(request.url ?? '/', origin)
+    if (request.method === 'GET' && url.pathname === '/') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      response.end(html)
+      return
+    }
+    if (request.method === 'GET' && url.pathname === '/rp-client.js') {
+      response.writeHead(200, { 'Content-Type': 'application/javascript' })
+      response.end(rpClientBundle)
+      return
+    }
+    if (request.method === 'POST' && url.pathname === '/api/challenge') {
+      const challenge = createAuthChallenge({
+        origin,
+        action: 'login',
+      })
+      store.put(challenge.nonce, challenge)
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(challenge))
+      return
+    }
+    if (request.method === 'POST' && url.pathname === '/api/verify') {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const raw = Buffer.concat(chunks).toString('utf8')
+      try {
+        const verified = await verifyAuthWithStore({
+          store,
+          key: nonce => nonce,
+          result: raw,
+          origin,
+        })
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify(verified))
+      } catch (err) {
+        response.writeHead(400, { 'Content-Type': 'application/json' })
+        response.end(
+          JSON.stringify({
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        )
+      }
+      return
+    }
+    response.writeHead(404).end()
+  }
+}
 
 try {
   const generated = spawnSync(
@@ -56,13 +167,16 @@ try {
     key: await readFile(keyPath),
     cert: await readFile(certPath),
   }
-  const compiled = await build({
-    entryPoints: [fixtureRoot.pathname],
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    write: false,
-  })
+  const [compiled, rpClientBundle] = await Promise.all([
+    build({
+      entryPoints: [fixtureRoot.pathname],
+      bundle: true,
+      format: 'iife',
+      platform: 'browser',
+      write: false,
+    }),
+    buildRpClientBundle(),
+  ])
   const fixtureBundle = compiled.outputFiles[0].contents
   const extension = join(temporary, 'extension')
   await cp(extensionRoot, extension, { recursive: true })
@@ -114,16 +228,24 @@ try {
       .end()
   })
   const walletOrigin = 'https://127.0.0.1:' + walletPort
-  const walletEndpoint = walletOrigin + '/sign-in'
+  const walletEndpoint = walletOrigin + '/connect'
   const rp = await https()
   const origin = 'https://localhost:' + rp.port
-  rp.server.on('request', createCashWebSignInRp({ origin, walletEndpoint }))
+  rp.server.on(
+    'request',
+    createInHarnessRp({ origin, walletEndpoint, rpClientBundle }),
+  )
   const second = await https()
   const secondOrigin = 'https://localhost:' + second.port
   second.server.on(
     'request',
-    createCashWebSignInRp({ origin: secondOrigin, walletEndpoint }),
+    createInHarnessRp({
+      origin: secondOrigin,
+      walletEndpoint,
+      rpClientBundle,
+    }),
   )
+
   const flags = ['--test-third-party-cookie-phaseout']
   const extensionContext = await chromium.launchPersistentContext(
     join(temporary, 'profile'),
@@ -150,15 +272,17 @@ try {
     ignoreHTTPSErrors: true,
     locale: 'en-US',
   })
+
+  // Verify /connect headers (no-store, no-referrer, frame-ancestors 'none', NO COOP: same-origin)
   const probe = await webContext.newPage()
   const walletResponse = await probe.goto(walletEndpoint)
   assert.equal(walletResponse?.status(), 200)
   const headers = await walletResponse.allHeaders()
   assert.equal(headers['cache-control'], 'no-store')
   assert.equal(headers['referrer-policy'], 'no-referrer')
-  assert.equal(headers['cross-origin-opener-policy'], 'same-origin')
+  assert.notEqual(headers['cross-origin-opener-policy'], 'same-origin')
   assert.match(headers['content-security-policy'], /frame-ancestors 'none'/)
-  assert.equal(new URL(probe.url()).pathname, '/sign-in')
+  assert.equal(new URL(probe.url()).pathname, '/connect')
   await probe.close()
 
   async function seed(context, base, format) {
@@ -174,74 +298,35 @@ try {
     }
   }
 
-  async function signIn(context, method, site = origin, independent = false) {
-    const initial = await context.newPage()
-    await initial.goto(site)
-    let page = initial
-    if (independent) {
-      const next = context.waitForEvent('page')
-      await initial
-        .getByRole('link', { name: 'Open sign-in in a new tab' })
-        .click()
-      page = await next
-      await page.waitForURL(site + '/cashweb/sign-in/v1/start')
-      assert.equal(await page.evaluate(() => window.opener), null)
-    }
-    const submitted = page.waitForRequest(
-      request =>
-        request.method() === 'POST' && request.url() === site + returnPath,
+  async function signIn(context, method, site = origin) {
+    const page = await context.newPage()
+    await page.goto(site)
+    // Ambient window.cashweb must not exist in browser-connect/1
+    assert.equal(
+      await page.evaluate(() => typeof Reflect.get(window, 'cashweb')),
+      'undefined',
     )
-    const status = page.waitForURL(site + '/account')
+    const promptOpened = context.waitForEvent('page')
+    await page.locator(method === 'extension' ? '#btn-ext' : '#btn-web').click()
+    const prompt = await promptOpened
     if (method === 'extension') {
-      assert.equal(
-        await page.evaluate(
-          () => typeof Reflect.get(window, 'cashweb')?.signIn,
-        ),
-        'function',
-      )
-      const promptOpened = context.waitForEvent('page')
-      await page
-        .getByRole('button', { name: 'Continue with Rapture', exact: true })
-        .click()
-      const prompt = await promptOpened
       await prompt.waitForURL(
         url =>
           url.protocol === 'chrome-extension:' &&
           url.pathname === '/approval.html',
       )
-      await prompt.getByText(site, { exact: true }).waitFor()
-      await prompt.getByRole('button', { name: 'Sign in', exact: true }).click()
     } else {
-      assert.equal(
-        await page.evaluate(() => typeof Reflect.get(window, 'cashweb')),
-        'undefined',
-      )
-      const bound = page.waitForRequest(
-        request =>
-          request.method() === 'GET' &&
-          request.url().startsWith(site + '/cashweb/sign-in/v1/requests/'),
-      )
-      await page.getByRole('button', { name: 'Use the web wallet' }).click()
-      await page.waitForURL(walletEndpoint)
-      await page.getByText(site, { exact: true }).waitFor()
-      assert.equal(await page.evaluate(() => window.location.hash), '')
-      const fetchHeaders = await (await bound).allHeaders()
-      assert.equal(fetchHeaders.cookie, undefined)
-      assert.equal(fetchHeaders.referer, undefined)
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await prompt.waitForURL(url => url.pathname === '/connect')
     }
-    const proof = (await submitted).postDataJSON()
-    await status
-    await page.getByRole('heading', { name: 'Signed in' }).waitFor()
-    assert.deepEqual(Object.keys(proof).sort(), [
-      'nonce',
-      'publicKey',
-      'signature',
-      'type',
-    ])
-    if (page !== initial) await page.close()
-    await initial.close()
-    return proof.publicKey
+    await prompt.getByText(site, { exact: true }).waitFor()
+    await prompt.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const verified = await page.evaluate(() =>
+      Reflect.get(window, '__lastAuth'),
+    )
+    assert.match(verified.pubkey, /^[0-9a-f]{64}$/)
+    assert.equal(verified.origin, site)
+    await page.close()
+    return verified.pubkey
   }
 
   let restoredRoot32
@@ -249,7 +334,7 @@ try {
     await seed(extensionContext, extensionUrl, format)
     await seed(webContext, walletOrigin, format)
     const extensionKey = await signIn(extensionContext, 'extension')
-    const webKey = await signIn(webContext, 'web', origin, format === 'bip39')
+    const webKey = await signIn(webContext, 'web', origin)
     assert.equal(extensionKey, webKey)
     if (format === 'root32') restoredRoot32 = webKey
     assert.notEqual(await signIn(webContext, 'web', secondOrigin), webKey)
@@ -259,7 +344,7 @@ try {
   assert.equal(await signIn(extensionContext, 'extension'), restoredRoot32)
   assert.equal(await signIn(webContext, 'web'), restoredRoot32)
   console.log(
-    'CashWeb Sign-In direct static HTTPS, opener-free handoff, two stored recovery formats, extension parity and port isolation passed',
+    'browser-connect/1 E2E: /connect popup, extension MessagePort, two recovery formats, origin isolation, and @givelotus/browser-connect/server passed',
   )
 } finally {
   for (const close of resources.reverse()) await close()

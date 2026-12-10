@@ -2,7 +2,7 @@
   "format": "directory-admission-v1",
   "source": {
     "path": "docs/protocol/proposals/suite1-directory/vectors.json",
-    "sha256": "8aced4cd9849c01b4f66373c660c31f1921372daba44808ecb1da037bb79579e"
+    "sha256": "f3e3efd3146a7b1d3bf41fcbf0742b4cddeee4417001ee58bdc9b336bb7597e4"
   },
   "network": "monad-testnet",
   "subject": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",

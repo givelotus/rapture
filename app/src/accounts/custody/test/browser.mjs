@@ -14,15 +14,12 @@ const packages = [
   'domain-roots',
   'codex32',
 ]
-const signInCodec = join(root, 'packages/frank-codec/src/cashweb-sign-in.ts')
-const codecUtf8 = join(root, 'packages/frank-codec/src/utf8.ts')
 const alias = Object.fromEntries(
   packages.map(name => [
     `@frank/${name}`,
     join(root, 'packages', name, 'src/index.ts'),
   ]),
 )
-alias['@frank/codec/cashweb-sign-in'] = signInCodec
 const bundle = await build({
   absWorkingDir: root,
   entryPoints: ['app/src/accounts/custody/test/suite.ts'],
@@ -38,11 +35,10 @@ for (const input of Object.keys(bundle.metafile.inputs)) {
   const absolute = resolve(root, input)
   assert.ok(
     absolute.startsWith(join(root, 'app/src/accounts/custody/')) ||
-      absolute === signInCodec ||
-      absolute === codecUtf8 ||
       packages.some(name =>
         absolute.startsWith(join(root, 'packages', name, 'src/')),
       ) ||
+      /^node_modules\/@givelotus\/browser-connect\/dist\/.+\.js$/.test(input) ||
       /^node_modules\/@frank\/nakamoto\/dist\/(bech32|base32|convert-bits|encoding-error|integer|bytes|secp256k1|backend|backend\/types|backend\/noble|point-tables|base58|base58check|constructors|keys|hd)\.js$/.test(
         input,
       ) ||

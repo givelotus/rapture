@@ -104,3 +104,13 @@ curl --fail --silent --show-error \
 cmp "$scratch/sw.gz-decoded.js" "$scratch/sw.identity.js"
 # Static /docs/ are hosted on the marketing site (rapture.im/docs/), not bundled in the PWA image.
 test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$origin/docs/")" = 404
+# Retired /sign-in returns 404; /connect serves browser-connect/1 popup without COOP: same-origin.
+test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$origin/sign-in")" = 404
+curl --fail --silent --show-error \
+  --dump-header "$scratch/connect.headers" \
+  -o "$scratch/connect.html" "$origin/connect"
+grep -Fq 'id="frank-connect"' "$scratch/connect.html"
+grep -qi '^Cache-Control:[[:space:]]*no-store' "$scratch/connect.headers"
+grep -qi '^Referrer-Policy:[[:space:]]*no-referrer' "$scratch/connect.headers"
+grep -qi "frame-ancestors 'none'" "$scratch/connect.headers"
+! grep -qi '^Cross-Origin-Opener-Policy:[[:space:]]*same-origin[[:space:]]*$' "$scratch/connect.headers"

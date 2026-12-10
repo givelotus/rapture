@@ -1,35 +1,39 @@
 import {
-  assertSignInCurrent,
-  CashWebSignInError,
-  isCashWebSignInFailureCode,
-  parseCashWebSignInAssertion,
-  parseCashWebSignInRequest,
-  parseSignInOrigin,
-  type CashWebSignInRequest,
-} from '@frank/codec/cashweb-sign-in'
+  createWalletConnectMessages,
+  errorResponse,
+  normalizeOrigin,
+  parseTimestamp,
+  successResponse,
+  validateAuthRequest,
+  WalletConnectError,
+  type BrowserConnectResponse,
+  type WalletAuthenticateRequest,
+} from '@givelotus/browser-connect/wallet'
+import { getActiveBrand } from '../src/config/brand'
 import { createApprovalWindow } from './approval-window'
 import {
-  isSignInCallId,
-  SIGN_IN_APPROVAL_PAGE,
-  SIGN_IN_APPROVAL_PORT,
-  SIGN_IN_DOCUMENT_PORT,
-  type SignInPort,
-  type SignInReply,
+  CONNECT_APPROVAL_PAGE,
+  CONNECT_APPROVAL_PORT,
+  CONNECT_DOCUMENT_PORT,
+  createExtensionGrantStore,
+  type ConnectApprovalPayload,
+  type ConnectRuntimePort,
 } from './cashweb-sign-in-channel'
 import { getRawExtensionApi } from './runtime-adapter'
 
-interface PendingApproval {
+interface PendingConnectApproval {
   readonly id: string
-  readonly request: CashWebSignInRequest
-  readonly port: SignInPort
+  readonly origin: string
+  readonly request: WalletAuthenticateRequest
+  readonly port: ConnectRuntimePort
   readonly tabId: number
   readonly timer: ReturnType<typeof setTimeout>
   readonly opened: Promise<void>
-  approver?: SignInPort
+  approver?: ConnectRuntimePort
 }
 
 function authenticatedOrigin(
-  sender: SignInPort['sender'],
+  sender: ConnectRuntimePort['sender'],
   runtimeId: string,
 ): string {
   if (
@@ -39,103 +43,202 @@ function authenticatedOrigin(
     typeof sender.url !== 'string' ||
     (sender.documentLifecycle !== undefined &&
       sender.documentLifecycle !== 'active')
-  )
-    throw new CashWebSignInError('invalid_request')
-  const url = new URL(sender.url)
-  if (url.protocol !== 'https:') throw new CashWebSignInError('invalid_request')
-  const origin = parseSignInOrigin(url.origin)
-  if (sender.origin !== undefined && sender.origin !== origin)
-    throw new CashWebSignInError('invalid_request')
+  ) {
+    throw new WalletConnectError(
+      'origin_mismatch',
+      'Sender context could not be authenticated.',
+    )
+  }
+  let url: URL
+  try {
+    url = new URL(sender.url)
+  } catch {
+    throw new WalletConnectError('origin_mismatch', 'Invalid sender URL.')
+  }
+  const origin = normalizeOrigin(url.origin)
+  if (
+    sender.origin !== undefined &&
+    normalizeOrigin(sender.origin) !== origin
+  ) {
+    throw new WalletConnectError(
+      'origin_mismatch',
+      'Sender origin disagrees with tab URL.',
+    )
+  }
   return origin
 }
 
-/** Each request arrives over a browser-owned Port tied to its sending document. */
+function extractRequestId(raw: unknown): string {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return ''
+  const id = (raw as { id?: unknown }).id
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id) ? id : ''
+}
+
+/**
+ * Background `browser-connect/1` `MessagePort` handler (C5, C6, C9).
+ * Enforces sender verification, strict `validateAuthRequest`, global single-pending-approval
+ * mutex, per-origin `chrome.storage.local` grant store, tab navigation cancellation,
+ * and keeping the approval window open on `'account_unsupported'`.
+ */
 export function installCashWebSignInBackground(
   runtimeScope?: Record<string, any>,
 ) {
   const api = getRawExtensionApi(runtimeScope)
-  if (typeof api?.runtime?.onConnect?.addListener !== 'function')
+  if (typeof api?.runtime?.onConnect?.addListener !== 'function') {
     return () => undefined
-  let pending: PendingApproval | undefined
+  }
+  const walletName = getActiveBrand().productName
+  const messages = createWalletConnectMessages(walletName)
+  const grants = createExtensionGrantStore(api.storage?.local)
+
+  let pending: PendingConnectApproval | undefined
   let closing: Promise<void> | undefined
-  const respond = (port: SignInPort, reply: SignInReply): void => {
+
+  const respond = (
+    port: ConnectRuntimePort,
+    reply: BrowserConnectResponse,
+  ): void => {
     try {
       port.postMessage(reply)
     } catch {
-      // The original document connection disappeared.
+      // The document port disappeared.
     }
   }
-  const finish = (approval: PendingApproval, reply?: SignInReply) => {
+
+  const finish = (
+    approval: PendingConnectApproval,
+    reply?: BrowserConnectResponse,
+    options: { readonly keepWindowOpen?: boolean } = {},
+  ) => {
     if (pending !== approval) return
     pending = undefined
     clearTimeout(approval.timer)
     if (reply) respond(approval.port, reply)
-    closing = approvalWindow.close().finally(() => {
-      closing = undefined
-    })
+    if (!options.keepWindowOpen) {
+      closing = approvalWindow.close().finally(() => {
+        closing = undefined
+      })
+    }
   }
-  const cancel = (tabId?: number) => {
+
+  const cancel = (
+    tabId?: number,
+    code: 'user_rejected' | 'disconnected' = 'disconnected',
+  ) => {
     const approval = pending
-    if (approval && (tabId === undefined || tabId === approval.tabId))
-      finish(approval, { id: approval.id, error: 'cancelled' })
+    if (approval && (tabId === undefined || tabId === approval.tabId)) {
+      finish(
+        approval,
+        errorResponse(
+          approval.id,
+          new WalletConnectError(code, messages[code]),
+          walletName,
+        ),
+      )
+    }
   }
+
   const approvalWindow = createApprovalWindow({
     api,
-    pagePath: SIGN_IN_APPROVAL_PAGE,
-    onClosedByUser: () => cancel(),
+    pagePath: CONNECT_APPROVAL_PAGE,
+    onClosedByUser: () => cancel(undefined, 'user_rejected'),
   })
 
-  const connect = (port: SignInPort) => {
-    if (port.name === SIGN_IN_DOCUMENT_PORT) {
-      let received = false
+  const connect = (port: ConnectRuntimePort) => {
+    if (port.name === CONNECT_DOCUMENT_PORT) {
       let disconnected = false
       port.onDisconnect.addListener(() => {
         disconnected = true
-        if (pending?.port === port) finish(pending)
-      })
-      port.onMessage.addListener(value => {
-        const fields = value as { id?: unknown; request?: unknown } | null
-        if (!isSignInCallId(fields?.id)) return
-        const id = fields.id
-        if (received || disconnected) {
-          if (pending?.port === port) cancel(pending.tabId)
-          return
+        if (pending?.port === port) {
+          finish(pending)
         }
-        received = true
+      })
+      port.onMessage.addListener(raw => {
+        if (disconnected) return
+        const id = extractRequestId(raw)
         try {
           const origin = authenticatedOrigin(port.sender, api.runtime.id)
-          const request = parseCashWebSignInRequest(fields.request)
-          if (request.origin !== origin)
-            throw new CashWebSignInError('invalid_request')
-          assertSignInCurrent(request, Math.floor(Date.now() / 1000))
-          if (pending || closing) throw new CashWebSignInError('unavailable')
+          const now = Date.now()
+          const request = validateAuthRequest(raw, now)
+
+          if (request.method === 'wallet_disconnect') {
+            void Promise.resolve(grants.delete(origin))
+              .then(() => {
+                if (!disconnected) {
+                  respond(
+                    port,
+                    successResponse(request.id, { disconnected: true }),
+                  )
+                }
+              })
+              .catch(() => {
+                if (!disconnected) {
+                  respond(
+                    port,
+                    errorResponse(
+                      request.id,
+                      new WalletConnectError(
+                        'disconnected',
+                        messages.disconnected,
+                      ),
+                      walletName,
+                    ),
+                  )
+                }
+              })
+            return
+          }
+
+          if (pending || closing) {
+            respond(
+              port,
+              errorResponse(
+                request.id,
+                new WalletConnectError('busy', messages.busy),
+                walletName,
+              ),
+            )
+            return
+          }
+
+          const expiresMs = parseTimestamp(request.expiresAt)
           const opened = approvalWindow.show()
-          const approval: PendingApproval = {
-            id,
+          const approval: PendingConnectApproval = {
+            id: request.id,
+            origin,
             request,
             port,
             tabId: port.sender!.tab!.id!,
             opened,
             timer: setTimeout(
-              () => finish(approval, { id, error: 'expired' }),
-              Math.max(0, request.expiresAt * 1000 - Date.now()),
+              () =>
+                finish(
+                  approval,
+                  errorResponse(
+                    request.id,
+                    new WalletConnectError('expired', messages.expired),
+                    walletName,
+                  ),
+                ),
+              Math.max(0, expiresMs - now),
             ),
           }
           pending = approval
           void opened.catch(() =>
-            finish(approval, { id, error: 'unavailable' }),
+            finish(
+              approval,
+              errorResponse(
+                request.id,
+                new WalletConnectError('disconnected', messages.disconnected),
+                walletName,
+              ),
+            ),
           )
         } catch (error) {
-          respond(port, {
-            id,
-            error:
-              error instanceof CashWebSignInError
-                ? error.code
-                : 'invalid_request',
-          })
+          respond(port, errorResponse(id, error, walletName))
         }
       })
-    } else if (port.name === SIGN_IN_APPROVAL_PORT) {
+    } else if (port.name === CONNECT_APPROVAL_PORT) {
       const snapshot = pending
       const sender = port.sender
       if (
@@ -143,7 +246,7 @@ export function installCashWebSignInBackground(
         !sender ||
         sender.id !== api.runtime.id ||
         sender.frameId !== 0 ||
-        sender.url !== api.runtime.getURL(SIGN_IN_APPROVAL_PAGE) ||
+        sender.url !== api.runtime.getURL(CONNECT_APPROVAL_PAGE) ||
         !sender.tab
       ) {
         port.disconnect()
@@ -152,33 +255,21 @@ export function installCashWebSignInBackground(
       let connected = true
       port.onDisconnect.addListener(() => {
         connected = false
-        if (pending === snapshot && snapshot.approver === port)
-          cancel(snapshot.tabId)
+        if (pending === snapshot && snapshot.approver === port) {
+          cancel(snapshot.tabId, 'user_rejected')
+        }
       })
       port.onMessage.addListener(value => {
         if (pending !== snapshot || snapshot.approver !== port || !connected)
           return
-        const reply = value as Partial<SignInReply> | null
-        if (reply?.id !== snapshot.id) return
-        if ('error' in reply && isCashWebSignInFailureCode(reply.error)) {
-          finish(snapshot, { id: snapshot.id, error: reply.error })
+        const reply = value as BrowserConnectResponse | null
+        if (!reply || typeof reply !== 'object' || reply.id !== snapshot.id)
           return
-        }
-        try {
-          assertSignInCurrent(snapshot.request, Math.floor(Date.now() / 1000))
-          const assertion = parseCashWebSignInAssertion(
-            'assertion' in reply ? reply.assertion : undefined,
-          )
-          if (assertion.nonce !== snapshot.request.nonce)
-            throw new CashWebSignInError('invalid_request')
-          finish(snapshot, { id: snapshot.id, assertion })
-        } catch (error) {
-          finish(snapshot, {
-            id: snapshot.id,
-            error:
-              error instanceof CashWebSignInError ? error.code : 'unavailable',
-          })
-        }
+        const isAccountUnsupported =
+          'error' in reply && reply.error?.code === 'account_unsupported'
+        // C5/C6/C9: on account_unsupported, post structured error to RP immediately
+        // while keeping the approval window open until the user explicitly closes it.
+        finish(snapshot, reply, { keepWindowOpen: isAccountUnsupported })
       })
       void snapshot.opened
         .then(() => {
@@ -192,27 +283,49 @@ export function installCashWebSignInBackground(
             return
           }
           snapshot.approver = port
-          port.postMessage({ id: snapshot.id, request: snapshot.request })
+          const payload: ConnectApprovalPayload = {
+            origin: snapshot.origin,
+            request: snapshot.request,
+          }
+          port.postMessage(payload)
         })
         .catch(() => {
-          if (pending === snapshot)
-            finish(snapshot, { id: snapshot.id, error: 'unavailable' })
+          if (pending === snapshot) {
+            finish(
+              snapshot,
+              errorResponse(
+                snapshot.id,
+                new WalletConnectError('disconnected', messages.disconnected),
+                walletName,
+              ),
+            )
+          }
         })
     }
   }
-  const updated = (id: number, changes: { status?: string; url?: string }) => {
-    if (changes.status === 'loading' || changes.url) cancel(id)
+
+  const onRemoved = (tabId: number) => cancel(tabId, 'disconnected')
+  const onUpdated = (
+    tabId: number,
+    changes: { status?: string; url?: string },
+  ) => {
+    if (changes.status === 'loading' || changes.url) {
+      cancel(tabId, 'disconnected')
+    }
   }
-  const replaced = (_added: number, removed: number) => cancel(removed)
+  const onReplaced = (_added: number, removed: number) =>
+    cancel(removed, 'disconnected')
+
   api.runtime.onConnect.addListener(connect)
-  api.tabs?.onRemoved?.addListener(cancel)
-  api.tabs?.onUpdated?.addListener(updated)
-  api.tabs?.onReplaced?.addListener(replaced)
+  api.tabs?.onRemoved?.addListener(onRemoved)
+  api.tabs?.onUpdated?.addListener(onUpdated)
+  api.tabs?.onReplaced?.addListener(onReplaced)
+
   return () => {
-    cancel()
+    cancel(undefined, 'disconnected')
     api.runtime.onConnect.removeListener(connect)
-    api.tabs?.onRemoved?.removeListener(cancel)
-    api.tabs?.onUpdated?.removeListener(updated)
-    api.tabs?.onReplaced?.removeListener(replaced)
+    api.tabs?.onRemoved?.removeListener(onRemoved)
+    api.tabs?.onUpdated?.removeListener(onUpdated)
+    api.tabs?.onReplaced?.removeListener(onReplaced)
   }
 }
