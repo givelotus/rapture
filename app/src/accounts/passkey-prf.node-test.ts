@@ -72,7 +72,10 @@ function syntheticAuthenticator(credIdBytes = Uint8Array.of(1, 2, 3)) {
 
   const adapter: PasskeyWebAuthnAdapter = {
     async createCredential(params) {
-      requests.creates.push({ ...params, prfSalt: new Uint8Array(params.prfSalt) })
+      requests.creates.push({
+        ...params,
+        prfSalt: new Uint8Array(params.prfSalt),
+      })
       return {
         credentialId: credIdBytes,
         prfEnabled: true,
@@ -171,15 +174,17 @@ test('Multi-KEK wrapping lets multiple passkeys unwrap the same independent Code
   assert.deepEqual(Buffer.from(fromB), Buffer.from(seed))
 
   // Wrong PRF output cannot unwrap slot A.
-  await assert.rejects(
-    unwrapSeedWithPasskeyPrf(vault.slots[0]!, prfB),
-    { code: 'failed' },
-  )
+  await assert.rejects(unwrapSeedWithPasskeyPrf(vault.slots[0]!, prfB), {
+    code: 'failed',
+  })
 
   // Removing passkey A leaves passkey B able to unwrap the exact same seed.
   const rotatedVault = removePasskeyKekSlot(vault, bytesToBase64Url(credA))
   assert.equal(rotatedVault.slots.length, 1)
-  const stillFromB = await unwrapSeedWithPasskeyPrf(rotatedVault.slots[0]!, prfB)
+  const stillFromB = await unwrapSeedWithPasskeyPrf(
+    rotatedVault.slots[0]!,
+    prfB,
+  )
   assert.deepEqual(Buffer.from(stillFromB), Buffer.from(seed))
 
   seed.fill(0)
@@ -195,7 +200,10 @@ test('creation fallback assertion uses the same salt and newly created credentia
   const fallbackAdapter: PasskeyWebAuthnAdapter = {
     ...adapter,
     async createCredential(params) {
-      requests.creates.push({ ...params, prfSalt: new Uint8Array(params.prfSalt) })
+      requests.creates.push({
+        ...params,
+        prfSalt: new Uint8Array(params.prfSalt),
+      })
       return { credentialId: Uint8Array.of(1, 2, 3), prfEnabled: true }
     },
   }
@@ -206,10 +214,7 @@ test('creation fallback assertion uses the same salt and newly created credentia
   })
   assert.equal(root.length, 32)
   assert.equal(requests.gets.length, 1)
-  assert.deepEqual(
-    requests.gets[0]?.allowCredentialId,
-    Uint8Array.of(1, 2, 3),
-  )
+  assert.deepEqual(requests.gets[0]?.allowCredentialId, Uint8Array.of(1, 2, 3))
   assert.deepEqual(requests.gets[0]?.prfSalt, requests.creates[0]?.prfSalt)
   root.fill(0)
 })

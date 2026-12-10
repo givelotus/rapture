@@ -185,7 +185,9 @@ export async function wrapSeedWithPasskeyPrf(params: {
   const kdfSalt = globalThis.crypto.getRandomValues(new Uint8Array(32))
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
   const kek = await deriveAesKekFromPrf(params.prfOutput, kdfSalt)
-  const aad = textEncoder.encode(`${PASSKEY_PRF_SALT_DOMAIN}|${credentialIdB64}`)
+  const aad = textEncoder.encode(
+    `${PASSKEY_PRF_SALT_DOMAIN}|${credentialIdB64}`,
+  )
   const ciphertext = await globalThis.crypto.subtle.encrypt(
     {
       name: 'AES-GCM',
@@ -220,7 +222,9 @@ export async function unwrapSeedWithPasskeyPrf(
     throw new PasskeyAccountError('failed')
   }
   const kek = await deriveAesKekFromPrf(prfOutput, kdfSalt)
-  const aad = textEncoder.encode(`${PASSKEY_PRF_SALT_DOMAIN}|${slot.credentialId}`)
+  const aad = textEncoder.encode(
+    `${PASSKEY_PRF_SALT_DOMAIN}|${slot.credentialId}`,
+  )
   try {
     const plaintext = await globalThis.crypto.subtle.decrypt(
       {
@@ -273,13 +277,16 @@ export function removePasskeyKekSlot(
 ): PasskeyWrappedSeedVault {
   return {
     ...vault,
-    slots: vault.slots.filter(slot => slot.credentialId !== credentialIdBase64Url),
+    slots: vault.slots.filter(
+      slot => slot.credentialId !== credentialIdBase64Url,
+    ),
   }
 }
 
 export function createLocalStoragePasskeyVaultStore(
-  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis
-    .localStorage,
+  storage:
+    | Pick<Storage, 'getItem' | 'setItem'>
+    | undefined = globalThis.localStorage,
 ): PasskeyVaultStore {
   return {
     listVaults() {
