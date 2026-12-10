@@ -32,8 +32,8 @@
  * chain ID 20143; one long-running chain shared by every run, see monad-regtest.ts). With
  * `monad-regtest` the relay's message mailbox and EVM proxy run on it, so wallets can message and
  * pay stamps: monad-wallets.ts opens them.
- * `lotus-regtest` (a Lotus v2 `lotusd -regtest` with Chronik, LOTUSD_BIN; see lotus-regtest.ts) is a third:
- * the Lotus v2 base wallet reads and sends through `${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik`.
+ * `lotus-regtest` (a Lotus `lotusd -regtest` with Chronik, LOTUSD_BIN; see lotus-regtest.ts) is a third:
+ * the Lotus base wallet reads and sends through `${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik`.
  * `regtest:serve` (serve.ts) keeps a stack running for the app (`yarn dev`).
  */
 import { execFile } from 'child_process'

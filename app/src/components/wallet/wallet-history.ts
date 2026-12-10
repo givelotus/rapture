@@ -145,7 +145,7 @@ export type WalletHistoryLoad =
   | { status: 'unsupported' | 'unavailable' }
 
 /**
- * A family wallet's own plain sends and receipts (`getNativeTransfers`, for example Lotus v2):
+ * A family wallet's own plain sends and receipts (`getNativeTransfers`, for example Lotus):
  * their owners are that wallet's records and its indexer. Read again whenever History is.
  */
 export interface NativeTransferLoad {

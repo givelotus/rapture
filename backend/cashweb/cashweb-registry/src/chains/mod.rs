@@ -93,11 +93,11 @@ pub enum IdentityError {
     GenesisHashMismatch(String),
 }
 
-/// Validated Lotus v2 payment policy attached to [`RelayChains`], backed by the configured
+/// Validated Lotus payment policy attached to [`RelayChains`], backed by the configured
 /// [`BitcoinChainAdapter`] Chronik upstream for `network`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LotusPaymentPolicy {
-    /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
+    /// Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: &'static str,
     /// When `true`, payments (DM stamps, forum burns, group writes) are accepted ONLY on
     /// `network`, and EVM payments on `registry.network` are rejected.
@@ -273,14 +273,14 @@ impl RelayChains {
         self
     }
 
-    /// `self` with a Lotus v2 payment policy configured (for tests).
+    /// `self` with a Lotus payment policy configured (for tests).
     #[cfg(test)]
     pub(crate) fn with_lotus_payment(mut self, policy: LotusPaymentPolicy) -> Self {
         self.lotus_payment = Some(policy);
         self
     }
 
-    /// Configured Lotus v2 payment policy, if `[registry.lotus_payment]` is enabled.
+    /// Configured Lotus payment policy, if `[registry.lotus_payment]` is enabled.
     pub fn lotus_payment(&self) -> Option<&LotusPaymentPolicy> {
         self.lotus_payment.as_ref()
     }
@@ -292,7 +292,7 @@ impl RelayChains {
             .is_some_and(|policy| policy.exclusive)
     }
 
-    /// Configured Lotus v2 payment policy together with its backing [`BitcoinChainAdapter`].
+    /// Configured Lotus payment policy together with its backing [`BitcoinChainAdapter`].
     pub fn lotus_payment_adapter(
         &self,
     ) -> Option<(&LotusPaymentPolicy, &Arc<BitcoinChainAdapter>)> {

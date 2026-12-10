@@ -36,8 +36,8 @@ const scalar = (n: number) => {
   return secret;
 };
 
-describe("Lotus v2 wallet boundary over @frank/nakamoto", () => {
-  it("reproduces the type-1 address vector of docs/lotus-v2/addresses.md (public scalar 1)", () => {
+describe("Lotus wallet boundary over @frank/nakamoto", () => {
+  it("reproduces the type-1 address vector of docs/lotus/addresses.md (public scalar 1)", () => {
     const xOnly = lotusXOnlyKey(scalar(1));
     expect(toHex(xOnly)).toBe("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
     const destination = lotusKeyhashDestination("regtest", xOnly);
@@ -74,7 +74,7 @@ describe("Lotus v2 wallet boundary over @frank/nakamoto", () => {
   });
 });
 
-describe("Supported Lotus v2 networks", () => {
+describe("Supported Lotus networks", () => {
   it("the codec refuses any other network explicitly", () => {
     for (const network of ["mainnet", "devnet", ""]) {
       expect(() => requireLotusNetwork(network)).toThrow(LotusUnsupportedNetworkError);
@@ -106,7 +106,7 @@ describe("Supported Lotus v2 networks", () => {
     );
   });
 
-  it("the wallet recognizes the commissioned Lotus v2 testnet and regtest registry rows", async () => {
+  it("the wallet recognizes the commissioned Lotus testnet and regtest registry rows", async () => {
     expect(lotusNetworkOf("lotus-regtest")).toBe("regtest");
     expect(lotusNetworkOf("lotus-testnet")).toBe("testnet");
     for (const chainIdentifier of ["xpi-mainnet", "xpi-testnet", "xpi-regtest", "xec-regtest", "monad-regtest", "lotus-v2-mainnet", "evm"]) {

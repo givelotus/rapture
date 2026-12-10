@@ -1,5 +1,5 @@
 /**
- * The Lotus v2 wallet: a keyring plus a flat coin list, spending with native v7 transactions.
+ * The Lotus wallet: a keyring plus a flat coin list, spending with native v7 transactions.
  * A peer of the eCash (`EcashWallet`) and Electrum (`UtxoWallet`) adapters for commissioned testnet and local regtest.
  *
  * Who owns which fact:
@@ -16,7 +16,7 @@
  * broadcast whose outcome is unknown keeps its record and claim; the same bytes are sent again
  * by the next send, balance read or wallet open, never a new payment. A refusal frees the coins.
  *
- * The wallet opens only for an admitted Lotus v2 network with a verified checkpoint.
+ * The wallet opens only for an admitted Lotus network with a verified checkpoint.
  * An unsupported identifier or upstream is refused before a chain key is derived.
  */
 import {
@@ -98,7 +98,7 @@ export function lotusNetworkOf(chainIdentifier: string): LotusNetwork {
 }
 
 /**
- * Derive the lead type-1 receive address (`m/44'/10605'/0'/0/0`) for an admitted Lotus v2
+ * Derive the lead type-1 receive address (`m/44'/10605'/0'/0/0`) for an admitted Lotus
  * network purely from key material, without contacting Chronik. Matches
  * `LotusWallet.localReceiveAddress()` at index 0 so the Wallet page can always display a
  * canonical `txpi1...` / `rxpi1...` receive address even when relay discovery is unavailable.
@@ -137,7 +137,7 @@ export function memoryLotusWalletStore(): LotusWalletStore {
 
 /** The development reset for a Lotus wallet record this code cannot use. */
 export const LOTUS_STORE_RESET =
-  "reset this development wallet: remove the browser's frank:lotus-v2-wallet:* local storage keys (each regtest run is a new chain; nothing on it outlives the run)";
+  "reset this development wallet: remove the browser's frank:lotus-wallet:* local storage keys (each regtest run is a new chain; nothing on it outlives the run)";
 
 /** The wallet's record for one chain, one regtest run (its checkpoint block) and one account. */
 export function lotusStoreKey(params: {
@@ -145,12 +145,12 @@ export function lotusStoreKey(params: {
   checkpointHash: string;
   firstAddress: string;
 }): string {
-  return `frank:lotus-v2-wallet:v2:${params.chainIdentifier}:${params.checkpointHash}:${params.firstAddress}`;
+  return `frank:lotus-wallet:v2:${params.chainIdentifier}:${params.checkpointHash}:${params.firstAddress}`;
 }
 
 /**
  * Browser storage. Throws where there is none, so a send is never recorded only in memory. A
- * stage 1-2 record of this account (`frank:lotus-v2-wallet:v1:<chain>:<first address>`) is
+ * stage 1-2 record of this account (`frank:lotus-wallet:v1:<chain>:<first address>`) is
  * refused with the reset, never silently left behind: it may hold a send not yet mined.
  */
 export function browserLotusWalletStore(params: {
@@ -166,7 +166,7 @@ export function browserLotusWalletStore(params: {
     return host.localStorage;
   };
   const name = lotusStoreKey(params);
-  const retired = `frank:lotus-v2-wallet:v1:${params.chainIdentifier}:${params.firstAddress}`;
+  const retired = `frank:lotus-wallet:v1:${params.chainIdentifier}:${params.firstAddress}`;
   return {
     load: () => {
       if (storage().getItem(retired) !== null)

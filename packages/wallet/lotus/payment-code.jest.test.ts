@@ -35,7 +35,7 @@ describe("Lotus wallet payment-code support", () => {
       parseLotusRecipient("regtest", `${address.slice(0, -1)}q`)
     ).toThrow();
     expect(() => parseLotusRecipient("testnet", address)).toThrow(
-      /Lotus v2 native transactions/
+      /Lotus native transactions/
     );
     keys.scanSecret.fill(0);
     keys.spendSecret.fill(0);

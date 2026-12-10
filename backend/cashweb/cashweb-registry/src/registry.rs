@@ -49,7 +49,7 @@ pub struct Registry {
     db: Db,
     /// The forum's transaction store (posts, votes, burns), opened on first use.
     forum: crate::forum::Owner,
-    /// Dedicated forum transaction store for Lotus v2 `IS_BURN` events, opened lazily only when
+    /// Dedicated forum transaction store for Lotus `IS_BURN` events, opened lazily only when
     /// `[registry.lotus_payment]` receives Lotus forum submissions.
     lotus_forum: crate::forum::Owner,
     /// Lazy isolated exact canonical DM owner; shares the registry lifetime.

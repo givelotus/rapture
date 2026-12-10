@@ -4,7 +4,7 @@
  *   LOTUSD_BIN=<lotus>/daemon/.build/v2-current/lotusd yarn --cwd packages/bot regtest:serve
  *
  * Starts the networks in FRANK_REGTEST_CHAINS (default `monad-regtest,lotus-regtest`: solonet
- * for identity, messages and stamps, and a Lotus v2 `lotusd -regtest` for the main balance) and
+ * for identity, messages and stamps, and a Lotus `lotusd -regtest` for the main balance) and
  * the real relay on them (regtest-stack.ts), then prints the app command, with
  * QCLI_FRANK_BASE_CHAIN=lotus-regtest when Lotus runs, and the faucet command:
  *

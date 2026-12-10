@@ -2,7 +2,7 @@
  * One way to open any Bitcoin-family wallet the registry says the app has, through a relay.
  *
  * The registry picks the adapter: a Chronik row of kind `ecash` is the eCash SDK wallet, of kind
- * `lotus` the Lotus v2 native wallet, and Electrum is `UtxoWallet`. Nothing is
+ * `lotus` the Lotus native wallet, and Electrum is `UtxoWallet`. Nothing is
  * inferred from names or prefixes, and a chain without a wallet row is refused.
  */
 import { BIP39_DERIVATION } from "../../domain-roots/src";
@@ -83,7 +83,7 @@ export function openRelayUtxoChain(params: {
   storeFor?: (chainIdentifier: string, firstAddress: string) => UtxoWalletStore;
   /** Where a Chronik wallet records a send before broadcasting it; browser storage when omitted. */
   nativeAttemptStore?: NativeTransactionAttemptStore;
-  /** Durable storage for one Lotus v2 wallet; browser storage when omitted. */
+  /** Durable storage for one Lotus wallet; browser storage when omitted. */
   lotusStoreFor?: (chainIdentifier: string, firstAddress: string) => LotusWalletStore;
 }): RelayUtxoChain {
   const { chainIdentifier } = params;
@@ -92,7 +92,7 @@ export function openRelayUtxoChain(params: {
     throw new Error(`No wallet is available for ${chainIdentifier}`);
   }
   const relay = params.relayBaseUrl.replace(/\/+$/, "");
-  // A Chronik row names its adapter by registry kind: `lotus` is the Lotus v2 native wallet
+  // A Chronik row names its adapter by registry kind: `lotus` is the Lotus native wallet
   // and `ecash` is the eCash SDK wallet.
   if (entry.wallet.indexer === "chronik" && entry.kind === "lotus") {
     const pinned = entry.identityProbes.find(
@@ -127,7 +127,7 @@ export function openRelayUtxoChain(params: {
           options?.ecashWalletFactory ||
           options?.ecashBip39WalletFactory
         )
-          throw new Error("Stealth custody and eCash factories are unsupported by the Lotus v2 adapter");
+          throw new Error("Stealth custody and eCash factories are unsupported by the Lotus adapter");
         return withMaterial(root, async (material) => {
           requireOpen();
           const wallet = await chain.createWallet(

@@ -249,7 +249,7 @@ function peekLotusWallet(
 }
 
 /**
- * Resolve the active Lotus v2 wallet if and only if the relay's `GET /chains` advertises a
+ * Resolve the active Lotus wallet if and only if the relay's `GET /chains` advertises a
  * Lotus payment network (`lotus-testnet` or `lotus-regtest`) in `accepted_payment_networks`
  * and the user has an active Lotus wallet for that network.
  */

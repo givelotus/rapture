@@ -1190,7 +1190,7 @@ export default defineComponent({
       reloadHistory?.()
     }
 
-    // A family wallet's own sends and receipts (`getNativeTransfers`, Lotus v2); unset elsewhere.
+    // A family wallet's own sends and receipts (`getNativeTransfers`, Lotus); unset elsewhere.
     const nativeTransfers = shallowRef<
       { chainIdentifier: string; load: NativeTransferLoad } | undefined
     >()
@@ -1248,7 +1248,7 @@ export default defineComponent({
           capability.entry.id,
           capability.entry,
         )
-        // A Bitcoin-family network without a presentation adapter (Lotus v2) is still a UTXO
+        // A Bitcoin-family network without a presentation adapter (Lotus) is still a UTXO
         // wallet the session opens through `openUtxoWallet`, as Send and the balance do.
         const rotatesAddress =
           adapter?.rotatesReceiveAddress ??

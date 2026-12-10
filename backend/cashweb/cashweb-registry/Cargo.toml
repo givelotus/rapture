@@ -114,7 +114,7 @@ rlp = "0.5"
 # of a SHA256 one), so no new elliptic-curve crate (e.g. `k256`) is needed.
 sha3 = "0.10"
 
-# Unkeyed BLAKE3 for Lotus v2 (P01/P02) native v7 transaction decoding, TxID/TxHash commitments,
+# Unkeyed BLAKE3 for Lotus (P01/P02) native v7 transaction decoding, TxID/TxHash commitments,
 # and keyhash branch-root derivation (`lotus.rs`).
 blake3 = "1"
 

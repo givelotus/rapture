@@ -1,7 +1,7 @@
-//! Pure Rust Lotus v2 (P01/P02) native version-7 transaction decoder, BLAKE3 TxID/TxHash
+//! Pure Rust Lotus (P01/P02) native version-7 transaction decoder, BLAKE3 TxID/TxHash
 //! calculator, keyhash branch-root derivation, and relay payment/burn verifiers.
 //!
-//! Matches `@frank/nakamoto/lotus-v2` and Lotus P01 (`encoding-and-signatures.md`) / P02
+//! Matches `@frank/nakamoto` Lotus encoding and Lotus P01 (`encoding-and-signatures.md`) / P02
 //! (`commitments-and-state.md`) byte-for-byte:
 //!
 //! - `Tx = version:u32(7) || lock:u64 || input_count:u16 || output_count:u16 || Input[n] || Output[m]`
@@ -85,7 +85,7 @@ pub const OUTPUT_FLAG_HAS_STATE: u8 = 0x04;
 /// Canonical chain ID for `lotus-regtest` (32 zero bytes).
 pub const LOTUS_REGTEST_CHAIN_ID: [u8; 32] = [0u8; 32];
 
-/// Canonical chain ID for `lotus-testnet` (`lotus-v2-commissioned-testnet-digest-v1`).
+/// Canonical chain ID for `lotus-testnet` (commissioned testnet digest v1).
 pub const LOTUS_TESTNET_CHAIN_ID: [u8; 32] = [
     0x5f, 0x5e, 0x90, 0x4c, 0xc5, 0xdf, 0xab, 0x62, 0xa8, 0xb6, 0x2e, 0xe2, 0x25, 0x51, 0xbc, 0xa0,
     0x2e, 0x47, 0xa6, 0xd9, 0x2d, 0x0d, 0xe1, 0xf7, 0x3c, 0x15, 0x0e, 0x90, 0x6b, 0xc3, 0x85, 0x1b,
@@ -97,7 +97,7 @@ pub fn lotus_topic_vote_down_tag() -> [u8; 32] {
     *blake3::hash(b"frank/lotus-topic-vote/v1\0down").as_bytes()
 }
 
-/// Return the 32-byte P01 `ChainID` for a supported canonical Lotus v2 network identifier, or
+/// Return the 32-byte P01 `ChainID` for a supported canonical Lotus network identifier, or
 /// `None` for any other network.
 pub fn chain_id_for_network(network: &str) -> Option<[u8; 32]> {
     match network {
@@ -107,7 +107,7 @@ pub fn chain_id_for_network(network: &str) -> Option<[u8; 32]> {
     }
 }
 
-/// Whether `network` is a supported canonical Lotus v2 network identifier.
+/// Whether `network` is a supported canonical Lotus network identifier.
 pub fn is_lotus_network(network: &str) -> bool {
     chain_id_for_network(network).is_some()
 }
@@ -506,7 +506,7 @@ pub fn decode_lotus_tx_for_network(
     network: &str,
 ) -> Result<DecodedLotusTx, LotusError> {
     let chain_id = chain_id_for_network(network)
-        .ok_or(LotusError::InvalidShape("unsupported lotus v2 network"))?;
+        .ok_or(LotusError::InvalidShape("unsupported lotus network"))?;
     decode_lotus_tx(raw, chain_id)
 }
 

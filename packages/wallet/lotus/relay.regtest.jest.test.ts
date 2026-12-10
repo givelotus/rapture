@@ -1,5 +1,5 @@
 /**
- * INTEGRATION: the Lotus v2 wallet the app opens, through the real relay binary, on a real
+ * INTEGRATION: the Lotus wallet the app opens, through the real relay binary, on a real
  * `lotusd -regtest` with Chronik. The wallet takes its checkpoint from the relay's GET /api/v1/chains
  * (the block the relay verified its Chronik upstream against), reads coins through the relay's
  * `/v2` Chronik routes and broadcasts native v7 transactions through it.
@@ -22,7 +22,7 @@ import { memoryLotusWalletStore } from "./wallet";
 
 const lotusd = findLotusd();
 const cashwebd = process.env.CASHWEBD_BIN && existsSync(process.env.CASHWEBD_BIN) ? process.env.CASHWEBD_BIN : undefined;
-const suite = nodeSuiteReady("lotus-v2 relay.regtest", [
+const suite = nodeSuiteReady("lotus relay.regtest", [
   lotusdBinary(lotusd),
   { name: "cashwebd-exe", found: cashwebd !== undefined, hint: "set CASHWEBD_BIN to a cargo-built cashwebd-exe" },
 ])
@@ -31,7 +31,7 @@ const suite = nodeSuiteReady("lotus-v2 relay.regtest", [
 const XPI = 1_000_000n;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-suite("Lotus v2 wallet through the real relay on a real regtest node", () => {
+suite("Lotus wallet through the real relay on a real regtest node", () => {
   let node: LotusRegtest;
   let relay: ChildProcess | undefined;
   let relayUrl: string;

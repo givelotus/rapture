@@ -1,8 +1,8 @@
 /**
- * INTEGRATION: the Lotus v2 wallet on a real `lotusd -regtest` with Chronik. Every transaction
+ * INTEGRATION: the Lotus wallet on a real `lotusd -regtest` with Chronik. Every transaction
  * here is a native v7 transaction built and signed by Frank and accepted (or refused) by the node.
  *
- * Needs a Lotus v2 lotusd (LOTUSD_BIN, see lotusd-regtest.testutil.ts). Without one the suite
+ * Needs a Lotus lotusd (LOTUSD_BIN, see lotusd-regtest.testutil.ts). Without one the suite
  * reports itself as NOT RUN, or fails under FRANK_REQUIRE_NODES=1.
  */
 import { randomBytes } from "crypto";
@@ -27,10 +27,10 @@ import {
 } from "./wallet";
 
 const lotusd = findLotusd();
-const suite = nodeSuiteReady("lotus-v2 wallet.regtest", [lotusdBinary(lotusd)]) ? describe : describe.skip;
+const suite = nodeSuiteReady("lotus wallet.regtest", [lotusdBinary(lotusd)]) ? describe : describe.skip;
 const XPI = 1_000_000n;
 
-suite("Lotus v2 wallet on a real regtest node", () => {
+suite("Lotus wallet on a real regtest node", () => {
   let node: LotusRegtest;
   let indexer: LotusIndexer;
   const open = (seed: Uint8Array, store: LotusWalletStore, using: LotusIndexer = indexer) =>

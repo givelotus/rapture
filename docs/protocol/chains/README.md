@@ -238,14 +238,14 @@ network tag `XP2R`. Its
 identity probe is an operator block checkpoint, as above; the relay advertises it in
 `GET /chains` (`operator_checkpoint`, for Bitcoin-family regtest rows) and the app's wallet opens
 at it. The relay's Chronik proxy also serves the confirmed-only `/v2` routes that wallet reads.
-The plan and its gaps are in `docs/plans/lotus-v2-base/README.md`; the real-node suites are
+The plan and its gaps are in `docs/plans/lotus-base/README.md`; the real-node suites are
 `packages/wallet/lotus/*.regtest.jest.test.ts` (`LOTUSD_BIN`, and `CASHWEBD_BIN` for the relay
 one). The legacy Lotus v1 rows `xpi-*` remain protocol-only.
 
 ### Commissioned Lotus testnet
 
 `lotus-testnet` serves the temporary native v7 testnet using the
-`lotus-v2-commissioned-testnet-digest-v1` profile, address prefix `txpi`,
+commissioned testnet digest v1 profile, address prefix `txpi`,
 and 6 decimal places. Its CashWeb network tag is `XP2T`. The registry anchors
 the private Chronik upstream to
 block one in the legacy block API's display order. The wallet rechecks the

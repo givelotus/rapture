@@ -1,4 +1,4 @@
-# Rapture Lotus v2 testnet peer
+# Rapture Lotus testnet peer
 
 This image packages the daemon and CLI supplied with the commissioned
 temporary testnet profile. The release metadata identifies upstream source

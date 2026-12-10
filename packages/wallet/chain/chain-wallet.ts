@@ -351,7 +351,7 @@ export interface NativeWalletHandle {
     onSigned?: (signed: ChainTransaction) => Promise<void>;
     /**
      * A 32-byte commitment the transfer must carry in one extra zero-value output that nobody can
-     * spend (Lotus v2: a native `IS_BURN` output whose only branch is this word, placed right
+     * spend (Lotus: a native `IS_BURN` output whose only branch is this word, placed right
      * after the recipient output at index 0). The wallet counts that output in the transfer's size
      * and fee, so `maxFee` and the fee estimate must have been made with the same commitment.
      * Families that cannot carry one throw {@link NativeCommitmentUnsupportedError} before any

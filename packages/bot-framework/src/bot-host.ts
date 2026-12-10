@@ -354,7 +354,7 @@ interface ActiveBotInstance {
   /** Direct replies waiting for this bot's next poll pass before they are sent again. */
   pollWaiters: Set<() => void>;
   evmMainPrivateKey?: string;
-  /** Active Lotus v2 wallet + stamp payer when the relay accepts Lotus stamps. */
+  /** Active Lotus wallet + stamp payer when the relay accepts Lotus stamps. */
   lotus?: BotLotusRuntime;
   /** Claimed incoming Lotus DM stamp receipts keyed by normalized payload digest. */
   lotusReceipts: Map<string, readonly ReceivedPayment[]>;
@@ -446,7 +446,7 @@ export class FrankBotHost {
     return this.lotusTreasury?.wallet;
   }
 
-  /** The bot's active Lotus v2 stamp wallet when the relay accepts Lotus stamps. */
+  /** The bot's active Lotus stamp wallet when the relay accepts Lotus stamps. */
   lotusWalletOf(botId: string): BotLotusRuntime["wallet"] | undefined {
     return this.instances.get(botId)?.lotus?.wallet;
   }
@@ -769,7 +769,7 @@ export class FrankBotHost {
         "evm-wallet"
       ).derivePath(MONAD_IDENTITY_DERIVATION_PATH).privateKey;
 
-      // Open Lotus v2 stamp wallet when the relay advertises a Lotus payment network
+      // Open Lotus stamp wallet when the relay advertises a Lotus payment network
       // (or configured via FRANK_PAYMENT_NETWORK / LOTUS_PAYMENT_NETWORK).
       const lotusConfig = await this.resolveLotusPaymentConfig();
       if (lotusConfig && bitcoinRoot) {

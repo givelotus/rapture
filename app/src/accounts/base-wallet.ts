@@ -11,7 +11,7 @@
  * on (`QCLI_MONAD_RPC_CHAIN`, `activeChain`), exactly as before the setting existed. That choice
  * is made here, explicitly; shared services never pick a base network themselves.
  *
- * The messaging chain is unchanged either way (plan D2, docs/plans/lotus-v2-base): identity, the
+ * The messaging chain is unchanged either way (plan D2, docs/plans/lotus-base): identity, the
  * directory and DM stamps stay on the EVM wallet, which remains in the wallet list.
  */
 import { activeChain } from '@frank/wallet/chain'

@@ -125,7 +125,7 @@ describe('wallet rows with a configured main-balance network', () => {
     expect(rows.filter(row => row.isMain)).toHaveLength(1)
   })
 
-  it('with Lotus v2: its canonical row is first and main; Monad stays as the messaging wallet', () => {
+  it('with Lotus: its canonical row is first and main; Monad stays as the messaging wallet', () => {
     const rows = buildWalletConfigs(lotus)
     expect(rows[0]).toMatchObject({
       id: 'lotus-regtest',

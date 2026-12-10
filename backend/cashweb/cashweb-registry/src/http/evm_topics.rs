@@ -96,7 +96,7 @@ impl ForumRuntime {
     }
 }
 
-/// Run the background reconciliation loop for the Lotus v2 forum store, confirming mined
+/// Run the background reconciliation loop for the Lotus forum store, confirming mined
 /// `IS_BURN` transactions via Chronik and retrying pending burns.
 pub fn spawn_lotus_forum_reconciler(
     network: &'static str,
@@ -373,7 +373,7 @@ async fn put_forum(
     if let Some(response) = write_headers(&headers, &body) {
         return response;
     }
-    // Family dispatch: if a Lotus v2 payment network is configured and the CBOR frame targets it,
+    // Family dispatch: if a Lotus payment network is configured and the CBOR frame targets it,
     // verify Lotus v7 IS_BURN transaction(s) and broadcast via Chronik. When
     // `[registry.lotus_payment].exclusive = true`, EVM submissions are rejected explicitly.
     if let Some((lotus_policy, lotus_adapter)) = server.chains.lotus_payment_adapter() {

@@ -112,7 +112,7 @@ pub enum VerifiedGroupWritePayment {
 }
 
 impl VerifiedGroupWritePayment {
-    /// Transaction hash (Keccak256 on EVM, wire-order BLAKE3 TxID on Lotus v2).
+    /// Transaction hash (Keccak256 on EVM, wire-order BLAKE3 TxID on Lotus).
     pub fn tx_hash(&self) -> crate::evm_rpc::Hash32 {
         match self {
             Self::Evm(payment) => payment.tx_hash,
@@ -121,7 +121,7 @@ impl VerifiedGroupWritePayment {
     }
 }
 
-/// Optional Lotus v2 group-write backend attached to [`GroupWriteRuntime`].
+/// Optional Lotus group-write backend attached to [`GroupWriteRuntime`].
 #[derive(Debug)]
 struct LotusGroupPaymentRuntime {
     adapter: Arc<BitcoinChainAdapter>,
@@ -226,7 +226,7 @@ impl GroupWriteRuntime {
     ) -> Result<Self, String> {
         let network = adapter.id();
         let chain_id = crate::lotus::chain_id_for_network(network)
-            .ok_or_else(|| format!("{network} is not a Lotus v2 network"))?;
+            .ok_or_else(|| format!("{network} is not a Lotus network"))?;
         self.lotus = Some(LotusGroupPaymentRuntime {
             adapter,
             policy: LotusGroupWritePolicy {
@@ -240,11 +240,11 @@ impl GroupWriteRuntime {
         Ok(self)
     }
 
-    /// Restrict group write payments exclusively to the configured Lotus v2 `network`, rejecting
+    /// Restrict group write payments exclusively to the configured Lotus `network`, rejecting
     /// EVM payments on `registry.network` with `GroupPaymentError::WrongNetwork`.
     pub fn with_lotus_exclusive(mut self, network: &str) -> Result<Self, String> {
         if crate::lotus::chain_id_for_network(network).is_none() {
-            return Err(format!("{network} is not a Lotus v2 network"));
+            return Err(format!("{network} is not a Lotus network"));
         }
         self.lotus_exclusive_network = Some(network.to_owned());
         Ok(self)

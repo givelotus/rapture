@@ -86,7 +86,7 @@ it('opens one wallet per chain for the account, through the relay, through sessi
   )
 })
 
-it('binds a Lotus v2 regtest wallet to the checkpoint the relay names; other chains take none', async () => {
+it('binds a Lotus regtest wallet to the checkpoint the relay names; other chains take none', async () => {
   await openUtxoWallet('lotus-regtest')
   expect(mockRequireCheckpoint).toHaveBeenCalledWith(
     'https://relay.invalid',

@@ -599,9 +599,9 @@ pub struct RegistryConf {
     /// local directory beside `db_path`, which only a single-replica relay may use.
     #[serde(default)]
     pub large_values: Option<LargeValuesConf>,
-    /// Optional Lotus v2 (v7 native transaction) payment admission configuration
+    /// Optional Lotus (v7 native transaction) payment admission configuration
     /// (`[registry.lotus_payment]`). Backed by a configured `[[registry.bitcoin_proxy.chains]]`
-    /// Chronik upstream for the same canonical Lotus v2 chain identifier.
+    /// Chronik upstream for the same canonical Lotus chain identifier.
     #[serde(default)]
     pub lotus_payment: Option<LotusPaymentConf>,
 }
@@ -614,12 +614,12 @@ fn default_lotus_group_write_min_price_atoms() -> u64 {
     1_000
 }
 
-/// Optional Lotus v2 (v7 native transaction) payment admission configuration
+/// Optional Lotus (v7 native transaction) payment admission configuration
 /// (`[registry.lotus_payment]`).
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LotusPaymentConf {
-    /// Canonical Lotus v2 chain identifier (`lotus-testnet` or `lotus-regtest`).
+    /// Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`).
     pub network: String,
     /// When `true`, this relay accepts payments (DM stamps, forum burns, group writes) ONLY on
     /// `network` and rejects EVM payments on `registry.network`. `registry.network` remains valid
@@ -660,7 +660,7 @@ impl LotusPaymentConf {
         Ok(Some(out))
     }
 
-    /// Validate that `network` is a supported Lotus v2 chain with a configured Chronik upstream
+    /// Validate that `network` is a supported Lotus chain with a configured Chronik upstream
     /// in `[registry.bitcoin_proxy]` and valid atom bounds.
     pub fn validate(&self, bitcoin_proxy: &BitcoinProxyConf) -> Result<(), RegistryConfigError> {
         const LOTUS_MAX_MONEY: u64 = 1u64 << 62;

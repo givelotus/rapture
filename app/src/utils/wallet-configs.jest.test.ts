@@ -26,7 +26,7 @@ it('preserves established wallet row order and covers each network setting kind 
     'arbitrum',
   ])
   expect(new Set(ids).size).toBe(ids.length)
-  // Lotus v2 is selected separately as the deployment’s base network.
+  // Lotus is selected separately as the deployment’s base network.
   expect(new Set(ids)).toEqual(
     new Set(
       Object.values(PROTOCOL_CHAINS)
