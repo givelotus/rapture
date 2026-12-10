@@ -230,7 +230,9 @@ export interface ContactDecision {
   toNote?: boolean
 }
 
-function normalizedWakeupTokenHex(token: string | undefined): string | undefined {
+function normalizedWakeupTokenHex(
+  token: string | undefined,
+): string | undefined {
   const trimmed = token?.trim().toLowerCase()
   if (!trimmed || !/^(?:0x)?[0-9a-f]{64}$/.test(trimmed)) return undefined
   return trimmed.replace(/^0x/, '')
@@ -708,7 +710,8 @@ export const useContactStore = defineStore('contacts', {
           current.toNote &&
           current.setAt === note.setAt &&
           current.present === note.present &&
-          normalizedWakeupTokenHex(current.inboundWakeupToken) === noteInbound &&
+          normalizedWakeupTokenHex(current.inboundWakeupToken) ===
+            noteInbound &&
           normalizedWakeupTokenHex(current.outboundWakeupToken) === noteOutbound
         )
           current.toNote = undefined

@@ -227,10 +227,7 @@ import { copyToClipboard } from 'src/utils/clipboard'
 import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
 import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
 import { useContactStore } from 'src/stores/contacts'
-import {
-  type ConversationMuteDuration,
-  useChatStore,
-} from 'src/stores/chats'
+import { type ConversationMuteDuration, useChatStore } from 'src/stores/chats'
 import { activeChain } from '@frank/wallet/chain'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'

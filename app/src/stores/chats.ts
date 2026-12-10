@@ -2184,7 +2184,9 @@ function applyPendingGroupStateToConversation(
   if (!pendingGroupStates || conv.kind !== 'group') return
   const pending = pendingGroupStates[conv.id]
   if (!pending) return
-  const convGroupId = (conv.groupId ?? conv.groupState?.groupIdHex)?.toLowerCase()
+  const convGroupId = (
+    conv.groupId ?? conv.groupState?.groupIdHex
+  )?.toLowerCase()
   if (convGroupId && pending.groupId !== convGroupId) return
   if (
     pending.clearedBefore !== undefined &&
