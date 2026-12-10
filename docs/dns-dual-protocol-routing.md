@@ -1,6 +1,8 @@
 # Frank Dual-Protocol Domain DNS Routing Specification (SRV + MX)
 
-- **Status**: Standard Draft (Parent Epic #821, Issue #973)
+> **Deprecation Notice**: This specification is superseded by **[Open Handle Discovery (`open-handle/1`)](protocol/open-handle-discovery.md)**. The legacy `_frank._tcp.<domain>` SRV label and `/.well-known/frank-relay` path are formally deprecated and retired; new deployments MUST publish `TXT _handle.<domain>`, optional `SRV _handle._tcp.<domain>`, and/or `/.well-known/handle.json` (with `/.well-known/cashweb.json` retained solely as a read-only transition fallback).
+
+- **Status**: Superseded by [`docs/protocol/open-handle-discovery.md`](protocol/open-handle-discovery.md) (Historical Parent Epic #821, Issue #973)
 - **Scope**: DNS standards and client resolution algorithms enabling `user@domain` handles to function simultaneously as native Frank cryptographic direct-message endpoints and standard RFC 5321/5322 email addresses.
 
 ---

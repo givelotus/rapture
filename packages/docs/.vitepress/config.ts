@@ -190,7 +190,11 @@ export default withMermaid(
           collapsed: false,
           items: [
             {
-              text: 'Dual-Protocol DNS Routing (SRV + MX)',
+              text: 'Open Handle Discovery (open-handle/1)',
+              link: '/protocol/open-handle-discovery',
+            },
+            {
+              text: 'Dual-Protocol DNS Routing (Legacy SRV + MX)',
               link: '/protocol/dns-routing',
             },
             {
