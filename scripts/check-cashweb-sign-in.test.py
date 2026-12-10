@@ -35,7 +35,14 @@ elif name == "docker" and args[0] == "run":
 elif name == "docker" and args[0] == "port":
     print(os.environ.get("MOCK_LISTENER", "127.0.0.1:24000"))
 elif name == "curl":
-    Path(args[args.index("--output") + 1]).write_text("<h1>Continue with Rapture</h1>")
+    if "--dump-header" in args:
+        Path(args[args.index("--dump-header") + 1]).write_text(
+            "HTTP/1.1 200 OK\r\n"
+            "Cache-Control: no-store\r\n"
+            "Referrer-Policy: no-referrer\r\n"
+            "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\n\r\n"
+        )
+    Path(args[args.index("--output") + 1]).write_text('<main id="frank-connect"></main>')
 elif name == "xvfb-run":
     os.execvp(args[1], args[1:])
 elif name == "node" and "app/test/browser/cashweb-sign-in.mjs" in args:
@@ -81,7 +88,7 @@ class CheckCashWebSignIn(unittest.TestCase):
         self.assertEqual(docker[0][-1], "rapture-pwa:example")
         self.assertEqual(docker[-1], ["rm", "--force", "c0ffee"])
         curl = next(args for tool, args, _ in calls if tool == "curl")
-        self.assertEqual(curl[-1], "http://127.0.0.1:24000/docs/sdks/cashweb-sign-in.html")
+        self.assertEqual(curl[-1], "http://127.0.0.1:24000/connect")
         nodes = [(args, env) for tool, args, env in calls if tool == "node"]
         package_env = next(env for args, env in nodes if "app/scripts/build-extension.mjs" in args)
         browser_env = next(env for args, env in nodes if "app/test/browser/cashweb-sign-in.mjs" in args)

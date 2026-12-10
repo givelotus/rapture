@@ -11,7 +11,7 @@ import ChatInfoView from '../components/panels/ChatInfoView.vue'
 import ChatLayout from '../layouts/ChatLayout.vue'
 
 const mockCopy = jest.fn().mockResolvedValue(undefined)
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: (text: string) => mockCopy(text),
 }))
 
@@ -102,8 +102,8 @@ describe('Chat page bottom bar alignment and message bubble styling (#1043)', ()
   const sfc = fs.readFileSync(path.join(__dirname, 'Chat.vue'), 'utf8')
 
   it('aligns chat input bar container min-height (64px) with sidebar balance footer', () => {
-    expect(sfc).toMatch(/<q-footer[^>]*:height-hint="64"/)
-    expect(sfc).toMatch(/<q-footer[^>]*class="[^"]*chat-footer/)
+    expect(sfc).toMatch(/<UiFooter[^>]*:height-hint="64"/)
+    expect(sfc).toMatch(/<UiFooter[^>]*class="[^"]*chat-footer/)
     expect(sfc).toMatch(
       /\.chat-footer,\s*(\.chat-container > )?\.chat-input-bar\s*\{[^}]*min-height:\s*64px/,
     )

@@ -14,6 +14,7 @@
     :to="to"
     :href="href"
     :target="target"
+    :rel="computedRel"
     :tabindex="computedTabIndex"
     :role="computedRole"
     :aria-disabled="isDisabled ? 'true' : undefined"
@@ -49,6 +50,7 @@ const props = withDefaults(
     to?: RouteLocationRaw
     href?: string
     target?: string
+    rel?: string
     tabindex?: number | string
   }>(),
   {
@@ -62,6 +64,7 @@ const props = withDefaults(
     to: undefined,
     href: undefined,
     target: undefined,
+    rel: undefined,
     tabindex: undefined,
   },
 )
@@ -79,6 +82,12 @@ const rootTag = computed(() => {
   if (props.to !== undefined) return 'router-link'
   if (props.href !== undefined) return 'a'
   return props.tag
+})
+
+const computedRel = computed(() => {
+  if (props.rel) return props.rel
+  if (props.target === '_blank') return 'noopener noreferrer'
+  return undefined
 })
 
 const computedRole = computed(() => {

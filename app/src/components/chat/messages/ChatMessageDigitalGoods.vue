@@ -21,7 +21,7 @@
               displayPrice(entry.priceWei)
             }}</span>
           </div>
-          <q-btn
+          <UiButton
             no-caps
             v-if="confirmingItemId !== entry.itemId"
             :label="$t('digitalGoods.buy')"
@@ -58,7 +58,7 @@
             }}
           </div>
           <div class="q-gutter-xs q-mt-xs">
-            <q-btn
+            <UiButton
               no-caps
               :label="
                 $t('digitalGoods.confirmBuy', {
@@ -72,7 +72,7 @@
               :disable="!!buyingItemId"
               @click="confirmAndBuy(entry)"
             />
-            <q-btn
+            <UiButton
               no-caps
               :label="$t('digitalGoods.cancel')"
               dense
@@ -84,7 +84,7 @@
           </div>
         </div>
       </template>
-      <div v-if="hiddenCount > 0" class="text-caption text-grey">
+      <div v-if="hiddenCount > 0" class="text-caption goods-muted">
         {{
           $t(
             hiddenCount === 1
@@ -124,12 +124,14 @@ import {
 } from '../../../utils/image-data-uri'
 import { shortAddress } from '../../../utils/short-address'
 import { errorNotify } from '../../../utils/notifications'
+import { UiButton } from '../../ui'
 
 // A purchase normally settles within a few seconds; this only frees the guard if nobody answers.
 const BUY_SETTLE_TIMEOUT_MS = 120_000
 
 export default defineComponent({
   name: 'ChatMessageDigitalGoods',
+  components: { UiButton },
   props: {
     item: {
       type: Object as PropType<DigitalGoodsItem>,
@@ -258,3 +260,9 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.goods-muted {
+  color: var(--q-color-text-secondary);
+}
+</style>

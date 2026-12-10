@@ -1,74 +1,84 @@
 <template>
-  <q-btn
-    flat
-    round
-    dense
-    icon="swap_vert"
-    :aria-label="$t('walletPanel.switchNetworkAria')"
-    data-testid="wallet-network-switcher-btn"
+  <UiMenu
+    side="bottom"
+    align="end"
+    content-class="wallet-network-switcher-menu"
+    data-testid="wallet-network-switcher-menu"
   >
-    <q-tooltip>{{ $t('walletPanel.switchNetworkTooltip') }}</q-tooltip>
-    <q-menu
-      anchor="bottom right"
-      self="top right"
-      data-testid="wallet-network-switcher-menu"
-    >
-      <q-list dense style="min-width: 240px; max-width: 300px">
-        <q-item-label header class="text-weight-bold text-caption">
+    <template #trigger>
+      <UiButton
+        flat
+        round
+        dense
+        icon="swap_vert"
+        :aria-label="$t('walletPanel.switchNetworkAria')"
+        :tooltip="$t('walletPanel.switchNetworkTooltip')"
+        data-testid="wallet-network-switcher-btn"
+      />
+    </template>
+    <template #default="{ close }">
+      <UiList dense style="min-width: 240px; max-width: 300px">
+        <div class="text-weight-bold text-caption q-px-sm q-py-xs">
           {{ $t('walletPanel.title') }}
-        </q-item-label>
-        <q-item
+        </div>
+        <UiListItem
           v-for="wallet in visibleWallets"
           :key="wallet.id"
-          v-close-popup
           clickable
+          dense
           :active="selectedWallet === wallet.id"
           active-class="text-primary text-weight-bold"
           :data-testid="`wallet-switch-${wallet.id}`"
-          @click="selectWallet(wallet.id)"
+          @click="selectWallet(wallet.id, close)"
         >
-          <q-item-section avatar style="min-width: 32px">
-            <q-icon :name="wallet.icon" size="20px" />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label class="ellipsis">
-              {{ getCustomName(wallet.id) || $t(wallet.defaultNameKey) }}
-            </q-item-label>
-          </q-item-section>
-          <q-item-section side>
+          <template #avatar>
+            <UiIcon :name="wallet.icon" size="20px" />
+          </template>
+          <div class="ellipsis">
+            {{ getCustomName(wallet.id) || $t(wallet.defaultNameKey) }}
+          </div>
+          <template #side>
             <div class="row items-center no-wrap q-gutter-x-xs">
-              <q-badge
+              <UiBadge
                 v-if="walletIsTestnet(wallet.id)"
                 outline
-                color="amber-9"
+                color="warning"
+                class="text-warning"
                 :label="$t('walletPanel.testnet')"
               />
-              <q-icon
+              <UiIcon
                 v-if="selectedWallet === wallet.id"
                 name="check"
                 color="primary"
                 size="16px"
               />
             </div>
-          </q-item-section>
-        </q-item>
-        <q-separator class="q-my-xs" />
-        <q-item class="q-py-xs">
-          <q-item-section>
-            <q-item-label caption class="text-grey-7">
-              {{ $t('walletPanel.faucetHint') }}
-            </q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-menu>
-  </q-btn>
+          </template>
+        </UiListItem>
+        <UiSeparator class="q-my-xs" />
+        <UiListItem class="q-py-xs" dense>
+          <div class="text-caption wallet-switcher-hint">
+            {{ $t('walletPanel.faucetHint') }}
+          </div>
+        </UiListItem>
+      </UiList>
+    </template>
+  </UiMenu>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  UiBadge,
+  UiButton,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiMenu,
+  UiSeparator,
+} from 'src/components/ui'
 import { useWalletNames } from '../../composables/useWalletNames'
 import { walletSupport } from '../../utils/wallet-support'
 import { MAIN_WALLET_ID, WALLET_CONFIGS } from '../../utils/wallet-configs'
@@ -99,8 +109,15 @@ function walletIsTestnet(walletId: string): boolean {
   return walletSupport(walletId, isTestnet.value).entry?.isTestnet ?? false
 }
 
-function selectWallet(walletId: string) {
+function selectWallet(walletId: string, close?: () => void) {
+  close?.()
   // Another network of the same Wallet screen: it takes this entry, it does not stack.
   void router.replace(`/wallet/${walletId || MAIN_WALLET_ID}`)
 }
 </script>
+
+<style lang="scss" scoped>
+.wallet-switcher-hint {
+  color: var(--q-color-text-secondary);
+}
+</style>

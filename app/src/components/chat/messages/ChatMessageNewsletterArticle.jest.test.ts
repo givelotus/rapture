@@ -37,32 +37,10 @@ function mountArticle(item: ApplicationMessageItem = makeItem()) {
     props: { item },
     global: {
       stubs: {
-        QBadge: {
-          template: '<span class="q-badge-stub"><slot /></span>',
-        },
-        QBtn: {
-          props: ['label', 'icon'],
-          emits: ['click'],
-          template:
-            '<button type="button" @click="$emit(\'click\', $event)">{{ label }}<slot /></button>',
-        },
-        QDialog: {
-          props: ['modelValue'],
-          emits: ['update:modelValue'],
-          template:
-            '<div v-if="modelValue" class="q-dialog-stub"><slot /></div>',
-        },
-        QCard: {
-          template: '<div class="q-card-stub"><slot /></div>',
-        },
-        QCardSection: {
-          template: '<div class="q-card-section-stub"><slot /></div>',
-        },
-        QCardActions: {
-          template: '<div class="q-card-actions-stub"><slot /></div>',
-        },
-        QSeparator: {
-          template: '<hr />',
+        UiDialog: {
+          props: ['open'],
+          emits: ['update:open'],
+          template: '<div v-if="open" class="ui-dialog-stub"><slot /></div>',
         },
       },
     },

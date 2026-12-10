@@ -18,6 +18,7 @@ export interface ResendWebhookHttpOptions {
   readonly wkd?: WkdHttpHandlerOptions;
   readonly securePortal?: SecureMessagePortal;
   readonly checkoutServer?: CheckoutServer;
+  readonly directoryUrl?: string;
   readonly relayUrl?: string;
   readonly mailGatewayDomain?: string;
   readonly network?: string;
@@ -87,7 +88,10 @@ export class ResendWebhookHttp {
       outgoing.writeHead(this.ready ? 200 : 503).end();
       return;
     }
-    if (incoming.url === '/.well-known/cashweb.json') {
+    if (
+      incoming.url === '/.well-known/handle.json' ||
+      incoming.url === '/.well-known/cashweb.json'
+    ) {
       incoming.resume();
       if (incoming.method === 'OPTIONS') {
         outgoing.writeHead(204, {
@@ -110,8 +114,12 @@ export class ResendWebhookHttp {
         this.options.relayUrl ??
         (mailGateway ? `https://relay.${mailGateway}` : this.address());
       const network = this.options.network ?? 'monad-testnet';
+      const isOpenHandle = incoming.url === '/.well-known/handle.json';
       const body = JSON.stringify({
         version: 1,
+        ...(isOpenHandle && this.options.directoryUrl
+          ? { directory: this.options.directoryUrl }
+          : {}),
         relay,
         ...(mailGateway ? { mail_gateway: mailGateway } : {}),
         network,

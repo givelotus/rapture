@@ -1,11 +1,11 @@
 /** @jest-environment jsdom */
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import AddressText from './AddressText.vue'
 import { addressCopiedNotify } from '../utils/notifications'
 
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: jest.fn(() => Promise.resolve()),
 }))
 jest.mock('../utils/notifications', () => ({
@@ -45,10 +45,6 @@ function mountAddress() {
     props: { address, copyable: true },
     global: {
       mocks: { $t: (key: string) => key },
-      stubs: {
-        QTooltip: { template: '<div><slot /></div>' },
-        QBtn: { template: '<button />' },
-      },
     },
   })
   let width = 400
@@ -133,10 +129,6 @@ it('widens again when its box is sized by its content (a History transaction has
     props: { address, copyable: true },
     global: {
       mocks: { $t: (key: string) => key },
-      stubs: {
-        QTooltip: { template: '<div><slot /></div>' },
-        QBtn: { template: '<button />' },
-      },
     },
   })
   let room = 400

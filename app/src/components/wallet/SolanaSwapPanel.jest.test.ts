@@ -58,15 +58,16 @@ function translator(messages: unknown) {
 
 const passthrough = { template: '<div><slot /></div>' }
 const stubs = {
-  QCard: passthrough,
-  QCardSection: passthrough,
-  QList: passthrough,
-  QItem: passthrough,
-  QItemSection: passthrough,
-  QSpinner: { template: '<i />' },
-  QIcon: { template: '<i />' },
-  QBanner: { template: '<div><slot /><slot name="action" /></div>' },
-  QInput: {
+  UiCard: passthrough,
+  UiCardSection: passthrough,
+  UiList: passthrough,
+  UiListItem: {
+    template: '<div><slot /><slot name="side" /></div>',
+  },
+  UiSpinner: { template: '<i />' },
+  UiIcon: { template: '<i />' },
+  UiBanner: { template: '<div><slot /><slot name="action" /></div>' },
+  UiInput: {
     props: ['modelValue', 'error', 'errorMessage', 'readonly'],
     emits: ['update:modelValue'],
     template: `<div>
@@ -75,7 +76,7 @@ const stubs = {
       <span v-if="error" class="field-error">{{ errorMessage }}</span>
     </div>`,
   },
-  QSelect: {
+  UiSelect: {
     props: ['modelValue', 'options'],
     emits: ['update:modelValue'],
     template: `<select :value="modelValue"
@@ -83,15 +84,9 @@ const stubs = {
       <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
     </select>`,
   },
-  QBtn: {
+  UiButton: {
     props: ['label', 'disable'],
     template: '<button :disabled="disable">{{ label }}<slot /></button>',
-  },
-  QBtnToggle: {
-    props: ['modelValue', 'options'],
-    emits: ['update:modelValue'],
-    template: `<div><button v-for="o in options" :key="o.value" :data-value="o.value"
-      @click="$emit('update:modelValue', o.value)">{{ o.label }}</button></div>`,
   },
 }
 

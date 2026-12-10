@@ -40,9 +40,9 @@ function collectReferencedIconNames(): string[] {
   for (const file of files) {
     const content = fs.readFileSync(file, 'utf8')
 
-    // 1. Static <q-icon name="..."> and <UiIcon name="..."> (exclude :name="...")
+    // 1. Static <UiIcon name="..."> (exclude :name="...")
     for (const match of content.matchAll(
-      /<(?:q-icon|UiIcon|ui-icon)\b[^>]*?(?<![:\w-])name="([a-z0-9_]+)"/g,
+      /<(?:UiIcon|ui-icon)\b[^>]*?(?<![:\w-])name="([a-z0-9_]+)"/g,
     )) {
       names.add(match[1])
     }
@@ -94,8 +94,40 @@ describe('UI Icon SVG Registry (C9)', () => {
       expect(parsed).not.toBeNull()
       expect(parsed?.viewBox).toBeTruthy()
       expect(parsed?.paths.length).toBeGreaterThan(0)
+      for (const segment of parsed?.paths ?? []) {
+        expect(segment.d).toMatch(/^[Mm]\s*[-+]?(?:\d|\.\d)/)
+      }
       expect(spec.length).toBeGreaterThan(0)
     }
+  })
+
+  it('resolves m-prefixed Material icons (menu, mail, menu_book, more_vert) to real SVG paths and rejects unknown names', () => {
+    for (const name of ['menu', 'mail', 'menu_book', 'more_vert']) {
+      expect(isRawSvgPathSpec(name)).toBe(false)
+      const parsed = resolveSvgIcon(name)
+      expect(parsed).not.toBeNull()
+      expect(parsed?.paths.length).toBeGreaterThan(0)
+      for (const segment of parsed?.paths ?? []) {
+        expect(segment.d).toMatch(/^[Mm]\s*[-+]?(?:\d|\.\d)/)
+        expect(segment.d).not.toBe(name)
+      }
+
+      const wrapper = mount(UiIcon, { props: { name } })
+      expect(wrapper.attributes('data-icon-name')).toBe(name)
+      const paths = wrapper.findAll('path')
+      expect(paths.length).toBeGreaterThan(0)
+      for (const pathEl of paths) {
+        expect(pathEl.attributes('d')).toMatch(/^[Mm]\s*[-+]?(?:\d|\.\d)/)
+      }
+      wrapper.unmount()
+    }
+
+    expect(isRawSvgPathSpec('missing_icon')).toBe(false)
+    expect(isRawSvgPathSpec('Menu')).toBe(false)
+    expect(resolveSvgIcon('missing_icon')).toBeNull()
+    const unknownWrapper = mount(UiIcon, { props: { name: 'missing_icon' } })
+    expect(unknownWrapper.find('svg').exists()).toBe(false)
+    unknownWrapper.unmount()
   })
 
   it('parses raw M...|viewBox SVG path specs for FA_PLUG_ICON and FA_PLUG_CIRCLE_PLUS_ICON', () => {
@@ -132,9 +164,25 @@ describe('UI Icon SVG Registry (C9)', () => {
       },
     })
     expect(rawWrapper.find('svg').attributes('viewBox')).toBe('0 0 576 512')
+    expect(rawWrapper.find('svg').attributes('fill')).toBe('currentColor')
+    const rawPaths = rawWrapper.findAll('path')
+    expect(rawPaths.length).toBe(1)
+    expect(rawPaths[0].attributes('d')).toMatch(/^M96 0/)
     expect(rawWrapper.attributes('role')).toBe('img')
     expect(rawWrapper.attributes('aria-label')).toBe('Install extension')
     expect(rawWrapper.attributes('aria-hidden')).toBeUndefined()
     rawWrapper.unmount()
+
+    const plugWrapper = mount(UiIcon, {
+      props: {
+        name: FA_PLUG_ICON,
+        size: '18px',
+      },
+    })
+    expect(plugWrapper.find('svg').attributes('viewBox')).toBe('0 0 384 512')
+    expect(plugWrapper.find('svg').attributes('fill')).toBe('currentColor')
+    expect(plugWrapper.findAll('path')).toHaveLength(1)
+    expect(plugWrapper.find('path').attributes('d')).toMatch(/^M96 0/)
+    plugWrapper.unmount()
   })
 })

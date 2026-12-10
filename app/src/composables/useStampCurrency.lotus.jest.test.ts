@@ -174,16 +174,6 @@ jest.mock('vue-router', () => ({
   useRoute: () => ({ path: '/chat', fullPath: '/chat', query: {}, params: {} }),
 }))
 
-jest.mock('quasar', () => ({
-  colors: { getPaletteColor: () => '#000000' },
-  debounce: (fn: unknown) => fn,
-  QScrollArea: {},
-  useQuasar: () => ({
-    dark: { isActive: false },
-    screen: { width: 1200 },
-  }),
-}))
-
 import {
   createEvmStampCurrencyDescriptor,
   createLotusStampCurrencyDescriptor,
@@ -424,22 +414,13 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
         stampCurrency: lotusCurrency,
       },
       global: {
-        components: {
-          QToolbar: slotted('div'),
-          QBtn: slotted('button'),
-          QMenu: slotted('div'),
-          QTooltip: slotted('span'),
-          QList: slotted('div'),
-          QItem: slotted('div'),
-          QItemSection: slotted('div'),
-          QIcon: slotted('i'),
-          QInput: QInputStub,
-          QSlider: slotted('div'),
-          QBadge: slotted('span'),
-          QSpace: slotted('div'),
-          QSpinnerDots: slotted('span'),
+        stubs: {
+          UiMenu: {
+            template:
+              '<div><slot name="trigger" /><slot :close="() => {}" /></div>',
+          },
+          UiTooltip: { template: '<span><slot /></span>' },
         },
-        directives: { 'close-popup': {} },
         mocks: { $t: translate },
       },
     })
@@ -534,7 +515,6 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
           $t: translate,
           $route: { params: {} },
           $router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
-          $q: { dark: { isActive: false } },
         },
       },
     })

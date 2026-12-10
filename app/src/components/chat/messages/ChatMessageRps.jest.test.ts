@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive } from 'vue'
 
 import type { RpsItem } from '@frank/cashweb/types/messages'
@@ -70,7 +69,7 @@ function passthrough(tag: string) {
 }
 
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,
@@ -216,7 +215,7 @@ describe('ChatMessageRps.vue', () => {
       '0.04284 MON',
     )
     const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MON' })
-    await wrapper.get('[data-testid="rps-wager-input"]').setValue('0.03')
+    await wrapper.get('[data-testid="rps-wager-input"] input').setValue('0.03')
     // Said on the card, and the moves are disabled while the stake is invalid.
     expect(wrapper.get('[data-testid="rps-stake-error"]').text()).toBe(why)
     for (const move of ['rock', 'paper', 'scissors'])
@@ -228,7 +227,9 @@ describe('ChatMessageRps.vue', () => {
     expect(wrapper.emitted('sendFollowUp')).toBeUndefined()
     expect(notified.map(error => error.message)).toEqual([why])
     expect(shown).toEqual([why])
-    await wrapper.get('[data-testid="rps-wager-input"]').setValue('0.04284')
+    await wrapper
+      .get('[data-testid="rps-wager-input"] input')
+      .setValue('0.04284')
     expect(wrapper.find('[data-testid="rps-stake-error"]').exists()).toBe(false)
     expect(
       wrapper.get('[data-testid="rps-paper"]').attributes('disabled'),

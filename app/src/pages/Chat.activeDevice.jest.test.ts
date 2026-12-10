@@ -26,13 +26,6 @@ jest.mock('../utils/own-address', () => ({
   sameCanonicalAddress: (a?: string, b?: string) =>
     !!a && !!b && a.toLowerCase() === b.toLowerCase(),
 }))
-jest.mock('quasar', () => {
-  const actual = jest.requireActual<Record<string, unknown>>('quasar')
-  return {
-    ...actual,
-    useQuasar: () => ({ platform: { is: { mobile: false } } }),
-  }
-})
 
 const PEER = '0x3e3e3e3e3e3E3E3E3e3e3E3E3e3e3E3E3e3E3E3e'
 
@@ -192,7 +185,6 @@ function mountChat(host: HTMLElement = document.body) {
         QFooter: passthrough(),
         QBtn: passthrough('button'),
       },
-      directives: { 'touch-swipe': {} },
       stubs: {
         ChatInput: InputStub,
         ChatBannerStack: Blank,
@@ -201,7 +193,6 @@ function mountChat(host: HTMLElement = document.body) {
       },
       mocks: {
         $route: { params: { address: PEER } },
-        $q: { dark: { isActive: false } },
         $t: (key: string) => key,
       },
     },

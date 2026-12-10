@@ -9,19 +9,17 @@
     "
     class="negotiation-recovery-indicator"
   >
-    <q-btn
-      flat
-      dense
-      round
-      size="sm"
-      icon="sync_problem"
-      color="warning"
-      :aria-label="$t(`negotiationRecovery.${status.snapshot.state}`)"
-    >
-      <q-tooltip>{{
-        $t(`negotiationRecovery.${status.snapshot.state}`)
-      }}</q-tooltip>
-    </q-btn>
+    <UiTooltip :content="$t(`negotiationRecovery.${status.snapshot.state}`)">
+      <UiButton
+        flat
+        dense
+        round
+        size="sm"
+        icon="sync_problem"
+        color="warning"
+        :aria-label="$t(`negotiationRecovery.${status.snapshot.state}`)"
+      />
+    </UiTooltip>
     <span
       data-testid="negotiation-recovery-status"
       class="q-sr-only"
@@ -33,9 +31,11 @@
 </template>
 <script lang="ts">
 import { defineComponent } from 'vue'
+import { UiButton, UiTooltip } from 'src/components/ui'
 import { negotiationRecoveryStatus as status } from '../../utils/negotiation-recovery'
 export default defineComponent({
   name: 'NegotiationRecoveryIndicator',
+  components: { UiButton, UiTooltip },
   setup: () => ({ status }),
 })
 </script>

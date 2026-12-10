@@ -38,18 +38,18 @@ function mountAddTopic(messages: Record<string, unknown> = enUS) {
     global: {
       mocks: { $t: makeT(messages) },
       stubs: {
-        QPageContainer: { template: '<div><slot /></div>' },
-        QPage: { template: '<div><slot /></div>' },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QInput: {
+        UiPageContainer: { template: '<div><slot /></div>' },
+        UiPage: { template: '<div><slot /></div>' },
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiCardActions: { template: '<div><slot /></div>' },
+        UiInput: {
           props: ['modelValue', 'outlined', 'filled', 'placeholder'],
           methods: { focus: jest.fn() },
           template:
             '<input :data-outlined="outlined !== undefined ? String(outlined) : undefined" :data-filled="filled !== undefined ? String(filled) : undefined" :placeholder="placeholder" :value="modelValue" />',
         },
-        QBtn: {
+        UiButton: {
           props: ['label', 'color', 'flat', 'disable'],
           template:
             '<button :data-color="color" :data-flat="flat !== undefined ? String(flat) : undefined" :disabled="disable">{{ label }}</button>',

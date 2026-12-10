@@ -1,37 +1,44 @@
 <template>
-  <q-banner
+  <UiBanner
     v-if="dappRecoveryError"
     class="bg-negative text-white"
     data-test="dapp-recovery-error"
   >
     {{ $t('dappRecovery.pending') }} {{ dappRecoveryError }}
-    <template #action
-      ><q-btn flat :label="$t('dappRecovery.retry')" @click="retryDappRecovery"
-    /></template>
-  </q-banner>
-  <q-dialog v-model="contactBookOpen">
-    <contact-book-dialog :contact-click="contactClicked" />
-  </q-dialog>
+    <template #action>
+      <UiButton
+        flat
+        :label="$t('dappRecovery.retry')"
+        @click="retryDappRecovery"
+      />
+    </template>
+  </UiBanner>
+  <UiDialog v-model:open="contactBookOpen" hide-header>
+    <contact-book-dialog
+      :contact-click="contactClicked"
+      @close="contactBookOpen = false"
+    />
+  </UiDialog>
 
   <!-- Yielded Standby Overlay -->
-  <q-dialog :model-value="tabCoordinator.isYielded" persistent>
-    <q-card style="min-width: 320px; max-width: 480px" class="q-pa-md">
-      <q-card-section class="row items-center q-pb-none">
-        <q-avatar icon="tab" color="primary" text-color="white" />
+  <UiDialog :open="tabCoordinator.isYielded" persistent hide-header>
+    <UiCard style="min-width: 320px; max-width: 480px" class="q-pa-md">
+      <UiCardSection class="row items-center q-pb-none">
+        <UiAvatar icon="tab" color="primary" text-color="white" />
         <div class="text-h6 q-ml-md">
           {{ $t('accountRecovery.frank_is_open_in_another_tab') }}
         </div>
-      </q-card-section>
-      <q-card-section class="q-pt-md">
+      </UiCardSection>
+      <UiCardSection class="q-pt-md">
         <p class="text-body2 text-grey-8">
           {{ $t('accountRecovery.tab_yielded_notice') }}
         </p>
         <p class="text-body2 text-grey-8">
           {{ $t('accountRecovery.multi_tab_notice') }}
         </p>
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn
+      </UiCardSection>
+      <UiCardActions align="right">
+        <UiButton
           color="primary"
           no-caps
           :loading="tabCoordinator.isTakingOver"
@@ -39,9 +46,9 @@
           data-test="overlay-use-frank-here"
           @click="takeoverHere"
         />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      </UiCardActions>
+    </UiCard>
+  </UiDialog>
 
   <router-view @setupCompleted="setupConnections" />
 </template>
@@ -78,6 +85,15 @@ import { hasOpenOverlay, navigationPending } from 'src/utils/navigation'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
 
 import ContactBookDialog from 'src/components/dialogs/ContactBookDialog.vue'
+import {
+  UiAvatar,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiDialog,
+} from 'src/components/ui'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { accountSession, accountStatus } from './accounts/session'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
@@ -230,6 +246,13 @@ async function provideSitePersonasToExtension() {
 export default defineComponent({
   components: {
     ContactBookDialog,
+    UiAvatar,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiDialog,
   },
   setup() {
     // AVU values stand beside balances and amounts on every screen: the oracle feed is
@@ -851,13 +874,11 @@ export default defineComponent({
     },
   },
   created() {
-    this.$q.dark.set(this.darkMode)
     applyTheme(this.theme, this.darkMode)
     // Restores the persisted locale (ticket #156) -- `appearanceStore.restored` is already
     // awaited by boot/setup-apis.ts before the app ever mounts, so `this.locale` here is already
     // the real saved value, not the store's just-initialized default.
     void applyLocale({
-      $q: this.$q,
       setI18nLocale: value => {
         if (this.$i18n) {
           this.$i18n.locale = value

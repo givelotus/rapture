@@ -9,7 +9,9 @@ describe('forum card width', () => {
   test.each(forumCards)('%s leaves width to the full block container', file => {
     const source = readFileSync(resolve(__dirname, file), 'utf8')
     const { descriptor } = parse(source)
-    const rootCard = descriptor.template?.content.match(/<q-card\b[^>]*>/)?.[0]
+    const rootCard = descriptor.template?.content.match(
+      /<(?:UiCard|ui-card)\b[^>]*>/,
+    )?.[0]
     const scopedCss = descriptor.styles.map(style => style.content).join('\n')
 
     expect(rootCard).toBeDefined()
@@ -44,11 +46,13 @@ describe('forum page width', () => {
 
   test('ForumLayout scroll area hosts the forum routes with the shared gutter', () => {
     const template = layout.template?.content ?? ''
-    const scrollArea = template.match(/<q-scroll-area\b[^>]*>/)?.[0]
+    const scrollArea = template.match(
+      /<(?:UiScrollArea|ui-scroll-area)\b[^>]*>/,
+    )?.[0]
     expect(scrollArea).toContain('q-px-sm')
     expect(scrollArea).toContain('full-width')
     expect(template).toMatch(
-      /<q-scroll-area[\s\S]*<router-view[\s\S]*<\/q-scroll-area>/,
+      /<(?:UiScrollArea|ui-scroll-area)[\s\S]*<router-view[\s\S]*<\/(?:UiScrollArea|ui-scroll-area)>/,
     )
   })
 

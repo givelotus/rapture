@@ -60,7 +60,7 @@ import {
   type EcashStealthCustody,
 } from '@frank/wallet/ecash-stealth'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
-import { Platform } from 'quasar'
+import { isCapacitorRuntime, isCordovaRuntime } from 'src/utils/platform'
 import type { DomainRoot } from '@frank/domain-roots'
 import {
   decodeRecoveryDescriptor,
@@ -1952,7 +1952,7 @@ export const accountSession = createAccountSession({
     // Electron uses the same isolated-renderer IndexedDB/WebCrypto custody,
     // verified with packaged process-crash and reopen tests. Mobile webviews
     // have not passed these capability checks.
-    if (Platform.is.capacitor || Platform.is.cordova)
+    if (isCapacitorRuntime() || isCordovaRuntime())
       return Promise.reject(new CustodyError('unavailable'))
     return openLocalAccountCustody()
   },

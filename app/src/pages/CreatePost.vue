@@ -1,15 +1,6 @@
 <template>
-  <!-- Real bug found live: this page used to wrap itself in its own <q-page-container><q-page>,
-  but it's already rendered inside ForumLayout.vue's own <q-page-container><q-page><router-view />
-  -- ForumLayout is the actual layout for every route nested under it (see routes.ts: 'forum's
-  children include this page, Forum.vue, and ForumPost.vue). Quasar's q-page-container computes
-  its content offset from the single shared q-layout instance (the outer MainLayout.vue's), so
-  nesting a second one here double-applied that offset calculation -- the visible symptom was the
-  whole form rendering shifted right with a large empty gap on the left, worse the narrower the
-  actual available width. Neither Forum.vue nor ForumPost.vue (the other two pages under this same
-  layout) wrap themselves this way -- this page was the only one that did, confirmed by checking
-  both siblings before making this change. -->
-  <q-card class="q-ma-none q-pa-sm">
+  <!-- Rendered inside ForumLayout.vue's page container; do not nest a second layout container. -->
+  <UiCard class="q-ma-none q-pa-sm">
     <div
       v-if="parentDigest && !parentMessage"
       class="q-pa-md"
@@ -23,7 +14,7 @@
       <span v-else>
         {{ $t('stampPreparation.replyParentUnavailable') }}
       </span>
-      <q-btn
+      <UiButton
         ref="retryParentButton"
         class="q-ml-sm"
         flat
@@ -35,9 +26,9 @@
         data-test="retry-parent"
       />
     </div>
-    <q-form @submit="post">
-      <q-card-section>
-        <q-input
+    <UiForm @submit="post">
+      <UiCardSection>
+        <UiInput
           :label="$t('forum.offering')"
           v-model="offering"
           data-test="post-offering"
@@ -46,158 +37,155 @@
           lazy-rules
           @update:model-value="offeringEdited = true"
         />
-        <q-select
+        <UiCombobox
           :label="$t('forum.topic')"
+          :placeholder="$t('forum.topic')"
           data-test="post-topic"
-          :disable="!!parentDigest"
+          :disabled="!!parentDigest"
           :model-value="topic"
-          @update:model-value="setTopic"
-          @input-value="markTopicEdited"
-          :options="topics"
-          @filter="filterTopics"
-          use-input
-          @new-value="createValue"
-          new-value-mode="add-unique"
-          input-debounce="0"
+          :options="filteredTopics"
+          :empty-text="$t('forum.noResults')"
+          allow-custom
           :rules="[validateTopicRule]"
           lazy-rules
-        >
-          <template #no-option>
-            <q-item>
-              <q-item-section class="text-grey">{{
-                $t('forum.noResults')
-              }}</q-item-section>
-            </q-item>
-          </template>
-        </q-select>
-        <q-input
+          @update:model-value="setTopic"
+          @update:search-term="onTopicSearchTerm"
+          @create-value="handleCreateTopic"
+        />
+        <UiInput
           :label="$t('forum.postTitle')"
           v-model="title"
           data-test="post-title"
         />
-        <q-input
+        <UiInput
           :label="$t('forum.url')"
           v-model="url"
           data-test="post-url"
-          :rules="[val => !val || validateUrl(val) || $t('forum.invalidUrl')]"
+          :rules="[
+            val => !val || validateUrl(String(val)) || $t('forum.invalidUrl'),
+          ]"
           lazy-rules
         />
         <!-- Ticket feedback (real, direct): the side-by-side Message/Preview split used Quasar's
         row/col grid (col-md / col-md-6), which breakpoints off the *viewport* width, not this
         card's own width -- so it went side-by-side even when the card itself was narrow, squeezing
         both halves uncomfortably. Stacked vertically instead, always, regardless of viewport. -->
-        <q-card-section class="col-12 q-pa-none">
+        <UiCardSection class="col-12 q-pa-none">
           <div
             class="post-editor-toolbar row items-center q-gutter-xs q-pt-sm q-pb-xs"
             role="toolbar"
             :aria-label="$t('forum.editor.toolbar')"
           >
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="format_bold"
-              :aria-label="$t('a11y.formatBold')"
-              data-test="format-bold"
-              @mousedown.prevent
-              @click="applyFormat('bold')"
-            >
-              <q-tooltip>{{ $t('forum.editor.bold') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="format_italic"
-              :aria-label="$t('a11y.formatItalic')"
-              data-test="format-italic"
-              @mousedown.prevent
-              @click="applyFormat('italic')"
-            >
-              <q-tooltip>{{ $t('forum.editor.italic') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="title"
-              :aria-label="$t('a11y.formatHeading')"
-              data-test="format-heading"
-              @mousedown.prevent
-              @click="applyFormat('heading')"
-            >
-              <q-tooltip>{{ $t('forum.editor.heading') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="format_quote"
-              :aria-label="$t('a11y.formatQuote')"
-              data-test="format-quote"
-              @mousedown.prevent
-              @click="applyFormat('quote')"
-            >
-              <q-tooltip>{{ $t('forum.editor.quote') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="code"
-              :aria-label="$t('a11y.formatCode')"
-              data-test="format-code"
-              @mousedown.prevent
-              @click="applyFormat('code')"
-            >
-              <q-tooltip>{{ $t('forum.editor.code') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="format_list_bulleted"
-              :aria-label="$t('a11y.formatBullet')"
-              data-test="format-bullet"
-              @mousedown.prevent
-              @click="applyFormat('bullet')"
-            >
-              <q-tooltip>{{ $t('forum.editor.bullet') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="link"
-              :aria-label="$t('a11y.formatLink')"
-              data-test="format-link"
-              @mousedown.prevent
-              @click="applyFormat('link')"
-            >
-              <q-tooltip>{{ $t('forum.editor.link') }}</q-tooltip>
-            </q-btn>
-            <q-separator vertical inset class="q-mx-xs" />
-            <q-btn
-              flat
-              dense
-              round
-              size="sm"
-              icon="image"
-              :aria-label="$t('a11y.attachPostImage')"
-              :loading="attachingImage"
-              data-test="attach-post-image"
-              @mousedown.prevent
-              @click="triggerImageUpload"
-            >
-              <q-tooltip>{{ $t('forum.editor.attachImage') }}</q-tooltip>
-            </q-btn>
+            <UiTooltip :text="$t('forum.editor.bold')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="format_bold"
+                :aria-label="$t('a11y.formatBold')"
+                data-test="format-bold"
+                @mousedown.prevent
+                @click="applyFormat('bold')"
+              />
+            </UiTooltip>
+            <UiTooltip :text="$t('forum.editor.italic')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="format_italic"
+                :aria-label="$t('a11y.formatItalic')"
+                data-test="format-italic"
+                @mousedown.prevent
+                @click="applyFormat('italic')"
+              />
+            </UiTooltip>
+            <UiTooltip :text="$t('forum.editor.heading')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="title"
+                :aria-label="$t('a11y.formatHeading')"
+                data-test="format-heading"
+                @mousedown.prevent
+                @click="applyFormat('heading')"
+              />
+            </UiTooltip>
+            <UiTooltip :text="$t('forum.editor.quote')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="format_quote"
+                :aria-label="$t('a11y.formatQuote')"
+                data-test="format-quote"
+                @mousedown.prevent
+                @click="applyFormat('quote')"
+              />
+            </UiTooltip>
+            <UiTooltip :text="$t('forum.editor.code')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="code"
+                :aria-label="$t('a11y.formatCode')"
+                data-test="format-code"
+                @mousedown.prevent
+                @click="applyFormat('code')"
+              />
+            </UiTooltip>
+            <UiTooltip :text="$t('forum.editor.bullet')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="format_list_bulleted"
+                :aria-label="$t('a11y.formatBullet')"
+                data-test="format-bullet"
+                @mousedown.prevent
+                @click="applyFormat('bullet')"
+              />
+            </UiTooltip>
+            <UiTooltip :text="$t('forum.editor.link')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="link"
+                :aria-label="$t('a11y.formatLink')"
+                data-test="format-link"
+                @mousedown.prevent
+                @click="applyFormat('link')"
+              />
+            </UiTooltip>
+            <UiSeparator
+              vertical
+              inset
+              class="q-mx-xs post-editor-toolbar-divider"
+            />
+            <UiTooltip :text="$t('forum.editor.attachImage')">
+              <UiButton
+                flat
+                dense
+                round
+                size="sm"
+                icon="image"
+                :aria-label="$t('a11y.attachPostImage')"
+                :loading="attachingImage"
+                data-test="attach-post-image"
+                @mousedown.prevent
+                @click="triggerImageUpload"
+              />
+            </UiTooltip>
             <input
               ref="imageFileInput"
               type="file"
@@ -212,30 +200,33 @@
             class="attachment-chips-bar row items-center q-gutter-xs q-py-xs"
             data-test="attachment-chips-bar"
           >
-            <q-chip
+            <UiTooltip
               v-for="att in attachments"
               :key="att.id"
-              removable
-              dense
-              outline
-              color="primary"
-              data-test="attachment-chip"
-              :data-attachment-id="att.id"
-              @remove="removeAttachment(att.id)"
+              :text="$t('forum.editor.removeAttachment')"
             >
-              <q-avatar size="18px" square class="q-mr-xs">
-                <img :src="att.dataUrl" alt="" />
-              </q-avatar>
-              <span class="ellipsis" style="max-width: 140px">{{
-                att.name
-              }}</span>
-              <span class="text-caption text-grey q-ml-xs"
-                >({{ formatAttachmentSize(att.sizeBytes) }})</span
+              <UiChip
+                removable
+                dense
+                outline
+                color="primary"
+                data-test="attachment-chip"
+                :data-attachment-id="att.id"
+                @remove="removeAttachment(att.id)"
               >
-              <q-tooltip>{{ $t('forum.editor.removeAttachment') }}</q-tooltip>
-            </q-chip>
+                <UiAvatar size="18px" square class="q-mr-xs">
+                  <img :src="att.dataUrl" alt="" />
+                </UiAvatar>
+                <span class="ellipsis" style="max-width: 140px">{{
+                  att.name
+                }}</span>
+                <span class="text-caption create-post-muted q-ml-xs"
+                  >({{ formatAttachmentSize(att.sizeBytes) }})</span
+                >
+              </UiChip>
+            </UiTooltip>
           </div>
-          <q-input
+          <UiInput
             ref="messageInput"
             :label="$t('forum.message')"
             v-model="message"
@@ -244,31 +235,31 @@
             @paste="onMessagePaste"
             @drop.prevent="onMessageDrop"
           />
-        </q-card-section>
+        </UiCardSection>
 
-        <q-card-section class="col-12 q-pa-none q-pt-md" v-show="message">
+        <UiCardSection class="col-12 q-pa-none q-pt-md" v-show="message">
           <div class="text-weight-bold text-caption">
             {{ $t('forum.messagePreview') }}
           </div>
-          <q-card-section class="q-pa-none q-pt-xs">
+          <UiCardSection class="q-pa-none q-pt-xs">
             <span class="mdstyle" v-external-images v-html="markedMessage" />
-          </q-card-section>
-        </q-card-section>
-      </q-card-section>
-      <q-card-actions align="right">
+          </UiCardSection>
+        </UiCardSection>
+      </UiCardSection>
+      <UiCardActions align="right">
         <div
           v-if="preparationStatus"
           class="text-caption q-mr-sm row items-center"
           role="status"
           data-test="post-status"
         >
-          <q-spinner-dots
+          <UiSpinner
             v-if="!postSlow"
             size="1.2em"
             color="primary"
             class="q-mr-xs"
           />
-          <q-icon v-else name="hourglass_empty" class="q-mr-xs" />
+          <UiIcon v-else name="hourglass_empty" class="q-mr-xs" />
           <span>{{ preparationStatus }}</span>
         </div>
         <div
@@ -277,7 +268,7 @@
           role="alert"
           data-test="post-failed"
         >
-          <q-icon name="error_outline" class="q-mr-xs" />
+          <UiIcon name="error_outline" class="q-mr-xs" />
           <span>{{ postFailure }}</span>
         </div>
         <div
@@ -288,7 +279,7 @@
         >
           {{ $t('stampPreparation.postOutcomeUnknown') }}
         </div>
-        <q-btn
+        <UiButton
           v-if="outcomeUnknown"
           :label="$t('stampPreparation.refreshStatus')"
           data-test="post-status-refresh"
@@ -296,7 +287,7 @@
           :disable="refreshingStatus"
           @click="refreshPostStatus"
         />
-        <q-btn
+        <UiButton
           ref="composeFocusTarget"
           @click="back"
           flat
@@ -306,7 +297,7 @@
           :disable="posting"
           data-test="compose-focus-target"
         />
-        <q-btn
+        <UiButton
           type="submit"
           data-test="post-submit"
           :label="$t('forum.post')"
@@ -320,26 +311,41 @@
           "
           :loading="posting"
         />
-      </q-card-actions>
-    </q-form>
-  </q-card>
+      </UiCardActions>
+    </UiForm>
+  </UiCard>
 
-  <q-card class="q-ma-sm" v-if="parentMessage">
-    <q-card-section>{{ $t('forum.replyingTo') }}</q-card-section>
+  <UiCard class="q-ma-sm" v-if="parentMessage">
+    <UiCardSection>{{ $t('forum.replyingTo') }}</UiCardSection>
     <a-message
       :message="parentMessage"
       :show-replies="false"
       :show-parent-link="false"
       :compact="true"
     />
-  </q-card>
+  </UiCard>
 </template>
 
 <script lang="ts">
 import { goBack } from 'src/utils/navigation'
+import { isDarkTheme } from 'src/utils/theme'
 import { defineComponent, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import type { QSelectProps } from 'quasar'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiChip,
+  UiCombobox,
+  UiForm,
+  UiIcon,
+  UiInput,
+  UiSeparator,
+  UiSpinner,
+  UiTooltip,
+} from 'src/components/ui'
 
 import { renderMarkdown } from '../utils/markdown'
 import { vExternalImages } from '../utils/external-images'
@@ -429,6 +435,19 @@ export default defineComponent({
   directives: { externalImages: vExternalImages },
   components: {
     AMessage,
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiChip,
+    UiCombobox,
+    UiForm,
+    UiIcon,
+    UiInput,
+    UiSeparator,
+    UiSpinner,
+    UiTooltip,
   },
   emits: ['setTopic'],
   props: {},
@@ -457,6 +476,8 @@ export default defineComponent({
         !parentDigest && savedDraft?.topLevelTopicWasEdited,
       ),
       topics: [] as string[],
+      topicSearchTerm: '',
+      rejectedCustomTopic: null as string | null,
       title: savedDraft?.title ?? '',
       url: savedDraft?.url ?? null,
       message: savedDraft?.message ?? '',
@@ -515,12 +536,15 @@ export default defineComponent({
     knownTopics(): string[] {
       return [...this.availableTopics, ...this.topicStore.getTopics]
     },
+    filteredTopics(): string[] {
+      return topicOptions('', this.knownTopics)
+    },
     markedMessage() {
       const text: string = expandAttachmentTokens(
         this.message,
         this.attachments,
       )
-      return renderMarkdown(text, this.$q.dark.isActive)
+      return renderMarkdown(text, isDarkTheme.value)
     },
     parentMessage() {
       return this.parentDigest ? this.getMessage(this.parentDigest) : undefined
@@ -690,7 +714,7 @@ export default defineComponent({
         if (current()) this.refreshingStatus = false
       }
     },
-    validateOffering(value: string | number | null | undefined) {
+    validateOffering(value: unknown) {
       const invalid =
         typeof this.$t === 'function'
           ? this.$t('forum.invalidAmount')
@@ -901,6 +925,11 @@ export default defineComponent({
     },
     setTopic(topic: string | null) {
       if (this.parentDigest) return
+      if (topic !== null && this.rejectedCustomTopic === topic) {
+        this.rejectedCustomTopic = null
+        return
+      }
+      this.rejectedCustomTopic = null
       this.topLevelTopicWasEdited = true
       this.topLevelTopic = topic ?? ''
       this.topic = this.topLevelTopic
@@ -908,6 +937,20 @@ export default defineComponent({
     markTopicEdited() {
       if (!this.parentDigest) {
         this.topLevelTopicWasEdited = true
+      }
+    },
+    onTopicSearchTerm(query: string) {
+      this.topicSearchTerm = query
+      this.markTopicEdited()
+    },
+    handleCreateTopic(val: string) {
+      if (validateTopic(val) === true) {
+        this.rejectedCustomTopic = null
+        if (!this.availableTopics.includes(val)) {
+          this.pushNewTopic(val)
+        }
+      } else {
+        this.rejectedCustomTopic = val
       }
     },
     sameWalletIdentity(left: WalletHandle | null, right: WalletHandle) {
@@ -925,12 +968,8 @@ export default defineComponent({
     validateTopicInput,
     createValue(
       val: string,
-      done: Parameters<NonNullable<QSelectProps['onNewValue']>>[1],
+      done: (item?: string, mode?: 'add' | 'add-unique' | 'toggle') => void,
     ) {
-      // Calling done(var) when newValueMode is "add-unique", or done(var, "add-unique")
-      // adds "var" content to the model only if is not already set
-      // and it resets the input textbox to empty string
-      // https://quasar.dev/vue-components/select#example--filtering-and-adding-to-menu
       if (validateTopic(val) === true) {
         if (!this.availableTopics.includes(val)) {
           this.pushNewTopic(val)
@@ -1289,6 +1328,9 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.create-post-muted {
+  color: var(--q-color-text-secondary);
+}
 :deep() .mdstyle img {
   max-width: 100%;
   max-height: 448px;
@@ -1326,5 +1368,11 @@ export default defineComponent({
   font-size: 120%;
   font-weight: bold;
   line-height: inherit;
+}
+
+@media (max-width: 480px) {
+  .post-editor-toolbar-divider {
+    display: none;
+  }
 }
 </style>

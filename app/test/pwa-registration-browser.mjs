@@ -15,7 +15,7 @@ const require = createRequire(
   process.env.FRANK_BROWSER_TEST_PACKAGE || import.meta.url,
 )
 const { chromium, webkit } = require('playwright')
-const pwaRequire = createRequire(resolve(root, 'app/src-pwa/package.json'))
+const pwaRequire = createRequire(resolve(root, 'app/package.json'))
 const { generateSW } = pwaRequire('workbox-build')
 const reference = process.argv
   .find(arg => arg.startsWith('--source-ref='))
@@ -37,23 +37,26 @@ const bundle = await build({
   write: false,
   format: 'iife',
   platform: 'browser',
-  define: { 'import.meta.env.QUASAR_SERVICE_WORKER_FILE': '"/sw.js"' },
+  define: {},
   plugins: [
     {
       name: 'notice-and-push-boundaries',
       setup(builder) {
         builder.onResolve(
-          { filter: /^(quasar|src\/utils\/webpush-sync)$/ },
+          {
+            filter:
+              /^(\.\.\/src\/components\/ui\/useToast|src\/utils\/webpush-sync)$/,
+          },
           args => ({ path: args.path, namespace: 'host' }),
         )
         builder.onLoad({ filter: /.*/, namespace: 'host' }, args => ({
           contents:
-            args.path === 'quasar'
-              ? `export const Notify={create(options){
+            args.path === '../src/components/ui/useToast'
+              ? `export const toastController={show(options){
             window.noticeCount=(window.noticeCount||0)+1;
             const notice=document.createElement('aside'); notice.id='update-notice';
             const dismiss=()=>{notice.remove();options.onDismiss()};
-            for(const action of options.actions){const button=document.createElement('button');button.textContent=action.label;button.onclick=()=>{action.handler();dismiss()};notice.append(button)}
+            for(const action of options.actions){const button=document.createElement('button');button.textContent=action.label;button.onclick=()=>{action.onClick();dismiss()};notice.append(button)}
             document.body.append(notice);return dismiss;
           }}`
               : 'export const ensureBrowserPushSubscription = async () => null; export const syncRelayNotificationPolicy = async () => {}',

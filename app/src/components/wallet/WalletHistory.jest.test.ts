@@ -80,15 +80,9 @@ function mountHistory(
           template: '<span class="address-text">{{ address }}</span>',
         },
         ...Object.fromEntries(
-          [
-            'QCardSection',
-            'QList',
-            'QItemLabel',
-            'QItem',
-            'QItemSection',
-            'QIcon',
-            'QBadge',
-          ].map(name => [name, { template: '<div><slot /></div>' }]),
+          ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+            name => [name, { template: '<div><slot /></div>' }],
+          ),
         ),
       },
     },
@@ -207,6 +201,11 @@ it('shows the payment apart from the change returned to the wallet, each with it
           props: ['address'],
           template: '<span class="address-text">{{ address }}</span>',
         },
+        ...Object.fromEntries(
+          ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+            name => [name, { template: '<div><slot /></div>' }],
+          ),
+        ),
       },
     },
   })
@@ -267,7 +266,14 @@ it.each([
       transactionExplorerLink: () => undefined,
       formatSwapTime: () => 'then',
     },
-    global: { mocks: { $t: translate } },
+    global: {
+      mocks: { $t: translate },
+      stubs: Object.fromEntries(
+        ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+          name => [name, { template: '<div><slot /></div>' }],
+        ),
+      ),
+    },
   })
   expect(wrapper.get('[data-testid="wallet-activity-status"]').text()).toBe(
     label,
@@ -338,15 +344,9 @@ it('shows a send another device made: what it was for, to whom, when, and its tr
           template: '<span class="address-text">{{ address }}</span>',
         },
         ...Object.fromEntries(
-          [
-            'QCardSection',
-            'QList',
-            'QItemLabel',
-            'QItem',
-            'QItemSection',
-            'QIcon',
-            'QBadge',
-          ].map(name => [name, { template: '<div><slot /></div>' }]),
+          ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+            name => [name, { template: '<div><slot /></div>' }],
+          ),
         ),
       },
     },
@@ -422,15 +422,9 @@ it('shows a deposit from outside Frank: what arrived, from whom, its transaction
           template: '<span class="address-text">{{ address }}</span>',
         },
         ...Object.fromEntries(
-          [
-            'QCardSection',
-            'QList',
-            'QItemLabel',
-            'QItem',
-            'QItemSection',
-            'QIcon',
-            'QBadge',
-          ].map(name => [name, { template: '<div><slot /></div>' }]),
+          ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+            name => [name, { template: '<div><slot /></div>' }],
+          ),
         ),
       },
     },
@@ -500,15 +494,9 @@ describe('a landed cancellation of an expired swap', () => {
             template: '<span class="address-text">{{ address }}</span>',
           },
           ...Object.fromEntries(
-            [
-              'QCardSection',
-              'QList',
-              'QItemLabel',
-              'QItem',
-              'QItemSection',
-              'QIcon',
-              'QBadge',
-            ].map(name => [name, { template: '<div><slot /></div>' }]),
+            ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+              name => [name, { template: '<div><slot /></div>' }],
+            ),
           ),
         },
       },
@@ -729,6 +717,11 @@ it('names one network fee for a send: the card and its details show the same fig
           props: ['address'],
           template: '<span class="address-text">{{ address }}</span>',
         },
+        ...Object.fromEntries(
+          ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+            name => [name, { template: '<div><slot /></div>' }],
+          ),
+        ),
       },
     },
   })
@@ -795,7 +788,14 @@ it('shows actual recovery receipt source and transaction separately from the int
       transactionExplorerLink: hash => `https://example.test/tx/${hash}`,
       formatSwapTime: () => 'then',
     },
-    global: { mocks: { $t: translate } },
+    global: {
+      mocks: { $t: translate },
+      stubs: Object.fromEntries(
+        ['UiCardSection', 'UiList', 'UiListItem', 'UiIcon', 'UiBadge'].map(
+          name => [name, { template: '<div><slot /></div>' }],
+        ),
+      ),
+    },
   })
   const details = wrapper.get('[data-testid="wallet-recovered-stamp"]')
   expect(details.html()).toContain(from)

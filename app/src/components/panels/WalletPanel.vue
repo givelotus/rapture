@@ -1,25 +1,27 @@
 <template>
   <div class="wallet-panel full-width column col" data-test="wallet-panel">
-    <q-scroll-area
+    <UiScrollArea
       class="wallet-list-scroll col full-width"
       data-test="wallet-list-scroll"
       data-scroll-key="wallet-list"
       :content-style="{ width: '100%', minWidth: '100%' }"
-      :content-active-style="{ width: '100%', minWidth: '100%' }"
     >
-      <q-list class="full-width">
-        <q-separator />
-        <q-item class="wallet-header-item">
-          <q-item-section>
-            <q-item-label>{{ $t('walletPanel.title') }}</q-item-label>
-          </q-item-section>
-        </q-item>
-        <q-separator />
+      <UiList class="full-width">
+        <UiSeparator />
+        <UiListItem class="wallet-header-item">
+          <span>{{ $t('walletPanel.title') }}</span>
+          <template #side>
+            <div class="wallet-row-status-section">
+              <mailbox-status-indicator class="wallet-row-status-indicator" />
+            </div>
+          </template>
+        </UiListItem>
+        <UiSeparator />
 
         <!-- Wallets (Monad Main Wallet is pinned first) -->
         <template v-for="(wallet, index) in reachableWallets" :key="wallet.id">
-          <q-separator v-if="index > 0" />
-          <q-item
+          <UiSeparator v-if="index > 0" />
+          <UiListItem
             dense
             :active="selectedChain === wallet.id"
             active-class="active-chat-list-item"
@@ -27,43 +29,38 @@
           >
             <button
               type="button"
-              v-ripple
               class="wallet-row-trigger"
               :data-test="wallet.dataTest"
               @click="selectWallet(wallet.id)"
             >
-              <q-item-section avatar class="wallet-icon-slot">
-                <q-icon :name="wallet.icon" />
-              </q-item-section>
-              <q-item-section class="wallet-row-content">
-                <q-item-label
-                  class="wallet-row-name"
-                  :data-test="wallet.nameDataTest"
-                >
+              <span class="wallet-icon-slot flex flex-center">
+                <UiIcon :name="wallet.icon" />
+              </span>
+              <span class="wallet-row-content col">
+                <span class="wallet-row-name" :data-test="wallet.nameDataTest">
                   <span
                     class="ellipsis block"
                     :data-test="wallet.nameTextDataTest"
                   >
                     {{ getCustomName(wallet.id) || $t(wallet.defaultNameKey) }}
                   </span>
-                  <q-badge
+                  <UiBadge
                     v-if="walletIsTestnet(wallet.id)"
                     outline
-                    color="amber-9"
+                    color="warning"
                     class="wallet-network-badge"
                     :label="$t('walletPanel.testnet')"
                     :data-test="wallet.badgeDataTest"
                   />
-                </q-item-label>
-                <q-item-label
-                  caption
-                  class="wallet-row-balance"
+                </span>
+                <span
+                  class="wallet-row-balance text-caption"
                   :data-test="wallet.balanceDataTest"
                   :title="nativeBalanceTitle(wallet.id)"
                   :aria-label="nativeBalanceTitle(wallet.id)"
                 >
                   <span class="wallet-row-balance-text ellipsis">
-                    <q-icon
+                    <UiIcon
                       v-if="isBalanceStale(wallet.id)"
                       name="history"
                       size="14px"
@@ -72,22 +69,15 @@
                       :data-test="`${wallet.id}-balance-stale-indicator`"
                     />{{ nativeBalance(wallet.id) }}
                   </span>
-                </q-item-label>
-              </q-item-section>
+                </span>
+              </span>
             </button>
-            <q-item-section
-              v-if="wallet.isMessaging"
-              side
-              class="wallet-row-status-section"
-            >
-              <mailbox-status-indicator class="wallet-row-status-indicator" />
-            </q-item-section>
-          </q-item>
+          </UiListItem>
         </template>
         <!-- Networks this relay does not serve: listed once, folded away, not one row each. -->
         <template v-if="relayUnavailableWallets.length">
-          <q-separator />
-          <q-item
+          <UiSeparator />
+          <UiListItem
             clickable
             dense
             class="wallet-unavailable-toggle"
@@ -95,28 +85,26 @@
             :aria-expanded="relayUnavailableShown ? 'true' : 'false'"
             @click="showRelayUnavailable = !relayUnavailableShown"
           >
-            <q-item-section>
-              <q-item-label caption>
-                {{
-                  $t('walletPanel.relayUnavailableGroup', {
-                    count: relayUnavailableWallets.length,
-                  })
-                }}
-              </q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <q-icon
+            <span class="text-caption wallet-muted-caption">
+              {{
+                $t('walletPanel.relayUnavailableGroup', {
+                  count: relayUnavailableWallets.length,
+                })
+              }}
+            </span>
+            <template #side>
+              <UiIcon
                 :name="relayUnavailableShown ? 'expand_less' : 'expand_more'"
               />
-            </q-item-section>
-          </q-item>
+            </template>
+          </UiListItem>
           <template v-if="relayUnavailableShown">
             <template
               v-for="(wallet, index) in relayUnavailableWallets"
               :key="wallet.id"
             >
-              <q-separator v-if="index > 0" />
-              <q-item
+              <UiSeparator v-if="index > 0" />
+              <UiListItem
                 dense
                 :active="selectedChain === wallet.id"
                 active-class="active-chat-list-item"
@@ -124,16 +112,15 @@
               >
                 <button
                   type="button"
-                  v-ripple
                   class="wallet-row-trigger"
                   :data-test="wallet.dataTest"
                   @click="selectWallet(wallet.id)"
                 >
-                  <q-item-section avatar class="wallet-icon-slot">
-                    <q-icon :name="wallet.icon" />
-                  </q-item-section>
-                  <q-item-section class="wallet-row-content">
-                    <q-item-label
+                  <span class="wallet-icon-slot flex flex-center">
+                    <UiIcon :name="wallet.icon" />
+                  </span>
+                  <span class="wallet-row-content col">
+                    <span
                       class="wallet-row-name"
                       :data-test="wallet.nameDataTest"
                     >
@@ -145,24 +132,23 @@
                           getCustomName(wallet.id) || $t(wallet.defaultNameKey)
                         }}
                       </span>
-                      <q-badge
+                      <UiBadge
                         v-if="walletIsTestnet(wallet.id)"
                         outline
-                        color="amber-9"
+                        color="warning"
                         class="wallet-network-badge"
                         :label="$t('walletPanel.testnet')"
                         :data-test="wallet.badgeDataTest"
                       />
-                    </q-item-label>
-                    <q-item-label
-                      caption
-                      class="wallet-row-balance"
+                    </span>
+                    <span
+                      class="wallet-row-balance text-caption"
                       :data-test="wallet.balanceDataTest"
                       :title="nativeBalanceTitle(wallet.id)"
                       :aria-label="nativeBalanceTitle(wallet.id)"
                     >
                       <span class="wallet-row-balance-text ellipsis">
-                        <q-icon
+                        <UiIcon
                           v-if="isBalanceStale(wallet.id)"
                           name="history"
                           size="14px"
@@ -171,33 +157,31 @@
                           :data-test="`${wallet.id}-balance-stale-indicator`"
                         />{{ nativeBalance(wallet.id) }}
                       </span>
-                    </q-item-label>
-                  </q-item-section>
+                    </span>
+                  </span>
                 </button>
-                <q-item-section
-                  v-if="wallet.isMessaging"
-                  side
-                  class="wallet-row-status-section"
-                >
-                  <mailbox-status-indicator
-                    class="wallet-row-status-indicator"
-                  />
-                </q-item-section>
-              </q-item>
+                <template v-if="wallet.isMessaging" #side>
+                  <div class="wallet-row-status-section">
+                    <mailbox-status-indicator
+                      class="wallet-row-status-indicator"
+                    />
+                  </div>
+                </template>
+              </UiListItem>
             </template>
           </template>
         </template>
-      </q-list>
-    </q-scroll-area>
+      </UiList>
+    </UiScrollArea>
     <footer class="wallet-backup-footer" data-test="wallet-backup-footer">
-      <q-separator />
+      <UiSeparator />
       <button
         type="button"
         class="wallet-backup-action"
         data-test="backup-codex32-button"
         @click="openBackup"
       >
-        <q-icon name="backup" aria-hidden="true" />
+        <UiIcon name="backup" aria-hidden="true" />
         <span>{{ $t('accountRecovery.backup_account_codex32') }}</span>
       </button>
     </footer>
@@ -214,6 +198,14 @@ import { useWalletNames } from '../../composables/useWalletNames'
 import { walletSupport } from '../../utils/wallet-support'
 import { MAIN_WALLET_ID, WALLET_CONFIGS } from '../../utils/wallet-configs'
 import MailboxStatusIndicator from '../chat/MailboxStatusIndicator.vue'
+import {
+  UiBadge,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiScrollArea,
+  UiSeparator,
+} from 'src/components/ui'
 
 const isTestnet = shallowRef(activeChain.isTestnet ?? false)
 onBeforeUnmount(
@@ -346,7 +338,11 @@ function openBackup() {
   align-items: center;
   gap: 12px;
   flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   padding: 10px 12px;
   border: 0;
   background: transparent;
@@ -377,16 +373,20 @@ function openBackup() {
   align-items: center;
   justify-content: center;
 }
-.wallet-icon-slot :deep(.q-icon) {
+.wallet-icon-slot :deep(.ui-icon) {
   font-size: 24px;
 }
 .wallet-row-content {
   min-width: 0;
+  overflow: hidden;
 }
 .wallet-row-name {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
   font-size: 15px;
   line-height: 20px;
   min-height: 20px;
@@ -394,9 +394,14 @@ function openBackup() {
 .wallet-row-name > span {
   min-width: 0;
   flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wallet-network-badge {
   flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 10px;
   line-height: 12px;
   padding: 2px 4px;
@@ -435,7 +440,7 @@ function openBackup() {
     width: 32px;
     height: 32px;
   }
-  .wallet-icon-slot :deep(.q-icon) {
+  .wallet-icon-slot :deep(.ui-icon) {
     font-size: 20px;
   }
   .wallet-row-name {
@@ -471,8 +476,11 @@ function openBackup() {
   text-align: left;
   cursor: pointer;
 }
-.wallet-backup-action > .q-icon {
+.wallet-backup-action > :deep(.ui-icon) {
   flex: 0 0 auto;
+}
+.wallet-muted-caption {
+  color: var(--q-color-text-secondary);
 }
 .wallet-backup-action > span {
   flex: 1 1 0%;
@@ -489,6 +497,8 @@ function openBackup() {
 }
 
 .active-chat-list-item {
+  width: 100%;
+  box-sizing: border-box;
   background: var(--q-color-bg-active);
   color: var(--q-theme-primary-text, var(--q-primary));
 }

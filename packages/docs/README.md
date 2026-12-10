@@ -13,7 +13,7 @@ APP_BRAND=rapture yarn docs:dev
 # or
 yarn --cwd packages/docs dev
 
-# Build static docs for the selected brand to app/public/docs
+# Build static docs for the selected brand to packages/docs/.vitepress/dist
 yarn docs:build
 
 # Preview production build locally

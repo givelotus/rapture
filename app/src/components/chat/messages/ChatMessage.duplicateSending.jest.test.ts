@@ -22,13 +22,6 @@ import frFR from '../../../i18n/fr-fr'
 
 jest.setTimeout(15000)
 
-jest.mock('quasar', () => {
-  const actual = jest.requireActual<Record<string, unknown>>('quasar')
-  return {
-    ...actual,
-    useQuasar: () => ({ platform: { is: { mobile: false } } }),
-  }
-})
 jest.mock('../../../stores/chats', () => ({
   useChatStore: () => ({
     deleteMessage: jest.fn(async () => undefined),
@@ -160,12 +153,13 @@ function mountOutgoing(
     },
     global: {
       mocks: { $t: translate(messages) },
-      directives: { 'touch-swipe': {} },
       stubs: {
-        QChatMessage: { template: '<div><slot /><slot name="stamp" /></div>' },
-        QDialog: { template: '<div />' },
-        QIcon: { template: '<i />' },
-        QBtn: { template: '<button><slot /></button>' },
+        UiDialog: { template: '<div />' },
+        UiTooltip: {
+          props: ['open', 'content'],
+          template:
+            '<span class="tooltip-stub"><slot /><slot name="content">{{ content }}</slot></span>',
+        },
         ChatMessageReply: quiet,
         ChatMessageText: quiet,
         ChatMessageImage: quiet,

@@ -76,23 +76,23 @@ function translate(key: string): string {
 }
 
 const commonStubs = {
-  QPageContainer: { template: '<main><slot /></main>' },
-  QPage: { template: '<section><slot /></section>' },
-  QCard: { template: '<div class="q-card"><slot /></div>' },
-  QBanner: { template: '<div class="q-banner"><slot /></div>' },
-  QSeparator: { template: '<hr />' },
-  QSpinner: { template: '<span class="spinner" />' },
-  QIcon: true,
+  UiPageContainer: { template: '<main><slot /></main>' },
+  UiPage: { template: '<section><slot /></section>' },
+  UiCard: { template: '<div class="ui-card"><slot /></div>' },
+  UiBanner: { template: '<div class="ui-banner"><slot /></div>' },
+  UiSeparator: { template: '<hr />' },
+  UiSpinner: { template: '<span class="spinner" />' },
+  UiIcon: true,
   QrcodeVue: {
     props: ['value'],
     template: '<div data-test="qrcode-stub" :data-value="value" />',
   },
-  QBtn: {
+  UiButton: {
     props: ['disable', 'label', 'type'],
     template:
       '<button :type="type || \'button\'" :disabled="disable"><slot />{{ label }}</button>',
   },
-  QInput: {
+  UiInput: {
     props: ['modelValue', 'disable'],
     template:
       '<input :disabled="disable" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
@@ -190,7 +190,7 @@ describe('PairDevice (signed-in sender flow)', () => {
     const sid = '0123456789abcdef0123456789abcdef'
     await wrapper
       .get('[data-test="pair-manual-code-input"]')
-      .setValue(`frank-pair:v1?s=${sid}&p=482910&m=s`)
+      .setValue(`lotus-pair:v1?s=${sid}&p=482910&m=s`)
     await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
     await flushPromises()
 
@@ -217,7 +217,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
       sessionId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       pin: '654321',
       qrUri:
-        'frank-pair:v1?s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p=654321&m=r&r=https%3A%2F%2Frelay.signet.mx',
+        'lotus-pair:v1?s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p=654321&m=r&r=https%3A%2F%2Frelay.signet.mx',
       manualCode: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-654321',
       expiresInSecs: 120,
     })
@@ -249,7 +249,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     mockStartSession.mockResolvedValue({
       sessionId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       pin: '111222',
-      qrUri: 'frank-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
+      qrUri: 'lotus-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
       manualCode: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-111222',
       expiresInSecs: 120,
     })
@@ -288,7 +288,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     const sid = 'cccccccccccccccccccccccccccccccc'
     await wrapper
       .get('[data-test="pair-receive-manual-code-input"]')
-      .setValue(`frank-pair:v1?s=${sid}&p=654321&m=r`)
+      .setValue(`lotus-pair:v1?s=${sid}&p=654321&m=r`)
     await wrapper
       .get('[data-test="pair-receive-manual-form"]')
       .trigger('submit')

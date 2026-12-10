@@ -9,7 +9,7 @@ import { setOwnUsername } from 'src/utils/own-username'
 import enUS from '../../i18n/en-us'
 
 const mockCopy = jest.fn()
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: (...args: unknown[]) => mockCopy(...args),
 }))
 
@@ -77,30 +77,22 @@ describe('IdentityQrDialog', () => {
       },
       global: {
         mocks: { $t: translator(enUS) },
-        directives: { 'close-popup': {} },
         stubs: {
-          QDialog: {
-            props: ['modelValue'],
+          UiDialog: {
+            props: ['open'],
             template:
-              '<div v-if="modelValue" data-test="q-dialog"><slot /></div>',
+              '<div v-if="open" data-test="identity-qr-dialog"><slot /></div>',
           },
-          QCard: { template: '<div><slot /></div>' },
-          QCardSection: { template: '<div><slot /></div>' },
-          QCardActions: { template: '<div><slot /></div>' },
-          QAvatar: { template: '<div><slot /></div>' },
-          QBanner: { template: '<div><slot name="avatar" /><slot /></div>' },
-          QIcon: { template: '<i />' },
-          QSpace: { template: '<div />' },
-          QInput: {
+          UiButton: {
+            props: ['disable', 'label'],
+            template:
+              '<button :disabled="disable" :label="label">{{ label }}<slot /></button>',
+          },
+          UiInput: {
             props: ['modelValue'],
             template:
               '<div><input :value="modelValue" readonly /><slot name="append" /></div>',
           },
-          QBtn: {
-            props: ['disable'],
-            template: '<button :disabled="disable"><slot /></button>',
-          },
-          QSkeleton: { template: '<div data-test="skeleton" />' },
         },
         ...options,
       },

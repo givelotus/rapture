@@ -94,7 +94,6 @@ function bubble(items: MessageItem[]) {
       },
       mocks: {
         $t: (key: string) => key,
-        $q: { dark: { isActive: false } },
       },
     },
   })

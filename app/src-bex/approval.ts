@@ -867,7 +867,7 @@ if (
   const root = document.getElementById('frank-approval-root')!
   if (window.location.search === '?nostr=1') {
     mountNostrApprovalPage(root, window)
-  } else if (window.location.search === '?cashweb-sign-in=1') {
+  } else if (window.location.search === '?browser-connect=1') {
     mountCashWebSignInApproval(root, window)
   } else {
     mountApprovalPage(root)

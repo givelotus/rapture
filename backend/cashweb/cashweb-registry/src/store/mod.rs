@@ -15,6 +15,7 @@ pub mod kv_store;
 pub mod large_values;
 pub mod metadata;
 pub mod notification_policy;
+pub mod open_handles;
 pub mod pubkeyhash;
 pub mod s3_objects;
 pub mod topics;

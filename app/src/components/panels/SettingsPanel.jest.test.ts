@@ -25,8 +25,15 @@ jest.mock('vue-router', () => ({
 }))
 
 let mockWidth = 1024
-jest.mock('quasar', () => ({
-  useQuasar: () => ({ screen: { width: mockWidth } }),
+jest.mock('../../utils/platform', () => ({
+  ...jest.requireActual('../../utils/platform'),
+  useBreakpoints: () => ({
+    width: {
+      get value() {
+        return mockWidth
+      },
+    },
+  }),
 }))
 
 import SettingsPanel from './SettingsPanel.vue'
@@ -53,29 +60,17 @@ describe('SettingsPanel wallet-action split (#399)', () => {
           $router: router,
         },
         stubs: {
-          QDialog: true,
           Codex32BackupDialog: true,
-          QScrollArea: { template: '<div><slot /></div>' },
-          QList: { template: '<div><slot /></div>' },
-          QItem: { template: '<button v-bind="$attrs"><slot /></button>' },
-          QItemLabel: { template: '<span><slot /></span>' },
-          QIcon: true,
-          QItemSection: { template: '<div><slot /></div>' },
-          QSeparator: true,
-          QInput: {
-            props: ['modelValue', 'error', 'errorMessage'],
-            emits: ['update:modelValue'],
-            template:
-              '<input v-bind="$attrs" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-          },
-          QBtn: {
-            props: ['label'],
+          UiScrollArea: { template: '<div><slot /></div>' },
+          UiList: { template: '<div><slot /></div>' },
+          UiListItem: {
             emits: ['click'],
             template:
-              '<button v-bind="$attrs" @click="$emit(\'click\', $event)"><slot>{{ label }}</slot></button>',
+              '<button type="button" v-bind="$attrs" @click="$emit(\'click\', $event)"><slot /></button>',
           },
+          UiIcon: true,
+          UiSeparator: true,
         },
-        directives: { ripple: {} },
       },
     })
     return { wrapper, router }

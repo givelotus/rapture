@@ -10,17 +10,21 @@ jest.mock('src/components/panels/ContactsPanel.vue', () => ({
 
 const slot = { template: '<div><slot /></div>' }
 function mountAt(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
   return mount(Contacts, {
     global: {
-      mocks: { $t: (key: string) => key, $q: { screen: { width } } },
+      mocks: { $t: (key: string) => key },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: slot,
-        QToolbarTitle: slot,
-        QPageContainer: slot,
-        QPage: slot,
-        QBtn: { template: '<button />' },
-        QIcon: { template: '<i />' },
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: slot,
+        UiPageContainer: slot,
+        UiPage: slot,
+        UiButton: { template: '<button />' },
+        UiIcon: { template: '<i />' },
       },
     },
   })

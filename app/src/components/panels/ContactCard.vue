@@ -1,15 +1,14 @@
 <template>
-  <q-card
+  <UiCard
     class="sidebar-profile-card q-pa-sm full-width"
     flat
     square
     data-test="sidebar-profile-card"
   >
-    <q-list class="bg-transparent q-pa-none">
+    <UiList class="bg-transparent q-pa-none">
       <div class="sidebar-profile-row row items-center no-wrap">
-        <q-item
+        <UiListItem
           clickable
-          v-ripple
           class="col sidebar-profile-trigger"
           :aria-label="
             name
@@ -19,24 +18,20 @@
           data-test="contact-card-open-profile"
           @click="openProfile()"
         >
-          <q-item-section avatar>
-            <q-avatar rounded>
+          <template #avatar>
+            <UiAvatar rounded>
               <img :src="profileAvatar(avatar, address)" alt="" />
-            </q-avatar>
-          </q-item-section>
-          <q-item-section>
-            <q-item-label
-              class="text-weight-bold sidebar-profile-name"
-              lines="1"
-              >{{ name || $t('SettingPanel.profile') }}</q-item-label
-            >
-            <q-item-label class="sidebar-profile-address" caption lines="1">{{
-              displayAddress
-            }}</q-item-label>
-          </q-item-section>
-        </q-item>
+            </UiAvatar>
+          </template>
+          <div class="text-weight-bold sidebar-profile-name ellipsis">
+            {{ name || $t('SettingPanel.profile') }}
+          </div>
+          <div class="sidebar-profile-address text-caption ellipsis">
+            {{ displayAddress }}
+          </div>
+        </UiListItem>
         <div class="q-pr-xs row no-wrap items-center">
-          <q-btn
+          <UiButton
             flat
             round
             dense
@@ -49,19 +44,33 @@
           />
         </div>
       </div>
-    </q-list>
-  </q-card>
+    </UiList>
+  </UiCard>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
 import { addressCopiedNotify } from '../../utils/notifications'
 import { activeChain } from '@frank/wallet/chain'
 import { profileAvatar } from 'src/utils/avatar'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiList,
+  UiListItem,
+} from 'src/components/ui'
 
 export default defineComponent({
+  components: {
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiList,
+    UiListItem,
+  },
   emits: ['open-profile'],
   setup() {
     return { profileAvatar }

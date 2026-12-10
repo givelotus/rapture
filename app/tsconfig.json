@@ -44,9 +44,6 @@
       "@frank/account-vault": ["../packages/account-vault/src/index.ts"],
       "@frank/account-recovery": ["../packages/account-recovery/src/index.ts"],
       "@frank/domain-roots": ["../packages/domain-roots/src/index.ts"],
-      "@frank/codec/cashweb-sign-in": [
-        "../packages/frank-codec/src/cashweb-sign-in.ts"
-      ],
       "@frank/codex32": ["../packages/codex32/src/index.ts"],
       "src/*": ["src/*"],
       "app/*": ["*"],
@@ -66,7 +63,7 @@
     // been silently broken since those BigInt literals first shipped. No browserslist/target
     // constraint in this repo requires es2017; es2020 matches what jest already proved safe.
     "target": "es2020",
-    "lib": ["es2020", "DOM"]
+    "lib": ["es2022", "DOM", "DOM.Iterable"]
   },
   "include": [
     "src/**/*",

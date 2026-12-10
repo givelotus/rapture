@@ -59,23 +59,18 @@ function render() {
         },
       },
       stubs: {
-        QScrollArea: { template: '<div><slot /></div>' },
-        QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<button><slot /></button>' },
-        QItemSection: { template: '<span><slot /></span>' },
-        QItemLabel: { template: '<span><slot /></span>' },
-        QSeparator: { template: '<hr />' },
-        QIcon: true,
-        QTooltip: true,
-        QBadge: true,
-        QBtn: {
-          props: ['label', 'disable'],
-          template: '<button :disabled="disable">{{ label }}<slot /></button>',
+        UiScrollArea: { template: '<div><slot /></div>' },
+        UiList: { template: '<div><slot /></div>' },
+        UiListItem: {
+          template:
+            '<div><slot name="avatar" /><slot /><slot name="side" /></div>',
         },
+        UiSeparator: { template: '<hr />' },
+        UiIcon: true,
+        UiBadge: true,
         RenameWalletDialog: true,
         MailboxStatusIndicator: true,
       },
-      directives: { ripple: {} },
     },
   })
 }

@@ -2,9 +2,9 @@
   <div>
     <!-- The page's app header: its back arrow does what the card's own Back / Cancel / Edit
     button does at this step, nothing else. -->
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -16,23 +16,23 @@
             isReviewing && !stale && !dispatched ? cancelReview() : cancelEdit()
           "
         />
-        <q-toolbar-title class="h6" data-test="send-title">{{
-          $t('sendAddressDialog.sendToAddress')
-        }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
-    <q-page-container>
-      <q-page class="q-ma-none q-pa-sm">
-        <q-card v-if="stale" data-test="send-stale-card">
-          <q-card-section>{{ $t('nativeOperation.stale') }}</q-card-section>
-          <q-card-actions
-            ><q-btn :label="$t('nativeOperation.back')" @click="cancelEdit"
-          /></q-card-actions>
-        </q-card>
+        <div class="ui-toolbar__title h6" data-test="send-title">
+          {{ $t('sendAddressDialog.sendToAddress') }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer>
+      <UiPage class="q-ma-none q-pa-sm">
+        <UiCard v-if="stale" data-test="send-stale-card">
+          <UiCardSection>{{ $t('nativeOperation.stale') }}</UiCardSection>
+          <UiCardActions>
+            <UiButton :label="$t('nativeOperation.back')" @click="cancelEdit" />
+          </UiCardActions>
+        </UiCard>
         <!-- Edit State -->
-        <q-card v-else-if="!isReviewing" data-test="send-edit-card">
-          <q-card-section>
-            <q-input
+        <UiCard v-else-if="!isReviewing" data-test="send-edit-card">
+          <UiCardSection>
+            <UiInput
               class="text-bold text-h6"
               v-model="address"
               filled
@@ -40,8 +40,8 @@
               data-test="send-address-input"
               :placeholder="$t('sendAddressDialog.recipient')"
             />
-          </q-card-section>
-          <q-btn
+          </UiCardSection>
+          <UiButton
             flat
             icon="qr_code_scanner"
             :label="$t('qrScanner.open')"
@@ -50,8 +50,8 @@
             @click="showScanner = true"
           />
           <p class="q-px-md text-caption">{{ $t('qrScanner.paymentHint') }}</p>
-          <q-card-section>
-            <q-input
+          <UiCardSection>
+            <UiInput
               class="text-bold text-h6"
               v-model="amount"
               inputmode="decimal"
@@ -63,7 +63,7 @@
               :placeholder="amountPlaceholder"
             >
               <template v-if="maxSupported" #append>
-                <q-btn
+                <UiButton
                   flat
                   dense
                   no-caps
@@ -74,7 +74,7 @@
                   @click="fillMax"
                 />
               </template>
-            </q-input>
+            </UiInput>
             <p
               v-if="amountError"
               class="text-caption text-negative q-mt-xs q-mb-none"
@@ -105,15 +105,17 @@
             >
               {{ belowFloorText }}
             </p>
-          </q-card-section>
-          <q-card-actions align="right">
-            <q-btn
+          </UiCardSection>
+          <UiCardActions align="right">
+            <UiButton
+              flat
+              no-caps
+              class="send-cancel-btn"
               :label="$t('sendAddressDialog.cancel')"
-              color="negative"
               data-test="send-cancel-button"
               @click="cancelEdit"
             />
-            <q-btn
+            <UiButton
               :disable="!isValid || sending"
               :loading="sending"
               :label="$t('sendAddressDialog.review')"
@@ -121,23 +123,23 @@
               data-test="send-review-button"
               @click="reviewTransfer"
             />
-          </q-card-actions>
+          </UiCardActions>
           <!-- The wallet could not open on this network: say why, instead of blaming the input. -->
-          <q-card-section
+          <UiCardSection
             v-if="openFailure"
             class="q-pt-none"
             role="alert"
             data-test="send-wallet-unavailable"
           >
-            <q-banner dense rounded class="app-banner--error">
+            <UiBanner dense rounded tone="error" class="app-banner--error">
               {{ $t(openFailure) }}
-            </q-banner>
-          </q-card-section>
-        </q-card>
+            </UiBanner>
+          </UiCardSection>
+        </UiCard>
 
         <!-- Review State -->
-        <q-card v-else data-test="send-review-card">
-          <q-card-section>
+        <UiCard v-else data-test="send-review-card">
+          <UiCardSection>
             <div class="text-h6" data-test="review-title">
               {{
                 $t(
@@ -147,12 +149,12 @@
                 )
               }}
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section class="q-pt-none">
+          <UiCardSection class="q-pt-none">
             <div class="q-gutter-y-sm">
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('sendAddressDialog.network')
                 }}</span>
                 <span class="text-weight-medium" data-test="review-network">{{
@@ -161,7 +163,7 @@
               </div>
 
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('sendAddressDialog.recipient')
                 }}</span>
                 <span
@@ -174,7 +176,7 @@
               </div>
 
               <div class="row justify-between items-center q-py-xs">
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t(
                     dispatched
                       ? 'nativeOperation.intendedAmount'
@@ -193,10 +195,10 @@
                 v-if="!dispatched"
                 class="row justify-between items-center q-py-xs"
               >
-                <span class="text-caption text-grey-7">{{
+                <span class="text-caption send-muted">{{
                   $t('sendAddressDialog.estimatedFee')
                 }}</span>
-                <span class="text-grey-7 text-right" data-test="review-fee">
+                <span class="send-muted text-right" data-test="review-fee">
                   {{
                     estimatedFeeText ||
                     (feeEstimating
@@ -210,7 +212,7 @@
                 </span>
               </div>
 
-              <q-separator />
+              <UiSeparator />
 
               <div
                 v-if="!dispatched"
@@ -227,49 +229,50 @@
                 </span>
               </div>
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section v-if="!dispatched" class="q-pt-none">
-            <q-banner
+          <UiCardSection v-if="!dispatched" class="q-pt-none">
+            <UiBanner
+              tone="warning"
               class="app-banner--warning q-pa-sm"
               rounded
               role="alert"
               data-test="review-warning"
             >
               <template #avatar>
-                <q-icon name="warning" color="warning" />
+                <UiIcon name="warning" color="warning" />
               </template>
               {{ $t('sendAddressDialog.irreversibleWarning') }}
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
-          <q-card-section
+          <UiCardSection
             v-if="feeChanged && !dispatched"
             class="q-pt-none"
             role="alert"
             data-test="send-fee-changed"
           >
-            <q-banner dense rounded class="app-banner--warning">
+            <UiBanner dense rounded tone="warning" class="app-banner--warning">
               {{ $t('sendAddressDialog.feeChanged') }}
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
           <!-- The network answered no: nothing was sent, and its reason is shown as given. -->
-          <q-card-section
+          <UiCardSection
             v-if="refusal !== undefined && !dispatched"
             class="q-pt-none"
             role="alert"
             data-test="send-refused"
           >
-            <q-banner dense rounded class="app-banner--error">
+            <UiBanner dense rounded tone="error" class="app-banner--error">
               {{ $t('sendAddressDialog.refused') }}
               <div v-if="refusal" class="text-caption text-break">
                 {{ refusal }}
               </div>
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
-          <q-card-section
+          <UiCardSection
             v-if="dispatched"
             data-test="native-operation-outcome"
             role="status"
@@ -325,7 +328,7 @@
                    shared while no transfer has landed: a transfer that never lands never is. -->
               <p
                 v-if="operation.sharing !== 'none'"
-                class="text-caption text-grey-7"
+                class="text-caption send-muted"
                 data-test="native-operation-sync"
               >
                 {{
@@ -359,16 +362,16 @@
               </p>
               <p>{{ $t('nativeOperation.reviewHeld') }}</p>
             </template>
-          </q-card-section>
-          <q-card-actions v-if="dispatched" align="right">
-            <q-btn
+          </UiCardSection>
+          <UiCardActions v-if="dispatched" align="right">
+            <UiButton
               :label="$t('nativeOperation.back')"
               data-test="native-operation-back"
               @click="cancelEdit"
             />
-          </q-card-actions>
-          <q-card-actions v-else align="right">
-            <q-btn
+          </UiCardActions>
+          <UiCardActions v-else align="right">
+            <UiButton
               :disable="sending"
               :label="$t('sendAddressDialog.editTransfer')"
               flat
@@ -376,7 +379,7 @@
               data-test="review-cancel-button"
               @click="cancelReview"
             />
-            <q-btn
+            <UiButton
               :disable="sending"
               :loading="sending"
               :label="$t('sendAddressDialog.confirmAndSend')"
@@ -384,8 +387,8 @@
               data-test="review-confirm-button"
               @click="confirmSend"
             />
-          </q-card-actions>
-        </q-card>
+          </UiCardActions>
+        </UiCard>
         <qr-scanner-dialog
           v-model="showScanner"
           :network-name="networkName"
@@ -393,13 +396,27 @@
           :validate-address="validateScannedAddress"
           @scan="address = $event"
         />
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
 <script lang="ts">
 import QrScannerDialog from 'src/components/dialogs/QrScannerDialog.vue'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiHeader,
+  UiIcon,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiToolbar,
+} from 'src/components/ui'
 import { accountSession } from 'src/accounts/session'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import {
@@ -467,7 +484,21 @@ const REVIEW_STEP = 'review'
 const SETTLE_READ_LIMIT_MS = 15 * 60_000
 
 export default defineComponent({
-  components: { QrScannerDialog },
+  components: {
+    QrScannerDialog,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiHeader,
+    UiIcon,
+    UiInput,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+    UiToolbar,
+  },
   setup() {
     const $t = useTranslate()
     const showScanner = ref(false)
@@ -1223,3 +1254,12 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.send-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+.send-cancel-btn {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+</style>

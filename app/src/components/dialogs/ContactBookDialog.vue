@@ -1,12 +1,12 @@
 <template>
-  <q-card class="contact-book-card q-px-sm dialog-medium">
-    <q-card-section class="row items-center q-pb-none">
+  <UiCard class="contact-book-card q-px-sm dialog-medium">
+    <UiCardSection class="row items-center q-pb-none">
       <div class="text-h6">{{ $t('contactBookDialog.contacts') }}</div>
-      <q-space />
-    </q-card-section>
+      <div class="col" />
+    </UiCardSection>
 
-    <q-card-section class="q-pb-none">
-      <q-input
+    <UiCardSection class="q-pb-none">
+      <UiInput
         class="text-bold text-h6"
         v-model="search"
         filled
@@ -14,17 +14,22 @@
         autofocus
         :placeholder="$t('contactBookDialog.search')"
       />
-    </q-card-section>
-    <q-card-section class="contact-book-list q-pb-none">
+    </UiCardSection>
+    <UiCardSection class="contact-book-list q-pb-none">
       <contact-list
         :contacts="searchContacts(search)"
         :contact-click="contactClick"
       />
-    </q-card-section>
-    <q-card-actions align="right" class="contact-book-actions">
-      <q-btn flat :label="$t('close')" color="primary" v-close-popup />
-    </q-card-actions>
-  </q-card>
+    </UiCardSection>
+    <UiCardActions align="right" class="contact-book-actions">
+      <UiButton
+        flat
+        :label="$t('close')"
+        color="primary"
+        @click="closeDialog"
+      />
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -33,6 +38,15 @@ import { storeToRefs } from 'pinia'
 
 import ContactList from '../contacts/ContactList.vue'
 import { ContactState, useContactStore } from 'src/stores/contacts'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
   props: {
@@ -41,17 +55,34 @@ export default defineComponent({
       required: true,
     },
   },
+  emits: ['close'],
   setup() {
     const contactStore = useContactStore()
     const { getContacts } = storeToRefs(contactStore)
+    const popupClose = usePopupClose()
     return {
       contacts: getContacts,
+      popupClose,
     }
   },
   components: {
     ContactList,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiInput,
   },
   methods: {
+    closeDialog() {
+      if (this.popupClose) {
+        this.popupClose()
+      }
+      this.$emit('close')
+      if (!this.popupClose && uiOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    },
     searchContacts(searchPrefix: string) {
       const contacts = this.contacts
       if (!contacts) {
@@ -103,20 +134,25 @@ export default defineComponent({
   flex: 0 0 auto;
 }
 /* Keep this density local to the picker; full contact panels keep their layout. */
-.contact-book-list :deep(.q-list) {
+.contact-book-list :deep(.q-list),
+.contact-book-list :deep(.ui-list) {
   padding-block: 0;
 }
-.contact-book-list :deep(.q-item) {
+.contact-book-list :deep(.q-item),
+.contact-book-list :deep(.ui-list-item) {
   padding: 10px 4px;
 }
-.contact-book-list :deep(.q-item__section--avatar) {
+.contact-book-list :deep(.q-item__section--avatar),
+.contact-book-list :deep(.ui-list-item__avatar) {
   min-width: 48px;
   padding-right: 12px;
 }
-.contact-book-list :deep(.q-avatar) {
+.contact-book-list :deep(.q-avatar),
+.contact-book-list :deep(.ui-avatar) {
   font-size: 36px !important;
 }
-.contact-book-list :deep(.q-item__section--side:last-child) {
+.contact-book-list :deep(.q-item__section--side:last-child),
+.contact-book-list :deep(.ui-list-item__side) {
   padding-left: 8px;
 }
 </style>

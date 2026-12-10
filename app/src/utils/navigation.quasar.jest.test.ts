@@ -1,10 +1,9 @@
 /** @jest-environment jsdom */
 /**
- * Back and Quasar's own overlays, with Quasar's real dialog, menu and Dialog plugin (its browser
- * build) on a real hash-mode router over jsdom's session history. Every one of them is closed
- * by the phone's Back, whether or not its component registered anything; a persistent dialog
- * stays and Back does nothing (phone web and the Android Back button alike); Forward never
- * closes anything.
+ * Back and Reka UI overlays (`UiDialog`, `UiMenu`, `UiSelect`) on a real hash-mode router over
+ * jsdom's session history. Every dismissible overlay is closed by the phone's Back, whether or not
+ * its component registered anything; a persistent dialog stays open and Back does nothing (phone
+ * web and Android Back button alike); Forward never closes anything.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
@@ -12,10 +11,12 @@ import type { Router } from 'vue-router'
 import type { ArticlePayload } from '@frank/wallet/message-item-plugins/article'
 
 import ArticleReaderPane from '../components/chat/ArticleReaderPane.vue'
+import { UiDialog, UiMenu, UiSelect } from '../components/ui'
 
 import {
   handleHardwareBack,
   resetNavigationForTests,
+  uiOverlayShowing,
   useBackDismiss,
 } from './navigation'
 import {
@@ -37,17 +38,21 @@ jest.mock('nostics', () => ({
   defineDiagnostics: () => new Proxy({}, { get: () => () => undefined }),
 }))
 
-const runtime = globalThis as typeof globalThis & {
-  Vue: typeof import('vue')
-  Quasar: typeof import('quasar')
-}
-runtime.Vue = jest.requireActual('vue')
-jest.requireActual('quasar/dist/quasar.umd.prod.js')
-const quasar = runtime.Quasar
-// jsdom lays nothing out and has no element scrolling; QSelect scrolls its popup to the option.
 if (typeof Element.prototype.scrollTo !== 'function')
   Element.prototype.scrollTo = () => undefined
-const { QDialog, QMenu, QBtn, QSelect } = quasar
+if (typeof globalThis.ResizeObserver !== 'function') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {
+      return undefined
+    }
+    unobserve() {
+      return undefined
+    }
+    disconnect() {
+      return undefined
+    }
+  }
+}
 
 let router: Router
 let destroy: () => void = () => undefined
@@ -61,15 +66,13 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** Lets Quasar's show/hide transitions finish. */
-async function transitions() {
+async function settleOverlay() {
   await flushPromises()
-  await new Promise(resolve => setTimeout(resolve, 400))
+  await nextTick()
   await flushPromises()
 }
 
-const overlayShowing = () =>
-  document.querySelector('.q-dialog--modal, .q-menu') !== null
+const overlayShowing = () => uiOverlayShowing()
 
 async function page(overlay: 'dialog' | 'persistent' | 'menu') {
   ;({ router, destroy } = await openApp(['/chat', '/chat/:id'], '/chat'))
@@ -78,45 +81,57 @@ async function page(overlay: 'dialog' | 'persistent' | 'menu') {
   const Page = defineComponent({
     setup: () => () =>
       overlay === 'menu'
-        ? h(QBtn, { label: 'more' }, () =>
-            h(
-              QMenu,
-              {
-                'modelValue': open.value,
-                'onUpdate:modelValue': (v: boolean) => (open.value = v),
-              },
-              () => h('div', 'menu item'),
-            ),
+        ? h(
+            UiMenu,
+            {
+              'open': open.value,
+              'onUpdate:open': (v: boolean) => (open.value = v),
+            },
+            {
+              trigger: () => h('button', { type: 'button' }, 'more'),
+              default: () => h('div', 'menu item'),
+            },
           )
         : h(
-            QDialog,
+            UiDialog,
             {
-              'modelValue': open.value,
-              'onUpdate:modelValue': (v: boolean) => (open.value = v),
-              'persistent': overlay === 'persistent',
+              'open': open.value,
+              'onUpdate:open': (v: boolean) => (open.value = v),
+              'dismissible': overlay !== 'persistent',
             },
-            () => h('div', { class: 'q-card' }, 'Send again?'),
+            {
+              default: () => h('div', 'Send again?'),
+            },
           ),
   })
   wrapper = mount(Page, {
     attachTo: document.body,
-    global: { plugins: [router, quasar] },
+    global: { plugins: [router] },
   })
   open.value = true
-  await nextTick()
-  await transitions()
+  await settleOverlay()
   expect(overlayShowing()).toBe(true)
   return open
 }
 
+async function mountPage(render: () => ReturnType<typeof h>) {
+  ;({ router, destroy } = await openApp(['/chat', '/chat/:id'], '/chat'))
+  await router.push('/chat/a')
+  wrapper = mount(defineComponent({ setup: () => render }), {
+    attachTo: document.body,
+    global: { plugins: [router] },
+  })
+  await settleOverlay()
+}
+
 describe('phone web Back', () => {
   it.each(['dialog', 'menu'] as const)(
-    'closes an open Quasar %s that registered nothing, in the same entry',
+    'closes an open Reka UI %s that registered nothing, in the same entry',
     async overlay => {
       const open = await page(overlay)
       const position = historyPosition()
       await userBack(router)
-      await transitions()
+      await settleOverlay()
       expect(open.value).toBe(false)
       expect(router.currentRoute.value.path).toBe('/chat/a')
       expect(historyPosition()).toBe(position)
@@ -130,186 +145,89 @@ describe('phone web Back', () => {
     const open = await page('persistent')
     const position = historyPosition()
     await userBack(router)
-    await transitions()
+    await settleOverlay()
     expect(open.value).toBe(true)
-    expect(overlayShowing()).toBe(true)
-    expect(router.currentRoute.value.path).toBe('/chat/a')
-    expect(historyPosition()).toBe(position)
-  })
-
-  it('a persistent $q.dialog (Dialog plugin) blocks Back too', async () => {
-    ;({ router, destroy } = await openApp(['/chat', '/chat/:id'], '/chat'))
-    await router.push('/chat/a')
-    const position = historyPosition()
-    wrapper = mount(defineComponent({ setup: () => () => h('div') }), {
-      attachTo: document.body,
-      global: {
-        plugins: [router, [quasar, { plugins: { Dialog: quasar.Dialog } }]],
-      },
-    })
-    quasar.Dialog.create({
-      title: 'Discard?',
-      persistent: true,
-      cancel: true,
-    })
-    await transitions()
-    expect(overlayShowing()).toBe(true)
-    await userBack(router)
-    await transitions()
     expect(overlayShowing()).toBe(true)
     expect(router.currentRoute.value.path).toBe('/chat/a')
     expect(historyPosition()).toBe(position)
   })
 })
 
-/** A page with whatever `render` draws, in an app with Quasar's Dialog and BottomSheet. */
-async function mountPage(render: () => ReturnType<typeof h>) {
-  ;({ router, destroy } = await openApp(['/chat', '/chat/:id'], '/chat'))
-  await router.push('/chat/a')
-  wrapper = mount(defineComponent({ setup: () => render }), {
-    attachTo: document.body,
-    global: {
-      plugins: [
-        router,
-        [
-          quasar,
-          {
-            plugins: {
-              Dialog: quasar.Dialog,
-              BottomSheet: quasar.BottomSheet,
-            },
-          },
-        ],
-      ],
-    },
-  })
-  await transitions()
-}
-
-describe('phone web Back, every kind of Quasar overlay', () => {
-  it('closes a dismissible Dialog.create in the same entry', async () => {
-    await mountPage(() => h('div'))
-    const position = historyPosition()
-    quasar.Dialog.create({ title: 'Send again?', cancel: true })
-    await transitions()
-    expect(overlayShowing()).toBe(true)
-    await userBack(router)
-    await transitions()
-    expect(overlayShowing()).toBe(false)
-    expect(router.currentRoute.value.path).toBe('/chat/a')
-    expect(historyPosition()).toBe(position)
-  })
-
-  it('closes a BottomSheet in the same entry', async () => {
-    await mountPage(() => h('div'))
-    const position = historyPosition()
-    quasar.BottomSheet.create({
-      message: 'Share',
-      actions: [{ label: 'Copy', id: 'copy' }],
-    })
-    await transitions()
-    expect(overlayShowing()).toBe(true)
-    await userBack(router)
-    await transitions()
-    expect(overlayShowing()).toBe(false)
-    expect(router.currentRoute.value.path).toBe('/chat/a')
-    expect(historyPosition()).toBe(position)
-  })
-
-  it("closes a QSelect's popup in the same entry", async () => {
+describe('phone web Back, every kind of Reka UI overlay', () => {
+  it("closes a UiSelect's popup in the same entry", async () => {
     const value = ref('English')
-    const select = ref<{ showPopup: () => void } | null>(null)
     await mountPage(() =>
-      h(QSelect, {
-        'ref': select,
+      h(UiSelect, {
         'modelValue': value.value,
-        'onUpdate:modelValue': (v: string) => (value.value = v),
+        'onUpdate:modelValue': (v: string | number | null) => {
+          if (typeof v === 'string') value.value = v
+        },
         'options': ['English', 'Deutsch', 'Français'],
         'label': 'Language',
       }),
     )
     const position = historyPosition()
-    select.value?.showPopup()
-    await transitions()
+    const trigger = wrapper?.find('button[role="combobox"]')
+    expect(trigger?.exists()).toBe(true)
+    await trigger?.trigger('keydown', { key: 'Enter' })
+    await settleOverlay()
     expect(overlayShowing()).toBe(true)
     await userBack(router)
-    await transitions()
+    await settleOverlay()
     expect(overlayShowing()).toBe(false)
     expect(value.value).toBe('English')
     expect(router.currentRoute.value.path).toBe('/chat/a')
     expect(historyPosition()).toBe(position)
   })
 
-  /** A dialog with a menu open inside it. */
-  async function menuInDialog(menuProps: Record<string, unknown> = {}) {
+  it('closes a menu inside a dialog first, then the dialog, then goes back', async () => {
     const dialog = ref(true)
     const menu = ref(false)
     await mountPage(() =>
       h(
-        QDialog,
+        UiDialog,
         {
-          'modelValue': dialog.value,
-          'onUpdate:modelValue': (v: boolean) => (dialog.value = v),
+          'open': dialog.value,
+          'onUpdate:open': (v: boolean) => (dialog.value = v),
         },
-        () =>
-          h('div', { class: 'q-card' }, [
-            h(QBtn, { label: 'more' }, () =>
+        {
+          default: () =>
+            h('div', [
               h(
-                QMenu,
+                UiMenu,
                 {
-                  ...menuProps,
-                  'modelValue': menu.value,
-                  'onUpdate:modelValue': (v: boolean) => (menu.value = v),
+                  'open': menu.value,
+                  'onUpdate:open': (v: boolean) => (menu.value = v),
                 },
-                () => h('div', 'menu item'),
+                {
+                  trigger: () => h('button', { type: 'button' }, 'more'),
+                  default: () => h('div', 'menu item'),
+                },
               ),
-            ),
-          ]),
+            ]),
+        },
       ),
     )
     menu.value = true
-    await transitions()
-    expect(document.querySelector('.q-menu')).not.toBeNull()
-    return { dialog, menu }
-  }
+    await settleOverlay()
+    expect(
+      document.querySelector('[data-ui-overlay="menu"][data-state="open"]'),
+    ).not.toBeNull()
 
-  it('closes a menu inside a dialog first, then the dialog, then goes back', async () => {
-    const { dialog, menu } = await menuInDialog()
     const position = historyPosition()
     await userBack(router)
-    await transitions()
+    await settleOverlay()
     expect(menu.value).toBe(false)
     expect(dialog.value).toBe(true)
     expect(historyPosition()).toBe(position)
+
     await userBack(router)
-    await transitions()
+    await settleOverlay()
     expect(dialog.value).toBe(false)
     expect(historyPosition()).toBe(position)
+
     await userBack(router)
     expect(router.currentRoute.value.path).toBe('/chat')
-  })
-
-  // Why the app has no persistent or no-esc-dismiss menu (src/utils/no-undismissable-menus
-  // jest test): Back cannot close one.
-  it('the restriction: Back cannot close a persistent or no-esc-dismiss menu', async () => {
-    const persistent = await menuInDialog({ persistent: true })
-    await userBack(router)
-    await transitions()
-    // Quasar leaves a persistent menu out of its Escape handling: the dialog under it closes.
-    expect(persistent.menu.value).toBe(true)
-    expect(persistent.dialog.value).toBe(false)
-    wrapper?.unmount()
-    wrapper = undefined
-    destroy()
-    resetNavigationForTests()
-    document.body.innerHTML = ''
-
-    const noEsc = await menuInDialog({ noEscDismiss: true })
-    await userBack(router)
-    await transitions()
-    // A no-esc-dismiss menu takes the Escape and ignores it: it never closes.
-    expect(noEsc.menu.value).toBe(true)
-    expect(noEsc.dialog.value).toBe(true)
   })
 })
 
@@ -331,15 +249,16 @@ describe('the article reader and Back', () => {
     await mountPage(() =>
       h('div', [
         h(ArticleReaderPane, { article, onClose: closed }),
-        h(QBtn, { label: 'more' }, () =>
-          h(
-            QMenu,
-            {
-              'modelValue': menu.value,
-              'onUpdate:modelValue': (v: boolean) => (menu.value = v),
-            },
-            () => h('div', 'menu item'),
-          ),
+        h(
+          UiMenu,
+          {
+            'open': menu.value,
+            'onUpdate:open': (v: boolean) => (menu.value = v),
+          },
+          {
+            trigger: () => h('button', { type: 'button' }, 'more'),
+            default: () => h('div', 'menu item'),
+          },
         ),
       ]),
     )
@@ -347,9 +266,9 @@ describe('the article reader and Back', () => {
       document.querySelector('[data-testid="article-reader-pane"]'),
     ).not.toBeNull()
     menu.value = true
-    await transitions()
+    await settleOverlay()
     await userBack(router)
-    await transitions()
+    await settleOverlay()
     expect(menu.value).toBe(false)
     expect(closed).not.toHaveBeenCalled()
     // With nothing above it, Escape still closes the reader.
@@ -359,7 +278,7 @@ describe('the article reader and Back', () => {
 })
 
 describe('phone web Forward', () => {
-  it('navigates, with a Quasar dialog or a drawer open', async () => {
+  it('navigates, with a Reka UI dialog or a drawer open', async () => {
     ;({ router, destroy } = await openApp(['/chat', '/chat/:id'], '/chat'))
     await router.push('/chat/a')
     await userBack(router)
@@ -376,20 +295,22 @@ describe('phone web Forward', () => {
           )
           return () =>
             h(
-              QDialog,
+              UiDialog,
               {
-                'modelValue': dialog.value,
-                'onUpdate:modelValue': (v: boolean) => (dialog.value = v),
+                'open': dialog.value,
+                'onUpdate:open': (v: boolean) => (dialog.value = v),
               },
-              () => h('div', 'image'),
+              {
+                default: () => h('div', 'image'),
+              },
             )
         },
       }),
-      { attachTo: document.body, global: { plugins: [router, quasar] } },
+      { attachTo: document.body, global: { plugins: [router] } },
     )
     dialog.value = true
     drawer.value = true
-    await transitions()
+    await settleOverlay()
     const position = historyPosition()
     await userForward(router)
     expect(router.currentRoute.value.path).toBe('/chat/a')
@@ -400,11 +321,11 @@ describe('phone web Forward', () => {
 })
 
 describe('Android Back button', () => {
-  it('closes a Quasar dialog first', async () => {
+  it('closes a Reka UI dialog first', async () => {
     const open = await page('dialog')
     const exitApp = jest.fn()
     handleHardwareBack(router, exitApp)
-    await transitions()
+    await settleOverlay()
     await flushHistory()
     expect(open.value).toBe(false)
     expect(router.currentRoute.value.path).toBe('/chat/a')
@@ -416,7 +337,7 @@ describe('Android Back button', () => {
     const position = historyPosition()
     const exitApp = jest.fn()
     handleHardwareBack(router, exitApp)
-    await transitions()
+    await settleOverlay()
     await flushHistory()
     expect(open.value).toBe(true)
     expect(router.currentRoute.value.path).toBe('/chat/a')

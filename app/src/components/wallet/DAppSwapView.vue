@@ -7,9 +7,9 @@
         class="row items-center justify-between q-px-xs q-pb-sm"
       >
         <div class="row items-center q-gutter-x-xs">
-          <q-icon name="swap_horiz" color="primary" size="18px" />
+          <UiIcon name="swap_horiz" color="primary" size="18px" />
           <template v-if="venues.length > 1">
-            <q-btn
+            <UiButton
               v-for="option in venues"
               :key="option.id"
               dense
@@ -17,7 +17,7 @@
               unelevated
               size="sm"
               :outline="option.id !== venue.id"
-              :color="option.id === venue.id ? 'primary' : 'grey-7'"
+              :color="option.id === venue.id ? 'primary' : undefined"
               :label="option.label"
               :data-testid="`swap-venue-${option.id}`"
               @click="chosenVenueId = option.id"
@@ -33,7 +33,7 @@
         </div>
         <span
           v-if="venue.note"
-          class="text-caption text-grey-7"
+          class="text-caption dapp-swap-muted"
           data-testid="swap-venue-note"
         >
           {{ $t(venue.note.key, venue.note.params ?? {}) }}
@@ -45,21 +45,22 @@
         v-bind="venue.panelProps"
       />
     </template>
-    <q-card v-else flat bordered>
-      <q-card-section role="status" data-testid="swap-unavailable">
+    <UiCard v-else flat bordered>
+      <UiCardSection role="status" data-testid="swap-unavailable">
         <div class="text-subtitle1 text-weight-medium">
           {{ $t('walletPanel.swapUnavailable') }}
         </div>
-        <p class="text-body2 text-grey-7 q-mt-sm q-mb-none">
+        <p class="text-body2 dapp-swap-muted q-mt-sm q-mb-none">
           {{ $t('swap.unavailableNetwork') }}
         </p>
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
   </div>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent, ref, watch } from 'vue'
+import { UiButton, UiCard, UiCardSection, UiIcon } from 'src/components/ui'
 import { swapVenuesForWallet, type SwapPanels } from 'src/swap/venues'
 import EvmSwapPanel from './EvmSwapPanel.vue'
 import SolanaSwapPanel from './SolanaSwapPanel.vue'
@@ -77,6 +78,7 @@ const PANELS: SwapPanels = {
  */
 export default defineComponent({
   name: 'DAppSwapView',
+  components: { UiButton, UiCard, UiCardSection, UiIcon },
   props: {
     // Which wallet and which of its networks are always given: there is no default network.
     selectedWallet: {
@@ -108,3 +110,9 @@ export default defineComponent({
   },
 })
 </script>
+
+<style lang="scss" scoped>
+.dapp-swap-muted {
+  color: var(--q-color-text-secondary);
+}
+</style>

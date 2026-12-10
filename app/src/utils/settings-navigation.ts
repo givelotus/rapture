@@ -1,3 +1,5 @@
+import { getBrandDocsUrl } from '../config/brand'
+
 /**
  * The Settings list: which rows it shows, in which groups, and where each row goes.
  *
@@ -26,6 +28,8 @@ export interface SettingsRow {
   section?: SettingsSectionId
   /** Another page of the app. */
   route?: string
+  /** An external link opened in a new tab. */
+  href?: string
 }
 
 export const SETTINGS_ROW_GROUPS: readonly (readonly SettingsRow[])[] = [
@@ -45,7 +49,12 @@ export const SETTINGS_ROW_GROUPS: readonly (readonly SettingsRow[])[] = [
     },
   ],
   [
-    { id: 'docs', icon: 'menu_book', labelKey: 'docs.title', route: '/docs' },
+    {
+      id: 'docs',
+      icon: 'menu_book',
+      labelKey: 'docs.title',
+      href: getBrandDocsUrl(),
+    },
     {
       id: 'changelog',
       icon: 'change_history',

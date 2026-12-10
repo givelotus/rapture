@@ -1,10 +1,10 @@
 <template>
-  <q-card
+  <UiCard
     class="q-px-sm q-pb-md dialog-medium"
     data-testid="send-stealth-dialog"
   >
-    <q-form @submit.prevent="sendStealth">
-      <q-card-section class="q-pb-sm">
+    <UiForm @submit="sendStealth">
+      <UiCardSection class="q-pb-sm">
         <div class="text-h6 send-stealth-title">
           {{
             $t('sendStealthDialog.sendStealthTo') +
@@ -12,26 +12,26 @@
             (contact?.profile?.name || contact?.name || address)
           }}
         </div>
-        <div class="text-caption text-grey-7 send-stealth-subtitle">
+        <div class="text-caption send-stealth-muted send-stealth-subtitle">
           {{ $t('sendStealthDialog.subtitle') }}
         </div>
-      </q-card-section>
-      <q-card-section class="q-pt-none">
-        <q-select
+      </UiCardSection>
+      <UiCardSection class="q-pt-none">
+        <div class="text-caption send-stealth-muted q-mb-xs">
+          {{ $t('sendStealthDialog.assetLabel') }}
+        </div>
+        <UiSelect
           v-model="selectedKey"
           :options="selectOptions"
-          emit-value
-          map-options
-          filled
-          dense
-          :disable="busy"
-          :label="$t('sendStealthDialog.assetLabel')"
+          :disabled="busy"
+          :aria-label="$t('sendStealthDialog.assetLabel')"
+          class="full-width"
           data-testid="stealth-asset-select"
         />
-      </q-card-section>
-      <q-card-section class="q-pt-none q-pb-xs">
+      </UiCardSection>
+      <UiCardSection class="q-pt-none q-pb-xs">
         <div
-          class="row items-center justify-between no-wrap text-caption text-grey-7"
+          class="row items-center justify-between no-wrap text-caption send-stealth-muted"
           data-testid="wallet-balance-row"
         >
           <span>{{ $t('sendStealthDialog.balanceLabel') }}</span>
@@ -46,14 +46,13 @@
             >{{ currentWalletBalanceDisplay }}</span
           >
         </div>
-      </q-card-section>
-      <q-card-section class="q-py-sm">
-        <q-input
+      </UiCardSection>
+      <UiCardSection class="q-py-sm">
+        <UiInput
           v-model="amount"
           class="text-bold text-h6"
           type="text"
           inputmode="decimal"
-          enterkeyhint="send"
           filled
           dense
           :disable="busy"
@@ -66,38 +65,36 @@
           ref="amountInput"
           @focus="revealFocused"
         />
-      </q-card-section>
-      <q-card-section class="q-py-sm">
-        <q-input
+      </UiCardSection>
+      <UiCardSection class="q-py-sm">
+        <UiInput
           v-model="memo"
           filled
           dense
-          enterkeyhint="send"
           :disable="busy"
           :hint="$t('sendStealthDialog.memoHint')"
           :placeholder="$t('sendStealthDialog.memoPlaceholder')"
           data-testid="stealth-memo-input"
           @focus="revealFocused"
         />
-      </q-card-section>
-      <q-card-section
+      </UiCardSection>
+      <UiCardSection
         v-if="quote.status === 'error' && !quoteErrorStale"
         role="alert"
         class="text-negative text-caption q-pt-none"
         data-testid="stealth-quote-error"
-        >{{ quote.message }}</q-card-section
+        >{{ quote.message }}</UiCardSection
       >
       <!-- Sticky: with the phone keyboard open the sheet scrolls, and Send stays in reach of
       the amount instead of below the fold. -->
-      <q-card-actions align="right" class="send-stealth-actions">
-        <q-btn
+      <UiCardActions align="right" class="send-stealth-actions">
+        <UiButton
           flat
           :label="$t('sendStealthDialog.cancelBtnLabel')"
           color="primary"
-          v-close-popup
-          @click="$emit('cancel')"
+          @click="onCancel"
         />
-        <q-btn
+        <UiButton
           flat
           :disable="!canSend || busy"
           :loading="busy"
@@ -106,9 +103,9 @@
           data-testid="stealth-send-confirm-btn"
           type="submit"
         />
-      </q-card-actions>
-    </q-form>
-  </q-card>
+      </UiCardActions>
+    </UiForm>
+  </UiCard>
 </template>
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
@@ -125,6 +122,18 @@ import {
   type ReviewedStealthDialogIntent,
 } from '../../stealth-payments/options'
 
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiForm,
+  UiInput,
+  UiSelect,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
+
 type AvailableState =
   | { readonly key: string; readonly status: 'loading' | 'unknown' | 'error' }
   | { readonly key: string; readonly status: 'ready'; readonly atomic: bigint }
@@ -132,6 +141,15 @@ type AvailableState =
 /** Direct stealth payment composer: select asset, enter amount and optional memo, and send in one step. */
 export default defineComponent({
   name: 'SendStealthDialog',
+  components: {
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiForm,
+    UiInput,
+    UiSelect,
+  },
   props: {
     address: { type: String, default: '' },
     contact: { type: Object, default: () => ({}) },
@@ -165,10 +183,12 @@ export default defineComponent({
       loaded: balanceLoaded,
       hasError: balanceFailed,
     } = useBalance()
+    const popupClose = usePopupClose()
     return {
       activeBalance,
       balanceLoaded,
       balanceFailed,
+      popupClose,
     }
   },
   data() {
@@ -311,6 +331,15 @@ export default defineComponent({
     },
   },
   methods: {
+    onCancel() {
+      if (this.popupClose) {
+        this.popupClose()
+      }
+      this.$emit('cancel')
+      if (!this.popupClose && uiOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    },
     format: formatStealthAmount,
     sendStealth() {
       if (this.busy || !this.canSend || !this.request) return
@@ -368,7 +397,8 @@ export default defineComponent({
         }
       }
       if (!scroller) return
-      const field = (active.closest('.q-field') as HTMLElement | null) ?? active
+      const field =
+        (active.closest('.ui-input, .q-field') as HTMLElement | null) ?? active
       const view = scroller.getBoundingClientRect()
       const box = field.getBoundingClientRect()
       // The sticky Send row covers the bottom of the sheet.
@@ -415,6 +445,10 @@ export default defineComponent({
   overflow-wrap: anywhere;
 }
 
+.send-stealth-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+
 .send-stealth-actions {
   position: sticky;
   // Sticky stops at the sheet's padding (Chat.vue `.chat-inline-sheet`, q-pa-sm = 8px); the
@@ -423,11 +457,11 @@ export default defineComponent({
   bottom: -8px;
   padding-bottom: 16px;
   z-index: 1;
-  background: #fff;
+  background: var(--q-color-bg-surface, var(--q-color-background));
 }
 
 .body--dark .send-stealth-actions {
-  background: var(--q-dark);
+  background: var(--q-color-bg-surface, var(--q-dark));
 }
 
 // A short screen (a phone with its keyboard open): the subtitle gives way to the fields.

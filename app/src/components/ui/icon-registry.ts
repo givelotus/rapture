@@ -362,13 +362,15 @@ export const UI_ICON_REGISTRY: Readonly<Record<string, string>> = {
 
 export type UiIconName = keyof typeof UI_ICON_REGISTRY
 
+const RAW_SVG_PATH_RE = /^(?:svg:)?[Mm]\s*[-+]?(?:\d|\.\d)/
+
 /**
  * Returns true when the given string is a raw SVG path spec (e.g. `M...|0 0 576 512`
  * used by `FA_PLUG_ICON` and `FA_PLUG_CIRCLE_PLUS_ICON`) rather than a registry name.
  */
 export function isRawSvgPathSpec(value: string): boolean {
   const trimmed = value.trim()
-  return trimmed.startsWith('M') || trimmed.startsWith('m')
+  return RAW_SVG_PATH_RE.test(trimmed)
 }
 
 /**
@@ -382,18 +384,22 @@ export function resolveSvgIcon(
   const trimmed = nameOrSpec.trim()
   if (!trimmed) return null
 
-  const raw = isRawSvgPathSpec(trimmed) ? trimmed : UI_ICON_REGISTRY[trimmed]
+  const raw =
+    UI_ICON_REGISTRY[trimmed] ??
+    (isRawSvgPathSpec(trimmed) ? trimmed : undefined)
   if (!raw) return null
 
   return parseSvgIconSpec(raw)
 }
 
 export function parseSvgIconSpec(spec: string): ParsedSvgIcon {
-  const pipeIndex = spec.indexOf('|')
-  const pathPart = pipeIndex >= 0 ? spec.slice(0, pipeIndex) : spec
+  const normalizedSpec = spec.trim().replace(/^svg:/, '')
+  const pipeIndex = normalizedSpec.indexOf('|')
+  const pathPart =
+    pipeIndex >= 0 ? normalizedSpec.slice(0, pipeIndex) : normalizedSpec
   const viewBox =
-    pipeIndex >= 0 && spec.slice(pipeIndex + 1).trim()
-      ? spec.slice(pipeIndex + 1).trim()
+    pipeIndex >= 0 && normalizedSpec.slice(pipeIndex + 1).trim()
+      ? normalizedSpec.slice(pipeIndex + 1).trim()
       : DEFAULT_VIEW_BOX
 
   const paths: ParsedSvgPath[] = pathPart

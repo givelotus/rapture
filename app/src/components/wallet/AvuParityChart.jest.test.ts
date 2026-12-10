@@ -42,9 +42,6 @@ function mountChart(
           }
           return str
         },
-        $q: {
-          dark: { isActive: isDarkVal },
-        },
       },
       provide: {
         _q_: {
@@ -52,41 +49,14 @@ function mountChart(
         },
       },
       stubs: {
-        QCard: {
-          template: '<div class="q-card-stub"><slot /></div>',
+        UiCard: {
+          template: '<div class="ui-card-stub"><slot /></div>',
         },
-        QCardSection: {
-          template: '<div class="q-card-section-stub"><slot /></div>',
-        },
-        QIcon: {
-          props: ['name'],
-          template: '<i :class="name" class="q-icon-stub" />',
-        },
-        QTooltip: {
-          template: '<div class="q-tooltip-stub"><slot /></div>',
-        },
-        QBtn: {
+        UiButton: {
           props: ['label', 'icon'],
           emits: ['click'],
           template:
-            '<button class="q-btn-stub" @click="$emit(\'click\')"><slot />{{ label }}</button>',
-        },
-        QBtnToggle: {
-          props: ['modelValue', 'options'],
-          emits: ['update:modelValue'],
-          template: `
-            <div class="q-btn-toggle-stub">
-              <button
-                v-for="opt in options"
-                :key="opt.value"
-                :data-test-option="opt.value"
-                :class="{ active: modelValue === opt.value }"
-                @click="$emit('update:modelValue', opt.value)"
-              >
-                {{ opt.label }}
-              </button>
-            </div>
-          `,
+            '<button class="ui-btn-stub" @click="$emit(\'click\')"><slot />{{ label }}</button>',
         },
       },
     },
@@ -791,7 +761,6 @@ it('localizes price source and date labels according to active fr-fr locale (#21
       mocks: {
         $t: tFr,
         $i18n: { locale: 'fr-fr' },
-        $q: { dark: { isActive: false } },
       },
       provide: { _q_: { dark: { isActive: false } } },
       stubs: {

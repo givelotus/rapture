@@ -1,6 +1,6 @@
 <template>
-  <q-page-container>
-    <q-page class="chat-page-background">
+  <UiPageContainer class="col full-height">
+    <UiPage class="chat-page-background">
       <div
         class="column items-center q-py-sm q-px-md"
         data-test="contact-profile-card"
@@ -10,7 +10,15 @@
           :style="contactNameColorStyle"
           data-test="info-contact-name"
         >
-          {{ contact?.profile?.name || $t('chatRightDrawer.unknownContact') }}
+          {{
+            (contact?.profile?.name &&
+            contact.profile.name.trim() &&
+            contact.profile.name.trim() !== 'Loading...'
+              ? contact.profile.name
+              : null) ||
+            displayAddress ||
+            $t('chatRightDrawer.unknownContact')
+          }}
         </div>
         <div
           v-if="contact?.profile?.username"
@@ -19,7 +27,7 @@
         >
           <username-handle :username="contact.profile.username" />
         </div>
-        <q-banner
+        <UiBanner
           v-if="contact?.profile?.usernameReassigned"
           dense
           rounded
@@ -32,16 +40,16 @@
               username: contact.profile.addedByUsername,
             })
           }}
-        </q-banner>
+        </UiBanner>
         <div
           v-if="contact?.profile?.bio"
-          class="text-body2 text-grey-7 q-mt-xs text-center"
+          class="text-body2 info-contact-bio q-mt-xs text-center"
           style="max-width: 400px"
           data-test="info-contact-bio"
         >
           {{ contact.profile.bio }}
         </div>
-        <q-btn
+        <UiButton
           flat
           dense
           no-caps
@@ -57,7 +65,7 @@
           class="q-mt-sm row q-gutter-xs justify-center items-center"
           data-test="info-contact-links"
         >
-          <q-btn
+          <UiButton
             v-for="(link, index) in contactLinks"
             :key="index"
             flat
@@ -75,7 +83,7 @@
           />
         </div>
         <div class="q-mt-md">
-          <q-btn
+          <UiButton
             color="primary"
             rounded
             no-caps
@@ -87,55 +95,50 @@
         </div>
       </div>
 
-      <q-separator />
+      <UiSeparator />
 
-      <q-list padding>
-        <q-item clickable v-ripple @click="notifications = !notifications">
-          <q-item-section avatar>
-            <q-icon name="notifications_none" />
-          </q-item-section>
-          <q-item-section>
-            {{ $t('chatRightDrawer.notifications') }}
-          </q-item-section>
-          <q-item-section side>
-            <q-toggle
+      <UiList padding>
+        <UiListItem clickable @click="notifications = !notifications">
+          <template #avatar>
+            <UiIcon name="notifications_none" />
+          </template>
+          {{ $t('chatRightDrawer.notifications') }}
+          <template #side>
+            <UiSwitch
               v-model="notifications"
               :aria-label="$t('chatRightDrawer.notifications')"
+              @click.stop
             />
-          </q-item-section>
-        </q-item>
+          </template>
+        </UiListItem>
 
-        <q-separator spaced inset />
+        <UiSeparator spaced inset />
 
-        <q-item
+        <UiListItem
           clickable
-          v-ripple
           :disable="!conversationId"
           @click="confirmClearOpen = !!conversationId"
         >
-          <q-item-section avatar>
-            <q-icon name="clear_all" />
-          </q-item-section>
-          <q-item-section>{{
-            $t('chatRightDrawer.clearHistory')
-          }}</q-item-section>
-        </q-item>
+          <template #avatar>
+            <UiIcon name="clear_all" />
+          </template>
+          {{ $t('chatRightDrawer.clearHistory') }}
+        </UiListItem>
 
-        <q-item
+        <UiListItem
           clickable
-          v-ripple
           :disable="!address"
           data-test="info-delete-contact"
           @click="confirmDeleteOpen = !!address"
         >
-          <q-item-section avatar>
-            <q-icon name="delete" color="negative" />
-          </q-item-section>
-          <q-item-section class="text-negative">
+          <template #avatar>
+            <UiIcon name="delete" color="negative" />
+          </template>
+          <span class="text-negative">
             {{ $t('chatRightDrawer.deleteContactAndConversations') }}
-          </q-item-section>
-        </q-item>
-      </q-list>
+          </span>
+        </UiListItem>
+      </UiList>
 
       <div
         v-show="confirmClearOpen"
@@ -161,13 +164,13 @@
           @deleted="contactDeleted"
         />
       </div>
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 
 import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
 import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
@@ -177,6 +180,17 @@ import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
 import { addressCopiedNotify } from '../../utils/notifications'
 import UsernameHandle from '../contacts/UsernameHandle.vue'
+import {
+  UiBanner,
+  UiButton,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiSwitch,
+} from 'src/components/ui'
 
 /**
  * The full-pane "Info" view for a chat -- replaces `ChatRightDrawer.vue`'s narrow side drawer
@@ -191,6 +205,15 @@ export default defineComponent({
     ClearHistoryDialog,
     DeleteContactDialog,
     UsernameHandle,
+    UiBanner,
+    UiButton,
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+    UiSwitch,
   },
   emits: ['deleted', 'chat'],
   setup() {
@@ -225,7 +248,7 @@ export default defineComponent({
       get(): boolean {
         return this.getNotify(this.address) ?? false
       },
-      set(value: string) {
+      set(value: boolean) {
         this.setNotify({ address: this.address, value: Boolean(value) })
       },
     },
@@ -281,3 +304,9 @@ export default defineComponent({
   },
 })
 </script>
+
+<style lang="scss" scoped>
+.info-contact-bio {
+  color: var(--q-color-text-secondary);
+}
+</style>

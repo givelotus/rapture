@@ -4,23 +4,23 @@
     class="identity-qr-inline-wrapper full-width"
     data-test="identity-qr-dialog"
   >
-    <q-card
+    <UiCard
       flat
       bordered
       class="q-pa-sm identity-qr-card identity-qr-card--inline"
       data-test="identity-qr-card"
     >
-      <q-card-section
+      <UiCardSection
         class="row items-center q-py-xs q-px-sm identity-qr-inline-header"
       >
-        <q-avatar
+        <UiAvatar
           size="32px"
           class="q-mr-sm shadow-1 cursor-pointer"
           @click="openEditProfile"
         >
           <img v-if="avatarSrc" :src="avatarSrc" />
-          <q-icon v-else name="person" size="20px" color="primary" />
-        </q-avatar>
+          <UiIcon v-else name="person" size="20px" color="primary" />
+        </UiAvatar>
         <div class="col ellipsis cursor-pointer" @click="openEditProfile">
           <div
             class="text-subtitle2 text-weight-bold ellipsis"
@@ -36,7 +36,7 @@
             <username-handle :username="displayUsername" />
           </div>
         </div>
-        <q-btn
+        <UiButton
           outline
           dense
           no-caps
@@ -49,10 +49,10 @@
           @click="openEditProfile"
         />
         <extension-popout-btn />
-      </q-card-section>
+      </UiCardSection>
 
       <!-- QR Camera Scanner (Collapsed by default in inline/extension mode) -->
-      <q-card-section class="q-py-xs q-px-sm">
+      <UiCardSection class="q-py-xs q-px-sm">
         <div
           v-if="scannerOpen"
           class="identity-qr-scanner-box rounded-borders overflow-hidden relative-position"
@@ -71,7 +71,7 @@
             class="identity-qr-scanner-overlay row items-center justify-between no-wrap q-px-sm q-py-xs"
           >
             <div class="row items-center no-wrap col ellipsis">
-              <q-icon
+              <UiIcon
                 name="qr_code_scanner"
                 size="16px"
                 class="q-mr-xs text-white"
@@ -86,7 +86,7 @@
               </span>
             </div>
             <div class="row items-center no-wrap q-gutter-xs">
-              <q-btn
+              <UiButton
                 v-if="canRetryScanner"
                 flat
                 dense
@@ -97,7 +97,7 @@
                 data-test="identity-qr-scanner-retry"
                 @click="startScanner"
               />
-              <q-btn
+              <UiButton
                 flat
                 dense
                 no-caps
@@ -116,7 +116,7 @@
           class="row items-center justify-center"
           data-test="identity-qr-scanner"
         >
-          <q-btn
+          <UiButton
             outline
             dense
             no-caps
@@ -129,10 +129,10 @@
             @click="openCameraScanner"
           />
         </div>
-      </q-card-section>
+      </UiCardSection>
 
       <!-- Own QR Code Below Scanner -->
-      <q-card-section class="row justify-center items-center q-py-xs q-px-sm">
+      <UiCardSection class="row justify-center items-center q-py-xs q-px-sm">
         <div
           class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
           data-test="identity-qr-container"
@@ -144,7 +144,7 @@
             level="H"
             data-test="identity-qr-code"
           />
-          <q-skeleton v-else size="172px" square />
+          <UiSkeleton v-else size="172px" square />
           <div
             class="text-caption identity-qr-caption q-mt-xs"
             data-test="identity-qr-caption"
@@ -152,10 +152,10 @@
             {{ $t('profileDialog.scanPrompt') }}
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section class="q-py-xs q-px-sm">
-        <q-input
+      <UiCardSection class="q-py-xs q-px-sm">
+        <UiInput
           dense
           outlined
           readonly
@@ -164,7 +164,7 @@
           data-test="identity-address-input"
         >
           <template #append>
-            <q-btn
+            <UiButton
               flat
               dense
               round
@@ -176,9 +176,9 @@
               @click="copyAddress"
             />
           </template>
-        </q-input>
+        </UiInput>
         <div class="identity-qr-action-grid q-mt-sm">
-          <q-btn
+          <UiButton
             outline
             dense
             no-caps
@@ -192,7 +192,7 @@
             data-test="copy-invite-link-btn"
             @click="copyInviteLink"
           />
-          <q-btn
+          <UiButton
             outline
             dense
             no-caps
@@ -212,7 +212,7 @@
           class="q-mt-sm q-pa-sm identity-qr-panel"
           data-test="claim-link-creator-panel"
         >
-          <q-input
+          <UiInput
             dense
             outlined
             v-model="claimLinkAmount"
@@ -220,7 +220,7 @@
             class="q-mb-xs"
             data-test="claim-link-amount-input"
           />
-          <q-input
+          <UiInput
             dense
             outlined
             v-model="claimLinkNote"
@@ -229,7 +229,7 @@
             data-test="claim-link-note-input"
           />
           <div class="identity-qr-action-grid q-mt-xs">
-            <q-btn
+            <UiButton
               unelevated
               dense
               no-caps
@@ -241,7 +241,7 @@
               data-test="generate-claim-link-btn"
               @click="generateFundedClaimLink"
             />
-            <q-btn
+            <UiButton
               v-if="generatedClaimLinkUrl"
               outline
               dense
@@ -271,7 +271,7 @@
           data-test="identity-qr-sync-section"
         >
           <div class="identity-qr-sync-grid">
-            <q-btn
+            <UiButton
               unelevated
               dense
               no-caps
@@ -284,7 +284,7 @@
               data-test="sync-account-bridge-btn"
               @click="openAccountSync"
             />
-            <q-btn
+            <UiButton
               outline
               dense
               no-caps
@@ -300,7 +300,7 @@
           </div>
         </div>
 
-        <q-btn
+        <UiButton
           v-show="false"
           flat
           dense
@@ -311,21 +311,22 @@
           data-test="identity-dialog-goto-wallet"
           @click="goToWallet"
         />
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
   </div>
-  <q-dialog
+  <UiDialog
     v-else-if="!inline"
-    :model-value="modelValue"
+    :open="modelValue"
+    hide-header
     data-test="identity-qr-dialog"
-    @update:model-value="onModelValueUpdate"
+    @update:open="onModelValueUpdate"
   >
-    <q-card class="q-pa-sm identity-qr-card" data-test="identity-qr-card">
-      <q-card-section class="row items-center q-py-xs q-px-sm">
-        <q-avatar size="32px" class="q-mr-sm shadow-1">
+    <UiCard class="q-pa-sm identity-qr-card" data-test="identity-qr-card">
+      <UiCardSection class="row items-center q-py-xs q-px-sm">
+        <UiAvatar size="32px" class="q-mr-sm shadow-1">
           <img v-if="avatarSrc" :src="avatarSrc" />
-          <q-icon v-else name="person" size="20px" color="primary" />
-        </q-avatar>
+          <UiIcon v-else name="person" size="20px" color="primary" />
+        </UiAvatar>
         <div class="col ellipsis">
           <div
             class="text-subtitle2 text-weight-bold ellipsis"
@@ -341,21 +342,20 @@
             <username-handle :username="displayUsername" />
           </div>
         </div>
-        <q-space />
-        <q-btn
+        <div class="col" />
+        <UiButton
           icon="close"
           flat
           round
           dense
-          v-close-popup
           :aria-label="$t('close')"
           data-test="identity-qr-close"
           @click="closeDialog"
         />
-      </q-card-section>
+      </UiCardSection>
 
       <!-- Live QR Camera Scanner at Top -->
-      <q-card-section class="q-py-xs q-px-sm">
+      <UiCardSection class="q-py-xs q-px-sm">
         <div
           v-if="scannerOpen"
           class="identity-qr-scanner-box rounded-borders overflow-hidden relative-position"
@@ -374,7 +374,7 @@
             class="identity-qr-scanner-overlay row items-center justify-between no-wrap q-px-sm q-py-xs"
           >
             <div class="row items-center no-wrap col ellipsis">
-              <q-icon
+              <UiIcon
                 name="qr_code_scanner"
                 size="16px"
                 class="q-mr-xs text-white"
@@ -389,7 +389,7 @@
               </span>
             </div>
             <div class="row items-center no-wrap q-gutter-xs">
-              <q-btn
+              <UiButton
                 v-if="canRetryScanner"
                 flat
                 dense
@@ -400,7 +400,7 @@
                 data-test="identity-qr-scanner-retry"
                 @click="startScanner"
               />
-              <q-btn
+              <UiButton
                 flat
                 dense
                 no-caps
@@ -419,7 +419,7 @@
           class="row items-center justify-center"
           data-test="identity-qr-scanner"
         >
-          <q-btn
+          <UiButton
             outline
             dense
             no-caps
@@ -432,10 +432,10 @@
             @click="openCameraScanner"
           />
         </div>
-      </q-card-section>
+      </UiCardSection>
 
       <!-- Own QR Code Below Scanner -->
-      <q-card-section class="row justify-center items-center q-py-xs q-px-sm">
+      <UiCardSection class="row justify-center items-center q-py-xs q-px-sm">
         <div
           class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
           data-test="identity-qr-container"
@@ -447,7 +447,7 @@
             level="H"
             data-test="identity-qr-code"
           />
-          <q-skeleton v-else size="172px" square />
+          <UiSkeleton v-else size="172px" square />
           <div
             class="text-caption identity-qr-caption q-mt-xs"
             data-test="identity-qr-caption"
@@ -455,10 +455,10 @@
             {{ $t('profileDialog.scanPrompt') }}
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section class="q-py-xs q-px-sm">
-        <q-input
+      <UiCardSection class="q-py-xs q-px-sm">
+        <UiInput
           dense
           outlined
           readonly
@@ -467,7 +467,7 @@
           data-test="identity-address-input"
         >
           <template #append>
-            <q-btn
+            <UiButton
               flat
               dense
               round
@@ -479,9 +479,9 @@
               @click="copyAddress"
             />
           </template>
-        </q-input>
+        </UiInput>
         <div class="identity-qr-action-grid q-mt-sm">
-          <q-btn
+          <UiButton
             outline
             dense
             no-caps
@@ -495,7 +495,7 @@
             data-test="copy-invite-link-btn"
             @click="copyInviteLink"
           />
-          <q-btn
+          <UiButton
             outline
             dense
             no-caps
@@ -515,7 +515,7 @@
           class="q-mt-sm q-pa-sm identity-qr-panel"
           data-test="claim-link-creator-panel"
         >
-          <q-input
+          <UiInput
             dense
             outlined
             v-model="claimLinkAmount"
@@ -523,7 +523,7 @@
             class="q-mb-xs"
             data-test="claim-link-amount-input"
           />
-          <q-input
+          <UiInput
             dense
             outlined
             v-model="claimLinkNote"
@@ -532,7 +532,7 @@
             data-test="claim-link-note-input"
           />
           <div class="identity-qr-action-grid q-mt-xs">
-            <q-btn
+            <UiButton
               unelevated
               dense
               no-caps
@@ -544,7 +544,7 @@
               data-test="generate-claim-link-btn"
               @click="generateFundedClaimLink"
             />
-            <q-btn
+            <UiButton
               v-if="generatedClaimLinkUrl"
               outline
               dense
@@ -574,7 +574,7 @@
           data-test="identity-qr-sync-section"
         >
           <div class="identity-qr-sync-grid">
-            <q-btn
+            <UiButton
               unelevated
               dense
               no-caps
@@ -587,7 +587,7 @@
               data-test="sync-account-bridge-btn"
               @click="openAccountSync"
             />
-            <q-btn
+            <UiButton
               outline
               dense
               no-caps
@@ -603,7 +603,7 @@
           </div>
         </div>
 
-        <q-btn
+        <UiButton
           v-show="false"
           flat
           dense
@@ -614,9 +614,9 @@
           data-test="identity-dialog-goto-wallet"
           @click="goToWallet"
         />
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+      </UiCardSection>
+    </UiCard>
+  </UiDialog>
 </template>
 
 <script lang="ts">
@@ -631,7 +631,7 @@ import {
   watch,
 } from 'vue'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import type { IScannerControls } from '@zxing/browser'
 import { getOwnCanonicalAddress } from 'src/utils/own-address'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
@@ -679,6 +679,16 @@ function detectExtensionProtocol(): boolean {
 }
 
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardSection,
+  UiDialog,
+  UiIcon,
+  UiInput,
+  UiSkeleton,
+} from 'src/components/ui'
 
 export default defineComponent({
   name: 'IdentityQrDialog',
@@ -686,6 +696,14 @@ export default defineComponent({
     QrcodeVue,
     UsernameHandle,
     ExtensionPopoutBtn,
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardSection,
+    UiDialog,
+    UiIcon,
+    UiInput,
+    UiSkeleton,
   },
   props: {
     modelValue: {

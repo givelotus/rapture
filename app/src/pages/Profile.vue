@@ -1,8 +1,8 @@
 <template>
   <div class="profile-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm profile-toolbar">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm profile-toolbar">
+        <UiButton
           flat
           dense
           round
@@ -12,12 +12,14 @@
           data-test="profile-back"
           @click="cancel"
         />
-        <q-toolbar-title class="profile-toolbar-title">{{
-          $t('profileDialog.profile')
-        }}</q-toolbar-title>
+        <h1
+          class="ui-toolbar__title col ellipsis profile-toolbar-title text-h6 q-ma-none"
+        >
+          {{ $t('profileDialog.profile') }}
+        </h1>
         <extension-popout-btn />
         <!-- Phones: back only; the navigation menu belongs to top-level pages. -->
-        <q-btn
+        <UiButton
           v-if="!narrow"
           flat
           dense
@@ -27,19 +29,23 @@
           data-test="profile-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-      </q-toolbar>
-    </q-header>
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="q-ma-none q-pa-none column no-wrap col full-height overflow-hidden"
         :style-fn="pageStyle"
       >
-        <q-card
+        <UiCard
           flat
           class="profile-card col column full-width full-height bg-transparent"
         >
-          <own-profile-unchecked-notice save-waits />
+          <own-profile-unchecked-notice
+            v-if="showInlineUncheckedNotice"
+            save-waits
+          />
           <profile
+            ref="profileEditor"
             v-model:name="name"
             v-model:username="username"
             :username-error="usernameError"
@@ -53,21 +59,21 @@
             v-model:botRole="botRole"
             class="profile-body col"
           />
-          <q-separator />
-          <q-card-actions
+          <UiSeparator v-if="showEditActions" />
+          <UiCardActions
+            v-if="showEditActions"
             align="right"
             class="profile-actions q-pa-md bg-transparent"
           >
-            <q-btn
+            <UiButton
               :label="$t('profileDialog.cancel')"
-              color="negative"
               flat
               no-caps
               data-test="profile-cancel"
-              class="q-mr-sm"
+              class="q-mr-sm profile-cancel-btn"
               @click="cancel"
             />
-            <q-btn
+            <UiButton
               :label="
                 identical
                   ? $t('profileDialog.republish')
@@ -80,10 +86,10 @@
               :disable="profileUnchecked"
               @click="updateRelayData"
             />
-          </q-card-actions>
-        </q-card>
-      </q-page>
-    </q-page-container>
+          </UiCardActions>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -104,7 +110,8 @@ import {
   BOT_ROLE_MODERATOR,
   BOT_ROLE_ANNOUNCER,
 } from '@frank/codec'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
+import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { accountStatus } from '../accounts/session'
 import { viewportPageStyle } from 'src/utils/layout'
 
@@ -187,9 +194,22 @@ type RelayData = {
 
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
 import OwnProfileUncheckedNotice from 'src/components/OwnProfileUncheckedNotice.vue'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiToolbar,
+  toastController,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 import { ownProfileCheck, syncOwnProfileWithRelay } from 'src/utils/own-profile'
 import { isNarrowWidth } from 'src/utils/layout'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
+import { useBreakpoints } from 'src/utils/platform'
 
 export default defineComponent({
   emits: ['toggleMyDrawerOpen'],
@@ -197,11 +217,25 @@ export default defineComponent({
     Profile,
     ExtensionPopoutBtn,
     OwnProfileUncheckedNotice,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiHeader,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+    UiToolbar,
   },
   setup() {
     const myProfile = useProfileStore()
+    const breakpoints = useBreakpoints()
+    const myDrawerOpen = useMyDrawerOpen()
+    const profileEditor = ref<{ tab?: string } | null>(null)
     return {
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
+      screenWidth: breakpoints.width,
+      myDrawerOpen,
+      profileEditor,
       setRelayData: myProfile.setRelayData,
       storedRelayData: myProfile,
     }
@@ -235,14 +269,20 @@ export default defineComponent({
       botRole: myProfile.profile.botRole,
       /** What the form was last loaded with (`formFields`). */
       loadedFields: formFields(myProfile.profile as ProfileData),
+      savingProfile: false,
     }
   },
   computed: {
     narrow(): boolean {
-      const raw =
-        (this as { $q?: { screen?: { width?: number } } }).$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(getEffectiveScreenWidth(raw))
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
+    },
+    showInlineUncheckedNotice(): boolean {
+      return this.narrow || !this.myDrawerOpen
+    },
+    showEditActions(): boolean {
+      const childTab = this.profileEditor?.tab
+      if (childTab) return childTab !== 'identity'
+      return this.$route?.query?.tab !== 'identity'
     },
     /** The relay has not answered for this account's published profile yet. An edit saved now
      * would replace a profile this device has not seen, so saving waits (see own-profile.ts). */
@@ -467,10 +507,7 @@ export default defineComponent({
       this.setRelayData(relayData)
 
       // Set profile on relay if wallet is available
-      this.$q.loading.show({
-        delay: 100,
-        message: this.$t('profileDialog.pushingProfile'),
-      })
+      this.savingProfile = true
 
       try {
         let wallet
@@ -514,15 +551,11 @@ export default defineComponent({
         errorNotify(err, { fallbackKey: 'profileDialog.unableContactRelay' })
         return
       } finally {
-        this.$q.loading.hide()
+        this.savingProfile = false
       }
-      if (typeof this.$q.notify === 'function') {
-        this.$q.notify({
-          type: 'positive',
-          message: this.$t('profileDialog.savedNotification'),
-          timeout: 2000,
-        })
-      }
+      toastController.positive(this.$t('profileDialog.savedNotification'), {
+        timeout: 2000,
+      })
     },
     cancel() {
       goBack(this.$router, '/settings')
@@ -559,8 +592,30 @@ export default defineComponent({
   flex: 1 1 0%;
   overflow: hidden;
 }
+.profile-body :deep(.profile-tab-panel) {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+.profile-body :deep(.profile-splitter--horizontal .ui-tabs__list) {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.profile-body :deep(.profile-splitter--horizontal .ui-tabs__trigger) {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+}
 .profile-actions {
   flex: 0 0 auto;
   flex-shrink: 0;
+  background: var(--q-color-bg-surface);
+  z-index: 2;
+}
+.profile-cancel-btn {
+  color: var(--q-color-text-secondary, var(--q-color-text));
 }
 </style>

@@ -2,17 +2,17 @@
   <div class="mp-card q-pa-sm" data-testid="mental-poker-card">
     <div class="row items-center justify-between q-mb-xs">
       <div class="row items-center q-gutter-xs">
-        <q-icon name="style" size="18px" color="amber-8" />
+        <UiIcon name="style" size="18px" color="warning" />
         <span class="text-weight-bold text-caption">{{ uiLabels.title }}</span>
       </div>
-      <q-badge
+      <UiBadge
         :color="streetBadgeColor"
         text-color="white"
         class="text-caption"
         data-testid="mp-street-badge"
       >
         {{ streetLabel }}
-      </q-badge>
+      </UiBadge>
     </div>
 
     <div
@@ -100,9 +100,9 @@
       class="mp-verification row items-center q-gutter-xs q-mb-sm"
       data-testid="mp-verification-badge"
     >
-      <q-badge :color="verificationBadgeColor" text-color="white">
+      <UiBadge :color="verificationBadgeColor" text-color="white">
         {{ verificationBadgeText }}
-      </q-badge>
+      </UiBadge>
     </div>
 
     <div
@@ -110,7 +110,7 @@
       class="mp-actions row items-center q-gutter-xs q-mt-xs"
       data-testid="mp-actions"
     >
-      <q-btn
+      <UiButton
         v-if="canAcceptAndShuffle"
         dense
         rounded
@@ -123,7 +123,7 @@
         :label="uiLabels.acceptAndShuffle"
         @click="onAcceptAndShuffle"
       />
-      <q-btn
+      <UiButton
         v-if="canCheck"
         dense
         rounded
@@ -136,7 +136,7 @@
         :label="uiLabels.check"
         @click="onCheck"
       />
-      <q-btn
+      <UiButton
         v-if="canCall"
         dense
         rounded
@@ -149,7 +149,7 @@
         :label="callButtonLabel"
         @click="onCall"
       />
-      <q-btn
+      <UiButton
         v-if="canFold"
         dense
         rounded
@@ -162,7 +162,7 @@
         :label="uiLabels.fold"
         @click="onFold"
       />
-      <q-btn
+      <UiButton
         v-if="canRevealAndPay"
         dense
         rounded
@@ -202,6 +202,7 @@ import {
   type P2pMentalPokerChatMessage,
 } from '../../../utils/p2p-mental-poker'
 import BlackjackCards from './BlackjackCards.vue'
+import { UiBadge, UiButton, UiIcon } from '../../ui'
 
 const props = defineProps<{
   item?: ApplicationMessageItem | MentalPokerPayload

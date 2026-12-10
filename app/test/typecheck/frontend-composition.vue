@@ -1,7 +1,9 @@
 <template>
-  <q-btn
+  <button
     v-if="$status.loaded"
-    :label="$t('app.title')"
+    type="button"
     @click="$router.push({ path: '/' })"
-  />
+  >
+    {{ $t('app.title') }}
+  </button>
 </template>

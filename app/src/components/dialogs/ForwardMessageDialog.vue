@@ -1,30 +1,29 @@
 <template>
-  <q-card class="q-px-sm q-pb-md dialog-medium">
-    <q-card-section class="row items-center q-pb-none">
+  <UiCard class="q-px-sm q-pb-md dialog-medium">
+    <UiCardSection class="row items-center q-pb-none">
       <div class="text-h6">{{ $t('chatMessage.forwardMessage') }}</div>
-      <q-space />
-      <q-btn
+      <div class="col" />
+      <UiButton
         flat
         round
         icon="close"
         color="primary"
-        v-close-popup
-        @click="$emit('close')"
+        :aria-label="$t('close')"
+        @click="closeDialog"
       />
-    </q-card-section>
+    </UiCardSection>
 
     <!-- Message preview -->
-    <q-card-section class="q-py-xs" v-if="previewText">
+    <UiCardSection class="q-py-xs" v-if="previewText">
       <div
-        class="q-pa-sm bg-grey-2 text-caption text-grey-9 rounded-borders ellipsis-2-lines"
-        style="border-left: 3px solid var(--q-primary)"
+        class="forward-preview q-pa-sm text-caption rounded-borders ellipsis-2-lines"
       >
         {{ previewText }}
       </div>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section class="q-pb-none">
-      <q-input
+    <UiCardSection class="q-pb-none">
+      <UiInput
         class="text-bold text-h6"
         v-model="search"
         filled
@@ -32,56 +31,52 @@
         :placeholder="$t('contactBookDialog.search')"
         ref="contactSearch"
       />
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section
+    <UiCardSection
       class="q-pb-none"
       style="max-height: 350px; overflow-y: auto"
     >
-      <q-list separator>
-        <q-item
+      <UiList separator>
+        <UiListItem
           v-for="(contact, addr) in filteredContacts"
           :key="addr"
           clickable
-          v-close-popup
           @click="handleContactClick(addr)"
         >
-          <q-item-section avatar>
-            <q-avatar
+          <template #avatar>
+            <UiAvatar
               color="primary"
               text-color="white"
               icon="person"
               size="42px"
             />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label class="text-weight-medium">
-              {{ contact.profile?.name || addr }}
-            </q-item-label>
-            <q-item-label caption lines="1" class="text-grey-7">
-              {{ addr }}
-            </q-item-label>
-          </q-item-section>
-        </q-item>
+          </template>
+          <div class="text-weight-medium">
+            {{ contact.profile?.name || addr }}
+          </div>
+          <div class="text-caption ellipsis forward-muted">
+            {{ addr }}
+          </div>
+        </UiListItem>
         <div
           v-if="Object.keys(filteredContacts).length === 0"
-          class="text-center q-pa-md text-grey"
+          class="text-center q-pa-md forward-muted"
         >
           {{ $t('contactItem.notFound') }}
         </div>
-      </q-list>
-    </q-card-section>
+      </UiList>
+    </UiCardSection>
 
-    <q-card-actions align="right">
-      <q-btn
+    <UiCardActions align="right">
+      <UiButton
         flat
         :label="$t('close')"
         color="primary"
-        v-close-popup
-        @click="$emit('close')"
+        @click="closeDialog"
       />
-    </q-card-actions>
-  </q-card>
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -89,9 +84,31 @@ import { defineComponent, type PropType } from 'vue'
 import { ContactState, useContactStore } from 'src/stores/contacts'
 import type { Message } from '@frank/cashweb/types/messages'
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  UiList,
+  UiListItem,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
   name: 'ForwardMessageDialog',
+  components: {
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiInput,
+    UiList,
+    UiListItem,
+  },
   props: {
     message: {
       type: Object as PropType<Message>,
@@ -101,8 +118,10 @@ export default defineComponent({
   emits: ['forward', 'close'],
   setup() {
     const contactStore = useContactStore()
+    const popupClose = usePopupClose()
     return {
       contactStore,
+      popupClose,
     }
   },
   data() {
@@ -147,8 +166,18 @@ export default defineComponent({
     },
   },
   methods: {
+    closeDialog() {
+      if (this.popupClose) {
+        this.popupClose()
+      }
+      this.$emit('close')
+      if (!this.popupClose && uiOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    },
     handleContactClick(address: string) {
       this.$emit('forward', address)
+      this.closeDialog()
     },
   },
   mounted() {
@@ -163,5 +192,13 @@ export default defineComponent({
   max-width: 560px;
   min-width: 0;
   margin: 0 auto;
+}
+.forward-preview {
+  border-left: 3px solid var(--q-primary);
+  background-color: var(--ui-surface-subtle, var(--q-color-bg-surface));
+  color: var(--q-color-text);
+}
+.forward-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
 }
 </style>

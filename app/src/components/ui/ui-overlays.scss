@@ -111,6 +111,15 @@ body.body--dark {
   }
 }
 
+body.body--dark .ui-menu__item--danger {
+  color: var(--q-alert-error-text, #fca5a5);
+
+  &[data-highlighted] {
+    color: #fecaca;
+    background-color: var(--q-alert-error-bg, rgba(220, 38, 38, 0.22));
+  }
+}
+
 // ============================================================================
 // UiCombobox (z-index: 7100)
 // ============================================================================
@@ -287,11 +296,39 @@ body.body--dark {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.ui-tabs--horizontal {
+  .ui-tabs__list {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .ui-tabs__trigger {
+    width: auto !important;
+    flex: 0 0 auto !important;
+  }
 }
 
 .ui-tabs--vertical .ui-tabs__list {
   flex-direction: column;
   align-items: stretch;
+  overflow-x: visible;
 }
 
 .ui-tabs__trigger {
@@ -299,6 +336,7 @@ body.body--dark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   gap: 0.4rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid transparent;
@@ -307,8 +345,10 @@ body.body--dark {
   color: var(--ui-overlay-text-muted);
   font-size: 0.875rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease,
+    border-color 140ms ease;
 
   &:hover:not(:disabled) {
     background-color: var(--ui-overlay-subtle-bg);
@@ -329,6 +369,21 @@ body.body--dark {
     opacity: 0.45;
     cursor: not-allowed;
   }
+
+  @media (max-width: 599px) {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.8125rem;
+  }
+}
+
+body.body--dark .ui-tabs__trigger[data-state='active'] {
+  background-color: color-mix(
+    in srgb,
+    var(--q-primary, #e25732) 22%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  border-color: color-mix(in srgb, var(--q-primary, #e25732) 55%, transparent);
+  color: var(--q-color-text, #f4ede8);
 }
 
 .ui-tabs__badge {
@@ -582,6 +637,15 @@ body.body--dark {
   padding: 0;
   list-style: none;
   outline: none;
+}
+
+@media (max-width: 768px) {
+  .ui-toast__viewport {
+    bottom: calc(
+      max(68px, var(--frank-bottom-nav-offset, 68px)) +
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
 }
 
 .ui-toast {

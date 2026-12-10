@@ -1,8 +1,4 @@
-/*
- * This file (which will be your service worker)
- * is picked up by the build system ONLY if
- * quasar.conf > pwa > workboxPluginMode is set to "InjectManifest"
- */
+// Blind WebPush wakeup & deduplication helpers (unit-tested alongside push-sw.js).
 
 import { getActiveBrand } from '../src/config/brand'
 

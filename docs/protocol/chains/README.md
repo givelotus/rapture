@@ -181,7 +181,7 @@ projection, validation and immutability:
 yarn --cwd packages/wallet test --runInBand --runTestsByPath chain/chains-registry.jest.test.ts chain/protocol-chain-registry.jest.test.ts sync-router.jest.test.ts
 yarn typecheck:fast
 # Exercise the direct JSON import in the existing application bundler:
-cd app && ../node_modules/.bin/quasar build -m spa
+yarn --cwd app build:spa
 ```
 
 One consumer does embed the registry as bytes: the Solana custody backend compiles the whole of

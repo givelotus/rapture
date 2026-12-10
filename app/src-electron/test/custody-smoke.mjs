@@ -158,10 +158,11 @@ for (const phase of [
         if (${JSON.stringify(phase)} === 'ui-create') {
           location.hash = '/setup'
           await click('[data-test="new-account"]')
-          await click('[data-test="backup-policy"] .q-radio')
-          if (document.querySelector('[data-test="backup-policy"] .q-radio').getAttribute('aria-checked') !== 'true') throw new Error('Radio selection did not update')
+          const policyName = await wait('[data-test="display-name"] input, input[data-test="display-name"]')
+          policyName.value = 'Electron synthetic account'; policyName.dispatchEvent(new Event('input', {bubbles:true}))
+          await new Promise(r => setTimeout(r, 80))
           const generate = await wait('[data-test="generate-backups"]')
-          if (generate.disabled) throw new Error('Generate button disabled after radio selected')
+          if (generate.disabled) throw new Error('Generate button disabled after display name entered')
           generate.closest('form').requestSubmit()
           const shares = []
           for (let i = 0; i < 3; i++) {

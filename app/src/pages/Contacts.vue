@@ -3,9 +3,9 @@
     <!-- Phone: the Contacts tab is the contact list, under the same app header as the other
     tabs. Wide: the list is already in the sidebar, so this pane only invites picking one
     (as the Messages pane does), not a second copy of the list. -->
-    <q-header v-if="narrow">
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader v-if="narrow">
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -14,27 +14,27 @@
           data-testid="contacts-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-        <q-toolbar-title class="h6">{{
-          $t('contactBookDialog.contacts')
-        }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+        <div class="ui-toolbar__title col ellipsis h6">
+          {{ $t('contactBookDialog.contacts') }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         v-if="narrow"
         class="column no-wrap q-pa-none"
         :style-fn="pageStyle"
         data-testid="contacts-page"
       >
         <contacts-panel class="col" :show-title="false" />
-      </q-page>
-      <q-page
+      </UiPage>
+      <UiPage
         v-else
         class="flex flex-center text-center q-pa-md"
         data-testid="contacts-placeholder"
       >
         <div class="column items-center q-gutter-md">
-          <q-icon name="contacts" size="4rem" color="primary" />
+          <UiIcon name="contacts" size="4rem" color="primary" />
           <div class="text-h6 text-weight-medium">
             {{ $t('contactBookDialog.contacts') }}
           </div>
@@ -42,30 +42,49 @@
             {{ $t('contactBookDialog.pickContact') }}
           </div>
         </div>
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
 import ContactsPanel from 'src/components/panels/ContactsPanel.vue'
+import {
+  UiButton,
+  UiHeader,
+  UiIcon,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 import { isNarrowWidth, viewportPageStyle } from 'src/utils/layout'
+import { useBreakpoints } from 'src/utils/platform'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
 
 export default defineComponent({
   name: 'ContactsPage',
-  components: { ContactsPanel },
+  components: {
+    ContactsPanel,
+    UiButton,
+    UiHeader,
+    UiIcon,
+    UiPage,
+    UiPageContainer,
+    UiToolbar,
+  },
   emits: ['toggleMyDrawerOpen'],
   setup() {
-    return { pageStyle: viewportPageStyle }
+    const breakpoints = useBreakpoints()
+    return {
+      pageStyle: viewportPageStyle as UiPageStyleFn,
+      screenWidth: breakpoints.width,
+    }
   },
   computed: {
     narrow(): boolean {
-      const raw =
-        this.$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(getEffectiveScreenWidth(raw))
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
     },
   },
 })

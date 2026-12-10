@@ -44,6 +44,8 @@ function resolveAppBrand(env = process.env) {
   const appId = (env.APP_BRAND_ID || '').toString().trim() || base.appId
   const geckoId =
     (env.APP_BRAND_GECKO_ID || '').toString().trim() || base.geckoId
+  const docsUrl =
+    (env.APP_BRAND_DOCS_URL || '').toString().trim() || base.docsUrl
   const themeColor =
     (env.APP_BRAND_THEME_COLOR || '').toString().trim() || base.themeColor
   const backgroundColor =
@@ -75,6 +77,7 @@ function resolveAppBrand(env = process.env) {
     ...(base.accountSyncOrigin
       ? { accountSyncOrigin: base.accountSyncOrigin }
       : {}),
+    ...(docsUrl ? { docsUrl } : {}),
     ...(geckoId ? { geckoId } : {}),
   }
 }

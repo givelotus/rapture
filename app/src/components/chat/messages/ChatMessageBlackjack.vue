@@ -114,11 +114,11 @@
           </div>
         </div>
         <div class="bj-verified text-caption">
-          <q-icon name="verified" size="14px" class="q-mr-xs" />{{
+          <UiIcon name="verified" size="14px" class="q-mr-xs" />{{
             $t('blackjackP2p.verified')
           }}
         </div>
-        <q-btn
+        <UiButton
           no-caps
           dense
           color="primary"
@@ -139,7 +139,7 @@
           })
         }}
       </div>
-      <q-btn
+      <UiButton
         no-caps
         v-if="state.phase === 'refunded'"
         dense
@@ -159,7 +159,7 @@
         {{ statusText }}
       </div>
       <!-- This user's own message of the hand that the other side does not have. -->
-      <q-btn
+      <UiButton
         no-caps
         v-if="undelivered === 'failed'"
         dense
@@ -180,7 +180,7 @@
 
       <!-- The challenged user deals: accept with a max bet it can cover. -->
       <div v-if="canAccept" class="q-mt-sm">
-        <q-input
+        <UiInput
           v-model="amount"
           dense
           data-testid="blackjack-accept-max"
@@ -188,7 +188,7 @@
           :suffix="unit"
           inputmode="decimal"
         />
-        <q-btn
+        <UiButton
           no-caps
           dense
           color="primary"
@@ -229,7 +229,7 @@
           <span data-testid="blackjack-bet-summary">{{
             $t('blackjackP2p.betSummary', { amount: display(amountWei ?? 0n) })
           }}</span>
-          <q-btn
+          <UiButton
             flat
             dense
             no-caps
@@ -239,7 +239,7 @@
             @click="editingBet = true"
           />
         </div>
-        <q-input
+        <UiInput
           v-else
           v-model="amount"
           dense
@@ -255,7 +255,7 @@
           :suffix="unit"
           inputmode="decimal"
         />
-        <q-btn
+        <UiButton
           no-caps
           dense
           color="primary"
@@ -276,7 +276,7 @@
         {{ amountError }}
       </div>
       <div v-if="moves.length" class="q-gutter-sm q-mt-sm">
-        <q-btn
+        <UiButton
           no-caps
           v-for="move in moves"
           :key="move"
@@ -292,7 +292,7 @@
         />
       </div>
       <!-- Dealer messages that pay need the dealer's confirmation. -->
-      <q-btn
+      <UiButton
         no-caps
         v-if="payStep"
         dense
@@ -303,7 +303,7 @@
         :disable="busy"
         @click="onPay"
       />
-      <q-btn
+      <UiButton
         no-caps
         v-if="refundBet"
         dense
@@ -430,11 +430,11 @@
         </div>
       </div>
       <div class="bj-verified text-caption">
-        <q-icon name="verified" size="14px" class="q-mr-xs" />{{
+        <UiIcon name="verified" size="14px" class="q-mr-xs" />{{
           $t('blackjackP2p.verified')
         }}
       </div>
-      <q-btn
+      <UiButton
         no-caps
         dense
         color="primary"
@@ -452,7 +452,7 @@
           })
         }}
       </div>
-      <q-btn
+      <UiButton
         no-caps
         dense
         color="primary"
@@ -498,6 +498,7 @@ import {
 } from '@frank/wallet/message-item-plugins/blackjack/game'
 
 import BlackjackCards from './BlackjackCards.vue'
+import { UiButton, UiIcon, UiInput } from '../../ui'
 import { outgoingFailureReasonText } from '../../../utils/outgoing-failure'
 import { useChatStore } from '../../../stores/chats'
 import { useBalance } from '../../../composables/useBalance'
@@ -530,7 +531,7 @@ type Move = 'hit' | 'stand' | 'double' | 'split'
  */
 export default defineComponent({
   name: 'ChatMessageBlackjack',
-  components: { BlackjackCards },
+  components: { BlackjackCards, UiButton, UiIcon, UiInput },
   props: {
     item: {
       type: Object as PropType<BlackjackHandItem>,

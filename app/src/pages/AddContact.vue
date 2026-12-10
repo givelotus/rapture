@@ -1,8 +1,8 @@
 <template>
-  <q-page-container>
-    <q-page class="q-ma-none q-pa-sm">
-      <q-card>
-        <q-card-section class="row items-center justify-between no-wrap">
+  <UiPageContainer>
+    <UiPage class="q-ma-none q-pa-sm">
+      <UiCard>
+        <UiCardSection class="row items-center justify-between no-wrap">
           <div class="text-h6">
             {{
               isConversationMode
@@ -11,10 +11,10 @@
             }}
           </div>
           <extension-popout-btn />
-        </q-card-section>
-        <q-card-section class="q-pt-none">
+        </UiCardSection>
+        <UiCardSection class="q-pt-none">
           <div class="row items-center no-wrap q-gutter-x-xs">
-            <q-input
+            <UiInput
               class="col text-weight-medium"
               v-model="address"
               filled
@@ -25,12 +25,12 @@
               autocapitalize="off"
               :placeholder="inputPlaceholder"
               :aria-busy="lookupPending"
-              ref="address"
+              ref="addressRef"
               data-test="address-input"
               @keydown.enter.prevent="onEnter()"
             >
               <template v-if="selectedExistingAddress" #append>
-                <q-btn
+                <UiButton
                   round
                   dense
                   flat
@@ -41,8 +41,8 @@
                   @click="clearSelectedContact"
                 />
               </template>
-            </q-input>
-            <q-btn
+            </UiInput>
+            <UiButton
               flat
               round
               dense
@@ -59,64 +59,60 @@
           <div
             v-if="showSuggestions"
             class="existing-contacts-dropdown q-mt-xs rounded-borders shadow-2"
-            :class="
-              $q?.dark?.isActive ? 'bg-grey-9 text-white' : 'bg-white text-dark'
-            "
-            style="max-height: 200px; overflow-y: auto"
             data-test="existing-contacts-suggestions"
           >
-            <q-list separator dense>
-              <q-item-label header class="text-caption text-grey-6 q-py-xs">
+            <UiList separator dense>
+              <div
+                class="text-caption add-contact-muted q-px-md q-py-xs"
+                role="presentation"
+              >
                 {{ $t('newContactDialog.existingContacts') }}
-              </q-item-label>
-              <q-item
+              </div>
+              <UiListItem
                 v-for="item in matchingExistingContacts"
                 :key="item.address"
                 clickable
-                v-ripple
                 class="q-py-sm"
                 data-test="existing-contact-item"
                 @click="selectExistingContact(item.address, item.contact, true)"
               >
-                <q-item-section avatar>
-                  <q-avatar size="32px">
+                <template #avatar>
+                  <UiAvatar size="32px">
                     <img
                       v-if="item.contact.profile?.avatar"
                       :src="item.contact.profile.avatar"
                     />
-                    <q-icon
+                    <UiIcon
                       v-else
                       :name="
                         item.contact.profile?.isBot ? 'smart_toy' : 'person'
                       "
                       color="primary"
                     />
-                  </q-avatar>
-                </q-item-section>
-                <q-item-section>
-                  <q-item-label class="text-weight-bold">
-                    {{
-                      item.contact.profile?.name ||
-                      formatShortAddress(item.address)
-                    }}
-                    <username-handle
-                      v-if="item.contact.profile?.username"
-                      :username="item.contact.profile.username"
-                      class="q-ml-xs"
-                    />
-                  </q-item-label>
-                  <q-item-label caption class="text-grey-6 font-mono">
-                    {{ formatShortAddress(item.address) }}
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <q-icon name="arrow_forward" size="xs" color="primary" />
-                </q-item-section>
-              </q-item>
-            </q-list>
+                  </UiAvatar>
+                </template>
+                <div class="text-weight-bold">
+                  {{
+                    item.contact.profile?.name ||
+                    formatShortAddress(item.address)
+                  }}
+                  <username-handle
+                    v-if="item.contact.profile?.username"
+                    :username="item.contact.profile.username"
+                    class="q-ml-xs"
+                  />
+                </div>
+                <div class="text-caption add-contact-muted font-mono">
+                  {{ formatShortAddress(item.address) }}
+                </div>
+                <template #side>
+                  <UiIcon name="arrow_forward" size="xs" color="primary" />
+                </template>
+              </UiListItem>
+            </UiList>
           </div>
 
-          <q-input
+          <UiInput
             v-if="isConversationMode"
             v-model="topic"
             filled
@@ -127,9 +123,13 @@
             data-test="topic-input"
             @keydown.enter.prevent="onEnter()"
           />
-        </q-card-section>
+        </UiCardSection>
         <div class="q-sr-only" role="status" aria-live="polite">
           <span v-if="lookupPending">{{ $t('newContactDialog.loading') }}</span>
+          <span v-else-if="isSecurityBlocked">
+            {{ securityBlockTitle }}:
+            {{ $t(`newContactDialog.lookup.${lookupFailure}`) }}
+          </span>
           <span v-else-if="showNotFound">{{
             $t('newContactDialog.notFound')
           }}</span>
@@ -140,129 +140,132 @@
           }}</span>
           <span v-else-if="isEmailRecipient">{{ emailAffordanceLabel }}</span>
         </div>
-        <q-slide-transition>
-          <q-card-section class="q-py-none" v-if="lookupPending">
-            <q-item>
-              <q-item-section avatar>
-                <q-skeleton
-                  type="QAvatar"
-                  aria-hidden="true"
-                  animation="none"
-                />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>
-                  <q-skeleton type="text" aria-hidden="true" animation="none" />
-                </q-item-label>
-                <q-item-label caption>
-                  <q-skeleton type="text" aria-hidden="true" animation="none" />
-                </q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-card-section>
-          <q-card-section class="q-py-none" v-else-if="showNotFound">
-            <q-item>
-              <q-item-section avatar>
-                <q-icon color="negative" name="error" size="xl" />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{
-                  $t('newContactDialog.notFound')
-                }}</q-item-label>
-                <q-item-label
-                  v-if="lookupFailure"
-                  caption
-                  data-test="contact-lookup-reason"
-                  >{{
-                    $t(`newContactDialog.lookup.${lookupFailure}`)
-                  }}</q-item-label
-                >
-              </q-item-section>
-            </q-item>
-          </q-card-section>
-          <q-card-section
+        <Transition name="add-contact-slide">
+          <UiCardSection class="q-py-none" v-if="lookupPending">
+            <UiListItem>
+              <template #avatar>
+                <UiSkeleton type="QAvatar" animation="none" />
+              </template>
+              <div>
+                <UiSkeleton type="text" animation="none" />
+              </div>
+              <div class="q-mt-xs">
+                <UiSkeleton type="text" animation="none" />
+              </div>
+            </UiListItem>
+          </UiCardSection>
+          <UiCardSection
+            v-else-if="isSecurityBlocked"
+            class="q-py-none"
+            role="alert"
+            data-test="open-handle-security-warning"
+          >
+            <UiListItem
+              class="rounded-borders add-contact-security-warning q-my-xs"
+            >
+              <template #avatar>
+                <UiIcon color="negative" name="gpp_bad" size="xl" />
+              </template>
+              <div class="text-weight-bold text-negative">
+                {{ securityBlockTitle }}
+              </div>
+              <div
+                class="text-caption add-contact-muted"
+                data-test="contact-lookup-reason"
+              >
+                {{ $t(`newContactDialog.lookup.${lookupFailure}`) }}
+              </div>
+            </UiListItem>
+          </UiCardSection>
+          <UiCardSection class="q-py-none" v-else-if="showNotFound">
+            <UiListItem>
+              <template #avatar>
+                <UiIcon color="negative" name="error" size="xl" />
+              </template>
+              <div>{{ $t('newContactDialog.notFound') }}</div>
+              <div
+                v-if="lookupFailure"
+                class="text-caption add-contact-muted"
+                data-test="contact-lookup-reason"
+              >
+                {{ $t(`newContactDialog.lookup.${lookupFailure}`) }}
+              </div>
+            </UiListItem>
+          </UiCardSection>
+          <UiCardSection
             v-else-if="contact"
             class="q-py-none"
             data-test="selected-contact-section"
           >
-            <q-item>
-              <q-item-section avatar v-if="contact?.profile?.avatar">
-                <q-avatar rounded>
-                  <img :src="contact?.profile?.avatar" size="xl" />
-                </q-avatar>
-              </q-item-section>
-              <q-item-section avatar v-else>
-                <q-avatar
+            <UiListItem>
+              <template #avatar>
+                <UiAvatar v-if="contact?.profile?.avatar" rounded>
+                  <img :src="contact?.profile?.avatar" />
+                </UiAvatar>
+                <UiAvatar
+                  v-else
                   rounded
                   color="primary"
                   text-color="white"
                   :icon="contact?.profile?.isBot ? 'smart_toy' : 'person'"
                 />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label class="text-weight-bold">
-                  {{
-                    contact?.profile?.name ||
-                    formatShortAddress(acceptedLookup?.resolvedAddress || '')
-                  }}
-                  <username-handle
-                    v-if="contact?.profile?.username"
-                    :username="contact.profile.username"
-                    class="q-ml-xs"
-                  />
-                </q-item-label>
-                <q-item-label
-                  caption
-                  v-if="acceptedLookup?.resolvedAddress"
-                  class="font-mono add-contact-full-address"
-                  data-test="selected-contact-address"
-                >
-                  {{ acceptedLookup.resolvedAddress }}
-                </q-item-label>
-              </q-item-section>
-              <q-item-section side v-if="isExistingContact">
-                <q-badge
+              </template>
+              <div class="text-weight-bold">
+                {{
+                  contact?.profile?.name ||
+                  formatShortAddress(acceptedLookup?.resolvedAddress || '')
+                }}
+                <username-handle
+                  v-if="contact?.profile?.username"
+                  :username="contact.profile.username"
+                  class="q-ml-xs"
+                />
+              </div>
+              <div
+                v-if="acceptedLookup?.resolvedAddress"
+                class="text-caption add-contact-muted font-mono add-contact-full-address"
+                data-test="selected-contact-address"
+              >
+                {{ acceptedLookup.resolvedAddress }}
+              </div>
+              <template v-if="isExistingContact" #side>
+                <UiBadge
                   color="positive"
                   outline
                   :label="$t('newContactDialog.existingContact')"
                   data-test="existing-contact-badge"
                 />
-              </q-item-section>
-            </q-item>
-          </q-card-section>
-          <q-card-section
+              </template>
+            </UiListItem>
+          </UiCardSection>
+          <UiCardSection
             v-else-if="isEmailRecipient"
             class="q-py-none"
             data-test="email-recipient-section"
           >
-            <q-item
+            <UiListItem
               clickable
               @click="startEmailThread"
-              class="rounded-borders bg-primary-1 text-primary q-my-sm cursor-pointer"
+              class="rounded-borders add-contact-email-affordance text-primary q-my-sm cursor-pointer"
               data-test="email-affordance-item"
             >
-              <q-item-section avatar>
-                <q-avatar color="primary" text-color="white" icon="mail" />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label
-                  class="text-weight-bold"
-                  data-test="email-affordance-label"
-                >
-                  {{ emailAffordanceLabel }}
-                </q-item-label>
-                <q-item-label caption>
-                  {{ $t('newContactDialog.sendEmailViaGateway') }}
-                </q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <q-icon name="arrow_forward" color="primary" />
-              </q-item-section>
-            </q-item>
-          </q-card-section>
-        </q-slide-transition>
-        <q-card-actions align="between">
-          <q-btn
+              <template #avatar>
+                <UiAvatar color="primary" text-color="white" icon="mail" />
+              </template>
+              <div class="text-weight-bold" data-test="email-affordance-label">
+                {{ emailAffordanceLabel }}
+              </div>
+              <div class="text-caption">
+                {{ $t('newContactDialog.sendEmailViaGateway') }}
+              </div>
+              <template #side>
+                <UiIcon name="arrow_forward" color="primary" />
+              </template>
+            </UiListItem>
+          </UiCardSection>
+        </Transition>
+        <UiCardActions align="between">
+          <UiButton
             flat
             no-caps
             icon="qr_code_2"
@@ -272,16 +275,16 @@
             @click="showMyQrDialog = true"
           />
           <div class="row items-center q-gutter-sm">
-            <q-btn
+            <UiButton
               :label="$t('newContactDialog.cancel')"
-              color="negative"
               flat
               no-caps
+              class="add-contact-cancel-btn"
               data-test="add-contact-cancel-btn"
               @click="cancel()"
             />
             <template v-if="isEmailRecipient">
-              <q-btn
+              <UiButton
                 color="primary"
                 no-caps
                 icon="mail"
@@ -291,7 +294,7 @@
               />
             </template>
             <template v-else-if="isConversationMode">
-              <q-btn
+              <UiButton
                 :disable="!canAdd"
                 no-caps
                 :label="$t('newContactDialog.startConversationBtn')"
@@ -301,7 +304,7 @@
               />
             </template>
             <template v-else>
-              <q-btn
+              <UiButton
                 :disable="!canAdd"
                 :label="$t('newContactDialog.add')"
                 no-caps
@@ -311,8 +314,8 @@
               />
             </template>
           </div>
-        </q-card-actions>
-      </q-card>
+        </UiCardActions>
+      </UiCard>
       <qr-scanner-dialog
         v-model="showScanner"
         :network-name="scannerNetwork"
@@ -326,14 +329,29 @@
         class="q-mt-md"
         @scan="address = $event"
       />
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script lang="ts">
 import { getActiveBrand } from 'src/config/brand'
 import { defineComponent, markRaw, onBeforeUnmount, ref } from 'vue'
-import { QInput } from 'quasar'
+import {
+  UiAvatar,
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiIcon,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiPage,
+  UiPageContainer,
+  UiSkeleton,
+  toastController,
+} from 'src/components/ui'
 
 import {
   ContactState,
@@ -365,8 +383,11 @@ import QrScannerDialog from 'src/components/dialogs/QrScannerDialog.vue'
 import IdentityQrDialog from 'src/components/dialogs/IdentityQrDialog.vue'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
+import { OpenHandleError } from '@frank/cashweb/directory'
 import {
   discoverFrankDomain,
+  isBareDomainHandle,
+  resolveAppOpenHandle,
   splitDomainHandle,
 } from 'src/utils/frank-domain-discovery'
 import { discoverWellKnown } from 'src/utils/frank-wellknown-discovery'
@@ -375,6 +396,11 @@ import { relayHandleOf, resolveUsername } from 'src/utils/contact-username'
 import { isValidCanonicalUsername } from '@frank/codec'
 
 type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
+
+type AddContactLookupFailure =
+  | ContactLookupFailure
+  | 'key-changed'
+  | 'handle-revoked'
 
 type AcceptedLookup = {
   resolvedAddress: string
@@ -387,6 +413,19 @@ export default defineComponent({
     QrScannerDialog,
     UsernameHandle,
     ExtensionPopoutBtn,
+    UiAvatar,
+    UiBadge,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiIcon,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiPage,
+    UiPageContainer,
+    UiSkeleton,
   },
   data() {
     return {
@@ -401,7 +440,7 @@ export default defineComponent({
       lookupPending: false,
       emailFallbackAllowed: false,
       // Why the directory has no usable entry for the typed address, when it said so.
-      lookupFailure: null as ContactLookupFailure | null,
+      lookupFailure: null as AddContactLookupFailure | null,
     }
   },
   setup() {
@@ -416,7 +455,7 @@ export default defineComponent({
     return {
       contactStore,
       showScanner,
-      addressRef: ref<QInput | null>(null),
+      addressRef: ref<InstanceType<typeof UiInput> | null>(null),
       // Plain (non-reactive) bookkeeping: setup state is not deeply reactive.
       lookupSchedule: {
         timer: null as ReturnType<typeof setTimeout> | null,
@@ -435,11 +474,23 @@ export default defineComponent({
     isContactMode(): boolean {
       return !this.isConversationMode
     },
+    isSecurityBlocked(): boolean {
+      return (
+        this.lookupFailure === 'key-changed' ||
+        this.lookupFailure === 'handle-revoked'
+      )
+    },
+    securityBlockTitle(): string {
+      return this.lookupFailure === 'key-changed'
+        ? this.$t('newContactDialog.lookup.keyChangedTitle')
+        : this.$t('newContactDialog.lookup.handleRevokedTitle')
+    },
     isEmailRecipient(): boolean {
       return (
         this.isConversationMode &&
         this.emailFallbackAllowed &&
         !this.lookupPending &&
+        !this.isSecurityBlocked &&
         EMAIL_REGEX.test(this.address.trim())
       )
     },
@@ -514,8 +565,9 @@ export default defineComponent({
     },
     canAdd(): boolean {
       return (
-        this.acceptedLookup !== null ||
-        this.matchingExistingContacts.length === 1
+        !this.isSecurityBlocked &&
+        (this.acceptedLookup !== null ||
+          this.matchingExistingContacts.length === 1)
       )
     },
     contact(): Partial<ContactState> | null {
@@ -524,6 +576,7 @@ export default defineComponent({
     showNotFound(): boolean {
       return (
         !this.lookupPending &&
+        !this.isSecurityBlocked &&
         this.contact === null &&
         !this.isEmailRecipient &&
         this.matchingExistingContacts.length === 0 &&
@@ -615,18 +668,40 @@ export default defineComponent({
 
       const normalizedAddress = this.canonicalizeAddress(newAddress)
       if (!normalizedAddress) {
+        const trimmed = newAddress.trim()
+        // Bare domain handle (e.g. "example.com" -> "_@example.com" per open-handle/1 §2.2).
+        if (
+          this.matchingExistingContacts.length === 0 &&
+          isBareDomainHandle(trimmed)
+        ) {
+          this.lookupPending = true
+          const fireBareDomain = () => {
+            this.lookupSchedule.timer = null
+            this.lookupSchedule.lastFiredAt = Date.now()
+            void this.lookupDomainHandle(generation, trimmed)
+          }
+          if (busy) {
+            this.lookupSchedule.timer = setTimeout(
+              fireBareDomain,
+              LOOKUP_DEBOUNCE_MS,
+            )
+          } else {
+            fireBareDomain()
+          }
+          return
+        }
         // Not an address: a bare "name" that fits the username rules is a username, the same
         // as "@name", unless it matches saved contacts, whose suggestions are shown instead
         // (type "@name" to ask the relay regardless). Anything else stays unresolved.
         if (
           this.matchingExistingContacts.length === 0 &&
-          isValidCanonicalUsername(newAddress.trim().toLowerCase())
+          isValidCanonicalUsername(trimmed.toLowerCase())
         ) {
           this.lookupPending = true
           const fireBareUsername = () => {
             this.lookupSchedule.timer = null
             this.lookupSchedule.lastFiredAt = Date.now()
-            void this.lookupByUsername(generation, newAddress.trim())
+            void this.lookupByUsername(generation, trimmed)
           }
           if (busy) {
             this.lookupSchedule.timer = setTimeout(
@@ -750,12 +825,73 @@ export default defineComponent({
       const current = () =>
         generation === this.lookupGeneration &&
         activeChain.chainIdentifier === chainIdentifier
+      const isEmailFormat = EMAIL_REGEX.test(typed)
       try {
+        const openHandleResult = await resolveAppOpenHandle(typed)
+        if (!current()) return
+        if (openHandleResult) {
+          const relayEndpoint =
+            openHandleResult.record.messaging?.cashweb?.relay ??
+            openHandleResult.discovery.relay ??
+            openHandleResult.discovery.relays?.[0]?.endpoint
+          const payments = openHandleResult.record.payments
+          const paymentCandidates = payments
+            ? [
+                payments[chainIdentifier]?.address,
+                ...Object.values(payments).map(p => p?.address),
+              ]
+            : []
+          for (const candidate of paymentCandidates) {
+            if (typeof candidate !== 'string' || !candidate.trim()) continue
+            const normalized = this.canonicalizeAddress(candidate)
+            if (!normalized) continue
+            await this.lookup(
+              generation,
+              normalized.chainAddress,
+              normalized.resolvedAddress,
+              openHandleResult.handle.handle,
+              relayEndpoint,
+            )
+            return
+          }
+          if (relayEndpoint) {
+            await assertDiscoveryRelay(relayEndpoint, chainIdentifier)
+            if (!current()) return
+            const holder = await resolveUsername(
+              openHandleResult.handle.local,
+              relayEndpoint,
+            )
+            if (!current()) return
+            if (holder) {
+              const normalized = this.canonicalizeAddress(holder.address)
+              if (
+                !normalized ||
+                holder.username !== openHandleResult.handle.local
+              )
+                throw new Error('Invalid username response')
+              await this.lookup(
+                generation,
+                normalized.chainAddress,
+                normalized.resolvedAddress,
+                openHandleResult.handle.handle,
+                relayEndpoint,
+              )
+              return
+            }
+          }
+          if (isEmailFormat) {
+            this.emailFallbackAllowed = true
+          }
+          return
+        }
+
         const { username, domain } = splitDomainHandle(typed)
         const relays = await discoverFrankDomain(domain)
         if (!current()) return
         if (!relays.length) {
-          this.emailFallbackAllowed = true
+          if (isEmailFormat) {
+            this.emailFallbackAllowed = true
+          }
           return
         }
         // A reachable native service that has no such username may offer email explicitly.
@@ -770,7 +906,9 @@ export default defineComponent({
             const holder = await resolveUsername(username, relay.endpoint)
             if (!current()) return
             if (!holder) {
-              this.emailFallbackAllowed = true
+              if (isEmailFormat) {
+                this.emailFallbackAllowed = true
+              }
               return
             }
             const normalized = this.canonicalizeAddress(holder.address)
@@ -808,8 +946,30 @@ export default defineComponent({
           }
         }
         throw failure ?? new Error('No reachable relay')
-      } catch {
-        if (current()) this.lookupFailure = 'unreachable'
+      } catch (error) {
+        if (!current()) return
+        if (error instanceof OpenHandleError) {
+          if (error.code === 'KEY_CHANGED') {
+            this.lookupFailure = 'key-changed'
+            return
+          }
+          if (error.code === 'HANDLE_REVOKED') {
+            this.lookupFailure = 'handle-revoked'
+            return
+          }
+          if (
+            error.code === 'ERR_SEQ_ROLLBACK' ||
+            error.code === 'INVALID_SIGNATURE' ||
+            error.code === 'HANDLE_MISMATCH' ||
+            error.code === 'INVALID_RECORD' ||
+            error.code === 'UNSUPPORTED_ALGORITHM' ||
+            error.code === 'DISCOVERY_AMBIGUOUS'
+          ) {
+            this.lookupFailure = 'refused'
+            return
+          }
+        }
+        this.lookupFailure = 'unreachable'
       } finally {
         if (current()) this.lookupPending = false
       }
@@ -845,6 +1005,7 @@ export default defineComponent({
       } catch {
         if (generation === this.lookupGeneration) {
           this.lookupPending = false
+          this.lookupFailure = 'unreachable'
         }
       }
     },
@@ -913,6 +1074,7 @@ export default defineComponent({
       } catch {
         if (current()) {
           this.lookupPending = false
+          this.lookupFailure = 'unreachable'
         }
       }
     },
@@ -965,13 +1127,9 @@ export default defineComponent({
       }
       const { resolvedAddress, contact } = this.acceptedLookup as AcceptedLookup
       this.addContactToStore({ address: resolvedAddress, contact })
-      if (typeof (this as any).$q?.notify === 'function') {
-        ;(this as any).$q.notify({
-          type: 'positive',
-          message: this.$t('newContactDialog.contactAdded'),
-          timeout: 2000,
-        })
-      }
+      toastController.positive(this.$t('newContactDialog.contactAdded'), {
+        timeout: 2000,
+      })
       this.cancel(`/chat/${resolvedAddress}`)
     },
     addContactAndOpenChat() {
@@ -1041,7 +1199,7 @@ export default defineComponent({
         this.address = initial
       })
     }
-    this.addressRef?.$el.focus()
+    this.addressRef?.focus()
   },
   beforeUnmount() {
     ++this.lookupGeneration
@@ -1055,5 +1213,28 @@ export default defineComponent({
 .add-contact-full-address {
   overflow-wrap: anywhere;
   word-break: break-all;
+}
+.existing-contacts-dropdown {
+  max-height: 200px;
+  overflow-y: auto;
+  background-color: var(--q-color-bg-surface);
+  color: var(--q-color-text);
+}
+.add-contact-muted {
+  color: var(--q-color-text-secondary);
+}
+.add-contact-email-affordance {
+  background-color: color-mix(in srgb, var(--q-primary) 10%, transparent);
+}
+.add-contact-security-warning {
+  background-color: color-mix(in srgb, var(--q-negative) 12%, transparent);
+}
+.add-contact-slide-enter-active,
+.add-contact-slide-leave-active {
+  transition: opacity 0.15s ease;
+}
+.add-contact-slide-enter-from,
+.add-contact-slide-leave-to {
+  opacity: 0;
 }
 </style>

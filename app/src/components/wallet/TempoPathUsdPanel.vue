@@ -1,13 +1,13 @@
 <template>
   <section class="q-pa-md" data-testid="tempo-pathusd-panel">
     <div class="text-h6">PathUSD on Tempo Moderato</div>
-    <p class="text-caption text-grey-7">
+    <p class="text-caption tempo-muted">
       PathUSD is a six-decimal token. Network fees are also paid in PathUSD.
     </p>
-    <q-banner v-if="error" class="bg-red-1 text-red-10 q-mb-md" role="alert">{{
+    <UiBanner v-if="error" tone="error" class="q-mb-md" role="alert">{{
       error
-    }}</q-banner>
-    <q-btn
+    }}</UiBanner>
+    <UiButton
       v-if="error"
       flat
       no-caps
@@ -15,7 +15,7 @@
       :loading="loading"
       @click="scheduleOpen"
     />
-    <q-skeleton v-if="loading" type="text" />
+    <UiSkeleton v-if="loading" type="text" />
     <template v-else-if="wallet">
       <div class="text-h5" data-testid="tempo-pathusd-balance">
         {{ balance === null ? '—' : formatUnits(balance, 6) }} PathUSD
@@ -30,7 +30,7 @@
         level="H"
         data-testid="tempo-pathusd-qr"
       />
-      <q-input
+      <UiInput
         :model-value="wallet.address"
         readonly
         filled
@@ -38,27 +38,27 @@
         data-testid="tempo-pathusd-address"
       >
         <template #append
-          ><q-btn
+          ><UiButton
             flat
             dense
             icon="content_copy"
             aria-label="Copy address"
             @click="copyAddress"
         /></template>
-      </q-input>
+      </UiInput>
       <div class="text-caption q-mt-xs">
         Send only Tempo Moderato assets to this address.
       </div>
 
       <div class="text-subtitle2 q-mt-lg">Send PathUSD</div>
-      <q-input
+      <UiInput
         v-model="recipient"
         filled
         label="Recipient address"
         :disable="busy || !!review || unresolved"
         data-testid="tempo-recipient"
       />
-      <q-input
+      <UiInput
         v-model="amount"
         filled
         inputmode="decimal"
@@ -66,7 +66,7 @@
         :disable="busy || !!review || unresolved"
         data-testid="tempo-amount"
       />
-      <q-btn
+      <UiButton
         v-if="!review"
         class="q-mt-sm"
         color="primary"
@@ -76,14 +76,14 @@
         data-testid="tempo-review"
         @click="reviewPayment"
       />
-      <q-card
+      <UiCard
         v-else
         flat
         bordered
         class="q-mt-md"
         data-testid="tempo-review-card"
       >
-        <q-card-section>
+        <UiCardSection>
           <div>To: {{ review.recipient }}</div>
           <div>Send: {{ formatUnits(review.amountAtomic, 6) }} PathUSD</div>
           <div>
@@ -98,10 +98,10 @@
           <div class="text-caption">
             The fee ceiling and recipient are checked again before signing.
           </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat label="Back" :disable="busy" @click="review = null" />
-          <q-btn
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton flat label="Back" :disable="busy" @click="review = null" />
+          <UiButton
             color="primary"
             label="Confirm and send"
             :loading="busy"
@@ -109,19 +109,15 @@
             data-testid="tempo-confirm"
             @click="confirmPayment"
           />
-        </q-card-actions>
-      </q-card>
-      <q-banner
-        v-if="unresolved"
-        class="bg-amber-1 text-amber-10 q-mt-md"
-        role="status"
-      >
+        </UiCardActions>
+      </UiCard>
+      <UiBanner v-if="unresolved" tone="warning" class="q-mt-md" role="status">
         A payment may still complete. Check its status below before sending
         another.
-      </q-banner>
+      </UiBanner>
 
       <div class="text-subtitle2 q-mt-lg">Payment activity</div>
-      <q-btn
+      <UiButton
         flat
         no-caps
         label="Refresh activity"
@@ -129,60 +125,56 @@
         data-testid="tempo-refresh"
         @click="scheduleOpen"
       />
-      <q-list bordered separator>
-        <q-item
+      <UiList bordered separator>
+        <UiListItem
           v-for="operation in operations"
           :key="operation.operationId"
           data-testid="tempo-operation"
         >
-          <q-item-section>
-            <q-item-label
-              >{{ formatUnits(BigInt(operation.amountAtomic), 6) }} PathUSD to
-              {{ operation.recipient }}</q-item-label
+          <div>
+            <div>
+              {{ formatUnits(BigInt(operation.amountAtomic), 6) }} PathUSD to
+              {{ operation.recipient }}
+            </div>
+            <div class="text-caption tempo-muted">
+              {{ operationStatus(operation) }}
+            </div>
+            <div
+              v-if="operation.transactionHash"
+              class="text-caption tempo-muted"
             >
-            <q-item-label caption>{{
-              operationStatus(operation)
-            }}</q-item-label>
-            <q-item-label v-if="operation.transactionHash" caption>{{
-              operation.transactionHash
-            }}</q-item-label>
-          </q-item-section>
-          <q-item-section side v-if="canRetry(operation)">
-            <q-btn
+              {{ operation.transactionHash }}
+            </div>
+          </div>
+          <template v-if="canRetry(operation)" #side>
+            <UiButton
               flat
               no-caps
               label="Resume same payment"
               :loading="busy"
               @click="retryOperation(operation.operationId)"
             />
-          </q-item-section>
-        </q-item>
-        <q-item v-if="operations.length === 0"
-          ><q-item-section>No payments yet</q-item-section></q-item
-        >
-      </q-list>
+          </template>
+        </UiListItem>
+        <UiListItem v-if="operations.length === 0">No payments yet</UiListItem>
+      </UiList>
       <div class="text-caption q-mt-lg">Received PathUSD</div>
-      <q-list bordered separator>
-        <q-item
+      <UiList bordered separator>
+        <UiListItem
           v-for="item in received"
           :key="`${item.transactionHash}:${item.logIndex}`"
         >
-          <q-item-section>
-            <q-item-label
-              >+{{
-                formatUnits(BigInt(item.amountAtomic), 6)
-              }}
-              PathUSD</q-item-label
-            >
-            <q-item-label caption>{{ item.transactionHash }}</q-item-label>
-          </q-item-section>
-        </q-item>
-        <q-item v-if="received.length === 0"
-          ><q-item-section
-            >No received payments scanned yet</q-item-section
-          ></q-item
-        >
-      </q-list>
+          <div>
+            <div>+{{ formatUnits(BigInt(item.amountAtomic), 6) }} PathUSD</div>
+            <div class="text-caption tempo-muted">
+              {{ item.transactionHash }}
+            </div>
+          </div>
+        </UiListItem>
+        <UiListItem v-if="received.length === 0">
+          No received payments scanned yet
+        </UiListItem>
+      </UiList>
       <div
         v-if="catchUp"
         class="text-caption q-mt-sm"
@@ -194,7 +186,7 @@
             : `History scan reached block ${catchUp.nextBlock}; more history remains.`
         }}
       </div>
-      <q-btn
+      <UiButton
         flat
         no-caps
         label="Scan more history"
@@ -216,7 +208,19 @@ import {
 } from 'ethers'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard, Notify } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiSkeleton,
+  toastController,
+} from 'src/components/ui'
 import type {
   TempoPathUsdOperation,
   TempoPathUsdQuote,
@@ -447,15 +451,14 @@ async function confirmPayment(): Promise<void> {
     } else {
       // A rejected prepare can still have committed its journal write, and an exposed
       // operation can still settle. Direct the user to the original account's recovery UI.
-      Notify.create({
+      toastController.show({
         message: translateMessage('tempoPayment.interrupted'),
-        html: false,
-        color: 'warning',
+        tone: 'warning',
         timeout: 0,
         actions: [
           {
             label: translateMessage('tempoPayment.dismiss'),
-            color: 'black',
+            onClick: () => undefined,
           },
         ],
       })
@@ -492,3 +495,9 @@ async function copyAddress(): Promise<void> {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.tempo-muted {
+  color: var(--q-color-text-secondary);
+}
+</style>

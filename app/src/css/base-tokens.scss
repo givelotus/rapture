@@ -1,6 +1,6 @@
 // Standalone base design tokens and document defaults (C7).
-// Replaces Quasar's implicit :root semantic status/dark tokens, border-box reset,
-// and local typography stack from quasar.variables.scss without external font fetches.
+// Owns :root semantic status/dark tokens, border-box reset, and local typography stack
+// without external font fetches.
 // Brand/stone theme tokens (--q-primary, --q-secondary, --q-accent) are owned by
 // themes.scss and applyTheme() in utils/theme.ts.
 

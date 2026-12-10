@@ -1,8 +1,8 @@
 <template>
   <div class="welcome-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -12,12 +12,14 @@
           :aria-expanded="myDrawerOpen"
           data-test="welcome-menu"
         />
-        <q-toolbar-title class="h6">{{ $t('welcome.title') }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
+        <div class="ui-toolbar__title col ellipsis h6">
+          {{ $t('welcome.title') }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
 
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="q-pa-md welcome-page col full-height overflow-y-auto"
         :style-fn="pageStyle"
         data-test="welcome-scroll"
@@ -29,7 +31,7 @@
         >
           <template v-if="showBrandWordmark">
             <img
-              v-if="lightWordmark && !$q.dark?.isActive"
+              v-if="lightWordmark && !isDarkTheme"
               :src="lightWordmark"
               class="brand-wordmark brand-wordmark--themed q-mb-md"
               :alt="$t('about.appName')"
@@ -43,9 +45,9 @@
             />
           </template>
           <template v-else>
-            <q-avatar size="96px" class="q-mb-md shadow-3">
+            <UiAvatar size="96px" class="q-mb-md shadow-3">
               <img src="@brand-hero-logo" :alt="$t('about.appName')" />
-            </q-avatar>
+            </UiAvatar>
             <div class="text-h3 text-weight-bolder tracking-tight">
               {{ $t('about.appName') }}
             </div>
@@ -56,32 +58,32 @@
           >
             {{ $t('welcome.tagline') }}
           </div>
-          <div class="text-subtitle1 text-grey-8 q-mt-xs">
+          <div class="text-subtitle1 welcome-text-secondary q-mt-xs">
             {{ $t('welcome.subtitle', { network: primaryNetworkName }) }}
           </div>
           <div class="row q-gutter-xs q-mt-sm justify-center">
-            <q-chip dense outline color="primary" icon="bolt">
+            <UiChip dense outline color="primary" icon="bolt">
               {{ $t(networkBadgeKey) }}
-            </q-chip>
-            <q-chip dense outline color="secondary" icon="mail">
+            </UiChip>
+            <UiChip dense outline color="secondary" icon="mail">
               {{ $t('about.badgeStamp') }}
-            </q-chip>
-            <q-chip dense outline color="accent" icon="lock">
+            </UiChip>
+            <UiChip dense outline color="accent" icon="lock">
               {{ $t('about.badgeEncrypted') }}
-            </q-chip>
-            <q-chip dense outline class="welcome-identity-badge" icon="key">
+            </UiChip>
+            <UiChip dense outline class="welcome-identity-badge" icon="key">
               {{ $t('about.badgePermissionless') }}
-            </q-chip>
+            </UiChip>
           </div>
 
-          <p class="text-body1 text-grey-9 q-mt-md welcome-intro-text">
+          <p class="text-body1 welcome-text-primary q-mt-md welcome-intro-text">
             {{ $t('welcome.introText') }}
           </p>
 
           <!-- Primary Call to Actions -->
           <!-- A signed-in user already has an account: no offer to make or receive another. -->
           <div class="welcome-actions q-mt-md">
-            <q-btn
+            <UiButton
               v-if="!signedIn"
               color="primary"
               unelevated
@@ -92,7 +94,7 @@
               to="/setup"
               data-test="btn-create-account"
             />
-            <q-btn
+            <UiButton
               v-if="!signedIn"
               color="secondary"
               outline
@@ -103,7 +105,7 @@
               to="/pair-device/receive"
               data-test="btn-pair-device"
             />
-            <q-btn
+            <UiButton
               v-if="!signedIn"
               color="secondary"
               outline
@@ -114,7 +116,7 @@
               to="/setup?mode=restore"
               data-test="btn-restore-backup"
             />
-            <q-btn
+            <UiButton
               v-if="!signedIn && accountSyncAvailable"
               color="secondary"
               outline
@@ -125,7 +127,7 @@
               data-test="btn-connect-extension"
               to="/account-sync/receive"
             />
-            <q-btn
+            <UiButton
               v-if="openFullTabAvailable"
               color="secondary"
               outline
@@ -136,7 +138,7 @@
               data-test="btn-open-extension-tab"
               @click="openFullTab"
             />
-            <q-btn
+            <UiButton
               color="primary"
               outline
               no-caps
@@ -155,7 +157,7 @@
             data-test="welcome-download-extension-section"
           >
             <div class="row items-center justify-center q-gutter-xs">
-              <q-btn
+              <UiButton
                 color="primary"
                 flat
                 dense
@@ -167,7 +169,7 @@
                 data-test="btn-download-extension"
                 @click="selectExtensionTarget(selectedExtensionTarget)"
               />
-              <q-btn
+              <UiButton
                 v-for="targetItem in allExtensionTargets"
                 :key="targetItem.target"
                 flat
@@ -177,8 +179,12 @@
                 :color="
                   selectedExtensionTarget === targetItem.target
                     ? 'primary'
-                    : 'grey-7'
+                    : undefined
                 "
+                :class="{
+                  'welcome-text-secondary':
+                    selectedExtensionTarget !== targetItem.target,
+                }"
                 :label="targetItem.shortLabel"
                 :href="targetItem.url"
                 :download="targetItem.filename"
@@ -187,7 +193,7 @@
               />
             </div>
             <div
-              class="text-caption text-grey-7 q-mt-xs"
+              class="text-caption welcome-text-secondary q-mt-xs"
               data-test="welcome-extension-install-hint"
             >
               {{ $t(selectedExtensionInfo.installHintKey) }}
@@ -195,15 +201,17 @@
           </div>
 
           <div class="q-mt-md">
-            <q-btn
+            <UiButton
               flat
               dense
               no-caps
-              color="grey-8"
-              class="welcome-docs"
+              class="welcome-docs welcome-text-secondary"
               icon="menu_book"
+              icon-right="open_in_new"
               :label="$t('welcome.readDocs')"
-              to="/docs"
+              :href="docsUrl"
+              target="_blank"
+              rel="noopener noreferrer"
               data-test="btn-read-docs"
             />
           </div>
@@ -218,10 +226,10 @@
           <div class="row q-col-gutter-md">
             <!-- Pillar 1: Free Speech Is Not Free -->
             <div class="col-12 col-md-6">
-              <q-card flat bordered class="feature-card full-height">
-                <q-card-section>
+              <UiCard flat bordered class="feature-card full-height">
+                <UiCardSection>
                   <div class="row items-center q-mb-sm">
-                    <q-avatar
+                    <UiAvatar
                       color="primary"
                       text-color="white"
                       icon="payments"
@@ -232,91 +240,85 @@
                       {{ $t('welcome.pillarFreeSpeechTitle') }}
                     </div>
                   </div>
-                  <p class="text-body2 text-grey-8 q-mb-none">
+                  <p class="text-body2 welcome-text-secondary q-mb-none">
                     {{ $t('welcome.pillarFreeSpeechDesc') }}
                   </p>
-                </q-card-section>
-              </q-card>
+                </UiCardSection>
+              </UiCard>
             </div>
 
             <!-- Pillar 2: Ambient Privacy & DKSAP -->
             <div class="col-12 col-md-6">
-              <q-card flat bordered class="feature-card full-height">
-                <q-card-section>
+              <UiCard flat bordered class="feature-card full-height">
+                <UiCardSection>
                   <div class="row items-center q-mb-sm">
-                    <q-avatar
-                      color="secondary"
-                      text-color="white"
+                    <UiAvatar
                       icon="security"
                       size="40px"
-                      class="q-mr-sm"
+                      class="q-mr-sm welcome-pillar-avatar--secondary"
                     />
                     <div class="text-h6 text-weight-bold">
                       {{ $t('welcome.pillarPrivacyTitle') }}
                     </div>
                   </div>
-                  <p class="text-body2 text-grey-8 q-mb-none">
+                  <p class="text-body2 welcome-text-secondary q-mb-none">
                     {{ $t('welcome.pillarPrivacyDesc') }}
                   </p>
-                </q-card-section>
-              </q-card>
+                </UiCardSection>
+              </UiCard>
             </div>
 
             <!-- Pillar 3: Zero-PII Sovereign Identity -->
             <div class="col-12 col-md-6">
-              <q-card flat bordered class="feature-card full-height">
-                <q-card-section>
+              <UiCard flat bordered class="feature-card full-height">
+                <UiCardSection>
                   <div class="row items-center q-mb-sm">
-                    <q-avatar
-                      color="dark"
-                      text-color="white"
+                    <UiAvatar
                       icon="key"
                       size="40px"
-                      class="q-mr-sm"
+                      class="q-mr-sm welcome-pillar-avatar--dark"
                     />
                     <div class="text-h6 text-weight-bold">
                       {{ $t('welcome.pillarIdentityTitle') }}
                     </div>
                   </div>
-                  <p class="text-body2 text-grey-8 q-mb-none">
+                  <p class="text-body2 welcome-text-secondary q-mb-none">
                     {{ $t('welcome.pillarIdentityDesc') }}
                   </p>
-                </q-card-section>
-              </q-card>
+                </UiCardSection>
+              </UiCard>
             </div>
 
             <!-- Pillar 4: Federated Mailbox Relays -->
             <div class="col-12 col-md-6">
-              <q-card flat bordered class="feature-card full-height">
-                <q-card-section>
+              <UiCard flat bordered class="feature-card full-height">
+                <UiCardSection>
                   <div class="row items-center q-mb-sm">
-                    <q-avatar
-                      color="accent"
-                      text-color="white"
+                    <UiAvatar
                       icon="hub"
                       size="40px"
-                      class="q-mr-sm"
+                      class="q-mr-sm welcome-pillar-avatar--accent"
                     />
                     <div class="text-h6 text-weight-bold">
                       {{ $t('welcome.pillarRelayTitle') }}
                     </div>
                   </div>
-                  <p class="text-body2 text-grey-8 q-mb-none">
+                  <p class="text-body2 welcome-text-secondary q-mb-none">
                     {{ $t('welcome.pillarRelayDesc') }}
                   </p>
-                </q-card-section>
-              </q-card>
+                </UiCardSection>
+              </UiCard>
             </div>
           </div>
         </div>
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
-import { getActiveBrand } from '../config/brand'
+import { getActiveBrand, getBrandDocsUrl } from '../config/brand'
 import { useStampCurrency } from '../composables/useStampCurrency'
 import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
@@ -333,8 +335,32 @@ import {
   getExtensionDownloadInfo,
 } from '../utils/extension-download'
 
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardSection,
+  UiChip,
+  UiHeader,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+} from 'src/components/ui'
+import { isDarkTheme } from 'src/utils/theme'
+
 export default defineComponent({
   name: 'WelcomePage',
+  components: {
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardSection,
+    UiChip,
+    UiHeader,
+    UiPage,
+    UiPageContainer,
+    UiToolbar,
+  },
   emits: ['toggleMyDrawerOpen', 'setupCompleted'],
   computed: {
     signedIn(): boolean {
@@ -362,6 +388,7 @@ export default defineComponent({
     ]
 
     const brand = getActiveBrand()
+    const docsUrl = getBrandDocsUrl(brand)
     const { isLotusStamp } = useStampCurrency()
     const primaryNetworkName = computed(() =>
       isLotusStamp.value ? 'Lotus' : 'Monad',
@@ -370,6 +397,8 @@ export default defineComponent({
       isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
     )
     return {
+      docsUrl,
+      isDarkTheme,
       primaryNetworkName,
       networkBadgeKey,
       showBrandWordmark: Boolean(brand.wordmark),
@@ -449,16 +478,34 @@ export default defineComponent({
   margin-inline: auto;
   border: 1px dashed rgba(128, 128, 128, 0.35);
 }
+.welcome-text-primary {
+  color: var(--q-color-text);
+}
+.welcome-text-secondary {
+  color: var(--q-color-text-secondary);
+}
+.welcome-pillar-avatar--secondary {
+  background: var(--q-secondary);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+.welcome-pillar-avatar--dark {
+  background: var(--q-dark, #1d1d1d);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
+.welcome-pillar-avatar--accent {
+  background: var(--q-accent);
+  color: var(--q-on-primary-color-text, #ffffff);
+}
 .welcome-action,
 .welcome-docs {
   max-width: 100%;
   font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
-  :deep(.q-btn__content) {
+  :deep(.ui-btn__content) {
     flex-wrap: nowrap;
   }
-  :deep(.q-icon) {
+  :deep(.ui-icon) {
     flex-shrink: 0;
     font-size: 20px;
   }

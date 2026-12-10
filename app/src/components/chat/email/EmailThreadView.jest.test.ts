@@ -136,52 +136,49 @@ describe('EmailThreadView', () => {
         mocks: {
           $t: (key: string, arg?: string | Record<string, unknown>) =>
             typeof arg === 'string' ? arg : translate(key, arg),
-          $q: { dark: { isActive: false } },
         },
         stubs: {
-          'q-page': { template: '<div class="q-page"><slot /></div>' },
-          'q-scroll-area': {
+          UiPage: { template: '<div class="ui-page"><slot /></div>' },
+          UiScrollArea: {
             props: ['contentStyle', 'contentActiveStyle'],
-            template: '<div class="q-scroll-area"><slot /></div>',
+            template: '<div class="ui-scroll-area"><slot /></div>',
           },
-          'q-banner': {
+          UiBanner: {
             template:
-              '<div class="q-banner"><slot name="avatar" /><slot /></div>',
+              '<div class="ui-banner"><slot name="avatar" /><slot /></div>',
           },
-          'q-card': { template: '<div class="q-card"><slot /></div>' },
-          'q-card-section': {
-            template: '<div class="q-card-section"><slot /></div>',
+          UiCard: { template: '<div class="ui-card"><slot /></div>' },
+          UiCardSection: {
+            template: '<div class="ui-card-section"><slot /></div>',
           },
-          'q-card-actions': {
-            template: '<div class="q-card-actions"><slot /></div>',
+          UiCardActions: {
+            template: '<div class="ui-card-actions"><slot /></div>',
           },
-          'q-item': {
+          UiListItem: {
             template:
-              '<div class="q-item" @click="$emit(\'click\')"><slot /></div>',
+              '<div class="ui-list-item" @click="$emit(\'click\')"><slot name="avatar" /><slot /><slot name="side" /></div>',
           },
-          'q-item-section': {
-            template: '<div class="q-item-section"><slot /></div>',
-          },
-          'q-avatar': { template: '<div class="q-avatar"><slot /></div>' },
-          'q-badge': { template: '<span class="q-badge"><slot /></span>' },
-          'q-btn': {
+          UiAvatar: { template: '<div class="ui-avatar"><slot /></div>' },
+          UiBadge: { template: '<span class="ui-badge"><slot /></span>' },
+          UiButton: {
             props: ['label'],
             emits: ['click'],
             template:
-              '<button class="q-btn" @click="$emit(\'click\', $event)"><slot>{{ label }}</slot></button>',
+              '<button class="ui-btn" @click="$emit(\'click\', $event)"><slot>{{ label }}</slot></button>',
           },
-          'q-btn-toggle': { template: '<div class="q-btn-toggle" />' },
-          'q-chip': { template: '<div class="q-chip"><slot /></div>' },
-          'q-input': { template: '<input class="q-input" />' },
-          'q-separator': { template: '<hr />' },
-          'q-icon': { template: '<i class="q-icon" />' },
-          'q-tooltip': { template: '<span class="q-tooltip"><slot /></span>' },
-          'q-slide-transition': {
-            template: '<div class="q-slide-transition"><slot /></div>',
+          UiChip: { template: '<div class="ui-chip"><slot /></div>' },
+          UiInput: { template: '<input class="ui-input" />' },
+          UiSeparator: { template: '<hr />' },
+          UiIcon: { template: '<i class="ui-icon" />' },
+          UiTooltip: {
+            template:
+              '<span class="ui-tooltip"><slot /><slot name="content" /></span>',
           },
-          'q-menu': { template: '<div class="q-menu"><slot /></div>' },
-          'q-slider': { template: '<div class="q-slider" />' },
-          'q-space': { template: '<div class="q-space" />' },
+          UiMenu: {
+            template:
+              '<div class="ui-menu"><slot name="trigger" /><slot /></div>',
+          },
+          UiSlider: { template: '<div class="ui-slider" />' },
         },
       },
     })
@@ -207,7 +204,7 @@ describe('EmailThreadView', () => {
         conversation: { ...conversation, messages: [message] },
       })
       const chip = wrapper
-        .findAll('.q-chip')
+        .findAll('.ui-chip')
         .find(node => node.text().includes('size.txt'))
       expect(chip?.text()).toContain(`(${expected})`)
       wrapper.unmount()

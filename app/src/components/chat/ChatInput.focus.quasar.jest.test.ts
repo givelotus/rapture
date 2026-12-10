@@ -38,14 +38,12 @@ const translate = (k: string) =>
 function loadQuasar() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
-  g.Vue = jest.requireActual('vue')
   g.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return g.Quasar
+  return { install: () => undefined }
 }
 
 const mounted: VueWrapper[] = []
@@ -338,10 +336,8 @@ describe('ChatInput compose box focus and first character (#396)', () => {
     const c = mountCompose()
     c.box().focus()
     await typeAll('hello')
-    const send = Array.from(
-      c.wrapper.element.querySelectorAll<HTMLElement>('button'),
-    ).find(b => b.textContent?.includes('send'))
-    expect(send).toBeDefined()
+    const send = c.wrapper.element.querySelector<HTMLElement>('.chat-send-btn')
+    expect(send).not.toBeNull()
     const down = new MouseEvent('mousedown', {
       bubbles: true,
       cancelable: true,
@@ -473,7 +469,7 @@ describe('ChatInput holds pictures for the message', () => {
     fire(c.box(), 'drop', [pictureFile('a.png'), pictureFile('b.png', 3, 3)])
     await settle()
     const remove = c.wrapper.element.querySelector(
-      '[data-attachment-id="1"] .q-chip__icon--remove',
+      '[data-attachment-id="1"] .ui-chip__remove',
     ) as HTMLElement
     remove.click()
     await flushPromises()

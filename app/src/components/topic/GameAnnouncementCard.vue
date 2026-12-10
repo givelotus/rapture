@@ -1,14 +1,13 @@
 <template>
-  <q-card
+  <UiCard
     flat
     bordered
     class="game-announcement-card q-my-sm q-pa-sm"
-    :class="$q.dark.isActive ? 'bg-grey-9 text-white' : 'bg-grey-2 text-dark'"
     data-test="game-discovery-card"
   >
     <div class="row items-center justify-between no-wrap q-col-gutter-sm">
       <div class="row items-center q-gutter-x-sm col-grow no-wrap">
-        <q-avatar
+        <UiAvatar
           size="36px"
           color="primary"
           text-color="white"
@@ -18,18 +17,15 @@
         <div class="column justify-center">
           <div class="row items-center no-wrap text-weight-bold text-subtitle2">
             <span>{{ announcement.gameName }}</span>
-            <q-badge
+            <UiBadge
               v-if="announcement.tableId"
               color="accent"
               class="q-ml-xs text-caption font-mono"
             >
               #{{ shortTableId }}
-            </q-badge>
+            </UiBadge>
           </div>
-          <div
-            class="text-caption"
-            :class="$q.dark.isActive ? 'text-grey-4' : 'text-grey-7'"
-          >
+          <div class="text-caption game-announcement-card__meta">
             <span v-if="announcement.buyInAmount">
               Buy-in: {{ announcement.buyInAmount }}
             </span>
@@ -47,7 +43,7 @@
       </div>
 
       <div class="row items-center q-gutter-x-xs no-wrap">
-        <q-btn
+        <UiButton
           color="primary"
           unelevated
           size="sm"
@@ -55,10 +51,10 @@
           no-caps
           :label="announcement.callToAction || 'Join Table'"
           :to="joinRoute"
-          @click="openRoute(joinRoute)"
           data-test="join-table-btn"
+          @click="openRoute(joinRoute)"
         />
-        <q-btn
+        <UiButton
           v-if="hostRoute"
           outline
           color="secondary"
@@ -67,12 +63,12 @@
           no-caps
           label="Message Host"
           :to="hostRoute"
-          @click="openRoute(hostRoute)"
           data-test="message-host-btn"
+          @click="openRoute(hostRoute)"
         />
       </div>
     </div>
-  </q-card>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -80,9 +76,16 @@ import { defineComponent, computed, getCurrentInstance } from 'vue'
 import type { PropType } from 'vue'
 import type { ParsedGameAnnouncement } from 'src/utils/game-announcement'
 import { getJoinRoute, getHostRoute } from 'src/utils/game-announcement'
+import { UiAvatar, UiBadge, UiButton, UiCard } from 'src/components/ui'
 
 export default defineComponent({
   name: 'GameAnnouncementCard',
+  components: {
+    UiAvatar,
+    UiBadge,
+    UiButton,
+    UiCard,
+  },
   props: {
     announcement: {
       type: Object as PropType<ParsedGameAnnouncement>,
@@ -145,5 +148,11 @@ export default defineComponent({
 <style scoped>
 .game-announcement-card {
   border-radius: 8px;
+  background: var(--q-color-bg-surface);
+  color: var(--q-color-text);
+}
+.game-announcement-card__meta {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+  opacity: 0.78;
 }
 </style>

@@ -1,16 +1,16 @@
 <template>
-  <div>
-    <q-drawer
+  <div class="forum-layout-root column no-wrap full-height overflow-hidden">
+    <UiDrawer
       v-model="showForumDrawer"
       side="right"
       :breakpoint="drawerBreakpoint"
     >
       <forum-drawer />
-    </q-drawer>
+    </UiDrawer>
 
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           v-if="isThreadRoute"
           class="q-px-sm no-shrink"
           flat
@@ -22,7 +22,7 @@
         />
         <!-- Phones: a thread or a new post gets back, and only back; the navigation menu
         belongs to top-level pages (as in ChatLayout). -->
-        <q-btn
+        <UiButton
           v-if="!(narrow && isThreadRoute)"
           class="q-px-sm no-shrink"
           flat
@@ -34,7 +34,7 @@
           data-test="forum-menu"
         />
         <!-- Narrow: the title is just "#topic" and gives way (ellipsis) before any button does. -->
-        <q-toolbar-title class="h6 forum-toolbar-title">
+        <div class="ui-toolbar__title h6 forum-toolbar-title">
           <div
             v-if="narrow"
             class="ellipsis"
@@ -56,14 +56,14 @@
             data-test="forum-breadcrumb"
           >
             <span>{{ $t('leftDrawer.forum') }}</span>
-            <q-icon name="chevron_right" size="1em" class="q-mx-xs" />
+            <UiIcon name="chevron_right" size="1em" class="q-mx-xs" />
             <span v-if="isNewPostRoute" data-test="forum-new-post-title">{{
               $t('forum.newPost')
             }}</span>
             <span v-else-if="selectedTopic" data-test="forum-thread-topic">
               #{{ selectedTopic }}
             </span>
-            <span v-else class="text-body2 text-grey-4">{{
+            <span v-else class="text-body2 forum-thread-label">{{
               $t('forum.thread')
             }}</span>
           </div>
@@ -78,13 +78,13 @@
               data-test="forum-breadcrumb-root"
               >{{ $t('leftDrawer.forum') }}</span
             >
-            <q-icon name="chevron_right" size="1em" class="q-mx-xs" />
+            <UiIcon name="chevron_right" size="1em" class="q-mx-xs" />
             <span data-test="forum-active-topic">#{{ selectedTopic }}</span>
           </div>
           <span v-else>{{ $t('leftDrawer.forum') }}</span>
-        </q-toolbar-title>
+        </div>
         <!-- Writing a post: the forum's list controls do not apply. -->
-        <q-btn
+        <UiButton
           v-if="!isNewPostRoute"
           icon="refresh"
           :aria-label="$t('a11y.forumRefresh')"
@@ -94,7 +94,7 @@
           :loading="isRefreshing"
           @click="refreshContent"
         />
-        <q-btn
+        <UiButton
           v-if="!isNewPostRoute"
           flat
           icon="post_add"
@@ -103,7 +103,7 @@
           :aria-label="$t('a11y.newPost')"
         />
         <extension-popout-btn class="no-shrink" />
-        <q-btn
+        <UiButton
           v-if="!isNewPostRoute"
           icon="settings"
           flat
@@ -112,58 +112,63 @@
           class="q-mx-none q-pa-sm no-shrink"
           @click="showForumDrawer = !showForumDrawer"
         />
-      </q-toolbar>
-    </q-header>
+      </UiToolbar>
+    </UiHeader>
 
-    <q-page-container>
-      <q-page>
-        <q-scroll-area
+    <UiPageContainer>
+      <UiPage class="full-height">
+        <UiScrollArea
           ref="chatScroll"
           class="q-px-sm absolute full-width full-height"
           data-scroll-key="forum"
           @wheel.capture="pullWithWheel"
-          :content-style="{ display: 'flex', flexDirection: 'column' }"
-          :content-active-style="{ display: 'flex', flexDirection: 'column' }"
+          :content-style="{
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: '100%',
+          }"
         >
-          <q-pull-to-refresh
-            no-mouse
+          <div
             class="forum-refresh-surface"
             data-test="forum-pull-to-refresh"
-            @touchstart.capture="prepareTouchRefresh"
-            @touchend.capture="restoreTouchDrag"
-            @touchcancel.capture="restoreTouchDrag"
-            @refresh="pullToRefresh"
+            @touchstart.capture="onTouchStart"
+            @touchmove.capture="onTouchMove"
+            @touchend.capture="onTouchEnd"
+            @touchcancel.capture="onTouchCancel"
           >
             <router-view @set-topic="setTopic" />
-          </q-pull-to-refresh>
-        </q-scroll-area>
+          </div>
+        </UiScrollArea>
         <div
-          v-if="wheelPullDistance > 0 || wheelRefreshing || refreshResult"
+          v-if="
+            activePullDistance > 0 ||
+            wheelRefreshing ||
+            touchRefreshing ||
+            refreshResult
+          "
           class="forum-wheel-refresh row no-wrap items-center shadow-2"
-          :class="[
-            $q.dark?.isActive ? 'bg-grey-10' : 'bg-white',
-            refreshResult === 'error' ? 'text-negative' : 'text-primary',
-          ]"
+          :class="refreshResult === 'error' ? 'text-negative' : 'text-primary'"
           data-test="forum-wheel-refresh"
           aria-hidden="true"
         >
-          <q-spinner v-if="wheelRefreshing" size="24px" />
-          <q-icon
+          <UiSpinner v-if="wheelRefreshing || touchRefreshing" size="24px" />
+          <UiIcon
             v-else-if="refreshResult"
             :name="
               refreshResult === 'success' ? 'check_circle' : 'error_outline'
             "
             size="24px"
           />
-          <q-circular-progress
+          <UiProgress
             v-else
-            :value="Math.min(100, wheelPullDistance)"
-            size="24px"
-            :thickness="0.2"
+            :value="Math.min(1, activePullDistance / 100)"
+            size="4px"
+            rounded
+            class="forum-pull-progress"
           />
           <span>{{
             refreshAnnouncement ||
-            (wheelPullReady
+            (pullReady
               ? $t('forum.releaseToRefresh')
               : $t('forum.pullToRefresh'))
           }}</span>
@@ -175,8 +180,8 @@
           aria-live="polite"
           >{{ refreshAnnouncement }}</span
         >
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -198,10 +203,24 @@ import { DRAWER_BREAKPOINT, isNarrowWidth } from '../utils/layout'
 import { getEffectiveScreenWidth } from '../utils/mobile-viewport-scale'
 import { backDismissible, goBack } from '../utils/navigation'
 import { routeForumTopic, showForumTopic } from '../utils/forum-topic'
+import { useBreakpoints } from 'src/utils/platform'
+import {
+  UiButton,
+  UiDrawer,
+  UiHeader,
+  UiIcon,
+  UiPage,
+  UiPageContainer,
+  UiProgress,
+  UiScrollArea,
+  UiSpinner,
+  UiToolbar,
+} from 'src/components/ui'
 
 const MIN_REFRESH_FEEDBACK_MS = 700
 const RESULT_FEEDBACK_MS = 900
 const WHEEL_RELEASE_DELAY_MS = 300
+const TOUCH_PULL_THRESHOLD_PX = 80
 
 type RefreshFeedbackContext = {
   topic: string
@@ -232,6 +251,11 @@ export default defineComponent({
       wheelRefreshing: false,
       wheelRefreshRevision: 0,
       wheelReleaseTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+      touchPullDistance: 0,
+      touchStartedAtTop: false,
+      touchStartX: 0,
+      touchStartY: 0,
+      touchRefreshing: false,
       refreshResult: '' as '' | 'success' | 'error',
       refreshResultTimer: undefined as
         | ReturnType<typeof setTimeout>
@@ -268,11 +292,13 @@ export default defineComponent({
     const topicStore = useTopicStore()
     const { topics, selectedTopic, duration, outageStatus, isRefreshing } =
       storeToRefs(forumStore)
+    const breakpoints = useBreakpoints()
 
     return {
       prepareTouchRefresh,
       restoreTouchDrag,
       myDrawerOpen: useMyDrawerOpen(),
+      screenWidth: breakpoints.width,
       refreshMessages: forumStore.refreshMessages,
       getRefreshRequestToken: forumStore.getRefreshRequestToken,
       setSelectedTopic: forumStore.setSelectedTopic,
@@ -292,7 +318,20 @@ export default defineComponent({
       isRefreshing,
     }
   },
-  components: { ForumDrawer, ExtensionPopoutBtn },
+  components: {
+    ForumDrawer,
+    ExtensionPopoutBtn,
+    UiButton,
+    UiDrawer,
+    UiHeader,
+    UiIcon,
+    UiPage,
+    UiPageContainer,
+    UiProgress,
+    UiScrollArea,
+    UiSpinner,
+    UiToolbar,
+  },
   emits: ['toggleMyDrawerOpen'],
   created() {
     // The topic filter is the forum's address (`?topic=`): the store follows it.
@@ -317,9 +356,91 @@ export default defineComponent({
   methods: {
     clearWheelFeedback() {
       this.resetWheelPull()
+      this.resetTouchPull()
       this.wheelRefreshRevision++
       this.wheelRefreshing = false
+      this.touchRefreshing = false
       this.clearRefreshResult()
+    },
+    resetTouchPull() {
+      this.touchPullDistance = 0
+      this.touchStartedAtTop = false
+      this.touchStartX = 0
+      this.touchStartY = 0
+    },
+    getScrollTarget(): HTMLElement | null {
+      return (
+        (
+          this.$refs.chatScroll as
+            | { getScrollTarget(): HTMLElement | null }
+            | undefined
+        )?.getScrollTarget() ?? null
+      )
+    },
+    onTouchStart(event: TouchEvent) {
+      this.prepareTouchRefresh(event)
+      this.resetTouchPull()
+      if (
+        !event.touches ||
+        event.touches.length !== 1 ||
+        this.isRefreshing ||
+        this.wheelRefreshing ||
+        this.touchRefreshing
+      )
+        return
+      const scroll = this.getScrollTarget()
+      if (scroll && scroll.scrollTop !== 0) return
+      const touch = event.touches[0]
+      this.touchStartedAtTop = true
+      this.touchStartX = touch.clientX
+      this.touchStartY = touch.clientY
+    },
+    onTouchMove(event: TouchEvent) {
+      if (
+        !this.touchStartedAtTop ||
+        !event.touches ||
+        event.touches.length !== 1 ||
+        this.isRefreshing ||
+        this.wheelRefreshing ||
+        this.touchRefreshing
+      )
+        return
+      const scroll = this.getScrollTarget()
+      if (scroll && scroll.scrollTop !== 0) {
+        this.resetTouchPull()
+        return
+      }
+      const touch = event.touches[0]
+      const dx = touch.clientX - this.touchStartX
+      const dy = touch.clientY - this.touchStartY
+      if (dy <= 0 || Math.abs(dx) >= dy) {
+        this.touchPullDistance = 0
+        return
+      }
+      this.touchPullDistance = Math.min(140, dy)
+      if (dy > 8 && event.cancelable) event.preventDefault()
+    },
+    onTouchEnd() {
+      this.restoreTouchDrag()
+      const ready =
+        this.touchStartedAtTop &&
+        this.touchPullDistance >= TOUCH_PULL_THRESHOLD_PX
+      this.resetTouchPull()
+      if (
+        !ready ||
+        this.isRefreshing ||
+        this.wheelRefreshing ||
+        this.touchRefreshing
+      )
+        return
+      this.touchRefreshing = true
+      this.pullToRefresh(() => {
+        this.touchRefreshing = false
+      })
+    },
+    onTouchCancel() {
+      this.restoreTouchDrag()
+      this.resetTouchPull()
     },
     clearRefreshResult() {
       if (this.refreshResultTimer !== undefined)
@@ -444,8 +565,10 @@ export default defineComponent({
     toggleSettingsDrawerOpen() {
       this.$emit('toggleMyDrawerOpen')
     },
-    pullToRefresh(done: () => void) {
+    pullToRefresh(done?: () => void) {
+      const wasTouchRefreshing = this.touchRefreshing
       this.clearWheelFeedback()
+      this.touchRefreshing = wasTouchRefreshing
       const revision = ++this.wheelRefreshRevision
       const startedAt = performance.now()
       const context = this.captureRefreshContext()
@@ -454,7 +577,7 @@ export default defineComponent({
       void (async () => {
         const succeeded = await refresh
         await this.waitForRefreshFeedback(startedAt)
-        done()
+        if (done) done()
         if (
           this.wheelRefreshRevision === revision &&
           this.canShowRefreshResult(context, succeeded, requestToken)
@@ -499,8 +622,12 @@ export default defineComponent({
     },
   },
   computed: {
+    activePullDistance(): number {
+      return Math.max(this.wheelPullDistance, this.touchPullDistance)
+    },
     refreshAnnouncement(): string {
-      if (this.wheelRefreshing) return this.$t('forum.refreshing')
+      if (this.wheelRefreshing || this.touchRefreshing)
+        return this.$t('forum.refreshing')
       if (this.refreshResult === 'success') return this.$t('forum.refreshed')
       if (this.refreshResult === 'error') return this.$t('forum.refreshFailed')
       return ''
@@ -508,11 +635,13 @@ export default defineComponent({
     wheelPullReady(): boolean {
       return this.wheelPullDistance >= 100
     },
+    pullReady(): boolean {
+      return (
+        this.wheelPullReady || this.touchPullDistance >= TOUCH_PULL_THRESHOLD_PX
+      )
+    },
     narrow(): boolean {
-      const raw =
-        this.$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(getEffectiveScreenWidth(raw))
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
     },
     isNewPostRoute(): boolean {
       return Boolean(this.$route?.path?.startsWith('/new-post'))
@@ -536,6 +665,21 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.forum-layout-root {
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.forum-thread-label {
+  opacity: 0.78;
+}
+
+.forum-pull-progress {
+  width: 24px;
+}
+
 .forum-wheel-refresh {
   gap: 8px;
   position: absolute;
@@ -546,6 +690,7 @@ export default defineComponent({
   max-width: calc(100% - 32px);
   padding: 8px 12px;
   border-radius: 24px;
+  background: var(--q-color-bg-surface, var(--q-color-background));
   pointer-events: none;
 }
 

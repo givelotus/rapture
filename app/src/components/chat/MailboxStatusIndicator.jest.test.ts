@@ -24,8 +24,11 @@ function mountIndicator(messages: unknown = enUS) {
     global: {
       mocks: { $t: (key: string) => t(messages, key) },
       stubs: {
-        QBtn: { template: '<button v-bind="$attrs"><slot /></button>' },
-        QTooltip: { template: '<span v-bind="$attrs"><slot /></span>' },
+        UiButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        UiTooltip: {
+          props: ['content', 'open'],
+          template: '<span><slot /><span>{{ content }}</span></span>',
+        },
       },
     },
   })

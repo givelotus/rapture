@@ -3,10 +3,10 @@
     <!-- Header -->
     <div class="row items-center justify-between q-mb-xs">
       <div class="row items-center">
-        <q-icon name="style" size="22px" class="q-mr-xs text-positive" />
+        <UiIcon name="style" size="22px" class="q-mr-xs text-positive" />
         <span class="text-subtitle2 text-weight-bold">Texas Hold'em Poker</span>
       </div>
-      <q-badge
+      <UiBadge
         color="positive"
         text-color="white"
         class="text-weight-bold"
@@ -17,16 +17,15 @@
 
     <!-- Table Header Info -->
     <div
-      class="row items-center justify-between text-caption text-grey-7 q-mb-sm"
+      class="row items-center justify-between text-caption poker-muted q-mb-sm"
     >
       <span
         >Table:
         <span class="text-mono">{{ item.tableId?.slice(0, 8) }}</span></span
       >
-      <q-badge
+      <UiBadge
         v-if="item.street"
-        color="grey-4"
-        text-color="dark"
+        color="secondary"
         :label="formatStreet(item.street)"
       />
     </div>
@@ -51,7 +50,7 @@
             {{ formatCard(card) }}
           </div>
         </template>
-        <div v-else class="text-caption text-grey-4 text-italic">
+        <div v-else class="text-caption poker-felt-muted text-italic">
           (Waiting for Flop...)
         </div>
       </div>
@@ -71,7 +70,7 @@
                 {{ p.isDealerButton ? '🔘 ' : ''
                 }}{{ p.address.slice(0, 6) }}...
               </span>
-              <span v-if="p.folded" class="text-grey-5">Folded</span>
+              <span v-if="p.folded" class="poker-felt-muted">Folded</span>
               <span v-else-if="p.isAllIn" class="text-warning text-weight-bold"
                 >ALL-IN</span
               >
@@ -81,7 +80,7 @@
             </div>
             <div
               v-if="p.currentStreetBet > 0"
-              class="text-caption text-amber-3 text-right"
+              class="text-caption poker-bet-label text-right"
             >
               Bet: {{ p.currentStreetBet }}
             </div>
@@ -93,10 +92,10 @@
     <!-- Private Hole Cards View (My Secret Cards) -->
     <div
       v-if="item.myHoleCards && item.myHoleCards.length === 2"
-      class="q-pa-xs q-mb-sm bg-grey-2 rounded-borders text-center"
+      class="q-pa-xs q-mb-sm poker-surface rounded-borders text-center"
       data-testid="my-hole-cards"
     >
-      <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
+      <div class="text-caption text-weight-bold poker-muted q-mb-xs">
         🔒 Your Hole Cards:
       </div>
       <div class="row justify-center q-gutter-sm">
@@ -123,7 +122,7 @@
       <div v-for="w in item.winners" :key="w.address" class="text-caption">
         <strong>{{ w.address.slice(0, 8) }}...</strong> won
         <strong>{{ w.amount }} chips</strong>!
-        <div v-if="w.handDescription" class="text-caption text-grey-2">
+        <div v-if="w.handDescription" class="text-caption poker-felt-muted">
           {{ w.handDescription }}
         </div>
       </div>
@@ -145,7 +144,7 @@
       />
 
       <!-- Start Hand Button -->
-      <q-btn
+      <UiButton
         v-if="
           (item.action === 'create' ||
             item.action === 'join' ||
@@ -167,7 +166,7 @@
         <div class="row q-gutter-xs q-mb-xs">
           <!-- Fold Button -->
           <div class="col">
-            <q-btn
+            <UiButton
               dense
               no-caps
               color="negative"
@@ -181,7 +180,7 @@
 
           <!-- Check / Call Button -->
           <div class="col">
-            <q-btn
+            <UiButton
               dense
               no-caps
               color="primary"
@@ -197,9 +196,9 @@
         <div class="row items-center q-col-gutter-xs q-mb-xs">
           <div class="col-7">
             <div
-              class="row items-center justify-between bg-grey-2 q-px-xs rounded-borders"
+              class="row items-center justify-between poker-surface q-px-xs rounded-borders"
             >
-              <q-btn
+              <UiButton
                 dense
                 flat
                 icon="remove"
@@ -212,7 +211,7 @@
               <span class="text-caption text-weight-bold"
                 >{{ raiseAmount }} Chips</span
               >
-              <q-btn
+              <UiButton
                 dense
                 flat
                 icon="add"
@@ -222,10 +221,10 @@
             </div>
           </div>
           <div class="col-5">
-            <q-btn
+            <UiButton
               dense
               no-caps
-              color="amber-9"
+              color="warning"
               text-color="black"
               class="full-width text-weight-bold"
               :label="
@@ -238,7 +237,7 @@
         </div>
 
         <!-- All-in Button -->
-        <q-btn
+        <UiButton
           dense
           no-caps
           color="warning"
@@ -266,10 +265,11 @@ import { useReactiveOwnCanonicalAddress } from '../../../utils/own-address'
 import TableBuyInPanel from './TableBuyInPanel.vue'
 import { activeChain } from '@frank/wallet/chain'
 import { useTableLockStore } from '../../../stores/table-locks'
+import { UiBadge, UiButton, UiIcon } from '../../ui'
 
 export default defineComponent({
   name: 'ChatMessagePoker',
-  components: { TableBuyInPanel },
+  components: { TableBuyInPanel, UiBadge, UiButton, UiIcon },
   props: {
     item: {
       type: Object as PropType<PokerItem>,
@@ -495,5 +495,21 @@ export default defineComponent({
 
 .card-black {
   color: #111111;
+}
+
+.poker-muted {
+  color: var(--q-color-text-secondary);
+}
+
+.poker-felt-muted {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.poker-bet-label {
+  color: #fde68a;
+}
+
+.poker-surface {
+  background: var(--q-alert-neutral-bg);
 }
 </style>

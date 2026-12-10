@@ -103,12 +103,9 @@ function mountWith(items: unknown[], outbound = true) {
     },
     global: {
       stubs: {
-        QChatMessage: {
-          template: '<div data-testid="bubble"><slot /></div>',
-        },
         ChatMessageSuffix: { template: '<i data-testid="suffix" />' },
       },
-      mocks: { $t: t, $q: {} },
+      mocks: { $t: t },
     },
   })
 }
@@ -117,7 +114,7 @@ describe('a group record in a direct message', () => {
   it('a membership change is one system line, not a bubble with an amount', () => {
     expect(groupConversationUuid(GROUP_ID)).toBeTruthy()
     const wrapper = mountWith([control])
-    expect(wrapper.find('[data-testid="bubble"]').exists()).toBe(false)
+    expect(wrapper.find('.q-message').exists()).toBe(false)
     expect(wrapper.find('[data-testid="suffix"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="chat-system-line"]').text()).toBe(
       'Group "Core": members changed',
@@ -167,7 +164,7 @@ describe('a group record in a direct message', () => {
       wakeupTokenHex: '28'.repeat(32),
     }
     const wrapper = mountWith([welcome, wakeupCard], false)
-    expect(wrapper.find('[data-testid="bubble"]').exists()).toBe(false)
+    expect(wrapper.find('.q-message').exists()).toBe(false)
     const link = wrapper.get('[data-testid="chat-system-line-link"]')
     expect(link.text()).toBe('Invitation to the group "Core"')
     await link.trigger('click')
@@ -190,6 +187,6 @@ describe('a group record in a direct message', () => {
     expect(wrapper.find('[data-testid="chat-system-line"]').exists()).toBe(
       false,
     )
-    expect(wrapper.find('[data-testid="bubble"]').exists()).toBe(true)
+    expect(wrapper.find('.q-message').exists()).toBe(true)
   })
 })

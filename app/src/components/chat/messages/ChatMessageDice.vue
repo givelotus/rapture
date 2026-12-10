@@ -4,10 +4,10 @@
     style="width: 100%; min-width: 0; max-width: 100%"
   >
     <div class="row items-center q-mb-xs">
-      <q-icon name="casino" size="22px" class="q-mr-xs text-amber-9" />
+      <UiIcon name="casino" size="22px" class="q-mr-xs dice-accent" />
       <span class="text-subtitle2 text-weight-bold">Satoshi Dice</span>
-      <q-badge
-        color="orange"
+      <UiBadge
+        color="warning"
         text-color="black"
         class="q-ml-xs"
         label="1.9% House Edge"
@@ -40,7 +40,7 @@
         >.
       </div>
       <div v-if="dealerStep" class="row q-gutter-xs q-mt-xs">
-        <q-btn
+        <UiButton
           v-if="dealerStep.payWei > 0n"
           no-caps
           dense
@@ -55,7 +55,7 @@
           "
           @click="revealAsDealer"
         />
-        <q-btn
+        <UiButton
           v-else
           no-caps
           dense
@@ -69,7 +69,7 @@
           "
           @click="revealAsDealer"
         />
-        <q-btn
+        <UiButton
           v-if="dealerStep.payWei > 0n"
           no-caps
           dense
@@ -126,7 +126,7 @@
               ? 'text-negative'
               : payout.verified
               ? 'text-positive'
-              : 'text-grey-8'
+              : 'dice-muted'
           "
           data-testid="dice-payout"
         >
@@ -150,15 +150,18 @@
         >
           {{ $t('gameFairness.diceVerified') }}
         </div>
-        <q-banner
+        <UiBanner
           v-else
-          class="bg-negative text-white q-my-xs"
+          tone="error"
+          dense
+          rounded
+          class="q-my-xs"
           data-testid="dice-not-verified"
         >
           <strong>{{ $t('gameFairness.notVerified') }}</strong>
           {{ check.reason }}
-        </q-banner>
-        <details class="q-my-xs text-body2 text-grey-8">
+        </UiBanner>
+        <details class="q-my-xs text-body2 dice-muted">
           <summary>{{ $t('gameFairness.diceHow') }}</summary>
           <div class="q-pt-xs text-mono" style="word-break: break-all">
             <div>
@@ -175,13 +178,13 @@
             <div>{{ $t('gameFairness.diceRule') }}</div>
           </div>
         </details>
-        <q-separator class="q-my-sm" />
+        <UiSeparator class="q-my-sm" />
       </template>
 
       <template v-if="offer">
         <div
           v-if="outbound"
-          class="text-body2 text-grey-8 q-mb-xs"
+          class="text-body2 dice-muted q-mb-xs"
           :title="offer.commitment"
           data-testid="dice-own-committed"
         >
@@ -191,7 +194,7 @@
           <!-- The commitment itself is a long hash: it is on hover here, and in full under
           "how this was checked" on the result. -->
           <div
-            class="text-body2 text-grey-8 q-mb-xs"
+            class="text-body2 dice-muted q-mb-xs"
             :title="offer.commitment"
             data-testid="dice-committed"
           >
@@ -199,11 +202,11 @@
           </div>
           <div class="text-body2 text-weight-medium q-mb-xs">1. Target:</div>
           <div class="row q-gutter-xs q-mb-sm">
-            <q-btn
+            <UiButton
               v-for="preset in presets"
               :key="preset.target"
               no-caps
-              :color="target === preset.target ? 'primary' : 'grey-8'"
+              :color="target === preset.target ? 'primary' : undefined"
               :outline="target !== preset.target"
               :label="`${preset.label} (${preset.multiplier}x)`"
               :data-testid="`dice-preset-${preset.target}`"
@@ -213,7 +216,7 @@
 
           <div class="text-body2 text-weight-medium q-mb-xs">2. Stake:</div>
           <div class="row q-gutter-xs items-center q-mb-xs">
-            <q-btn
+            <UiButton
               v-for="chip in wagerChips"
               :key="chip.value"
               no-caps
@@ -225,7 +228,7 @@
             />
           </div>
 
-          <q-input
+          <UiInput
             v-model="stakeText"
             outlined
             label="Stake"
@@ -238,7 +241,7 @@
 
           <div
             v-if="minimumStake > 0n"
-            class="text-body2 text-grey-9 q-mb-xs"
+            class="text-body2 dice-muted q-mb-xs"
             data-testid="dice-stake-minimum"
           >
             {{
@@ -249,12 +252,12 @@
           </div>
           <div
             v-if="practice"
-            class="text-body2 text-grey-9 q-mb-sm"
+            class="text-body2 dice-muted q-mb-sm"
             data-testid="dice-practice-description"
           >
             {{ $t('gameFairness.dicePracticeDescription') }}
           </div>
-          <div v-else class="text-body2 text-grey-9 q-mb-sm">
+          <div v-else class="text-body2 dice-muted q-mb-sm">
             Your stake is paid with the bet message. A win pays
             <strong class="text-positive">{{ estimatedPayout }}</strong
             >.
@@ -268,9 +271,9 @@
             {{ stakeError }}
           </div>
 
-          <q-btn
+          <UiButton
             no-caps
-            color="amber-9"
+            color="warning"
             text-color="black"
             class="full-width text-weight-bold"
             :label="
@@ -290,7 +293,7 @@
           >
             {{ $t('gameFairness.moveNotSent') }}
           </div>
-          <div v-else-if="played" class="text-body2 text-grey-7 q-mt-xs">
+          <div v-else-if="played" class="text-body2 dice-muted q-mt-xs">
             You have bet on this roll.
           </div>
         </template>
@@ -334,9 +337,18 @@ import {
   type DealerDiceStep,
   type P2pGameChatMessage,
 } from '../../../utils/p2p-games'
+import {
+  UiBadge,
+  UiBanner,
+  UiButton,
+  UiIcon,
+  UiInput,
+  UiSeparator,
+} from '../../ui'
 
 export default defineComponent({
   name: 'ChatMessageDice',
+  components: { UiBadge, UiBanner, UiButton, UiIcon, UiInput, UiSeparator },
   props: {
     item: {
       type: Object as PropType<SatoshiDiceItem>,
@@ -688,16 +700,13 @@ export default defineComponent({
   padding: 12px 14px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 
-  .text-grey-7,
-  .text-grey-8,
-  .text-grey-9,
-  .game-waiting-quiet {
-    color: #475569 !important;
+  .dice-accent {
+    color: var(--q-accent, #d97706);
   }
 
-  :deep(.q-field--outlined .q-field__control) {
-    border-radius: 10px !important;
-    background: rgba(15, 23, 42, 0.03);
+  .dice-muted,
+  .game-waiting-quiet {
+    color: var(--q-color-text-secondary);
   }
 
   .body--dark & {
@@ -706,25 +715,9 @@ export default defineComponent({
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 
-    .text-grey-7,
-    .text-grey-8,
-    .text-grey-9,
+    .dice-muted,
     .game-waiting-quiet {
-      color: #cbd5e1 !important;
-    }
-
-    :deep(.q-field--outlined .q-field__control) {
-      background: rgba(255, 255, 255, 0.06);
-    }
-
-    :deep(.q-field__native),
-    :deep(.q-field__label),
-    :deep(.q-field__suffix) {
-      color: #f8fafc !important;
-    }
-
-    :deep(.q-btn--outline.text-grey-8) {
-      color: #cbd5e1 !important;
+      color: var(--q-color-text-secondary);
     }
   }
 }

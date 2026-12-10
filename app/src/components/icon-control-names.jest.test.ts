@@ -7,8 +7,21 @@
 
 import { readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {
+      return undefined
+    }
+    unobserve() {
+      return undefined
+    }
+    disconnect() {
+      return undefined
+    }
+  }
+}
 import { mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -34,6 +47,7 @@ jest.mock('src/stores/my-profile', () => ({
   }),
 }))
 jest.mock('vue-router', () => ({
+  RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
   useRoute: () => ({ path: '/', params: {} }),
   useRouter: () => ({
     push: jest.fn(),
@@ -131,7 +145,7 @@ function passthrough(tag: string, extra: Record<string, string> = {}) {
   })
 }
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )
@@ -151,20 +165,21 @@ function render(
   } = {},
 ) {
   setActivePinia(createPinia())
-  const $q = {
-    screen: { width: 1200 },
-    platform: { is: { mobile: false } },
-    dark: { isActive: false },
-  }
   return mount(component as any, {
     props: options.props,
     global: {
       directives: { ripple: {}, closePopup: {} },
       components: quasarStubs,
-      provide: { _q_: $q, ...options.provide },
-      stubs: { RouterView: true, RouterLink: true },
+      provide: { ...options.provide },
+      stubs: {
+        RouterView: true,
+        RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
+        UiMenu: {
+          template:
+            '<div><slot name="trigger" /><div data-testid="menu"><slot :close="() => {}" /></div></div>',
+        },
+      },
       mocks: {
-        $q,
         $t: makeTranslate(locales[locale]),
         $status: { setup: true },
         $relay: { connected: true },
@@ -182,7 +197,7 @@ function accessibleName(el: Element): string {
 
 /** Names of every focusable button-like element in the mounted tree. */
 function buttonNames(wrapper: VueWrapper): string[] {
-  return wrapper.findAll('button').map(b => accessibleName(b.element))
+  return wrapper.findAll('button, a').map(b => accessibleName(b.element))
 }
 
 function expectNamedAndDistinct(names: string[], expected: string[]) {

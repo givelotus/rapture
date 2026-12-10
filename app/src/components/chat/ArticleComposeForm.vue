@@ -1,6 +1,6 @@
 <template>
-  <q-card class="article-compose-card" data-testid="article-compose-form">
-    <q-card-section
+  <UiCard class="article-compose-card" data-testid="article-compose-form">
+    <UiCardSection
       class="row items-center justify-between q-pb-sm article-compose-header"
     >
       <div
@@ -9,7 +9,7 @@
       >
         {{ headingText }}
       </div>
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
@@ -20,15 +20,15 @@
         data-testid="article-compose-preview-toggle"
         @click="showPreview = !showPreview"
       />
-    </q-card-section>
+    </UiCardSection>
 
-    <q-separator />
+    <UiSeparator />
 
-    <q-card-section
+    <UiCardSection
       v-if="!showPreview"
       class="q-gutter-sm article-compose-fields"
     >
-      <q-input
+      <UiInput
         v-model="title"
         outlined
         dense
@@ -41,7 +41,7 @@
 
       <div class="row q-col-gutter-sm">
         <div class="col-12 col-sm-7">
-          <q-input
+          <UiInput
             v-model="summary"
             outlined
             dense
@@ -53,7 +53,7 @@
           />
         </div>
         <div class="col-12 col-sm-5">
-          <q-input
+          <UiInput
             v-model="authorName"
             outlined
             dense
@@ -73,7 +73,7 @@
           :aria-label="toolbarAriaLabel"
           data-testid="article-compose-toolbar"
         >
-          <q-btn
+          <UiButton
             v-for="tool in toolbarActions"
             :key="tool.id"
             flat
@@ -89,7 +89,7 @@
           />
         </div>
 
-        <q-input
+        <UiInput
           ref="bodyInput"
           v-model="markdownBody"
           outlined
@@ -103,7 +103,7 @@
         />
       </div>
 
-      <q-input
+      <UiInput
         v-model="tagsInput"
         outlined
         dense
@@ -121,9 +121,9 @@
       >
         {{ validationError }}
       </div>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section
+    <UiCardSection
       v-else
       class="article-compose-preview-section"
       data-testid="article-compose-preview"
@@ -135,17 +135,17 @@
       />
       <div
         v-else
-        class="text-caption text-grey"
+        class="text-caption article-compose-empty-preview"
         data-testid="article-compose-preview-empty"
       >
         {{ emptyPreviewText }}
       </div>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-separator />
+    <UiSeparator />
 
-    <q-card-actions align="right" class="q-px-md q-py-sm">
-      <q-btn
+    <UiCardActions align="right" class="q-px-md q-py-sm">
+      <UiButton
         flat
         no-caps
         :label="cancelLabel"
@@ -153,7 +153,7 @@
         data-testid="article-compose-cancel"
         @click="onCancel"
       />
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         color="primary"
@@ -164,8 +164,8 @@
         data-testid="article-compose-submit"
         @click="onSubmit"
       />
-    </q-card-actions>
-  </q-card>
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -177,6 +177,14 @@ import {
   readArticlePayload,
   type ArticlePayload,
 } from '@frank/wallet/message-item-plugins/article'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  UiSeparator,
+} from 'src/components/ui'
 import ArticleReaderPane from './ArticleReaderPane.vue'
 
 type MarkdownFormatAction =
@@ -200,6 +208,12 @@ export default defineComponent({
   name: 'ArticleComposeForm',
   components: {
     ArticleReaderPane,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiInput,
+    UiSeparator,
   },
   props: {
     initialAuthorName: {
@@ -564,14 +578,18 @@ export default defineComponent({
   color: #0f172a;
   box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
 
-  :deep(.q-field--outlined .q-field__control) {
+  :deep(.ui-input--outlined .ui-input__control) {
     border-radius: 10px !important;
   }
 
-  :deep(.q-field--outlined.article-compose-body-field .q-field__control) {
+  :deep(.ui-input--outlined.article-compose-body-field .ui-input__control) {
     border-top-left-radius: 0 !important;
     border-top-right-radius: 0 !important;
   }
+}
+
+.article-compose-empty-preview {
+  color: var(--q-color-text-secondary);
 }
 
 .article-editor-box {

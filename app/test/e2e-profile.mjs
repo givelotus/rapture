@@ -365,12 +365,12 @@ export async function readPublicAccount(page) {
   )
   await page.evaluate(`location.hash = '#/wallet/monad'`)
   await page.until(
-    `!!document.querySelector('[data-testid="wallet-copy-address"]')?.closest('.q-field')?.querySelector('input')?.value`,
+    `!!document.querySelector('[data-testid="wallet-copy-address"]')?.closest('.ui-input, .q-field')?.querySelector('input')?.value`,
     60000,
     'public receive address ready',
   )
   const receive = await page.evaluate(
-    `document.querySelector('[data-testid="wallet-copy-address"]').closest('.q-field').querySelector('input').value`,
+    `document.querySelector('[data-testid="wallet-copy-address"]').closest('.ui-input, .q-field').querySelector('input').value`,
   )
   return publicAccount({ profile, receive })
 }
@@ -381,7 +381,7 @@ export async function readWalletState(page) {
     return {
       gross: balance?.getAttribute('title'), display: balance?.textContent?.trim(),
       available: document.querySelector('[data-testid="wallet-available"] span[title]')?.getAttribute('title'),
-      receive: document.querySelector('[data-testid="wallet-copy-address"]')?.closest('.q-field')?.querySelector('input')?.value,
+      receive: document.querySelector('[data-testid="wallet-copy-address"]')?.closest('.ui-input, .q-field')?.querySelector('input')?.value,
       unavailable: !!document.querySelector('[data-testid="wallet-chain-unreachable"], [data-testid="wallet-balance-error"], [data-test="monad-balance-stale-indicator"]'),
       pending: !!document.querySelector('[data-testid="wallet-pending-operations"]')
     };
@@ -600,7 +600,7 @@ export function testFunds({ repoRoot, directory, profile, page, stop }) {
     await page.typeInput('[data-test="send-amount-input"]', mon(valueWei))
     await page.click('[data-test="send-review-button"]')
     await page.until(
-      `(() => { const b = document.querySelector('[data-test="review-confirm-button"]'); return b && !b.disabled && !b.classList.contains('q-btn--loading') })()`,
+      `(() => { const b = document.querySelector('[data-test="review-confirm-button"]'); return b && !b.disabled && b.getAttribute('aria-busy') !== 'true' && !b.classList.contains('q-btn--loading') })()`,
       20000,
       'confirm ready',
     )

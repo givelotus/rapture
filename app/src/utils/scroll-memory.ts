@@ -33,7 +33,8 @@ export const SCROLL_STORAGE_KEY = 'frank:scroll-positions'
 const RESTORE_LIMIT_MS = 2000
 /** At most this many entries are kept. */
 const MAX_ENTRIES = 100
-const EXCLUDED = '.q-drawer, [data-scroll-restore="off"]'
+const EXCLUDED =
+  '[data-ui-drawer], .ui-drawer, .q-drawer, [data-scroll-restore="off"]'
 const KEY_ATTRIBUTE = 'data-scroll-key'
 /** Names (`data-scroll-key`, or the page container) are kept as `name:<name>`. */
 const NAME_PREFIX = 'name:'
@@ -131,21 +132,32 @@ function root(): Element | null {
  * the element again after the page is rebuilt.
  */
 function pageContainers(): Element[] {
-  return Array.from(document.querySelectorAll('.q-page-container')).filter(
-    element => !excluded(element),
-  )
+  return Array.from(
+    document.querySelectorAll(
+      '[data-ui-page-container], .ui-page-container, .q-page-container',
+    ),
+  ).filter(element => !excluded(element))
 }
 
 /** The element's name, when it has one (see above). */
 function nameOf(element: Element): string | null {
   const own = element.getAttribute(KEY_ATTRIBUTE)
   if (own) return own
+  if (element.classList.contains('ui-scroll-area__target')) {
+    const area = element.parentElement?.closest('.ui-scroll-area')
+    const name = area?.getAttribute(KEY_ATTRIBUTE)
+    if (area && name && scrollerOf(area) === element) return name
+  }
   if (element.classList.contains('q-scrollarea__container')) {
     const area = element.parentElement?.closest('.q-scrollarea')
     const name = area?.getAttribute(KEY_ATTRIBUTE)
     if (area && name && scrollerOf(area) === element) return name
   }
-  if (element.classList.contains('q-page-container')) {
+  if (
+    element.hasAttribute('data-ui-page-container') ||
+    element.classList.contains('ui-page-container') ||
+    element.classList.contains('q-page-container')
+  ) {
     const containers = pageContainers()
     if (containers.length === 1 && containers[0] === element) return PAGE_NAME
   }
@@ -154,6 +166,14 @@ function nameOf(element: Element): string | null {
 
 /** The element that scrolls for a named one: a scroll area's container, or itself. */
 function scrollerOf(named: Element): Element {
+  if (named.classList.contains('ui-scroll-area')) {
+    return (
+      Array.from(named.querySelectorAll('.ui-scroll-area__target')).find(
+        container =>
+          container.parentElement?.closest('.ui-scroll-area') === named,
+      ) ?? named
+    )
+  }
   if (!named.classList.contains('q-scrollarea')) return named
   return (
     Array.from(named.querySelectorAll('.q-scrollarea__container')).find(

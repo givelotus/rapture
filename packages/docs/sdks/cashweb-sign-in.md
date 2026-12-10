@@ -1,22 +1,34 @@
-# Continue with Rapture
+# Sign in with Rapture (`browser-connect/1`)
 
-CashWeb Sign-In lets your website verify possession of a site-specific Ed25519 key and create its own authenticated session. The same restored Rapture account uses the same public key at your exact HTTPS origin. Another subdomain or port receives a different key. An assertion authorizes sign-in only. It carries no wallet address, payment capability, CashWeb handle, or global account identifier.
+Rapture implements the brand- and chain-neutral **`browser-connect/1`** (`browser-connect-auth/1`) protocol via **`@givelotus/browser-connect`**. Your website verifies possession of a deterministic, site-specific BIP-340 Schnorr public key derived via SLIP-0013 (`m/13'/a'/b'/c'/d'`) directly from the user's master seed (`root32` or BIP-39) and creates its own authenticated session.
 
-[CashWeb Sign-In v1 specification](/protocol/cashweb-full-spec#cashweb-sign-in-v1)
+- The same restored account produces the exact same `pubkey` at your exact HTTPS origin across Rapture, Vase, browser extension, and web `/connect`.
+- Another subdomain or port receives an independent key.
+- Identity-only authentication carries no wallet address, payment capability, CashWeb handle, or global account identifier.
+
+[Website authentication specification](/protocol/cashweb-full-spec#cashweb-sign-in-v1)
 
 ## Connect your site
 
-Use the [standalone relying-party example](https://github.com/givelotus/rapture/tree/main/packages/frank-codec/examples/cashweb-sign-in) to exercise the extension and browser handoffs. It includes a browser button, the fixed HTTP routes, and a server using the verifier in `@frank/codec`. Rapture’s browser handoff URL is `https://app.rapture.im/sign-in` once the feature is deployed.
+Install `@givelotus/browser-connect` (`^0.2.0`):
 
-1. After a user chooses **Continue with Rapture**, issue a fresh challenge through a same-origin, CSRF-protected POST. Associate it with the initiating browser’s secure HttpOnly pre-authentication cookie and save the exact RP origin, method, expiration, and any site-relative continuation on your server.
-2. Prefer `window.cashweb.signIn(request)` when the extension API is present. Invoke it with browser user activation. Offer your user the HTTPS flow when the API is unavailable or when they choose it. A refusal ends the attempt. Every retry needs a new challenge.
-3. For HTTPS, set up the fixed `/cashweb/sign-in/v1/bind`, `/cashweb/sign-in/v1/requests/<nonce>`, and `/cashweb/sign-in/v1/return` endpoints. The bind POST must find the original browser’s pending request and bind it once. The request GET exposes the bound challenge to the configured wallet origin through CORS, without credentials. The return page strips its fragment and submits the assertion to your own backend.
-4. On either path, verify the assertion against the stored request and your server clock. Recheck the original cookie, CSRF token, method, and expiry, then commit challenge consumption and session rotation together. Invalidate the old pre-authentication generation and its other pending challenges in that commit.
+1. **Issue a challenge on your server** using `@givelotus/browser-connect/server` (`createAuthChallenge({ origin, action: 'login' })` persisted in a `ChallengeStore`), Go (`sdk/go/browserconnect`), or Rust (`lotus-browser-connect`).
+2. **Invoke `requestWalletAuth` in the browser** from a user click handler using `@givelotus/browser-connect/client`:
 
-## What your server owns
+```ts
+import { requestWalletAuth } from '@givelotus/browser-connect/client'
 
-Use `(cashweb.sign-in.v1, configured origin, publicKey)` as the principal. An assertion proves possession of its private key. Treat account linking, existing email addresses, and user identity verification as separate concerns.
+const result = await requestWalletAuth(challenge, {
+  transport: 'auto', // extension MessagePort first, then /connect popup
+  walletUrl: 'https://app.rapture.im/connect',
+})
+```
 
-`verifyCashWebSignInAssertion(storedRequest, submittedAssertion, nowSeconds)` checks the protocol fields and the signature. Parse HTTP bodies with `parseSignInJson` before using that function so duplicate JSON members, noncanonical timestamps, malformed UTF-8, and oversized bodies are rejected. Session lookup, expiry at commit, CSRF, and single-use challenge consumption belong to the RP.
+3. **Verify the signed result on your server** with `verifyAuthWithStore({ store, key: nonce => nonce, result: rawJsonBody, origin })`:
+   - Strict JSON parsing rejects duplicate keys, malformed UTF-8, prototype-pollution keys, and oversized bodies.
+   - The single-use `nonce` is atomically consumed before BIP-340 signature verification.
+   - Bind the authenticated user to `(origin, pubkey)` and issue your own `HttpOnly` session cookie.
 
-Serve the bind and return pages directly with `no-store`, `no-referrer`, `frame-ancestors 'none'`, and opener isolation. Strip fragments before loading resources and exclude these routes from service-worker caches. Disable access logging for the nonce-bearing GET or redact the nonce at ingress. Use a shared transactional store if you run more than one RP instance. The example keeps its state in memory for demonstration and invalidates sessions on restart.
+## Hosted `/connect` popup headers
+
+Rapture serves `/connect` as a standalone, network-only document with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: ... frame-ancestors 'none'`, and **without** `Cross-Origin-Opener-Policy: same-origin` so `window.opener` `MessagePort` handshakes succeed across origins.

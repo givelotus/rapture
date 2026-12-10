@@ -1,24 +1,28 @@
 <template>
-  <q-card-section data-testid="rps-challenge-form" style="min-width: 280px">
+  <UiCardSection data-testid="rps-challenge-form" style="min-width: 280px">
     <div class="text-subtitle2">{{ $t('gameFairness.rpsChallengeTitle') }}</div>
     <div class="text-caption q-mt-xs q-mb-sm">
       {{ $t('gameFairness.rpsChallengeHint') }}
     </div>
-    <q-option-group
-      v-model="move"
-      :disable="busy"
-      dense
-      :options="[
-        { label: $t('gameFairness.rpsMoveRock'), value: 'rock' },
-        { label: $t('gameFairness.rpsMovePaper'), value: 'paper' },
-        { label: $t('gameFairness.rpsMoveScissors'), value: 'scissors' },
-      ]"
-    />
+    <div role="radiogroup" class="column q-gutter-xs q-my-xs">
+      <label class="row items-center q-gutter-xs cursor-pointer">
+        <input v-model="move" type="radio" value="rock" :disabled="busy" />
+        <span>{{ $t('gameFairness.rpsMoveRock') }}</span>
+      </label>
+      <label class="row items-center q-gutter-xs cursor-pointer">
+        <input v-model="move" type="radio" value="paper" :disabled="busy" />
+        <span>{{ $t('gameFairness.rpsMovePaper') }}</span>
+      </label>
+      <label class="row items-center q-gutter-xs cursor-pointer">
+        <input v-model="move" type="radio" value="scissors" :disabled="busy" />
+        <span>{{ $t('gameFairness.rpsMoveScissors') }}</span>
+      </label>
+    </div>
     <div class="text-weight-medium q-mt-sm q-mb-xs">
       {{ $t('gameFairness.rpsStakeLabel') }}
     </div>
     <div class="row items-center q-gutter-xs q-mb-xs">
-      <q-btn
+      <UiButton
         v-for="chip in wagerChips"
         :key="chip.value || 'free'"
         dense
@@ -32,7 +36,7 @@
         @click="stakeText = chip.value"
       />
     </div>
-    <q-input
+    <UiInput
       v-model="stakeText"
       dense
       outlined
@@ -59,7 +63,7 @@
       {{ stakeError }}
     </div>
     <div class="q-mt-sm">
-      <q-btn
+      <UiButton
         no-caps
         dense
         color="primary"
@@ -69,7 +73,7 @@
         :loading="busy"
         @click="submit"
       />
-      <q-btn
+      <UiButton
         flat
         no-caps
         dense
@@ -79,7 +83,7 @@
         @click="$emit('cancel')"
       />
     </div>
-  </q-card-section>
+  </UiCardSection>
 </template>
 
 <script lang="ts">
@@ -94,10 +98,12 @@ import {
   stakeChipsWei,
   stakeProblem,
 } from '../../utils/game-stakes'
+import { UiButton, UiCardSection, UiInput } from 'src/components/ui'
 import { errorNotify } from '../../utils/notifications'
 
 export default defineComponent({
   name: 'RpsChallengeForm',
+  components: { UiButton, UiCardSection, UiInput },
   props: {
     busy: { type: Boolean, default: false },
   },

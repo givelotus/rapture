@@ -1,86 +1,98 @@
 <template>
-  <q-menu touch-position context-menu>
-    <q-list dense style="min-width: 140px">
-      <q-item
-        v-if="canReply"
-        clickable
-        v-close-popup
-        @click="$emit('replyClick')"
+  <span ref="anchor" class="chat-message-menu-anchor" aria-hidden="true">
+    <Teleport to="body">
+      <div
+        v-if="open"
+        ref="menuEl"
+        data-ui-overlay="context-menu"
+        class="ui-context-menu__content chat-message-menu__content"
+        :style="{
+          position: 'fixed',
+          left: `${posX}px`,
+          top: `${posY}px`,
+          minWidth: '140px',
+          zIndex: 7100,
+        }"
+        @contextmenu.prevent
       >
-        <q-item-section avatar>
-          <q-icon name="reply" size="xs" />
-        </q-item-section>
-        <q-item-section>{{ $t('chatMessageMenu.reply') }}</q-item-section>
-      </q-item>
-      <q-item
-        v-if="canForward"
-        clickable
-        v-close-popup
-        @click="$emit('forwardClick')"
-      >
-        <q-item-section avatar>
-          <q-icon name="forward" size="xs" />
-        </q-item-section>
-        <q-item-section>{{ $t('chatMessageMenu.forward') }}</q-item-section>
-      </q-item>
-      <q-item v-if="canCopy" clickable v-close-popup @click="copyMessage">
-        <q-item-section avatar>
-          <q-icon name="content_copy" size="xs" />
-        </q-item-section>
-        <q-item-section>{{ $t('chatMessageMenu.copy') }}</q-item-section>
-      </q-item>
-      <q-separator v-if="hasStamp || isError" />
-      <q-item v-if="hasStamp" clickable v-close-popup @click="$emit('txClick')">
-        <q-item-section avatar>
-          <q-icon name="receipt_long" size="xs" />
-        </q-item-section>
-        <q-item-section>{{
-          $t('chatMessageMenu.stampTransaction')
-        }}</q-item-section>
-      </q-item>
-      <q-item
-        v-if="canResend"
-        clickable
-        v-close-popup
-        @click="$emit('resendClick')"
-      >
-        <q-item-section avatar>
-          <q-icon name="replay" size="xs" />
-        </q-item-section>
-        <q-item-section>{{ $t('chatMessageMenu.resend') }}</q-item-section>
-      </q-item>
-      <q-separator />
-      <q-item
-        v-if="canDiscard"
-        clickable
-        v-close-popup
-        @click="$emit('discardClick')"
-        class="text-negative"
-      >
-        <q-item-section avatar>
-          <q-icon name="delete" size="xs" color="negative" />
-        </q-item-section>
-        <q-item-section>{{ $t('chatMessageMenu.delete') }}</q-item-section>
-      </q-item>
-      <q-item
-        v-else
-        clickable
-        v-close-popup
-        @click="$emit('deleteClick')"
-        class="text-negative"
-      >
-        <q-item-section avatar>
-          <q-icon name="delete" size="xs" color="negative" />
-        </q-item-section>
-        <q-item-section>{{ $t('chatMessageMenu.delete') }}</q-item-section>
-      </q-item>
-    </q-list>
-  </q-menu>
+        <UiList dense style="min-width: 140px">
+          <UiListItem v-if="canReply" clickable @click="select('replyClick')">
+            <template #avatar>
+              <UiIcon name="reply" size="xs" />
+            </template>
+            {{ $t('chatMessageMenu.reply') }}
+          </UiListItem>
+          <UiListItem
+            v-if="canForward"
+            clickable
+            @click="select('forwardClick')"
+          >
+            <template #avatar>
+              <UiIcon name="forward" size="xs" />
+            </template>
+            {{ $t('chatMessageMenu.forward') }}
+          </UiListItem>
+          <UiListItem
+            v-if="canCopy"
+            clickable
+            @click="
+              () => {
+                close()
+                copyMessage()
+              }
+            "
+          >
+            <template #avatar>
+              <UiIcon name="content_copy" size="xs" />
+            </template>
+            {{ $t('chatMessageMenu.copy') }}
+          </UiListItem>
+          <UiSeparator v-if="hasStamp || isError" />
+          <UiListItem v-if="hasStamp" clickable @click="select('txClick')">
+            <template #avatar>
+              <UiIcon name="receipt_long" size="xs" />
+            </template>
+            {{ $t('chatMessageMenu.stampTransaction') }}
+          </UiListItem>
+          <UiListItem v-if="canResend" clickable @click="select('resendClick')">
+            <template #avatar>
+              <UiIcon name="replay" size="xs" />
+            </template>
+            {{ $t('chatMessageMenu.resend') }}
+          </UiListItem>
+          <UiSeparator />
+          <UiListItem
+            v-if="canDiscard"
+            clickable
+            class="text-negative"
+            @click="select('discardClick')"
+          >
+            <template #avatar>
+              <UiIcon name="delete" size="xs" color="negative" />
+            </template>
+            {{ $t('chatMessageMenu.delete') }}
+          </UiListItem>
+          <UiListItem
+            v-else
+            clickable
+            class="text-negative"
+            @click="select('deleteClick')"
+          >
+            <template #avatar>
+              <UiIcon name="delete" size="xs" color="negative" />
+            </template>
+            {{ $t('chatMessageMenu.delete') }}
+          </UiListItem>
+        </UiList>
+      </div>
+    </Teleport>
+  </span>
 </template>
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { UiIcon, UiList, UiListItem, UiSeparator } from 'src/components/ui'
+import { copyToClipboard } from 'src/utils/clipboard'
 import type { Message } from '@frank/cashweb/types/messages'
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
 import { infoNotify } from 'src/utils/notifications'
@@ -88,6 +100,12 @@ import { unretryableFailure } from 'src/utils/outgoing-failure'
 
 export default defineComponent({
   name: 'ChatMessageMenu',
+  components: {
+    UiIcon,
+    UiList,
+    UiListItem,
+    UiSeparator,
+  },
   props: {
     address: {
       type: String,
@@ -115,6 +133,29 @@ export default defineComponent({
     'resendClick',
     'discardClick',
   ],
+  data() {
+    return {
+      open: false,
+      posX: 0,
+      posY: 0,
+      targetEl: null as HTMLElement | null,
+    }
+  },
+  mounted() {
+    const anchor = this.$refs.anchor as HTMLElement | undefined
+    const parent = anchor?.parentElement ?? null
+    if (parent) {
+      this.targetEl = parent
+      parent.addEventListener('contextmenu', this.handleContextMenu)
+    }
+  },
+  beforeUnmount() {
+    this.detachGlobalListeners()
+    if (this.targetEl) {
+      this.targetEl.removeEventListener('contextmenu', this.handleContextMenu)
+      this.targetEl = null
+    }
+  },
   computed: {
     canReply(): boolean {
       return this.message.status === 'confirmed' && Boolean(this.payloadDigest)
@@ -165,6 +206,56 @@ export default defineComponent({
     },
   },
   methods: {
+    handleContextMenu(event: MouseEvent) {
+      event.preventDefault()
+      this.posX = event.clientX
+      this.posY = event.clientY
+      this.open = true
+      this.attachGlobalListeners()
+    },
+    attachGlobalListeners() {
+      if (typeof window === 'undefined') return
+      window.addEventListener('pointerdown', this.handleOutsidePointer, true)
+      window.addEventListener('keydown', this.handleKeydown, true)
+    },
+    detachGlobalListeners() {
+      if (typeof window === 'undefined') return
+      window.removeEventListener('pointerdown', this.handleOutsidePointer, true)
+      window.removeEventListener('keydown', this.handleKeydown, true)
+    },
+    handleOutsidePointer(event: PointerEvent) {
+      const menuEl = this.$refs.menuEl as HTMLElement | undefined
+      if (
+        menuEl &&
+        event.target instanceof Node &&
+        menuEl.contains(event.target)
+      ) {
+        return
+      }
+      this.close()
+    },
+    handleKeydown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        this.close()
+      }
+    },
+    close() {
+      this.open = false
+      this.detachGlobalListeners()
+    },
+    select(
+      eventName:
+        | 'deleteClick'
+        | 'replyClick'
+        | 'txClick'
+        | 'forwardClick'
+        | 'resendClick'
+        | 'discardClick',
+    ) {
+      this.close()
+      this.$emit(eventName)
+    },
     copyMessage() {
       let text = ''
       if (Array.isArray(this.message.items)) {

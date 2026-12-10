@@ -104,10 +104,57 @@ describe('ContactsPanel navigation', () => {
   })
 
   function mountPanel(width = 1024) {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: width,
+    })
     const wrapper = mount(ContactsPanel, {
       global: {
-        provide: {
-          _q_: { screen: { width } },
+        stubs: {
+          UiMenu: defineComponent({
+            name: 'UiMenu',
+            setup(_props, { slots }) {
+              return () =>
+                h('div', [
+                  slots.trigger?.(),
+                  slots.default?.({ close: () => undefined }),
+                ])
+            },
+          }),
+          UiInput: defineComponent({
+            name: 'UiInput',
+            props: ['modelValue'],
+            emits: ['update:modelValue'],
+            setup(props, { emit }) {
+              return () =>
+                h('input', {
+                  value: props.modelValue,
+                  onInput: (e: any) =>
+                    emit('update:modelValue', e.target.value),
+                })
+            },
+          }),
+          UiButton: defineComponent({
+            name: 'UiButton',
+            props: {
+              label: { type: String, default: '' },
+              icon: { type: String, default: '' },
+              ariaLabel: { type: String, default: '' },
+            },
+            emits: ['click'],
+            setup(props, { emit, slots }) {
+              return () =>
+                h(
+                  'button',
+                  {
+                    'data-icon': props.icon,
+                    'onClick': (e: MouseEvent) => emit('click', e),
+                  },
+                  slots.default?.() ?? props.label,
+                )
+            },
+          }),
         },
         components: {
           QScrollArea: passthrough,
@@ -123,19 +170,7 @@ describe('ContactsPanel navigation', () => {
           QCard: passthrough,
           QCardSection: passthrough,
           QCardActions: passthrough,
-          QInput: defineComponent({
-            name: 'QInput',
-            props: ['modelValue'],
-            emits: ['update:modelValue'],
-            setup(props, { emit }) {
-              return () =>
-                h('input', {
-                  value: props.modelValue,
-                  onInput: (e: any) =>
-                    emit('update:modelValue', e.target.value),
-                })
-            },
-          }),
+          QInput: passthrough,
           QIcon: passthrough,
           QBadge: defineComponent({
             props: ['label'],
@@ -301,7 +336,7 @@ describe('ContactsPanel navigation', () => {
     expect(wrapper.findAll('[data-test="contact-list-row"]')).toHaveLength(1)
     // What Quasar's clearable control emits.
     wrapper
-      .findComponent({ name: 'QInput' })
+      .findComponent({ name: 'UiInput' })
       .vm.$emit('update:modelValue', null)
     await flushPromises()
     expect(wrapper.findAll('[data-test="contact-list-row"]')).toHaveLength(2)

@@ -1,16 +1,17 @@
 /** @jest-environment jsdom */
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { Notify } from 'quasar'
+import { toastController } from 'src/components/ui'
 import TempoPathUsdPanel from './TempoPathUsdPanel.vue'
 import { accountStatus } from '../../accounts/session'
 
 enableAutoUnmount(afterEach)
 
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: jest.fn(),
-  Notify: { create: jest.fn() },
 }))
+
+const toastShowSpy = jest.spyOn(toastController, 'show')
 
 const mockOpen = jest.fn()
 jest.mock('../../accounts/session', () => ({
@@ -89,22 +90,20 @@ function controls(wrapper: ReturnType<typeof shallowMount>) {
   }
 }
 const stubs = {
-  QBanner: true,
-  QBtn: true,
-  QSkeleton: true,
-  QInput: true,
-  QCard: true,
-  QCardSection: true,
-  QCardActions: true,
-  QList: true,
-  QItem: true,
-  QItemSection: true,
-  QItemLabel: true,
+  UiBanner: true,
+  UiButton: true,
+  UiSkeleton: true,
+  UiInput: true,
+  UiCard: true,
+  UiCardSection: true,
+  UiCardActions: true,
+  UiList: true,
+  UiListItem: true,
 }
 
 beforeEach(() => {
   mockOpen.mockReset()
-  jest.mocked(Notify.create).mockClear()
+  toastShowSpy.mockClear()
   mockStatus.status = 'ready'
   mockStatus.revision++
 })
@@ -282,9 +281,9 @@ test('revoked signer after account switch keeps the prepared operation and gives
   await flushPromises()
   expect(wallet.submit).toHaveBeenCalledTimes(1)
   expect(close).toHaveBeenCalledTimes(1)
-  expect(Notify.create).toHaveBeenCalledWith(
+  expect(toastShowSpy).toHaveBeenCalledWith(
     expect.objectContaining({
-      html: false,
+      tone: 'warning',
       timeout: 0,
       message: expect.stringContaining('Resume the same payment'),
     }),
@@ -315,9 +314,9 @@ test('account switch warns after an uncertain prepare write without assuming no 
   await flushPromises()
   expect(close).toHaveBeenCalledTimes(1)
   expect(wallet.submit).not.toHaveBeenCalled()
-  expect(Notify.create).toHaveBeenCalledWith(
+  expect(toastShowSpy).toHaveBeenCalledWith(
     expect.objectContaining({
-      html: false,
+      tone: 'warning',
       timeout: 0,
       message: expect.stringContaining('check Payment activity'),
     }),

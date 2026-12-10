@@ -4,11 +4,6 @@
  * and pages, the router's own guards) on a real hash-mode router over jsdom's real session
  * history. Each step checks the route and `history.state.position`, the entry's index.
  */
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  Notify: { create: jest.fn() },
-  useQuasar: () => ({ screen: { width: 1024 }, dark: { isActive: false } }),
-}))
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, nextTick } from 'vue'
@@ -151,6 +146,7 @@ jest.mock('./utils/own-address', () => ({
 jest.mock('./utils/frank-domain-discovery', () => ({
   ...jest.requireActual('./utils/frank-domain-discovery'),
   discoverFrankDomain: jest.fn(async () => []),
+  resolveAppOpenHandle: jest.fn(async () => null),
 }))
 jest.mock('./utils/directory-peer', () => ({
   ...jest.requireActual('./utils/directory-peer'),
@@ -170,7 +166,6 @@ const ChatLayout = require('./layouts/ChatLayout.vue').default
 const AddContact = require('./pages/AddContact.vue').default
 const ChatList = require('./components/chat/ChatList.vue').default
 const ChatListItem = require('./components/chat/ChatListItem.vue').default
-const quasar = require('quasar')
 const { setStartupRestoration } = require('./boot/startup-state')
 const createAppRouter = require('./router').default
 const { useChatStore } = require('./stores/chats')
@@ -183,7 +178,7 @@ const OTHER = '0x3333333333333333333333333333333333333333'
 
 const simple = { template: '<div><slot /></div>' }
 const controls: Record<string, unknown> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, simple]),
 )
@@ -233,12 +228,21 @@ controls.QDialog = defineComponent({
 // shown it is a `.q-menu` in the page and Escape closes it, as Quasar's does.
 const QMenuStub = defineComponent({
   name: 'QMenuStub',
-  props: { modelValue: Boolean, anchor: String },
-  emits: ['update:modelValue', 'show', 'hide'],
+  props: {
+    modelValue: Boolean,
+    open: Boolean,
+    anchor: String,
+    side: String,
+    align: String,
+  },
+  emits: ['update:modelValue', 'update:open', 'show', 'hide'],
   data: () => ({ shown: false }),
   watch: {
     modelValue(open: boolean) {
       if (open !== this.shown) this.setShown(open)
+    },
+    open(next: boolean) {
+      if (next !== this.shown) this.setShown(next)
     },
   },
   beforeUnmount() {
@@ -252,19 +256,27 @@ const QMenuStub = defineComponent({
         this.onKeyup,
       )
       this.$emit('update:modelValue', open)
+      this.$emit('update:open', open)
       this.$emit(open ? 'show' : 'hide')
     },
     onKeyup(event: KeyboardEvent) {
       if (event.keyCode === 27) this.setShown(false)
     },
-    open() {
+    openMenu() {
       this.setShown(true)
     },
   },
   render() {
-    return this.shown
-      ? h('div', { class: 'q-menu' }, this.$slots.default?.())
-      : null
+    return h('div', [
+      this.$slots.trigger?.(),
+      this.shown
+        ? h(
+            'div',
+            { 'data-ui-overlay': 'menu', 'data-state': 'open' },
+            this.$slots.default?.({ close: () => this.setShown(false) }),
+          )
+        : null,
+    ])
   },
 })
 controls.QMenu = QMenuStub
@@ -328,9 +340,9 @@ async function openFrank(start: string) {
         ChatMessageReply: simple,
         ChatBannerStack: simple,
         QResizeObserver: simple,
+        UiMenu: QMenuStub,
       },
       mocks: {
-        $q: { dark: { set: jest.fn(), isActive: false }, screen: {} },
         $status: { setup: true },
         $t: translate,
       },
@@ -361,9 +373,9 @@ function mountPage(withList = false) {
           ChatMessageReply: simple,
           ChatBannerStack: simple,
           QResizeObserver: simple,
+          UiMenu: QMenuStub,
         },
         mocks: {
-          $q: { dark: { isActive: false }, screen: {} },
           $status: { setup: true },
           $t: translate,
         },
@@ -422,7 +434,7 @@ describe('finding 2: Back between two conversations', () => {
           .findAllComponents(ChatListItem)
           .find(item => item.props('conversationId') === id)
         expect(item).toBeDefined()
-        await item!.trigger('click')
+        await item!.get('.chat-list-row').trigger('click')
         await settle()
       }
       await pick(a.id)
@@ -469,7 +481,7 @@ describe('finding 3: Add Contact returns to where it was opened', () => {
       await router.push({ path: '/add-contact', query: { from: '/contacts' } })
       await settle()
       const form = page.getComponent(AddContact)
-      await form.get('[data-test="address-input"]').setValue(OTHER)
+      await form.get('[data-test="address-input"] input').setValue(OTHER)
       await settle()
       await form.get('[data-test="add-contact-btn"]').trigger('click')
       await settle()
@@ -490,9 +502,9 @@ describe('finding 3: Start Conversation replaces its form with the conversation'
       await router.push('/new-conversation')
       await settle()
       const form = page.getComponent(AddContact)
-      await form.get('[data-test="address-input"]').setValue(OTHER)
+      await form.get('[data-test="address-input"] input').setValue(OTHER)
       await settle()
-      await form.get('[data-test="topic-input"]').setValue('Plans')
+      await form.get('[data-test="topic-input"] input').setValue('Plans')
       await form.get('[data-test="start-conversation-btn"]').trigger('click')
       await settle()
       expect(router.currentRoute.value.params.address).toBe(
@@ -572,8 +584,8 @@ describe('finding 13: Back closes the chat menu on a phone', () => {
       const menu = page
         .getComponent(ChatLayout)
         .findAllComponents(QMenuStub)
-        .find(menu => menu.props('anchor') === 'bottom right')!
-      ;(menu.vm as any).open()
+        .find(m => m.props('side') === 'bottom' && m.props('align') === 'end')!
+      ;(menu.vm as any).openMenu()
       await settle()
       expect((menu.vm as any).shown).toBe(true)
       await back()

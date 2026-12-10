@@ -5,46 +5,47 @@
     class="dapp-bridge-panel column no-wrap"
     data-testid="dapp-bridge-panel"
   >
-    <div class="row items-center justify-between">
+    <div class="dapp-bridge-header row items-center justify-between">
       <div class="row items-center q-gutter-x-xs">
-        <q-icon :name="plugIcon" size="18px" color="primary" />
+        <UiIcon :name="plugIcon" size="18px" color="primary" />
         <div class="text-subtitle1 text-weight-bold">
           {{ ui.headerTitle }}
         </div>
       </div>
-      <q-badge
+      <UiBadge
         color="primary"
+        class="dapp-runtime-badge"
         data-testid="dapp-runtime-mode"
         :label="runtimeBadgeLabel"
       />
     </div>
 
     <!-- Install Browser Extension Card (shown in Standalone PWA) -->
-    <q-card
+    <UiCard
       v-if="!isExtensionRuntime && hasBundledExtensionDownloads"
       flat
       bordered
       data-testid="dapp-extension-download-card"
     >
-      <q-card-section>
+      <UiCardSection>
         <div class="row items-center justify-between q-mb-xs">
           <div class="row items-center q-gutter-x-sm">
-            <q-icon :name="plugIcon" size="20px" color="primary" />
+            <UiIcon :name="plugIcon" size="20px" color="primary" />
             <div class="text-subtitle2 text-weight-bold">
               {{ ui.installExtensionTitle }}
             </div>
           </div>
-          <q-badge
+          <UiBadge
             outline
             color="primary"
             :label="selectedExtensionInfo.shortLabel"
           />
         </div>
-        <div class="text-caption text-grey-7 q-mb-sm">
+        <div class="text-caption dapp-muted q-mb-sm">
           {{ ui.installExtensionSubtitle }}
         </div>
         <div class="row items-center q-gutter-sm">
-          <q-btn
+          <UiButton
             v-for="targetItem in allExtensionTargets"
             :key="targetItem.target"
             :unelevated="selectedExtensionTarget === targetItem.target"
@@ -55,7 +56,7 @@
             :color="
               selectedExtensionTarget === targetItem.target
                 ? 'primary'
-                : 'grey-7'
+                : undefined
             "
             :label="$t(targetItem.labelKey)"
             :href="targetItem.url"
@@ -65,22 +66,22 @@
           />
         </div>
         <div
-          class="text-caption text-grey-7 q-mt-sm"
+          class="text-caption dapp-muted q-mt-sm"
           data-testid="dapp-extension-install-hint"
         >
           {{ $t(selectedExtensionInfo.installHintKey) }}
         </div>
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
 
     <!-- Active dApp Persona EOA Card (#1708) -->
-    <q-card flat bordered data-testid="dapp-persona-card">
-      <q-card-section class="q-pb-xs">
+    <UiCard flat bordered data-testid="dapp-persona-card">
+      <UiCardSection class="q-pb-xs">
         <div class="row items-center justify-between">
           <div class="text-subtitle2 text-weight-medium">
             {{ personaTitleText }}
           </div>
-          <div class="text-caption text-grey-7" data-testid="dapp-persona-path">
+          <div class="text-caption dapp-muted" data-testid="dapp-persona-path">
             {{ activeDerivationPath }}
           </div>
         </div>
@@ -112,7 +113,7 @@
             </option>
           </select>
           <div class="row items-center q-gutter-xs">
-            <q-btn
+            <UiButton
               v-for="item in personaOptionItems"
               :key="item.index"
               :unelevated="item.index === personaIndex"
@@ -120,18 +121,18 @@
               dense
               no-caps
               size="sm"
-              :color="item.index === personaIndex ? 'primary' : 'grey-7'"
+              :color="item.index === personaIndex ? 'primary' : undefined"
               :data-testid="item.testId"
               :label="item.label"
               @click="selectPersona(item.index)"
             />
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section class="row q-col-gutter-sm q-pt-xs">
+      <UiCardSection class="row q-col-gutter-sm q-pt-xs">
         <div class="col-6">
-          <div class="text-caption text-grey-7">
+          <div class="text-caption dapp-muted">
             {{ ui.personaBalanceLabel }}
           </div>
           <div
@@ -142,7 +143,7 @@
           </div>
         </div>
         <div class="col-6">
-          <div class="text-caption text-grey-7">
+          <div class="text-caption dapp-muted">
             {{ ui.poolBalanceLabel }}
           </div>
           <div
@@ -152,17 +153,17 @@
             {{ formattedPoolBalance }}
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section
+      <UiCardSection
         v-if="!fundingSupported"
-        class="q-pt-none text-caption text-grey-7"
+        class="q-pt-none text-caption dapp-muted"
         data-testid="dapp-funding-unsupported"
       >
         {{ ui.fundingUnsupported }}
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section
+      <UiCardSection
         v-if="sweepReview"
         class="q-pt-none"
         data-testid="dapp-sweep-review"
@@ -171,7 +172,7 @@
           {{ sweepReviewText }}
         </div>
         <div class="row q-gutter-sm q-mt-sm">
-          <q-btn
+          <UiButton
             unelevated
             dense
             no-caps
@@ -181,7 +182,7 @@
             :loading="sweeping"
             @click="confirmSweep"
           />
-          <q-btn
+          <UiButton
             flat
             dense
             no-caps
@@ -191,9 +192,9 @@
             @click="sweepReview = null"
           />
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-section
+      <UiCardSection
         v-if="fundingMessage"
         class="q-pt-none text-caption"
         :class="fundingMessage.kind === 'error' ? 'text-negative' : ''"
@@ -201,67 +202,70 @@
         data-testid="dapp-funding-message"
       >
         {{ fundingMessage.text }}
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-actions align="between" class="q-px-md q-pb-md">
-        <q-btn
-          flat
-          dense
-          color="secondary"
+      <UiCardActions class="dapp-persona-actions q-px-md q-pb-md">
+        <UiButton
+          outline
+          no-caps
+          size="sm"
+          color="primary"
           data-testid="dapp-create-burner-btn"
           :label="ui.createBurnerBtn"
           @click="createBurnerPersona"
         />
-        <q-btn
-          flat
-          dense
+        <UiButton
+          outline
+          no-caps
+          size="sm"
           color="primary"
           data-testid="dapp-topup-persona-btn"
           :label="ui.topUpFromPoolBtn"
           :disable="!topUpRoute"
           :to="topUpRoute"
         />
-        <q-btn
-          flat
-          dense
-          color="warning"
+        <UiButton
+          outline
+          no-caps
+          size="sm"
+          color="primary"
           data-testid="dapp-sweep-back-btn"
           :label="ui.sweepBackToPoolBtn"
           :disable="!fundingSupported || sweeping"
           :loading="preparingSweep"
           @click="reviewSweep"
         />
-      </q-card-actions>
-    </q-card>
+      </UiCardActions>
+    </UiCard>
 
     <!-- dApp requests wait in the extension's approval window, not here -->
-    <q-card
+    <UiCard
       v-if="dappRequestsWaiting > 0"
       flat
       bordered
       data-testid="dapp-requests-waiting"
     >
-      <q-card-section class="row items-center q-gutter-x-sm">
-        <q-icon name="pending_actions" color="warning" size="20px" />
+      <UiCardSection class="row items-center q-gutter-x-sm">
+        <UiIcon name="pending_actions" color="warning" size="20px" />
         <div class="text-body2">
           {{ dappRequestsWaitingText }}
         </div>
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
 
     <!-- WalletConnect pairing approval (#1709) -->
-    <q-card
+    <UiCard
       v-if="currentApproval"
       flat
       bordered
       data-testid="dapp-approval-card"
     >
-      <q-card-section>
+      <UiCardSection>
         <div class="row items-center justify-between">
           <div class="text-subtitle2 text-weight-bold">
             {{ ui.approvalTitle }}
           </div>
-          <q-badge
+          <UiBadge
             color="positive"
             data-testid="dapp-approval-origin"
             :label="currentApproval.origin"
@@ -282,30 +286,30 @@
             {{ ui.connectPersonaChoiceLabel }}
           </div>
           <div class="row q-gutter-xs q-mb-xs">
-            <q-btn
+            <UiButton
               :unelevated="useBurnerForConnect"
               :outline="!useBurnerForConnect"
               dense
               no-caps
               size="sm"
-              :color="useBurnerForConnect ? 'positive' : 'grey-7'"
+              :color="useBurnerForConnect ? 'positive' : undefined"
               data-testid="dapp-connect-mode-burner"
               :label="ui.connectBurnerOptionLabel"
               @click="setConnectBurnerMode(true)"
             />
-            <q-btn
+            <UiButton
               :unelevated="!useBurnerForConnect"
               :outline="useBurnerForConnect"
               dense
               no-caps
               size="sm"
-              :color="!useBurnerForConnect ? 'primary' : 'grey-7'"
+              :color="!useBurnerForConnect ? 'primary' : undefined"
               data-testid="dapp-connect-mode-primary"
               :label="ui.connectPrimaryOptionLabel"
               @click="setConnectBurnerMode(false)"
             />
           </div>
-          <div class="text-caption text-grey-7">
+          <div class="text-caption dapp-muted">
             {{ connectAddressSharedCaption }}
           </div>
           <div
@@ -315,17 +319,17 @@
             {{ previewConnectAddress }}
           </div>
         </div>
-      </q-card-section>
+      </UiCardSection>
 
-      <q-card-actions align="right" class="q-px-md q-pb-md">
-        <q-btn
+      <UiCardActions align="right" class="q-px-md q-pb-md">
+        <UiButton
           flat
           color="negative"
           data-testid="dapp-reject-btn"
           :label="ui.rejectBtn"
           @click="rejectCurrentRequest"
         />
-        <q-btn
+        <UiButton
           unelevated
           color="positive"
           v-if="isConnectApproval"
@@ -333,69 +337,69 @@
           :label="ui.approveBtn"
           @click="approveCurrentRequest"
         />
-      </q-card-actions>
-    </q-card>
+      </UiCardActions>
+    </UiCard>
 
     <!-- Privacy & Provider Visibility + Connected Sites -->
-    <q-card flat bordered data-testid="dapp-privacy-card">
-      <q-card-section>
+    <UiCard flat bordered data-testid="dapp-privacy-card">
+      <UiCardSection>
         <div class="row items-center justify-between q-mb-xs">
           <div class="text-subtitle2 text-weight-medium">
             {{ ui.privacySectionTitle }}
           </div>
-          <q-badge
+          <UiBadge
             :color="announceModeBadgeColor"
             data-testid="dapp-announce-mode-badge"
             :label="announceModeBadgeLabel"
           />
         </div>
-        <div class="text-caption text-grey-7 q-mb-sm">
+        <div class="text-caption dapp-muted q-mb-sm">
           {{ ui.privacySectionSubtitle }}
         </div>
         <div class="row items-center q-gutter-xs">
-          <q-btn
+          <UiButton
             :unelevated="announceMode === 'always'"
             :outline="announceMode !== 'always'"
             dense
             no-caps
             size="sm"
-            :color="announceMode === 'always' ? 'primary' : 'grey-7'"
+            :color="announceMode === 'always' ? 'primary' : undefined"
             data-testid="dapp-announce-mode-always"
             :label="ui.announceAlwaysBtn"
             @click="setAnnounceMode('always')"
           />
-          <q-btn
+          <UiButton
             :unelevated="announceMode === 'connected-only'"
             :outline="announceMode !== 'connected-only'"
             dense
             no-caps
             size="sm"
-            :color="announceMode === 'connected-only' ? 'positive' : 'grey-7'"
+            :color="announceMode === 'connected-only' ? 'positive' : undefined"
             data-testid="dapp-announce-mode-connected-only"
             :label="ui.announceConnectedOnlyBtn"
             @click="setAnnounceMode('connected-only')"
           />
-          <q-btn
+          <UiButton
             :unelevated="announceMode === 'stealth'"
             :outline="announceMode !== 'stealth'"
             dense
             no-caps
             size="sm"
-            :color="announceMode === 'stealth' ? 'warning' : 'grey-7'"
+            :color="announceMode === 'stealth' ? 'warning' : undefined"
             data-testid="dapp-announce-mode-stealth"
             :label="ui.announceStealthBtn"
             @click="setAnnounceMode('stealth')"
           />
         </div>
 
-        <q-separator class="q-my-sm" />
+        <UiSeparator class="dapp-section-separator" />
 
-        <div class="text-caption text-weight-bold q-mb-xs">
+        <div class="text-caption text-weight-bold dapp-connected-sites-title">
           {{ ui.connectedSitesTitle }}
         </div>
         <div
           v-if="connectedSiteItems.length === 0"
-          class="text-caption text-grey-7"
+          class="text-caption dapp-muted"
           data-testid="dapp-no-connected-sites"
         >
           {{ ui.noConnectedSitesText }}
@@ -419,19 +423,19 @@
                 >
                   {{ site.origin }}
                 </span>
-                <q-badge
+                <UiBadge
                   :color="site.isBurner ? 'positive' : 'primary'"
                   :label="site.badgeLabel"
                 />
               </div>
               <div
-                class="text-caption text-mono text-grey-7"
+                class="text-caption text-mono dapp-muted"
                 data-testid="dapp-connected-site-address"
               >
                 {{ site.address }}
               </div>
             </div>
-            <q-btn
+            <UiButton
               flat
               dense
               no-caps
@@ -443,11 +447,11 @@
             />
           </div>
         </div>
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
 
-    <q-card flat bordered data-testid="dapp-pwa-sync-section">
-      <q-card-section>
+    <UiCard flat bordered data-testid="dapp-pwa-sync-section">
+      <UiCardSection>
         <div class="text-subtitle2 text-weight-medium">
           {{ $t('accountSync.title') }}
         </div>
@@ -458,7 +462,7 @@
         >
           {{ $t('accountSync.browserHelp', { origin: accountSyncWebOrigin }) }}
         </p>
-        <q-btn
+        <UiButton
           v-if="accountSyncWebOrigin"
           unelevated
           no-caps
@@ -478,8 +482,8 @@
         >
           {{ $t('accountSync.walletConnectUnsupported') }}
         </p>
-      </q-card-section>
-    </q-card>
+      </UiCardSection>
+    </UiCard>
   </div>
 </template>
 
@@ -537,6 +541,15 @@ import {
   getExtensionDownloadInfo,
   hasBundledExtensionDownloads,
 } from 'src/utils/extension-download'
+import {
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiIcon,
+  UiSeparator,
+} from 'src/components/ui'
 
 export interface DappApprovalItem {
   id: string
@@ -732,6 +745,15 @@ export async function discoverUsedPersonasOnChain(
 
 export default defineComponent({
   name: 'DappBridgePanel',
+  components: {
+    UiBadge,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiIcon,
+    UiSeparator,
+  },
   props: {
     /** The canonical network personas are funded and read on: the composition's choice. */
     chainIdentifier: {
@@ -1777,6 +1799,25 @@ export default defineComponent({
   min-width: 0;
   max-width: 100%;
 }
+.dapp-bridge-header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dapp-runtime-badge {
+  margin-bottom: 4px;
+}
+.dapp-persona-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.dapp-section-separator {
+  margin: 16px 0 12px;
+}
+.dapp-connected-sites-title {
+  margin-bottom: 6px;
+}
 .dapp-bridge-panel > * {
   min-width: 0;
   max-width: 100%;
@@ -1784,11 +1825,14 @@ export default defineComponent({
 .dapp-bridge-panel .text-mono {
   overflow-wrap: anywhere;
 }
-.dapp-bridge-panel :deep(.q-btn) {
+.dapp-bridge-panel :deep(.ui-btn) {
   max-width: 100%;
 }
-.dapp-bridge-panel :deep(.q-btn .block) {
+.dapp-bridge-panel :deep(.ui-btn__label) {
   white-space: normal;
+}
+.dapp-muted {
+  color: var(--q-color-text-secondary);
 }
 .dapp-persona-dropdown {
   padding: 8px 10px;

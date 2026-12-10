@@ -189,9 +189,7 @@ const pass = defineComponent({
       h('div', attrs, slots.default?.()),
 })
 const stubs: Record<string, unknown> = Object.fromEntries(
-  Object.keys(require('quasar'))
-    .filter(k => /^Q[A-Z]/.test(k))
-    .map(k => [k, pass]),
+  ([] as string[]).filter(k => /^Q[A-Z]/.test(k)).map(k => [k, pass]),
 )
 stubs.QBtn = defineComponent({
   props: ['label', 'disable', 'loading'],
@@ -239,8 +237,8 @@ const translate = (key: string, params: Record<string, unknown> = {}) =>
   ).replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m))
 const globalOptions = {
   components: stubs,
-  directives: { 'close-popup': {}, 'touch-swipe': {} },
-  mocks: { $t: translate, $q: { dark: { isActive: false } } },
+  directives: { 'close-popup': {} },
+  mocks: { $t: translate },
 }
 let f: any,
   root: string,
@@ -450,9 +448,9 @@ test.each([
     await flushPromises()
     const form = page.findComponent(Form)
     expect(form.exists()).toBe(true)
-    await form.find('[data-testid="swap-xec-amount"]').setValue('12.34')
+    await form.find('[data-testid="swap-xec-amount"] input').setValue('12.34')
     await form
-      .find('[data-testid="swap-evm-amount"]')
+      .find('[data-testid="swap-evm-amount"] input')
       .setValue('0.000000000000000456')
     await form.find('[data-testid="swap-expiry"]').setValue(
       (() => {

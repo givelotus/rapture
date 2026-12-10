@@ -18,15 +18,14 @@ function mountDialog(props = {}) {
     global: {
       mocks: { $t: t },
       stubs: {
-        QDialog: {
-          props: ['modelValue'],
-          template:
-            '<div v-if="modelValue" data-test="dialog-stub"><slot /></div>',
+        UiDialog: {
+          props: ['open'],
+          template: '<div v-if="open" data-test="dialog-stub"><slot /></div>',
         },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QInput: {
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiCardActions: { template: '<div><slot /></div>' },
+        UiInput: {
           props: ['modelValue', 'label', 'placeholder'],
           template: `
             <div>
@@ -35,12 +34,12 @@ function mountDialog(props = {}) {
                 :value="modelValue"
                 :placeholder="placeholder"
                 @input="$emit('update:modelValue', $event.target.value)"
-                @keyup.enter="$emit('keyup', $event)"
+                @keyup="$emit('keyup', $event)"
               />
             </div>
           `,
         },
-        QBtn: {
+        UiButton: {
           props: ['label', 'disable'],
           template: '<button :disabled="disable">{{ label }}<slot /></button>',
         },

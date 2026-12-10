@@ -10,6 +10,7 @@ pub mod evm_profile;
 pub mod evm_rpc;
 pub mod evm_topics;
 pub mod groups;
+pub mod handles;
 pub mod hourly_quota;
 pub(crate) mod json_rpc;
 pub mod oracle;

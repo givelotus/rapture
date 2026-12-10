@@ -1,8 +1,8 @@
 <template>
   <div class="about-container column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
-        <q-btn
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
+        <UiButton
           class="q-px-sm"
           flat
           dense
@@ -11,12 +11,14 @@
           :aria-label="$t('a11y.openNavigation')"
           :aria-expanded="myDrawerOpen"
         />
-        <q-toolbar-title class="h6">{{ $t('about.title') }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
+        <h1 class="col ellipsis h6 q-ma-none q-ml-sm">
+          {{ $t('about.title') }}
+        </h1>
+      </UiToolbar>
+    </UiHeader>
 
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
         class="q-pa-md col full-height overflow-y-auto about-page"
         :style-fn="pageStyle"
       >
@@ -25,27 +27,27 @@
           class="column items-center q-mb-lg text-center about-hero"
           data-test="about-hero"
         >
-          <q-avatar size="80px" class="q-mb-sm shadow-2">
+          <UiAvatar size="80px" class="q-mb-sm shadow-2">
             <img
-              v-if="lightIcon && !$q.dark?.isActive"
+              v-if="lightIcon && !isDarkTheme"
               :src="lightIcon"
               :alt="$t('about.appName')"
             />
             <img v-else src="@brand-hero-logo" :alt="$t('about.appName')" />
-          </q-avatar>
+          </UiAvatar>
           <div class="text-h4 text-weight-bold">
             {{ $t('about.appName') }}
           </div>
           <!-- Tapping the version seven times shows the Developer section. -->
           <div
-            class="text-caption text-grey-8"
+            class="text-caption about-muted"
             data-test="about-commit-hash"
             @click="tapVersion"
           >
             v{{ appVersion }} ({{ commitHash }})
           </div>
           <div class="row q-gutter-xs q-mt-xs justify-center items-center">
-            <q-btn
+            <UiButton
               flat
               dense
               no-caps
@@ -57,32 +59,32 @@
               @click="handleCheckForUpdate"
               data-test="check-for-update-btn"
             />
-            <q-btn
+            <UiButton
               flat
               dense
               no-caps
               size="sm"
-              color="grey-7"
+              class="about-muted"
               icon="cleaning_services"
               :label="$t('about.reloadAndClearCache')"
               @click="handleReloadAndClearCache"
               data-test="reload-clear-cache-btn"
             />
           </div>
-          <div class="text-subtitle1 text-grey-8 q-mt-xs">
+          <div class="text-subtitle1 about-muted q-mt-xs">
             {{ $t('about.tagline', { network: primaryNetworkName }) }}
           </div>
           <div class="row q-gutter-xs q-mt-sm justify-center">
-            <q-chip dense outline color="primary" icon="bolt">
+            <UiChip dense outline color="primary" icon="bolt">
               {{ $t(networkBadgeKey) }}
-            </q-chip>
-            <q-chip dense outline color="secondary" icon="mail">
+            </UiChip>
+            <UiChip dense outline color="secondary" icon="mail">
               {{ $t('about.badgeStamp') }}
-            </q-chip>
-            <q-chip dense outline color="accent" icon="lock">
+            </UiChip>
+            <UiChip dense outline color="accent" icon="lock">
               {{ $t('about.badgeEncrypted') }}
-            </q-chip>
-            <q-chip
+            </UiChip>
+            <UiChip
               dense
               outline
               class="about-identity-badge"
@@ -90,34 +92,34 @@
               data-test="about-permissionless-badge"
             >
               {{ $t('about.badgePermissionless') }}
-            </q-chip>
+            </UiChip>
           </div>
         </div>
 
         <!-- Frank Overview Card -->
-        <q-card flat bordered class="q-mb-md" data-test="about-frank">
-          <q-card-section>
+        <UiCard flat bordered class="q-mb-md" data-test="about-frank">
+          <UiCardSection>
             <div class="text-h6 q-mb-sm">{{ $t('about.frankTitle') }}</div>
-            <p class="text-body2 text-grey-9 q-mb-sm">
+            <p class="text-body2 about-body q-mb-sm">
               {{ $t('about.frankIntro', { network: primaryNetworkName }) }}
             </p>
-            <p class="text-body2 text-grey-9 q-mb-none">
+            <p class="text-body2 about-body q-mb-none">
               {{ $t('about.frankAccounts') }}
             </p>
-          </q-card-section>
-        </q-card>
+          </UiCardSection>
+        </UiCard>
 
         <!-- Stamp Protocol Card -->
-        <q-card flat bordered class="q-mb-md" data-test="about-stamp">
-          <q-card-section>
+        <UiCard flat bordered class="q-mb-md" data-test="about-stamp">
+          <UiCardSection>
             <div class="text-h6 q-mb-sm">{{ $t('about.stampTitle') }}</div>
-            <p class="text-body2 text-grey-9 q-mb-md">
+            <p class="text-body2 about-body q-mb-md">
               {{ $t('about.stampIntro') }}
             </p>
 
             <div class="column q-gutter-y-sm">
               <div class="row no-wrap items-start">
-                <q-icon
+                <UiIcon
                   name="payments"
                   color="primary"
                   size="24px"
@@ -127,14 +129,14 @@
                   <div class="text-weight-bold text-body2">
                     {{ $t('about.stampDMsTitle') }}
                   </div>
-                  <div class="text-caption text-grey-8">
+                  <div class="text-caption about-muted">
                     {{ $t('about.stampDMsDesc') }}
                   </div>
                 </div>
               </div>
 
               <div class="row no-wrap items-start">
-                <q-icon
+                <UiIcon
                   name="local_fire_department"
                   color="negative"
                   size="24px"
@@ -144,14 +146,14 @@
                   <div class="text-weight-bold text-body2">
                     {{ $t('about.stampTopicsTitle') }}
                   </div>
-                  <div class="text-caption text-grey-8">
+                  <div class="text-caption about-muted">
                     {{ $t('about.stampTopicsDesc', { unit: stampUnit }) }}
                   </div>
                 </div>
               </div>
 
               <div class="row no-wrap items-start">
-                <q-icon
+                <UiIcon
                   name="security"
                   color="secondary"
                   size="24px"
@@ -161,14 +163,14 @@
                   <div class="text-weight-bold text-body2">
                     {{ $t('about.stampPrivacyTitle') }}
                   </div>
-                  <div class="text-caption text-grey-8">
+                  <div class="text-caption about-muted">
                     {{ $t('about.stampPrivacyDesc') }}
                   </div>
                 </div>
               </div>
             </div>
-          </q-card-section>
-        </q-card>
+          </UiCardSection>
+        </UiCard>
 
         <wallet-reconcile-card v-if="developerShown" />
 
@@ -209,14 +211,43 @@
             </p>
           </div>
         </section>
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
+    <UiDialog
+      v-model:open="clearCacheDialogOpen"
+      :dismissible="false"
+      :hide-header="true"
+      data-test="about-clear-cache-dialog"
+    >
+      <UiCard>
+        <UiCardSection>
+          <div class="text-h6">{{ $t('about.reloadAndClearCache') }}</div>
+        </UiCardSection>
+        <UiCardSection>
+          <p class="q-ma-none">{{ $t('about.clearCacheConfirm') }}</p>
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton
+            flat
+            :label="$t('SettingPanel.cancel')"
+            data-test="about-clear-cache-cancel"
+            @click="clearCacheDialogOpen = false"
+          />
+          <UiButton
+            flat
+            color="negative"
+            :label="$t('about.clearCacheConfirmAction')"
+            data-test="about-clear-cache-confirm"
+            @click="confirmReloadAndClearCache"
+          />
+        </UiCardActions>
+      </UiCard>
+    </UiDialog>
   </div>
 </template>
 
 <script lang="ts">
 import { computed, defineAsyncComponent, defineComponent, ref } from 'vue'
-import { Dialog, Notify } from 'quasar'
 import { version as appVersion } from '../../package.json'
 
 import { getActiveBrand } from '../config/brand'
@@ -236,6 +267,23 @@ import {
   SILENCE_LABORATORIES_NOTICE,
   SILENCE_LABORATORIES_SOURCE_PATH,
 } from '../licenses/silence-laboratories'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiChip,
+  UiDialog,
+  UiHeader,
+  UiIcon,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+  toastController,
+  type UiPageStyleFn,
+} from 'src/components/ui'
+import { isDarkTheme } from 'src/utils/theme'
 
 /**
  * About: the notices Frank owes for third-party software it ships. Today
@@ -288,6 +336,18 @@ function parseLicenseMarkdown(raw: string): LicenseSegment[][] {
 
 export default defineComponent({
   components: {
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiChip,
+    UiDialog,
+    UiHeader,
+    UiIcon,
+    UiPage,
+    UiPageContainer,
+    UiToolbar,
     WalletReconcileCard: defineAsyncComponent(
       () => import('src/components/settings/WalletReconcileCard.vue'),
     ),
@@ -295,18 +355,17 @@ export default defineComponent({
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
     const developerShown = ref(false)
+    const clearCacheDialogOpen = ref(false)
     let versionTaps = 0
     function tapVersion() {
       if (developerShown.value) return
       versionTaps += 1
       if (versionTaps < DEVELOPER_TAPS) return
       developerShown.value = true
-      Notify.create({
-        message: translateMessage('walletMaintenance.developerRevealed'),
-        color: 'primary',
-        icon: 'developer_mode',
-        timeout: 2000,
-      })
+      toastController.info(
+        translateMessage('walletMaintenance.developerRevealed'),
+        { timeout: 2000 },
+      )
     }
     const rawHash = import.meta.env.QCLI_GIT_COMMIT_HASH || 'unknown'
     const commitHash = rawHash !== 'unknown' ? rawHash.substring(0, 7) : rawHash
@@ -342,14 +401,13 @@ export default defineComponent({
         }
 
         if (!updateFound) {
-          Notify.create({
+          toastController.show({
             message: translateMessage(
               checkSucceeded
                 ? 'about.alreadyLatestVersion'
                 : 'about.updateCheckUnavailable',
             ),
-            color: checkSucceeded ? 'positive' : 'warning',
-            icon: checkSucceeded ? 'check_circle' : 'cloud_off',
+            tone: checkSucceeded ? 'positive' : 'warning',
             timeout: 2500,
           })
         }
@@ -359,25 +417,12 @@ export default defineComponent({
     }
 
     function handleReloadAndClearCache() {
-      if (
-        typeof Dialog !== 'undefined' &&
-        typeof Dialog.create === 'function'
-      ) {
-        Dialog.create({
-          title: translateMessage('about.reloadAndClearCache'),
-          message: translateMessage('about.clearCacheConfirm'),
-          cancel: true,
-          persistent: true,
-          ok: {
-            label: translateMessage('agree'),
-            color: 'negative',
-          },
-        }).onOk(() => {
-          void forceCacheRefresh()
-        })
-      } else {
-        void forceCacheRefresh()
-      }
+      clearCacheDialogOpen.value = true
+    }
+
+    function confirmReloadAndClearCache() {
+      clearCacheDialogOpen.value = false
+      void forceCacheRefresh()
     }
 
     const { stampCurrency, isLotusStamp } = useStampCurrency()
@@ -395,7 +440,7 @@ export default defineComponent({
       networkBadgeKey,
       stampUnit,
       lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
       appVersion,
       commitHash,
       myDrawerOpen: useMyDrawerOpen(),
@@ -405,10 +450,13 @@ export default defineComponent({
       sourcePath: SILENCE_LABORATORIES_SOURCE_PATH,
       changedOn: SILENCE_LABORATORIES_CHANGED_ON,
       checkingForUpdate,
+      clearCacheDialogOpen,
       developerShown,
+      isDarkTheme,
       tapVersion,
       handleCheckForUpdate,
       handleReloadAndClearCache,
+      confirmReloadAndClearCache,
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },
@@ -429,6 +477,12 @@ export default defineComponent({
   overflow-y: auto;
 }
 .about-identity-badge {
+  color: var(--q-color-text);
+}
+.about-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+.about-body {
   color: var(--q-color-text);
 }
 .about-license {

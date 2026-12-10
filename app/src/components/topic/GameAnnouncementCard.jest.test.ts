@@ -31,16 +31,17 @@ describe('GameAnnouncementCard.vue', () => {
       },
       global: {
         mocks: {
-          $q: { dark: { isActive: true } },
           $router: { push: mockPush },
         },
         stubs: {
-          'q-card': { template: '<div class="q-card"><slot /></div>' },
-          'q-avatar': { template: '<div class="q-avatar"><slot /></div>' },
-          'q-badge': { template: '<span class="q-badge"><slot /></span>' },
-          'q-btn': {
+          UiCard: { template: '<div class="q-card"><slot /></div>' },
+          UiAvatar: { template: '<div class="q-avatar"><slot /></div>' },
+          UiBadge: { template: '<span class="q-badge"><slot /></span>' },
+          UiButton: {
+            props: ['label', 'to'],
+            emits: ['click'],
             template:
-              '<button class="q-btn" :data-to="$attrs.to" @click="$emit(\'click\')">{{ $attrs.label }}<slot /></button>',
+              '<button class="q-btn" :data-to="to" @click="$emit(\'click\')">{{ label }}<slot /></button>',
           },
         },
       },
@@ -73,16 +74,16 @@ describe('GameAnnouncementCard.vue', () => {
       },
       global: {
         mocks: {
-          $q: { dark: { isActive: false } },
           $router: { push: mockPush },
         },
         stubs: {
-          'q-card': { template: '<div><slot /></div>' },
-          'q-avatar': { template: '<div><slot /></div>' },
-          'q-badge': { template: '<span><slot /></span>' },
-          'q-btn': {
-            template:
-              '<button @click="$emit(\'click\')">{{ $attrs.label }}</button>',
+          UiCard: { template: '<div><slot /></div>' },
+          UiAvatar: { template: '<div><slot /></div>' },
+          UiBadge: { template: '<span><slot /></span>' },
+          UiButton: {
+            props: ['label', 'to'],
+            emits: ['click'],
+            template: '<button @click="$emit(\'click\')">{{ label }}</button>',
           },
         },
       },
@@ -103,16 +104,16 @@ describe('GameAnnouncementCard.vue', () => {
       },
       global: {
         mocks: {
-          $q: { dark: { isActive: false } },
           $router: { push: mockPush },
         },
         stubs: {
-          'q-card': { template: '<div><slot /></div>' },
-          'q-avatar': { template: '<div><slot /></div>' },
-          'q-badge': { template: '<span><slot /></span>' },
-          'q-btn': {
-            template:
-              '<button @click="$emit(\'click\')">{{ $attrs.label }}</button>',
+          UiCard: { template: '<div><slot /></div>' },
+          UiAvatar: { template: '<div><slot /></div>' },
+          UiBadge: { template: '<span><slot /></span>' },
+          UiButton: {
+            props: ['label', 'to'],
+            emits: ['click'],
+            template: '<button @click="$emit(\'click\')">{{ label }}</button>',
           },
         },
       },
@@ -140,15 +141,15 @@ describe('GameAnnouncementCard.vue', () => {
       },
       global: {
         mocks: {
-          $q: { dark: { isActive: false } },
           $router: { push: mockPush },
         },
         stubs: {
-          'q-card': { template: '<div><slot /></div>' },
-          'q-avatar': { template: '<div><slot /></div>' },
-          'q-badge': { template: '<span><slot /></span>' },
-          'q-btn': {
-            template: '<button>{{ $attrs.label }}</button>',
+          UiCard: { template: '<div><slot /></div>' },
+          UiAvatar: { template: '<div><slot /></div>' },
+          UiBadge: { template: '<span><slot /></span>' },
+          UiButton: {
+            props: ['label', 'to'],
+            template: '<button>{{ label }}</button>',
           },
         },
       },

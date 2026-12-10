@@ -5,12 +5,8 @@
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import enUS from 'src/i18n/en-us'
+import { toastController } from 'src/components/ui'
 
-const mockNotifyCreate = jest.fn()
-jest.mock('quasar', () => ({
-  Notify: { create: (...args: unknown[]) => mockNotifyCreate(...args) },
-  Dialog: { create: jest.fn() },
-}))
 // The Developer section's card talks to the wallet; here it only has to appear.
 jest.mock('src/components/settings/WalletReconcileCard.vue', () => ({
   __esModule: true,
@@ -35,37 +31,36 @@ const mountAbout = () =>
     global: {
       mocks: { $t: t },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<h1><slot /></h1>' },
-        QBtn: { template: '<button><slot /></button>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QAvatar: { template: '<div><slot /></div>' },
-        QChip: { template: '<span><slot /></span>' },
-        QCard: { template: '<article><slot /></article>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QIcon: { template: '<i><slot /></i>' },
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
       },
     },
   })
 
 test('the Developer section stays hidden until the version line is tapped seven times', async () => {
-  const about = mountAbout()
-  const version = about.find('[data-test="about-commit-hash"]')
-  for (let tap = 0; tap < 6; tap++) await version.trigger('click')
-  await flushPromises()
-  expect(about.find('[data-test="developer-section"]').exists()).toBe(false)
-  expect(mockNotifyCreate).not.toHaveBeenCalled()
+  const infoSpy = jest.spyOn(toastController, 'info')
+  try {
+    const about = mountAbout()
+    const version = about.find('[data-test="about-commit-hash"]')
+    for (let tap = 0; tap < 6; tap++) await version.trigger('click')
+    await flushPromises()
+    expect(about.find('[data-test="developer-section"]').exists()).toBe(false)
+    expect(infoSpy).not.toHaveBeenCalled()
 
-  await version.trigger('click')
-  await flushPromises()
-  expect(about.find('[data-test="developer-section"]').text()).toContain(
-    'Reconcile wallet',
-  )
-  expect(mockNotifyCreate).toHaveBeenCalledWith(
-    expect.objectContaining({ message: 'Developer options are shown.' }),
-  )
-  await version.trigger('click')
-  expect(mockNotifyCreate).toHaveBeenCalledTimes(1)
+    await version.trigger('click')
+    await flushPromises()
+    expect(about.find('[data-test="developer-section"]').text()).toContain(
+      'Reconcile wallet',
+    )
+    expect(infoSpy).toHaveBeenCalledWith(
+      'Developer options are shown.',
+      expect.anything(),
+    )
+    await version.trigger('click')
+    expect(infoSpy).toHaveBeenCalledTimes(1)
+  } finally {
+    infoSpy.mockRestore()
+  }
 })

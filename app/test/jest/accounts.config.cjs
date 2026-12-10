@@ -2,6 +2,7 @@ const base = require('../../jest.config.js')
 module.exports = {
   ...base,
   rootDir: '../..',
+  modulePathIgnorePatterns: ['<rootDir>/dist'],
   moduleNameMapper: {
     '^@frank/account-recovery$':
       '<rootDir>/../packages/account-recovery/src/index.ts',

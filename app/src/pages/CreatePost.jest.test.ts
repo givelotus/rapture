@@ -195,14 +195,12 @@ beforeEach(() => {
 function loadQuasar(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
-  globals.Vue = jest.requireActual('vue')
   globals.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return globals.Quasar
+  return { install: () => undefined }
 }
 
 const messages: Record<string, string> = {
@@ -252,13 +250,17 @@ function mountPage(parentDigest?: string) {
         $t,
         $route: { params: { parentDigest } },
         $router: router,
-        $q: { dark: { isActive: false } },
       },
       stubs: {
-        QSelect: {
-          name: 'QSelect',
-          props: ['modelValue'],
-          emits: ['update:modelValue', 'input-value'],
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiCardActions: { template: '<div><slot /></div>' },
+        UiForm: { template: '<form><slot /></form>' },
+        UiTooltip: { template: '<span><slot /></span>' },
+        UiCombobox: {
+          name: 'UiCombobox',
+          props: ['modelValue', 'disabled'],
+          emits: ['update:modelValue', 'update:searchTerm', 'createValue'],
           template: '<div data-test="topic-select" />',
         },
       },
@@ -293,19 +295,19 @@ async function mountRoutedPage(path: string) {
         plugins: [router],
         mocks: {
           $t,
-          $q: { dark: { isActive: false } },
         },
         stubs: {
-          QCard: { template: '<div><slot /></div>' },
-          QCardSection: { template: '<div><slot /></div>' },
-          QCardActions: { template: '<div><slot /></div>' },
-          QForm: { template: '<form><slot /></form>' },
-          QInput: true,
-          QBtn: true,
-          QSelect: {
-            name: 'QSelect',
-            props: ['modelValue', 'disable'],
-            emits: ['update:modelValue', 'input-value'],
+          UiCard: { template: '<div><slot /></div>' },
+          UiCardSection: { template: '<div><slot /></div>' },
+          UiCardActions: { template: '<div><slot /></div>' },
+          UiForm: { template: '<form><slot /></form>' },
+          UiTooltip: { template: '<span><slot /></span>' },
+          UiInput: true,
+          UiButton: true,
+          UiCombobox: {
+            name: 'UiCombobox',
+            props: ['modelValue', 'disabled'],
+            emits: ['update:modelValue', 'update:searchTerm', 'createValue'],
             template: '<div data-test="topic-select" />',
           },
         },
@@ -407,7 +409,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     expect(vm.topic).toBe('news')
 
     wrapper
-      .findComponent({ name: 'QSelect' })
+      .findComponent({ name: 'UiCombobox' })
       .vm.$emit('update:modelValue', 'custom')
     await nextTick()
     forum.selectedTopic = 'help'
@@ -420,7 +422,9 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     const forum = useForumStore() as unknown as { selectedTopic: string }
     const vm = wrapper.vm as unknown as { topic: string }
 
-    wrapper.findComponent({ name: 'QSelect' }).vm.$emit('input-value', 'sta')
+    wrapper
+      .findComponent({ name: 'UiCombobox' })
+      .vm.$emit('update:searchTerm', 'sta')
     await nextTick()
     forum.selectedTopic = 'news'
     await nextTick()
@@ -474,7 +478,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     const { page, router } = await mountRoutedPage('/new-post')
 
     page()
-      .findComponent({ name: 'QSelect' })
+      .findComponent({ name: 'UiCombobox' })
       .vm.$emit('update:modelValue', 'custom')
     await nextTick()
     await router.push('/new-post/parent')
@@ -521,7 +525,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
       parentDigest: 'late-parent',
       topic: '',
     })
-    expect(page().findComponent({ name: 'QSelect' }).props('disable')).toBe(
+    expect(page().findComponent({ name: 'UiCombobox' }).props('disabled')).toBe(
       true,
     )
 
@@ -1092,7 +1096,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     const posting = vm.post()
     await flushPromises()
     wrapper
-      .findComponent({ name: 'QSelect' })
+      .findComponent({ name: 'UiCombobox' })
       .vm.$emit('update:modelValue', 'news')
     vm.title = 'Changed title'
     vm.url = 'https://example.com/changed'
@@ -1648,34 +1652,31 @@ describe('CreatePost offering validation', () => {
         mocks: {
           $route: { params: {} },
           $router: { push: jest.fn(), back: jest.fn() },
-          $q: { dark: { isActive: false } },
           $t: translate,
         },
         stubs: {
-          QCard: { template: '<div><slot /></div>' },
-          QCardSection: { template: '<div><slot /></div>' },
-          QCardActions: { template: '<div><slot /></div>' },
-          QForm: { template: '<form><slot /></form>' },
-          QInput: {
+          UiCard: { template: '<div><slot /></div>' },
+          UiCardSection: { template: '<div><slot /></div>' },
+          UiCardActions: { template: '<div><slot /></div>' },
+          UiForm: { template: '<form><slot /></form>' },
+          UiTooltip: { template: '<span><slot /></span>' },
+          UiInput: {
             props: ['label'],
             template: '<input :aria-label="label" />',
           },
-          QSelect: {
+          UiCombobox: {
             props: ['label'],
             template: '<select :aria-label="label" />',
           },
-          QBtn: {
+          UiButton: {
             props: ['label'],
             template: '<button>{{ label }}</button>',
           },
-          QIcon: true,
-          QSeparator: true,
-          QSpinnerDots: true,
-          QTooltip: true,
-          QChip: true,
-          QAvatar: true,
-          QItem: true,
-          QItemSection: true,
+          UiIcon: true,
+          UiSeparator: true,
+          UiSpinner: true,
+          UiChip: true,
+          UiAvatar: true,
           AMessage: true,
         },
       },

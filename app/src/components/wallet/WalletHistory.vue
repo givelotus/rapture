@@ -1,16 +1,16 @@
 <template>
-  <q-card-section class="wallet-history" data-testid="wallet-native-operations">
+  <UiCardSection class="wallet-history" data-testid="wallet-native-operations">
     <p
       v-if="inspectionStatus !== 'available'"
       role="status"
-      class="text-caption text-grey-7"
+      class="text-caption wallet-history-muted"
     >
       {{ $t(`nativeOperation.${inspectionStatus}`) }}
     </p>
     <p
       v-if="depositsUnread"
       role="status"
-      class="text-caption text-grey-7"
+      class="text-caption wallet-history-muted"
       data-testid="wallet-deposits-unread"
     >
       {{ $t('walletHistory.depositsUnread') }}
@@ -18,33 +18,39 @@
     <p v-if="!groups.length" data-testid="wallet-activity-empty">
       {{ $t('walletPanel.historyEmpty') }}
     </p>
-    <q-list v-else separator data-testid="wallet-activity-list">
+    <UiList v-else separator data-testid="wallet-activity-list">
       <template v-for="group in groups" :key="group.id">
-        <q-item-label header>{{ $t(group.label) }}</q-item-label>
-        <q-item
+        <div
+          class="wallet-history-group-header text-caption text-weight-medium"
+        >
+          {{ $t(group.label) }}
+        </div>
+        <UiListItem
           v-for="entry in group.rows"
           :key="entry.id"
-          class="wallet-history-row q-px-none q-py-md"
+          class="wallet-history-row items-start q-px-none q-py-md"
           data-testid="wallet-activity-item"
           :data-activity-id="entry.id"
         >
-          <q-item-section avatar top class="wallet-history-icon">
-            <q-icon
-              :name="
-                entry.kind === 'swap'
-                  ? 'swap_horiz'
-                  : entry.kind === 'received' || entry.kind === 'deposit'
-                  ? 'south_west'
-                  : 'north_east'
-              "
-              color="primary"
-              size="24px"
-              aria-hidden="true"
-            />
-          </q-item-section>
-          <q-item-section class="wallet-history-content">
+          <template #avatar>
+            <div class="wallet-history-icon">
+              <UiIcon
+                :name="
+                  entry.kind === 'swap'
+                    ? 'swap_horiz'
+                    : entry.kind === 'received' || entry.kind === 'deposit'
+                    ? 'south_west'
+                    : 'north_east'
+                "
+                color="primary"
+                size="24px"
+                aria-hidden="true"
+              />
+            </div>
+          </template>
+          <div class="wallet-history-content">
             <div class="wallet-history-heading">
-              <q-item-label class="text-weight-bold wallet-history-amount">
+              <div class="text-weight-bold wallet-history-amount">
                 <template v-if="entry.kind === 'swap'">
                   {{ entry.swap.fromAmount }} {{ entry.swap.fromAsset }} →
                   {{ entry.swap.status === 'pending' ? '≥' : ''
@@ -92,21 +98,22 @@
                   >{{ shortAmount(entry.operation.intendedValueWei) }}
                   {{ nativeUnit }}</span
                 >
-              </q-item-label>
-              <q-badge
+              </div>
+              <UiBadge
                 :color="statusColor(entry)"
                 outline
                 class="wallet-history-status"
+                :class="statusBadgeClass(entry)"
                 data-testid="wallet-activity-status"
               >
                 {{ $t(statusLabel(entry)) }}
-              </q-badge>
+              </UiBadge>
             </div>
             <template v-if="entry.kind === 'swap'">
-              <q-item-label caption class="q-mt-xs">
+              <div class="text-caption wallet-history-muted q-mt-xs">
                 {{ entry.swap.route }} ·
                 {{ formatSwapTime(entry.swap.timestamp) }}
-              </q-item-label>
+              </div>
               <p
                 v-if="entry.swap.status === 'cancelled' && entry.swap.feeWei"
                 class="text-caption q-mt-xs q-mb-none"
@@ -121,7 +128,7 @@
               </p>
             </template>
             <template v-else-if="entry.kind === 'received'">
-              <q-item-label caption class="q-mt-xs">
+              <div class="text-caption wallet-history-muted q-mt-xs">
                 {{
                   $t(
                     entry.payment.origin === 'stamp'
@@ -135,7 +142,7 @@
                   data-testid="wallet-activity-date"
                   >{{ formatSwapTime(entry.timeMs) }}</time
                 >
-              </q-item-label>
+              </div>
               <p
                 v-if="entry.payment.partial"
                 class="text-caption q-mt-xs q-mb-none"
@@ -178,10 +185,10 @@
                   :key="receipt.txHash"
                   class="wallet-history-detail-body"
                 >
-                  <q-item-label caption
-                    >{{ nativeAmount(receipt.amount) }} {{ nativeUnit }} ·
-                    {{ $t('walletHistory.deposit') }}</q-item-label
-                  >
+                  <div class="text-caption wallet-history-muted">
+                    {{ nativeAmount(receipt.amount) }} {{ nativeUnit }} ·
+                    {{ $t('walletHistory.deposit') }}
+                  </div>
                   <div class="wallet-history-address">
                     <address-text :address="receipt.from" copyable />
                   </div>
@@ -204,7 +211,7 @@
               </details>
             </template>
             <template v-else-if="entry.kind === 'deposit'">
-              <q-item-label caption class="q-mt-xs">
+              <div class="text-caption wallet-history-muted q-mt-xs">
                 {{
                   entry.deposit.asset.kind === 'erc20'
                     ? $t('walletHistory.depositToken', {
@@ -218,7 +225,7 @@
                   data-testid="wallet-activity-date"
                   >{{ formatSwapTime(entry.timeMs) }}</time
                 >
-              </q-item-label>
+              </div>
               <div class="wallet-history-address">
                 <address-text :address="entry.deposit.from" copyable />
               </div>
@@ -262,7 +269,7 @@
               </details>
             </template>
             <template v-else-if="entry.kind === 'noted'">
-              <q-item-label caption class="q-mt-xs">
+              <div class="text-caption wallet-history-muted q-mt-xs">
                 {{
                   $t(
                     feeOnly(entry)
@@ -276,7 +283,7 @@
                   data-testid="wallet-activity-date"
                   >{{ formatSwapTime(entry.timeMs) }}</time
                 >
-              </q-item-label>
+              </div>
               <div v-if="entry.recipient" class="wallet-history-address">
                 <address-text :address="entry.recipient" copyable />
               </div>
@@ -312,7 +319,7 @@
                   {{ $t('walletHistory.details') }}
                 </summary>
                 <div class="wallet-history-detail-body">
-                  <p class="text-caption text-grey-7">
+                  <p class="text-caption wallet-history-muted">
                     {{ $t('walletHistory.noted') }}
                   </p>
                   <div
@@ -355,7 +362,7 @@
               </details>
             </template>
             <template v-else>
-              <q-item-label caption class="q-mt-xs">
+              <div class="text-caption wallet-history-muted q-mt-xs">
                 {{
                   $t(
                     feeOnly(entry)
@@ -373,7 +380,7 @@
                     >{{ formatSwapTime(entry.timeMs) }}</time
                   >
                 </template>
-              </q-item-label>
+              </div>
               <div class="wallet-history-address">
                 <address-text :address="nativeAddress(entry)" copyable />
               </div>
@@ -436,7 +443,7 @@
                   {{ $t('walletHistory.intended') }}
                 </p>
                 <p
-                  class="text-caption text-grey-7"
+                  class="text-caption wallet-history-muted"
                   data-testid="wallet-native-operation-date"
                 >
                   {{
@@ -587,7 +594,7 @@
                 </details>
                 <p
                   v-if="entry.operation.sharing !== 'none'"
-                  class="text-caption text-grey-7"
+                  class="text-caption wallet-history-muted"
                   data-testid="wallet-native-operation-sync"
                 >
                   {{
@@ -632,16 +639,23 @@
               class="wallet-history-action q-mt-sm"
               >{{ $t('walletPanel.viewInExplorer') }}</a
             >
-          </q-item-section>
-        </q-item>
+          </div>
+        </UiListItem>
       </template>
-    </q-list>
-  </q-card-section>
+    </UiList>
+  </UiCardSection>
 </template>
 
 <script setup lang="ts">
 import { formatUnits } from 'ethers'
 import type { EvmExternalDeposit, ReceivedPayment } from '@frank/wallet/chain'
+import {
+  UiBadge,
+  UiCardSection,
+  UiIcon,
+  UiList,
+  UiListItem,
+} from 'src/components/ui'
 import AddressText from '../AddressText.vue'
 import { shortenDisplayAmount } from 'src/utils/chain-amount'
 import {
@@ -784,12 +798,24 @@ function statusColor(entry: WalletHistoryRow) {
     status === 'not-received' ||
     status === 'superseded'
   )
-    return 'grey-7'
+    return undefined
   return 'warning'
+}
+
+function statusBadgeClass(entry: WalletHistoryRow) {
+  const color = statusColor(entry)
+  return color ? `text-${color}` : 'wallet-history-muted'
 }
 </script>
 
 <style scoped>
+.wallet-history-group-header {
+  padding: 8px 0;
+  color: var(--q-color-text-secondary);
+}
+.wallet-history-muted {
+  color: var(--q-color-text-secondary);
+}
 .wallet-history-content {
   min-width: 0;
 }

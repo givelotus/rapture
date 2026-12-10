@@ -11,13 +11,10 @@ const config = ts.readConfigFile(
 const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, appDir)
 
 const fixture = `
-import { Quasar, type QVueGlobals } from 'quasar';
-import { applyLocale, type QuasarLangTarget } from './apply-locale';
+import { applyLocale } from './apply-locale';
 import { i18n } from '../boot/i18n';
-declare const componentQuasar: QVueGlobals;
-declare const languageTarget: QuasarLangTarget;
-applyLocale({ $q: Quasar, locale: 'en-us' });
-applyLocale({ $q: componentQuasar, locale: 'fr-fr' });
+applyLocale({ locale: 'en-us' });
+applyLocale({ locale: 'fr-fr', setI18nLocale: (_next: string) => undefined });
 i18n.global.locale = 'unknown-locale';
 const title: string = i18n.global.messages['en-us'].startupFailure.title;
 `
@@ -40,7 +37,7 @@ function localeDiagnostics(extraSource = ''): readonly ts.Diagnostic[] {
   })
 }
 
-it('accepts framework language capabilities, string locales and the catalog message schema', () => {
+it('accepts string locales, setter callbacks and the catalog message schema', () => {
   expect(
     localeDiagnostics().map(diagnostic =>
       ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
@@ -48,14 +45,14 @@ it('accepts framework language capabilities, string locales and the catalog mess
   ).toEqual([])
 })
 
-it('rejects incompatible language capabilities, locale values and message resources', () => {
+it('rejects incompatible locale values and message resources', () => {
   expect(
     localeDiagnostics(`
-applyLocale({ $q: { lang: { set: (_pack: number) => undefined } }, locale: 'fr-fr' });
-languageTarget.lang.set({ isoName: 'fr' });
+applyLocale({ locale: 123 });
+applyLocale({ locale: 'fr-fr', setI18nLocale: (_next: number) => undefined });
 i18n.global.locale = 123;
 i18n.global.messages['fr-fr'].startupFailure.title = 123;
 i18n.global.messages['en-us'].definitelyMissing;
 `).map(diagnostic => diagnostic.code),
-  ).toEqual([2322, 2345, 2322, 2322, 2339])
+  ).toEqual([2322, 2322, 2322, 2322, 2339])
 })

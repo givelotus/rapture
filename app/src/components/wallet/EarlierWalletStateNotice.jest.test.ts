@@ -36,8 +36,8 @@ const mountNotice = (chainIdentifier: string) =>
     global: {
       mocks: { $t: t },
       stubs: {
-        QBanner: { template: '<div v-bind="$attrs"><slot /></div>' },
-        QIcon: { template: '<i />' },
+        UiBanner: { template: '<div v-bind="$attrs"><slot /></div>' },
+        UiIcon: { template: '<i />' },
       },
     },
   })

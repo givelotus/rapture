@@ -169,20 +169,12 @@ function mountPage() {
         },
       },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<h1><slot /></h1>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QBtn: {
-          props: ['label', 'disable'],
-          template: '<button :disabled="disable">{{ label }}<slot /></button>',
-        },
-        QExpansionItem: { template: '<div><slot /></div>' },
-        QInput: {
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
+        UiAccordion: { template: '<div><slot /></div>' },
+        UiInput: {
           props: ['modelValue', 'label', 'type'],
           template: `
             <textarea
@@ -197,8 +189,7 @@ function mountPage() {
             />
           `,
         },
-        QSpinner: { template: '<span data-test="spinner" />' },
-        QTooltip: { template: '<span />' },
+        UiSpinner: { template: '<span data-test="spinner" />' },
       },
     },
   })

@@ -1,6 +1,5 @@
-import { defineBoot as boot } from '@quasar/app-vite'
-import { Quasar } from 'quasar'
 import { reactive, watch } from 'vue'
+import type { BootContext } from './types'
 import { setStartupRestoration } from './startup-state'
 import { store as messageStore } from '../adapters/level-message-store'
 import { applyLocale } from '../utils/apply-locale'
@@ -43,10 +42,10 @@ function reportRestoreFailure(store: string, error: unknown) {
   console.error(`[startup] ${store} could not be restored: ${detail}`)
 }
 
-export default boot(async ({ app }) => {
+export default async function setupApis({ app }: BootContext): Promise<void> {
   const status = reactive({ loaded: false, setup: false })
   app.config.globalProperties.$status = status
-  applyLocale({ $q: Quasar, locale: defaultLocale })
+  applyLocale({ locale: defaultLocale })
   try {
     // Wallet inspection remains first and never hydrates secrets.
     await useWalletStore().restored.catch((error: unknown) => {
@@ -88,7 +87,7 @@ export default boot(async ({ app }) => {
       if (getActiveBrand().defaultColorScheme)
         applyTheme(appearance.theme, appearance.darkMode)
       if (Object.prototype.hasOwnProperty.call(messages, locale)) {
-        applyLocale({ $q: Quasar, locale })
+        applyLocale({ locale })
       }
     }
     if (results.some(success => !success)) {
@@ -150,4 +149,4 @@ export default boot(async ({ app }) => {
     // tab coordinator optional in headless/test environments
   }
   await accountSession.initialize()
-})
+}

@@ -45,10 +45,6 @@ jest.mock('vue-router', () => {
     createWebHistory: actual.createMemoryHistory,
   }
 })
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  useQuasar: () => ({ screen: { width: 1024 }, dark: { isActive: false } }),
-}))
 jest.mock('../utils/directory-peer', () => ({
   fetchContactProfile: jest.fn(async () => undefined),
   fetchContactProfileResult: jest.fn(async () => ({
@@ -87,12 +83,11 @@ const Chat = require('./Chat.vue').default
 const { activeChain } = require('@frank/wallet/chain')
 const EmailThreadView =
   require('../components/chat/email/EmailThreadView.vue').default
-const quasar = require('quasar')
 /* eslint-enable @typescript-eslint/no-var-requires */
 const PEER = '0x3333333333333333333333333333333333333333'
 const simple = { template: '<div><slot /></div>' }
 const controls = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, simple]),
 )
@@ -136,6 +131,15 @@ controls.QChip = defineComponent({
           : null,
       ]),
 })
+controls.UiChip = controls.QChip
+controls.UiPageContainer = simple
+controls.UiPage = simple
+controls.UiFooter = simple
+controls.UiBanner = simple
+controls.UiCard = simple
+controls.UiButton = controls.QBtn
+controls.UiInput = controls.QInput
+controls.UiTooltip = simple
 async function selectFile(root: ReturnType<typeof mount>, file: File) {
   const input = root.get('input[type="file"]')
   Object.defineProperty(input.element, 'files', {
@@ -213,9 +217,12 @@ async function mountedEmails() {
         ChatInput: simple,
         ChatMessageReply: simple,
         ChatBannerStack: simple,
+        UiButton: controls.QBtn,
+        UiChip: controls.QChip,
+        UiInput: controls.QInput,
+        UiTooltip: simple,
       },
       mocks: {
-        $q: { dark: { isActive: false } },
         $t: (key: string) => key,
         $status: { setup: true },
       },

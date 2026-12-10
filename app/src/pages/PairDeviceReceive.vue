@@ -1,23 +1,23 @@
 <template>
-  <q-page-container class="col full-height overflow-hidden">
-    <q-page
+  <UiPageContainer class="col full-height overflow-hidden">
+    <UiPage
       class="pair-device-page q-pa-md"
-      :style-fn="viewportPageStyle"
+      :style-fn="pageStyleFn"
       data-test="pair-device-receive-page"
     >
       <div class="pair-device-content">
         <template v-if="complete">
-          <q-card
+          <UiCard
             flat
             bordered
             class="q-pa-lg text-center"
             data-test="pair-receive-complete"
           >
-            <q-icon name="check_circle" color="positive" size="56px" />
+            <UiIcon name="check_circle" color="positive" size="56px" />
             <h1 class="text-h5 q-mt-sm">
               {{ $t('pairDevice.statusPairedReceive') }}
             </h1>
-            <q-btn
+            <UiButton
               unelevated
               no-caps
               color="primary"
@@ -27,16 +27,16 @@
               replace
               data-test="pair-receive-done"
             />
-          </q-card>
+          </UiCard>
         </template>
 
         <template v-else>
-          <q-btn
+          <UiButton
             flat
             no-caps
             icon="arrow_back"
             :label="$t('accountSync.back')"
-            :disable="restoring"
+            :disabled="restoring"
             data-test="pair-receive-back"
             @click="goBack"
           />
@@ -46,13 +46,13 @@
           </h1>
 
           <!-- Unmistakable directional banner: Signed-In Device -> This Device -->
-          <q-banner
+          <UiBanner
             rounded
             class="pair-direction-banner pair-direction-banner--receive q-mb-md"
             data-test="pair-direction-receive"
           >
             <template #avatar>
-              <q-icon name="phonelink_setup" color="secondary" size="28px" />
+              <UiIcon name="phonelink_setup" color="secondary" size="28px" />
             </template>
             <div
               class="text-caption text-weight-bold text-secondary text-uppercase"
@@ -72,7 +72,7 @@
                   : $t('pairDevice.directionReceiveSubtext')
               }}
             </div>
-          </q-banner>
+          </UiBanner>
 
           <p
             v-if="!canReceive"
@@ -85,7 +85,7 @@
 
           <template v-else>
             <!-- Default WhatsApp-Web-style mode: Display QR + 6-digit code -->
-            <q-card
+            <UiCard
               v-if="mode === 'show-qr'"
               flat
               bordered
@@ -97,7 +97,7 @@
                 class="row items-center justify-center q-gutter-sm q-py-lg"
                 data-test="pair-receive-loading"
               >
-                <q-spinner color="primary" size="24px" />
+                <UiSpinner color="primary" size="24px" />
                 <span role="status">{{
                   $t('pairDevice.preparingSession')
                 }}</span>
@@ -123,7 +123,7 @@
                   </output>
                 </div>
 
-                <q-btn
+                <UiButton
                   outline
                   dense
                   no-caps
@@ -161,7 +161,7 @@
                 "
                 class="row justify-center q-mt-md"
               >
-                <q-btn
+                <UiButton
                   unelevated
                   no-caps
                   color="primary"
@@ -171,22 +171,22 @@
                 />
               </div>
 
-              <q-separator class="q-my-md" />
-              <q-btn
+              <UiSeparator class="q-my-md" />
+              <UiButton
                 flat
                 dense
                 no-caps
                 color="primary"
                 icon="qr_code_scanner"
-                :disable="restoring"
+                :disabled="restoring"
                 :label="$t('pairDevice.switchToScanOrEnter')"
                 data-test="pair-receive-switch-to-scan"
                 @click="switchMode('scan')"
               />
-            </q-card>
+            </UiCard>
 
             <!-- Secondary mode: Scan QR or enter pairing code directly while logged out -->
-            <q-card
+            <UiCard
               v-else
               flat
               bordered
@@ -194,44 +194,44 @@
               data-test="pair-receive-scan-panel"
             >
               <PairingQrScanner
-                :disable="connecting || restoring"
+                :disabled="connecting || restoring"
                 @scan="joinWithParsedCode"
               />
 
-              <q-separator class="q-my-md" />
+              <UiSeparator class="q-my-md" />
 
               <form
                 data-test="pair-receive-manual-form"
                 @submit.prevent="submitManualJoin"
               >
-                <q-input
+                <UiInput
                   v-model="manualCode"
                   outlined
                   dense
-                  :disable="connecting || restoring"
+                  :disabled="connecting || restoring"
                   :label="$t('pairDevice.manualCodeLabel')"
                   :hint="$t('pairDevice.manualCodeHint')"
                   data-test="pair-receive-manual-code-input"
                 />
-                <q-input
+                <UiInput
                   v-model="manualPin"
                   outlined
                   dense
                   class="q-mt-sm"
                   inputmode="numeric"
                   :maxlength="6"
-                  :disable="connecting || restoring"
+                  :disabled="connecting || restoring"
                   :label="$t('pairDevice.pinInputLabel')"
                   data-test="pair-receive-manual-pin-input"
                 />
                 <div class="row items-center q-gutter-sm q-mt-md">
-                  <q-btn
+                  <UiButton
                     unelevated
                     no-caps
                     color="primary"
                     type="submit"
                     :loading="connecting || restoring"
-                    :disable="!manualCode.trim() || connecting || restoring"
+                    :disabled="!manualCode.trim() || connecting || restoring"
                     :label="$t('accountSync.connect')"
                     data-test="pair-receive-connect-btn"
                   />
@@ -247,19 +247,19 @@
                 </div>
               </form>
 
-              <q-separator class="q-my-md" />
-              <q-btn
+              <UiSeparator class="q-my-md" />
+              <UiButton
                 flat
                 dense
                 no-caps
                 color="primary"
                 icon="qr_code_2"
-                :disable="restoring"
+                :disabled="restoring"
                 :label="$t('pairDevice.switchToShowQr')"
                 data-test="pair-receive-switch-to-qr"
                 @click="switchMode('show-qr')"
               />
-            </q-card>
+            </UiCard>
           </template>
 
           <p
@@ -272,13 +272,13 @@
           </p>
 
           <div class="row q-gutter-sm q-mt-md">
-            <q-btn
+            <UiButton
               v-if="canReceive"
               flat
               no-caps
               color="primary"
               :label="$t('pairDevice.restoreBackupLink')"
-              :disable="restoring"
+              :disabled="restoring"
               :to="{
                 path: '/setup',
                 query: {
@@ -288,29 +288,41 @@
               }"
               data-test="pair-receive-restore-backup"
             />
-            <q-btn
+            <UiButton
               v-if="canReceive && extensionSyncAvailable"
               flat
               no-caps
               color="secondary"
               icon="extension"
               :label="$t('pairDevice.extensionSyncLink')"
-              :disable="restoring"
+              :disabled="restoring"
               to="/account-sync/receive"
               data-test="pair-receive-extension-link"
             />
           </div>
         </template>
       </div>
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiIcon,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiSpinner,
+  type UiPageStyleFn,
+} from 'src/components/ui'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { accountStatus } from '../accounts/session'
 import {
   canReceiveSyncedAccount,
@@ -320,6 +332,8 @@ import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { onboardingReturnTarget, returnTo } from '../utils/navigation'
 import { viewportPageStyle } from '../utils/layout'
+
+const pageStyleFn = viewportPageStyle as UiPageStyleFn
 import {
   formatDisplayPin,
   parsePairingCode,

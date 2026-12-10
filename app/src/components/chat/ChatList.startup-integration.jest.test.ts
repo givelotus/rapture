@@ -67,10 +67,6 @@ jest.mock('vue-router', () => ({
   }),
   useRoute: () => ({ params: {}, query: {} }),
 }))
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  useQuasar: () => ({ screen: { width: 1200 } }),
-}))
 jest.mock('../../adapters/level-message-store', () => ({
   store: Promise.resolve({
     saveMessage: jest.fn(async () => undefined),

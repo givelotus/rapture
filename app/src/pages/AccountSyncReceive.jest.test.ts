@@ -53,14 +53,14 @@ function render(messages = enUS) {
             ) ?? key,
       },
       stubs: {
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<section><slot /></section>' },
-        QIcon: true,
-        QBtn: {
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<section><slot /></section>' },
+        UiIcon: true,
+        UiButton: {
           props: ['disable', 'label'],
           template: '<button :disabled="disable"><slot />{{ label }}</button>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue', 'disable'],
           template:
             '<input :disabled="disable" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',

@@ -1,6 +1,6 @@
 <template>
-  <q-page-container class="col full-height overflow-hidden">
-    <q-page
+  <UiPageContainer class="col full-height overflow-hidden">
+    <UiPage
       class="q-ma-none q-pa-sm identity-qr-page"
       :style-fn="pageStyle"
       data-test="identity-qr-page"
@@ -11,13 +11,14 @@
         @update:model-value="onClose"
         @scan="onScan"
       />
-    </q-page>
-  </q-page-container>
+    </UiPage>
+  </UiPageContainer>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
 import IdentityQrDialog from '../components/dialogs/IdentityQrDialog.vue'
+import { UiPage, UiPageContainer, type UiPageStyleFn } from 'src/components/ui'
 import { viewportPageStyle } from '../utils/layout'
 import { goBack } from '../utils/navigation'
 
@@ -25,10 +26,12 @@ export default defineComponent({
   name: 'IdentityQrPage',
   components: {
     IdentityQrDialog,
+    UiPage,
+    UiPageContainer,
   },
   setup() {
     return {
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
     }
   },
   methods: {
@@ -62,5 +65,31 @@ export default defineComponent({
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+.identity-qr-page :deep(.identity-qr-action-grid) {
+  gap: 8px;
+}
+.identity-qr-page :deep(.identity-qr-action-grid .ui-btn) {
+  min-width: 0;
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+  line-height: 1.25;
+  padding: 6px 10px;
+}
+.identity-qr-page :deep(.identity-qr-action-grid .ui-btn__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  .identity-qr-page :deep(.identity-qr-action-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .identity-qr-page :deep(.identity-qr-action-grid .ui-btn) {
+    width: 100%;
+  }
 }
 </style>

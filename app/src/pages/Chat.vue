@@ -1,11 +1,11 @@
 <template>
   <div class="chat-container column full-height overflow-hidden">
-    <q-page-container class="col full-height overflow-hidden">
+    <UiPageContainer class="col full-height overflow-hidden">
       <!-- Banners sit inside the page container, which the layout pads below its fixed
       header: outside it they were drawn under the header and hidden on a phone. -->
       <div class="chat-banners">
         <notification-permission-offer-banner :ready="notificationOfferReady" />
-        <q-banner
+        <UiBanner
           v-if="
             conversation?.kind === 'group' &&
             conversation.membershipStatus === 'invited'
@@ -25,21 +25,21 @@
             }}
           </div>
           <template #action>
-            <q-btn
+            <UiButton
               color="primary"
               :label="$t('groupChat.acceptInviteBtn')"
               data-testid="accept-group-invite"
               @click="decideGroupInvite(true)"
             />
-            <q-btn
+            <UiButton
               flat
               :label="$t('groupChat.declineInviteBtn')"
               data-testid="decline-group-invite"
               @click="decideGroupInvite(false)"
             />
           </template>
-        </q-banner>
-        <q-banner
+        </UiBanner>
+        <UiBanner
           v-if="
             conversation?.kind === 'group' &&
             conversation.membershipStatus === 'removed'
@@ -49,8 +49,8 @@
           role="status"
         >
           {{ $t('groupChat.removedBanner') }}
-        </q-banner>
-        <q-banner
+        </UiBanner>
+        <UiBanner
           v-if="
             conversation?.kind === 'group' &&
             conversation.membershipStatus === 'joined' &&
@@ -67,14 +67,14 @@
               : $t('groupChat.syncFailed')
           }}
           <template #action
-            ><q-btn
+            ><UiButton
               flat
               :label="$t('groupChat.retryUpdates')"
               data-testid="retry-group-updates"
               @click="retryGroupUpdates"
           /></template>
-        </q-banner>
-        <q-banner
+        </UiBanner>
+        <UiBanner
           v-if="
             conversation?.kind === 'group' &&
             conversation.membershipStatus === 'joined' &&
@@ -98,18 +98,18 @@
             )
           }}
           <template #action
-            ><q-btn
+            ><UiButton
               flat
               :label="$t('groupChat.retryMemberChange')"
               data-testid="retry-group-member-change"
-              @click="retrySupersededMemberChange" /><q-btn
+              @click="retrySupersededMemberChange" /><UiButton
               flat
               :label="$t('groupChat.dismissMemberChange')"
               data-testid="dismiss-group-member-change"
               @click="dismissSupersededMemberChange"
           /></template>
-        </q-banner>
-        <q-banner
+        </UiBanner>
+        <UiBanner
           v-for="request in participantRequests"
           :key="request.senderAddress"
           data-testid="participant-request-banner"
@@ -121,26 +121,26 @@
             })
           }}
           <template #action>
-            <q-btn
+            <UiButton
               flat
               :label="$t('groupChat.viewDirect')"
               data-testid="participant-request-view"
               @click="viewParticipantRequest(request.senderConversationId)"
             />
-            <q-btn
+            <UiButton
               flat
               :label="$t('groupChat.createGroupBtn')"
               data-testid="participant-request-group"
               @click="createGroupFromRequest(request.senderAddress)"
             />
-            <q-btn
+            <UiButton
               flat
               :label="$t('groupChat.dismissRequest')"
               data-testid="participant-request-dismiss"
               @click="dismissParticipantRequest(request.senderAddress)"
             />
           </template>
-        </q-banner>
+        </UiBanner>
         <!-- Tollbooth Screener Triage Banner for Inbound Paid-Stranger Requests -->
         <div
           v-if="isScreenerThread"
@@ -161,7 +161,7 @@
             </span>
           </div>
           <div class="row items-center q-gutter-xs col-auto">
-            <q-btn
+            <UiButton
               dense
               unelevated
               no-caps
@@ -172,7 +172,7 @@
               data-testid="screener-approve"
               @click="approveScreenerThread"
             />
-            <q-btn
+            <UiButton
               dense
               outline
               no-caps
@@ -183,7 +183,7 @@
               data-testid="screener-reply"
               @click="replyOnceScreenerThread"
             />
-            <q-btn
+            <UiButton
               dense
               flat
               no-caps
@@ -224,11 +224,11 @@
         :article="activeReaderArticle"
         @close="closeArticleReader"
       />
-      <q-page v-else class="chat-page-background column no-wrap">
+      <UiPage v-else class="chat-page-background column no-wrap">
         <div class="col relative-position">
           <!-- A conversation keeps its own place (its newest message, or its history anchor):
           Back and Forward do not restore this scroll (utils/scroll-memory). -->
-          <q-scroll-area
+          <UiScrollArea
             ref="chatScroll"
             @scroll="scrollHandler"
             class="q-px-none absolute full-width full-height column"
@@ -237,12 +237,12 @@
             <!-- Clearance tracks the overlay height so a wrapped banner cannot cover the
             oldest bubble. q-py-md is the gap when the overlay is empty. -->
             <div
+              ref="messageListEl"
               class="chat-message-list row q-px-lg q-py-md"
               :style="bannerClearanceStyle"
             >
               <!-- A bubble can grow after it arrived (a blackjack hand renders its result a
               moment later); a view that was following the newest message stays on it. -->
-              <q-resize-observer @resize="onMessageListResize" />
               <template
                 v-for="(msg, index) in chunkedMessages"
                 :key="msg.payloadDigest"
@@ -268,13 +268,13 @@
                 />
               </template>
             </div>
-          </q-scroll-area>
+          </UiScrollArea>
           <!-- Overlaying the bounded viewport keeps banner changes from resizing the scroll box. -->
           <div
+            ref="bannerOverlayEl"
             class="chat-banner-overlay absolute-top full-width no-pointer-events"
             :class="{ 'shadow-2': bannerClearance > 0 }"
           >
-            <q-resize-observer @resize="onBannerResize" />
             <chat-banner-stack :stamp-status="stampPreparationStatus" />
           </div>
           <div
@@ -290,12 +290,12 @@
             />
           </div>
         </div>
-        <q-page-sticky
+        <UiPageSticky
           position="bottom-right"
           :offset="[18, 18]"
           v-show="!bottom"
         >
-          <q-btn
+          <UiButton
             round
             size="md"
             icon="arrow_downward"
@@ -304,16 +304,15 @@
             @click="onScrollBottomClick"
             color="accent"
           />
-        </q-page-sticky>
-        <q-inner-loading
-          :dark="$q.dark.isActive"
+        </UiPageSticky>
+        <UiInnerLoading
           :showing="!!scrollDigest"
           size="md"
           label="Loading more messages..."
         />
-      </q-page>
-    </q-page-container>
-    <q-footer
+      </UiPage>
+    </UiPageContainer>
+    <UiFooter
       v-if="
         !isEmailThread &&
         !activeReaderArticle &&
@@ -328,7 +327,7 @@
         <!-- Reply box -->
         <div class="row justify-end">
           <div class="col-auto">
-            <q-btn
+            <UiButton
               dense
               flat
               color="accent"
@@ -352,7 +351,7 @@
         data-testid="chat-group-recipient"
         role="note"
       >
-        <q-icon name="info" size="14px" class="q-mr-xs" />{{
+        <UiIcon name="info" size="14px" class="q-mr-xs" />{{
           recipientIsSelf
             ? $t('chat.groupRecipientNoticeSelf')
             : $t('chat.groupRecipientNotice', { name: recipientName })
@@ -372,7 +371,7 @@
         class="chat-inline-sheet q-pa-sm"
         data-testid="chat-inline-sheet"
       >
-        <q-card
+        <UiCard
           v-if="blackjackDialog"
           data-testid="blackjack-dialog"
           class="chat-inline-sheet-card"
@@ -382,8 +381,8 @@
             @submit="sendBlackjackChallenge"
             @cancel="cancelBlackjackPreparation"
           />
-        </q-card>
-        <q-card
+        </UiCard>
+        <UiCard
           v-if="rpsDialog"
           data-testid="rps-dialog"
           class="chat-inline-sheet-card"
@@ -393,14 +392,14 @@
             @submit="sendRpsChallenge"
             @cancel="rpsDialog = false"
           />
-        </q-card>
+        </UiCard>
         <article-compose-form
           v-if="articleDialog"
           :initial-author-name="getProfile.profile?.name || ''"
           @send="sendArticle"
           @cancel="articleDialog = false"
         />
-        <q-card
+        <UiCard
           v-if="invoiceDialog"
           data-testid="invoice-dialog"
           class="chat-inline-sheet-card"
@@ -416,7 +415,7 @@
             @submit="sendInvoice"
             @cancel="invoiceDialog = false"
           />
-        </q-card>
+        </UiCard>
         <send-stealth-dialog
           v-if="stealthDialog"
           :contact="contact"
@@ -478,7 +477,7 @@
         @sendMessage="sendMessage"
         @sendFollowUp="sendFollowUpItems"
       />
-    </q-footer>
+    </UiFooter>
   </div>
 </template>
 
@@ -615,7 +614,19 @@ import type {
   EmailItem,
 } from '@frank/cashweb/types/messages'
 
-import { debounce, QScrollArea } from 'quasar'
+import { debounce } from 'src/utils/debounce'
+import {
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiFooter,
+  UiIcon,
+  UiInnerLoading,
+  UiPage,
+  UiPageContainer,
+  UiPageSticky,
+  UiScrollArea,
+} from 'src/components/ui'
 
 import { useContactStore } from 'src/stores/contacts'
 import { useProfileStore } from 'src/stores/my-profile'
@@ -670,6 +681,16 @@ export default defineComponent({
     OfferSwapDialog,
     ForwardMessageDialog,
     ChatBannerStack,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiFooter,
+    UiIcon,
+    UiInnerLoading,
+    UiPage,
+    UiPageContainer,
+    UiPageSticky,
+    UiScrollArea,
   },
   inject: {
     registerWebRtcCallHandler: {
@@ -684,6 +705,12 @@ export default defineComponent({
     }
   },
   beforeUnmount() {
+    this.messageListResizeObserver?.disconnect()
+    this.messageListResizeObserver = null
+    this.observedMessageListEl = null
+    this.bannerResizeObserver?.disconnect()
+    this.bannerResizeObserver = null
+    this.observedBannerOverlayEl = null
     this.cancelHistoryAnchor()
     if (
       typeof (
@@ -774,6 +801,10 @@ export default defineComponent({
       screenerReplyOnceIds: new Set<string>(),
       activeCallRegistryTick: 0,
       unsubscribeActiveCalls: null as (() => void) | null,
+      messageListResizeObserver: null as ResizeObserver | null,
+      observedMessageListEl: null as HTMLElement | null,
+      bannerResizeObserver: null as ResizeObserver | null,
+      observedBannerOverlayEl: null as HTMLElement | null,
     }
   },
   setup() {
@@ -815,7 +846,7 @@ export default defineComponent({
       getMessageByPayload: chats.getMessageByPayload,
       sendDirectMessage: chats.sendMessage,
       chatStore: chats,
-      chatScroll: ref<QScrollArea | null>(null),
+      chatScroll: ref<InstanceType<typeof UiScrollArea> | null>(null),
     }
   },
   emits: ['giveLotusClicked'],
@@ -863,6 +894,7 @@ export default defineComponent({
     this.scrollBottom()
     // set the chat width
     this.resizeHandler()
+    this.syncResizeObservers()
     // Adjust the chat width when window resizes
     window.addEventListener('resize', debounce(this.resizeHandler, 50))
     window.visualViewport?.addEventListener(
@@ -888,6 +920,7 @@ export default defineComponent({
     void this.runBlackjackDealer()
   },
   updated() {
+    this.syncResizeObservers()
     this.$nextTick(() => {
       if (!this.scrollDigest) {
         return
@@ -1088,6 +1121,9 @@ export default defineComponent({
       if (
         active === document.body ||
         active === document.documentElement ||
+        active.hasAttribute('data-ui-layout') ||
+        active.hasAttribute('data-ui-page-container') ||
+        active.closest('[data-ui-drawer]') !== null ||
         active.classList.contains('q-layout') ||
         active.classList.contains('q-page-container') ||
         active.closest('.q-drawer') !== null
@@ -1237,6 +1273,38 @@ export default defineComponent({
       // We want to ensure that we scroll!
       this.bottom = gap <= 10
     },
+    syncResizeObservers() {
+      if (typeof ResizeObserver === 'undefined') return
+      const msgEl =
+        (this.$refs.messageListEl as HTMLElement | undefined) ?? null
+      if (msgEl !== this.observedMessageListEl) {
+        this.messageListResizeObserver?.disconnect()
+        this.messageListResizeObserver = null
+        this.observedMessageListEl = msgEl
+        if (msgEl) {
+          this.messageListResizeObserver = new ResizeObserver(() => {
+            this.onMessageListResize()
+          })
+          this.messageListResizeObserver.observe(msgEl)
+        }
+      }
+      const bannerEl =
+        (this.$refs.bannerOverlayEl as HTMLElement | undefined) ?? null
+      if (bannerEl !== this.observedBannerOverlayEl) {
+        this.bannerResizeObserver?.disconnect()
+        this.bannerResizeObserver = null
+        this.observedBannerOverlayEl = bannerEl
+        if (bannerEl) {
+          this.bannerResizeObserver = new ResizeObserver(entries => {
+            const entry = entries[0]
+            if (entry) {
+              this.onBannerResize({ height: entry.contentRect.height })
+            }
+          })
+          this.bannerResizeObserver.observe(bannerEl)
+        }
+      }
+    },
     onBannerResize({ height }: { height: number }) {
       const next = height > 0 ? Math.ceil(height) + 16 : 0
       if (next === this.bannerClearance) return
@@ -1284,6 +1352,7 @@ export default defineComponent({
         return
       }
       const scrollTarget = scrollArea.getScrollTarget()
+      if (!scrollTarget) return
       this.$nextTick(() => {
         scrollArea.setScrollPosition(
           'vertical',
@@ -1299,6 +1368,7 @@ export default defineComponent({
         return
       }
       const scrollTarget = scrollArea.getScrollTarget()
+      if (!scrollTarget) return
       // A new message must not pull someone out of history reading, including
       // when they are at the very top and the scroll position is zero.
       if (!this.bottom) return
@@ -1456,13 +1526,22 @@ export default defineComponent({
         })
         return
       }
-      const wallet = useMonadWallet()
-      const recipient = this.recipientAddress || this.address
-      const currency = stampCurrencyOf(this)
-      const stampValue =
-        this.conversation?.kind === 'group'
-          ? 0n
-          : currency.fromDisplayAmount(this.stampAmount)
+      let wallet: ReturnType<typeof useMonadWallet>
+      let recipient: string
+      let currency: ReturnType<typeof stampCurrencyOf>
+      let stampValue: bigint
+      try {
+        wallet = useMonadWallet()
+        recipient = this.recipientAddress || this.address
+        currency = stampCurrencyOf(this)
+        stampValue =
+          this.conversation?.kind === 'group'
+            ? 0n
+            : currency.fromDisplayAmount(this.stampAmount)
+      } catch (err) {
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+        return
+      }
       // The composer's default stamp is only the delivery fee; a stamp the user set is theirs.
       const stampIsDeliveryFee = this.isDefaultStampMode
       if (

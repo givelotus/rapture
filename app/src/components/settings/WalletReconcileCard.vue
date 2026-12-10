@@ -1,6 +1,6 @@
 <template>
-  <q-card flat bordered class="q-mb-md" data-test="developer-section">
-    <q-card-section>
+  <UiCard flat bordered class="q-mb-md" data-test="developer-section">
+    <UiCardSection>
       <div class="text-h6 q-mb-sm">
         {{ $t('walletMaintenance.developerTitle') }}
       </div>
@@ -13,7 +13,7 @@
       <p class="text-caption text-grey-8">
         {{ $t('walletMaintenance.reconcileDescription') }}
       </p>
-      <q-btn
+      <UiButton
         unelevated
         no-caps
         color="primary"
@@ -134,12 +134,13 @@
           {{ $t('walletMaintenance.summaryNothingNew') }}
         </div>
       </div>
-    </q-card-section>
-  </q-card>
+    </UiCardSection>
+  </UiCard>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { UiButton, UiCard, UiCardSection } from 'src/components/ui'
 import {
   reconcileAccountWallet,
   type WalletReconcileProgress,

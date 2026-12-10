@@ -20,8 +20,10 @@ if [[ "$(uname -s)" == Linux && -z "${DISPLAY:-}" ]]; then
   browser=(xvfb-run --auto-servernum "${browser[@]}")
 fi
 
-yarn workspace @frank/codec test --ci --runInBand cashweb-sign-in.jest.test.ts
-node --import tsx --test packages/frank-codec/examples/cashweb-sign-in/rp.test.mts
+yarn --cwd app test:unit:ci -- \
+  src/accounts/custody/browser-connect.jest.test.ts \
+  src/connect/web.jest.test.ts \
+  src-bex/cashweb-sign-in-background.jest.test.ts
 
 scratch_dir="$(mktemp -d)"
 container=""
@@ -46,9 +48,16 @@ fi
 export CASHWEB_PWA_NGINX_ORIGIN="http://$listener"
 
 curl --fail --silent --show-error --retry 8 --retry-all-errors --max-time 10 \
-  --output "$scratch_dir/sign-in-guide.html" \
-  "$CASHWEB_PWA_NGINX_ORIGIN/docs/sdks/cashweb-sign-in.html"
-grep -Fq 'Continue with Rapture' "$scratch_dir/sign-in-guide.html"
+  --dump-header "$scratch_dir/connect.headers" \
+  --output "$scratch_dir/connect.html" \
+  "$CASHWEB_PWA_NGINX_ORIGIN/connect"
+grep -Fq 'id="frank-connect"' "$scratch_dir/connect.html"
+grep -qi '^Cache-Control:[[:space:]]*no-store' "$scratch_dir/connect.headers"
+grep -qi '^Referrer-Policy:[[:space:]]*no-referrer' "$scratch_dir/connect.headers"
+if grep -qi '^Cross-Origin-Opener-Policy:[[:space:]]*same-origin[[:space:]]*$' "$scratch_dir/connect.headers"; then
+  printf '/connect must not send Cross-Origin-Opener-Policy: same-origin.\n' >&2
+  exit 1
+fi
 
 export APP_BRAND=rapture
 export APP_DIST_DIR="$scratch_dir/pwa"

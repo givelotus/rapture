@@ -1,12 +1,12 @@
 <template>
-  <q-card
+  <UiCard
     class="offer-swap-dialog dialog-medium"
     data-testid="offer-swap-dialog"
   >
-    <q-card-section class="swap-dialog-header">
+    <UiCardSection class="swap-dialog-header">
       <div class="swap-dialog-title-row">
         <div class="swap-dialog-icon-badge">
-          <q-icon name="swap_horiz" size="22px" />
+          <UiIcon name="swap_horiz" size="22px" />
         </div>
         <div class="swap-dialog-title-col">
           <div class="swap-dialog-title">{{ $t('signedSwap.title') }}</div>
@@ -21,10 +21,9 @@
           role="button"
           tabindex="0"
           class="swap-dialog-close-btn"
-          v-close-popup
-          @click="$emit('close')"
+          @click="closeDialog"
         >
-          <q-icon name="close" size="18px" />
+          <UiIcon name="close" size="18px" />
         </span>
       </div>
 
@@ -40,7 +39,7 @@
         role="status"
         class="swap-dialog-banner swap-dialog-banner--status"
       >
-        <q-icon name="info" size="16px" class="q-mr-xs" />
+        <UiIcon name="info" size="16px" class="q-mr-xs" />
         <span>{{ $t(`signedSwap.states.${unavailable}`) }}</span>
       </p>
       <p
@@ -48,17 +47,17 @@
         role="alert"
         class="swap-dialog-banner swap-dialog-banner--error"
       >
-        <q-icon name="error_outline" size="16px" class="q-mr-xs" />
+        <UiIcon name="error_outline" size="16px" class="q-mr-xs" />
         <span>
           {{ $t('signedSwap.error') }}:
           {{ $t(`signedSwap.errors.${error || status.error}`) }}
         </span>
       </p>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section v-if="!reviewed" class="swap-dialog-body">
+    <UiCardSection v-if="!reviewed" class="swap-dialog-body">
       <div class="swap-leg-group">
-        <q-input
+        <UiInput
           v-model="xecAmount"
           outlined
           dense
@@ -71,10 +70,10 @@
         />
         <div class="swap-direction-divider">
           <span class="swap-direction-badge">
-            <q-icon name="swap_vert" size="16px" />
+            <UiIcon name="swap_vert" size="16px" />
           </span>
         </div>
-        <q-input
+        <UiInput
           v-model="evmAmount"
           outlined
           dense
@@ -91,17 +90,23 @@
       </div>
 
       <div class="swap-expiry-group">
-        <q-input
-          v-model="expiryInput"
-          outlined
-          dense
-          type="datetime-local"
-          :max="expiryMax"
-          stack-label
-          :label="$t('signedSwap.expiry', { timezone })"
-          class="swap-field"
-          data-testid="swap-expiry"
-        />
+        <div class="ui-input ui-input--outlined ui-input--dense swap-field">
+          <div class="ui-input__inner">
+            <label class="ui-input__label" for="swap-expiry-input">
+              {{ $t('signedSwap.expiry', { timezone }) }}
+            </label>
+            <div class="ui-input__control">
+              <input
+                id="swap-expiry-input"
+                v-model="expiryInput"
+                type="datetime-local"
+                :max="expiryMax"
+                class="ui-input__native"
+                data-testid="swap-expiry"
+              />
+            </div>
+          </div>
+        </div>
         <div class="swap-expiry-presets">
           <span
             v-for="preset in expiryPresets"
@@ -130,9 +135,9 @@
           </p>
         </div>
       </div>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section
+    <UiCardSection
       v-else
       class="swap-dialog-body"
       data-testid="swap-review-panel"
@@ -212,19 +217,18 @@
           </p>
         </div>
       </div>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-actions class="swap-dialog-actions">
+    <UiCardActions class="swap-dialog-actions">
       <div class="swap-dialog-secondary-actions">
-        <q-btn
+        <UiButton
           flat
           no-caps
           class="swap-btn-secondary"
           :label="$t('offerSwapDialog.cancelBtnLabel')"
-          v-close-popup
-          @click="$emit('close')"
+          @click="closeDialog"
         />
-        <q-btn
+        <UiButton
           flat
           no-caps
           class="swap-btn-secondary"
@@ -233,7 +237,7 @@
           @click="newOffer"
         />
       </div>
-      <q-btn
+      <UiButton
         v-if="!reviewed"
         unelevated
         no-caps
@@ -244,7 +248,7 @@
         data-testid="swap-review"
         @click="review"
       />
-      <q-btn
+      <UiButton
         v-else
         unelevated
         no-caps
@@ -255,9 +259,9 @@
         data-testid="swap-propose"
         @click="propose"
       />
-    </q-card-actions>
+    </UiCardActions>
 
-    <q-card-section class="swap-dialog-drawers">
+    <UiCardSection class="swap-dialog-drawers">
       <details class="swap-drawer" data-testid="swap-pending">
         <summary class="swap-drawer-summary">
           <span>{{ $t('signedSwap.pending') }}</span>
@@ -273,7 +277,7 @@
               >{{ $t(`signedSwap.phases.${record.phase}`) }} ·
               {{ pendingTerms(record) }}</span
             >
-            <q-btn
+            <UiButton
               unelevated
               dense
               no-caps
@@ -306,8 +310,8 @@
           />
         </div>
       </details>
-    </q-card-section>
-  </q-card>
+    </UiCardSection>
+  </UiCard>
 </template>
 <script lang="ts">
 import { defineComponent, markRaw } from 'vue'
@@ -339,6 +343,16 @@ import { negotiationRecoveryStatus } from '../../utils/negotiation-recovery'
 import { store } from '../../adapters/level-message-store'
 import { accountSession } from '../../accounts/session'
 import SignedNegotiationCard from '../../swap/SignedNegotiationCard.vue'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiIcon,
+  UiInput,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 /** `datetime-local` value (minutes) of a local time. */
 function localDateTime(target: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -354,7 +368,15 @@ function localTime(seconds: bigint): string {
 }
 export default defineComponent({
   name: 'OfferSwapDialog',
-  components: { SignedNegotiationCard },
+  components: {
+    SignedNegotiationCard,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiIcon,
+    UiInput,
+  },
   props: {
     address: { type: String, required: true },
     conversationId: { type: String, required: true },
@@ -364,8 +386,18 @@ export default defineComponent({
     conversationName: { type: String, default: '' },
   },
   emits: ['close'],
-  setup() {
-    return { status: negotiationCommandStatus }
+  setup(_props, { emit }) {
+    const popupClose = usePopupClose()
+    const closeDialog = () => {
+      if (popupClose) {
+        popupClose()
+      }
+      emit('close')
+      if (!popupClose && uiOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    }
+    return { status: negotiationCommandStatus, closeDialog }
   },
   data() {
     return {
@@ -644,7 +676,7 @@ export default defineComponent({
   border-color: rgba(255, 255, 255, 0.14);
 }
 
-.offer-swap-dialog :deep(.q-field--outlined .q-field__control) {
+.offer-swap-dialog :deep(.ui-input--outlined .ui-input__control) {
   border-radius: 12px !important;
 }
 

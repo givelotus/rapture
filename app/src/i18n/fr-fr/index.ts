@@ -475,7 +475,7 @@ export const rawFrFR = {
   },
   persistentStorage: {
     tab: 'Stockage',
-    heading: 'Stockage persistant',
+    heading: 'Stockage persistant\u00a0',
     granted: 'Accordé',
     notGranted: 'Non accordé',
     unsupported: 'Indisponible',
@@ -715,8 +715,9 @@ export const rawFrFR = {
   docs: {
     title: 'Documentation',
     header: 'Documentation et protocole',
-    openInTab: 'Ouvrir dans un onglet',
-    iframeTitle: 'Documentation de Frank',
+    openInTab: 'Ouvrir la documentation',
+    externalDescription:
+      'Les spécifications du protocole, les guides d’architecture et la documentation des SDK de Frank sont publiés sur le web.',
   },
   walletPanel: {
     title: 'Portefeuilles',
@@ -726,7 +727,7 @@ export const rawFrFR = {
     saveName: 'Enregistrer',
     cancel: 'Annuler',
     resetDefault: 'Rétablir par défaut',
-    testnet: 'Réseau de test',
+    testnet: 'Testnet',
     monad: 'Monad',
     monadTestnet: 'Monad Testnet',
     send: 'Envoyer des MON',
@@ -1007,7 +1008,7 @@ export const rawFrFR = {
     backToConversations: 'Retour aux conversations',
     selectChatOrAddContact:
       'Sélectionnez une conversation ou ajoutez un contact pour commencer à échanger.',
-    searchPlaceholder: 'Rechercher messages, sujets, contacts…',
+    searchPlaceholder: 'Rechercher…',
     searchShortcut: '{placeholder} (raccourci ⌘K)',
     clearSearch: 'Effacer la recherche',
     noSearchResults: 'Aucun message ou conversation correspondant trouvé.',
@@ -1537,6 +1538,7 @@ export const rawFrFR = {
       'Un paiement annoncé par un expéditeur ({amount}) n’est pas arrivé.',
   },
   setup: {
+    localAccountReady: 'Compte local prêt.',
     loginOrSignUp: 'Connexion/Inscription',
     welcome: 'Bienvenue',
     welcomeToStampChat: 'Bienvenue sur Frank !',
@@ -1665,6 +1667,12 @@ export const rawFrFR = {
         'Le serveur a renvoyé pour cette adresse une entrée qui n’est pas signée par elle, qui a expiré ou qui contredit une entrée déjà vue. Elle n’a pas été utilisée.',
       'messaging-off':
         'Votre propre compte est encore en cours de publication. Les contacts pourront être ajoutés une fois la messagerie activée.',
+      'key-changed':
+        'Avertissement de sécurité : la clé d’identité de cet identifiant a changé de façon inattendue et a été bloquée. N’ajoutez pas ce contact avant d’avoir vérifié la nouvelle clé hors bande.',
+      'handle-revoked':
+        'Avertissement de sécurité : cet identifiant a été définitivement révoqué par son propriétaire et ne peut pas être ajouté.',
+      'keyChangedTitle': 'Clé d’identité modifiée',
+      'handleRevokedTitle': 'Identifiant révoqué',
     },
     newContact: 'Nouveau contact',
     add: 'Ajouter',
@@ -2390,6 +2398,7 @@ export const rawFrFR = {
       'Impossible de vérifier les mises à jour. Veuillez réessayer.',
     reloadAndClearCache: 'Recharger et vider le cache',
     clearCacheConfirm: 'Voulez-vous vraiment vider le cache et recharger ?',
+    clearCacheConfirmAction: 'Confirmer',
     frankTitle: 'À propos de Frank',
     frankIntro:
       'Frank est une messagerie cryptographique décentralisée et souveraine conçue pour {network}, prolongeant et faisant évoluer le protocole Stamp. Elle combine des identités cryptographiques sans permission avec une résistance économique réelle au spam.',
@@ -3081,6 +3090,8 @@ export const rawFrFR = {
     openDappBridgeBtn: 'Compagnon & Pont',
   },
   dappBridge: {
+    openBridgeTitle: 'Extension navigateur et connexion dApp',
+    openBridgeCaption: 'Installer l’extension et gérer les profils par site',
     panelAriaLabel: 'Panneau compagnon du pont dApp {brand}',
     headerTitle: 'Pont dApp & Compagnon de persona',
     installExtensionTitle: 'Installer l’extension de navigateur {brand}',
@@ -3145,6 +3156,8 @@ export const rawFrFR = {
     later: 'Plus tard',
   },
   close: 'Fermer',
+  remove: 'Retirer',
+  clear: 'Effacer',
 }
 
 export default applyBrandToLocaleMessages(rawFrFR)

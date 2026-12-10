@@ -68,27 +68,28 @@ await scopedStyles('app/src/pages/Chat.vue', 'chat')
 
 // The three levels of the real tree, each under its own component's scope id.
 const shells = {
-  mainlayout: `<q-layout view="lHr lpr lFr"><slot /></q-layout>`,
+  mainlayout: `<UiLayout view="lHr lpr lFr"><slot /></UiLayout>`,
   chatlayout: `<div class="chat-layout-root column full-height overflow-hidden">
-    <q-header><q-toolbar class="q-pl-sm"><q-btn flat round dense icon="arrow_back" />
-      <q-toolbar-title class="h6 ellipsis">Damian</q-toolbar-title></q-toolbar></q-header>
+    <UiHeader><UiToolbar class="q-pl-sm"><UiButton flat round dense icon="arrow_back" />
+      <div class="h6 ellipsis">Damian</div></UiToolbar></UiHeader>
     <slot /></div>`,
   chat: `<div class="chat-container column full-height overflow-hidden">
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page class="chat-page-background column no-wrap">
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage class="chat-page-background column no-wrap">
         <div class="col relative-position" style="overflow:auto">
           <div v-for="n in 12" :key="n" class="q-pa-sm"><div class="q-pa-md bg-grey-3" style="border-radius:18px">Message {{ n }}</div></div>
         </div>
-      </q-page>
-    </q-page-container>
-    <q-footer bordered :height-hint="64" class="chat-footer chat-input-bar">
+      </UiPage>
+    </UiPageContainer>
+    <UiFooter bordered :height-hint="64" class="chat-footer chat-input-bar">
       <div class="chat-inline-sheet q-pa-sm" data-testid="chat-inline-sheet"><slot /></div>
       <div class="chat-input-toolbar row no-wrap items-center" data-testid="composer">
         <input class="col" placeholder="Write a message..." style="font-size:16px" />
       </div>
-    </q-footer></div>`,
+    </UiFooter></div>`,
 }
-const entry = `import {createApp, h, nextTick, defineComponent} from 'vue'; import * as q from 'quasar';
+const entry = `import {createApp, h, nextTick, defineComponent} from 'vue';
+  import { UiButton, UiFooter, UiHeader, UiLayout, UiPage, UiPageContainer, UiToolbar } from './app/src/components/ui/index.ts';
   import messages from './app/src/i18n/en-us/index.ts';
   import Dialog from './app/src/components/dialogs/SendStealthDialog.vue';
   ${Object.keys(shells)
@@ -98,7 +99,7 @@ const entry = `import {createApp, h, nextTick, defineComponent} from 'vue'; impo
   globalThis.mountSheet = async () => {
     document.body.innerHTML = '<div id="q-app"></div>';
     const app = createApp({render: () => h(mainlayout, null, () => h(chatlayout, null, () => h(chat, null, () => h(Dialog, {address: '0xdamian', contact: {name: 'Damian'}, options: [usdc], loadAvailable: async () => 25000000n}))))});
-    app.use(q.Quasar, {components: Object.fromEntries(Object.entries(q).filter(([name]) => /^Q[A-Z]/.test(name)))});
+    app.component('UiButton', UiButton); app.component('UiFooter', UiFooter); app.component('UiHeader', UiHeader); app.component('UiLayout', UiLayout); app.component('UiPage', UiPage); app.component('UiPageContainer', UiPageContainer); app.component('UiToolbar', UiToolbar);
     app.config.globalProperties.$t = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], messages) ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => String(params[name]));
     app.mount('#q-app'); await nextTick(); await new Promise(r => setTimeout(r, 50)); await new Promise(requestAnimationFrame);
   };`
@@ -203,26 +204,7 @@ const cssDirectory = join(root, 'app/src/css')
 const appCss = sass.compileString(await source('app/src/css/app.scss'), {
   loadPaths: [cssDirectory],
 }).css
-const quasarCss = await readFile(
-  join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-  'utf8',
-)
-const iconCss = await readFile(
-  join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
-  'utf8',
-)
-const font = await readFile(
-  join(
-    root,
-    'node_modules/@quasar/extras/material-icons/web-font/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ.woff2',
-  ),
-)
 const css = [
-  quasarCss,
-  iconCss.replace(
-    /url\([^)]*\)/g,
-    `url(data:font/woff2;base64,${font.toString('base64')})`,
-  ),
   appCss,
   ...styles,
   'body{margin:0;font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}',

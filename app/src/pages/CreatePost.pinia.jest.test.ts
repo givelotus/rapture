@@ -58,14 +58,12 @@ jest.mock('../utils/markdown', () => ({ renderMarkdown: () => '' }))
 function loadQuasar(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
-  globals.Vue = jest.requireActual('vue')
   globals.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return globals.Quasar
+  return { install: () => undefined }
 }
 
 const wallet = {
@@ -109,7 +107,6 @@ function mountPage(
         $t,
         $route: { params: { parentDigest } },
         $router: { go: jest.fn(), push: jest.fn(), replace: jest.fn() },
-        $q: { dark: { isActive: false } },
       },
       stubs: {
         QSelect: true,

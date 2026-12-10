@@ -144,14 +144,12 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
 function loadQuasar(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
-  g.Vue = jest.requireActual('vue')
   g.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  return g.Quasar
+  return { install: () => undefined }
 }
 
 async function mountReal(width: number, realRouter?: Router) {
@@ -213,8 +211,10 @@ function installLeftDrawerStyles() {
 }
 // Quasar keeps the backdrop mounted but `hidden` while the mobile overlay is closed.
 const drawerIsOverlayOpen = () => {
-  const backdrop = document.querySelector('.q-drawer__backdrop')
-  return backdrop !== null && !backdrop.classList.contains('hidden')
+  const backdrop = document.querySelector(
+    '[data-ui-drawer-backdrop], .ui-drawer__backdrop',
+  )
+  return backdrop !== null
 }
 
 afterEach(() => {
@@ -262,11 +262,11 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
     wrapper.unmount()
   })
 
-  it('renders the Quasar tab content as a column so Wallet and Settings pin to the bottom', async () => {
+  it('renders the rail tab list as a column so Wallet and Settings pin to the bottom', async () => {
     const { wrapper } = await mountReal(1024)
     installLeftDrawerStyles()
     const content = document.querySelector<HTMLElement>(
-      '.q-tabs__content.settings-pin-content',
+      '.ui-tabs__list.settings-pin-content',
     )
     const wallet = document.getElementById('rail-tab-wallet')!
     const settings = document.getElementById('rail-tab-settings')!
@@ -402,6 +402,7 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
             bubbles: true,
           }),
         )
+        await flushPromises()
         expect(document.activeElement).toBe(settingsTab)
         expect(forumTab.getAttribute('aria-selected')).toBe('true')
         settingsTab.dispatchEvent(
@@ -464,17 +465,17 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       const activateSettingsRow = () => {
         const row = Array.from(
           document.querySelectorAll<HTMLElement>(
-            '#rail-panel-settings .q-item',
+            '#rail-panel-settings .ui-list-item',
           ),
         ).find(
           el =>
-            el.querySelector('.q-item__section--main')?.textContent?.trim() ===
+            el.querySelector('.ui-list-item__main')?.textContent?.trim() ===
             'Settings',
         )!
         row.focus()
         expect(document.activeElement).toBe(row)
         row.dispatchEvent(
-          new KeyboardEvent('keyup', {
+          new KeyboardEvent('keydown', {
             key: 'Enter',
             keyCode: 13,
             bubbles: true,
@@ -521,13 +522,13 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
   it('closes the real overlay after picking a destination and focuses the main region', async () => {
     const { wrapper } = await mountReal(390)
     const main = document.createElement('div')
-    main.className = 'q-page-container'
+    main.className = 'ui-page-container'
     document.body.appendChild(main)
     ;(wrapper.vm as any).toggleMyDrawerOpen()
     await flushPromises()
     expect(drawerIsOverlayOpen()).toBe(true)
     const profile = Array.from(
-      document.querySelectorAll<HTMLElement>('.q-item, div'),
+      document.querySelectorAll<HTMLElement>('.ui-list-item, div'),
     ).find(el => el.textContent?.trim() === 'Profile')
     profile!.click()
     await flushPromises()
@@ -545,12 +546,13 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       opener.textContent = 'menu'
       header.appendChild(opener)
       const main = document.createElement('div')
-      main.className = 'q-page-container'
+      main.className = 'ui-page-container'
       main.innerHTML = '<button>page control</button>'
       wrapper.element.append(header, main)
       return { header, main, opener }
     }
-    const inDrawer = (el: Element | null) => !!el?.closest('.q-drawer')
+    const inDrawer = (el: Element | null) =>
+      !!el?.closest('[data-ui-drawer], .ui-drawer')
 
     it('moves focus into the drawer on open, to the selected rail tab', async () => {
       const { wrapper } = await mountReal(390)
@@ -572,9 +574,15 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       await flushPromises()
       expect(header.hasAttribute('inert')).toBe(true)
       expect(main.hasAttribute('inert')).toBe(true)
-      expect(document.querySelector('.q-drawer')!.closest('[inert]')).toBeNull()
       expect(
-        document.querySelector('.q-drawer__backdrop')!.closest('[inert]'),
+        document
+          .querySelector('[data-ui-drawer], .ui-drawer')!
+          .closest('[inert]'),
+      ).toBeNull()
+      expect(
+        document
+          .querySelector('[data-ui-drawer-backdrop], .ui-drawer__backdrop')!
+          .closest('[inert]'),
       ).toBeNull()
       wrapper.unmount()
     })
@@ -707,7 +715,11 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       const { wrapper } = await mountReal(390)
       const button = addButton()
       await openFrom(wrapper, button)
-      document.querySelector<HTMLElement>('.q-drawer__backdrop')!.click()
+      document
+        .querySelector<HTMLElement>(
+          '[data-ui-drawer-backdrop], .ui-drawer__backdrop',
+        )!
+        .click()
       await flushPromises()
       expect(drawerIsOverlayOpen()).toBe(false)
       expect(document.activeElement).toBe(button)
@@ -723,7 +735,11 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       layout.setAttribute('tabindex', '-1')
       layout.focus()
       expect(document.activeElement).toBe(layout)
-      document.querySelector<HTMLElement>('.q-drawer__backdrop')!.click()
+      document
+        .querySelector<HTMLElement>(
+          '[data-ui-drawer-backdrop], .ui-drawer__backdrop',
+        )!
+        .click()
       await flushPromises()
       expect(drawerIsOverlayOpen()).toBe(false)
       expect(document.activeElement).toBe(button)
@@ -733,7 +749,7 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
     it('never restores a stale opener from an earlier open', async () => {
       const { wrapper } = await mountReal(390)
       const main = document.createElement('div')
-      main.className = 'q-page-container'
+      main.className = 'ui-page-container'
       document.body.appendChild(main)
       const stale = addButton()
       await openFrom(wrapper, stale)

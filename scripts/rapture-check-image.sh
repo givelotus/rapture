@@ -102,13 +102,15 @@ curl --fail --silent --show-error \
   -H 'Via: 1.1 google' -H 'Accept-Encoding: identity' \
   -o "$scratch/sw.identity.js" "$origin/sw.js"
 cmp "$scratch/sw.gz-decoded.js" "$scratch/sw.identity.js"
-curl --fail --silent --show-error "$origin/docs/" -o "$scratch/docs-index.html"
-grep -Fq 'High-Assurance Protocol Documentation' "$scratch/docs-index.html"
-grep -Fq '<title>Rapture &amp; CashWeb</title>' "$scratch/docs-index.html"
-curl --fail --silent --show-error "$origin/docs/brand-logo.png" -o "$scratch/docs-logo.png"
-cmp "$scratch/docs-logo.png" app/src/assets/brand-rapture/icon-32.png
-curl --fail --silent --show-error "$origin/docs/guide/introduction" -o "$scratch/docs-guide.html"
-grep -Fq '<title>Rapture &amp; CashWeb Developer Guide</title>' "$scratch/docs-guide.html"
-curl --fail --silent --show-error "$origin/docs/protocol/cashweb-spec" -o "$scratch/protocol-spec.html"
-grep -Fq 'Cashweb Protocol Specification Overview' "$scratch/protocol-spec.html"
-test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$origin/docs/__missing__")" = 404
+# Static /docs/ are hosted on the marketing site (rapture.im/docs/), not bundled in the PWA image.
+test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$origin/docs/")" = 404
+# Retired /sign-in returns 404; /connect serves browser-connect/1 popup without COOP: same-origin.
+test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$origin/sign-in")" = 404
+curl --fail --silent --show-error \
+  --dump-header "$scratch/connect.headers" \
+  -o "$scratch/connect.html" "$origin/connect"
+grep -Fq 'id="frank-connect"' "$scratch/connect.html"
+grep -qi '^Cache-Control:[[:space:]]*no-store' "$scratch/connect.headers"
+grep -qi '^Referrer-Policy:[[:space:]]*no-referrer' "$scratch/connect.headers"
+grep -qi "frame-ancestors 'none'" "$scratch/connect.headers"
+! grep -qi '^Cross-Origin-Opener-Policy:[[:space:]]*same-origin[[:space:]]*$' "$scratch/connect.headers"

@@ -1,7 +1,5 @@
 const esModules = [
-  'quasar/lang',
   'lodash-es',
-  '@quasar/app-vite/exports/wrappers\\.js$',
   'vue-router',
   'nostics',
   'perfect-debounce',
@@ -72,9 +70,6 @@ module.exports = {
     '^\\./extension-download-env$':
       '<rootDir>/test/jest/extension-download-env.ts',
     '^@frank/swap-protocol/(.*)$': '<rootDir>/../packages/swap-protocol/$1',
-    // jsdom's browser/require conditions omit this package's node/import exports.
-    // Resolve its public Node entry while loading the actual wrapper implementation.
-    '^@quasar/app-vite$': require.resolve('@quasar/app-vite'),
     '^@frank/group-messaging/(.*)$': '<rootDir>/../packages/group-messaging/$1',
     // Resolve workspace packages from this checkout. Worktrees intentionally share the root
     // node_modules directory, whose workspace symlinks otherwise point at another checkout.
@@ -111,9 +106,6 @@ module.exports = {
     '^@noble/hashes/(.*)\\.js$': '@noble/hashes/$1',
     '^@noble/ciphers/(.*)\\.js$': '@noble/ciphers/$1',
     '^(\\.{1,2}/.*)\\.js$': '$1',
-    // Use Quasar's CommonJS server entry in Jest. The older
-    // `quasar.cjs.prod.js` filename disappeared in Quasar 2.33.
-    '^quasar$': 'quasar/dist/quasar.server.prod.cjs',
     '(.*[\\/])?avatar$': '<rootDir>/src/utils/avatar.node.ts',
     '^~/(.*)$': '<rootDir>/$1',
     '^src/(.*)$': '<rootDir>/src/$1',
@@ -179,6 +171,8 @@ module.exports = {
     '<rootDir>/test/jest/__tests__/App.spec.ts',
     '<rootDir>/test/jest/__tests__/QBtn-demo.spec.ts',
   ],
+  // Recycle Jest workers before accumulated jsdom/module state hits V8's 4 GB heap limit.
+  workerIdleMemoryLimit: '1024MB',
   // Under FRANK_REQUIRE_NODES=1, fails a run that skipped a test or ran none.
   ...require('../scripts/jest/require-nodes-reporter.cjs').requireNodesReporters(),
 }

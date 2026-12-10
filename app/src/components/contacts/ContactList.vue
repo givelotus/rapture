@@ -1,5 +1,5 @@
 <template>
-  <q-list separator padding>
+  <UiList separator padding>
     <contact-item
       v-for="(contact, address) in contacts"
       :key="address"
@@ -14,16 +14,18 @@
           (!hoveredAddress && keyboardFocus && address === activeAddress),
       }"
     />
-  </q-list>
+  </UiList>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue'
 
+import { UiList } from '../ui'
 import ContactItem from './ContactItem.vue'
 
 export default defineComponent({
   components: {
+    UiList,
     ContactItem,
   },
   props: {

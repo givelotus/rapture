@@ -696,8 +696,9 @@ export const rawEnUS = {
   docs: {
     title: 'Documentation',
     header: 'Documentation & Protocol',
-    openInTab: 'Open in Tab',
-    iframeTitle: 'Frank Documentation',
+    openInTab: 'Open Documentation',
+    externalDescription:
+      'Protocol specifications, architecture guides, and SDK documentation for Frank are published on the web.',
   },
   walletPanel: {
     title: 'Wallets',
@@ -987,7 +988,7 @@ export const rawEnUS = {
     backToConversations: 'Back to conversations',
     selectChatOrAddContact:
       'Select a conversation or add a contact to start messaging.',
-    searchPlaceholder: 'Search messages, subjects, contacts…',
+    searchPlaceholder: 'Search chats…',
     searchShortcut: '{placeholder} (⌘K)',
     clearSearch: 'Clear search',
     noSearchResults: 'No matching messages or conversations found.',
@@ -1496,6 +1497,7 @@ export const rawEnUS = {
     notReceivedNotice: 'A payment a sender claimed ({amount}) did not arrive.',
   },
   setup: {
+    localAccountReady: 'Local account ready.',
     loginOrSignUp: 'Login/Sign Up',
     welcome: 'Welcome',
     welcomeToStampChat: 'Welcome to Frank!',
@@ -1619,6 +1621,12 @@ export const rawEnUS = {
         'The server returned an entry for this address that is not signed by it, has expired or conflicts with one seen before. It was not used.',
       'messaging-off':
         'Your own account is still being published. Contacts can be added once messaging is on.',
+      'key-changed':
+        'Security warning: This handle’s identity key changed unexpectedly and was blocked. Do not add this contact until you verify the new key out of band.',
+      'handle-revoked':
+        'Security warning: This handle has been permanently revoked by its owner and cannot be added.',
+      'keyChangedTitle': 'Identity Key Changed',
+      'handleRevokedTitle': 'Handle Revoked',
     },
     newContact: 'New Contact',
     add: 'Add',
@@ -2324,6 +2332,7 @@ export const rawEnUS = {
     updateCheckUnavailable: 'Could not check for updates. Please try again.',
     reloadAndClearCache: 'Reload & clear cache',
     clearCacheConfirm: 'Are you sure you want to clear cache and reload?',
+    clearCacheConfirmAction: 'Confirm',
     frankTitle: 'About Frank',
     frankIntro:
       'Frank is a decentralized, sovereign cryptomessenger built for {network}, continuing and evolving the Stamp protocol. It combines permissionless cryptographic identities with real economic spam resistance.',
@@ -2979,6 +2988,8 @@ export const rawEnUS = {
     openDappBridgeBtn: 'Companion & Bridge',
   },
   dappBridge: {
+    openBridgeTitle: 'Browser Extension & dApp Connect',
+    openBridgeCaption: 'Install extension & manage per-site personas',
     panelAriaLabel: '{brand} dApp Bridge Companion Panel',
     headerTitle: 'dApp Bridge & Persona Companion',
     installExtensionTitle: 'Install {brand} Browser Extension',
@@ -3042,6 +3053,8 @@ export const rawEnUS = {
     later: 'Later',
   },
   close: 'Close',
+  remove: 'Remove',
+  clear: 'Clear',
 }
 
 export default applyBrandToLocaleMessages(rawEnUS)

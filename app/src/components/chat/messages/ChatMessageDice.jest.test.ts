@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive } from 'vue'
 
 import type { SatoshiDiceItem } from '@frank/cashweb/types/messages'
@@ -74,7 +73,7 @@ function passthrough(tag: string) {
 }
 
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,
@@ -271,7 +270,7 @@ describe('ChatMessageDice.vue', () => {
       LAB_FLOOR,
     )
     const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MON' })
-    await wrapper.get('[data-testid="dice-wager-input"]').setValue('0.03')
+    await wrapper.get('[data-testid="dice-wager-input"] input').setValue('0.03')
     // Said on the card, and Roll is disabled while the stake is invalid.
     expect(wrapper.get('[data-testid="dice-stake-error"]').text()).toBe(why)
     expect(
@@ -283,7 +282,9 @@ describe('ChatMessageDice.vue', () => {
     expect(notified.map(error => error.message)).toEqual([why])
     expect(shown).toEqual([why])
     // At the minimum, the error goes and Roll is enabled.
-    await wrapper.get('[data-testid="dice-wager-input"]').setValue('0.04284')
+    await wrapper
+      .get('[data-testid="dice-wager-input"] input')
+      .setValue('0.04284')
     expect(wrapper.find('[data-testid="dice-stake-error"]').exists()).toBe(
       false,
     )

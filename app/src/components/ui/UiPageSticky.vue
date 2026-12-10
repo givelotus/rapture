@@ -1,22 +1,15 @@
 <template>
   <div
-    v-if="isNativeShell"
     class="ui-page-sticky"
-    :class="`ui-page-sticky--${position}`"
+    :class="[
+      `ui-page-sticky--${position}`,
+      { 'ui-page-sticky--expand': expand },
+    ]"
     :style="nativeOffsetStyle"
     v-bind="$attrs"
   >
     <slot />
   </div>
-  <q-page-sticky
-    v-else
-    :position="position"
-    :offset="offset"
-    :expand="expand"
-    v-bind="$attrs"
-  >
-    <slot />
-  </q-page-sticky>
 </template>
 
 <script lang="ts">
@@ -27,7 +20,6 @@ export default {
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useUiLayoutShell } from './UiLayoutShell'
 
 const props = withDefaults(
   defineProps<{
@@ -49,9 +41,6 @@ const props = withDefaults(
     expand: false,
   },
 )
-
-const shell = useUiLayoutShell()
-const isNativeShell = computed(() => Boolean(shell?.isNativeShell))
 
 const nativeOffsetStyle = computed(() => {
   const [x, y] = props.offset

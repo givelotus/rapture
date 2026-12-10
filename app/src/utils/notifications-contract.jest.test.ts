@@ -15,7 +15,10 @@ function notificationDiagnostics(restoreUnsafeCall = false) {
   host.readFile = file => {
     const source = readFile(file)
     return file === sourcePath && restoreUnsafeCall
-      ? source?.replace(/if \(url\) openURL\(url\)/, 'openURL(url)')
+      ? source?.replace(
+          /if \(url\) openExternalUrl\(url\)/,
+          'openExternalUrl(url)',
+        )
       : source
   }
   const program = ts.createProgram([sourcePath], parsed.options, host)
@@ -27,7 +30,7 @@ function notificationDiagnostics(restoreUnsafeCall = false) {
   }))
 }
 
-it('narrows the real optional explorer result before passing it to Quasar', () => {
+it('narrows the real optional explorer result before passing it to openExternalUrl', () => {
   expect(notificationDiagnostics()).toEqual([])
   expect(notificationDiagnostics(true)).toEqual([
     {

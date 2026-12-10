@@ -13,14 +13,14 @@
         >
           {{ invoiceIdSummary }}
         </div>
-        <q-badge
+        <UiBadge
           :color="statusBadgeColor"
           text-color="white"
           class="invoice-status-pill"
           data-testid="invoice-status-badge"
         >
           {{ statusBadgeLabel }}
-        </q-badge>
+        </UiBadge>
       </div>
 
       <div
@@ -93,14 +93,14 @@
           v-if="privateTags.length > 0"
           class="row items-center q-gutter-xs q-mb-xs"
         >
-          <q-badge
+          <UiBadge
             v-for="tag in privateTags"
             :key="tag"
             class="text-caption invoice-tag-chip"
             data-testid="invoice-private-tag-chip"
           >
             {{ formatTagChip(tag) }}
-            <q-btn
+            <UiButton
               flat
               dense
               round
@@ -110,7 +110,7 @@
               data-testid="invoice-private-tag-remove"
               @click="onRemovePrivateTag(tag)"
             />
-          </q-badge>
+          </UiBadge>
         </div>
 
         <div class="row items-center q-gutter-xs">
@@ -123,7 +123,7 @@
             data-testid="invoice-private-tag-input"
             @keyup.enter="onAddPrivateTag"
           />
-          <q-btn
+          <UiButton
             flat
             dense
             no-caps
@@ -159,7 +159,7 @@
         v-if="!outbound && !confirming"
         class="row items-center justify-end q-mt-xs"
       >
-        <q-btn
+        <UiButton
           no-caps
           dense
           color="primary"
@@ -218,7 +218,7 @@
         </div>
 
         <div class="row items-center q-gutter-xs q-mt-xs">
-          <q-btn
+          <UiButton
             no-caps
             dense
             color="primary"
@@ -228,7 +228,7 @@
             data-testid="invoice-confirm-pay"
             @click="confirmAndPay"
           />
-          <q-btn
+          <UiButton
             flat
             no-caps
             dense
@@ -290,9 +290,11 @@ import {
   toInvoiceApplicationItem,
   verifyCanonicalInvoicePayment,
 } from '@frank/wallet/message-item-plugins/invoice'
+import { UiBadge, UiButton } from '../../ui'
 
 export default defineComponent({
   name: 'ChatMessageInvoice',
+  components: { UiBadge, UiButton },
   props: {
     item: {
       type: Object as PropType<ApplicationMessageItem | InvoicePayload>,

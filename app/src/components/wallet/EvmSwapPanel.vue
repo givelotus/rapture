@@ -9,7 +9,7 @@
   >
     <div
       v-if="unavailable"
-      class="q-pa-md text-body2 text-grey-7"
+      class="q-pa-md text-body2 swap-muted"
       role="status"
       data-testid="swap-unavailable"
     >
@@ -18,7 +18,7 @@
 
     <div v-else class="column q-gutter-y-sm">
       <!-- Result of the last swap -->
-      <q-card
+      <UiCard
         v-if="phase === 'done' && outcome"
         flat
         bordered
@@ -28,7 +28,7 @@
         data-testid="swap-result"
       >
         <div class="row items-center q-gutter-x-sm q-mb-xs">
-          <q-icon :name="resultIcon" :color="resultColor" size="22px" />
+          <UiIcon :name="resultIcon" :color="resultColor" size="22px" />
           <span class="text-subtitle1 text-weight-bold">
             {{ $t(resultTitleKey) }}
           </span>
@@ -41,7 +41,7 @@
         >
           {{ outcome.received }} {{ outcome.toSymbol }}
         </div>
-        <div class="text-body2 text-grey-7" data-testid="swap-result-detail">
+        <div class="text-body2 swap-muted" data-testid="swap-result-detail">
           {{ $t(resultDetailKey, resultDetailParams) }}
         </div>
         <div
@@ -62,10 +62,10 @@
           >
             {{ $t('walletPanel.viewInExplorer') }}
           </a>
-          <span v-else class="text-caption text-grey-6 ellipsis">
+          <span v-else class="text-caption swap-muted ellipsis">
             {{ outcome.txHash }}
           </span>
-          <q-btn
+          <UiButton
             flat
             no-caps
             dense
@@ -75,18 +75,18 @@
             @click="startOver"
           />
         </div>
-      </q-card>
+      </UiCard>
 
       <template v-else>
         <!-- You pay -->
-        <q-card
+        <UiCard
           flat
           bordered
           class="q-pa-md swap-card"
           :class="{ 'swap-card--error': insufficient }"
         >
           <div class="row items-center justify-between q-mb-xs">
-            <span class="text-caption text-grey-7">{{ $t('swap.pay') }}</span>
+            <span class="text-caption swap-muted">{{ $t('swap.pay') }}</span>
             <span
               class="text-caption text-weight-medium"
               :class="insufficient ? 'text-negative' : 'text-primary'"
@@ -101,7 +101,7 @@
               class="swap-amount-box col row items-center no-wrap"
               :class="{ 'swap-amount-box--error': insufficient }"
             >
-              <q-input
+              <UiInput
                 v-model="amountText"
                 dense
                 borderless
@@ -113,7 +113,7 @@
                 :aria-label="$t('swap.pay')"
                 data-testid="swap-pay-amount"
               />
-              <q-btn
+              <UiButton
                 flat
                 dense
                 no-caps
@@ -126,30 +126,27 @@
                 @click="useMax"
               />
             </div>
-            <q-select
-              v-model="payIndex"
+            <UiSelect
+              :model-value="String(payIndex)"
               :options="tokenOptions($t('swap.testToken'))"
-              dense
-              outlined
-              emit-value
-              map-options
               class="col-auto asset-select"
-              :disable="locked"
+              :disabled="locked"
               :aria-label="$t('swap.payToken')"
               data-testid="swap-pay-token"
+              @update:model-value="payIndex = Number($event)"
             />
           </div>
           <div
             v-if="otherAccountsText"
-            class="text-caption text-grey-6 q-mt-xs"
+            class="text-caption swap-muted q-mt-xs"
             data-testid="swap-other-accounts"
           >
             {{ $t('swap.otherAccounts', { amount: otherAccountsText }) }}
           </div>
-        </q-card>
+        </UiCard>
 
         <div class="swap-flip-container">
-          <q-btn
+          <UiButton
             round
             dense
             icon="swap_vert"
@@ -163,13 +160,13 @@
         </div>
 
         <!-- You receive -->
-        <q-card flat bordered class="q-pa-md swap-card">
+        <UiCard flat bordered class="q-pa-md swap-card">
           <div class="row items-center justify-between q-mb-xs">
-            <span class="text-caption text-grey-7">
+            <span class="text-caption swap-muted">
               {{ $t('swap.receive') }}
             </span>
             <span
-              class="text-caption text-grey-6"
+              class="text-caption swap-muted"
               :title="receiveBalanceExact"
               data-testid="swap-receive-balance"
             >
@@ -180,7 +177,7 @@
             <div
               class="swap-amount-box swap-amount-box--readonly col row items-center no-wrap"
             >
-              <q-skeleton
+              <UiSkeleton
                 v-if="quoteState === 'loading' && !quote"
                 type="text"
                 class="col text-h5"
@@ -189,35 +186,32 @@
               <div
                 v-else
                 class="col text-h5 text-weight-bold swap-receive-amount"
-                :class="quote ? 'text-positive' : 'text-grey-5'"
+                :class="quote ? 'text-positive' : 'swap-muted'"
                 :title="quote ? receiveExact : undefined"
                 data-testid="swap-receive-amount"
               >
                 {{ quote ? receiveText : '0.0' }}
               </div>
             </div>
-            <q-select
-              v-model="receiveIndex"
+            <UiSelect
+              :model-value="String(receiveIndex)"
               :options="tokenOptions($t('swap.testToken'))"
-              dense
-              outlined
-              emit-value
-              map-options
               class="col-auto asset-select"
-              :disable="locked"
+              :disabled="locked"
               :aria-label="$t('swap.receiveToken')"
               data-testid="swap-receive-token"
+              @update:model-value="receiveIndex = Number($event)"
             />
           </div>
-        </q-card>
+        </UiCard>
 
         <div
           class="swap-row swap-slippage items-center"
           data-testid="swap-slippage"
         >
-          <span class="text-grey-7">{{ $t('swap.slippage') }}</span>
+          <span class="swap-muted">{{ $t('swap.slippage') }}</span>
           <div class="row items-center q-gutter-x-xs">
-            <q-btn
+            <UiButton
               v-for="option in slippageOptions"
               :key="option"
               dense
@@ -225,13 +219,14 @@
               unelevated
               size="sm"
               :outline="slippageBps !== option"
-              :color="slippageBps === option ? 'primary' : 'grey-7'"
+              :color="slippageBps === option ? 'primary' : undefined"
+              :class="slippageBps === option ? undefined : 'swap-muted'"
               :label="`${option / 100}%`"
               :disable="locked"
               :data-testid="`swap-slippage-${option}`"
               @click="setSlippage(option)"
             />
-            <q-input
+            <UiInput
               v-model="customSlippage"
               dense
               outlined
@@ -248,7 +243,7 @@
         </div>
 
         <!-- What the chain quoted -->
-        <q-card
+        <UiCard
           v-if="quote"
           flat
           bordered
@@ -256,13 +251,13 @@
           data-testid="swap-details"
         >
           <div class="swap-row">
-            <span class="text-grey-7">{{ $t('swap.rate') }}</span>
+            <span class="swap-muted">{{ $t('swap.rate') }}</span>
             <span class="text-weight-medium" data-testid="swap-rate">
               {{ rateText }}
             </span>
           </div>
           <div class="swap-row">
-            <span class="text-grey-7">{{ $t('swap.priceImpact') }}</span>
+            <span class="swap-muted">{{ $t('swap.priceImpact') }}</span>
             <span
               class="text-weight-medium"
               :class="impactClass"
@@ -272,13 +267,13 @@
             </span>
           </div>
           <div class="swap-row">
-            <span class="text-grey-7">{{ $t('swap.poolFee') }}</span>
+            <span class="swap-muted">{{ $t('swap.poolFee') }}</span>
             <span class="text-weight-medium" data-testid="swap-pool-fee">
               {{ poolFeeText }}
             </span>
           </div>
           <div class="swap-row">
-            <span class="text-grey-7">
+            <span class="swap-muted">
               {{ $t('swap.minimumReceived') }}
             </span>
             <span
@@ -290,13 +285,13 @@
             </span>
           </div>
           <div class="swap-row">
-            <span class="text-grey-7">{{ $t('swap.networkFee') }}</span>
+            <span class="swap-muted">{{ $t('swap.networkFee') }}</span>
             <span class="text-weight-medium" data-testid="swap-network-fee">
               {{ $t(feeLine.key, feeLine.params) }}
             </span>
           </div>
           <div v-if="interfaceFeeText" class="swap-row">
-            <span class="text-grey-7">
+            <span class="swap-muted">
               {{ $t('swap.interfaceFee', { rate: interfaceFeeRate }) }}
             </span>
             <span class="text-weight-medium" data-testid="swap-interface-fee">
@@ -308,7 +303,7 @@
             class="swap-row"
             data-testid="swap-approval-needed"
           >
-            <span class="text-grey-7">{{ $t('swap.approval') }}</span>
+            <span class="swap-muted">{{ $t('swap.approval') }}</span>
             <span class="text-weight-medium text-right">
               {{
                 $t('swap.approvalNeeded', {
@@ -318,7 +313,7 @@
               }}
             </span>
           </div>
-        </q-card>
+        </UiCard>
 
         <!-- Why the swap cannot go ahead, in plain words -->
         <div
@@ -328,20 +323,20 @@
           role="alert"
           data-testid="swap-problem"
         >
-          <q-icon name="error_outline" size="16px" class="q-mr-xs" />
+          <UiIcon name="error_outline" size="16px" class="q-mr-xs" />
           <span>{{ $t(problem.key, problem.params ?? {}) }}</span>
         </div>
 
         <div
           v-if="failureDiagnostic"
-          class="text-caption text-grey-7 q-mb-sm"
+          class="text-caption swap-muted q-mb-sm"
           data-testid="swap-failure-diagnostic"
         >
           {{ $t('swap.failureDiagnostic', failureDiagnostic) }}
         </div>
 
         <!-- Confirm step -->
-        <q-card
+        <UiCard
           v-if="phase === 'review' && quote"
           flat
           bordered
@@ -355,7 +350,7 @@
           <div class="text-subtitle2 text-weight-bold q-mb-xs">
             {{ $t('swap.reviewTitle') }}
           </div>
-          <q-linear-progress
+          <UiProgress
             v-if="reviewing"
             indeterminate
             class="q-mb-sm"
@@ -383,7 +378,7 @@
               $t('swap.reviewMove', { amount: moveText, unit: nativeSymbol })
             }}
           </div>
-          <div class="text-caption text-grey-7 q-mt-xs">
+          <div class="text-caption swap-muted q-mt-xs">
             {{ $t('swap.reviewNote', { seconds: deadlineSeconds }) }}
           </div>
           <div
@@ -395,16 +390,15 @@
             {{ $t('swap.reviewStale') }}
           </div>
           <div class="row q-gutter-sm q-mt-sm">
-            <q-btn
+            <UiButton
               flat
               no-caps
-              color="grey-8"
-              class="col"
+              class="col swap-muted"
               :label="$t('swap.back')"
               data-testid="swap-back-btn"
               @click="backToForm"
             />
-            <q-btn
+            <UiButton
               unelevated
               no-caps
               color="primary"
@@ -416,10 +410,10 @@
               @click="confirm"
             />
           </div>
-        </q-card>
+        </UiCard>
 
         <!-- Progress -->
-        <q-card
+        <UiCard
           v-else-if="phase === 'working'"
           flat
           bordered
@@ -428,23 +422,18 @@
           data-testid="swap-progress"
         >
           <div class="row items-center q-gutter-x-sm">
-            <q-spinner color="primary" size="20px" />
+            <UiSpinner color="primary" size="20px" />
             <span class="text-body2 text-weight-medium">
               {{ $t(progressKey, progressParams) }}
             </span>
           </div>
-          <q-linear-progress
-            indeterminate
-            color="primary"
-            class="q-mt-sm"
-            rounded
-          />
-          <div class="text-caption text-grey-7 q-mt-xs">
+          <UiProgress indeterminate color="primary" class="q-mt-sm" rounded />
+          <div class="text-caption swap-muted q-mt-xs">
             {{ $t('swap.progressKeepOpen') }}
           </div>
-        </q-card>
+        </UiCard>
 
-        <q-btn
+        <UiButton
           v-else
           unelevated
           no-caps
@@ -473,6 +462,16 @@ import {
   shallowRef,
   watch,
 } from 'vue'
+import {
+  UiButton,
+  UiCard,
+  UiIcon,
+  UiInput,
+  UiProgress,
+  UiSelect,
+  UiSkeleton,
+  UiSpinner,
+} from 'src/components/ui'
 import {
   quoteIsFresh,
   readTokenBalance,
@@ -557,6 +556,16 @@ const FAILURE_KEYS: Record<SwapFailure, string> = {
 
 export default defineComponent({
   name: 'EvmSwapPanel',
+  components: {
+    UiButton,
+    UiCard,
+    UiIcon,
+    UiInput,
+    UiProgress,
+    UiSelect,
+    UiSkeleton,
+    UiSpinner,
+  },
   props: {
     /** Canonical chain identifier of the wallet being shown. */
     chainIdentifier: { type: String, required: true },
@@ -687,7 +696,7 @@ export default defineComponent({
         label: token.testToken
           ? `${symbolOf(token)} · ${testTokenLabel}`
           : symbolOf(token),
-        value,
+        value: String(value),
       }))
     const locked = computed(
       () => phase.value === 'working' || phase.value === 'review',
@@ -1594,6 +1603,9 @@ export default defineComponent({
 .evm-swap-panel {
   width: 100%;
   margin: 0 auto;
+}
+.swap-muted {
+  color: var(--q-color-text-secondary);
 }
 .swap-card {
   border-radius: 12px;

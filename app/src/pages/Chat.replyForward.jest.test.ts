@@ -106,13 +106,12 @@ describe('Chat Reply and Forward flows', () => {
           $route: { params: { address: PEER } },
           $router: { push: jest.fn() },
           $t: (k: string) => k,
-          $q: {
-            platform: { is: { mobile: false } },
-            dark: { isActive: false },
-          },
         },
         stubs: {
-          QScrollArea: {
+          UiPageContainer: { template: '<div><slot /></div>' },
+          UiPage: { template: '<div><slot /></div>' },
+          UiFooter: { template: '<div><slot /></div>' },
+          UiScrollArea: {
             template: '<div><slot /></div>',
             methods: {
               getScrollTarget: () => ({ scrollTop: 0, scrollHeight: 0 }),

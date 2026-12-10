@@ -6,7 +6,7 @@
       class="row justify-center q-py-sm"
       data-testid="balance-breakdown-loading"
     >
-      <q-spinner size="20px" color="primary" />
+      <UiSpinner size="20px" color="primary" />
     </div>
     <div
       v-else-if="state === 'unavailable'"
@@ -96,6 +96,7 @@
 <script lang="ts">
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { activeChain } from '@frank/wallet/chain'
+import { UiSpinner } from 'src/components/ui'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 import {
   breakdownFromParts,
@@ -114,6 +115,7 @@ import { shortAddress } from 'src/utils/short-address'
  */
 export default defineComponent({
   name: 'BalanceBreakdown',
+  components: { UiSpinner },
   setup() {
     const { parts, refresh } = useBalance()
     const source = ref<

@@ -27,7 +27,7 @@ function componentDiagnostics(extraSource = ''): readonly ts.Diagnostic[] {
   return program.getSemanticDiagnostics(source)
 }
 
-it('uses the installed i18n, Quasar and router contracts alongside app properties', () => {
+it('uses the installed i18n and router contracts alongside app properties', () => {
   expect(
     componentDiagnostics().map(diagnostic =>
       ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
@@ -39,7 +39,6 @@ it('rejects invalid plugin arguments, app state types and absent custody globals
   const diagnostics = componentDiagnostics(`
 component.$t({});
 component.$router.push(123);
-component.$q.notify({ definitelyUnknownNotifyOption: true });
 component.$status.loaded = 'wrong';
 component.$wallet;
 component.$relay;
@@ -50,7 +49,7 @@ component.openURL('https://example.test');
     ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
   )
   expect(diagnostics.map(diagnostic => diagnostic.code)).toEqual([
-    2769, 2345, 2353, 2322, 2339, 2339, 2339, 2722,
+    2769, 2345, 2322, 2339, 2339, 2339, 2722,
   ])
   for (const property of ['$wallet', '$relay', '$indexer']) {
     expect(

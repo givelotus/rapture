@@ -36,15 +36,13 @@ for (const size of ['192x192', '512x512']) {
   const icon = manifest.icons.find(icon => icon.sizes === size)
   assert(icon && existsSync(new URL(icon.src, output)), `Missing ${size} icon`)
 }
-if (activeBrand.id === 'rapture') {
-  const signInPath = new URL('cashweb-sign-in-assets/sign-in.html', output)
-  assert.match(readFileSync(signInPath, 'utf8'), /id="cashweb-sign-in"/)
-  for (const asset of ['web.js', 'style.css']) {
-    assert.ok(
-      existsSync(new URL(asset, signInPath)),
-      `Missing CashWeb Sign-In asset: ${asset}`,
-    )
-  }
+const connectPath = new URL('connect-assets/connect.html', output)
+assert.match(readFileSync(connectPath, 'utf8'), /id="frank-connect"/)
+for (const asset of ['web.js', 'style.css']) {
+  assert.ok(
+    existsSync(new URL(asset, connectPath)),
+    `Missing browser-connect asset: ${asset}`,
+  )
 }
 const indexHtml = readFileSync(new URL('index.html', output), 'utf8')
 if (activeBrand.defaultColorScheme === 'dark') {
@@ -188,9 +186,9 @@ assert(
 assert.equal(routes[0].handler, 'index.html')
 assert.ok(
   precache.every(
-    entry => !String(entry.url ?? entry).includes('cashweb-sign-in-assets/'),
+    entry => !String(entry.url ?? entry).includes('connect-assets/'),
   ),
-  'CashWeb Sign-In assets must stay outside the application precache',
+  'browser-connect assets must stay outside the application precache',
 )
 // Workbox matches navigation exclusions against pathname + search. Inspect the
 // generated patterns so gateway portals still reach the server after PWA install.
@@ -205,9 +203,9 @@ for (const path of [
   '/onboard/claim/claim-token',
   '/onboard/claim/claim-token?source=email',
   '/docs',
-  '/sign-in',
-  '/sign-in?unexpected=1',
-  '/cashweb-sign-in-assets/sign-in.html',
+  '/connect',
+  '/connect?unexpected=1',
+  '/connect-assets/connect.html',
   '/docs/',
   '/docs/guide/introduction.html',
   '/downloads/frank-extension-chrome.zip',
@@ -236,6 +234,10 @@ for (const path of [
     `App navigation excluded from app shell: ${path}`,
   )
 }
+assert(
+  !existsSync(new URL('docs', output)),
+  'Built PWA must not bundle static /docs/ (docs are hosted on the marketing site)',
+)
 const urls = new Set(precache.map(entry => entry.url))
 assert(urls.has('index.html'))
 for (const url of urls) {

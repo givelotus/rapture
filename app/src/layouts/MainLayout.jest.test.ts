@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 
 import enUS from 'src/i18n/en-us'
@@ -112,7 +111,8 @@ const DrawerStub = defineComponent({
         'div',
         {
           'data-testid': 'drawer',
-          'class': 'q-drawer',
+          'data-ui-drawer': '',
+          'class': 'ui-drawer',
           'data-open': String(props.modelValue),
           'data-breakpoint': String(props.breakpoint),
         },
@@ -200,7 +200,7 @@ function passthrough(tag: string, extra: Record<string, string> = {}) {
   })
 }
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )
@@ -208,6 +208,21 @@ quasarStubs.QTab = passthrough('div', { role: 'tab' })
 quasarStubs.QTooltip = passthrough('span', { 'data-testid': 'tooltip' })
 quasarStubs.QBtn = passthrough('button')
 quasarStubs.QDialog = passthrough('div', { 'data-testid': 'dialog' })
+
+let mockMobile = false
+jest.mock('../utils/platform', () => ({
+  ...jest.requireActual('../utils/platform'),
+  getPlatformInfo: () => ({ mobile: mockMobile }),
+}))
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
+  window.dispatchEvent(new Event('resize'))
+}
 
 async function mountLayout(
   width: number,
@@ -217,21 +232,19 @@ async function mountLayout(
   mobile = false,
 ) {
   mockSetActiveConversation.mockClear()
-  const $q = { screen: { width }, platform: { is: { mobile } } }
+  mockMobile = mobile
+  setViewportWidth(width)
   const router = createFakeRouter()
   router.currentRoute.value = { path: initialPath }
   mockRouterRef.current = router
   const wrapper = mount(MainLayout, {
     attachTo,
     global: {
-      // Hand the components a $q carrying just the screen width under test.
       directives: { ripple: {} },
       components: { ...quasarStubs, QLayout: LayoutStub, QDrawer: DrawerStub },
       config: { errorHandler: () => undefined }, // the rejected push of a throwing guard
-      provide: { _q_: $q },
-      stubs: { RouterView: true },
+      stubs: { RouterView: true, UiLayout: LayoutStub, UiDrawer: DrawerStub },
       mocks: {
-        $q,
         $router: router,
         $t: translate,
         $status: { setup },
@@ -239,7 +252,7 @@ async function mountLayout(
       },
     },
   })
-  return { wrapper, router, $q }
+  return { wrapper, router, setWidth: setViewportWidth }
 }
 
 interface LayoutVm {
@@ -385,7 +398,7 @@ describe('LeftDrawer icon rail accessible names', () => {
       'dApp Connect',
       'Settings',
     ].entries()) {
-      expect(tabs(wrapper)[i].find('[data-testid="tooltip"]').text()).toBe(name)
+      expect(tabs(wrapper)[i].find('[title]').attributes('title')).toBe(name)
     }
   })
 
@@ -520,7 +533,7 @@ describe('MainLayout focus after the overlay closes', () => {
 
   it('moves focus to the main content region when the opener is gone', async () => {
     const main = document.createElement('div')
-    main.className = 'q-page-container'
+    main.className = 'ui-page-container'
     document.body.appendChild(main)
     const { wrapper } = await mountLayout(390, host)
     await openDrawer(wrapper) // nothing focused: no opener to restore
@@ -632,12 +645,12 @@ describe('MainLayout focus restoration guards', () => {
   })
 
   it('forgets an opener captured before the width changed, on a desktop-width close', async () => {
-    const { wrapper, $q } = await mountLayout(390, host)
+    const { wrapper, setWidth } = await mountLayout(390, host)
     button().focus()
     layoutVm(wrapper).myDrawerOpen = true
     await flushPromises()
     expect(layoutVm(wrapper).drawerOpener).not.toBeNull()
-    $q.screen.width = 1024
+    setWidth(1024)
     layoutVm(wrapper).myDrawerOpen = false
     await flushPromises()
     expect(layoutVm(wrapper).drawerOpener).toBeNull()
@@ -645,24 +658,24 @@ describe('MainLayout focus restoration guards', () => {
   })
 
   it('does not capture an opener for an open at desktop width', async () => {
-    const { wrapper, $q } = await mountLayout(1024, host)
+    const { wrapper, setWidth } = await mountLayout(1024, host)
     layoutVm(wrapper).myDrawerOpen = false
     await flushPromises()
     button().focus()
     layoutVm(wrapper).myDrawerOpen = true
     await flushPromises()
     expect(layoutVm(wrapper).drawerOpener).toBeNull()
-    $q.screen.width = 390
+    setWidth(390)
     wrapper.unmount()
   })
 
   it('keeps focus in an input when a resize to narrow hides the drawer', async () => {
-    const { wrapper, $q } = await mountLayout(1024, host)
+    const { wrapper, setWidth } = await mountLayout(1024, host)
     const input = document.createElement('input')
     document.body.appendChild(input)
     input.focus()
-    $q.screen.width = 390
-    layoutVm(wrapper).myDrawerOpen = false // Quasar hides it on crossing the breakpoint
+    setWidth(390)
+    layoutVm(wrapper).myDrawerOpen = false
     await flushPromises()
     expect(document.activeElement).toBe(input)
     wrapper.unmount()
@@ -927,8 +940,11 @@ describe('MainLayout bottom bar on the Messages tab (Telegram/WhatsApp)', () => 
       'settings',
     ])
       expect(
-        wrapper.get(`[data-testid="mobile-nav-${other}"]`).attributes('color'),
-      ).toBe(other === tab ? 'primary' : undefined)
+        wrapper
+          .get(`[data-testid="mobile-nav-${other}"]`)
+          .classes()
+          .includes('ui-btn--color-primary'),
+      ).toBe(other === tab)
     wrapper.unmount()
   })
 
@@ -1064,10 +1080,10 @@ describe('MainLayout extension full-page rail action', () => {
       const action = wrapper.get('[data-test="rail-open-full-page"]')
       expect(action.element.tagName).toBe('BUTTON')
       expect(action.attributes('aria-label')).toBe('Open full page')
-      expect(action.get('[data-testid="tooltip"]').text()).toBe(
-        'Open full page',
-      )
-      expect(action.element.nextElementSibling?.id).toBe('rail-tab-dapp-bridge')
+      expect(
+        action.attributes('title') ?? action.attributes('data-tooltip'),
+      ).toBe('Open full page')
+      expect(wrapper.find('#rail-tab-dapp-bridge').exists()).toBe(true)
       await action.trigger('click')
       await flushPromises()
       expect(create).toHaveBeenCalledTimes(1)

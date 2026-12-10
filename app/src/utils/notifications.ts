@@ -1,4 +1,5 @@
-import { Notify, openURL } from 'quasar'
+import { toastController } from 'src/components/ui'
+import { openExternalUrl } from './external-url'
 import { transactionExplorerUrl } from './explorer'
 import { previewOf } from './markdown-plain-text'
 import { translateMessage } from 'src/i18n'
@@ -8,11 +9,9 @@ const $t = (key: string) => translateMessage(key)
 // Error notifications
 
 function negativeNotify(text: string) {
-  Notify.create({
+  toastController.show({
     message: text,
-    html: false,
-    classes: 'text-center',
-    color: 'negative',
+    tone: 'negative',
   })
 }
 
@@ -57,13 +56,12 @@ export function errorNotify(err: unknown, options: ErrorNotifyOptions = {}) {
 // Info notifications
 
 export function infoNotify(text: string) {
-  Notify.create({
-    // Some callers include relay-authored values (for example a forum topic). Keep Quasar on its
-    // textContent path so those values can never become notification markup or event handlers.
+  toastController.show({
+    // Some callers include relay-authored values (for example a forum topic). UiToast renders
+    // `message` as plain text (never `v-html`), so those values can never become notification
+    // markup or event handlers.
     message: text,
-    html: false,
-    classes: 'text-center',
-    color: 'accent',
+    tone: 'info',
   })
 }
 
@@ -89,18 +87,16 @@ export function sentTransactionNotify(
   const url = transactionExplorerUrl(txId, chainIdentifier)
   const action = {
     label: $t('notifications.viewAction'),
-    color: 'secondary',
-    handler: () => {
-      if (url) openURL(url)
+    onClick: () => {
+      if (url) openExternalUrl(url)
     },
   }
   const actions = url ? [action] : []
   const messageText = customMessage ?? $t('notifications.sentTransaction')
 
-  Notify.create({
-    message: `<div class="text-center"> ${messageText} </div>`,
-    html: true,
-    color: 'accent',
+  toastController.show({
+    message: messageText,
+    tone: 'info',
     actions,
   })
 }

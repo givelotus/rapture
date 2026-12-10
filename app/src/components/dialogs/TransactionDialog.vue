@@ -1,21 +1,21 @@
 <template>
-  <q-card class="dialog-medium">
-    <q-card-section class="row items-center q-pb-none">
+  <UiCard class="dialog-medium">
+    <UiCardSection class="row items-center q-pb-none">
       <div class="text-h6 text-weight-medium">
         {{ title }}
       </div>
       <div class="col" />
-      <q-btn
+      <UiButton
         icon="close"
         flat
         round
         dense
-        v-close-popup
         :aria-label="$t('close')"
+        @click="closeDialog"
       />
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section
+    <UiCardSection
       v-for="(group, index) in stealthGroups"
       :key="group.ephemeralPubKey || index"
       data-testid="stealth-transaction-group"
@@ -29,42 +29,44 @@
       <div class="text-weight-bold" data-testid="stealth-transaction-total">
         {{ groupTotal(group) }}
       </div>
-      <q-list separator>
-        <q-item
+      <UiList separator>
+        <UiListItem
           v-for="(tx, txIndex) in group.transactions"
           :key="tx.txHash || txIndex"
         >
-          <q-item-section>
-            <q-item-label>{{
+          <div>
+            {{
               tx.valueWei !== undefined
                 ? groupValue(tx.valueWei, group)
                 : $t('transactionDialog.valueUnavailable')
-            }}</q-item-label>
-            <q-item-label v-if="tx.state" caption>{{
-              $t(`chatMessageStealth.outboundState.${tx.state}`)
-            }}</q-item-label>
-            <q-item-label v-if="tx.destinationAddress" caption>{{
+            }}
+          </div>
+          <div v-if="tx.state" class="text-caption tx-muted">
+            {{ $t(`chatMessageStealth.outboundState.${tx.state}`) }}
+          </div>
+          <div v-if="tx.destinationAddress" class="text-caption tx-muted">
+            {{
               $t('transactionDialog.sentTo', { address: tx.destinationAddress })
-            }}</q-item-label>
-            <q-item-label>
-              <a
-                v-if="
-                  tx.txHash &&
-                  group.chainIdentifier &&
-                  transactionExplorerUrl(tx.txHash, group.chainIdentifier)
-                "
-                :href="transactionExplorerUrl(tx.txHash, group.chainIdentifier)"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ tx.txHash }}</a
-              >
-              <span v-else>{{
-                tx.txHash || $t('transactionDialog.transactionUnavailable')
-              }}</span>
-            </q-item-label>
-          </q-item-section>
-          <q-item-section v-if="tx.txHash" side>
-            <q-btn
+            }}
+          </div>
+          <div>
+            <a
+              v-if="
+                tx.txHash &&
+                group.chainIdentifier &&
+                transactionExplorerUrl(tx.txHash, group.chainIdentifier)
+              "
+              :href="transactionExplorerUrl(tx.txHash, group.chainIdentifier)"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ tx.txHash }}</a
+            >
+            <span v-else>{{
+              tx.txHash || $t('transactionDialog.transactionUnavailable')
+            }}</span>
+          </div>
+          <template v-if="tx.txHash" #side>
+            <UiButton
               flat
               round
               dense
@@ -72,14 +74,14 @@
               :aria-label="$t('a11y.copyTxHash')"
               @click="copyTxHash(tx.txHash)"
             />
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-card-section>
+          </template>
+        </UiListItem>
+      </UiList>
+    </UiCardSection>
 
-    <q-card-section v-if="stampPayments.length" class="q-pt-sm q-pb-xs">
-      <div class="q-pa-md bg-grey-1 rounded-borders">
-        <div class="text-caption text-grey-7">
+    <UiCardSection v-if="stampPayments.length" class="q-pt-sm q-pb-xs">
+      <div class="q-pa-md stamp-summary-card rounded-borders">
+        <div class="text-caption tx-muted">
           {{ $t('transactionDialog.totalStampPayment') }}
           <span v-if="stampStatus" data-testid="stamp-transaction-status">
             — {{ $t(`transactionDialog.stampState.${stampStatus}`) }}</span
@@ -89,64 +91,61 @@
           {{ formattedTotal }}
         </div>
       </div>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-section v-if="stampPayments.length" class="q-pt-none q-pb-none">
-      <q-list separator class="rounded-borders">
-        <q-item
+    <UiCardSection v-if="stampPayments.length" class="q-pt-none q-pb-none">
+      <UiList separator class="rounded-borders">
+        <UiListItem
           v-for="(payment, idx) in stampPayments"
           :key="payment.txHash"
           class="q-px-none q-py-sm"
         >
-          <q-item-section>
-            <div class="row items-center justify-between no-wrap">
-              <q-item-label overline class="text-weight-bold text-uppercase">
-                {{ $t('transactionDialog.stampPaymentN', { n: idx + 1 }) }}
-              </q-item-label>
-              <span class="text-weight-bold text-body2">{{
-                formatValue(payment.valueWei)
-              }}</span>
+          <div class="row items-center justify-between no-wrap">
+            <div class="text-caption text-weight-bold text-uppercase">
+              {{ $t('transactionDialog.stampPaymentN', { n: idx + 1 }) }}
             </div>
-            <q-item-label caption lines="1" class="q-mt-xs">
-              {{
-                $t('transactionDialog.sentTo', {
-                  address: payment.destinationAddress,
-                })
-              }}
-            </q-item-label>
-            <q-item-label lines="1" class="q-mt-xs">
-              <a
-                v-if="stampExplorerUrl(payment.txHash)"
-                :href="stampExplorerUrl(payment.txHash)"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="ellipsis block text-primary"
-                >{{ payment.txHash }}</a
-              >
-              <span
-                v-else
-                class="text-caption text-grey-7 ellipsis block"
-                data-testid="local-chain-notice"
-              >
-                {{ payment.txHash }} ({{
-                  $t('transactionDialog.localChainNotice')
-                }})
-              </span>
-            </q-item-label>
-          </q-item-section>
-          <q-item-section side class="q-pl-sm">
-            <div class="row items-center no-wrap q-gutter-xs">
-              <q-btn
+            <span class="text-weight-bold text-body2">{{
+              formatValue(payment.valueWei)
+            }}</span>
+          </div>
+          <div class="text-caption tx-muted ellipsis q-mt-xs">
+            {{
+              $t('transactionDialog.sentTo', {
+                address: payment.destinationAddress,
+              })
+            }}
+          </div>
+          <div class="q-mt-xs">
+            <a
+              v-if="stampExplorerUrl(payment.txHash)"
+              :href="stampExplorerUrl(payment.txHash)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ellipsis block text-primary"
+              >{{ payment.txHash }}</a
+            >
+            <span
+              v-else
+              class="text-caption tx-muted ellipsis block"
+              data-testid="local-chain-notice"
+            >
+              {{ payment.txHash }} ({{
+                $t('transactionDialog.localChainNotice')
+              }})
+            </span>
+          </div>
+          <template #side>
+            <div class="row items-center no-wrap q-gutter-xs q-pl-sm">
+              <UiButton
                 flat
                 round
                 dense
                 icon="content_copy"
+                :tooltip="$t('transactionDialog.copyTxHash')"
                 :aria-label="$t('a11y.copyTxHash')"
                 @click="copyTxHash(payment.txHash)"
-              >
-                <q-tooltip>{{ $t('transactionDialog.copyTxHash') }}</q-tooltip>
-              </q-btn>
-              <q-btn
+              />
+              <UiButton
                 v-if="stampExplorerUrl(payment.txHash)"
                 flat
                 round
@@ -157,28 +156,25 @@
                 target="_blank"
               />
             </div>
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-card-section>
+          </template>
+        </UiListItem>
+      </UiList>
+    </UiCardSection>
 
     <!-- Legacy / UTXO outpoints if present -->
     <template v-if="outpoints.length">
-      <q-card-section class="q-pt-sm">
-        <q-tabs v-model="tab" class="text-primary">
-          <q-tab v-for="n in outpoints.length" :key="n" :name="n" :label="n" />
-        </q-tabs>
-        <q-tab-panels v-model="tab" animated>
-          <q-tab-panel
+      <UiCardSection class="q-pt-sm">
+        <UiTabs v-model="tab" :items="outpointTabItems">
+          <template
             v-for="(outpoint, idx) in outpoints"
             :key="outpoint.txId"
-            :name="idx + 1"
+            #[`panel-${idx+1}`]
           >
-            <q-item-section class="q-py-md">
+            <div class="column q-py-md q-gutter-xs">
               <span class="text-bold">
                 {{ $t('transactionDialog.txId') }}
               </span>
-              <q-item-label>
+              <div>
                 <a
                   v-if="stampExplorerUrl(outpoint.txId)"
                   :href="stampExplorerUrl(outpoint.txId)"
@@ -188,41 +184,47 @@
                 >
                 <span
                   v-else
-                  class="text-caption text-grey-7"
+                  class="text-caption tx-muted"
                   data-testid="local-chain-notice-outpoint"
                 >
                   {{ outpoint.txId }} ({{
                     $t('transactionDialog.localChainNotice')
                   }})
                 </span>
-              </q-item-label>
+              </div>
               <span class="text-bold">
                 {{ $t('transactionDialog.txType') }}
               </span>
-              <q-item-label>{{ outpoint.type }}</q-item-label>
+              <div>{{ outpoint.type }}</div>
               <span class="text-bold">
                 {{ $t('transactionDialog.txAddress') }}
               </span>
-              {{ extractAddress(outpoint.address) }}
+              <div>{{ extractAddress(outpoint.address) }}</div>
               <span class="text-bold">
                 {{ $t('transactionDialog.txAmount') }}
               </span>
-              {{ outpoint.satoshis }}
-            </q-item-section>
-          </q-tab-panel>
-        </q-tab-panels>
-      </q-card-section>
+              <div>{{ outpoint.satoshis }}</div>
+            </div>
+          </template>
+        </UiTabs>
+      </UiCardSection>
     </template>
 
-    <q-card-actions align="right" class="q-pa-md">
-      <q-btn flat :label="$t('close')" color="primary" v-close-popup no-caps />
-    </q-card-actions>
-  </q-card>
+    <UiCardActions align="right" class="q-pa-md">
+      <UiButton
+        flat
+        :label="$t('close')"
+        color="primary"
+        no-caps
+        @click="closeDialog"
+      />
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
-import { copyToClipboard } from 'quasar'
+import { copyToClipboard } from 'src/utils/clipboard'
 import { toDisplayAddress } from 'src/utils/address'
 import { Utxo } from '@frank/cashweb/types/utxo'
 import { transactionExplorerUrl } from 'src/utils/explorer'
@@ -230,6 +232,17 @@ import type { StealthTransactionGroup } from 'src/utils/stealth-transaction-deta
 import { infoNotify } from 'src/utils/notifications'
 import { translateMessage } from 'src/i18n'
 import { activeChain } from '@frank/wallet/chain'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiList,
+  UiListItem,
+  UiTabs,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 // `toDisplayAddress` (Lotus-only) is left as-is here rather than swapped for `activeChain`
 // (ticket #44): this dialog's `outpoints` prop is always `[]` for Monad-sourced messages
@@ -241,6 +254,16 @@ import { activeChain } from '@frank/wallet/chain'
 // ticket's scope; see `stores/chats.ts`'s "Decision (#42)" note).
 
 export default defineComponent({
+  components: {
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiList,
+    UiListItem,
+    UiTabs,
+  },
+  emits: ['close'],
   props: {
     title: {
       type: String,
@@ -268,10 +291,21 @@ export default defineComponent({
   },
   data() {
     return {
-      tab: 1,
+      tab: '1',
     }
   },
-  setup() {
+  setup(_props, { emit }) {
+    const popupClose = usePopupClose()
+    const closeDialog = () => {
+      if (popupClose) {
+        popupClose()
+      }
+      emit('close')
+      if (!popupClose && uiOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    }
+
     const copyTxHash = async (txHash: string) => {
       try {
         await copyToClipboard(txHash)
@@ -282,6 +316,7 @@ export default defineComponent({
     }
 
     return {
+      closeDialog,
       copyTxHash,
       // Stamp payments and outpoints carry no network of their own: they are paid on the
       // installed stamp network, whose units this dialog already shows them in.
@@ -320,6 +355,12 @@ export default defineComponent({
     }
   },
   computed: {
+    outpointTabItems() {
+      return this.outpoints.map((_outpoint, idx) => ({
+        value: String(idx + 1),
+        label: String(idx + 1),
+      }))
+    },
     formattedTotal(): string {
       const total = this.stampPayments.reduce(
         (sum, payment) => sum + payment.valueWei,
@@ -330,3 +371,12 @@ export default defineComponent({
   },
 })
 </script>
+
+<style scoped>
+.stamp-summary-card {
+  background-color: var(--ui-surface-subtle, var(--q-color-bg-surface));
+}
+.tx-muted {
+  color: var(--q-color-text-secondary, var(--q-color-text));
+}
+</style>

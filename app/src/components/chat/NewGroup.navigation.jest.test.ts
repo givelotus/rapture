@@ -9,18 +9,14 @@ import {
   RouterView,
 } from 'vue-router'
 const runtime = globalThis as typeof globalThis & {
-  Vue: typeof import('vue')
-  Quasar: typeof import('quasar')
+  ResizeObserver: typeof ResizeObserver
 }
-runtime.Vue = jest.requireActual('vue')
 runtime.ResizeObserver = class {
   observe = jest.fn()
   unobserve = jest.fn()
   disconnect = jest.fn()
 }
-jest.requireActual('quasar/dist/quasar.umd.prod.js')
-const quasar = runtime.Quasar
-const { QLayout, QInput, QBtn } = quasar
+import { UiCombobox, UiInput, UiLayout } from 'src/components/ui'
 import ChatList from './ChatList.vue'
 import NewGroup from '../../pages/NewGroup.vue'
 import NewGroupForm from './NewGroupForm.vue'
@@ -122,21 +118,11 @@ async function start(path = '/chat', history = createMemoryHistory()) {
   await router.push(path)
   await router.isReady()
   const wrapper = mount(
-    defineComponent({ render: () => h(QLayout, () => h(RouterView)) }),
+    defineComponent({ render: () => h(UiLayout, () => h(RouterView)) }),
     {
       attachTo: document.body,
       global: {
-        plugins: [
-          router,
-          [
-            quasar,
-            {
-              components: Object.fromEntries(
-                Object.entries(quasar).filter(([key]) => /^Q[A-Z]/.test(key)),
-              ),
-            },
-          ],
-        ],
+        plugins: [router],
         mocks: { $status: { setup: true }, $t: (key: string) => key },
       },
     },
@@ -171,13 +157,13 @@ it('opens the real group form from the toolbar, validates, selects a member, and
     expect(router.currentRoute.value.path).toBe('/new-group')
     expect(wrapper.get('[data-test="new-group-form"]').isVisible()).toBe(true)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
-    expect(wrapper.getComponent(QBtn).exists()).toBe(true)
+    expect(wrapper.find('button.ui-btn').exists()).toBe(true)
     expect(
       wrapper.get('[data-test="create-group-submit"]').attributes('disabled'),
     ).toBeDefined()
     await wrapper
       .getComponent(NewGroup)
-      .getComponent(QInput)
+      .getComponent(UiInput)
       .get('input')
       .setValue(' Team ')
     await wrapper.get('[data-test="group-contact-item"]').trigger('click')
@@ -249,7 +235,7 @@ it('keeps creation failures visible on the form', async () => {
   mockCreate.mockRejectedValueOnce(new Error('Relay unavailable'))
   const { wrapper, router } = await start('/new-group')
   try {
-    await wrapper.get('[data-test="group-name-input"]').setValue('Team')
+    await wrapper.get('[data-test="group-name-input"] input').setValue('Team')
     await wrapper.get('[data-test="create-group-submit"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('Relay unavailable')
@@ -308,7 +294,7 @@ it('does not redirect after leaving an in-flight creation', async () => {
     expect(
       wrapper.getComponent({ name: 'NewGroupForm' }).props('initialMembers'),
     ).toEqual(['0x1111111111111111111111111111111111111111'])
-    await wrapper.get('[data-test="group-name-input"]').setValue('Team')
+    await wrapper.get('[data-test="group-name-input"] input').setValue('Team')
     await wrapper.get('[data-test="create-group-submit"]').trigger('click')
     await router.push('/chat')
     await flushPromises()
@@ -359,10 +345,15 @@ it('prefers the installed home, offers discovered hosts, and selecting a foreign
         signal: expect.any(AbortSignal),
       }),
     )
-    await form.getComponent(quasar.QSelect).setValue('https://foreign.example')
+    await form
+      .getComponent(UiCombobox)
+      .vm.$emit('update:modelValue', 'https://foreign.example')
+    await flushPromises()
     expect(mockRelay()).toBe('https://relay.example')
     mockCreate.mockResolvedValueOnce({ id: 'foreign-group' })
-    await wrapper.get('[data-test="group-name-input"]').setValue('Foreign team')
+    await wrapper
+      .get('[data-test="group-name-input"] input')
+      .setValue('Foreign team')
     await wrapper.get('[data-test="create-group-submit"]').trigger('click')
     await flushPromises()
     expect(mockCreate).toHaveBeenCalledWith(
@@ -478,12 +469,14 @@ it('uses a manually typed relay origin even when Create is clicked without press
   mockCreate.mockResolvedValueOnce({ id: 'manual-host' })
   const { wrapper } = await start('/new-group')
   try {
-    await wrapper.get('[data-test="group-name-input"]').setValue('Manual host')
+    await wrapper
+      .get('[data-test="group-name-input"] input')
+      .setValue('Manual host')
     await wrapper
       .getComponent(NewGroupForm)
-      .getComponent(quasar.QSelect)
-      .get('input')
-      .setValue('https://manual.example/')
+      .getComponent(UiCombobox)
+      .vm.$emit('update:searchTerm', 'https://manual.example/')
+    await flushPromises()
     await wrapper.get('[data-test="create-group-submit"]').trigger('click')
     await flushPromises()
     expect(mockCreate).toHaveBeenCalledWith(
@@ -499,9 +492,9 @@ it("starts the price at the relay's minimum, refuses a lower one, and creates th
   const { wrapper } = await start('/new-group')
   try {
     expect(mockTerms).toHaveBeenCalledWith('https://relay.example')
-    const price = wrapper.get('[data-testid="group-write-price-input"]')
+    const price = wrapper.get('[data-testid="group-write-price-input"] input')
     expect((price.element as HTMLInputElement).value).toBe('0.000001')
-    await wrapper.get('[data-test="group-name-input"]').setValue('Priced')
+    await wrapper.get('[data-test="group-name-input"] input').setValue('Priced')
     await price.setValue('0.0000005')
     await flushPromises()
     expect(
@@ -524,7 +517,9 @@ it("does not create a group while the relay's price terms are unknown", async ()
   mockTerms.mockRejectedValue(new Error('offline'))
   const { wrapper } = await start('/new-group')
   try {
-    await wrapper.get('[data-test="group-name-input"]').setValue('No terms')
+    await wrapper
+      .get('[data-test="group-name-input"] input')
+      .setValue('No terms')
     await flushPromises()
     expect(
       wrapper.get('[data-test="create-group-submit"]').attributes('disabled'),
@@ -543,7 +538,9 @@ it('tells the creator when the group was created but its relay refused the price
   const { errorNotify } = jest.requireMock('../../utils/notifications')
   const { wrapper, router } = await start('/new-group')
   try {
-    await wrapper.get('[data-test="group-name-input"]').setValue('Refused')
+    await wrapper
+      .get('[data-test="group-name-input"] input')
+      .setValue('Refused')
     await flushPromises()
     await wrapper.get('[data-test="create-group-submit"]').trigger('click')
     await flushPromises()

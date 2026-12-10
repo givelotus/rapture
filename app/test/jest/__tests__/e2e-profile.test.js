@@ -158,7 +158,7 @@ function walletHtml({
 } = {}) {
   document.body.innerHTML = `<div data-testid="wallet-balance" title="${gross}">${display}</div>
     <div data-testid="wallet-available"><span title="${available}"></span></div>
-    <div class="q-field"><input value="${address}"><button data-testid="wallet-copy-address"></button></div>${extra}`
+    <div class="ui-input"><input value="${address}"><button data-testid="wallet-copy-address"></button></div>${extra}`
 }
 
 function domPage() {
@@ -232,7 +232,7 @@ test('ordinary DOM exposes identity and receive address without a session import
   const { helper } = fixture()
   const page = domPage()
   document.body.innerHTML = `<div data-test="identity-address-input"><input value="${recipient}"></div>
-    <div class="q-field"><input value="${address}"><button data-testid="wallet-copy-address"></button></div>`
+    <div class="ui-input"><input value="${address}"><button data-testid="wallet-copy-address"></button></div>`
   await expect(helper.readPublicAccount(page)).resolves.toEqual({
     profile: recipient,
     receive: address,
@@ -243,7 +243,7 @@ test('public identity is read from the actual Quasar native input attribute', as
   const { helper } = fixture()
   const page = domPage()
   document.body.innerHTML = `<input data-test="identity-address-input" value="${recipient}">
-    <div class="q-field"><input value="${address}"><button data-testid="wallet-copy-address"></button></div>`
+    <div class="ui-input"><input value="${address}"><button data-testid="wallet-copy-address"></button></div>`
   await expect(helper.readPublicAccount(page)).resolves.toEqual({
     profile: recipient,
     receive: address,
@@ -315,7 +315,9 @@ test('capability paths, auth queries and URL userinfo do not enter evidence', ()
     helper.evidenceUrl(
       'https://user:password@relay.signet.mx/api/v1/chain-rpc/monad-testnet/cap/SECRET/rpc?token=TOKEN&signature=SIG&nonce=NONCE',
     ),
-  ).toBe('https://relay.signet.mx/api/v1/chain-rpc/monad-testnet/cap/[redacted]/rpc')
+  ).toBe(
+    'https://relay.signet.mx/api/v1/chain-rpc/monad-testnet/cap/[redacted]/rpc',
+  )
   expect(
     helper.evidenceUrl('wss://relay.signet.mx/mailbox/ws?token=SECRET'),
   ).toBe('wss://relay.signet.mx/mailbox/ws')

@@ -1,31 +1,29 @@
 <template>
   <div class="column full-height">
-    <q-scroll-area class="col">
-      <q-list>
-        <q-item>
-          <q-select
-            class="q-mx-sm q-pa-none"
-            v-model="sortMode"
-            :options="sortModes"
-            label="Sort"
-            style="width: 250px"
-            use-input
-          />
-        </q-item>
+    <UiScrollArea class="col">
+      <UiList>
+        <UiListItem>
+          <div class="full-width q-px-sm">
+            <UiCombobox
+              v-model="sortMode"
+              :options="sortModeOptions"
+              label="Sort"
+            />
+          </div>
+        </UiListItem>
 
-        <q-item>
-          <q-select
-            class="q-mx-sm q-pa-none"
-            v-model="duration"
-            :options="durations"
-            label="Duration"
-            style="width: 250px"
-            use-input
-          />
-        </q-item>
+        <UiListItem>
+          <div class="full-width q-px-sm">
+            <UiCombobox
+              v-model="durationKey"
+              :options="durationOptions"
+              label="Duration"
+            />
+          </div>
+        </UiListItem>
 
-        <q-item>
-          <div style="width: 250px" class="q-mx-sm">
+        <UiListItem>
+          <div class="full-width q-px-sm">
             <div class="row items-center justify-between q-mb-xs">
               <span class="text-caption text-weight-medium">{{
                 $t('forum.percentileFilter')
@@ -36,58 +34,57 @@
                 >{{ percentileLabel }}</span
               >
             </div>
-            <q-slider
+            <UiSlider
               v-model="sliderPercentile"
               :min="0"
               :max="100"
               :step="1"
-              color="primary"
               dense
+              :aria-label="$t('forum.percentileFilter')"
               data-test="forum-percentile-slider"
               @update:model-value="onSliderChange"
             />
             <div class="row q-gutter-xs q-mt-xs justify-between">
-              <q-btn
+              <UiButton
                 v-for="preset in percentilePresets"
                 :key="preset.value"
                 size="xs"
                 dense
                 flat
                 :color="
-                  currentPercentile === preset.value ? 'primary' : 'grey-7'
+                  currentPercentile === preset.value ? 'primary' : undefined
                 "
                 :label="preset.label"
                 @click="onSelectPercentile(preset.value)"
               />
             </div>
           </div>
-        </q-item>
+        </UiListItem>
 
-        <q-item>
-          <q-input
-            class="q-mx-sm q-pa-none"
-            v-model="threshold"
-            data-test="forum-threshold"
-            :label="`Vote Threshold (${chainUnit})`"
-            style="width: 250px"
-            use-input
-          />
-        </q-item>
-
-        <q-item>
-          <div style="width: 250px" class="q-mx-sm">
-            <q-input
+        <UiListItem>
+          <div class="full-width q-px-sm">
+            <UiInput
+              v-model="threshold"
               class="q-pa-none"
+              data-test="forum-threshold"
+              :label="`Vote Threshold (${chainUnit})`"
+            />
+          </div>
+        </UiListItem>
+
+        <UiListItem>
+          <div class="full-width q-px-sm">
+            <UiInput
               v-model="voteAmount"
+              class="q-pa-none"
               data-test="forum-vote-amount"
               data-testid="forum-vote-amount-input"
               :label="voteAmountLabel"
               :placeholder="defaultVoteAmountPlaceholder"
               clearable
-              use-input
             />
             <div class="row q-gutter-xs q-mt-xs justify-between">
-              <q-btn
+              <UiButton
                 v-for="preset in voteAmountPresets"
                 :key="preset.label"
                 size="xs"
@@ -95,7 +92,7 @@
                 flat
                 no-caps
                 :color="
-                  isVoteAmountPresetActive(preset.value) ? 'primary' : 'grey-7'
+                  isVoteAmountPresetActive(preset.value) ? 'primary' : undefined
                 "
                 :label="preset.label"
                 :data-test="`forum-vote-amount-preset-${
@@ -105,18 +102,18 @@
               />
             </div>
           </div>
-        </q-item>
+        </UiListItem>
 
-        <q-item>
-          <q-btn
+        <UiListItem>
+          <UiButton
             color="primary"
             class="q-mx-sm q-pa-sm"
             label="Create Post"
             to="/new-post"
           />
-        </q-item>
-      </q-list>
-    </q-scroll-area>
+        </UiListItem>
+      </UiList>
+    </UiScrollArea>
   </div>
 </template>
 
@@ -130,6 +127,16 @@ import { activeChain } from '@frank/wallet/chain'
 import { sortModes, SortMode } from '../../utils/sorting'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 import { showForumTopic } from 'src/utils/forum-topic'
+import {
+  UiButton,
+  UiCombobox,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiScrollArea,
+  UiSlider,
+} from 'src/components/ui'
+import type { UiComboboxOption } from 'src/components/ui'
 
 const DURATIONS = [
   { label: '1 Day', value: 1000 * 60 * 60 * 24 * 1 },
@@ -213,7 +220,15 @@ export default defineComponent({
       setVoteAmountDisplay: forum.setVoteAmountDisplay,
     }
   },
-  components: {},
+  components: {
+    UiButton,
+    UiCombobox,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiScrollArea,
+    UiSlider,
+  },
   data() {
     return {
       sortModes: sortModes,
@@ -371,6 +386,26 @@ export default defineComponent({
     },
     selectedTopic(): string {
       return this.storeSelectedTopic
+    },
+    sortModeOptions(): UiComboboxOption[] {
+      return this.sortModes.map(mode => ({ value: mode, label: mode }))
+    },
+    durationOptions(): UiComboboxOption[] {
+      return this.durations.map(item => ({
+        value: String(item.value),
+        label: item.label,
+      }))
+    },
+    durationKey: {
+      set(newVal?: string) {
+        const match = this.durations.find(
+          item => String(item.value) === String(newVal ?? ''),
+        )
+        this.duration = match
+      },
+      get(): string {
+        return this.duration ? String(this.duration.value) : ''
+      },
     },
     duration: {
       set(newVal?: { label: string; value: number }) {

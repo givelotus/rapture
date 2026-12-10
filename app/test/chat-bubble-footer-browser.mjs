@@ -50,14 +50,28 @@ const stubs = {
 }
 const bundle = await build({
   stdin: {
-    contents: `import {createApp, h, nextTick} from 'vue'; import * as q from 'quasar'; import messages from './app/src/i18n/en-us/index.ts'; import Suffix from './app/src/components/chat/messages/ChatMessageSuffix.vue';
-    const bubble = (size, m) => h('div', {class: 'bubble', 'data-case': m.name, style: 'width:100%'}, [h(q.QChatMessage, {sent: m.outbound, size, bgColor: m.outbound ? 'message-sent' : 'message-received', textColor: m.outbound ? 'message-sent-text' : 'message-received-text'}, () => h('div', {class: 'chat-message-body'}, [h('span', {class: 'chat-message-text', innerHTML: '<p>' + m.text + '</p>'}), h(Suffix, {inline: true, stamp: '07:38:55', stampDatetime: '2026-10-21T07:38:55Z', amount: '0.4688 MONT', outbound: m.outbound, status: m.status, waitingForPreviousPayment: !!m.waiting, waitingBlocks: m.blocks ?? -1, failureReason: m.failureReason ?? '', paymentSummary: m.summary ?? ''})]))]);
+    contents: `import {createApp, h, nextTick} from 'vue'; import messages from './app/src/i18n/en-us/index.ts'; import Suffix from './app/src/components/chat/messages/ChatMessageSuffix.vue';
+    const bubble = (size, m) => h('div', {class: 'bubble', 'data-case': m.name, style: 'width:100%'}, [
+      h('div', {class: ['q-message', m.outbound ? 'q-message-sent' : 'q-message-received']}, [
+        h('div', {class: ['q-message-container', m.outbound ? 'q-message-container--sent' : 'q-message-container--received']}, [
+          h('div', {class: 'chat-bubble-col', style: {width: ((Number(size) || 9) / 12) * 100 + '%'}}, [
+            h('div', {class: ['q-message-text', m.outbound ? 'q-message-text--sent' : 'q-message-text--received']}, [
+              h('div', {class: ['q-message-text-content', m.outbound ? 'q-message-text-content--sent' : 'q-message-text-content--received']}, [
+                h('div', {class: 'chat-message-body'}, [
+                  h('span', {class: 'chat-message-text', innerHTML: '<p>' + m.text + '</p>'}),
+                  h(Suffix, {inline: true, stamp: '07:38:55', stampDatetime: '2026-10-21T07:38:55Z', amount: '0.4688 MONT', outbound: m.outbound, status: m.status, waitingForPreviousPayment: !!m.waiting, waitingBlocks: m.blocks ?? -1, failureReason: m.failureReason ?? '', paymentSummary: m.summary ?? ''})
+                ])
+              ])
+            ])
+          ])
+        ])
+      ])
+    ]);
     globalThis.mountBubbles = async (width, size, cases) => {
       globalThis.previousApp?.unmount();
       document.body.innerHTML = '<main id="host"></main>';
       const host = document.getElementById('host'); host.style.width = width + 'px';
       const app = createApp({render: () => h('div', {class: 'q-pa-md column'}, cases.map(m => bubble(size, m)))});
-      app.use(q.Quasar, {components: Object.fromEntries(Object.entries(q).filter(([name]) => /^Q[A-Z]/.test(name)))});
       app.config.globalProperties.$t = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], messages) ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => String(params[name]));
       app.mount(host); globalThis.previousApp = app; await nextTick(); await document.fonts.ready; await new Promise(requestAnimationFrame);
     };`,
@@ -139,31 +153,35 @@ const bundle = await build({
 })
 
 const cssDirectory = join(root, 'app/src/css')
+const uiDirectory = join(root, 'app/src/components/ui')
 const appScss = reference
   ? fromReference('app/src/css/app.scss')
   : await readFile(join(cssDirectory, 'app.scss'), 'utf8')
 const appCss = sass.compileString(appScss, { loadPaths: [cssDirectory] }).css
-const quasarCss = await readFile(
-  join(root, 'node_modules/quasar/dist/quasar.prod.css'),
-  'utf8',
-)
-const iconCss = await readFile(
-  join(root, 'node_modules/@quasar/extras/material-icons/material-icons.css'),
-  'utf8',
-)
-const font = await readFile(
-  join(
-    root,
-    'node_modules/@quasar/extras/material-icons/web-font/flUhRq6tzZclQEJ-Vdg-IuiaDsNcIhQ8tQ.woff2',
-  ),
-)
+const uiStaticCss = sass.compileString(
+  await readFile(join(uiDirectory, 'ui-static.scss'), 'utf8'),
+  { loadPaths: [uiDirectory, cssDirectory] },
+).css
+const uiOverlaysCss = sass.compileString(
+  await readFile(join(uiDirectory, 'ui-overlays.scss'), 'utf8'),
+  { loadPaths: [uiDirectory, cssDirectory] },
+).css
+const bubbleShellCss = `
+.q-message { margin-bottom: 8px; }
+.q-message-container { display: flex; align-items: flex-end; flex-wrap: nowrap; }
+.q-message-container--sent { flex-direction: row-reverse; }
+.chat-bubble-col { flex: 0 0 auto; max-width: 100%; min-width: 0; }
+.q-message-text { word-break: break-word; padding: 8px; line-height: 1.2; position: relative; min-height: 48px; }
+.q-message-text--sent { background: var(--q-message-color-sent); color: var(--q-message-text-sent); }
+.q-message-text--received { background: var(--q-message-color); color: var(--q-message-text-received); }
+.q-message-text-content--sent { color: var(--q-message-text-sent); }
+.q-message-text-content--received { color: var(--q-message-text-received); }
+`
 const css = [
-  quasarCss,
-  iconCss.replace(
-    /url\([^)]*\)/g,
-    `url(data:font/woff2;base64,${font.toString('base64')})`,
-  ),
+  uiStaticCss,
+  uiOverlaysCss,
   appCss,
+  bubbleShellCss,
   ...styles,
   'body{margin:0;font-family:Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--q-chat-background)}',
 ].join('\n')

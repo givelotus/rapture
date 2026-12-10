@@ -1,9 +1,9 @@
 <template>
-  <div class="chat-layout-root column full-height overflow-hidden">
-    <q-header>
-      <q-toolbar class="q-pl-sm">
+  <div class="chat-layout-root column no-wrap full-height overflow-hidden">
+    <UiHeader>
+      <UiToolbar class="q-pl-sm">
         <template v-if="isGroupInfoPage">
-          <q-btn
+          <UiButton
             flat
             dense
             icon="arrow_back"
@@ -11,12 +11,12 @@
             data-test="group-info-back"
             @click="backFromGroupInfo"
           />
-          <q-toolbar-title>{{
-            $t('groupChat.groupInfoTitle')
-          }}</q-toolbar-title>
+          <div class="ui-toolbar__title">
+            {{ $t('groupChat.groupInfoTitle') }}
+          </div>
         </template>
         <template v-else-if="infoOpen">
-          <q-avatar
+          <UiAvatar
             rounded
             size="32px"
             :style="contactColorStyle"
@@ -25,12 +25,15 @@
             <img
               :src="profileAvatar(presentedAvatar, effectiveAddress || address)"
             />
-          </q-avatar>
-          <q-toolbar-title class="h6 ellipsis" data-testid="info-header-name">{{
-            targetProfile?.name || contactName
-          }}</q-toolbar-title>
+          </UiAvatar>
+          <div
+            class="ui-toolbar__title h6 ellipsis"
+            data-testid="info-header-name"
+          >
+            {{ resolvedProfileName(targetProfile?.name) || contactName }}
+          </div>
           <extension-popout-btn />
-          <q-btn
+          <UiButton
             flat
             round
             dense
@@ -44,7 +47,7 @@
         ChatMessageSuffixButtons.vue's own header) -- delete is only ever available here, never as
         an always-hoverable action on an ordinary message bubble. -->
         <template v-else-if="selectMode">
-          <q-btn
+          <UiButton
             class="q-px-sm"
             flat
             dense
@@ -52,14 +55,13 @@
             :aria-label="$t('a11y.exitSelectMode')"
             @click="selectMode = false"
           />
-          <q-toolbar-title class="h6">{{
-            $t('chatLayout.selectMessagesTitle')
-          }}</q-toolbar-title>
-          <q-space />
+          <div class="ui-toolbar__title h6 ellipsis chat-header-nowrap">
+            {{ $t('chatLayout.selectMessagesTitle') }}
+          </div>
           <extension-popout-btn />
         </template>
         <template v-else-if="!address">
-          <q-btn
+          <UiButton
             class="q-px-sm"
             flat
             dense
@@ -68,17 +70,16 @@
             :aria-label="$t('a11y.openNavigation')"
             :aria-expanded="myDrawerOpen"
           />
-          <q-toolbar-title class="h6">{{
-            $t('chatList.directMessages')
-          }}</q-toolbar-title>
-          <q-space />
+          <div class="ui-toolbar__title h6 ellipsis chat-header-nowrap">
+            {{ $t('chatList.directMessages') }}
+          </div>
           <extension-popout-btn />
         </template>
         <template v-else>
           <!-- Phones: the chat list is its own page, so the open conversation gets back, and
           only back: the navigation menu belongs to top-level pages. Wide: the chat list is
           beside it, so there is nothing to go back to and the menu stays. -->
-          <q-btn
+          <UiButton
             v-if="narrow"
             class="q-px-sm"
             flat
@@ -88,7 +89,7 @@
             data-testid="chat-back"
             @click="backToChats"
           />
-          <q-btn
+          <UiButton
             v-else
             class="q-px-sm"
             flat
@@ -100,20 +101,20 @@
             :aria-expanded="myDrawerOpen"
           />
           <!-- Several people: no one person's picture or key colour stands for all of them. -->
-          <q-avatar
+          <UiAvatar
             v-if="isGroup"
             rounded
-            color="white"
+            class="chat-header-group-avatar"
             text-color="primary"
             icon="group"
             data-testid="chat-header-group-avatar"
           />
-          <q-avatar v-else rounded :style="contactColorStyle">
+          <UiAvatar v-else rounded :style="contactColorStyle">
             <img
               :src="profileAvatar(presentedAvatar, effectiveAddress || address)"
             />
-          </q-avatar>
-          <q-toolbar-title class="h6 chat-header-title">
+          </UiAvatar>
+          <div class="ui-toolbar__title h6 chat-header-title">
             <!-- The name is in the header's own text colour: the per-key colour is a ring on
             the avatar, where it does not have to be read against the header bar. -->
             <div class="row items-center no-wrap">
@@ -160,12 +161,12 @@
                 subject
               }}</span>
             </div>
-          </q-toolbar-title>
-          <!-- No <q-space /> here: the title already takes the free width (flex 1 1 0%), and a
+          </div>
+          <!-- No spacer here: the title already takes the free width (flex 1 1 0%), and a
           space beside it would split that width in half, cutting a group's name and member
           count short on a phone. -->
           <!-- Only the call media this conversation supports (see utils/webrtc-call-support). -->
-          <q-btn
+          <UiButton
             v-if="callMedia.includes('audio')"
             class="q-px-xs"
             flat
@@ -176,7 +177,7 @@
             :aria-label="$t('webrtcCall.mediaMode.audio')"
             @click="startWebRtcCall(false)"
           />
-          <q-btn
+          <UiButton
             v-if="callMedia.includes('video')"
             class="q-px-xs"
             flat
@@ -188,136 +189,164 @@
             @click="startWebRtcCall(true)"
           />
           <extension-popout-btn />
-          <q-btn
-            class="q-px-sm"
-            flat
-            dense
-            icon="more_vert"
-            :aria-label="$t('a11y.chatMenu')"
-            aria-haspopup="menu"
-            :aria-expanded="chatMenuOpen"
+          <UiMenu
+            :open="chatMenuOpen"
+            side="bottom"
+            align="end"
+            @update:open="chatMenuOpen = $event"
           >
-            <q-menu
-              anchor="bottom right"
-              self="top right"
-              @show="chatMenuOpen = true"
-              @hide="chatMenuOpen = false"
-            >
-              <q-list style="min-width: 180px">
-                <q-item
+            <template #trigger>
+              <UiButton
+                class="q-px-sm"
+                flat
+                dense
+                icon="more_vert"
+                :aria-label="$t('a11y.chatMenu')"
+                aria-haspopup="menu"
+                :aria-expanded="chatMenuOpen"
+              />
+            </template>
+            <template #default="{ close }">
+              <UiList style="min-width: 180px">
+                <UiListItem
                   clickable
-                  v-close-popup
+                  role="menuitem"
                   data-testid="chat-open-info"
-                  @click="openInfo"
+                  @click="
+                    () => {
+                      openInfo()
+                      close()
+                    }
+                  "
                 >
-                  <q-item-section avatar><q-icon name="info" /></q-item-section>
-                  <q-item-section>{{ $t('chatLayout.info') }}</q-item-section>
-                </q-item>
+                  <template #avatar><UiIcon name="info" /></template>
+                  {{ $t('chatLayout.info') }}
+                </UiListItem>
                 <!-- Muting is per contact: a group or a note to self has nothing to mute. -->
-                <q-item
+                <UiListItem
                   v-if="hasNotifyToggle"
                   clickable
-                  v-close-popup
+                  role="menuitem"
                   data-testid="chat-menu-notify"
-                  @click="notifications = !notifications"
+                  @click="
+                    () => {
+                      notifications = !notifications
+                      close()
+                    }
+                  "
                 >
-                  <q-item-section avatar
-                    ><q-icon
+                  <template #avatar>
+                    <UiIcon
                       :name="
                         notifications ? 'notifications' : 'notifications_off'
                       "
-                  /></q-item-section>
-                  <q-item-section>{{
+                    />
+                  </template>
+                  {{
                     notifications
                       ? $t('chatLayout.mute')
                       : $t('chatLayout.unmute')
-                  }}</q-item-section>
-                </q-item>
-                <q-item
+                  }}
+                </UiListItem>
+                <UiListItem
                   v-if="
                     activeConversation && activeConversation.kind !== 'group'
                   "
                   clickable
-                  v-close-popup
+                  role="menuitem"
                   data-testid="edit-conversation-subject"
-                  @click="openSubjectEditor"
+                  @click="
+                    () => {
+                      openSubjectEditor()
+                      close()
+                    }
+                  "
                 >
-                  <q-item-section avatar><q-icon name="edit" /></q-item-section>
-                  <q-item-section>{{
-                    $t('chatLayout.editSubject')
-                  }}</q-item-section>
-                </q-item>
-                <q-item clickable v-close-popup @click="selectMode = true">
-                  <q-item-section avatar
-                    ><q-icon name="checklist"
-                  /></q-item-section>
-                  <q-item-section>{{
-                    $t('chatLayout.selectMessages')
-                  }}</q-item-section>
-                </q-item>
-                <q-separator />
-                <q-item
+                  <template #avatar><UiIcon name="edit" /></template>
+                  {{ $t('chatLayout.editSubject') }}
+                </UiListItem>
+                <UiListItem
                   clickable
-                  v-close-popup
-                  @click="confirmClearOpen = true"
+                  role="menuitem"
+                  @click="
+                    () => {
+                      selectMode = true
+                      close()
+                    }
+                  "
                 >
-                  <q-item-section avatar
-                    ><q-icon name="clear_all"
-                  /></q-item-section>
-                  <q-item-section>{{
-                    $t('chatRightDrawer.clearHistory')
-                  }}</q-item-section>
-                </q-item>
-                <q-item
+                  <template #avatar><UiIcon name="checklist" /></template>
+                  {{ $t('chatLayout.selectMessages') }}
+                </UiListItem>
+                <UiSeparator />
+                <UiListItem
                   clickable
-                  v-close-popup
-                  @click="confirmDeleteOpen = true"
+                  role="menuitem"
+                  @click="
+                    () => {
+                      confirmClearOpen = true
+                      close()
+                    }
+                  "
                 >
-                  <q-item-section avatar
-                    ><q-icon name="delete" color="negative"
-                  /></q-item-section>
-                  <q-item-section class="text-negative">{{
+                  <template #avatar><UiIcon name="clear_all" /></template>
+                  {{ $t('chatRightDrawer.clearHistory') }}
+                </UiListItem>
+                <UiListItem
+                  clickable
+                  role="menuitem"
+                  @click="
+                    () => {
+                      confirmDeleteOpen = true
+                      close()
+                    }
+                  "
+                >
+                  <template #avatar>
+                    <UiIcon name="delete" color="negative" />
+                  </template>
+                  <span class="text-negative">{{
                     $t('chatRightDrawer.deleteChat')
-                  }}</q-item-section>
-                </q-item>
-              </q-list>
-            </q-menu>
-          </q-btn>
+                  }}</span>
+                </UiListItem>
+              </UiList>
+            </template>
+          </UiMenu>
         </template>
-      </q-toolbar>
-    </q-header>
+      </UiToolbar>
+    </UiHeader>
 
     <div
       v-if="subjectEditorOpen"
       class="chat-inline-action-bar q-pa-sm"
       data-testid="subject-editor-bar"
     >
-      <q-card flat bordered>
-        <q-card-section>
+      <UiCard flat bordered>
+        <UiCardSection>
           <div class="text-h6">{{ $t('chatLayout.editSubject') }}</div>
-          <q-input
+          <UiInput
             v-model="subjectDraft"
             :label="$t('chatLayout.subject')"
             data-testid="conversation-subject-input"
             autofocus
             @keydown.enter.prevent="saveSubject"
           />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn
+        </UiCardSection>
+        <UiCardActions align="right">
+          <UiButton
             flat
             :label="$t('chatLayout.cancelSubject')"
             data-testid="conversation-subject-cancel"
             @click="cancelSubjectEditor"
           />
-          <q-btn
+          <UiButton
             color="primary"
             :label="$t('chatLayout.saveSubject')"
             data-testid="conversation-subject-save"
             @click="saveSubject"
           />
-        </q-card-actions>
-      </q-card>
+        </UiCardActions>
+      </UiCard>
     </div>
 
     <div
@@ -348,22 +377,22 @@
 
     <!-- A /chat/<id> link to a conversation this account does not have: say so, instead of
     mounting a chat for nothing. -->
-    <q-page-container
+    <UiPageContainer
       v-if="!isGroupInfoPage && !infoOpen && conversationMissing"
     >
-      <q-page
+      <UiPage
         class="flex flex-center text-center q-pa-md"
         data-testid="conversation-not-found"
       >
         <div class="column items-center q-gutter-md" role="alert">
-          <q-icon name="search_off" size="4rem" color="grey-6" />
+          <UiIcon name="search_off" size="4rem" class="chat-not-found-icon" />
           <div class="text-h6 text-weight-medium">
             {{ $t('chatList.conversationNotFound') }}
           </div>
           <div class="text-body2" style="max-width: 360px">
             {{ $t('chatList.conversationNotFoundDetail') }}
           </div>
-          <q-btn
+          <UiButton
             color="primary"
             no-caps
             :label="$t('chatList.backToConversations')"
@@ -371,8 +400,8 @@
             @click="backToChats"
           />
         </div>
-      </q-page>
-    </q-page-container>
+      </UiPage>
+    </UiPageContainer>
     <!-- Retain only an actually mounted chat for this exact ID/session. Visibility preserves
     its scroll geometry; inert keeps the retained pane out of input and focus handling. -->
     <div
@@ -457,6 +486,24 @@ import {
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
 } from 'src/utils/own-address'
+import { useBreakpoints } from 'src/utils/platform'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiHeader,
+  UiIcon,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiMenu,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  UiToolbar,
+} from 'src/components/ui'
 
 export default defineComponent({
   emits: ['toggleMyDrawerOpen'],
@@ -466,6 +513,21 @@ export default defineComponent({
     DeleteChatDialog,
     AccountBadge,
     ExtensionPopoutBtn,
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiHeader,
+    UiIcon,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiMenu,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+    UiToolbar,
   },
   // `chatSelectMode`: read by ChatMessageSuffixButtons.vue (several component layers below,
   // reached through `<router-view>`'s Chat.vue/ChatMessage.vue/ChatMessageSuffix.vue -- provide/
@@ -498,9 +560,12 @@ export default defineComponent({
           : '',
     )
 
+    const breakpoints = useBreakpoints()
+
     return {
       navigateAfterDeletion,
       myDrawerOpen: useMyDrawerOpen(),
+      screenWidth: breakpoints.width,
       getContact: contactStore.getContact,
       contactStore,
       setNotify: contactStore.setNotify,
@@ -618,6 +683,11 @@ export default defineComponent({
     backToChats() {
       goBack(this.$router, '/chat')
     },
+    resolvedProfileName(name?: string | null): string | null {
+      const trimmed = typeof name === 'string' ? name.trim() : ''
+      if (!trimmed || trimmed === 'Loading...') return null
+      return trimmed
+    },
     startWebRtcCall(withVideo: boolean) {
       this.webrtcCallHandler?.({ withVideo })
     },
@@ -715,10 +785,7 @@ export default defineComponent({
       )
     },
     narrow(): boolean {
-      const raw =
-        this.$q?.screen?.width ??
-        (typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return isNarrowWidth(getEffectiveScreenWidth(raw))
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
     },
     /** The route names a conversation id (not a peer's address, which always opens its
      * default thread) that this account's restored state does not have. */
@@ -798,14 +865,14 @@ export default defineComponent({
       if (conv?.kind === 'group') return conv.name || conv.address
       // An email thread is titled by its subject. Any other conversation is titled by its peer,
       // and its subject is shown under the name (see `subject`).
+      const fallbackAddr = this.effectiveAddress || this.address
       if (conv?.kind === 'email') {
         return (
           conv.name ||
           conv.emailRecipient ||
           conv.topic ||
-          this.contactProfile?.name ||
-          this.effectiveAddress ||
-          this.address
+          this.resolvedProfileName(this.contactProfile?.name) ||
+          fallbackAddr
         )
       }
       if (this.isGroup) {
@@ -825,7 +892,7 @@ export default defineComponent({
       if (conv?.name && !isChainAddress(this.effectiveAddress)) return conv.name
       return sameCanonicalAddress(this.effectiveAddress, this.ownAddress)
         ? this.$t('selfChat.you')
-        : this.contactProfile?.name ?? (this.effectiveAddress || this.address)
+        : this.resolvedProfileName(this.contactProfile?.name) ?? fallbackAddr
     },
     /** Everyone in the conversation, this user included. */
     participantCount(): number {
@@ -931,7 +998,16 @@ export default defineComponent({
 }
 .group-info-layer {
   position: absolute;
-  inset: 0;
+  top: var(--ui-header-height, 50px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.chat-header-nowrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .chat-view-shell > :deep(.chat-container) {
@@ -947,6 +1023,12 @@ export default defineComponent({
 .chat-header-title {
   line-height: 1.2;
 }
+.chat-header-group-avatar {
+  background: var(--q-theme-header-text, var(--q-on-primary-color-text));
+}
+.chat-not-found-icon {
+  color: var(--q-color-text-secondary);
+}
 .chat-header-subject {
   font-weight: 400;
   opacity: 0.85;
@@ -959,15 +1041,15 @@ export default defineComponent({
   padding-left: 8px;
   border-left: 3px;
   border-left-style: solid;
-  border-left-color: $primary;
+  border-left-color: var(--q-primary);
 }
 
 .scroll-area-bordered {
   border-right: 1px;
   border-right-style: solid;
-  border-right-color: $separator-color;
+  border-right-color: var(--q-separator-color, rgba(0, 0, 0, 0.12));
   border-bottom: 1px;
   border-bottom-style: solid;
-  border-bottom-color: $separator-color;
+  border-bottom-color: var(--q-separator-color, rgba(0, 0, 0, 0.12));
 }
 </style>

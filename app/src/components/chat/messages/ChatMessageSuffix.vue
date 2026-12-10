@@ -33,52 +33,60 @@
           data-testid="delivered-stamp-fee-required"
           >{{ $t('outgoing.deliveredStampFeeRequired') }}</span
         >
-        <span
+        <UiTooltip
           v-else-if="status === 'error' && waitingFundsOrChain"
-          class="outgoing-status"
-          data-testid="outgoing-waiting-funds-or-chain"
+          :content="$t('outgoing.reasonWaitingFundsOrChain')"
         >
-          <q-icon name="schedule" />
-          <span class="outgoing-status-text">{{
-            $t('outgoing.waitingFundsOrChain')
-          }}</span>
-          <q-tooltip max-width="260px">{{
-            $t('outgoing.reasonWaitingFundsOrChain')
-          }}</q-tooltip>
-        </span>
-        <span
-          v-else-if="status === 'error'"
-          class="outgoing-status outgoing-status--failed"
-          role="button"
-          tabindex="0"
-          :aria-label="failureDetails"
-          :aria-expanded="failureDetailsOpen ? 'true' : 'false'"
-          data-testid="outgoing-failed"
-          @click.stop="failureDetailsOpen = !failureDetailsOpen"
-          @keydown.enter.space.prevent.stop="
-            failureDetailsOpen = !failureDetailsOpen
-          "
-        >
-          <q-icon
-            name="error"
-            :color="inline && outbound ? undefined : 'negative'"
-          />
-          <span class="outgoing-status-text">{{
-            $t('chatMessage.failedShort')
-          }}</span>
-          <q-tooltip
-            v-model="failureDetailsOpen"
-            max-width="260px"
-            data-testid="outgoing-failure-details"
-            >{{ failureDetails }}</q-tooltip
+          <span
+            class="outgoing-status"
+            data-testid="outgoing-waiting-funds-or-chain"
           >
-        </span>
+            <UiIcon name="schedule" size="14px" />
+            <span class="outgoing-status-text">{{
+              $t('outgoing.waitingFundsOrChain')
+            }}</span>
+          </span>
+        </UiTooltip>
+        <UiTooltip
+          v-else-if="status === 'error'"
+          :open="failureDetailsOpen"
+          @update:open="failureDetailsOpen = $event"
+        >
+          <span
+            class="outgoing-status outgoing-status--failed"
+            role="button"
+            tabindex="0"
+            :aria-label="failureDetails"
+            :aria-expanded="failureDetailsOpen ? 'true' : 'false'"
+            data-testid="outgoing-failed"
+            @click.stop="failureDetailsOpen = !failureDetailsOpen"
+            @keydown.enter.space.prevent.stop="
+              failureDetailsOpen = !failureDetailsOpen
+            "
+          >
+            <UiIcon
+              name="error"
+              size="14px"
+              :color="inline && outbound ? undefined : 'negative'"
+            />
+            <span class="outgoing-status-text">{{
+              $t('chatMessage.failedShort')
+            }}</span>
+          </span>
+          <template #content>
+            <span
+              data-testid="outgoing-failure-details"
+              :data-open="String(failureDetailsOpen)"
+              >{{ failureDetails }}</span
+            >
+          </template>
+        </UiTooltip>
         <span
           v-else-if="status === 'payment-pending'"
           class="outgoing-status"
           data-testid="outgoing-payment-pending"
         >
-          <q-icon name="schedule" />
+          <UiIcon name="schedule" size="14px" />
           <span>{{ paymentText }}</span>
         </span>
         <span
@@ -146,11 +154,14 @@ import {
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
 
 import ChatMessageSuffixButtons from './ChatMessageSuffixButtons.vue'
+import { UiIcon, UiTooltip } from '../../ui'
 
 export default defineComponent({
   name: 'ChatMessageSuffix',
   components: {
     ChatMessageSuffixButtons,
+    UiIcon,
+    UiTooltip,
   },
   props: {
     recoveryFeeRequired: { type: Boolean, default: false },

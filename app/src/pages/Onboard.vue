@@ -1,8 +1,8 @@
 <template>
   <div>
-    <q-header>
-      <q-toolbar>
-        <q-btn
+    <UiHeader>
+      <UiToolbar>
+        <UiButton
           flat
           dense
           no-caps
@@ -12,31 +12,33 @@
           data-test="onboard-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
-        <q-toolbar-title>{{ $t('onboard.toolbarTitle') }}</q-toolbar-title>
-      </q-toolbar>
-    </q-header>
+        <div class="ui-toolbar__title col ellipsis">
+          {{ $t('onboard.toolbarTitle') }}
+        </div>
+      </UiToolbar>
+    </UiHeader>
 
-    <q-page-container>
-      <q-page class="q-pa-md flex flex-center">
-        <q-card
+    <UiPageContainer>
+      <UiPage class="q-pa-md flex flex-center">
+        <UiCard
           flat
           bordered
           class="onboard-card full-width q-pa-lg"
           data-test="onboard-card"
         >
-          <q-card-section class="q-pb-sm">
-            <q-badge
+          <UiCardSection class="q-pb-sm">
+            <UiBadge
               color="primary"
               text-color="white"
               class="q-py-xs q-px-sm q-mb-md text-weight-medium"
               data-test="onboard-header-badge"
             >
               {{ $t('onboard.headerBadge') }}
-            </q-badge>
+            </UiBadge>
             <h1 class="text-h5 text-weight-bold q-my-none">
               {{ $t('onboard.heading') }}
             </h1>
-            <p class="text-body2 text-grey-8 q-mt-sm q-mb-none">
+            <p class="text-body2 onboard-text-secondary q-mt-sm q-mb-none">
               {{ $t('onboard.keysGeneratedPrefix') }}
               <strong>{{ $t('onboard.keysGeneratedHighlight') }}</strong>
               {{ $t('onboard.keysGeneratedSuffix') }}
@@ -48,13 +50,13 @@
                 {{ $t('onboard.threadImportSuffix') }}
               </template>
             </p>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-card-section v-if="bearerClaim" class="q-pt-xs">
-            <q-banner
+          <UiCardSection v-if="bearerClaim" class="q-pt-xs">
+            <UiBanner
               dense
               rounded
-              class="bg-grey-2 text-grey-9 q-pa-sm"
+              class="onboard-info-banner q-pa-sm"
               data-test="onboard-bearer-claim-banner"
             >
               <div class="text-caption">
@@ -82,14 +84,14 @@
                   bearerClaim.note
                 }}</span>
               </div>
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
-          <q-card-section v-if="subjectParam || emailParam" class="q-pt-xs">
-            <q-banner
+          <UiCardSection v-if="subjectParam || emailParam" class="q-pt-xs">
+            <UiBanner
               dense
               rounded
-              class="bg-grey-2 text-grey-9 q-pa-sm"
+              class="onboard-info-banner q-pa-sm"
               data-test="onboard-thread-summary"
             >
               <div v-if="subjectParam" class="text-caption">
@@ -100,10 +102,10 @@
                 <strong>{{ $t('onboard.bridgedEmailLabel') }}</strong>
                 {{ emailParam }}
               </div>
-            </q-banner>
-          </q-card-section>
+            </UiBanner>
+          </UiCardSection>
 
-          <q-card-section v-if="error" class="q-pt-none">
+          <UiCardSection v-if="error" class="q-pt-none">
             <p
               role="alert"
               class="text-negative q-my-none"
@@ -111,11 +113,11 @@
             >
               {{ error }}
             </p>
-          </q-card-section>
+          </UiCardSection>
 
           <!-- Case 2: Active Account Already Exists -->
           <template v-if="account.status === 'ready'">
-            <q-card-section class="q-pt-sm">
+            <UiCardSection class="q-pt-sm">
               <p
                 class="text-body2 q-mb-md"
                 data-test="onboard-existing-account"
@@ -128,12 +130,12 @@
                 }}</strong>
               </p>
               <!-- Without a claim, peer or bearer gift there is nothing to import. -->
-              <q-btn
+              <UiButton
                 v-if="hasThreadToImport"
                 color="primary"
                 no-caps
                 unelevated
-                class="full-width q-py-sm text-weight-bold"
+                class="full-width q-py-sm text-weight-bold onboard-primary-cta"
                 :label="$t('onboard.importThreadAndOpenChat')"
                 data-test="onboard-import-existing"
                 :loading="busy"
@@ -142,18 +144,18 @@
               />
               <p
                 v-else
-                class="text-body2 text-grey-8 q-mb-none"
+                class="text-body2 onboard-text-secondary q-mb-none"
                 data-test="onboard-nothing-to-import"
               >
                 {{ $t('onboard.nothingToImport') }}
               </p>
-            </q-card-section>
+            </UiCardSection>
           </template>
 
           <!-- Case 1: No Active Account Yet -->
           <template v-else>
-            <q-card-section class="q-pt-sm">
-              <q-input
+            <UiCardSection class="q-pt-sm">
+              <UiInput
                 v-model="displayName"
                 outlined
                 :label="$t('onboard.displayNameLabel')"
@@ -163,21 +165,21 @@
                 data-test="onboard-display-name"
                 :disable="busy"
               />
-            </q-card-section>
+            </UiCardSection>
 
-            <q-card-actions vertical class="q-px-md q-pb-md q-gutter-y-sm">
-              <q-btn
+            <UiCardActions vertical class="q-px-md q-pb-md q-gutter-y-sm">
+              <UiButton
                 color="primary"
                 no-caps
                 unelevated
-                class="full-width q-py-sm text-weight-bold"
+                class="full-width q-py-sm text-weight-bold onboard-primary-cta"
                 :label="$t('onboard.createAccountAndOpenChat')"
                 data-test="onboard-create-direct"
                 :loading="busy"
                 :disable="busy || !displayName.trim()"
                 @click="createDirectAndOpenChat"
               />
-              <q-btn
+              <UiButton
                 v-if="passkeysSupported"
                 outline
                 color="primary"
@@ -189,7 +191,7 @@
                 :disable="busy"
                 @click="createPasskeyAndOpenChat"
               />
-              <q-btn
+              <UiButton
                 outline
                 color="secondary"
                 no-caps
@@ -203,7 +205,7 @@
                   query: { mode: 'restore', returnTo: route.fullPath },
                 }"
               />
-              <q-btn
+              <UiButton
                 v-if="accountSyncAvailable"
                 outline
                 color="secondary"
@@ -222,11 +224,11 @@
                   },
                 }"
               />
-            </q-card-actions>
+            </UiCardActions>
           </template>
-        </q-card>
-      </q-page>
-    </q-page-container>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
@@ -234,6 +236,19 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getActiveBrand } from 'src/config/brand'
+import {
+  UiBadge,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiHeader,
+  UiInput,
+  UiPage,
+  UiPageContainer,
+  UiToolbar,
+} from 'src/components/ui'
 import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
@@ -733,5 +748,24 @@ defineExpose({
 <style scoped>
 .onboard-card {
   max-width: 36rem;
+}
+.onboard-primary-cta {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.3;
+  padding: 10px 16px;
+  text-align: center;
+}
+.onboard-primary-cta :deep(.ui-btn__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.onboard-text-secondary {
+  color: var(--q-color-text-secondary);
+}
+.onboard-info-banner {
+  background-color: var(--q-color-bg-surface);
+  color: var(--q-color-text);
 }
 </style>

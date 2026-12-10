@@ -6,7 +6,7 @@ import { defineComponent, h } from 'vue'
 import ChatInfoView from './ChatInfoView.vue'
 
 const mockCopy = jest.fn().mockResolvedValue(undefined)
-jest.mock('quasar', () => ({
+jest.mock('src/utils/clipboard', () => ({
   copyToClipboard: (text: string) => mockCopy(text),
 }))
 
@@ -100,6 +100,11 @@ describe('ChatInfoView contact profile display and actions', () => {
         ...props,
       },
       global: {
+        stubs: {
+          UiPageContainer: passthrough,
+          UiPage: passthrough,
+          UiButton: QBtnStub,
+        },
         components: {
           QPageContainer: passthrough,
           QPage: passthrough,

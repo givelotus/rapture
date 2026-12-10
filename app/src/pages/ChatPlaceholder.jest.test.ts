@@ -9,12 +9,17 @@ jest.mock('src/components/chat/ChatList.vue', () => ({
 import ChatPlaceholder from './ChatPlaceholder.vue'
 
 function mountAt(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
   return shallowMount(ChatPlaceholder, {
     global: {
-      mocks: { $t: (key: string) => key, $q: { screen: { width } } },
+      mocks: { $t: (key: string) => key },
       stubs: {
-        QPageContainer: { template: '<div><slot /></div>' },
-        QPage: { template: '<main v-bind="$attrs"><slot /></main>' },
+        UiPageContainer: { template: '<div><slot /></div>' },
+        UiPage: { template: '<main v-bind="$attrs"><slot /></main>' },
       },
     },
   })

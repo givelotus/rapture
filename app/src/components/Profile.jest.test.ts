@@ -3,36 +3,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import ProfileComponent from './Profile.vue'
 
 const defaultStubs = {
-  'q-splitter': {
-    template: '<div><slot name="before" /><slot name="after" /></div>',
-  },
-  'q-tabs': { template: '<div><slot /></div>' },
-  'q-tab': {
-    props: ['name'],
-    template: '<div :data-tab="name"><slot /></div>',
-  },
-  'q-tab-panels': {
-    props: ['modelValue'],
-    template: '<div data-test="tab-panels"><slot /></div>',
-  },
-  'q-tab-panel': {
-    props: ['name'],
-    template: '<div :data-panel="name"><slot /></div>',
-  },
-  'q-input': {
-    props: ['modelValue'],
-    template:
-      '<div><input :value="modelValue" /><slot name="append" /><slot name="prepend" /></div>',
-  },
-  'q-toolbar': { template: '<div><slot /></div>' },
-  'q-toolbar-title': { template: '<div><slot /></div>' },
-  'q-file': { template: '<input type="file" />' },
-  'q-btn': { template: '<button><slot /></button>' },
-  'q-img': { template: '<img />' },
-  'q-select': { template: '<div><slot /></div>' },
-  'q-icon': { template: '<i />' },
-  'q-card': { template: '<div><slot /></div>' },
-  'q-skeleton': { template: '<div />' },
   'qrcode-vue': {
     props: ['value'],
     template: '<div data-test="mock-qrcode" :data-value="value" />',
@@ -236,15 +206,15 @@ describe('Profile.vue component avatar handling', () => {
       },
     })
     const field = wrapper.find('[data-test="profile-input-username"]')
-    expect(field.attributes('error')).toBe('true')
-    expect(field.attributes('error-message')).toBe(
+    expect(field.classes()).toContain('ui-input--error')
+    expect(field.get('.ui-input__error').text()).toBe(
       'That username is already taken.',
     )
 
     await wrapper.setProps({ usernameError: '' })
     expect(
-      wrapper.find('[data-test="profile-input-username"]').attributes('error'),
-    ).toBe('false')
+      wrapper.find('[data-test="profile-input-username"]').classes(),
+    ).not.toContain('ui-input--error')
   })
 
   it('says under the username field that a held name stays held when the field is cleared or changed', async () => {
@@ -409,7 +379,7 @@ describe('Profile.vue component avatar handling', () => {
   })
 })
 
-test('avatar user click uses QFile public picker without touching its root element', async () => {
+test('avatar user click uses UiInput public file picker without touching its root element', async () => {
   const pickFiles = jest.fn(),
     click = jest.fn()
   const wrapper = mount(ProfileComponent, {
@@ -418,16 +388,17 @@ test('avatar user click uses QFile public picker without touching its root eleme
       mocks: { $t: (key: string) => key },
       stubs: {
         ...defaultStubs,
-        'q-file': {
+        UiInput: {
+          props: ['modelValue', 'type'],
           setup: () => ({ pickFiles }),
-          template: '<input type="file" />',
+          template: '<input :type="type || \'text\'" />',
         },
       },
     },
   })
   wrapper.get('input[type="file"]').element.addEventListener('click', click)
   expect(pickFiles).not.toHaveBeenCalled()
-  await wrapper.get('button[icon="add_a_photo"]').trigger('click')
+  await wrapper.get('[data-test="profile-choose-avatar-btn"]').trigger('click')
   expect(pickFiles).toHaveBeenCalledTimes(1)
   expect(click).not.toHaveBeenCalled()
   wrapper.unmount()

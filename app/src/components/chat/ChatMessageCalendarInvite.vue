@@ -27,17 +27,17 @@
           >
             {{ item.title }}
           </div>
-          <q-badge
+          <UiBadge
             v-if="item.status"
             :color="statusBadgeColor"
             data-test="calendar-invite-status"
           >
             {{ statusLabel }}
-          </q-badge>
+          </UiBadge>
         </div>
 
         <div class="text-caption q-mt-xs" data-test="calendar-invite-time">
-          <q-icon name="schedule" size="14px" class="q-mr-xs" />
+          <UiIcon name="schedule" size="14px" class="q-mr-xs" />
           <span>{{ formattedTimeRange }}</span>
         </div>
 
@@ -46,7 +46,7 @@
           class="text-caption q-mt-xs"
           data-test="calendar-invite-location"
         >
-          <q-icon name="place" size="14px" class="q-mr-xs" />
+          <UiIcon name="place" size="14px" class="q-mr-xs" />
           <span>{{ $t('calendarInvite.location') }}: {{ item.location }}</span>
         </div>
 
@@ -55,7 +55,7 @@
           class="text-caption q-mt-xs"
           data-test="calendar-invite-url"
         >
-          <q-icon name="link" size="14px" class="q-mr-xs" />
+          <UiIcon name="link" size="14px" class="q-mr-xs" />
           <a
             :href="safeUrl"
             target="_blank"
@@ -67,7 +67,7 @@
         </div>
 
         <div class="text-caption q-mt-xs" data-test="calendar-invite-organizer">
-          <q-icon name="person" size="14px" class="q-mr-xs" />
+          <UiIcon name="person" size="14px" class="q-mr-xs" />
           <span
             >{{ $t('calendarInvite.organizer') }}: {{ organizerDisplay }}</span
           >
@@ -98,7 +98,7 @@
       class="row items-center q-gutter-xs q-mt-sm"
       data-test="calendar-rsvp-actions"
     >
-      <q-btn
+      <UiButton
         dense
         no-caps
         size="sm"
@@ -110,7 +110,7 @@
         data-testid="calendar-rsvp-accept"
         @click="sendRsvp('accepted')"
       />
-      <q-btn
+      <UiButton
         dense
         no-caps
         size="sm"
@@ -122,7 +122,7 @@
         data-testid="calendar-rsvp-tentative"
         @click="sendRsvp('tentative')"
       />
-      <q-btn
+      <UiButton
         dense
         no-caps
         size="sm"
@@ -138,7 +138,7 @@
 
     <!-- 1-Click Native OS (.ics) & Google Calendar Integration -->
     <div class="row items-center q-gutter-xs q-mt-xs">
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
@@ -149,7 +149,7 @@
         data-testid="calendar-download-ics"
         @click="downloadIcs"
       />
-      <q-btn
+      <UiButton
         flat
         dense
         no-caps
@@ -180,6 +180,7 @@ import {
   tallyCalendarRsvps,
   type CalendarRsvpTally,
 } from '../../utils/calendar-vcard'
+import { UiBadge, UiButton, UiIcon } from 'src/components/ui'
 import { useChatStore } from '../../stores/chats'
 import { useProfileStore } from '../../stores/my-profile'
 
@@ -200,6 +201,7 @@ const MONTHS = [
 
 export default defineComponent({
   name: 'ChatMessageCalendarInvite',
+  components: { UiBadge, UiButton, UiIcon },
   props: {
     item: {
       type: Object as PropType<CalendarInviteItem>,

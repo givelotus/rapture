@@ -133,21 +133,20 @@ function renderOnboard() {
         $router: { push: mockPush, replace: mockReplace },
       },
       stubs: {
-        QHeader: { template: '<header><slot /></header>' },
-        QToolbar: { template: '<div><slot /></div>' },
-        QToolbarTitle: { template: '<div><slot /></div>' },
-        QPageContainer: { template: '<main><slot /></main>' },
-        QPage: { template: '<div><slot /></div>' },
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QBadge: { template: '<span><slot /></span>' },
-        QBanner: { template: '<div><slot /></div>' },
-        QBtn: {
+        UiHeader: { template: '<header><slot /></header>' },
+        UiToolbar: { template: '<div><slot /></div>' },
+        UiPageContainer: { template: '<main><slot /></main>' },
+        UiPage: { template: '<div><slot /></div>' },
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
+        UiCardActions: { template: '<div><slot /></div>' },
+        UiBadge: { template: '<span><slot /></span>' },
+        UiBanner: { template: '<div><slot /></div>' },
+        UiButton: {
           props: ['label', 'disable', 'loading'],
           template: '<button :disabled="disable">{{ label }}<slot /></button>',
         },
-        QInput: {
+        UiInput: {
           props: ['modelValue', 'disable', 'label'],
           template:
             '<input :value="modelValue" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
@@ -697,7 +696,7 @@ describe('Onboard.vue & /onboard route', () => {
         dialog.find('[data-test="claim-link-creator-panel"]').exists(),
       ).toBe(true)
 
-      const noteInput = dialog.get('[data-test="claim-link-note-input"]')
+      const noteInput = dialog.get('[data-test="claim-link-note-input"] input')
       await noteInput.setValue('Funded invite from IdentityQrDialog')
 
       await dialog.get('[data-test="generate-claim-link-btn"]').trigger('click')
@@ -766,14 +765,17 @@ describe('Onboard.vue & /onboard route', () => {
       global: {
         mocks: { $t: (key: string) => key },
         stubs: {
-          QPageContainer: { template: '<main><slot /></main>' },
-          QPage: { template: '<section><slot /></section>' },
-          QIcon: true,
-          QBtn: { props: ['label'], template: '<button>{{ label }}</button>' },
-          QInput: {
+          UiPageContainer: { template: '<main><slot /></main>' },
+          UiPage: { template: '<section><slot /></section>' },
+          UiIcon: true,
+          UiButton: {
+            props: ['label'],
+            template: '<button>{{ label }}<slot /></button>',
+          },
+          UiInput: {
             props: ['modelValue'],
             template:
-              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+              '<div :data-test="$attrs[\'data-test\']"><input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /></div>',
           },
         },
       },
@@ -782,7 +784,7 @@ describe('Onboard.vue & /onboard route', () => {
       ok: false,
       reason: 'pin-mismatch',
     })
-    await receiver.get('[data-test="sync-pin-input"]').setValue('111111')
+    await receiver.get('[data-test="sync-pin-input"] input').setValue('111111')
     await receiver.get('form').trigger('submit')
     await flushPromises()
     expect(receiver.get('[data-test="sync-pin-error"]').text()).toBe(
@@ -790,7 +792,7 @@ describe('Onboard.vue & /onboard route', () => {
     )
     expect(mockBeginRestore).not.toHaveBeenCalled()
     mockReceiveAccount.mockResolvedValueOnce({ ok: true, bundle: syncBundle })
-    await receiver.get('[data-test="sync-pin-input"]').setValue('222222')
+    await receiver.get('[data-test="sync-pin-input"] input').setValue('222222')
     await receiver.get('form').trigger('submit')
     await flushPromises()
     expect(mockBeginRestore).toHaveBeenCalledWith(undefined, {

@@ -1,5 +1,15 @@
 /// <reference lib="esnext.disposable" />
 import { createMasterPayload } from '@frank/codex32'
+import {
+  createWalletEnvelope,
+  DEFAULT_PRF_DOMAIN_TAG,
+  enrollWalletWrap,
+  removeWalletWrap,
+  unlockWalletEnvelope,
+  validateWalletEnvelope,
+  walletPrfInput,
+  type WalletEnvelope,
+} from '@givelotus/passkey-envelope'
 import { getActiveBrand } from 'src/config/brand'
 
 export type PasskeyAccountAction = 'create' | 'login'
@@ -18,33 +28,34 @@ export class PasskeyAccountError extends Error {
   }
 }
 
-export const PASSKEY_PRF_SALT_DOMAIN = 'frank.passkey-prf.kek-wrap.v1'
-export const PASSKEY_KEK_HKDF_INFO = 'frank.passkey-prf.aes-256-gcm.v1'
-export const PASSKEY_WRAPPED_VAULT_STORAGE_KEY = 'frank.passkey-prf.vaults.v1'
+export const PASSKEY_PRF_SALT_DOMAIN = DEFAULT_PRF_DOMAIN_TAG
+/**
+ * Pre-user format break: replaces legacy 1-layer `frank.passkey-prf.vaults.v1`
+ * with the converged 2-layer DEK+KEK `@givelotus/passkey-envelope` format.
+ */
+export const PASSKEY_WRAPPED_VAULT_STORAGE_KEY = 'frank.passkey-prf.vaults.v2'
 
-export interface PasskeyKekSlot {
+export interface PasskeyCredentialSlotMeta {
   /** Base64url-encoded WebAuthn credential ID. */
   readonly credentialId: string
+  /** UUID matching `WalletEnvelope.Wraps[*].CredentialID`. */
+  readonly wrapId: string
+  readonly keyEpoch: number
   readonly label?: string
-  /** Base64url-encoded 32-byte per-slot HKDF salt. */
-  readonly kdfSalt: string
-  /** Base64url-encoded 12-byte AES-256-GCM IV. */
-  readonly iv: string
-  /** Base64url-encoded AES-256-GCM ciphertext (+ 16-byte tag) wrapping the 32-byte Codex32 root. */
-  readonly wrappedSeed: string
   readonly createdAt: string
 }
 
 /**
- * Multi-KEK wrapped seed vault.
- * Stores ONLY encrypted seed slots (never plaintext seeds and never derives the seed from PRF).
+ * Multi-KEK 2-layer DEK+KEK wrapped seed vault backed by `@givelotus/passkey-envelope`.
+ * Stores ONLY encrypted envelopes (never plaintext seeds and never derives the seed from PRF).
  */
 export interface PasskeyWrappedSeedVault {
-  readonly version: 1
+  readonly version: 2
   readonly domain: typeof PASSKEY_PRF_SALT_DOMAIN
-  /** Non-secret identifier distinguishing vaults on this device. */
+  /** Non-secret identifier bound into envelope AAD. */
   readonly vaultId: string
-  readonly slots: readonly PasskeyKekSlot[]
+  readonly envelope: WalletEnvelope
+  readonly slots: readonly PasskeyCredentialSlotMeta[]
 }
 
 export interface PasskeyVaultStore {
@@ -77,12 +88,17 @@ export interface PasskeyWebAuthnAdapter {
   }): Promise<PasskeyWebAuthnResult>
 }
 
-const textEncoder = new TextEncoder()
-
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength)
   copy.set(bytes)
   return copy.buffer
+}
+
+function envelopePolicy(vaultId: string) {
+  return {
+    aad: `${PASSKEY_PRF_SALT_DOMAIN}|${vaultId}`,
+    requireOpaqueWrap: false,
+  } as const
 }
 
 export function bytesToBase64Url(bytes: Uint8Array): string {
@@ -138,105 +154,51 @@ export function generateIndependentCodex32Root(): Uint8Array {
   return root
 }
 
-async function deriveAesKekFromPrf(
-  prfOutput: Uint8Array,
-  kdfSalt: Uint8Array,
-): Promise<CryptoKey> {
-  if (prfOutput.byteLength !== 32) {
-    throw new PasskeyAccountError('prf')
-  }
-  const baseKey = await globalThis.crypto.subtle.importKey(
-    'raw',
-    toArrayBuffer(prfOutput),
-    'HKDF',
-    false,
-    ['deriveKey'],
-  )
-  return globalThis.crypto.subtle.deriveKey(
-    {
-      name: 'HKDF',
-      hash: 'SHA-256',
-      salt: toArrayBuffer(kdfSalt),
-      info: toArrayBuffer(textEncoder.encode(PASSKEY_KEK_HKDF_INFO)),
-    },
-    baseKey,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  )
-}
-
 /**
- * Wraps an independent 32-byte Codex32 master seed under a passkey PRF-derived AES-256-GCM KEK.
+ * Creates a new 2-layer DEK+KEK passkey vault around an independent 32-byte Codex32 seed.
  */
-export async function wrapSeedWithPasskeyPrf(params: {
+export async function createPasskeyWrappedVault(params: {
   readonly seed: Uint8Array
   readonly credentialId: Uint8Array
   readonly prfOutput: Uint8Array
   readonly label?: string
-}): Promise<PasskeyKekSlot> {
-  if (params.seed.byteLength !== 32) {
+  readonly vaultId?: string
+}): Promise<PasskeyWrappedSeedVault> {
+  if (params.seed.byteLength !== 32 || params.credentialId.byteLength === 0) {
     throw new PasskeyAccountError('failed')
   }
-  if (params.credentialId.byteLength === 0) {
-    throw new PasskeyAccountError('failed')
+  if (params.prfOutput.byteLength !== 32) {
+    throw new PasskeyAccountError('prf')
   }
-  const credentialIdB64 = bytesToBase64Url(params.credentialId)
-  const kdfSalt = globalThis.crypto.getRandomValues(new Uint8Array(32))
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
-  const kek = await deriveAesKekFromPrf(params.prfOutput, kdfSalt)
-  const aad = textEncoder.encode(`${PASSKEY_PRF_SALT_DOMAIN}|${credentialIdB64}`)
-  const ciphertext = await globalThis.crypto.subtle.encrypt(
-    {
-      name: 'AES-GCM',
-      iv: toArrayBuffer(iv),
-      additionalData: toArrayBuffer(aad),
-    },
-    kek,
-    toArrayBuffer(params.seed),
-  )
-  return {
-    credentialId: credentialIdB64,
-    ...(params.label ? { label: params.label } : {}),
-    kdfSalt: bytesToBase64Url(kdfSalt),
-    iv: bytesToBase64Url(iv),
-    wrappedSeed: bytesToBase64Url(new Uint8Array(ciphertext)),
-    createdAt: new Date().toISOString(),
-  }
-}
-
-/**
- * Unwraps a 32-byte Codex32 master seed from a KEK slot using the passkey's PRF output.
- * Caller owns and must wipe the returned 32-byte root.
- */
-export async function unwrapSeedWithPasskeyPrf(
-  slot: PasskeyKekSlot,
-  prfOutput: Uint8Array,
-): Promise<Uint8Array> {
-  const kdfSalt = base64UrlToBytes(slot.kdfSalt)
-  const iv = base64UrlToBytes(slot.iv)
-  const ciphertext = base64UrlToBytes(slot.wrappedSeed)
-  if (kdfSalt.byteLength !== 32 || iv.byteLength !== 12) {
-    throw new PasskeyAccountError('failed')
-  }
-  const kek = await deriveAesKekFromPrf(prfOutput, kdfSalt)
-  const aad = textEncoder.encode(`${PASSKEY_PRF_SALT_DOMAIN}|${slot.credentialId}`)
+  const vaultId = params.vaultId ?? globalThis.crypto.randomUUID()
+  const wrapId = globalThis.crypto.randomUUID()
   try {
-    const plaintext = await globalThis.crypto.subtle.decrypt(
+    const envelope = await createWalletEnvelope(
+      null,
+      params.seed,
       {
-        name: 'AES-GCM',
-        iv: toArrayBuffer(iv),
-        additionalData: toArrayBuffer(aad),
+        kind: 'webauthn-prf',
+        credentialId: wrapId,
+        keyEpoch: 1,
+        secret: params.prfOutput,
       },
-      kek,
-      toArrayBuffer(ciphertext),
+      envelopePolicy(vaultId),
     )
-    const root = new Uint8Array(plaintext)
-    if (root.byteLength !== 32) {
-      root.fill(0)
-      throw new PasskeyAccountError('failed')
+    return {
+      version: 2,
+      domain: PASSKEY_PRF_SALT_DOMAIN,
+      vaultId,
+      envelope,
+      slots: [
+        {
+          credentialId: bytesToBase64Url(params.credentialId),
+          wrapId,
+          keyEpoch: 1,
+          ...(params.label ? { label: params.label } : {}),
+          createdAt: new Date().toISOString(),
+        },
+      ],
     }
-    return root
   } catch (error) {
     if (error instanceof PasskeyAccountError) throw error
     throw new PasskeyAccountError('failed')
@@ -244,42 +206,200 @@ export async function unwrapSeedWithPasskeyPrf(
 }
 
 /**
- * Adds a new passkey KEK slot wrapping the same independent Codex32 master seed
- * (enabling Multi-KEK passkey recovery across devices/authenticators).
+ * Unlocks a 2-layer DEK+KEK passkey vault using a matching WebAuthn credential's PRF output.
+ * Caller owns and must wipe the returned 32-byte root.
+ */
+export async function unlockPasskeyWrappedVault(
+  vault: PasskeyWrappedSeedVault,
+  credentialId: Uint8Array | string,
+  prfOutput: Uint8Array,
+): Promise<Uint8Array> {
+  if (prfOutput.byteLength !== 32) {
+    throw new PasskeyAccountError('prf')
+  }
+  const credentialIdB64 =
+    typeof credentialId === 'string'
+      ? credentialId
+      : bytesToBase64Url(credentialId)
+  const slot = vault.slots.find(s => s.credentialId === credentialIdB64)
+  if (!slot) {
+    throw new PasskeyAccountError('not_found')
+  }
+  try {
+    const unlocked = await unlockWalletEnvelope(
+      null,
+      vault.envelope,
+      {
+        kind: 'webauthn-prf',
+        credentialId: slot.wrapId,
+        keyEpoch: slot.keyEpoch,
+        secret: prfOutput,
+      },
+      envelopePolicy(vault.vaultId),
+    )
+    unlocked.dek.fill(0)
+    return unlocked.seed
+  } catch (error) {
+    if (error instanceof PasskeyAccountError) throw error
+    throw new PasskeyAccountError('failed')
+  }
+}
+
+/**
+ * Adds a new passkey KEK wrap to an existing 2-layer DEK+KEK vault using an
+ * already-authorized existing passkey (without re-encrypting the seed).
  */
 export async function addPasskeyKekSlot(
   vault: PasskeyWrappedSeedVault,
   params: {
-    readonly seed: Uint8Array
+    readonly existingCredentialId: Uint8Array | string
+    readonly existingPrfOutput: Uint8Array
     readonly credentialId: Uint8Array
     readonly prfOutput: Uint8Array
     readonly label?: string
   },
 ): Promise<PasskeyWrappedSeedVault> {
-  const slot = await wrapSeedWithPasskeyPrf(params)
-  const filtered = vault.slots.filter(
-    existing => existing.credentialId !== slot.credentialId,
+  if (params.credentialId.byteLength === 0) {
+    throw new PasskeyAccountError('failed')
+  }
+  if (
+    params.existingPrfOutput.byteLength !== 32 ||
+    params.prfOutput.byteLength !== 32
+  ) {
+    throw new PasskeyAccountError('prf')
+  }
+  const existingB64 =
+    typeof params.existingCredentialId === 'string'
+      ? params.existingCredentialId
+      : bytesToBase64Url(params.existingCredentialId)
+  const existingSlot = vault.slots.find(s => s.credentialId === existingB64)
+  if (!existingSlot) {
+    throw new PasskeyAccountError('not_found')
+  }
+  const policy = envelopePolicy(vault.vaultId)
+  const unlocked = await unlockWalletEnvelope(
+    null,
+    vault.envelope,
+    {
+      kind: 'webauthn-prf',
+      credentialId: existingSlot.wrapId,
+      keyEpoch: existingSlot.keyEpoch,
+      secret: params.existingPrfOutput,
+    },
+    policy,
   )
-  return {
-    ...vault,
-    slots: [...filtered, slot],
+  try {
+    const newCredB64 = bytesToBase64Url(params.credentialId)
+    const wrapId = globalThis.crypto.randomUUID()
+    const nextEnvelope = await enrollWalletWrap(
+      null,
+      vault.envelope,
+      unlocked,
+      {
+        kind: 'webauthn-prf',
+        credentialId: wrapId,
+        keyEpoch: 1,
+        secret: params.prfOutput,
+      },
+      policy,
+    )
+    const nextSlots = vault.slots.filter(s => s.credentialId !== newCredB64)
+    return {
+      ...vault,
+      envelope: nextEnvelope,
+      slots: [
+        ...nextSlots,
+        {
+          credentialId: newCredB64,
+          wrapId,
+          keyEpoch: 1,
+          ...(params.label ? { label: params.label } : {}),
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    }
+  } finally {
+    unlocked.seed.fill(0)
+    unlocked.dek.fill(0)
   }
 }
 
-/** Removes a passkey KEK slot without affecting the underlying Codex32 seed or other slots. */
-export function removePasskeyKekSlot(
+/** Removes a passkey KEK wrap from an unlocked vault without affecting other slots. */
+export async function removePasskeyKekSlot(
   vault: PasskeyWrappedSeedVault,
-  credentialIdBase64Url: string,
-): PasskeyWrappedSeedVault {
-  return {
-    ...vault,
-    slots: vault.slots.filter(slot => slot.credentialId !== credentialIdBase64Url),
+  params: {
+    readonly authorizingCredentialId: Uint8Array | string
+    readonly authorizingPrfOutput: Uint8Array
+    readonly removeCredentialIdBase64Url: string
+  },
+): Promise<PasskeyWrappedSeedVault> {
+  const authB64 =
+    typeof params.authorizingCredentialId === 'string'
+      ? params.authorizingCredentialId
+      : bytesToBase64Url(params.authorizingCredentialId)
+  const authSlot = vault.slots.find(s => s.credentialId === authB64)
+  const targetSlot = vault.slots.find(
+    s => s.credentialId === params.removeCredentialIdBase64Url,
+  )
+  if (!authSlot || !targetSlot) {
+    throw new PasskeyAccountError('not_found')
+  }
+  const policy = envelopePolicy(vault.vaultId)
+  const unlocked = await unlockWalletEnvelope(
+    null,
+    vault.envelope,
+    {
+      kind: 'webauthn-prf',
+      credentialId: authSlot.wrapId,
+      keyEpoch: authSlot.keyEpoch,
+      secret: params.authorizingPrfOutput,
+    },
+    policy,
+  )
+  try {
+    const nextEnvelope = await removeWalletWrap(
+      null,
+      vault.envelope,
+      unlocked,
+      targetSlot.wrapId,
+      policy,
+    )
+    return {
+      ...vault,
+      envelope: nextEnvelope,
+      slots: vault.slots.filter(
+        s => s.credentialId !== params.removeCredentialIdBase64Url,
+      ),
+    }
+  } finally {
+    unlocked.seed.fill(0)
+    unlocked.dek.fill(0)
+  }
+}
+
+function isValidVault(entry: unknown): entry is PasskeyWrappedSeedVault {
+  if (!entry || typeof entry !== 'object') return false
+  const v = entry as PasskeyWrappedSeedVault
+  if (
+    v.version !== 2 ||
+    v.domain !== PASSKEY_PRF_SALT_DOMAIN ||
+    typeof v.vaultId !== 'string' ||
+    !Array.isArray(v.slots)
+  ) {
+    return false
+  }
+  try {
+    validateWalletEnvelope(v.envelope, { requireOpaqueWrap: false })
+    return true
+  } catch {
+    return false
   }
 }
 
 export function createLocalStoragePasskeyVaultStore(
-  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis
-    .localStorage,
+  storage:
+    | Pick<Storage, 'getItem' | 'setItem'>
+    | undefined = globalThis.localStorage,
 ): PasskeyVaultStore {
   return {
     listVaults() {
@@ -289,15 +409,7 @@ export function createLocalStoragePasskeyVaultStore(
         if (!raw) return []
         const parsed = JSON.parse(raw) as unknown
         if (!Array.isArray(parsed)) return []
-        return parsed.filter(
-          (entry): entry is PasskeyWrappedSeedVault =>
-            Boolean(entry) &&
-            typeof entry === 'object' &&
-            (entry as PasskeyWrappedSeedVault).version === 1 &&
-            (entry as PasskeyWrappedSeedVault).domain ===
-              PASSKEY_PRF_SALT_DOMAIN &&
-            Array.isArray((entry as PasskeyWrappedSeedVault).slots),
-        )
+        return parsed.filter(isValidVault)
       } catch {
         return []
       }
@@ -450,7 +562,7 @@ export interface PasskeyAccountOptions {
 
 /**
  * Creates or unlocks a passkey-protected account backed by an independent random
- * Codex32 master seed wrapped under a WebAuthn Passkey PRF KEK (AES-256-GCM).
+ * Codex32 master seed wrapped in a 2-layer DEK+KEK `@givelotus/passkey-envelope`.
  *
  * Caller owns and must wipe the returned 32-byte Codex32 root.
  */
@@ -466,12 +578,7 @@ export async function getPasskeyAccountRoot(
   const accountName = `${productName} account`
   const webAuthn = options.webAuthn ?? browserWebAuthnAdapter()
   const vaultStore = options.vaultStore ?? createLocalStoragePasskeyVaultStore()
-  const prfSalt = new Uint8Array(
-    await globalThis.crypto.subtle.digest(
-      'SHA-256',
-      toArrayBuffer(textEncoder.encode(PASSKEY_PRF_SALT_DOMAIN)),
-    ),
-  )
+  const prfSalt = await walletPrfInput(PASSKEY_PRF_SALT_DOMAIN)
 
   let prfOutput: Uint8Array | undefined
   try {
@@ -497,21 +604,14 @@ export async function getPasskeyAccountRoot(
       if (!prfOutput || prfOutput.byteLength !== 32) {
         throw new PasskeyAccountError('prf')
       }
-      // Generate an independent random Codex32 master seed — NEVER derive from PRF output.
       const seed = generateIndependentCodex32Root()
       try {
-        const slot = await wrapSeedWithPasskeyPrf({
+        const vault = await createPasskeyWrappedVault({
           seed,
           credentialId: created.credentialId,
           prfOutput,
           label: `${productName} passkey`,
         })
-        const vault: PasskeyWrappedSeedVault = {
-          version: 1,
-          domain: PASSKEY_PRF_SALT_DOMAIN,
-          vaultId: globalThis.crypto.randomUUID(),
-          slots: [slot],
-        }
         vaultStore.saveVault(vault)
         return seed
       } catch (err) {
@@ -520,7 +620,6 @@ export async function getPasskeyAccountRoot(
       }
     }
 
-    // Login: authenticate with passkey PRF and unwrap the matching KEK slot
     const assertion = await webAuthn.getCredential({
       rpId,
       challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
@@ -531,21 +630,17 @@ export async function getPasskeyAccountRoot(
       throw new PasskeyAccountError('prf')
     }
     const credentialIdB64 = bytesToBase64Url(assertion.credentialId)
-    const vaults = vaultStore.listVaults()
-    let matchedSlot: PasskeyKekSlot | undefined
-    for (const vault of vaults) {
-      const found = vault.slots.find(
-        slot => slot.credentialId === credentialIdB64,
-      )
-      if (found) {
-        matchedSlot = found
-        break
-      }
-    }
-    if (!matchedSlot) {
+    const matchedVault = vaultStore
+      .listVaults()
+      .find(v => v.slots.some(s => s.credentialId === credentialIdB64))
+    if (!matchedVault) {
       throw new PasskeyAccountError('not_found')
     }
-    return await unwrapSeedWithPasskeyPrf(matchedSlot, prfOutput)
+    return await unlockPasskeyWrappedVault(
+      matchedVault,
+      credentialIdB64,
+      prfOutput,
+    )
   } catch (error) {
     throw mapWebAuthnError(error)
   } finally {

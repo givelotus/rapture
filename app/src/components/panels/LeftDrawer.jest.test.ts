@@ -88,9 +88,11 @@ import {
   markAccountBackedUp,
 } from '../../accounts/backup-status'
 
-const QTabStub = defineComponent({
-  inheritAttrs: false,
-  template: '<button v-bind="$attrs"><slot /></button>',
+const UiTabsStub = defineComponent({
+  props: ['items', 'modelValue', 'listClass', 'ariaLabel'],
+  emits: ['update:modelValue', 'tabClick'],
+  template:
+    '<div role="tablist" :class="listClass" :aria-label="ariaLabel"><button v-for="item in items" :key="item.value" :id="item.id" :aria-controls="item.ariaControls" :aria-label="item.ariaLabel" :class="item.class" type="button" @click="$emit(\'update:modelValue\', item.value); $emit(\'tabClick\', item.value)"><slot name="trigger" :item="item" :active="modelValue === item.value" /></button></div>',
 })
 
 function mountDrawer(setup = true, relayConnected?: boolean, width?: number) {
@@ -105,19 +107,23 @@ function mountDrawer(setup = true, relayConnected?: boolean, width?: number) {
           : {}),
       },
       stubs: {
-        QDialog: true,
-        QTabs: { template: '<div role="tablist"><slot /></div>' },
-        QTab: QTabStub,
-        QTooltip: true,
-        QBadge: true,
-        QScrollArea: { template: '<div><slot /></div>' },
-        QSpace: true,
-        QList: { template: '<div><slot /></div>' },
-        QItem: { template: '<div><slot /></div>' },
-        QItemLabel: { template: '<span v-bind="$attrs"><slot /></span>' },
-        QItemSection: { template: '<div><slot /></div>' },
-        QBtn: { template: '<button v-bind="$attrs"><slot /></button>' },
-        QSeparator: true,
+        UiDialog: true,
+        UiTabs: UiTabsStub,
+        UiBadge: true,
+        UiIcon: true,
+        UiScrollArea: { template: '<div><slot /></div>' },
+        UiList: { template: '<div v-bind="$attrs"><slot /></div>' },
+        UiListItem: {
+          emits: ['click'],
+          template:
+            '<div v-bind="$attrs" @click="$emit(\'click\', $event)"><slot name="avatar" /><slot /><slot name="side" /></div>',
+        },
+        UiButton: {
+          emits: ['click'],
+          template:
+            '<button type="button" v-bind="$attrs" @click="$emit(\'click\', $event)"><slot /></button>',
+        },
+        UiSeparator: true,
       },
     },
   })
@@ -173,7 +179,7 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       'aria-labelledby': 'rail-tab-wallet',
     })
     expect(settings.classes()).toContain('settings-rail-tab')
-    expect(wrapper.get('[role="tablist"]').attributes('content-class')).toBe(
+    expect(wrapper.get('[role="tablist"]').classes()).toContain(
       'settings-pin-content',
     )
     expect(html.indexOf('rail-tab-chats')).toBeLessThan(

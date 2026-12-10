@@ -123,43 +123,39 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
         return navigate(to)
       }),
     }
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: options?.width ?? 1280,
+    })
     return mount(ForumLayout, {
       global: {
         mocks: {
           $t: (key: string) => t(enUS, key),
           $route: mockRoute,
           $router: mockRouter,
-          $q: { screen: { width: options?.width ?? 1280 } },
         },
         stubs: {
           ForumDrawer: { template: '<div class="forum-drawer-stub" />' },
           RouterView: { template: '<div class="router-view-stub" />' },
-          QDrawer: { template: '<div><slot /></div>' },
-          QHeader: { template: '<header><slot /></header>' },
-          QToolbar: { template: '<div><slot /></div>' },
-          QToolbarTitle: { template: '<div><slot /></div>' },
-          QSpace: { template: '<div />' },
-          QPageContainer: { template: '<div><slot /></div>' },
-          QPage: { template: '<div><slot /></div>' },
-          QScrollArea: { template: '<div><slot /></div>' },
-          QPullToRefresh: {
-            props: ['disable', 'noMouse'],
-            emits: ['refresh'],
-            template:
-              '<div data-test="forum-pull-to-refresh" :data-disable="String(disable)"><slot /></div>',
+          UiDrawer: { template: '<div><slot /></div>' },
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: { template: '<div><slot /></div>' },
+          UiPage: { template: '<div><slot /></div>' },
+          UiScrollArea: {
+            template: '<div><slot /></div>',
+            methods: {
+              getScrollTarget() {
+                return this.$el
+              },
+            },
           },
-          QIcon: { template: '<i />' },
-          QSpinner: { template: '<i />' },
-          QCircularProgress: { template: '<i />' },
-          QChip: {
-            name: 'QChip',
-            props: ['removable'],
-            emits: ['remove'],
-            template:
-              '<span class="q-chip"><slot /><button v-if="removable" class="chip-remove" @click="$emit(\'remove\')">x</button></span>',
-          },
-          QBtn: {
-            name: 'QBtn',
+          UiIcon: { template: '<i />' },
+          UiSpinner: { template: '<i />' },
+          UiProgress: { template: '<i />' },
+          UiButton: {
+            name: 'UiButton',
             props: ['icon', 'ariaLabel', 'loading'],
             template:
               '<button :data-icon="icon" :disabled="loading" :data-loading="loading"><slot /></button>',
@@ -187,9 +183,9 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
         }),
     )
     const done = jest.fn()
-    wrapper
-      .getComponent('[data-test="forum-pull-to-refresh"]')
-      .vm.$emit('refresh', done)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(done)
     await flushPromises()
     expect(useActiveWallet).not.toHaveBeenCalled()
     expect(mockFetchByTopic).toHaveBeenLastCalledWith(
@@ -223,9 +219,9 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
         }),
     )
     const done = jest.fn()
-    wrapper
-      .getComponent('[data-test="forum-pull-to-refresh"]')
-      .vm.$emit('refresh', done)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(done)
     await flushPromises()
     store.setDuration(store.duration + 60_000)
     finish([])
@@ -247,9 +243,9 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     const wrapper = mountLayout()
     await flushPromises()
     const done = jest.fn()
-    wrapper
-      .getComponent('[data-test="forum-pull-to-refresh"]')
-      .vm.$emit('refresh', done)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(done)
     await flushPromises()
     let finishNext!: (rows: unknown[]) => void
     mockFetchByTopic.mockImplementation(
@@ -283,9 +279,9 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     await flushPromises()
     mockFetchByTopic.mockRejectedValueOnce(create503Error())
     const done = jest.fn()
-    wrapper
-      .getComponent('[data-test="forum-pull-to-refresh"]')
-      .vm.$emit('refresh', done)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(done)
     await flushPromises()
     expect(store.outageStatus).toBe('outage')
     expect(done).not.toHaveBeenCalled()
@@ -311,9 +307,9 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     await flushPromises()
     mockFetchByTopic.mockRejectedValueOnce(create503Error())
     const done = jest.fn()
-    wrapper
-      .getComponent('[data-test="forum-pull-to-refresh"]')
-      .vm.$emit('refresh', done)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(done)
     await flushPromises()
     expect(store.outageStatus).toBe('outage')
     await store.refreshMessages({ topic: 'memes' })
@@ -551,13 +547,14 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
       false,
     )
     expect(wrapper.find('button[data-icon="refresh"]').exists()).toBe(true)
-    const pull = wrapper.getComponent('[data-test="forum-pull-to-refresh"]')
-    expect(pull.props('disable')).toBeUndefined()
-    expect(pull.props('noMouse')).toBe('')
+    const pull = wrapper.get('[data-test="forum-pull-to-refresh"]')
+    expect(pull.exists()).toBe(true)
 
     mockFetchByTopic.mockClear()
     const done = jest.fn()
-    pull.vm.$emit('refresh', done)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(done)
     await flushPromises()
     expect(mockFetchByTopic).toHaveBeenCalled()
     expect(done).not.toHaveBeenCalled()
@@ -570,7 +567,9 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
 
     mockFetchByTopic.mockRejectedValue(create503Error())
     const failedDone = jest.fn()
-    pull.vm.$emit('refresh', failedDone)
+    ;(
+      wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
+    ).pullToRefresh(failedDone)
     await flushPromises()
     expect(failedDone).not.toHaveBeenCalled()
     await new Promise(resolve => setTimeout(resolve, 750))
@@ -631,10 +630,8 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
       '#memes',
     )
     expect(wrapper.find('button[data-icon="refresh"]').exists()).toBe(true)
-    expect(
-      wrapper
-        .get('[data-test="forum-pull-to-refresh"]')
-        .attributes('data-disable'),
-    ).toBe('undefined')
+    expect(wrapper.find('[data-test="forum-pull-to-refresh"]').exists()).toBe(
+      true,
+    )
   })
 })

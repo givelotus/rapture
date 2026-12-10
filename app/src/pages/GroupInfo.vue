@@ -1,18 +1,18 @@
 <template>
   <div class="column full-height overflow-hidden">
-    <q-page-container class="col full-height overflow-hidden">
-      <q-page class="group-info-page q-pa-sm" :style-fn="pageStyle">
-        <q-banner
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage class="group-info-page q-pa-sm" :style-fn="pageStyle">
+        <UiBanner
           v-if="!conversation"
           role="alert"
           data-test="group-info-unavailable"
         >
           {{ $t('chatList.conversationNotFound') }}
-        </q-banner>
-        <q-card v-if="conversation" flat bordered data-test="group-info-page">
-          <q-card-section class="row items-center justify-between q-pb-sm">
+        </UiBanner>
+        <UiCard v-if="conversation" flat bordered data-test="group-info-page">
+          <UiCardSection class="row items-center justify-between q-pb-sm">
             <div class="row items-center q-gutter-sm">
-              <q-avatar
+              <UiAvatar
                 rounded
                 color="primary"
                 text-color="white"
@@ -23,7 +23,7 @@
                 <div class="text-h6" data-test="group-info-name">
                   {{ conversation.name || $t('groupChat.groupInfoTitle') }}
                 </div>
-                <q-badge
+                <UiBadge
                   color="primary"
                   outline
                   :label="$t('groupChat.epochBadge', { epoch: currentEpoch })"
@@ -31,18 +31,18 @@
                 />
               </div>
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-separator />
-          <q-banner
+          <UiSeparator />
+          <UiBanner
             v-if="conversation.membershipStatus === 'removed'"
             class="q-pa-sm"
             role="status"
             data-test="group-info-removed"
           >
             {{ $t('groupChat.removedBanner') }}
-          </q-banner>
-          <q-banner
+          </UiBanner>
+          <UiBanner
             v-else-if="
               conversation.groupState?.pendingEpoch ||
               conversation.groupState?.syncFailed
@@ -55,9 +55,9 @@
                 ? $t('groupChat.epochPending')
                 : $t('groupChat.syncFailed')
             }}
-          </q-banner>
-          <q-card-section class="q-gutter-xs">
-            <div class="text-caption text-grey-6">
+          </UiBanner>
+          <UiCardSection class="q-gutter-xs">
+            <div class="text-caption group-info-muted">
               {{ $t('groupChat.groupIdLabel') }}
             </div>
             <div
@@ -67,7 +67,7 @@
               {{ groupIdDisplay }}
             </div>
 
-            <div class="text-caption text-grey-6 q-mt-sm">
+            <div class="text-caption group-info-muted q-mt-sm">
               {{ $t('groupChat.hostingRelayLabel') }}
             </div>
             <div
@@ -77,7 +77,7 @@
               {{ hostingRelayDisplay }}
             </div>
 
-            <div class="text-caption text-grey-6 q-mt-sm">
+            <div class="text-caption group-info-muted q-mt-sm">
               {{ $t('groupChat.writePriceLabel') }}
             </div>
             <div class="text-caption" data-test="group-info-write-price">
@@ -87,7 +87,7 @@
               v-if="canSetPrice"
               class="row items-start no-wrap q-gutter-xs q-mt-xs"
             >
-              <q-input
+              <UiInput
                 v-model="newPrice"
                 :disable="confirmingRaise"
                 filled
@@ -104,7 +104,7 @@
                 data-test="group-write-price-input"
                 @keydown.enter.prevent="requestPriceChange"
               />
-              <q-btn
+              <UiButton
                 color="primary"
                 unelevated
                 no-caps
@@ -139,27 +139,27 @@
 
             <!-- A large raise is confirmed first: every member pays it for every message. -->
             <section v-if="confirmingRaise" aria-live="polite">
-              <q-card flat bordered data-test="group-write-price-confirm">
-                <q-card-section class="text-h6">
+              <UiCard flat bordered data-test="group-write-price-confirm">
+                <UiCardSection class="text-h6">
                   {{ $t('groupChat.writePriceRaiseTitle') }}
-                </q-card-section>
-                <q-card-section class="q-pt-none">
+                </UiCardSection>
+                <UiCardSection class="q-pt-none">
                   {{
                     $t('groupChat.writePriceRaiseBody', {
                       current: writePriceDisplay,
                       price: newPriceDisplay,
                     })
                   }}
-                </q-card-section>
-                <q-card-actions align="right">
-                  <q-btn
+                </UiCardSection>
+                <UiCardActions align="right">
+                  <UiButton
                     flat
                     no-caps
                     :label="$t('groupChat.cancel')"
                     data-test="group-write-price-confirm-cancel"
                     @click="confirmingRaise = false"
                   />
-                  <q-btn
+                  <UiButton
                     flat
                     no-caps
                     color="primary"
@@ -167,21 +167,21 @@
                     data-test="group-write-price-confirm-btn"
                     @click="confirmRaise"
                   />
-                </q-card-actions>
-              </q-card>
+                </UiCardActions>
+              </UiCard>
             </section>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-separator />
+          <UiSeparator />
 
-          <q-card-section>
+          <UiCardSection>
             <div class="row items-center justify-between q-mb-xs">
               <div class="text-subtitle2" data-test="group-members-heading">
                 {{
                   $t('groupChat.membersHeading', { count: memberRows.length })
                 }}
               </div>
-              <q-btn
+              <UiButton
                 flat
                 dense
                 no-caps
@@ -195,31 +195,34 @@
               />
             </div>
 
-            <q-list bordered separator dense class="rounded-borders">
-              <q-item
+            <UiList bordered separator dense class="rounded-borders">
+              <UiListItem
                 v-for="member in memberRows"
                 :key="member.address"
                 data-test="group-member-row"
               >
-                <q-item-section>
-                  <q-item-label class="row items-center q-gutter-xs">
+                <div>
+                  <div class="row items-center q-gutter-xs">
                     <span class="text-weight-medium">{{ member.label }}</span>
-                    <span v-if="member.isSelf" class="text-caption text-grey-6">
+                    <span
+                      v-if="member.isSelf"
+                      class="text-caption group-info-muted"
+                    >
                       {{ $t('groupChat.youSuffix') }}
                     </span>
-                    <q-badge
+                    <UiBadge
                       v-if="member.isAdmin"
                       color="secondary"
                       :label="$t('groupChat.adminBadge')"
                       data-test="group-member-admin-badge"
                     />
-                  </q-item-label>
-                  <q-item-label caption class="font-mono">
+                  </div>
+                  <div class="text-caption font-mono">
                     {{ member.shortAddr }}
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section v-if="canRemoveMember(member)" side>
-                  <q-btn
+                  </div>
+                </div>
+                <template v-if="canRemoveMember(member)" #side>
+                  <UiButton
                     flat
                     dense
                     no-caps
@@ -231,33 +234,33 @@
                     data-test="remove-group-member-btn"
                     @click="pendingRemoval = member"
                   />
-                </q-item-section>
-              </q-item>
-            </q-list>
+                </template>
+              </UiListItem>
+            </UiList>
 
             <!-- Removing a member cannot be undone from here: the user confirms it first. -->
             <section v-if="pendingRemoval" aria-live="polite">
-              <q-card flat bordered data-test="remove-member-confirm">
-                <q-card-section class="text-h6">
+              <UiCard flat bordered data-test="remove-member-confirm">
+                <UiCardSection class="text-h6">
                   {{ $t('groupChat.removeMemberConfirmTitle') }}
-                </q-card-section>
-                <q-card-section class="q-pt-none">
+                </UiCardSection>
+                <UiCardSection class="q-pt-none">
                   {{
                     $t('groupChat.removeMemberConfirmBody', {
                       member: pendingRemoval?.label ?? '',
                       group: conversation.name || $t('groupChat.unnamedGroup'),
                     })
                   }}
-                </q-card-section>
-                <q-card-actions align="right">
-                  <q-btn
+                </UiCardSection>
+                <UiCardActions align="right">
+                  <UiButton
                     flat
                     no-caps
                     :label="$t('groupChat.cancel')"
                     data-test="remove-member-cancel"
                     @click="pendingRemoval = null"
                   />
-                  <q-btn
+                  <UiButton
                     flat
                     no-caps
                     color="negative"
@@ -265,15 +268,15 @@
                     data-test="remove-member-confirm-btn"
                     @click="confirmRemoval"
                   />
-                </q-card-actions>
-              </q-card>
+                </UiCardActions>
+              </UiCard>
             </section>
 
             <div
               v-if="conversation.membershipStatus === 'joined'"
               class="row items-center no-wrap q-gutter-xs q-mt-md"
             >
-              <q-input
+              <UiInput
                 v-model="inviteeAddress"
                 filled
                 dense
@@ -283,7 +286,7 @@
                 data-test="invite-group-member-input"
                 @keydown.enter.prevent="inviteMember"
               />
-              <q-btn
+              <UiButton
                 color="primary"
                 unelevated
                 no-caps
@@ -294,12 +297,12 @@
                 @click="inviteMember"
               />
             </div>
-          </q-card-section>
+          </UiCardSection>
 
-          <q-separator />
+          <UiSeparator />
 
-          <q-card-actions align="between" class="q-px-md q-py-sm">
-            <q-btn
+          <UiCardActions align="between" class="q-px-md q-py-sm">
+            <UiButton
               v-if="conversation.membershipStatus === 'joined'"
               flat
               no-caps
@@ -310,24 +313,40 @@
               data-test="leave-group-btn"
               @click="leaveGroup"
             />
-            <q-space />
-            <q-btn
+            <div class="col" />
+            <UiButton
               flat
               no-caps
               :label="$t('groupChat.cancel')"
               data-test="close-group-info-btn"
               @click="back"
             />
-          </q-card-actions>
-        </q-card>
-      </q-page>
-    </q-page-container>
+          </UiCardActions>
+        </UiCard>
+      </UiPage>
+    </UiPageContainer>
   </div>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  UiAvatar,
+  UiBadge,
+  UiBanner,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiInput,
+  UiList,
+  UiListItem,
+  UiPage,
+  UiPageContainer,
+  UiSeparator,
+  type UiPageStyleFn,
+} from '../components/ui'
 import { activeChain } from '@frank/wallet/chain'
 import { accountStatus } from '../accounts/session'
 import { goBack } from '../utils/navigation'
@@ -370,6 +389,21 @@ interface MemberRow {
 
 export default defineComponent({
   name: 'GroupInfoPage',
+  components: {
+    UiAvatar,
+    UiBadge,
+    UiBanner,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiInput,
+    UiList,
+    UiListItem,
+    UiPage,
+    UiPageContainer,
+    UiSeparator,
+  },
   props: {
     conversationId: {
       type: String,
@@ -400,6 +434,23 @@ export default defineComponent({
       const candidate = chatStore.conversations[props.conversationId]
       return candidate?.kind === 'group' ? candidate : null
     })
+
+    watch(
+      () => props.conversationId,
+      id => {
+        const candidate = chatStore.conversations[id]
+        const isDirect =
+          (candidate && candidate.kind !== 'group') ||
+          (!candidate && isChainAddress(id))
+        if (isDirect && typeof router?.replace === 'function') {
+          void router.replace({
+            path: `/chat/${encodeURIComponent(id)}`,
+            query: { info: 'true' },
+          })
+        }
+      },
+      { immediate: true },
+    )
 
     const currentEpoch = computed<number>(() => {
       return conversation.value?.groupState?.epoch ?? 0
@@ -717,7 +768,7 @@ export default defineComponent({
       pendingRemoval,
       confirmRemoval,
       back,
-      pageStyle: viewportPageStyle,
+      pageStyle: viewportPageStyle as UiPageStyleFn,
       syncGroup,
       inviteMember,
       removeMember,
@@ -731,6 +782,11 @@ export default defineComponent({
 .group-info-page {
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.group-info-muted {
+  color: var(--q-color-text-secondary, currentColor);
+  opacity: 0.78;
 }
 
 .break-word {

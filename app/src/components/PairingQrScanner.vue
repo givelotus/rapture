@@ -18,7 +18,7 @@
         class="pairing-qr-scanner__overlay row items-center justify-between no-wrap q-px-sm q-py-xs"
       >
         <div class="row items-center no-wrap col ellipsis">
-          <q-icon
+          <UiIcon
             name="qr_code_scanner"
             size="16px"
             class="q-mr-xs text-white"
@@ -33,23 +33,23 @@
           </span>
         </div>
         <div class="row items-center no-wrap q-gutter-xs">
-          <q-btn
+          <UiButton
             v-if="canRetry"
             flat
             dense
             no-caps
             size="sm"
-            color="white"
+            text-color="white"
             :label="$t('qrScanner.retry')"
             data-test="pairing-qr-scanner-retry"
             @click="start"
           />
-          <q-btn
+          <UiButton
             flat
             dense
             no-caps
             size="sm"
-            color="white"
+            text-color="white"
             icon="close"
             :aria-label="$t('pairDevice.hideCameraButton')"
             data-test="pairing-qr-scanner-close"
@@ -58,7 +58,7 @@
         </div>
       </div>
     </div>
-    <q-btn
+    <UiButton
       v-else
       outline
       no-caps
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { IScannerControls } from '@zxing/browser'
+import { UiButton, UiIcon } from './ui'
 import { useTranslate } from '../composables/useTranslate'
 import {
   parsePairingCode,

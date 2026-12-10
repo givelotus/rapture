@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { ref } from 'vue'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import SendStealthDialog from './SendStealthDialog.vue'
 const mockActiveBalance = ref<bigint | null>(null)
 const mockBalanceLoaded = ref(false)
@@ -76,25 +76,11 @@ function mountDialog(props = {}) {
     },
     global: {
       mocks: { $t: translator },
-      directives: { 'close-popup': {} },
       stubs: {
-        QCard: { template: '<div><slot /></div>' },
-        QCardSection: { template: '<div><slot /></div>' },
-        QCardActions: { template: '<div><slot /></div>' },
-        QForm: { template: '<form><slot /></form>' },
-        QSelect: {
-          props: ['modelValue', 'options', 'disable'],
+        UiSelect: {
+          props: ['modelValue', 'options', 'disabled'],
           template:
-            '<select :disabled="disable" :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>',
-        },
-        QInput: {
-          props: ['modelValue', 'disable', 'suffix', 'error', 'errorMessage'],
-          template:
-            '<label><input :disabled="disable" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /><span>{{ suffix }}</span><span v-if="error" class="error-msg">{{ errorMessage }}</span></label>',
-        },
-        QBtn: {
-          props: ['disable', 'label'],
-          template: '<button :disabled="disable">{{ label }}</button>',
+            '<select :disabled="disabled" :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>',
         },
       },
     },
@@ -144,6 +130,7 @@ describe('multiasset stealth send dialog', () => {
           .attributes('disabled'),
       ).toBeUndefined()
       await wrapper.find('form').trigger('submit')
+      await flushPromises()
       const events = wrapper.emitted('send')!
       const request = events[events.length - 1][0] as StealthDialogRequest
       expect(request.amountAtomic).toBe(expected)
@@ -177,7 +164,9 @@ describe('multiasset stealth send dialog', () => {
       .find('[data-testid="stealth-amount-input"] input')
       .setValue('51')
     expect(
-      wrapper.find('[data-testid="stealth-amount-input"] .error-msg').text(),
+      wrapper
+        .find('[data-testid="stealth-amount-input"] .ui-input__error')
+        .text(),
     ).toBe('Amount exceeds available balance')
     expect(
       wrapper
@@ -205,7 +194,9 @@ describe('multiasset stealth send dialog', () => {
         .find('[data-testid="stealth-amount-input"] input')
         .setValue('343214321')
       expect(
-        wrapper.find('[data-testid="stealth-amount-input"] .error-msg').text(),
+        wrapper
+          .find('[data-testid="stealth-amount-input"] .ui-input__error')
+          .text(),
       ).toBe('Amount exceeds available balance')
       expect(
         wrapper
@@ -237,7 +228,9 @@ describe('multiasset stealth send dialog', () => {
         .find('[data-testid="stealth-amount-input"] input')
         .setValue('13')
       expect(
-        wrapper.find('[data-testid="stealth-amount-input"] .error-msg').text(),
+        wrapper
+          .find('[data-testid="stealth-amount-input"] .ui-input__error')
+          .text(),
       ).toBe('Amount exceeds available balance')
     })
 

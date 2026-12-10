@@ -90,15 +90,12 @@ jest.mock('vue-router', () => {
     createWebHistory: actual.createMemoryHistory,
   }
 })
-jest.mock('quasar', () => ({
-  ...jest.requireActual('quasar'),
-  useQuasar: () => ({ screen: { width: 1024 }, dark: { isActive: false } }),
-}))
 // These conversation-identity fixtures are ordinary email domains, with no native service.
 // DNS transport/error behavior is covered by discovery and contact-picker regressions.
 jest.mock('../utils/frank-domain-discovery', () => ({
   ...jest.requireActual('../utils/frank-domain-discovery'),
   discoverFrankDomain: jest.fn(async () => []),
+  resolveAppOpenHandle: jest.fn(async () => null),
 }))
 jest.mock('../utils/directory-peer', () => ({
   fetchContactProfile: jest.fn(async () => undefined),
@@ -129,7 +126,6 @@ const ChatList = require('../components/chat/ChatList.vue').default
 const ChatListItem = require('../components/chat/ChatListItem.vue').default
 const ChatLayout = require('./ChatLayout.vue').default
 const AddContact = require('../pages/AddContact.vue').default
-const quasar = require('quasar')
 const { saveChatDraft, clearChatDraft } = require('../utils/draft-storage')
 const en = require('../i18n/en-us').default
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -138,7 +134,7 @@ const OTHER = '0x3333333333333333333333333333333333333333'
 const SELF = '0x1a1A1A1A1a1A1a1a1a1a1a1a1a1a1a1A1A1a1a1a'
 const simple = { template: '<div><slot /></div>' }
 const controls = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, simple]),
 )
@@ -177,6 +173,33 @@ controls.QDialog = defineComponent({
     () =>
       props.modelValue ? h('div', slots.default?.()) : null,
 })
+const UiMenuStub = defineComponent({
+  setup:
+    (_props, { slots }) =>
+    () =>
+      h('div', [
+        slots.trigger?.(),
+        slots.default?.({ close: () => undefined }),
+      ]),
+})
+const UiInputStub = defineComponent({
+  props: { modelValue: String, label: String },
+  emits: ['update:modelValue'],
+  methods: {
+    focus() {
+      ;(this.$el as HTMLInputElement).focus()
+    },
+  },
+  setup:
+    (props, { emit }) =>
+    () =>
+      h('input', {
+        'value': props.modelValue,
+        'aria-label': props.label,
+        'onInput': (event: Event) =>
+          emit('update:modelValue', (event.target as HTMLInputElement).value),
+      }),
+})
 const translate = (key: string) =>
   key.split('.').reduce((value, part) => value?.[part], en) ?? key
 async function settle() {
@@ -208,9 +231,12 @@ async function mountedConversations(bot = false) {
       global: {
         plugins: [pinia, router],
         components: controls,
+        stubs: {
+          UiMenu: UiMenuStub,
+          UiInput: UiInputStub,
+        },
         mocks: {
           $t: translate,
-          $q: { dark: { isActive: false } },
           $status: { setup: true },
         },
       },
@@ -261,7 +287,7 @@ async function mountedConversations(bot = false) {
       .findAllComponents(ChatListItem)
       .find(item => item.props('conversationId') === id)
     expect(item).toBeDefined()
-    await item!.trigger('click')
+    await item!.get('.chat-list-row').trigger('click')
     await settle()
     expect(router.currentRoute.value.params.address).toBe(id)
     expect(chats.activeConversationId).toBe(id)

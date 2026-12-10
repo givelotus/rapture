@@ -54,9 +54,9 @@ for (let i = 0; i < rawArgs.length; i++) {
   }
 }
 
-function writeCashWebSignIn(distDir) {
-  const source = path.join(appDir, 'src/cashweb-sign-in')
-  const output = path.join(distDir, 'cashweb-sign-in-assets')
+function writeBrowserConnect(distDir, brand) {
+  const source = path.join(appDir, 'src/connect')
+  const output = path.join(distDir, 'connect-assets')
   fs.mkdirSync(output, { recursive: true })
   buildSync({
     entryPoints: [path.join(source, 'web.ts')],
@@ -65,8 +65,15 @@ function writeCashWebSignIn(distDir) {
     platform: 'browser',
     target: 'es2020',
     outfile: path.join(output, 'web.js'),
+    define: {
+      'import.meta.env': JSON.stringify({
+        QCLI_APP_BRAND: brand.id,
+        QCLI_APP_BRAND_NAME: brand.productName,
+        QCLI_ACCOUNT_SYNC_ORIGIN: brand.accountSyncOrigin ?? '',
+      }),
+    },
   })
-  for (const name of ['sign-in.html', 'style.css']) {
+  for (const name of ['connect.html', 'style.css']) {
     fs.copyFileSync(path.join(source, name), path.join(output, name))
   }
 }
@@ -102,35 +109,23 @@ function buildBrandTarget(brandSlug, customDistDir) {
   )
   const res = spawnSync(
     'yarn',
-    ['quasar', 'build', '-m', 'pwa', ...passthroughArgs],
+    ['vite', 'build', '--mode', 'pwa', ...passthroughArgs],
     {
       cwd: appDir,
       stdio: 'inherit',
-      env,
+      env: {
+        ...env,
+        APP_MODE: 'pwa',
+      },
     },
   )
   if (res.status !== 0) {
     process.exit(res.status ?? 1)
   }
-  // Quasar copies the tracked development fallback. Replace it in this build's output.
-  const docs = spawnSync('yarn', ['docs:dist'], {
-    cwd: path.resolve(appDir, '..'),
-    stdio: 'inherit',
-    env: {
-      ...env,
-      DOCS_OUT_DIR: path.resolve(
-        appDir,
-        env.APP_DIST_DIR || 'dist/pwa',
-        'docs',
-      ),
-    },
-  })
-  if (docs.status !== 0) {
-    process.exit(docs.status ?? 1)
-  }
-  if (resolved.id === 'rapture') {
-    writeCashWebSignIn(path.resolve(appDir, env.APP_DIST_DIR || 'dist/pwa'))
-  }
+  writeBrowserConnect(
+    path.resolve(appDir, env.APP_DIST_DIR || 'dist/pwa'),
+    resolved,
+  )
   if (!skipExtensions) {
     const extRes = spawnSync(
       process.execPath,

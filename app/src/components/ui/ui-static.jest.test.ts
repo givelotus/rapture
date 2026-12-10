@@ -294,6 +294,32 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
       expect(clickSpy).toHaveBeenCalledTimes(1)
       fileWrapper.unmount()
     })
+
+    it('assigns unique ids to multiple UiInput instances and links each label', () => {
+      const Host = defineComponent({
+        components: { UiInput },
+        template: `
+          <div>
+            <UiInput label="Display name" model-value="" />
+            <UiInput label="Location" model-value="" />
+          </div>
+        `,
+      })
+      const wrapper = mount(Host)
+      const labels = wrapper.findAll('label.ui-input__label')
+      const inputs = wrapper.findAll('input.ui-input__native')
+      expect(labels).toHaveLength(2)
+      expect(inputs).toHaveLength(2)
+
+      const firstId = inputs[0].attributes('id')
+      const secondId = inputs[1].attributes('id')
+      expect(firstId).toBeTruthy()
+      expect(secondId).toBeTruthy()
+      expect(firstId).not.toBe(secondId)
+      expect(labels[0].attributes('for')).toBe(firstId)
+      expect(labels[1].attributes('for')).toBe(secondId)
+      wrapper.unmount()
+    })
   })
 
   describe('UiScrollArea (C10)', () => {
@@ -344,89 +370,51 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
     })
   })
 
-  describe('Quasar-delegating structural shell wrappers (C12)', () => {
-    it('delegates to Quasar shell tags by default and forwards :style-fn on UiPage', () => {
+  describe('Native semantic structural shell wrappers (C12 / Wave 4)', () => {
+    it('renders native semantic shell elements and invokes :style-fn on UiPage', () => {
       const styleFn = jest.fn((offset: number, vh: number) => ({
         height: `${vh - offset}px`,
       }))
 
-      const qPageStub = defineComponent({
-        name: 'QPage',
-        props: {
-          padding: Boolean,
-          styleFn: Function,
+      const wrapper = mount({
+        components: {
+          UiHeader,
+          UiToolbar,
+          UiPageContainer,
+          UiPage,
+          UiFooter,
+          UiPageSticky,
         },
-        setup(props, { slots }) {
-          return () =>
-            h(
-              'div',
-              {
-                'class': 'q-page-stub',
-                'data-has-style-fn': String(
-                  typeof props.styleFn === 'function',
-                ),
-              },
-              slots.default?.(),
-            )
-        },
+        setup: () => ({ styleFn }),
+        template: `
+          <div>
+            <UiHeader><UiToolbar>Header</UiToolbar></UiHeader>
+            <UiPageContainer>
+              <UiPage :style-fn="styleFn">
+                Body
+                <UiPageSticky position="bottom-right">FAB</UiPageSticky>
+              </UiPage>
+            </UiPageContainer>
+            <UiFooter>Footer</UiFooter>
+          </div>
+        `,
       })
 
-      const wrapper = mount(
-        {
-          components: {
-            UiHeader,
-            UiToolbar,
-            UiPageContainer,
-            UiPage,
-            UiFooter,
-            UiPageSticky,
-          },
-          setup: () => ({ styleFn }),
-          template: `
-            <div>
-              <UiHeader><UiToolbar>Header</UiToolbar></UiHeader>
-              <UiPageContainer>
-                <UiPage :style-fn="styleFn">
-                  Body
-                  <UiPageSticky position="bottom-right">FAB</UiPageSticky>
-                </UiPage>
-              </UiPageContainer>
-              <UiFooter>Footer</UiFooter>
-            </div>
-          `,
-        },
-        {
-          global: {
-            stubs: {
-              'q-header': {
-                template: '<div class="q-header-stub"><slot /></div>',
-              },
-              'q-toolbar': {
-                template: '<div class="q-toolbar-stub"><slot /></div>',
-              },
-              'q-page-container': {
-                template: '<div class="q-page-container-stub"><slot /></div>',
-              },
-              'q-page': qPageStub,
-              'q-footer': {
-                template: '<div class="q-footer-stub"><slot /></div>',
-              },
-              'q-page-sticky': {
-                template: '<div class="q-page-sticky-stub"><slot /></div>',
-              },
-            },
-          },
-        },
+      expect(wrapper.find('header.ui-header[data-ui-header]').exists()).toBe(
+        true,
       )
-
-      expect(wrapper.find('.q-header-stub').exists()).toBe(true)
-      expect(wrapper.find('.q-toolbar-stub').exists()).toBe(true)
-      expect(wrapper.find('.q-page-container-stub').exists()).toBe(true)
-      expect(wrapper.find('.q-page-stub').attributes('data-has-style-fn')).toBe(
-        'true',
+      expect(wrapper.find('.ui-toolbar').exists()).toBe(true)
+      expect(
+        wrapper.find('.ui-page-container[data-ui-page-container]').exists(),
+      ).toBe(true)
+      expect(wrapper.find('main.ui-page[data-ui-page]').exists()).toBe(true)
+      expect(styleFn).toHaveBeenCalled()
+      expect(wrapper.find('footer.ui-footer[data-ui-footer]').exists()).toBe(
+        true,
       )
-      expect(wrapper.find('.q-footer-stub').exists()).toBe(true)
-      expect(wrapper.find('.q-page-sticky-stub').exists()).toBe(true)
+      expect(
+        wrapper.find('.ui-page-sticky.ui-page-sticky--bottom-right').exists(),
+      ).toBe(true)
       wrapper.unmount()
     })
 
@@ -461,7 +449,13 @@ describe('Wave 2A Static UI Primitives (C3, C9, C10, C12)', () => {
               [UI_LAYOUT_SHELL_KEY as symbol]: {
                 headerHeight: ref(56),
                 footerHeight: ref(48),
+                leftDrawerWidth: ref(0),
+                rightDrawerWidth: ref(0),
                 isNativeShell: true,
+                setHeaderHeight: jest.fn(),
+                setFooterHeight: jest.fn(),
+                setLeftDrawerWidth: jest.fn(),
+                setRightDrawerWidth: jest.fn(),
               },
             },
           },

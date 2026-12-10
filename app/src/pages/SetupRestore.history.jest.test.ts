@@ -86,27 +86,26 @@ const t = (key: string) => {
 }
 
 const stubs = {
-  QHeader: { template: '<header><slot /></header>' },
-  QToolbar: { template: '<div><slot /></div>' },
-  QToolbarTitle: { template: '<div><slot /></div>' },
-  QPageContainer: { template: '<main><slot /></main>' },
-  QPage: { template: '<div><slot /></div>' },
-  QBtn: {
-    props: ['label', 'disable'],
+  UiHeader: { template: '<header><slot /></header>' },
+  UiToolbar: { template: '<div><slot /></div>' },
+  UiPageContainer: { template: '<main><slot /></main>' },
+  UiPage: { template: '<div><slot /></div>' },
+  UiIcon: { template: '<i />' },
+  UiButton: {
+    props: ['label', 'disabled'],
     template:
-      '<button :disabled="disable" @click="$emit(\'click\')">{{ label }}<slot /></button>',
+      '<button :disabled="disabled" @click="$emit(\'click\')">{{ label }}<slot /></button>',
   },
-  QCheckbox: true,
-  QOptionGroup: true,
-  QExpansionItem: { template: '<div><slot /></div>' },
-  QCard: { template: '<div><slot /></div>' },
-  QCardSection: { template: '<div><slot /></div>' },
-  QCardActions: { template: '<div><slot /></div>' },
-  QAvatar: { template: '<span><slot /></span>' },
-  QForm: {
+  UiCheckbox: true,
+  UiAccordion: { template: '<div><slot /></div>' },
+  UiCard: { template: '<div><slot /></div>' },
+  UiCardSection: { template: '<div><slot /></div>' },
+  UiCardActions: { template: '<div><slot /></div>' },
+  UiAvatar: { template: '<span><slot /></span>' },
+  UiForm: {
     template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>',
   },
-  QInput: {
+  UiInput: {
     props: ['modelValue'],
     template:
       '<div :data-test="$attrs[\'data-test\']"><input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /></div>',

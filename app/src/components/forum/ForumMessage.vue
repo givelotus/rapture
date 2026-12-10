@@ -1,11 +1,11 @@
 <template>
-  <q-card
+  <UiCard
     class="forum-post-card q-pa-none"
     :class="{ 'q-ma-sm': !compact }"
     flat
     bordered
   >
-    <q-card-section class="column q-pa-none post-main-content">
+    <UiCardSection class="column q-pa-none post-main-content">
       <forum-parent-link
         v-if="parentDigest && showParentLink"
         :digest="parentDigest"
@@ -17,15 +17,16 @@
         style="gap: 4px"
       >
         <div
-          class="row items-center wrap text-caption text-grey-7 author-pill"
+          class="row items-center wrap text-caption forum-meta-secondary author-pill"
           style="gap: 4px"
         >
-          <span class="text-caption text-grey-6 row items-center">
-            <span>{{ timestamp }}</span>
-            <q-tooltip>{{ fullTimestamp }}</q-tooltip>
-          </span>
+          <UiTooltip :content="fullTimestamp">
+            <span class="text-caption forum-meta-muted row items-center">
+              <span>{{ timestamp }}</span>
+            </span>
+          </UiTooltip>
           <span>{{ submittedByLabel }}</span>
-          <q-btn
+          <UiButton
             no-caps
             flat
             dense
@@ -40,7 +41,7 @@
             >
               {{ authorName(message) }}
             </div>
-          </q-btn>
+          </UiButton>
           <account-badge
             v-if="authorAddress(message)"
             :address="authorAddress(message)"
@@ -49,7 +50,7 @@
             :is-bot="authorProfile(message)?.isBot"
           />
         </div>
-        <q-chip
+        <UiChip
           v-if="message.topic"
           outline
           dense
@@ -60,7 +61,7 @@
           @click.prevent="$emit('set-topic', message.topic)"
         >
           #{{ message.topic }}
-        </q-chip>
+        </UiChip>
       </div>
 
       <template
@@ -76,7 +77,7 @@
           class="row items-center justify-between q-px-md q-pt-xs q-pb-xs"
         >
           <div class="col-grow post-title-wrap">
-            <q-icon
+            <UiIcon
               name="link"
               v-if="entry.url"
               class="text-subtitle1 q-mr-xs"
@@ -140,7 +141,7 @@
         </div>
       </template>
 
-      <q-card-actions
+      <UiCardActions
         class="post-footer q-px-md q-py-sm row items-center wrap"
         style="gap: 8px"
       >
@@ -148,7 +149,7 @@
           class="forum-vote-pill row items-center no-wrap"
           data-test="forum-vote-pill"
         >
-          <q-btn
+          <UiButton
             flat
             dense
             round
@@ -166,7 +167,7 @@
           >
             {{ formatVoteWeight(displayedVoteWeight) }}
           </div>
-          <q-btn
+          <UiButton
             flat
             dense
             round
@@ -180,22 +181,22 @@
           />
         </div>
 
-        <q-btn
-          unelevated
-          rounded
-          dense
-          size="sm"
-          no-caps
-          icon="chat_bubble_outline"
-          class="forum-action-pill comments-btn text-caption q-px-sm"
-          :label="String(message.replies.length)"
-          :aria-label="`${message.replies.length} replies`"
-          :to="`/forum/${message.payloadDigest}`"
-        >
-          <q-tooltip>{{ `${message.replies.length} replies` }}</q-tooltip>
-        </q-btn>
+        <UiTooltip :content="`${message.replies.length} replies`">
+          <UiButton
+            unelevated
+            rounded
+            dense
+            size="sm"
+            no-caps
+            icon="chat_bubble_outline"
+            class="forum-action-pill comments-btn text-caption q-px-sm"
+            :label="String(message.replies.length)"
+            :aria-label="`${message.replies.length} replies`"
+            :to="`/forum/${message.payloadDigest}`"
+          />
+        </UiTooltip>
 
-        <q-btn
+        <UiButton
           unelevated
           rounded
           dense
@@ -213,7 +214,7 @@
           role="status"
           data-test="vote-status"
         >
-          <q-icon
+          <UiIcon
             v-if="voteFailedShown"
             name="error_outline"
             color="negative"
@@ -221,21 +222,21 @@
             class="q-mr-xs"
             data-test="vote-failed"
           />
-          <q-icon
+          <UiIcon
             v-else-if="voteSlow"
             name="hourglass_empty"
             color="warning"
             size="1.2em"
             class="q-mr-xs"
           />
-          <q-spinner-dots v-else size="1.2em" color="primary" class="q-mr-xs" />
+          <UiSpinner v-else size="1.2em" color="primary" class="q-mr-xs" />
           <span>{{ voteStatus }}</span>
         </div>
-      </q-card-actions>
+      </UiCardActions>
 
       <a-message-replies :messages="message.replies" v-if="showReplies" />
-    </q-card-section>
-  </q-card>
+    </UiCardSection>
+  </UiCard>
 </template>
 
 <script lang="ts">
@@ -246,12 +247,23 @@ import type { PropType } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { renderMarkdown } from '../../utils/markdown'
+import { isDarkTheme } from '../../utils/theme'
 import { vExternalImages } from '../../utils/external-images'
 
 import AMessageReplies from './ForumMessageReplies.vue'
 import ForumParentLink from './ForumParentLink.vue'
 import GameAnnouncementCard from 'components/topic/GameAnnouncementCard.vue'
 import AccountBadge from 'src/components/contacts/AccountBadge.vue'
+import {
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  UiChip,
+  UiIcon,
+  UiSpinner,
+  UiTooltip,
+} from 'src/components/ui'
 import {
   authorDisplayProfile,
   getCachedAuthorDisplayProfile,
@@ -345,6 +357,14 @@ export default defineComponent({
     ForumParentLink,
     GameAnnouncementCard,
     AccountBadge,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+    UiChip,
+    UiIcon,
+    UiSpinner,
+    UiTooltip,
   },
   data() {
     return {
@@ -435,7 +455,7 @@ export default defineComponent({
           }
         }
       }
-      return renderMarkdown(cleaned, this.$q.dark.isActive)
+      return renderMarkdown(cleaned, isDarkTheme.value)
     },
     formatAddress(address?: string): string {
       if (!address || typeof address !== 'string') {
@@ -800,6 +820,11 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.forum-meta-secondary,
+.forum-meta-muted {
+  color: var(--q-color-text-secondary);
+}
+
 .forum-post-card {
   border-radius: 12px;
   border: 1px solid var(--q-color-border, rgba(0, 0, 0, 0.08));

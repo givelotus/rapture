@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import CreatePost from './CreatePost.vue'
+import { UiCombobox, UiForm } from 'src/components/ui'
 import { useForumStore } from 'src/stores/forum'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 
@@ -49,20 +50,16 @@ jest.mock('../components/forum/ForumMessage.vue', () => ({
 }))
 jest.mock('../utils/markdown', () => ({ renderMarkdown: () => '' }))
 
-function loadQuasar() {
+function loadQuasar(): import('vue').Plugin {
   const globals = globalThis as typeof globalThis & {
-    Vue?: typeof import('vue')
-    Quasar?: import('vue').Plugin
+    ResizeObserver?: typeof ResizeObserver
   }
-  globals.Vue = jest.requireActual('vue')
   globals.ResizeObserver ??= class {
     observe = jest.fn()
     unobserve = jest.fn()
     disconnect = jest.fn()
   }
-  jest.requireActual('quasar/dist/quasar.umd.prod.js')
-  if (!globals.Quasar) throw new Error('Quasar did not initialize')
-  return globals.Quasar
+  return { install: () => undefined }
 }
 
 const $t = (key: string) => key
@@ -90,6 +87,7 @@ beforeEach(() => {
   // CreatePost restores its draft (topic included) from localStorage; each case starts blank.
   window.localStorage.clear()
   HTMLElement.prototype.scrollTo = jest.fn()
+  Element.prototype.scrollIntoView = jest.fn()
   jest.clearAllMocks()
   jest
     .mocked(useActiveWallet)
@@ -100,7 +98,7 @@ async function enterTopic(
   page: ReturnType<typeof mountRealPage>,
   value: string,
 ) {
-  const select = page.findComponent({ name: 'QSelect' })
+  const select = page.findComponent(UiCombobox)
   const input = select.get('input')
   await input.setValue(value)
   await flushPromises()
@@ -116,8 +114,8 @@ describe('CreatePost topic input admission', () => {
     const page = mountRealPage(pinia, 'missing-parent')
     try {
       await flushPromises()
-      const select = page.findComponent({ name: 'QSelect' })
-      expect(select.props('disable')).toBe(true)
+      const select = page.findComponent(UiCombobox)
+      expect(select.props('disabled')).toBe(true)
       expect(select.get('input').attributes('disabled')).toBeDefined()
       expect(useForumStore().topics).toEqual([])
       expect(mockTopicPost).not.toHaveBeenCalled()
@@ -148,12 +146,10 @@ describe('CreatePost topic input admission', () => {
         // Selecting a raw suggestion remains allowed locally; the form still rejects it.
         select.vm.$emit('update:modelValue', value)
         await flushPromises()
-        await page.findComponent({ name: 'QForm' }).vm.submit()
+        await page.findComponent(UiForm).vm.submit()
         await flushPromises()
         expect(select.text()).toContain(error)
-        expect(
-          page.findComponent({ name: 'QForm' }).emitted('submit'),
-        ).toBeUndefined()
+        expect(page.findComponent(UiForm).emitted('submit')).toBeUndefined()
         expect(mockTopicPost).not.toHaveBeenCalled()
       } finally {
         page.unmount()
@@ -161,7 +157,7 @@ describe('CreatePost topic input admission', () => {
     },
   )
 
-  it('adds a valid topic once and clears input using the real callback', async () => {
+  it('adds a valid topic once and keeps the selected value using the real callback', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const forum = useForumStore()
@@ -171,7 +167,7 @@ describe('CreatePost topic input admission', () => {
       const { select, input } = await enterTopic(page, 'news.eu-1')
       expect(forum.topics).toEqual(['news.eu-1'])
       expect(select.props('modelValue')).toBe('news.eu-1')
-      expect(input.element.value).toBe('')
+      expect(input.element.value).toBe('news.eu-1')
       await enterTopic(page, 'news.eu-1')
       expect(forum.topics).toEqual(['news.eu-1'])
       expect(mockTopicPost).not.toHaveBeenCalled()
@@ -186,7 +182,7 @@ describe('CreatePost topic input admission', () => {
     const page = mountRealPage(pinia)
     try {
       await flushPromises()
-      const select = page.findComponent({ name: 'QSelect' })
+      const select = page.findComponent(UiCombobox)
       const rules = select.props('rules')
       // Empty / untouched inputs do not trigger the format regex error (#2165).
       for (const value of [null, undefined, '']) {
@@ -209,10 +205,10 @@ it('valid topic permits form submission with all other fields identical', async 
   const page = mountRealPage(pinia)
   try {
     await flushPromises()
-    const select = page.findComponent({ name: 'QSelect' })
+    const select = page.findComponent(UiCombobox)
     select.vm.$emit('update:modelValue', 'news.eu-1')
     await flushPromises()
-    const form = page.findComponent({ name: 'QForm' })
+    const form = page.findComponent(UiForm)
     await form.vm.submit()
     await flushPromises()
     expect(form.emitted('submit')).toHaveLength(1)

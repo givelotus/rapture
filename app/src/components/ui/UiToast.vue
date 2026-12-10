@@ -129,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance } from 'vue'
+import { computed } from 'vue'
 import {
   injectToastProviderContext,
   ToastAction,
@@ -140,6 +140,7 @@ import {
   ToastTitle,
   ToastViewport,
 } from 'reka-ui'
+import { useTranslate } from '../../composables/useTranslate'
 import { useToast } from './useToast'
 
 const props = withDefaults(
@@ -155,15 +156,9 @@ const props = withDefaults(
 
 const { toasts, dismiss } = useToast()
 const hasProvider = injectToastProviderContext(null) !== null
-const instance = getCurrentInstance()
+const t = useTranslate()
 
-const resolvedCloseLabel = computed(() => {
-  if (props.closeLabel) return props.closeLabel
-  const translator = instance?.appContext.config.globalProperties.$t as
-    | ((key: string) => string)
-    | undefined
-  return typeof translator === 'function' ? translator('close') : 'Close'
-})
+const resolvedCloseLabel = computed(() => props.closeLabel ?? t('close'))
 
 function handleOpenChange(id: string, open: boolean) {
   if (!open) {

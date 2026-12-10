@@ -1,12 +1,12 @@
 /** @jest-environment jsdom */
 
 import { mount, VueWrapper } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, nextTick } from 'vue'
 
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
 import { activeChain } from '@frank/wallet/chain'
+import { OpenHandleError } from '@frank/cashweb/directory'
 import { openChat } from 'src/utils/routes'
 import AddContact from './AddContact.vue'
 
@@ -89,6 +89,7 @@ jest.mock('src/utils/contact-username', () => ({
   relayHandleOf: (...args: unknown[]) => mockRelayHandleOf(...args),
 }))
 const mockDiscoverFrankDomain = jest.fn()
+const mockResolveAppOpenHandle = jest.fn()
 const mockDiscoverWellKnown = jest.fn()
 jest.mock('src/utils/frank-wellknown-discovery', () => ({
   discoverWellKnown: (...args: unknown[]) => mockDiscoverWellKnown(...args),
@@ -97,6 +98,8 @@ const mockAssertDiscoveryRelay = jest.fn()
 jest.mock('src/utils/frank-domain-discovery', () => ({
   ...jest.requireActual('src/utils/frank-domain-discovery'),
   discoverFrankDomain: (...args: unknown[]) => mockDiscoverFrankDomain(...args),
+  resolveAppOpenHandle: (...args: unknown[]) =>
+    mockResolveAppOpenHandle(...args),
 }))
 jest.mock('src/utils/frank-discovery-relay', () => ({
   assertDiscoveryRelay: (...args: unknown[]) =>
@@ -189,7 +192,7 @@ const QBtnStub = defineComponent({
   },
 })
 const quasarStubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(name => /^Q[A-Z]/.test(name))
     .map(name => [name, passthrough('div')]),
 )
@@ -259,10 +262,12 @@ const startConversationButton = (w: VueWrapper) =>
   w.find('[data-test="start-conversation-btn"]')
 const cancelButton = (w: VueWrapper) =>
   w.findAll('button').find(b => b.text() === 'Cancel')!
-const isBusy = (w: VueWrapper) => w.find('input').attributes('aria-busy')
+const isBusy = (w: VueWrapper) =>
+  w.find('[data-test="address-input"]').attributes('aria-busy')
 const status = (w: VueWrapper) => w.find('[role="status"]').text()
-const skeletons = (w: VueWrapper) => w.findAll('[aria-hidden="true"]')
-const notFoundCard = (w: VueWrapper) => w.find('[name="error"]')
+const skeletons = (w: VueWrapper) =>
+  w.findAll('.ui-skeleton[aria-hidden="true"]')
+const notFoundCard = (w: VueWrapper) => w.find('[data-icon-name="error"]')
 
 describe('AddContact latest lookup', () => {
   let wrapper: VueWrapper
@@ -271,6 +276,7 @@ describe('AddContact latest lookup', () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
     mockDiscoverWellKnown.mockReset().mockResolvedValue(null)
     mockDiscoverFrankDomain.mockReset().mockResolvedValue([])
+    mockResolveAppOpenHandle.mockReset().mockResolvedValue(null)
     mockAssertDiscoveryRelay.mockReset().mockResolvedValue(undefined)
     mockExistingContacts = {}
     mockAddContactToStore.mockReset()
@@ -960,7 +966,9 @@ describe('AddContact latest lookup', () => {
       expect(
         wrapper.find('[data-test="contact-lookup-reason"]').text(),
       ).toContain("Can't reach")
-      await wrapper.find('[data-test="address-input"]').trigger('keydown.enter')
+      await wrapper
+        .find('[data-test="address-input"] input')
+        .trigger('keydown.enter')
       expect(mockCreateEmailConversation).not.toHaveBeenCalled()
     })
     it('does not offer email when the discovered relay fails origin or network validation', async () => {
@@ -1629,6 +1637,195 @@ describe('AddContact latest lookup', () => {
       expect(wrapper.get('[data-test="start-conversation-btn"]').text()).toBe(
         frFR.newContactDialog.startConversationBtn,
       )
+    })
+
+    it('localizes KEY_CHANGED and HANDLE_REVOKED blocking warnings in fr-fr', async () => {
+      wrapper = mount(AddContact, {
+        global: {
+          components: quasarStubs,
+          mocks: {
+            $t: translateFr,
+            $router: mockRouter,
+            $route: { path: '/new-conversation', query: {} },
+          },
+        },
+      })
+      mockResolveAppOpenHandle.mockRejectedValueOnce(
+        new OpenHandleError('KEY_CHANGED', 'Identity key changed'),
+      )
+      await typeAndFire(wrapper, 'alice@example.com')
+      expect(
+        wrapper.find('[data-test="open-handle-security-warning"]').exists(),
+      ).toBe(true)
+      expect(wrapper.get('[data-test="contact-lookup-reason"]').text()).toBe(
+        frFR.newContactDialog.lookup['key-changed'],
+      )
+
+      mockResolveAppOpenHandle.mockRejectedValueOnce(
+        new OpenHandleError('HANDLE_REVOKED', 'Handle revoked'),
+      )
+      await typeAndFire(wrapper, 'bob@example.com')
+      expect(
+        wrapper.find('[data-test="open-handle-security-warning"]').exists(),
+      ).toBe(true)
+      expect(wrapper.get('[data-test="contact-lookup-reason"]').text()).toBe(
+        frFR.newContactDialog.lookup['handle-revoked'],
+      )
+    })
+  })
+
+  describe('open-handle/1 resolution and TOFU security warnings', () => {
+    beforeEach(() => {
+      wrapper.unmount()
+      wrapper = mountPage({ path: '/new-conversation' })
+    })
+
+    it('resolves local@domain via open-handle/1 payment address and relay', async () => {
+      mockResolveAppOpenHandle.mockResolvedValue({
+        handle: {
+          handle: 'alice@example.com',
+          local: 'alice',
+          domain: 'example.com',
+          isBareDomain: false,
+        },
+        discovery: {
+          version: 1,
+          domain: 'example.com',
+          source: 'well-known-handle',
+          positiveOpenHandle: true,
+          relay: 'https://relay.example.com',
+        },
+        record: {
+          version: 1,
+          handle: 'alice@example.com',
+          seq: 1,
+          updated_at: '2026-12-10T00:00:00Z',
+          identity: {
+            alg: 'secp256k1-schnorr-bip340',
+            pubkey: 'a'.repeat(64),
+          },
+          payments: {
+            monad: { address: ADDRESS_A },
+          },
+          messaging: {
+            cashweb: {
+              relay: 'https://relay.example.com',
+              encryption_pubkey: '02' + 'a'.repeat(64),
+            },
+          },
+          signature: '0'.repeat(128),
+        },
+      })
+      chain.fetchProfile.mockResolvedValue(profile(ADDRESS_A, 'Alice'))
+
+      await typeAndFire(wrapper, 'alice@example.com')
+
+      expect(mockResolveAppOpenHandle).toHaveBeenCalledWith('alice@example.com')
+      expect(chain.fetchProfile).toHaveBeenCalledWith(
+        parsedAddresses[ADDRESS_A],
+        {
+          relayBaseUrl: 'https://relay.example.com',
+        },
+      )
+      expect(
+        startConversationButton(wrapper).attributes('disabled'),
+      ).toBeUndefined()
+      expect(
+        wrapper.find('[data-test="start-email-thread-btn"]').exists(),
+      ).toBe(false)
+    })
+
+    it('resolves bare domain handle example.com -> _@example.com without email fallback', async () => {
+      mockResolveAppOpenHandle.mockResolvedValue({
+        handle: {
+          handle: '_@example.com',
+          local: '_',
+          domain: 'example.com',
+          isBareDomain: true,
+        },
+        discovery: {
+          version: 1,
+          domain: 'example.com',
+          source: 'well-known-handle',
+          positiveOpenHandle: true,
+          relay: 'https://relay.example.com',
+        },
+        record: {
+          version: 1,
+          handle: '_@example.com',
+          seq: 1,
+          updated_at: '2026-12-10T00:00:00Z',
+          identity: {
+            alg: 'secp256k1-schnorr-bip340',
+            pubkey: 'a'.repeat(64),
+          },
+          payments: {
+            monad: { address: 'b' },
+          },
+          signature: '0'.repeat(128),
+        },
+      })
+      chain.fetchProfile.mockResolvedValue(profile(ADDRESS_B, 'Example Org'))
+
+      await typeAndFire(wrapper, 'example.com')
+
+      expect(mockResolveAppOpenHandle).toHaveBeenCalledWith('example.com')
+      expect(chain.fetchProfile).toHaveBeenCalledWith(parsedAddresses.b, {
+        relayBaseUrl: 'https://relay.example.com',
+      })
+      expect(
+        startConversationButton(wrapper).attributes('disabled'),
+      ).toBeUndefined()
+    })
+
+    it('surfaces a blocking security warning on KEY_CHANGED and never falls back to email or accepts the contact', async () => {
+      mockResolveAppOpenHandle.mockRejectedValue(
+        new OpenHandleError('KEY_CHANGED', 'Identity key changed'),
+      )
+
+      await typeAndFire(wrapper, 'alice@example.com')
+
+      expect(
+        wrapper.find('[data-test="open-handle-security-warning"]').exists(),
+      ).toBe(true)
+      expect(wrapper.get('[data-test="contact-lookup-reason"]').text()).toBe(
+        enUS.newContactDialog.lookup['key-changed'],
+      )
+      expect(
+        wrapper.find('[data-test="start-email-thread-btn"]').exists(),
+      ).toBe(false)
+      expect(
+        startConversationButton(wrapper).attributes('disabled'),
+      ).toBeDefined()
+      expect(mockDiscoverFrankDomain).not.toHaveBeenCalled()
+      await wrapper
+        .find('[data-test="address-input"] input')
+        .trigger('keydown.enter')
+      expect(mockAddContactToStore).not.toHaveBeenCalled()
+      expect(mockCreateEmailConversation).not.toHaveBeenCalled()
+    })
+
+    it('surfaces a blocking security warning on HANDLE_REVOKED and never falls back to email or accepts the contact', async () => {
+      mockResolveAppOpenHandle.mockRejectedValue(
+        new OpenHandleError('HANDLE_REVOKED', 'Handle has been revoked'),
+      )
+
+      await typeAndFire(wrapper, 'example.com')
+
+      expect(
+        wrapper.find('[data-test="open-handle-security-warning"]').exists(),
+      ).toBe(true)
+      expect(wrapper.get('[data-test="contact-lookup-reason"]').text()).toBe(
+        enUS.newContactDialog.lookup['handle-revoked'],
+      )
+      expect(
+        wrapper.find('[data-test="start-email-thread-btn"]').exists(),
+      ).toBe(false)
+      expect(
+        startConversationButton(wrapper).attributes('disabled'),
+      ).toBeDefined()
+      expect(mockDiscoverFrankDomain).not.toHaveBeenCalled()
+      expect(mockAddContactToStore).not.toHaveBeenCalled()
     })
   })
 })

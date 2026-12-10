@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { messages } from 'src/i18n'
 import { ref } from 'vue'
 import { readFileSync } from 'fs'
@@ -67,6 +67,35 @@ function translator(locale: string) {
       String(params[name]),
     )
   }
+}
+
+const chatListItemStubs = {
+  AccountBadge: true,
+  DeleteChatDialog: true,
+  UiContextMenu: {
+    template:
+      '<div><slot name="trigger" /><slot :close="() => undefined" /></div>',
+  },
+  UiDialog: {
+    props: ['open'],
+    template: '<div v-if="open"><slot /></div>',
+  },
+}
+
+function shallowMount<T>(
+  component: T,
+  options: Record<string, any> = {},
+): ReturnType<typeof mount> {
+  return mount(component as any, {
+    ...options,
+    global: {
+      ...(options.global ?? {}),
+      stubs: {
+        ...chatListItemStubs,
+        ...(options.global?.stubs ?? {}),
+      },
+    },
+  })
 }
 
 function preview(locale: string) {

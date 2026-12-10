@@ -3,7 +3,6 @@
 // buttons valid for the viewer's role in the hand's current state. Every amount of money a button
 // sends is the stamp of the message it sends.
 import { flushPromises, mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h, reactive, ref } from 'vue'
 
 import {
@@ -59,7 +58,7 @@ jest.mock('@frank/wallet/chain', () => ({
 }))
 
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,
@@ -293,7 +292,7 @@ describe('the player', () => {
     expect(button(wrapper, 'bet').text()).toContain('10 MON')
     expect(followUp(wrapper)).toEqual([])
     await button(wrapper, 'change-bet').trigger('click')
-    const input = wrapper.find('[data-testid="blackjack-bet-amount"]')
+    const input = wrapper.find('[data-testid="blackjack-bet-amount"] input')
     expect((input.element as HTMLInputElement).value).toBe('10')
     await input.setValue('400')
     await button(wrapper, 'bet').trigger('click')
@@ -404,7 +403,9 @@ describe('the player', () => {
     mockBalance.value = balance
     const wrapper = await mountLast(hand(false, WIN, 0n, []))
     await button(wrapper, 'change-bet').trigger('click')
-    await wrapper.find('[data-testid="blackjack-bet-amount"]').setValue(amount)
+    await wrapper
+      .find('[data-testid="blackjack-bet-amount"] input')
+      .setValue(amount)
     expect(
       wrapper.find('[data-testid="blackjack-amount-error"]').text(),
     ).toContain(message)
@@ -419,7 +420,7 @@ describe('the player', () => {
     mockFloor.value = 200n
     const wrapper = await mountLast(hand(false, WIN, 0n, []))
     await button(wrapper, 'change-bet').trigger('click')
-    const input = wrapper.find('[data-testid="blackjack-bet-amount"]')
+    const input = wrapper.find('[data-testid="blackjack-bet-amount"] input')
     expect((input.element as HTMLInputElement).value).toBe('400')
     await input.setValue('399')
     const error = wrapper.find('[data-testid="blackjack-amount-error"]').text()
@@ -462,7 +463,7 @@ describe('the player', () => {
     // Suggested: the table's smallest bet, above the stake rule's 10.
     expect(button(wrapper, 'bet').text()).toContain('100 MON')
     await button(wrapper, 'change-bet').trigger('click')
-    const input = wrapper.find('[data-testid="blackjack-bet-amount"]')
+    const input = wrapper.find('[data-testid="blackjack-bet-amount"] input')
     for (const outside of ['99', '1001']) {
       await input.setValue(outside)
       expect(
@@ -489,7 +490,9 @@ describe('the player', () => {
       'This table takes bets from 400 MON to 1000 MON.',
     )
     await button(wrapper, 'change-bet').trigger('click')
-    await wrapper.find('[data-testid="blackjack-bet-amount"]').setValue('399')
+    await wrapper
+      .find('[data-testid="blackjack-bet-amount"] input')
+      .setValue('399')
     expect(button(wrapper, 'bet').attributes('disabled')).toBeDefined()
   })
 
@@ -766,7 +769,7 @@ describe('the dealer', () => {
     expect(wrapper.find('[data-testid="blackjack-line"]').text()).toContain(
       'you deal',
     )
-    const input = wrapper.find('[data-testid="blackjack-accept-max"]')
+    const input = wrapper.find('[data-testid="blackjack-accept-max"] input')
     expect((input.element as HTMLInputElement).value).toBe('500')
     await input.setValue('501')
     expect(

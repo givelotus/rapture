@@ -18,13 +18,13 @@
     <p role="status" aria-live="polite">{{ $t(`qrScanner.${status}`) }}</p>
 
     <template #footer>
-      <q-btn
+      <UiButton
         v-if="canRetry"
         flat
         :label="$t('qrScanner.retry')"
         @click="start"
       />
-      <q-btn flat :label="$t('qrScanner.manual')" @click="close" />
+      <UiButton flat :label="$t('qrScanner.manual')" @click="close" />
     </template>
   </UiDialog>
 </template>
@@ -40,7 +40,7 @@ import {
 } from 'vue'
 import type { PropType } from 'vue'
 import type { IScannerControls } from '@zxing/browser'
-import { UiDialog } from '../ui'
+import { UiButton, UiDialog } from '../ui'
 
 // Only raw addresses are accepted. Cashaddr's protocol address prefix is part of the
 // address; payment URIs, parameters, URLs, structured data and scripts are not.
@@ -56,7 +56,7 @@ export function isRawQrAddress(value: string): boolean {
 
 export default defineComponent({
   name: 'QrScannerDialog',
-  components: { UiDialog },
+  components: { UiButton, UiDialog },
   props: {
     modelValue: { type: Boolean, required: true },
     networkName: { type: String, required: true },

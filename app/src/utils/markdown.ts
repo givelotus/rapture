@@ -3,8 +3,11 @@ import DOMPurify from 'dompurify'
 import { addressMentionTokens } from './address-mentions'
 import { DELIVERED_IMAGE_LIMITS, inspectImageDataUri } from './image-data-uri'
 
-import { colors } from 'quasar'
-const { getPaletteColor } = colors
+/** Material blue palette hex values (formerly resolved via Quasar `colors.getPaletteColor`). */
+const MARKDOWN_LINK_COLORS = {
+  dark: '#90caf9',
+  light: '#2196f3',
+} as const
 
 const MAX_CACHE_ENTRIES = 1000
 const cache = new Map<string, string>()
@@ -274,8 +277,9 @@ export function renderMarkdown(
 
   const renderer = new marked.Renderer()
   // linkColor boolean is true if dark, false otherwise
-  const linkColorName = linkColor ? 'blue-2' : 'blue'
-  const linkColorHex = getPaletteColor(linkColorName)
+  const linkColorHex = linkColor
+    ? MARKDOWN_LINK_COLORS.dark
+    : MARKDOWN_LINK_COLORS.light
   renderer.link = (href, title, text) => {
     let link = '<a target="_blank" '
     // link

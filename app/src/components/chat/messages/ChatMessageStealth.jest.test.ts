@@ -65,7 +65,6 @@ describe('ChatMessageStealth', () => {
       global: {
         mocks: {
           $t: translator(enUS),
-          $q: { dark: { isActive: false } },
         },
         provide: {
           _q_: { dark: { isActive: false } },

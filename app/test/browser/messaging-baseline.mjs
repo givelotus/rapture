@@ -203,22 +203,22 @@ try {
   ])
     await cp(join(tree, path + '.ts'), join(tree, path + '.original.ts'))
   await rename(
-    join(tree, 'app/quasar.config.js'),
-    join(tree, 'app/quasar.baseline-original.js'),
+    join(tree, 'app/vite.config.ts'),
+    join(tree, 'app/vite.baseline-original.ts'),
   )
   await writeFile(
-    join(tree, 'app/src/boot/messaging-baseline.ts'),
-    "export { default } from '../../test/browser/messaging-baseline/boot'\n",
+    join(tree, 'app/src/boot/extra-boot.ts'),
+    "import baselineBoot from '../../test/browser/messaging-baseline/boot'\nexport const extraBoot = [baselineBoot]\n",
   )
   await writeFile(
-    join(tree, 'app/quasar.config.js'),
-    `import original from './quasar.baseline-original.js';
+    join(tree, 'app/vite.config.ts'),
+    `import original from './vite.baseline-original';
 import fs from 'node:fs'; import path from 'node:path'; import {fileURLToPath} from 'node:url';
 const root=path.dirname(fileURLToPath(import.meta.url));
-export default async ctx => { const config=await original(ctx); config.boot.push('messaging-baseline');
-const prior=config.build.extendViteConf; config.build.extendViteConf=function(vite) { prior?.call(this,vite);
-vite.plugins.unshift({name:'test-only-synthetic-session',enforce:'pre',load(id){
-const replacements={ [path.join(root,'src/accounts/session.ts')]: 'session.ts', [path.join(root,'src/utils/identity-session.ts')]: 'identity.ts', ${
+export default async (env: any) => { const config = typeof original === 'function' ? await original(env) : original;
+config.plugins = config.plugins || [];
+config.plugins.unshift({name:'test-only-synthetic-session',enforce:'pre',load(id: string){
+const replacements: Record<string, string>={ [path.join(root,'src/accounts/session.ts')]: 'session.ts', [path.join(root,'src/utils/identity-session.ts')]: 'identity.ts', ${
       scenario === 'pairing-pin'
         ? "[path.join(root,'src-bex/runtime-adapter.ts')]: 'pairing-adapter.ts'"
         : ''
@@ -226,7 +226,7 @@ const replacements={ [path.join(root,'src/accounts/session.ts')]: 'session.ts', 
 const name=replacements[id]; if(!name) return null;
 // Resolve relative fixture imports from the fixture directory, not the substituted production id.
 return fs.readFileSync(path.join(root,'test/browser/messaging-baseline',name),'utf8').replace(/from (['"])(\\.[^'"]+)\\1/g,(_all,q,rel)=>'from '+q+path.resolve(root,'test/browser/messaging-baseline',rel)+q);
-}}); }; return config; };
+}}); return config; };
 `,
   )
   server = createPwaPreviewServer(() => join(tree, 'app/dist/spa'))
@@ -284,7 +284,7 @@ return fs.readFileSync(path.join(root,'test/browser/messaging-baseline',name),'u
     await command('yarn', ['tsc', '--noEmit', '-p', 'tsconfig.baseline.json'], {
       cwd: join(tree, 'app'),
     })
-  await command('yarn', ['quasar', 'build', '-m', 'spa'], {
+  await command('yarn', ['build:spa'], {
     cwd: join(tree, 'app'),
     env: {
       PATH: process.env.PATH,

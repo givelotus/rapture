@@ -104,29 +104,24 @@ const passthrough = (name: string) => [
   { template: '<div><slot /></div>' },
 ]
 const stubs = {
-  QBtn: {
+  UiButton: {
     props: ['disable', 'label', 'loading'],
     template: '<button :disabled="disable || loading">{{ label }}</button>',
   },
-  QInput: {
+  UiInput: {
     props: ['modelValue', 'disable'],
     template:
       '<input :value="modelValue" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   },
-  QSelect: {
-    props: ['modelValue', 'options', 'disable'],
+  UiSelect: {
+    props: ['modelValue', 'options', 'disabled'],
     template:
-      '<select :value="modelValue" :disabled="disable" @change="$emit(\'update:modelValue\', Number($event.target.value))"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>',
+      '<select :value="modelValue" :disabled="disabled" @change="$emit(\'update:modelValue\', String($event.target.value))"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>',
   },
   ...Object.fromEntries(
-    [
-      'q-card',
-      'q-icon',
-      'q-separator',
-      'q-skeleton',
-      'q-spinner',
-      'q-linear-progress',
-    ].map(passthrough),
+    ['UiCard', 'UiIcon', 'UiSkeleton', 'UiSpinner', 'UiProgress'].map(
+      passthrough,
+    ),
   ),
 }
 

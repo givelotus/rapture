@@ -75,7 +75,7 @@ function mountBreakdown() {
             ? `${key}(${params?.count})`
             : key,
       },
-      stubs: { QSpinner: { template: '<i data-testid="spinner" />' } },
+      stubs: { UiSpinner: { template: '<i data-testid="spinner" />' } },
     },
   })
 }
@@ -150,7 +150,7 @@ describe('BalanceBreakdown', () => {
     const wrapper = mount(Page, {
       global: {
         mocks: { $t: (key: string) => key },
-        stubs: { QSpinner: { template: '<i />' } },
+        stubs: { UiSpinner: { template: '<i />' } },
       },
     })
     await flushPromises()

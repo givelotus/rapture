@@ -37,6 +37,8 @@
   align-items: center;
   justify-content: center;
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   min-height: 36px;
   padding: 6px 14px;
   border: 1px solid transparent;
@@ -63,9 +65,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-wrap: nowrap;
-    white-space: nowrap;
-    gap: 2px;
+    min-width: 0;
+    flex-wrap: wrap;
+    white-space: normal;
+    text-align: center;
+    gap: 4px;
+  }
+
+  &__label {
+    min-width: 0;
+    overflow-wrap: break-word;
   }
 
   &--size-xs {
@@ -102,6 +111,11 @@
     padding: 0;
     width: 36px;
     height: 36px;
+
+    .ui-btn__content {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
 
     &.ui-btn--dense {
       width: 28px;
@@ -205,9 +219,26 @@
     color: var(--q-warning);
   }
 
-  &--disabled {
-    opacity: 0.55;
+  &--disabled,
+  &:disabled {
+    opacity: 0.45;
+    filter: saturate(0.35);
     cursor: not-allowed;
+
+    &.ui-btn--filled-primary {
+      opacity: 0.48;
+      filter: saturate(0.25);
+      background: color-mix(
+        in srgb,
+        var(--q-primary) 45%,
+        var(--q-color-bg-active, #6b7280)
+      );
+      color: color-mix(
+        in srgb,
+        var(--q-on-primary-color-text, #ffffff) 82%,
+        transparent
+      );
+    }
   }
 }
 
@@ -369,11 +400,17 @@
   align-items: flex-start;
   gap: 8px;
   width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
   color: var(--q-color-text);
 
   &__inner {
     flex: 1 1 auto;
     min-width: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
   }
 
   &__label {
@@ -394,6 +431,11 @@
     border-radius: 8px;
     background: var(--q-color-bg-surface, var(--q-color-background));
     transition: border-color 120ms ease, box-shadow 120ms ease;
+    box-sizing: border-box;
+  }
+
+  &--textarea &__control {
+    align-items: stretch;
   }
 
   &--dense &__control {
@@ -425,6 +467,15 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-primary) 22%, transparent);
   }
 
+  &__control input:focus,
+  &__control input:focus-visible,
+  &__control textarea:focus,
+  &__control textarea:focus-visible {
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
+
   &--error &__control {
     border-color: var(--q-negative);
   }
@@ -437,13 +488,27 @@
     flex: 1 1 auto;
     min-width: 0;
     width: 100%;
-    border: 0;
-    outline: none;
+    margin: 0;
+    padding: 0;
+    border: 0 !important;
+    border-radius: 0;
+    outline: none !important;
+    box-shadow: none !important;
+    appearance: none;
+    -webkit-appearance: none;
     background: transparent;
     color: inherit;
     font-family: inherit;
     font-size: 0.9375rem;
     line-height: 1.4;
+    box-sizing: border-box;
+
+    &:focus,
+    &:focus-visible {
+      border: 0 !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
 
     &::placeholder {
       color: var(--q-color-text-secondary);
@@ -452,6 +517,7 @@
   }
 
   &__textarea {
+    display: block;
     resize: vertical;
   }
 
@@ -545,6 +611,8 @@
   &--outline {
     background: transparent;
     border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 2px 8px;
   }
 
   &--bg-primary {
@@ -606,6 +674,10 @@
   &--outline {
     background: transparent;
     border-color: currentColor;
+
+    &:not(.ui-chip--square) {
+      border-radius: 999px;
+    }
   }
 
   &--clickable {
@@ -958,8 +1030,14 @@
 
 // --- Native Layout Shell Primitives (active when Wave 4 shell provides isNativeShell) ---
 .ui-header {
-  background-color: var(--q-theme-header, var(--q-primary));
-  color: var(--q-theme-header-text, var(--q-on-primary-color-text, #ffffff));
+  background-color: var(
+    --q-color-bg-header,
+    var(--q-theme-header, var(--q-primary))
+  );
+  color: var(
+    --q-color-header-text,
+    var(--q-theme-header-text, var(--q-on-primary-color-text, #ffffff))
+  );
 }
 
 .ui-toolbar {

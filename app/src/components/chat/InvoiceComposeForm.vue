@@ -1,5 +1,5 @@
 <template>
-  <q-card-section
+  <UiCardSection
     class="invoice-compose-form q-pa-sm"
     data-testid="invoice-compose-form"
   >
@@ -10,13 +10,13 @@
       >
         {{ titleText }}
       </div>
-      <q-badge
+      <UiBadge
         color="primary"
         text-color="white"
         data-testid="invoice-compose-network"
       >
         {{ networkSummary }}
-      </q-badge>
+      </UiBadge>
     </div>
 
     <div
@@ -27,7 +27,7 @@
       {{ destinationSummary }}
     </div>
 
-    <q-input
+    <UiInput
       v-model="amountInput"
       dense
       outlined
@@ -46,7 +46,7 @@
       {{ parsedBaseUnitsPreview }}
     </div>
 
-    <q-input
+    <UiInput
       v-model="descriptionInput"
       dense
       outlined
@@ -69,7 +69,7 @@
       {{ byteCountSummary }}
     </div>
 
-    <q-input
+    <UiInput
       v-model="expiresAtInput"
       dense
       outlined
@@ -84,7 +84,7 @@
       class="row items-center q-gutter-xs q-mb-sm"
       data-testid="invoice-compose-expiry-presets"
     >
-      <q-btn
+      <UiButton
         v-for="preset in expiryPresets"
         :key="preset.id"
         outline
@@ -97,7 +97,7 @@
         :data-testid="`invoice-expiry-preset-${preset.id}`"
         @click="applyExpiryPreset(preset.durationMs)"
       />
-      <q-btn
+      <UiButton
         v-if="expiresAtInput"
         flat
         dense
@@ -110,7 +110,7 @@
       />
     </div>
 
-    <q-input
+    <UiInput
       v-model="privateTagsInput"
       dense
       outlined
@@ -122,7 +122,7 @@
     />
 
     <div
-      class="text-caption text-grey-7 q-mb-sm"
+      class="text-caption invoice-compose-hint q-mb-sm"
       data-testid="invoice-compose-private-hint"
     >
       {{ privateTagsHintText }}
@@ -138,7 +138,7 @@
     </div>
 
     <div class="row items-center justify-end q-gutter-xs q-mt-xs">
-      <q-btn
+      <UiButton
         flat
         no-caps
         dense
@@ -147,7 +147,7 @@
         data-testid="invoice-compose-cancel"
         @click="$emit('cancel')"
       />
-      <q-btn
+      <UiButton
         no-caps
         dense
         color="primary"
@@ -158,7 +158,7 @@
         @click="submitInvoice"
       />
     </div>
-  </q-card-section>
+  </UiCardSection>
 </template>
 
 <script lang="ts">
@@ -175,8 +175,11 @@ import {
   validateInvoicePayload,
 } from '@frank/wallet/message-item-plugins/invoice'
 
+import { UiBadge, UiButton, UiCardSection, UiInput } from 'src/components/ui'
+
 export default defineComponent({
   name: 'InvoiceComposeForm',
+  components: { UiBadge, UiButton, UiCardSection, UiInput },
   props: {
     payeeIdentity: {
       type: String,
@@ -461,9 +464,13 @@ export default defineComponent({
   min-width: min(420px, 90vw);
   padding: 16px !important;
 
-  :deep(.q-field--outlined .q-field__control) {
+  :deep(.ui-input--outlined .ui-input__control) {
     border-radius: 10px !important;
   }
+}
+
+.invoice-compose-hint {
+  color: var(--q-color-text-secondary);
 }
 
 .invoice-compose-address,

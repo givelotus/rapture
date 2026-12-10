@@ -1,6 +1,7 @@
 <template>
-  <q-banner
+  <UiBanner
     v-if="unchecked"
+    tone="warning"
     dense
     rounded
     role="status"
@@ -8,7 +9,7 @@
     data-test="own-profile-unchecked"
   >
     <template #avatar>
-      <q-icon name="cloud_off" color="warning" />
+      <UiIcon name="cloud_off" color="warning" />
     </template>
     <div class="text-caption">
       {{ $t('accountRecovery.profile_relay_unchecked') }}
@@ -16,13 +17,14 @@
     <div v-if="saveWaits" class="text-caption q-mt-xs">
       {{ $t('accountRecovery.profile_relay_unchecked_save_waits') }}
     </div>
-  </q-banner>
+  </UiBanner>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useProfileStore } from 'src/stores/my-profile'
 import { ownProfileCheck } from 'src/utils/own-profile'
+import { UiBanner, UiIcon } from './ui'
 
 /**
  * Says, without blocking anything, that the relay has not answered for the active account's

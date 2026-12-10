@@ -16,7 +16,9 @@ const DEFAULT_RELAY_PORT = 8098
 const RELAY_ROUTES = [
   // All standardized relay HTTP and WebSocket routes live under `/api/v1/...`.
   { path: '/api', ws: true },
-  // RFC 8615 domain discovery document stays at the root.
+  // RFC 8615 Open Handle Discovery (`open-handle/1`), NIP-05 projection, and legacy CashWeb fallback.
+  { path: '/.well-known/handle.json' },
+  { path: '/.well-known/nostr.json' },
   { path: '/.well-known/cashweb.json' },
 ]
 

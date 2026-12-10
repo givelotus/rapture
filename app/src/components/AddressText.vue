@@ -17,7 +17,7 @@
         <span data-test="address-text">{{ displayed }}</span>
       </span>
     </UiTooltip>
-    <q-btn
+    <UiButton
       v-if="copyable"
       flat
       dense
@@ -33,8 +33,8 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { copyToClipboard } from 'quasar'
-import { UiTooltip } from './ui'
+import { copyToClipboard } from 'src/utils/clipboard'
+import { UiButton, UiTooltip } from './ui'
 import { addressCopiedNotify, errorNotify } from '../utils/notifications'
 
 const props = withDefaults(

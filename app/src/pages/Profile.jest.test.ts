@@ -84,6 +84,7 @@ import {
 
 import { clearOwnUsername, ownUsername } from 'src/utils/own-username'
 import { errorNotify } from 'src/utils/notifications'
+import { toastController } from 'src/components/ui'
 
 jest.mock('src/utils/notifications', () => ({
   errorNotify: jest.fn(),
@@ -104,7 +105,7 @@ const TEST_RELAY = {
 }
 
 const defaultStubs = {
-  'Profile': {
+  Profile: {
     name: 'Profile',
     template: '<div data-test="profile-component"></div>',
     props: [
@@ -132,16 +133,17 @@ const defaultStubs = {
       'update:botRole',
     ],
   },
-  'q-page-container': { template: '<div><slot /></div>' },
-  'q-header': { template: '<header><slot /></header>' },
-  'q-toolbar': { template: '<div><slot /></div>' },
-  'q-toolbar-title': { template: '<h1><slot /></h1>' },
-  'q-page': { template: '<div><slot /></div>' },
-  'q-card': { template: '<div><slot /></div>' },
-  'q-card-section': { template: '<div><slot /></div>' },
-  'q-card-actions': { template: '<div><slot /></div>' },
-  'q-btn': { template: '<button><slot /></button>' },
-  'q-separator': { template: '<hr />' },
+  UiPageContainer: { template: '<div><slot /></div>' },
+  UiHeader: { template: '<header><slot /></header>' },
+  UiToolbar: { template: '<div><slot /></div>' },
+  UiPage: { template: '<div><slot /></div>' },
+  UiCard: { template: '<div><slot /></div>' },
+  UiCardActions: { template: '<div><slot /></div>' },
+  UiButton: {
+    props: ['disable'],
+    template: '<button :disabled="disable"><slot /></button>',
+  },
+  UiSeparator: { template: '<hr />' },
 }
 
 describe('Profile.vue', () => {
@@ -166,7 +168,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -200,7 +201,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -237,13 +237,8 @@ describe('Profile.vue', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
-          stubs: {
-            ...defaultStubs,
-            'q-banner': { template: '<div v-bind="$attrs"><slot /></div>' },
-            'q-icon': true,
-          },
+          stubs: defaultStubs,
         },
       })
       expect(
@@ -278,7 +273,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -308,7 +302,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -331,7 +324,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -349,7 +341,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -410,7 +401,6 @@ describe('Profile.vue', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
           stubs: defaultStubs,
         },
@@ -447,7 +437,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -487,7 +476,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -550,7 +538,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -589,7 +576,6 @@ describe('Profile.vue', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
           stubs: defaultStubs,
         },
@@ -632,7 +618,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -657,7 +642,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -690,7 +674,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -725,7 +708,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -747,7 +729,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -765,17 +746,13 @@ describe('Profile.vue', () => {
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
     ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
-    const mockNotify = jest.fn()
+    const toastPositiveSpy = jest.spyOn(toastController, 'positive')
 
     const wrapper = mount(ProfilePage, {
       global: {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: {
-            loading: { show: jest.fn(), hide: jest.fn() },
-            notify: mockNotify,
-          },
         },
         stubs: defaultStubs,
       },
@@ -784,12 +761,11 @@ describe('Profile.vue', () => {
     await (wrapper.vm as any).updateRelayData()
 
     expect(goBack).not.toHaveBeenCalled()
-    expect(mockNotify).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'positive',
-        message: 'profileDialog.savedNotification',
-      }),
+    expect(toastPositiveSpy).toHaveBeenCalledWith(
+      'profileDialog.savedNotification',
+      expect.objectContaining({ timeout: 2000 }),
     )
+    toastPositiveSpy.mockRestore()
   })
 
   it('cancel navigates back to previous route', () => {
@@ -798,7 +774,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -823,7 +798,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -869,7 +843,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -921,7 +894,6 @@ describe('Profile.vue', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -962,7 +934,6 @@ describe('profile protocol field admission', () => {
         mocks: {
           $t: (key: string) => key,
           $router: { push: jest.fn() },
-          $q: { loading: { show: jest.fn(), hide: jest.fn() } },
         },
         stubs: defaultStubs,
       },
@@ -1235,17 +1206,8 @@ describe('mounted profile during real background synchronization', () => {
             mocks: {
               $t: (key: string) => key,
               $router: { push: jest.fn() },
-              $q: { loading: { show: jest.fn(), hide: jest.fn() } },
             },
-            stubs: {
-              ...defaultStubs,
-              'q-btn': {
-                props: ['disable'],
-                template: '<button :disabled="disable"><slot /></button>',
-              },
-              'q-banner': { template: '<div v-bind="$attrs"><slot /></div>' },
-              'q-icon': true,
-            },
+            stubs: defaultStubs,
           },
         })
         ;(wrapper.vm as any).name = 'Attempted offline edit'
@@ -1319,13 +1281,8 @@ describe('mounted profile during real background synchronization', () => {
           mocks: {
             $t: (key: string) => key,
             $router: { push: jest.fn() },
-            $q: { loading: { show: jest.fn(), hide: jest.fn() } },
           },
-          stubs: {
-            ...defaultStubs,
-            'q-banner': { template: '<div v-bind="$attrs"><slot /></div>' },
-            'q-icon': true,
-          },
+          stubs: defaultStubs,
         },
       })
       try {

@@ -2,7 +2,6 @@
 // The rock-paper-scissors challenge form: a stake below the smallest stake is said on the form,
 // keeps Send challenge disabled, and a refused send names the minimum instead of a generic error.
 import { mount } from '@vue/test-utils'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 
 import enUS from '../../i18n/en-us'
@@ -25,7 +24,7 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
+  ([] as string[])
     .filter(n => /^Q[A-Z]/.test(n))
     .map(n => [
       n,
@@ -102,7 +101,9 @@ describe('RpsChallengeForm', () => {
   it('a stake below the smallest is said on the form, disables Send challenge, and a refused send names the minimum', async () => {
     const w = mountForm()
     const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MON' })
-    await w.get('[data-testid="rps-challenge-wager-input"]').setValue('0.03')
+    await w
+      .get('[data-testid="rps-challenge-wager-input"] input')
+      .setValue('0.03')
     expect(stakeError(w).text()).toBe(why)
     expect(send(w).attributes('disabled')).toBeDefined()
     ;(w.vm as any).submit()
@@ -113,7 +114,9 @@ describe('RpsChallengeForm', () => {
 
   it('a stake that is not a number is said as such and cannot be sent', async () => {
     const w = mountForm()
-    await w.get('[data-testid="rps-challenge-wager-input"]').setValue('lots')
+    await w
+      .get('[data-testid="rps-challenge-wager-input"] input')
+      .setValue('lots')
     expect(stakeError(w).text()).toBe(t('gameFairness.rpsInvalidStake'))
     expect(send(w).attributes('disabled')).toBeDefined()
   })

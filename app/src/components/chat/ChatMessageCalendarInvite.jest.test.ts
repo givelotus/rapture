@@ -173,7 +173,7 @@ describe('ChatMessageCalendarInvite', () => {
     )
 
     const gcalBtn = wrapper.find('[data-testid="calendar-google-link"]')
-    expect(gcalBtn.attributes('data-href')).toContain(
+    expect(gcalBtn.attributes('href')).toContain(
       'https://calendar.google.com/calendar/render?action=TEMPLATE',
     )
   })

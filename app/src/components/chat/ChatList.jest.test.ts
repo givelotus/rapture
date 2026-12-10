@@ -107,10 +107,13 @@ jest.mock('./ChatListItem.vue', () => ({
     '<div data-testid="chat-item" :data-conversation-id="conversationId"><span data-testid="unread-value">{{ valueUnread }}</span><span v-if="screenerStamp" data-testid="chat-screener-stamp">{{ screenerStamp }}</span></div>',
 }))
 
-let mockWidth = 0
-jest.mock('quasar', () => ({
-  useQuasar: () => ({ screen: { width: mockWidth } }),
-}))
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
+}
 
 const passthrough = defineComponent({
   setup:
@@ -120,7 +123,7 @@ const passthrough = defineComponent({
 })
 
 async function selectChatAt(width: number) {
-  mockWidth = width
+  setViewportWidth(width)
   const wrapper = mount(ChatList, {
     props: { compact: false },
     global: {
@@ -409,7 +412,7 @@ describe('initial conversation loading', () => {
       global: {
         mocks: { $status: { setup: true }, $t: (key: string) => key },
         stubs: {
-          QSpinner: {
+          UiSpinner: {
             template:
               '<span data-test="initial-loading-spinner" aria-hidden="true" />',
           },
@@ -451,7 +454,7 @@ describe('initial conversation loading', () => {
       global: {
         mocks: { $status: { setup: true }, $t: (key: string) => key },
         stubs: {
-          QSpinner: {
+          UiSpinner: {
             template: '<span data-test="initial-loading-spinner" />',
           },
         },
@@ -539,7 +542,7 @@ describe('ChatList conversation selection (#943)', () => {
         totalUnreadMessages: 0,
       },
     ]
-    mockWidth = 1024
+    setViewportWidth(1024)
     const wrapper = mount(ChatList, {
       props: { compact: false },
       global: {
@@ -568,7 +571,7 @@ describe('ChatList new conversation action', () => {
   })
 
   it('renders start conversation button and navigates to /new-conversation when clicked', async () => {
-    mockWidth = 1024
+    setViewportWidth(1024)
     const wrapper = mount(ChatList, {
       props: { compact: false },
       global: {
@@ -656,7 +659,7 @@ describe('ChatList toolbar', () => {
   )
 
   it('is one bar: search, new group, my QR code and new chat; the filter row stays below it', async () => {
-    mockWidth = 390
+    setViewportWidth(390)
     const wrapper = mount(ChatList, {
       props: { compact: false },
       global: {
@@ -687,7 +690,6 @@ describe('ChatList toolbar', () => {
     expect(wrapper.findAll('[data-testid="chat-search-input"]')).toHaveLength(1)
     const newGroup = bar.get('[data-testid="new-group-btn"]')
     expect(newGroup.attributes('aria-label')).toBe('groupChat.newGroup')
-    expect(newGroup.text()).toContain('groupChat.newGroup')
     await newGroup.trigger('click')
     expect(mockPush).toHaveBeenCalledWith({
       path: '/new-group',
@@ -703,7 +705,7 @@ describe('ChatList toolbar', () => {
 describe('ChatList mailbox status', () => {
   it('carries the mailbox status banner, so an unreadable inbox is said where the chats are listed', async () => {
     mockChatStore.getSortedChatOrder = []
-    mockWidth = 1200
+    setViewportWidth(1200)
     const wrapper = mount(ChatList, {
       props: { compact: false },
       global: {

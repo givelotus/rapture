@@ -1,39 +1,57 @@
 <template>
-  <q-card>
-    <q-card-section class="row items-center">
-      <q-avatar icon="delete" color="red" text-color="white" />
+  <UiCard>
+    <UiCardSection class="row items-center">
+      <UiAvatar icon="delete" color="negative" text-color="white" />
       <span class="q-ml-sm">{{ $t('deleteMessageDialog.message') }}</span>
-    </q-card-section>
+    </UiCardSection>
 
-    <q-card-actions align="right">
-      <q-btn
+    <UiCardActions align="right">
+      <UiButton
         flat
         :label="$t('deleteMessageDialog.cancel')"
         color="primary"
-        v-close-popup
+        @click="closeDialog"
       />
-      <q-btn
+      <UiButton
         flat
         :label="$t('deleteMessageDialog.delete')"
         color="primary"
-        v-close-popup
         @click="deleteMessageBoth()"
       />
-    </q-card-actions>
-  </q-card>
+    </UiCardActions>
+  </UiCard>
 </template>
 
 <script lang="ts">
 import { useChatStore } from 'src/stores/chats'
 import { errorNotify } from 'src/utils/notifications'
 import { defineComponent } from 'vue'
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiCardActions,
+  UiCardSection,
+  usePopupClose,
+} from 'src/components/ui'
+import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 
 export default defineComponent({
+  components: {
+    UiAvatar,
+    UiButton,
+    UiCard,
+    UiCardActions,
+    UiCardSection,
+  },
+  emits: ['close'],
   setup() {
     const chatStore = useChatStore()
+    const popupClose = usePopupClose()
     return {
       chatStore,
       deleteMessage: chatStore.deleteMessage,
+      popupClose,
     }
   },
   props: {
@@ -51,10 +69,20 @@ export default defineComponent({
     },
   },
   methods: {
+    closeDialog() {
+      if (this.popupClose) {
+        this.popupClose()
+      }
+      this.$emit('close')
+      if (!this.popupClose && uiOverlayShowing()) {
+        dismissTopOverlay()
+      }
+    },
     /** Deletes the message: its content goes, a tombstone stays so the relay cannot bring it
      * back. No money moves; what the message brought stays in the wallet's coin list. */
     async deleteMessageBoth() {
       const message = this.chatStore.messages[this.payloadDigest]
+      this.closeDialog()
       try {
         await this.deleteMessage({
           address: this.address,

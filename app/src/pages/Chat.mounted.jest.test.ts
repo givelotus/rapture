@@ -4,7 +4,6 @@
 // the challenge form, whose submit sends a challenge through the chat's normal send pipeline.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import * as quasar from 'quasar'
 import { defineComponent, h } from 'vue'
 import { messagingStateOwner } from '../utils/messaging-state'
 import type { DefaultStampQuote } from '@frank/wallet/oracle'
@@ -65,9 +64,7 @@ const passthrough = (tag = 'div') =>
         h(tag, slots.default?.()),
   })
 const stubs: Record<string, any> = Object.fromEntries(
-  Object.keys(quasar)
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [n, passthrough()]),
+  ([] as string[]).filter(n => /^Q[A-Z]/.test(n)).map(n => [n, passthrough()]),
 )
 stubs.QScrollArea = defineComponent({
   methods: {
@@ -155,9 +152,22 @@ async function mountChat(
     global: {
       plugins: [pinia],
       components: stubs,
-      directives: { 'close-popup': {}, 'touch-swipe': {} },
+      directives: { 'close-popup': {} },
       stubs: {
-        ...(options.realInput ? {} : { ChatInput: InputStub }),
+        ...(options.realInput
+          ? {
+              UiMenu: {
+                template:
+                  '<div><slot name="trigger" /><slot :close="() => undefined" /></div>',
+              },
+              UiTooltip: {
+                props: ['content'],
+                template:
+                  '<span><slot /><slot name="content">{{ content }}</slot></span>',
+              },
+              UiSlider: { template: '<div />' },
+            }
+          : { ChatInput: InputStub }),
         BlackjackChallengeForm: FormStub,
         ChatMessageComponent: Bubble,
         ChatMessageReply: Blank,
@@ -165,7 +175,6 @@ async function mountChat(
       },
       mocks: {
         $route: { params: { address } },
-        $q: { dark: { isActive: false } },
         $t: options.translate ?? ((key: string) => key),
       },
     },
@@ -242,8 +251,10 @@ describe('Chat.vue blackjack wiring (mounted)', () => {
         true,
       )
       // No separate toolbar button, and the compose bar itself is still there.
-      expect(wrapper.find('[data-icon="casino"]').exists()).toBe(false)
-      expect(wrapper.find('[data-icon="send"]').exists()).toBe(true)
+      expect(wrapper.find('button [data-icon-name="casino"]').exists()).toBe(
+        false,
+      )
+      expect(wrapper.find('[data-icon-name="send"]').exists()).toBe(true)
     },
   )
 

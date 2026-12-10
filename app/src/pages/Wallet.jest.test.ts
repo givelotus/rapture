@@ -186,7 +186,9 @@ jest.mock('vue-router', () => ({
   useRouter: () => ({ push: mockRouterPush, replace: jest.fn() }),
   useRoute: () => mockRoute.value,
 }))
-jest.mock('quasar', () => ({ copyToClipboard: mockCopyToClipboard }))
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: mockCopyToClipboard,
+}))
 jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: jest.fn(),
   errorNotify: jest.fn(),
@@ -214,27 +216,8 @@ function mountWallet(
   ) => string,
   realAssetRows = false,
 ) {
-  const assetComponents = [
-    'QList',
-    'QItem',
-    'QItemSection',
-    'QItemLabel',
-    'QAvatar',
-    'QBadge',
-  ]
-  const quasar = realAssetRows ? jest.requireActual('quasar') : {}
   return shallowMount(Wallet, {
     global: {
-      provide: {
-        _q_: {
-          dark: { isActive: false },
-          lang: { rtl: false },
-          platform: { is: {} },
-        },
-      },
-      components: realAssetRows
-        ? Object.fromEntries(assetComponents.map(name => [name, quasar[name]]))
-        : {},
       mocks: {
         $t:
           translate ??
@@ -251,55 +234,51 @@ function mountWallet(
           props: ['address'],
           template: '<span>{{ address }}</span>',
         },
-        // The copy button lives in q-input's named #append slot; a generic stub drops it.
-        QInput: {
+        // The copy button lives in UiInput's named #append slot; a generic stub drops it.
+        UiInput: {
           template:
             '<div><slot /><slot name="append" /><slot name="after" /></div>',
         },
-        QBtn: {
+        UiButton: {
           props: ['disable', 'label'],
           template: '<button :disabled="disable">{{ label }}<slot /></button>',
         },
+        UiTabs: {
+          props: ['items', 'modelValue'],
+          template:
+            '<div><button v-for="item in items" :key="item.value" type="button" @click="$emit(\'update:modelValue\', item.value)"><slot name="trigger" :item="item" :active="modelValue === item.value" /></button></div>',
+        },
+        UiListItem: realAssetRows
+          ? false
+          : {
+              template:
+                '<div><slot name="avatar" /><slot /><slot name="side" /></div>',
+            },
         ...Object.fromEntries(
           [
-            'q-header',
-            'q-toolbar',
-            'q-toolbar-title',
-            'q-page-container',
-            'q-page',
-            'q-scroll-area',
-            'q-card',
-            'q-card-section',
-            'q-card-actions',
-            'q-separator',
-            'q-badge',
-            'q-skeleton',
-            'q-tabs',
-            'q-tab',
-            'q-tab-panels',
-            'q-tab-panel',
-            'q-tooltip',
-            'q-icon',
-            'q-list',
-            'q-item',
-            'q-item-section',
-            'q-item-label',
+            'UiHeader',
+            'UiToolbar',
+            'UiPageContainer',
+            'UiPage',
+            'UiScrollArea',
+            'UiCard',
+            'UiCardSection',
+            'UiCardActions',
+            'UiSeparator',
+            'UiBadge',
+            'UiBanner',
+            'UiSkeleton',
+            'UiTooltip',
+            'UiIcon',
+            'UiList',
+            'UiAvatar',
           ].map(n => [
             n,
-            realAssetRows &&
-            [
-              'q-list',
-              'q-item',
-              'q-item-section',
-              'q-item-label',
-              'q-avatar',
-              'q-badge',
-            ].includes(n)
+            realAssetRows && ['UiList', 'UiAvatar', 'UiBadge'].includes(n)
               ? false
               : { template: '<div><slot /></div>' },
           ]),
         ),
-        ...(realAssetRows ? { QAvatar: false } : {}),
       },
     },
   })
@@ -402,7 +381,7 @@ describe('Wallet detail page (#570)', () => {
         const row = wrapper.get(
           `[data-testid="wallet-token-item-${unit.toLowerCase()}"]`,
         )
-        expect(row.classes()).toContain('q-item')
+        expect(row.classes()).toContain('ui-list-item')
         expect(row.text()).toContain(`2 ${unit}`)
         expect(row.text()).toContain('walletPanel.nativeCoin')
         expect(wrapper.findAll('[data-native-asset]')).toHaveLength(1)
@@ -1453,7 +1432,7 @@ describe('Wallet detail page (#570)', () => {
           }[sharing],
         )
         expect(sync.classes()).toEqual(
-          expect.arrayContaining(['text-caption', 'text-grey-7']),
+          expect.arrayContaining(['text-caption', 'wallet-history-muted']),
         )
         expect(history.text()).not.toContain(
           messages.nativeOperation.recoveryUnavailable,

@@ -9,16 +9,6 @@ describe('AccountBadge.vue', () => {
     setActivePinia(createPinia())
   })
 
-  const defaultStubs = {
-    'q-badge': {
-      template:
-        '<span class="q-badge" :data-testid="$attrs[\'data-testid\']"><slot /></span>',
-    },
-    'q-icon': {
-      template: '<i class="q-icon" />',
-    },
-  }
-
   const mountBadge = (props: Record<string, unknown>) => {
     return mount(AccountBadge, {
       props,
@@ -26,7 +16,6 @@ describe('AccountBadge.vue', () => {
         mocks: {
           $t: (key: string) => key,
         },
-        stubs: defaultStubs,
       },
     })
   }
