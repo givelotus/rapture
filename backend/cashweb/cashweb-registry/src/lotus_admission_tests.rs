@@ -2741,3 +2741,332 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
     assert_eq!(mirrored.txid.0, decoded_burn.txid);
     assert_eq!(mirrored.burn_atoms, 2_000);
 }
+
+#[tokio::test]
+async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_enforces_optional_stamp(
+) {
+    use crate::{
+        group_write_payment::{group_write_price_digest, GroupWritePrice},
+        http::groups::{
+            router_with_store, GroupWritePolicyBody, GroupWriteReceipt, GroupWriteRequest,
+            HEADER_GROUP_APPEND,
+        },
+        store::groups::{GroupEpochFrame, GroupStore},
+    };
+    use axum::http::{header, Request, StatusCode};
+    use hyper::Body;
+    use sha2::{Digest, Sha256};
+    use tower::ServiceExt;
+
+    let state = MockChronikState::default();
+    let chronik_url = spawn_mock_chronik(state.clone()).await;
+    let adapter = Arc::new(BitcoinChainAdapter::assume_verified(
+        "lotus-testnet",
+        vec![],
+        vec![chronik_url],
+    ));
+
+    let secp = Secp256k1::new();
+    let root_sk = SecretKey::from_slice(&[0x51; 32]).unwrap();
+    let root_pk = PublicKey::from_secret_key(&secp, &root_sk).serialize();
+    let write_sk = SecretKey::from_slice(&[0x52; 32]).unwrap();
+    let write_pk = PublicKey::from_secret_key(&secp, &write_sk).serialize();
+    let group_id_bytes = derive_group_id(&root_pk);
+    let group_id = hex::encode(group_id_bytes);
+    let read_token_hash = hex::encode(Sha256::digest(b"test-read-token"));
+
+    let mut epoch_frame = GroupEpochFrame {
+        group_id: group_id.clone(),
+        group_pubkey: hex::encode(root_pk),
+        epoch: 0,
+        prev_epoch_hash: hex::encode([0u8; 32]),
+        epoch_hash: String::new(),
+        write_pubkey: hex::encode(write_pk),
+        read_token_hash,
+        encrypted_epoch_descriptor: hex::encode([0xcd; 16]),
+        admin_sig: String::new(),
+    };
+    let epoch_hash = epoch_frame.compute_epoch_hash().unwrap();
+    epoch_frame.epoch_hash = hex::encode(epoch_hash);
+    let epoch_msg = secp256k1_abc::Message::from_slice(&epoch_hash).unwrap();
+    epoch_frame.admin_sig = hex::encode(secp.sign(&epoch_msg, &root_sk).serialize_compact());
+
+    let host_origin = "https://http-burn-relay.example";
+    // High EVM floor (100_000_000_000_000 wei) + high EVM creator price (500_000_000_000_000 wei)
+    let high_evm_min_wei: u128 = 100_000_000_000_000;
+    let high_evm_creator_wei: u128 = 500_000_000_000_000;
+    let evm_price_digest =
+        group_write_price_digest("monad-testnet", &group_id_bytes, 1, high_evm_creator_wei);
+    let evm_price_msg = secp256k1_abc::Message::from_slice(&evm_price_digest).unwrap();
+    let evm_price = GroupWritePrice {
+        group_id: group_id.clone(),
+        network: "monad-testnet".into(),
+        version: 1,
+        price_wei: high_evm_creator_wei,
+        admin_sig: hex::encode(secp.sign(&evm_price_msg, &root_sk).serialize_compact()),
+    };
+
+    let sign_envelope = |nonce_byte: u8| {
+        let mut envelope = GroupMessageEnvelope {
+            group_id: group_id.clone(),
+            epoch: 0,
+            ciphertext: hex::encode([nonce_byte, 0xaa, 0xbb, 0xcc]),
+            nonce: hex::encode([nonce_byte; 12]),
+            write_sig: String::new(),
+        };
+        let digest = envelope.signing_digest().unwrap();
+        let msg = secp256k1_abc::Message::from_slice(&digest).unwrap();
+        envelope.write_sig = hex::encode(secp.sign(&msg, &write_sk).serialize_compact());
+        (envelope, digest)
+    };
+
+    let conf = cashweb_config::GroupWritesConf {
+        min_price_wei: high_evm_min_wei.to_string(),
+        payee: "0x000000000000000000000000000000000000dEaD".into(),
+    };
+
+    // --- Router A: burn-only (no optional direct-PUT relay stamp) ---
+    let store_a = GroupStore::new_temporary();
+    store_a.put_epoch(&group_id, epoch_frame.clone()).unwrap();
+    store_a
+        .put_write_price(
+            &group_id,
+            evm_price.clone(),
+            "monad-testnet",
+            high_evm_min_wei,
+        )
+        .unwrap();
+    let runtime_a = Arc::new(
+        GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
+            .unwrap()
+            .with_lotus_burn(Arc::clone(&adapter), 2_000, None)
+            .unwrap(),
+    );
+    let app_a = router_with_store(store_a.clone(), runtime_a);
+
+    // GET /write-policy advertises lotus_burn with relay_stamp: None
+    let policy_resp = app_a
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/api/v1/groups/{group_id}/write-policy"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(policy_resp.status(), StatusCode::OK);
+    let policy_bytes = hyper::body::to_bytes(policy_resp.into_body())
+        .await
+        .unwrap();
+    let policy_body: GroupWritePolicyBody = serde_json::from_slice(&policy_bytes).unwrap();
+    let advertised = policy_body.lotus_burn.expect("lotus_burn advertised");
+    assert_eq!(advertised.network, "lotus-testnet");
+    assert_eq!(advertised.min_burn_atoms, 2_000);
+    assert!(advertised.relay_stamp.is_none());
+
+    // PUT /messages with 2_000-atom Lotus burn succeeds despite 500_000_000_000_000 wei EVM price!
+    let (env_a, digest_a) = sign_envelope(1);
+    let target_a = GroupWriteTarget {
+        group_id: group_id_bytes,
+        epoch: env_a.epoch,
+        signing_digest: digest_a,
+    };
+    let burn_a = build_v7_tx(
+        [0x61; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 2_000,
+            branches: vec![group_write_burn_commitment("lotus-testnet", &target_a)],
+        }],
+    );
+    let decoded_a = decode_lotus_tx(&burn_a, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_a.txid);
+
+    let put_a = app_a
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/groups/{group_id}/messages"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&GroupWriteRequest {
+                        envelope: env_a,
+                        payment: Some(GroupWritePaymentWire {
+                            network: "lotus-testnet".into(),
+                            raw_transaction: hex::encode(&burn_a),
+                        }),
+                        relay_stamp: None,
+                    })
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(put_a.status(), StatusCode::OK);
+    assert_eq!(put_a.headers()[HEADER_GROUP_APPEND], "appended");
+    let receipt_bytes = hyper::body::to_bytes(put_a.into_body()).await.unwrap();
+    let receipt: GroupWriteReceipt = serde_json::from_slice(&receipt_bytes).unwrap();
+    assert_eq!(receipt.message.server_seq, 1);
+    assert_eq!(
+        receipt.payment_tx_hash,
+        format!("0x{}", hex::encode(decoded_a.txid))
+    );
+    assert_eq!(store_a.list_messages(&group_id, 0, 10).unwrap().len(), 1);
+
+    // --- Router B: burn + optional direct-PUT relay admission stamp ---
+    let stamp_payee_root = [0x91; 32];
+    let store_b = GroupStore::new_temporary();
+    store_b.put_epoch(&group_id, epoch_frame).unwrap();
+    let runtime_b = Arc::new(
+        GroupWriteRuntime::without_upstream("monad-testnet", &conf, &host_origin.parse().unwrap())
+            .unwrap()
+            .with_lotus_burn(Arc::clone(&adapter), 2_000, Some((stamp_payee_root, 546)))
+            .unwrap(),
+    );
+    let app_b = router_with_store(store_b.clone(), runtime_b);
+
+    let (env_b, digest_b) = sign_envelope(2);
+    let target_b = GroupWriteTarget {
+        group_id: group_id_bytes,
+        epoch: env_b.epoch,
+        signing_digest: digest_b,
+    };
+    let burn_b = build_v7_tx(
+        [0x62; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 2_000,
+            branches: vec![group_write_burn_commitment("lotus-testnet", &target_b)],
+        }],
+    );
+    let burn_wire_b = GroupWritePaymentWire {
+        network: "lotus-testnet".into(),
+        raw_transaction: hex::encode(&burn_b),
+    };
+
+    // 1. Missing relay_stamp -> 402 group_relay_stamp_required, nothing stored
+    let missing_stamp = app_b
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/groups/{group_id}/messages"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&GroupWriteRequest {
+                        envelope: env_b.clone(),
+                        payment: Some(burn_wire_b.clone()),
+                        relay_stamp: None,
+                    })
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing_stamp.status(), StatusCode::PAYMENT_REQUIRED);
+    let missing_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(missing_stamp.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(missing_json["error"], "group_relay_stamp_required");
+    assert_eq!(missing_json["reason"], "missing");
+    assert!(store_b.list_messages(&group_id, 0, 10).unwrap().is_empty());
+
+    // 2. Invalid relay_stamp (wrong payee) -> 402 group_relay_stamp_invalid, nothing stored
+    let stamp_commitment =
+        group_write_relay_stamp_commitment("lotus-testnet", host_origin, &target_b);
+    let bad_stamp = build_v7_tx(
+        [0x63; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 600,
+                branch_root: [0x92; 32],
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![stamp_commitment],
+            },
+        ],
+    );
+    let invalid_stamp = app_b
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/groups/{group_id}/messages"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&GroupWriteRequest {
+                        envelope: env_b.clone(),
+                        payment: Some(burn_wire_b.clone()),
+                        relay_stamp: Some(GroupWritePaymentWire {
+                            network: "lotus-testnet".into(),
+                            raw_transaction: hex::encode(&bad_stamp),
+                        }),
+                    })
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(invalid_stamp.status(), StatusCode::PAYMENT_REQUIRED);
+    let invalid_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(invalid_stamp.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(invalid_json["error"], "group_relay_stamp_invalid");
+    assert_eq!(invalid_json["reason"], "wrong_payee");
+    assert!(store_b.list_messages(&group_id, 0, 10).unwrap().is_empty());
+
+    // 3. Valid burn + valid relay_stamp -> 200 OK, appended!
+    let good_stamp = build_v7_tx(
+        [0x64; 32],
+        0,
+        &[
+            TestOutput::SpendableNative {
+                value: 600,
+                branch_root: stamp_payee_root,
+            },
+            TestOutput::NativeBurn {
+                value: 0,
+                branches: vec![stamp_commitment],
+            },
+        ],
+    );
+    let decoded_b = decode_lotus_tx(&burn_b, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_b.txid);
+    let accepted = app_b
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/groups/{group_id}/messages"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&GroupWriteRequest {
+                        envelope: env_b,
+                        payment: Some(burn_wire_b),
+                        relay_stamp: Some(GroupWritePaymentWire {
+                            network: "lotus-testnet".into(),
+                            raw_transaction: hex::encode(&good_stamp),
+                        }),
+                    })
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(accepted.status(), StatusCode::OK);
+    assert_eq!(accepted.headers()[HEADER_GROUP_APPEND], "appended");
+    assert_eq!(store_b.list_messages(&group_id, 0, 10).unwrap().len(), 1);
+}

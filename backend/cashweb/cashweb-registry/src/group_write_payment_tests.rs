@@ -398,6 +398,29 @@ fn host_origins_have_one_spelling() {
     }
 }
 
+#[test]
+fn burn_and_relay_stamp_commitments_match_independent_vectors() {
+    // Independently computed with Python hashlib; pinned in TypeScript
+    // `packages/cashweb/groups/group-write-payment.jest.test.ts` too.
+    let target = GroupWriteTarget {
+        group_id: [0x11; 32],
+        epoch: 1,
+        signing_digest: [0x33; 32],
+    };
+    assert_eq!(
+        hex::encode(group_write_burn_commitment("lotus-testnet", &target)),
+        "6ea4408ea433d41d4788ad0b62f3f0eb9e7c08d24b2f2cc4e218860a23e47244"
+    );
+    assert_eq!(
+        hex::encode(group_write_relay_stamp_commitment(
+            "lotus-testnet",
+            "https://relay.example",
+            &target
+        )),
+        "f1b84e7ae18ce4dd3f2c8e0557d3219b28d141d5fa6ceb8dd1045da392546975"
+    );
+}
+
 /// The keccak hash of signed raw transaction bytes: its transaction hash.
 fn tx_hash_of(raw: &[u8]) -> [u8; 32] {
     use sha3::{Digest, Keccak256};

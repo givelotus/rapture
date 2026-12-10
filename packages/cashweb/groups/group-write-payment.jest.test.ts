@@ -358,6 +358,21 @@ describe('group write payment', () => {
       signingDigest,
     })
     expect(burn).toHaveLength(32)
+    // Independently computed with Python hashlib; pinned in Rust group_write_payment_tests.rs too.
+    expect(bytesToHex(burn)).toBe(
+      '6ea4408ea433d41d4788ad0b62f3f0eb9e7c08d24b2f2cc4e218860a23e47244',
+    )
+    expect(
+      bytesToHex(
+        groupWriteRelayStampCommitment({
+          network: 'lotus-testnet',
+          hostOrigin: 'https://relay.example',
+          groupIdHex: '11'.repeat(32),
+          epoch: 1,
+          signingDigest,
+        }),
+      ),
+    ).toBe('f1b84e7ae18ce4dd3f2c8e0557d3219b28d141d5fa6ceb8dd1045da392546975')
     expect(bytesToHex(burn)).not.toBe(bytesToHex(burnOtherGroup))
     expect(bytesToHex(burn)).not.toBe(bytesToHex(burnOtherDigest))
     expect(bytesToHex(burn)).not.toBe(bytesToHex(stampA))
