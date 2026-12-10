@@ -190,7 +190,7 @@ describe('PairDevice (signed-in sender flow)', () => {
     const sid = '0123456789abcdef0123456789abcdef'
     await wrapper
       .get('[data-test="pair-manual-code-input"]')
-      .setValue(`frank-pair:v1?s=${sid}&p=482910&m=s`)
+      .setValue(`lotus-pair:v1?s=${sid}&p=482910&m=s`)
     await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
     await flushPromises()
 
@@ -217,7 +217,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
       sessionId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       pin: '654321',
       qrUri:
-        'frank-pair:v1?s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p=654321&m=r&r=https%3A%2F%2Frelay.signet.mx',
+        'lotus-pair:v1?s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p=654321&m=r&r=https%3A%2F%2Frelay.signet.mx',
       manualCode: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-654321',
       expiresInSecs: 120,
     })
@@ -249,7 +249,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     mockStartSession.mockResolvedValue({
       sessionId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       pin: '111222',
-      qrUri: 'frank-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
+      qrUri: 'lotus-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
       manualCode: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-111222',
       expiresInSecs: 120,
     })
@@ -288,7 +288,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     const sid = 'cccccccccccccccccccccccccccccccc'
     await wrapper
       .get('[data-test="pair-receive-manual-code-input"]')
-      .setValue(`frank-pair:v1?s=${sid}&p=654321&m=r`)
+      .setValue(`lotus-pair:v1?s=${sid}&p=654321&m=r`)
     await wrapper
       .get('[data-test="pair-receive-manual-form"]')
       .trigger('submit')
