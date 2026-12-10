@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@frank/domain-roots": "*",
-    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3"
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.2.0"
   },
   "devDependencies": {
     "@types/jest": "^29",

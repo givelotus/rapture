@@ -47,10 +47,10 @@ it('builds the p2pkh script from a lotus string and omits that string from the u
   parsed.bytes.fill(0)
   const lotusdHash = hashOf('9a1c78a507689f6f54b847ad1cef1e614ee23f1e')
   const mainnet = must(
-    encodeAddress({ kind: 'p2pkh', hash: lotusdHash }, XPI_MAINNET, 'lotus'),
+    encodeAddress({ kind: 'p2pkh', hash: lotusdHash }, XPI_MAINNET, 'lotus-legacy'),
   )
   const testnet = must(
-    encodeAddress({ kind: 'p2pkh', hash: lotusdHash }, XPI_TESTNET, 'lotus'),
+    encodeAddress({ kind: 'p2pkh', hash: lotusdHash }, XPI_TESTNET, 'lotus-legacy'),
   )
   const cashaddr = must(
     encodeAddress({ kind: 'p2pkh', hash: lotusdHash }, BCH_MAINNET, 'cashaddr'),

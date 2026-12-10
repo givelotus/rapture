@@ -61,7 +61,7 @@
     "test": "jest"
   },
   "dependencies": {
-    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.0.3",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.2.0",
     "@frank/bot-framework": "*",
     "@frank/codec": "*",
     "@frank/directory-admission": "*",

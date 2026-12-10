@@ -15,7 +15,7 @@ import {
   type ForumOperationStatus,
   type ParsedFrame,
 } from "@frank/codec";
-import { blake3Hash, LOTUS_V2_MAX_MONEY } from "@frank/nakamoto/lotus-v2";
+import { blake3Hash, LOTUS_MAX_MONEY } from "@frank/nakamoto/lotus";
 
 import {
   assertTopicAmount,
@@ -62,8 +62,8 @@ export function buildLotusForumBurnOutput(params: {
   readonly amountAtomic: bigint;
 }): NativeBurnOutput {
   assertTopicAmount(params.amountAtomic);
-  if (params.amountAtomic > LOTUS_V2_MAX_MONEY)
-    throw new RangeError(`Lotus Forum burn exceeds MAX_MONEY (${LOTUS_V2_MAX_MONEY})`);
+  if (params.amountAtomic > LOTUS_MAX_MONEY)
+    throw new RangeError(`Lotus Forum burn exceeds MAX_MONEY (${LOTUS_MAX_MONEY})`);
   if (!(params.commitment instanceof Uint8Array) || params.commitment.length !== 32)
     throw new Error("Forum commitment must be 32 bytes");
   const commitmentHex = toHex(params.commitment);

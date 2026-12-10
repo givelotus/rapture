@@ -47,7 +47,7 @@ const COLOR_CHAINS: readonly ChainDescriptor[] = [
 function colorable(decoded: DecodedAddress): boolean {
   const kind = decoded.destination.kind
   if (kind !== 'p2pkh' && kind !== 'p2sh') return false
-  if (decoded.encoding === 'lotus') return decoded.chain.family === 'xpi'
+  if (decoded.encoding === 'lotus-legacy') return decoded.chain.family === 'xpi'
   if (decoded.encoding === 'cashaddr') {
     const prefix = decoded.chain.cashaddrPrefix
     return (
@@ -82,7 +82,7 @@ function decodeForColor(addrStr: string): DecodedAddress {
       if (!decoded.ok || !colorable(decoded.value)) continue
       if (
         decoded.value.encoding === 'cashaddr' ||
-        decoded.value.encoding === 'lotus'
+        decoded.value.encoding === 'lotus-legacy'
       ) {
         return decoded.value
       }

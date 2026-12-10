@@ -103,7 +103,7 @@ function lotusOf(kind: 'p2pkh' | 'p2sh', hashHex: string, networkName: string) {
   const hash = must(
     pubkeyHashFromBytes(Uint8Array.from(Buffer.from(hashHex, 'hex'))),
   )
-  return must(encodeAddress({ kind, hash }, chainFor(networkName), 'lotus'))
+  return must(encodeAddress({ kind, hash }, chainFor(networkName), 'lotus-legacy'))
 }
 
 function expectLotus(

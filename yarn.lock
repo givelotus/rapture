@@ -1682,10 +1682,10 @@
     "@foundry-rs/anvil-linux-arm64" "1.7.1"
     "@foundry-rs/anvil-win32-amd64" "1.7.1"
 
-"@frank/nakamoto@npm:@givelotus/nakamoto@0.0.3":
-  version "0.0.3"
-  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.0.3.tgz#f8f5d5df3660ac1064a117ab742be7e6be650826"
-  integrity sha512-jKfBr3Yer9ihMUMZsdh/9NY/ZgeE5w+bY/056FlXAdR3S1gtAxnlfquys6bWpgrKFil7hhZpLrck+eM1t0nrUA==
+"@frank/nakamoto@npm:@givelotus/nakamoto@0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.2.0.tgz#cae04c70c3d78977a038d1c0b3c688b2f97afc0a"
+  integrity sha512-Gh5S/ex++YNUyp0p9LO/tnRjluTzeFY8E4793IOqF5nArf6Xt8s843b7MM6ri0FrRZCtu/oCK37CuRg1dPV0GQ==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
@@ -1705,10 +1705,10 @@
   dependencies:
     "@bufbuild/protobuf" "^2.2.5"
 
-"@givelotus/lotus-wallet@^0.1.0":
-  version "0.1.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.1.0.tgz#e3675681acbba53c0c6dad4aa150b437b4f7b859"
-  integrity sha512-cIhJN/nwaalMA9CWHmeM/h5jkoWWqPKF6FG4g6xJcEfEtHWR8Bs9htSBdiW/1XdLMj8KDvoYicILpm5ograIvA==
+"@givelotus/lotus-wallet@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.2.0.tgz#a870aafa1ad5f262381aabc81a754ab409b25748"
+  integrity sha512-RnI666ZKK+uyA09yWZ8dlJzLr729GNsMUUVakXcDbCAwc13gYij9MEUt7Q3yQpb2d4H0w2D0R6NToXH3f7EgYw==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
@@ -1749,10 +1749,10 @@
   dependencies:
     reka-ui "^2.12.0"
 
-"@givelotus/wallet-core@^0.1.0":
-  version "0.1.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/wallet-core/-/wallet-core-0.1.0.tgz#27e5bc1a94ca04caa06a3f798cd02dec80bbba79"
-  integrity sha512-+RKakpn/zw1uHp3p420BHfFjrUdi/ABZ4F1OZC4JXlsLEu/WKRlg55a67faJqfYM999JPxLCcTxULytS3NKrZQ==
+"@givelotus/wallet-core@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/wallet-core/-/wallet-core-0.2.0.tgz#de3e721b2d001e9db1da9b8abf393ca62df87501"
+  integrity sha512-mzWYUTlSi2eVmSAZSyH6MkxohIgAr0cMWwRkUtmw6fMEYZjyd7MHhTZsd5RPHgvm1jY9p0uTuZIoHgO1eBVk0A==
 
 "@hapi/address@^5.1.1":
   version "5.1.1"
