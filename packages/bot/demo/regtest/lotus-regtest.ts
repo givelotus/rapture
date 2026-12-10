@@ -18,7 +18,7 @@
 import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 
-import { ChronikClient, type LotusOutputRecord } from '@lotus/chronik-client'
+import { ChronikClient, type LotusOutputRecord } from '@givelotus/chronik-client'
 import {
   keyhashPaymentSize,
   lotusAddressRoot,

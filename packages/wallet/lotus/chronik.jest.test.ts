@@ -1,4 +1,4 @@
-import { CoreProto } from "@lotus/chronik-client";
+import { CoreProto } from "@givelotus/chronik-client";
 const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
 import { chronikLotusIndexer, LotusBroadcastRefused } from "./chronik";

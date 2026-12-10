@@ -14,7 +14,7 @@ import {
 } from "../chain/chain-wallet";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusChain } from "./chain";
-import { ChronikClient } from "@lotus/chronik-client";
+import { ChronikClient } from "@givelotus/chronik-client";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { lotusPaymentOutputs } from "./commitment";

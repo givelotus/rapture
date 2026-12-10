@@ -3,7 +3,7 @@
  *
  * - Unspent coins, address history, and status come from the unified bare-root Lotus confirmed-index
  *   routes (`/status`, `/branches/utxos`, `/branches/outputs`) over binary Protobuf via
- *   `@lotus/chronik-client`. They are **confirmed-only**: a mempool output or spend is not there.
+ *   `@givelotus/chronik-client`. They are **confirmed-only**: a mempool output or spend is not there.
  * - Whether the node knows a transaction (mempool or block) and broadcasting use core Chronik
  *   `GET /tx/:id` and `POST /broadcast-tx`, which the Lotus node serves for native v7 transactions
  *   too. Those routes print ids byte-reversed; this file converts, so everything above it uses
@@ -18,7 +18,7 @@ import {
   ChronikClient,
   ChronikHttpError,
   type LotusOutputRecord,
-} from "@lotus/chronik-client";
+} from "@givelotus/chronik-client";
 
 import { legacyChronikTxid } from "./network";
 

@@ -25,7 +25,7 @@ import {
   type LotusV2SignatureTemplate,
 } from "@frank/nakamoto/lotus-v2";
 
-import { ChronikClient } from "@lotus/chronik-client";
+import { ChronikClient } from "@givelotus/chronik-client";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, rpcTxid, toHex } from "./network";

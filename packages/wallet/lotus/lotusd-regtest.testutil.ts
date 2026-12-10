@@ -16,7 +16,7 @@ import { createServer } from "net";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { ChronikClient, type LotusOutputRecord } from "@lotus/chronik-client";
+import { ChronikClient, type LotusOutputRecord } from "@givelotus/chronik-client";
 import type { NodeBinary } from "../node-binaries.testutil";
 import {
   keyhashPaymentSize,

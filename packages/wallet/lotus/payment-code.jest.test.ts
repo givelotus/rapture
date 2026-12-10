@@ -6,7 +6,7 @@ import {
   createLotusPaymentCodeOutputs,
   lotusPaymentCodeNotificationTag,
 } from "@frank/nakamoto/lotus-v2";
-import { LotusProto } from "@lotus/chronik-client";
+import { LotusProto } from "@givelotus/chronik-client";
 import {
   parseLotusRecipient,
   lotusAddressRoot,
