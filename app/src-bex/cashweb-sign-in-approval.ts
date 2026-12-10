@@ -1,16 +1,21 @@
 import {
-  CashWebSignInError,
-  parseCashWebSignInRequest,
-} from '@frank/codec/cashweb-sign-in'
+  errorResponse,
+  handleAuthRequest,
+  WalletConnectError,
+} from '@givelotus/browser-connect/wallet'
+import { getActiveBrand } from '../src/config/brand'
 import {
-  approveSignIn,
-  renderSignInError,
-  signInErrorCode,
-} from '../src/cashweb-sign-in/approval'
+  openLiveCustodySession,
+  promptConnectApproval,
+  renderConnectError,
+  renderConnectStatus,
+  connectLocaleFor,
+} from '../src/connect/approval'
 import {
-  isSignInCallId,
-  SIGN_IN_APPROVAL_PORT,
-  type SignInPort,
+  CONNECT_APPROVAL_PORT,
+  createExtensionGrantStore,
+  type ConnectApprovalPayload,
+  type ConnectRuntimePort,
 } from './cashweb-sign-in-channel'
 import { getRawExtensionApi } from './runtime-adapter'
 
@@ -19,23 +24,40 @@ export function mountCashWebSignInApproval(
   win: Window,
 ): void {
   root.classList.add('cashweb-sign-in')
+  const brandName = getActiveBrand().productName
   const api = getRawExtensionApi()
   const walletHref = api?.runtime?.getURL('index.html') ?? 'index.html'
+  const closeWindow = () => win.close()
   const fail = (error: unknown) =>
-    renderSignInError(root, signInErrorCode(error), walletHref)
+    renderConnectError(
+      root,
+      error instanceof WalletConnectError ? error.code : 'unavailable',
+      {
+        walletHref,
+        brandName,
+        keepOpen: true,
+        onClose: closeWindow,
+      },
+    )
+
   if (win.top !== win || !api) {
-    fail(new CashWebSignInError('unavailable'))
+    fail(new WalletConnectError('disconnected'))
     return
   }
-  let port: SignInPort
+
+  const locale = connectLocaleFor(root.ownerDocument, brandName)
+  renderConnectStatus(root, locale.working, { brandName })
+
+  let port: ConnectRuntimePort
   try {
-    port = api.runtime.connect({ name: SIGN_IN_APPROVAL_PORT })
+    port = api.runtime.connect({ name: CONNECT_APPROVAL_PORT })
   } catch {
-    fail(new CashWebSignInError('unavailable'))
+    fail(new WalletConnectError('disconnected'))
     return
   }
+
   const abort = new AbortController()
-  const stop = () => abort.abort(new CashWebSignInError('cancelled'))
+  const stop = () => abort.abort()
   win.addEventListener(
     'pagehide',
     () => {
@@ -46,34 +68,75 @@ export function mountCashWebSignInApproval(
   )
   port.onDisconnect.addListener(() => {
     stop()
-    if (!received) fail(new CashWebSignInError('cancelled'))
+    if (!received) {
+      fail(new WalletConnectError('disconnected'))
+    }
   })
+
   let received = false
   port.onMessage.addListener(message => {
-    const fields = message as { id?: unknown; request?: unknown } | null
-    if (received || !isSignInCallId(fields?.id)) return
-    received = true
-    const id = fields.id
-    const assertCurrent = () => {
-      if (abort.signal.aborted) throw abort.signal.reason
+    const payload = message as Partial<ConnectApprovalPayload> | null
+    if (
+      received ||
+      !payload ||
+      typeof payload.origin !== 'string' ||
+      !payload.request
+    ) {
+      return
     }
+    received = true
+    const { origin, request } = payload
     void (async () => {
+      const session = await openLiveCustodySession()
       try {
-        assertCurrent()
-        const request = parseCashWebSignInRequest(fields.request)
-        const assertion = await approveSignIn(
-          root,
+        const grants = createExtensionGrantStore(api.storage?.local)
+        const response = await handleAuthRequest(
           request,
-          abort.signal,
-          assertCurrent,
+          { verifiedOrigin: origin, signal: abort.signal },
+          {
+            grants,
+            keys: session.keys,
+            assertLive: session.assertLive,
+            walletName: brandName,
+            approve: (approval, signal) =>
+              promptConnectApproval(root, approval, signal, {
+                allowRememberOrigin: true,
+                brandName,
+              }),
+          },
         )
-        assertCurrent()
-        port.postMessage({ id, assertion })
+        if (!abort.signal.aborted) {
+          port.postMessage(response)
+        }
+        if ('error' in response && response.error.code === 'account_unsupported') {
+          // C5/C6/C9: Keep approval window open with recovery guidance + Close button.
+          renderConnectError(root, 'account_unsupported', {
+            walletHref,
+            brandName,
+            keepOpen: true,
+            onClose: closeWindow,
+          })
+        } else if ('error' in response) {
+          renderConnectError(root, response.error.code, {
+            walletHref,
+            brandName,
+            keepOpen: false,
+            onClose: closeWindow,
+          })
+        }
       } catch (error) {
+        if (!abort.signal.aborted) {
+          port.postMessage(errorResponse(request.id, error, brandName))
+        }
         fail(error)
-        if (!abort.signal.aborted)
-          port.postMessage({ id, error: signInErrorCode(error) })
+      } finally {
+        session.close()
       }
-    })().catch(() => stop())
+    })().catch(error => {
+      if (!abort.signal.aborted) {
+        port.postMessage(errorResponse(request.id, error, brandName))
+      }
+      fail(error)
+    })
   })
 }

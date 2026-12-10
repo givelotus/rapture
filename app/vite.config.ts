@@ -233,7 +233,7 @@ function pwaManifestAndWorkboxPlugin(
           'push-sw.js',
           'docs/**',
           'downloads/**',
-          'cashweb-sign-in-assets/**',
+          'connect-assets/**',
         ],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [
@@ -243,8 +243,8 @@ function pwaManifestAndWorkboxPlugin(
           /^\/onboard\/claim\//,
           /^\/docs(?:\/|$)/,
           /^\/downloads(?:\/|$)/,
-          /^\/sign-in(?:[/?]|$)/,
-          /^\/cashweb-sign-in-assets(?:\/|$)/,
+          /^\/connect(?:[/?]|$)/,
+          /^\/connect-assets(?:\/|$)/,
         ],
         skipWaiting: false,
         clientsClaim: true,
@@ -429,10 +429,6 @@ export default defineConfig(({ command, mode }) => {
         '@frank/crypto-box': path.resolve(
           __dirname,
           '../packages/crypto-box/dist/index.js',
-        ),
-        '@frank/codec/cashweb-sign-in': path.resolve(
-          __dirname,
-          '../packages/frank-codec/src/cashweb-sign-in.ts',
         ),
         '@frank/codec': path.resolve(__dirname, '../packages/frank-codec/src'),
         'components': path.resolve(__dirname, 'src/components'),

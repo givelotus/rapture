@@ -12,7 +12,7 @@
 
 ---
 
-For website authentication, see [Continue with Rapture](./cashweb-sign-in). Your backend verifies a site-specific assertion and owns the session.
+For website authentication, see [Sign in with Rapture (`browser-connect/1`)](./cashweb-sign-in) (`@givelotus/browser-connect`). Your backend verifies a site-specific BIP-340 challenge and owns the session.
 
 ## 2. Architecture & Modules
 

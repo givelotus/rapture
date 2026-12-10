@@ -139,7 +139,7 @@ export function copyDirectoryFiltered(srcDir, destDir) {
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (
       entry.name === 'downloads' ||
-      entry.name === 'cashweb-sign-in-assets' ||
+      entry.name === 'connect-assets' ||
       entry.name === 'service-worker.js' ||
       entry.name === 'sw.js' ||
       entry.name === 'sw.js.map' ||
@@ -508,10 +508,12 @@ export function renderApprovalPageHtml(productName) {
       .approval-actions button { flex: 1; padding: 10px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
       .approval-reject { background: transparent; color: var(--danger); border: 1px solid var(--line); }
       .approval-approve { background: var(--accent); color: var(--accent-fg); border: 0; }
-      .cashweb-sign-in-origin { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
-      .cashweb-sign-in footer { display: flex; gap: 10px; margin-top: auto; }
-      .cashweb-sign-in button { flex: 1; padding: 10px; border-radius: 10px; color: var(--accent-fg); background: var(--accent); font: inherit; cursor: pointer; border: 0; }
-      .cashweb-sign-in button.cashweb-sign-in-cancel { color: var(--fg); border: 1px solid var(--line); background: transparent; }
+      .connect-origin, .cashweb-sign-in-origin { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+      .connect-statement { overflow-wrap: anywhere; background: var(--card); padding: 8px; border-radius: 8px; }
+      .connect-remember { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+      .cashweb-sign-in footer { display: flex; gap: 10px; margin-top: auto; align-items: center; }
+      .cashweb-sign-in button, .cashweb-sign-in a.connect-open-wallet { flex: 1; padding: 10px; border-radius: 10px; color: var(--accent-fg); background: var(--accent); font: inherit; cursor: pointer; border: 0; text-align: center; text-decoration: none; }
+      .cashweb-sign-in button.connect-cancel, .cashweb-sign-in button.cashweb-sign-in-cancel { color: var(--fg); border: 1px solid var(--line); background: transparent; }
     </style>
   </head>
   <body>

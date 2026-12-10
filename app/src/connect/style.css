@@ -1,6 +1,6 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 body {
   margin: 0;
@@ -10,31 +10,46 @@ body {
   background: light-dark(#f4f5ef, #121610);
   color: light-dark(#152018, #eef3ea);
 }
-#cashweb-sign-in {
+#frank-connect {
   box-sizing: border-box;
   width: min(calc(100% - 2rem), 30rem);
   min-height: auto;
   padding: 1.25rem;
 }
-#cashweb-sign-in h1 {
+#frank-connect h1 {
   margin: 0 0 1rem;
   font-size: 1.45rem;
 }
-.cashweb-sign-in-origin {
+.connect-origin {
   padding: 0.75rem;
   border: 1px solid light-dark(#a8b2a7, #465449);
   border-radius: 0.5rem;
   overflow-wrap: anywhere;
   font-family: ui-monospace, monospace;
 }
-#cashweb-sign-in footer {
+.connect-statement {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: light-dark(#e9ede4, #1c241b);
+  overflow-wrap: anywhere;
+}
+.connect-remember {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  cursor: pointer;
+}
+#frank-connect footer {
   display: flex;
   justify-content: end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 1.5rem;
 }
-#cashweb-sign-in button {
+#frank-connect button,
+#frank-connect a.connect-open-wallet {
   padding: 0.6rem 1rem;
   border: 1px solid transparent;
   border-radius: 0.5rem;
@@ -42,12 +57,13 @@ body {
   color: #fff;
   cursor: pointer;
   font: inherit;
+  text-decoration: none;
 }
-#cashweb-sign-in button:disabled {
+#frank-connect button:disabled {
   opacity: 0.55;
   cursor: wait;
 }
-#cashweb-sign-in .cashweb-sign-in-cancel {
+#frank-connect .connect-cancel {
   color: inherit;
   border-color: light-dark(#a8b2a7, #465449);
   background: transparent;

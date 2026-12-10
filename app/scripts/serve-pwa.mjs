@@ -35,14 +35,22 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
         new URL(request.url, 'http://localhost').pathname,
       )
       const root = resolve(directory())
-      const candidates =
-        pathname === '/'
-          ? ['/index.html']
-          : pathname.endsWith('/')
-          ? [`${pathname}index.html`]
-          : pathname === '/docs' || pathname.startsWith('/docs/')
-          ? [pathname, `${pathname}.html`, `${pathname}/index.html`]
-          : [pathname, `${pathname}/index.html`]
+      if (pathname === '/connect-assets/connect.html') {
+        response.writeHead(404, { 'Cache-Control': 'no-store' })
+        response.end()
+        return
+      }
+      const isConnectEntry = pathname === '/connect'
+      const isConnectAsset = pathname.startsWith('/connect-assets/')
+      const candidates = isConnectEntry
+        ? ['/connect-assets/connect.html']
+        : pathname === '/'
+        ? ['/index.html']
+        : pathname.endsWith('/')
+        ? [`${pathname}index.html`]
+        : pathname === '/docs' || pathname.startsWith('/docs/')
+        ? [pathname, `${pathname}.html`, `${pathname}/index.html`]
+        : [pathname, `${pathname}/index.html`]
 
       let resolvedFilename = null
       let body = null
@@ -66,14 +74,23 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
         response.end()
         return
       }
-      response.writeHead(200, {
+      const headers = {
         'Content-Type':
           mimeTypes[extname(resolvedFilename)] || 'application/octet-stream',
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': /^\/assets\/[^/]+-[\w-]{8,}\.[\w]+$/.test(pathname)
-          ? 'public, max-age=31536000, immutable'
-          : 'no-cache',
-      })
+        'Cache-Control':
+          isConnectEntry || isConnectAsset
+            ? 'no-store'
+            : /^\/assets\/[^/]+-[\w-]{8,}\.[\w]+$/.test(pathname)
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache',
+      }
+      if (isConnectEntry) {
+        headers['Referrer-Policy'] = 'no-referrer'
+        headers['Content-Security-Policy'] =
+          "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+      }
+      response.writeHead(200, headers)
       response.end(request.method === 'HEAD' ? undefined : body)
     } catch {
       response.writeHead(404, { 'Cache-Control': 'no-store' })
