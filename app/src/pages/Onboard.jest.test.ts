@@ -156,6 +156,12 @@ function renderOnboard() {
   })
 }
 
+const priorBrand = process.env.APP_BRAND
+afterEach(() => {
+  if (priorBrand === undefined) delete process.env.APP_BRAND
+  else process.env.APP_BRAND = priorBrand
+})
+
 const PEER_ADDRESS = '0x1111111111111111111111111111111111111111'
 
 function pendingContactNamed(name: string) {
@@ -509,7 +515,8 @@ describe('Onboard.vue & /onboard route', () => {
     })
 
     const created = createClaimLink({
-      baseUrl: 'https://signet.mx/#/onboard',
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'monad-testnet',
       senderAddress: PEER_ADDRESS,
       senderName: 'Vitalik (@vitalik)',
       amountAtomic: 50_000_000_000_000_000n,
@@ -569,7 +576,8 @@ describe('Onboard.vue & /onboard route', () => {
 
   test('when a valid #claim=<token> hash fragment is present and no account is logged in, clicking onboard-create-direct creates account, imports bearer claim welcome note and sender contact, and routes to /chat/<senderAddress>', async () => {
     const created = createClaimLink({
-      baseUrl: 'https://signet.mx/#/onboard',
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'monad-testnet',
       senderAddress: PEER_ADDRESS,
       senderName: 'Satoshi (@satoshi)',
       amountAtomic: 25_000_000_000_000_000n,
@@ -644,12 +652,18 @@ describe('Onboard.vue & /onboard route', () => {
   })
 
   test('IdentityQrDialog creates a funded claim link with gift amount and welcome note that parses back cleanly', async () => {
+    process.env.APP_BRAND = 'rapture'
     const dialog = mount(IdentityQrDialog, {
       props: {
         modelValue: true,
         inline: true,
         address: PEER_ADDRESS,
         name: 'Alice Sender',
+        chainIdentifier: 'monad-testnet',
+        claimFundingExecutor: {
+          getBalance: async () => 10n ** 18n,
+          fundBearer: async () => ({ txHash: '0x' + '11'.repeat(32) }),
+        },
       },
       global: {
         mocks: {
@@ -700,10 +714,11 @@ describe('Onboard.vue & /onboard route', () => {
       await noteInput.setValue('Funded invite from IdentityQrDialog')
 
       await dialog.get('[data-test="generate-claim-link-btn"]').trigger('click')
+      await flushPromises()
 
       const output = dialog.get('[data-test="generated-claim-link-output"]')
       const generatedUrl = output.text().trim()
-      expect(generatedUrl).toMatch(/^https:\/\/signet\.mx\/#claim=/)
+      expect(generatedUrl).toMatch(/^https:\/\/app\.rapture\.im\/#claim=/)
       expect(dialog.find('[data-test="copy-claim-link-btn"]').exists()).toBe(
         true,
       )
