@@ -46,7 +46,8 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
 
       const res: FrankDomainResolution = await resolveFrankDomain('EXAMPLE.COM');
 
-      expect(srvSpy).toHaveBeenCalledWith('_cashweb._tcp.example.com');
+      expect(srvSpy).toHaveBeenCalledWith('_handle._tcp.example.com');
+      expect(srvSpy).not.toHaveBeenCalledWith('_frank._tcp.example.com');
       expect(mxSpy).toHaveBeenCalledWith('example.com');
 
       expect(res.domain).toBe('example.com');
@@ -69,17 +70,48 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
       ]);
     });
 
+    it('falls back to _cashweb._tcp.<domain> when _handle._tcp.<domain> returns ENODATA and never queries _frank._tcp', async () => {
+      const enodata: NodeJS.ErrnoException = new Error('querySrv ENODATA _handle._tcp.legacy.org');
+      enodata.code = 'ENODATA';
+
+      const srvSpy = jest
+        .spyOn(dns.promises, 'resolveSrv')
+        .mockImplementation(async (name: string) => {
+          if (name === '_handle._tcp.legacy.org') throw enodata;
+          if (name === '_cashweb._tcp.legacy.org') {
+            return [{ name: 'cashweb-relay.legacy.org.', port: 443, priority: 10, weight: 20 }];
+          }
+          throw new Error(`Unexpected SRV lookup: ${name}`);
+        });
+      jest.spyOn(dns.promises, 'resolveMx').mockResolvedValue([]);
+
+      const res = await resolveFrankDomain('legacy.org');
+
+      expect(srvSpy).toHaveBeenCalledWith('_handle._tcp.legacy.org');
+      expect(srvSpy).toHaveBeenCalledWith('_cashweb._tcp.legacy.org');
+      expect(srvSpy).not.toHaveBeenCalledWith('_frank._tcp.legacy.org');
+      expect(res.srvRelay).toEqual({
+        name: 'cashweb-relay.legacy.org',
+        port: 443,
+        priority: 10,
+        weight: 20,
+      });
+    });
+
     it('falls back to relay.<domain>:443 when SRV lookup fails with ENODATA', async () => {
-      const srvError: NodeJS.ErrnoException = new Error('querySrv ENODATA _frank._tcp.frank.org');
+      const srvError: NodeJS.ErrnoException = new Error('querySrv ENODATA _handle._tcp.frank.org');
       srvError.code = 'ENODATA';
 
-      jest.spyOn(dns.promises, 'resolveSrv').mockRejectedValue(srvError);
+      const srvSpy = jest.spyOn(dns.promises, 'resolveSrv').mockRejectedValue(srvError);
       jest.spyOn(dns.promises, 'resolveMx').mockResolvedValue([
         { exchange: 'mx.frank.org', priority: 10 },
       ]);
 
       const res = await resolveFrankDomain('frank.org');
 
+      expect(srvSpy).toHaveBeenCalledWith('_handle._tcp.frank.org');
+      expect(srvSpy).toHaveBeenCalledWith('_cashweb._tcp.frank.org');
+      expect(srvSpy).not.toHaveBeenCalledWith('_frank._tcp.frank.org');
       expect(res.domain).toBe('frank.org');
       expect(res.srvRelay).toEqual({
         name: 'relay.frank.org',
@@ -93,14 +125,15 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
     });
 
     it('falls back to relay.<domain>:443 when SRV lookup fails with ENOTFOUND', async () => {
-      const srvError: NodeJS.ErrnoException = new Error('querySrv ENOTFOUND _frank._tcp.nodomain.xyz');
+      const srvError: NodeJS.ErrnoException = new Error('querySrv ENOTFOUND _handle._tcp.nodomain.xyz');
       srvError.code = 'ENOTFOUND';
 
-      jest.spyOn(dns.promises, 'resolveSrv').mockRejectedValue(srvError);
+      const srvSpy = jest.spyOn(dns.promises, 'resolveSrv').mockRejectedValue(srvError);
       jest.spyOn(dns.promises, 'resolveMx').mockResolvedValue([]);
 
       const res = await resolveFrankDomain('nodomain.xyz');
 
+      expect(srvSpy).not.toHaveBeenCalledWith('_frank._tcp.nodomain.xyz');
       expect(res.srvRelay).toEqual({
         name: 'relay.nodomain.xyz',
         port: 443,
@@ -186,7 +219,8 @@ describe('Dual-Protocol DNS Domain Resolver (SRV + MX)', () => {
         resolveMx: customResolveMx,
       });
 
-      expect(customResolveSrv).toHaveBeenCalledWith('_cashweb._tcp.internal.corp');
+      expect(customResolveSrv).toHaveBeenCalledWith('_handle._tcp.internal.corp');
+      expect(customResolveSrv).not.toHaveBeenCalledWith('_frank._tcp.internal.corp');
       expect(customResolveMx).toHaveBeenCalledWith('internal.corp');
       expect(res.srvRelay).toEqual({
         name: 'custom-relay.internal',
