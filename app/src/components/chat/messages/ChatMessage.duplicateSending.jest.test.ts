@@ -78,7 +78,7 @@ const statusKeys = [
 /** Apply the shipped `.q-sr-only` rule. A missing or non-hiding rule leaves the live region visible. */
 function installProductionSrOnly(): void {
   const css = readFileSync(join(process.cwd(), 'src/css/app.scss'), 'utf8')
-  const block = css.match(/\.q-sr-only\s*\{[^}]*\}/)?.[0] ?? ''
+  const block = css.match(/\.q-sr-only[^{]*\{[^}]*\}/)?.[0] ?? ''
   const style = document.createElement('style')
   style.setAttribute('data-testid', 'sr-only-rule')
   style.textContent = block
