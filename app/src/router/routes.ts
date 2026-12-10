@@ -138,6 +138,16 @@ export function createRoutes(): RouteRecordRaw[] {
           component: () => import('pages/DappBridge.vue'),
         },
         {
+          path: 'u/:handle([^/]+)',
+          name: 'handle-invite-u',
+          component: () => import('pages/HandleInvite.vue'),
+        },
+        {
+          path: '@:handle([^/]+)',
+          name: 'handle-invite-at',
+          component: () => import('pages/HandleInvite.vue'),
+        },
+        {
           path: 'claim=:token(.*)',
           redirect: to => ({
             path: '/onboard',

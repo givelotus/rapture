@@ -1,28 +1,60 @@
 /**
- * Zero-backend Ephemeral Bearer Claim Links (Issue #1706).
+ * Zero-backend Ephemeral Bearer Claim Links (Issue #1706, Wave 2 C10).
  *
- * Implements the `https://signet.mx/#claim=<token>` viral onboarding protocol:
- * - Deterministic secp256k1 bearer account, ChaCha20-Poly1305 AEAD metadata key,
+ * Implements the brand-aware `https://<brandOrigin>/#claim=<token>` onboarding protocol:
+ * - Canonical `chainIdentifier` enforcement (`AGENTS.md` §1) with zero hardcoded brand
+ *   domain or network defaults.
+ * - Family-discriminated bearer destination derivation across EVM (`0x...` EIP-55 EOA)
+ *   and Lotus (`txpi1...` / `rxpi1...` type-1 keyhash branch root via `@frank/nakamoto/lotus`).
+ * - Deterministic secp256k1 bearer secret, ChaCha20-Poly1305 AEAD metadata key,
  *   and public claim ID derived via HKDF-SHA256 from a 16-byte or 32-byte random seed.
  * - URL fragment (`#claim=...`) placement guarantees the bearer secret is never sent
  *   over HTTP request paths, query strings, or Referer headers.
- * - Gas + first-reply stamp reserve math so newly onboarded recipients can sweep
- *   funds and immediately send stamped replies without an external faucet.
- * - Multi-device claim deduplication and sender clawback state evaluation.
+ * - Family-discriminated fee headroom validation (`giftAmount + sweepFeeReserve + replyStampReserve`)
+ *   and real on-chain sweep executors (Lotus Chronik v7 UTXO sweep via `@givelotus/lotus-wallet` /
+ *   `@frank/nakamoto/lotus` + EVM Type-2 EIP-1559 sweep with registry checkpoint verification).
  */
 
+import {
+  lotusPaymentOutputs,
+  type LotusIndexedCoin,
+} from '@givelotus/lotus-wallet'
 import { chacha20poly1305 } from '@noble/ciphers/chacha'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { hkdf } from '@noble/hashes/hkdf'
 import { sha256 } from '@noble/hashes/sha256'
 import { keccak_256 } from '@noble/hashes/sha3'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
+import { Signature, SigningKey, Transaction, getAddress } from 'ethers'
+
+import protocolChains from '../../../docs/protocol/chains/v1.json'
+import {
+  getChainRegistryEntry,
+  type ChainRegistryEntry,
+} from '../chain/chains-registry'
+import {
+  fromHex,
+  keyhashPaymentSize,
+  lotusAddressRoot,
+  lotusKeyhashDestination,
+  lotusXOnlyKey,
+  signKeyhashPayment,
+  toHex,
+  type KeyhashSpend,
+  type LotusNetwork,
+} from '../lotus/network'
+import {
+  LOTUS_COINBASE_MATURITY,
+  LOTUS_DUST_ATOMS,
+  LOTUS_FEE_PER_BYTE,
+  lotusNetworkOf,
+} from '../lotus/wallet'
 
 export const CLAIM_LINK_VERSION = 1 as const
 export const CLAIM_HASH_PARAM = 'claim' as const
-export const DEFAULT_CLAIM_BASE_URL = 'https://signet.mx/' as const
-export const DEFAULT_CLAIM_CHAIN_KEY = 'monad' as const
 export const DEFAULT_SWEEP_GAS_LIMIT = 21_000n
+export const DEFAULT_EVM_MAX_PRIORITY_FEE_WEI = 2_000_000_000n
+const DEFAULT_EVM_RPC_TIMEOUT_MS = 15_000
 
 const HKDF_SALT = utf8ToBytes('frank-claim-link-v1')
 const INFO_PRIVKEY = utf8ToBytes('secp256k1-privkey')
@@ -33,13 +65,122 @@ const INFO_CLAIM_ID = utf8ToBytes('claim-id')
 const SECP256K1_ORDER =
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
 
+export class UnsupportedClaimChainError extends Error {
+  constructor(readonly requestedChainIdentifier: string) {
+    super(
+      `Unsupported or non-canonical claim-link chainIdentifier: ${JSON.stringify(
+        requestedChainIdentifier,
+      )}`,
+    )
+    this.name = 'UnsupportedClaimChainError'
+  }
+}
+
+export class ClaimSweepVerificationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ClaimSweepVerificationError'
+  }
+}
+
+export type ResolvedClaimChain =
+  | {
+      readonly family: 'evm'
+      readonly chainIdentifier: string
+      readonly nativeChainId: bigint
+      readonly minGasPriceWei: bigint
+      readonly entry: ChainRegistryEntry
+    }
+  | {
+      readonly family: 'bitcoin'
+      readonly kind: 'lotus'
+      readonly chainIdentifier: string
+      readonly network: LotusNetwork
+      readonly entry: ChainRegistryEntry
+    }
+
+const PROTOCOL_MIN_GAS_PRICE_WEI: ReadonlyMap<string, bigint> = new Map(
+  protocolChains.chains.flatMap(row => {
+    const raw = (row as { readonly min_gas_price_wei?: string })
+      .min_gas_price_wei
+    return typeof raw === 'string' && /^\d+$/.test(raw)
+      ? [[row.id, BigInt(raw)] as const]
+      : []
+  }),
+)
+
+/**
+ * Resolves and validates a canonical `chainIdentifier` against the shared protocol registry.
+ * Rejects non-canonical aliases (`'monad'`, `'evm'`, `'lotus'`, etc.) and unsupported families.
+ */
+export function resolveClaimChain(chainIdentifier: string): ResolvedClaimChain {
+  if (typeof chainIdentifier !== 'string' || chainIdentifier.length === 0) {
+    throw new UnsupportedClaimChainError(String(chainIdentifier ?? ''))
+  }
+  const entry = getChainRegistryEntry(chainIdentifier)
+  if (!entry || entry.id !== chainIdentifier) {
+    throw new UnsupportedClaimChainError(chainIdentifier)
+  }
+  if (
+    entry.family === 'evm' &&
+    entry.nativeChainId !== null &&
+    entry.nativeChainId !== undefined
+  ) {
+    return {
+      family: 'evm',
+      chainIdentifier: entry.id,
+      nativeChainId: BigInt(entry.nativeChainId),
+      minGasPriceWei: PROTOCOL_MIN_GAS_PRICE_WEI.get(entry.id) ?? 0n,
+      entry,
+    }
+  }
+  if (entry.family === 'bitcoin' && entry.kind === 'lotus') {
+    const network = lotusNetworkOf(entry.id)
+    return {
+      family: 'bitcoin',
+      kind: 'lotus',
+      chainIdentifier: entry.id,
+      network,
+      entry,
+    }
+  }
+  throw new UnsupportedClaimChainError(chainIdentifier)
+}
+
+export interface EvmClaimBearerDestination {
+  readonly family: 'evm'
+  readonly chainIdentifier: string
+  readonly nativeChainId: bigint
+  /** EIP-55 checksummed 0x... EVM address. */
+  readonly address: string
+  readonly evmAddress: string
+}
+
+export interface LotusClaimBearerDestination {
+  readonly family: 'bitcoin'
+  readonly kind: 'lotus'
+  readonly chainIdentifier: string
+  readonly network: LotusNetwork
+  /** Canonical Lotus type-1 keyhash address (`txpi1...` / `rxpi1...`). */
+  readonly address: string
+  /** 32-byte keyhash branch root (64 lowercase hex characters) indexed by Chronik. */
+  readonly branchRoot: string
+  /** 32-byte BIP-340 x-only public key (64 lowercase hex characters). */
+  readonly xOnlyPublicKeyHex: string
+}
+
+export type ClaimBearerDestination =
+  | EvmClaimBearerDestination
+  | LotusClaimBearerDestination
+
 export interface ClaimLinkParams {
   version: 1
   seedBytes: Uint8Array
-  chainKey: string
+  chainIdentifier: string
   senderAddress: string
   senderName?: string
   amountAtomic: bigint
+  totalFundedAtomic?: bigint
   note?: string
   createdAtMs: number
   expiresAtMs?: number
@@ -60,10 +201,11 @@ export interface DerivedClaimBearerAccount {
 
 export interface ClaimLinkMetadata {
   version: 1
-  chainKey: string
+  chainIdentifier: string
   senderAddress: string
   senderName?: string
   amountAtomic: bigint
+  totalFundedAtomic?: bigint
   note?: string
   createdAtMs: number
   expiresAtMs?: number
@@ -73,11 +215,13 @@ export interface CreatedClaimLink {
   url: string
   fragmentToken: string
   bearerAccount: DerivedClaimBearerAccount
+  bearerDestination: ClaimBearerDestination
   metadata: ClaimLinkMetadata
 }
 
 export interface ParsedClaimLink extends ClaimLinkMetadata {
   bearerAccount: DerivedClaimBearerAccount
+  bearerDestination: ClaimBearerDestination
   seedBytes: Uint8Array
 }
 
@@ -95,6 +239,55 @@ export interface ClaimFundingBreakdown {
   ) => bigint
 }
 
+export interface EvmFamilyClaimFundingBreakdown {
+  readonly family: 'evm'
+  readonly chainIdentifier: string
+  readonly giftAmountAtomic: bigint
+  readonly effectiveGasPriceWei: bigint
+  readonly sweepGasLimit: bigint
+  readonly sweepFeeReserveAtomic: bigint
+  readonly replyStampReserveAtomic: bigint
+  readonly totalFundingRequiredAtomic: bigint
+}
+
+export interface LotusFamilyClaimFundingBreakdown {
+  readonly family: 'bitcoin'
+  readonly kind: 'lotus'
+  readonly chainIdentifier: string
+  readonly network: LotusNetwork
+  readonly giftAmountAtomic: bigint
+  readonly feePerByteAtoms: bigint
+  readonly expectedInputCount: number
+  readonly sweepTxBytes: number
+  readonly sweepFeeReserveAtomic: bigint
+  readonly replyStampReserveAtomic: bigint
+  readonly totalFundingRequiredAtomic: bigint
+  readonly minimumDeliverableAtomic: bigint
+}
+
+export type FamilyClaimFundingBreakdown =
+  | EvmFamilyClaimFundingBreakdown
+  | LotusFamilyClaimFundingBreakdown
+
+export type ClaimFundingHeadroomValidation =
+  | {
+      readonly ok: true
+      readonly requiredAtomic: bigint
+      readonly availableBalanceAtomic: bigint
+      readonly shortfallAtomic: 0n
+    }
+  | {
+      readonly ok: false
+      readonly reason:
+        | 'zero_gift'
+        | 'below_dust_floor'
+        | 'insufficient_balance'
+      readonly requiredAtomic: bigint
+      readonly availableBalanceAtomic: bigint
+      readonly shortfallAtomic: bigint
+      readonly minimumDeliverableAtomic?: bigint
+    }
+
 export type ClaimBearerStatus =
   | 'claimable'
   | 'already_claimed'
@@ -107,6 +300,95 @@ export interface ClaimBearerStateEvaluation {
   canRecipientClaim: boolean
   canSenderClawback: boolean
 }
+
+export interface FamilyClaimBearerStateEvaluation {
+  readonly status: ClaimBearerStatus
+  readonly netSweepableAtomic: bigint
+  readonly canRecipientClaim: boolean
+  readonly canSenderClawback: boolean
+}
+
+export interface ClaimBlockCheckpoint {
+  readonly height: number
+  readonly hash: string
+}
+
+export interface LotusClaimSweepIndexer {
+  listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>
+  broadcast(rawHex: string): Promise<void>
+  blockHash?(height: number): Promise<string>
+  tipHeight?(): Promise<number>
+}
+
+export interface EvmClaimSweepTransport {
+  getChainId(): Promise<bigint>
+  getBlockByNumber(blockTagOrHexHeight: string): Promise<{
+    readonly hash?: string
+    readonly baseFeePerGas?: bigint
+  } | null>
+  getBalance(address: string): Promise<bigint>
+  getPendingNonce(address: string): Promise<number>
+  getFeeEstimate(): Promise<{
+    readonly maxFeePerGasWei: bigint
+    readonly maxPriorityFeePerGasWei: bigint
+  }>
+  sendRawTransaction(signedTxHex: string): Promise<string>
+}
+
+export type LotusClaimSweepResult =
+  | {
+      readonly status: 'swept'
+      readonly family: 'bitcoin'
+      readonly kind: 'lotus'
+      readonly chainIdentifier: string
+      readonly txid: string
+      readonly rawTxHex: string
+      readonly fromAddress: string
+      readonly toAddress: string
+      readonly observedBalanceAtomic: bigint
+      readonly feeAtomic: bigint
+      readonly sweptAmountAtomic: bigint
+      readonly inputCount: number
+    }
+  | {
+      readonly status: 'empty_or_swept' | 'below_fee_or_dust'
+      readonly family: 'bitcoin'
+      readonly kind: 'lotus'
+      readonly chainIdentifier: string
+      readonly fromAddress: string
+      readonly toAddress: string
+      readonly observedBalanceAtomic: bigint
+      readonly feeAtomic: bigint
+      readonly sweptAmountAtomic: 0n
+      readonly inputCount: number
+    }
+
+export type EvmClaimSweepResult =
+  | {
+      readonly status: 'swept'
+      readonly family: 'evm'
+      readonly chainIdentifier: string
+      readonly txid: string
+      readonly rawTxHex: string
+      readonly fromAddress: string
+      readonly toAddress: string
+      readonly observedBalanceAtomic: bigint
+      readonly feeAtomic: bigint
+      readonly sweptAmountAtomic: bigint
+      readonly nonce: number
+    }
+  | {
+      readonly status: 'empty_or_swept' | 'below_fee_or_dust'
+      readonly family: 'evm'
+      readonly chainIdentifier: string
+      readonly fromAddress: string
+      readonly toAddress: string
+      readonly observedBalanceAtomic: bigint
+      readonly feeAtomic: bigint
+      readonly sweptAmountAtomic: 0n
+    }
+
+export type ClaimSweepResult = LotusClaimSweepResult | EvmClaimSweepResult
 
 function csprngBytes(length: number): Uint8Array {
   const host = (
@@ -153,7 +435,7 @@ function normalizeSecp256k1PrivateKey(raw32: Uint8Array): Uint8Array {
 }
 
 /**
- * Deterministically derives the secp256k1 bearer EOA, ChaCha20-Poly1305 welcome-note key,
+ * Deterministically derives the secp256k1 bearer keypair,ChaCha20-Poly1305 welcome-note key,
  * and 16-byte public claim ID from a 16-byte or 32-byte bearer seed.
  */
 export function deriveClaimBearerAccount(
@@ -193,6 +475,46 @@ export function deriveClaimBearerAccount(
     evmAddress,
     noteEncryptionKey,
     claimIdHex: bytesToHex(claimIdBytes),
+  }
+}
+
+/**
+ * Deterministically derives the family-discriminated on-chain bearer destination
+ * (`0x...` EIP-55 EOA for EVM chains, or `txpi1...`/`rxpi1...` type-1 keyhash address
+ * + Chronik branch root for Lotus chains) for a canonical `chainIdentifier`.
+ */
+export function deriveClaimBearerDestination(
+  seedBytes: Uint8Array,
+  chainIdentifier: string,
+): ClaimBearerDestination {
+  const resolved = resolveClaimChain(chainIdentifier)
+  const account = deriveClaimBearerAccount(seedBytes)
+
+  if (resolved.family === 'evm') {
+    return {
+      family: 'evm',
+      chainIdentifier: resolved.chainIdentifier,
+      nativeChainId: resolved.nativeChainId,
+      address: account.evmAddress,
+      evmAddress: account.evmAddress,
+    }
+  }
+
+  const secret = fromHex(account.privateKeyHex, 32)
+  try {
+    const xOnlyPub = lotusXOnlyKey(secret)
+    const dest = lotusKeyhashDestination(resolved.network, xOnlyPub)
+    return {
+      family: 'bitcoin',
+      kind: 'lotus',
+      chainIdentifier: resolved.chainIdentifier,
+      network: resolved.network,
+      address: dest.address,
+      branchRoot: dest.root,
+      xOnlyPublicKeyHex: toHex(xOnlyPub),
+    }
+  } finally {
+    secret.fill(0)
   }
 }
 
@@ -275,6 +597,7 @@ interface SerializedEnvelopePayload {
   sa: string
   sn?: string
   a: string
+  tf?: string
   n?: string
   t: number
   e?: number
@@ -295,40 +618,79 @@ function deriveNoteAeadNonce(seedBytes: Uint8Array): Uint8Array {
   return hkdf(sha256, seedBytes, HKDF_SALT, INFO_AEAD_NONCE, 12)
 }
 
+function requireValidClaimBaseUrl(baseUrl: string): string {
+  if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+    throw new Error('baseUrl is required and must be a valid HTTP(S) origin or URL')
+  }
+  const trimmed = baseUrl.trim()
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    throw new Error(`Invalid claim-link baseUrl: ${JSON.stringify(baseUrl)}`)
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(
+      `claim-link baseUrl must use http: or https:, got ${parsed.protocol}`,
+    )
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('claim-link baseUrl must not embed credentials')
+  }
+  parsed.hash = ''
+  parsed.search = ''
+  return parsed.toString()
+}
+
 function formatClaimUrl(baseUrl: string, fragmentToken: string): string {
-  const hashIndex = baseUrl.indexOf('#')
-  const cleanBase = hashIndex >= 0 ? baseUrl.slice(0, hashIndex) : baseUrl
+  const cleanBase = requireValidClaimBaseUrl(baseUrl)
   return `${cleanBase}#${CLAIM_HASH_PARAM}=${fragmentToken}`
 }
 
 /**
- * Generates an ephemeral bearer claim link (`https://signet.mx/#claim=<token>`)
+ * Generates an ephemeral bearer claim link (`https://<brandOrigin>/#claim=<token>`)
  * where both the bearer seed and AEAD-authenticated welcome metadata live
  * exclusively inside the URL fragment (`#claim=...`).
+ *
+ * Callers MUST supply the active brand's `baseUrl` and a canonical `chainIdentifier`
+ * (`lotus-testnet`, `lotus-regtest`, `monad-testnet`, etc.).
  */
 export function createClaimLink(params: {
-  baseUrl?: string
+  baseUrl: string
+  chainIdentifier: string
   seedBytes?: Uint8Array
-  chainKey?: string
   senderAddress: string
   senderName?: string
   amountAtomic: bigint
+  totalFundedAtomic?: bigint
   note?: string
   createdAtMs?: number
   expiresAtMs?: number
 }): CreatedClaimLink {
+  const cleanBaseUrl = requireValidClaimBaseUrl(params.baseUrl)
+  const resolvedChain = resolveClaimChain(params.chainIdentifier)
   if (!params.senderAddress || typeof params.senderAddress !== 'string') {
     throw new Error('senderAddress must be a non-empty string')
   }
   if (typeof params.amountAtomic !== 'bigint' || params.amountAtomic < 0n) {
     throw new Error('amountAtomic must be a non-negative bigint')
   }
+  if (
+    params.totalFundedAtomic !== undefined &&
+    (typeof params.totalFundedAtomic !== 'bigint' ||
+      params.totalFundedAtomic < params.amountAtomic)
+  ) {
+    throw new Error('totalFundedAtomic must be a bigint >= amountAtomic')
+  }
 
   const seedBytes = params.seedBytes
     ? new Uint8Array(params.seedBytes)
     : csprngBytes(16)
   const bearerAccount = deriveClaimBearerAccount(seedBytes)
-  const chainKey = params.chainKey ?? DEFAULT_CLAIM_CHAIN_KEY
+  const bearerDestination = deriveClaimBearerDestination(
+    seedBytes,
+    resolvedChain.chainIdentifier,
+  )
   const createdAtMs = params.createdAtMs ?? Date.now()
   if (!Number.isFinite(createdAtMs) || createdAtMs < 0) {
     throw new Error('createdAtMs must be a non-negative finite timestamp')
@@ -342,12 +704,15 @@ export function createClaimLink(params: {
 
   const metadata: ClaimLinkMetadata = {
     version: CLAIM_LINK_VERSION,
-    chainKey,
+    chainIdentifier: resolvedChain.chainIdentifier,
     senderAddress: params.senderAddress,
     ...(params.senderName !== undefined
       ? { senderName: params.senderName }
       : {}),
     amountAtomic: params.amountAtomic,
+    ...(params.totalFundedAtomic !== undefined
+      ? { totalFundedAtomic: params.totalFundedAtomic }
+      : {}),
     ...(params.note !== undefined ? { note: params.note } : {}),
     createdAtMs,
     ...(params.expiresAtMs !== undefined
@@ -357,10 +722,13 @@ export function createClaimLink(params: {
 
   const envelopePayload: SerializedEnvelopePayload = {
     v: CLAIM_LINK_VERSION,
-    c: metadata.chainKey,
+    c: metadata.chainIdentifier,
     sa: metadata.senderAddress,
     ...(metadata.senderName !== undefined ? { sn: metadata.senderName } : {}),
     a: metadata.amountAtomic.toString(10),
+    ...(metadata.totalFundedAtomic !== undefined
+      ? { tf: metadata.totalFundedAtomic.toString(10) }
+      : {}),
     ...(metadata.note !== undefined ? { n: metadata.note } : {}),
     t: metadata.createdAtMs,
     ...(metadata.expiresAtMs !== undefined ? { e: metadata.expiresAtMs } : {}),
@@ -380,13 +748,13 @@ export function createClaimLink(params: {
   tokenBytes.set(ciphertext, header.length)
 
   const fragmentToken = encodeBase64Url(tokenBytes)
-  const baseUrl = params.baseUrl ?? DEFAULT_CLAIM_BASE_URL
-  const url = formatClaimUrl(baseUrl, fragmentToken)
+  const url = formatClaimUrl(cleanBaseUrl, fragmentToken)
 
   return {
     url,
     fragmentToken,
     bearerAccount,
+    bearerDestination,
     metadata,
   }
 }
@@ -404,10 +772,23 @@ function extractTokenFromInput(urlOrHashOrToken: string): string | null {
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
     try {
       const parsedUrl = new URL(trimmed)
+      if (parsedUrl.searchParams.has(CLAIM_HASH_PARAM)) {
+        return null
+      }
       if (!parsedUrl.hash || parsedUrl.hash.length <= 1) {
         return null
       }
-      const hashParams = new URLSearchParams(parsedUrl.hash.slice(1))
+      const rawFragment = parsedUrl.hash.slice(1)
+      // Support both `#claim=<token>` and hash-routed `#/onboard#claim=<token>` / `#/claim=<token>`
+      const normalizedFragment = rawFragment.startsWith('/')
+        ? rawFragment.slice(1)
+        : rawFragment
+      const subHashIdx = normalizedFragment.indexOf('#')
+      const candidate =
+        subHashIdx >= 0
+          ? normalizedFragment.slice(subHashIdx + 1)
+          : normalizedFragment
+      const hashParams = new URLSearchParams(candidate)
       const token = hashParams.get(CLAIM_HASH_PARAM)
       return token && token.length > 0 ? token : null
     } catch {
@@ -420,9 +801,16 @@ function extractTokenFromInput(urlOrHashOrToken: string): string | null {
     return null
   }
 
-  // Location hash (#claim=...)
+  // Location hash (#claim=... or #/claim=...)
   if (trimmed.startsWith('#')) {
-    const hashParams = new URLSearchParams(trimmed.slice(1))
+    const raw = trimmed.slice(1)
+    const withoutLeadingSlash = raw.startsWith('/') ? raw.slice(1) : raw
+    const subHashIdx = withoutLeadingSlash.indexOf('#')
+    const candidate =
+      subHashIdx >= 0
+        ? withoutLeadingSlash.slice(subHashIdx + 1)
+        : withoutLeadingSlash
+    const hashParams = new URLSearchParams(candidate)
     const token = hashParams.get(CLAIM_HASH_PARAM)
     return token && token.length > 0 ? token : null
   }
@@ -449,17 +837,23 @@ export function hasClaimLinkInHash(locationHash: string): boolean {
   if (!trimmed.startsWith('#')) {
     return false
   }
-  const params = new URLSearchParams(trimmed.slice(1))
+  const raw = trimmed.slice(1)
+  const withoutSlash = raw.startsWith('/') ? raw.slice(1) : raw
+  const subHashIdx = withoutSlash.indexOf('#')
+  const candidate =
+    subHashIdx >= 0 ? withoutSlash.slice(subHashIdx + 1) : withoutSlash
+  const params = new URLSearchParams(candidate)
   const token = params.get(CLAIM_HASH_PARAM)
   return Boolean(token && token.trim().length > 0)
 }
 
 /**
- * Parses and authenticates a claim link from a full URL (`https://signet.mx/#claim=...`),
+ * Parses and authenticates a claim link from a full URL (`https://<brandOrigin>/#claim=...`),
  * a location hash (`#claim=...`), or a raw base64url token.
  *
- * Returns `null` if the token is malformed, placed in a query string instead of a fragment,
- * or fails ChaCha20-Poly1305 AEAD verification.
+ * Returns `null` if the token is malformed, carries a non-canonical or unsupported
+ * `chainIdentifier`, is placed in a query string instead of a fragment, or fails
+ * ChaCha20-Poly1305 AEAD verification.
  */
 export function parseClaimLink(
   urlOrHashOrToken: string,
@@ -539,6 +933,12 @@ export function parseClaimLink(
     return null
   }
 
+  if (
+    decoded.tf !== undefined &&
+    (typeof decoded.tf !== 'string' || !/^\d+$/.test(decoded.tf))
+  ) {
+    return null
+  }
   if (decoded.sn !== undefined && typeof decoded.sn !== 'string') {
     return null
   }
@@ -554,16 +954,30 @@ export function parseClaimLink(
     return null
   }
 
+  let bearerDestination: ClaimBearerDestination
+  try {
+    bearerDestination = deriveClaimBearerDestination(seedBytes, decoded.c)
+  } catch {
+    return null
+  }
+
   const amountAtomic = BigInt(decoded.a)
+  const totalFundedAtomic =
+    decoded.tf !== undefined ? BigInt(decoded.tf) : undefined
+  if (totalFundedAtomic !== undefined && totalFundedAtomic < amountAtomic) {
+    return null
+  }
 
   return {
     version: CLAIM_LINK_VERSION,
     bearerAccount,
+    bearerDestination,
     seedBytes,
-    chainKey: decoded.c,
+    chainIdentifier: decoded.c,
     senderAddress: decoded.sa,
     ...(decoded.sn !== undefined ? { senderName: decoded.sn } : {}),
     amountAtomic,
+    ...(totalFundedAtomic !== undefined ? { totalFundedAtomic } : {}),
     ...(decoded.n !== undefined ? { note: decoded.n } : {}),
     createdAtMs: decoded.t,
     ...(decoded.e !== undefined ? { expiresAtMs: decoded.e } : {}),
@@ -590,10 +1004,29 @@ export function netSweepableAmountWei(
 }
 
 /**
- * Calculates the total funding required for an ephemeral bearer claim link:
- * - `giftAmountWei`: target net balance delivered to the recipient
- * - `sweepFeeReserveWei`: gas reserve for the recipient's sweep tx (`sweepGasLimit * gasPriceWei`)
- * - `replyStampReserveWei`: optional stamp reserve so a zero-balance new user can reply immediately
+ * Computes the net sweepable Lotus atoms for `inputCount` keyhash UTXOs swept into 1 output.
+ * Returns `0n` if the remaining value after fees is below `LOTUS_DUST_ATOMS` (`546n`).
+ */
+export function netSweepableLotusAtoms(
+  observedBalanceAtoms: bigint,
+  inputCount = 1,
+  feePerByteAtoms: bigint = LOTUS_FEE_PER_BYTE,
+): bigint {
+  if (observedBalanceAtoms <= 0n || !Number.isInteger(inputCount) || inputCount <= 0) {
+    return 0n
+  }
+  const rate = feePerByteAtoms < 0n ? 0n : feePerByteAtoms
+  const txSize = keyhashPaymentSize(inputCount, 1)
+  const feeAtoms = BigInt(txSize) * rate
+  if (observedBalanceAtoms <= feeAtoms) {
+    return 0n
+  }
+  const net = observedBalanceAtoms - feeAtoms
+  return net >= LOTUS_DUST_ATOMS ? net : 0n
+}
+
+/**
+ * Calculates the EVM funding breakdown (`giftAmount + sweepFeeReserve + replyStampReserve`).
  */
 export function calculateClaimFundingBreakdown(params: {
   giftAmountWei: bigint
@@ -647,7 +1080,158 @@ export function calculateClaimFundingBreakdown(params: {
 }
 
 /**
- * Evaluates whether a bearer claim account is claimable by the recipient,
+ * Family-discriminated funding breakdown (`giftAmount + sweepFeeReserve + replyStampReserve`)
+ * keyed by canonical `chainIdentifier` (`AGENTS.md` §1 & §2).
+ */
+export function calculateFamilyClaimFundingBreakdown(
+  params:
+    | {
+        readonly chainIdentifier: string
+        readonly giftAmountAtomic: bigint
+        readonly gasPriceWei?: bigint
+        readonly sweepGasLimit?: bigint
+        readonly feePerByteAtoms?: bigint
+        readonly expectedInputCount?: number
+        readonly replyStampAtomic?: bigint
+        readonly replyCount?: number
+      },
+): FamilyClaimFundingBreakdown {
+  const resolved = resolveClaimChain(params.chainIdentifier)
+  if (params.giftAmountAtomic < 0n) {
+    throw new Error('giftAmountAtomic must be >= 0n')
+  }
+  const replyStampAtomic = params.replyStampAtomic ?? 0n
+  if (replyStampAtomic < 0n) {
+    throw new Error('replyStampAtomic must be >= 0n')
+  }
+  const replyCount = params.replyCount ?? 1
+  if (!Number.isInteger(replyCount) || replyCount < 0) {
+    throw new Error('replyCount must be a non-negative integer')
+  }
+  const replyStampReserveAtomic = replyStampAtomic * BigInt(replyCount)
+
+  if (resolved.family === 'evm') {
+    const requestedGasPrice = params.gasPriceWei ?? resolved.minGasPriceWei
+    if (requestedGasPrice < 0n) {
+      throw new Error('gasPriceWei must be >= 0n')
+    }
+    const effectiveGasPriceWei =
+      requestedGasPrice > resolved.minGasPriceWei
+        ? requestedGasPrice
+        : resolved.minGasPriceWei
+    const sweepGasLimit = params.sweepGasLimit ?? DEFAULT_SWEEP_GAS_LIMIT
+    if (sweepGasLimit <= 0n) {
+      throw new Error('sweepGasLimit must be > 0n')
+    }
+    const sweepFeeReserveAtomic = sweepGasLimit * effectiveGasPriceWei
+    return {
+      family: 'evm',
+      chainIdentifier: resolved.chainIdentifier,
+      giftAmountAtomic: params.giftAmountAtomic,
+      effectiveGasPriceWei,
+      sweepGasLimit,
+      sweepFeeReserveAtomic,
+      replyStampReserveAtomic,
+      totalFundingRequiredAtomic:
+        params.giftAmountAtomic +
+        sweepFeeReserveAtomic +
+        replyStampReserveAtomic,
+    }
+  }
+
+  const feePerByteAtoms = params.feePerByteAtoms ?? LOTUS_FEE_PER_BYTE
+  if (feePerByteAtoms <= 0n) {
+    throw new Error('feePerByteAtoms must be > 0n')
+  }
+  const expectedInputCount = params.expectedInputCount ?? 1
+  if (!Number.isInteger(expectedInputCount) || expectedInputCount <= 0) {
+    throw new Error('expectedInputCount must be a positive integer')
+  }
+  const sweepTxBytes = keyhashPaymentSize(expectedInputCount, 1)
+  const sweepFeeReserveAtomic = BigInt(sweepTxBytes) * feePerByteAtoms
+  return {
+    family: 'bitcoin',
+    kind: 'lotus',
+    chainIdentifier: resolved.chainIdentifier,
+    network: resolved.network,
+    giftAmountAtomic: params.giftAmountAtomic,
+    feePerByteAtoms,
+    expectedInputCount,
+    sweepTxBytes,
+    sweepFeeReserveAtomic,
+    replyStampReserveAtomic,
+    totalFundingRequiredAtomic:
+      params.giftAmountAtomic +
+      sweepFeeReserveAtomic +
+      replyStampReserveAtomic,
+    minimumDeliverableAtomic: LOTUS_DUST_ATOMS,
+  }
+}
+
+/**
+ * Validates that a sender's wallet has enough balance headroom to fund
+ * `giftAmount + sweepFeeReserve + replyStampReserve (+ sender funding tx fee)`
+ * and that the deliverable output meets the chain's dust/spendable rules.
+ */
+export function validateClaimFundingHeadroom(params: {
+  readonly breakdown: FamilyClaimFundingBreakdown
+  readonly availableBalanceAtomic: bigint
+  readonly fundingTxFeeAtomic?: bigint
+}): ClaimFundingHeadroomValidation {
+  const fundingTxFee = params.fundingTxFeeAtomic ?? 0n
+  if (fundingTxFee < 0n) {
+    throw new Error('fundingTxFeeAtomic must be >= 0n')
+  }
+  const requiredAtomic =
+    params.breakdown.totalFundingRequiredAtomic + fundingTxFee
+
+  if (params.breakdown.giftAmountAtomic <= 0n) {
+    return {
+      ok: false,
+      reason: 'zero_gift',
+      requiredAtomic,
+      availableBalanceAtomic: params.availableBalanceAtomic,
+      shortfallAtomic: 0n,
+    }
+  }
+
+  if (params.breakdown.family === 'bitcoin') {
+    const deliverable =
+      params.breakdown.giftAmountAtomic +
+      params.breakdown.replyStampReserveAtomic
+    if (deliverable < params.breakdown.minimumDeliverableAtomic) {
+      return {
+        ok: false,
+        reason: 'below_dust_floor',
+        requiredAtomic,
+        availableBalanceAtomic: params.availableBalanceAtomic,
+        shortfallAtomic:
+          params.breakdown.minimumDeliverableAtomic - deliverable,
+        minimumDeliverableAtomic: params.breakdown.minimumDeliverableAtomic,
+      }
+    }
+  }
+
+  if (params.availableBalanceAtomic < requiredAtomic) {
+    return {
+      ok: false,
+      reason: 'insufficient_balance',
+      requiredAtomic,
+      availableBalanceAtomic: params.availableBalanceAtomic,
+      shortfallAtomic: requiredAtomic - params.availableBalanceAtomic,
+    }
+  }
+
+  return {
+    ok: true,
+    requiredAtomic,
+    availableBalanceAtomic: params.availableBalanceAtomic,
+    shortfallAtomic: 0n,
+  }
+}
+
+/**
+ * Evaluates whether an EVM bearer claim account is claimable by the recipient,
  * already claimed by a synced device, empty/swept on-chain, or expired and
  * eligible for sender clawback.
  */
@@ -701,4 +1285,587 @@ export function evaluateClaimBearerState(params: {
     canRecipientClaim: true,
     canSenderClawback: false,
   }
+}
+
+/**
+ * Family-discriminated bearer state evaluator supporting both Lotus and EVM chains.
+ */
+export function evaluateFamilyClaimBearerState(params: {
+  readonly chainIdentifier: string
+  readonly observedBalanceAtomic: bigint
+  readonly claimIdHex: string
+  readonly currentGasPriceWei?: bigint
+  readonly sweepGasLimit?: bigint
+  readonly lotusInputCount?: number
+  readonly lotusFeePerByteAtoms?: bigint
+  readonly nowMs?: number
+  readonly expiresAtMs?: number
+  readonly alreadyClaimedIds?: ReadonlySet<string>
+}): FamilyClaimBearerStateEvaluation {
+  const resolved = resolveClaimChain(params.chainIdentifier)
+  const netSweepableAtomic =
+    resolved.family === 'evm'
+      ? netSweepableAmountWei(
+          params.observedBalanceAtomic,
+          (params.currentGasPriceWei ?? resolved.minGasPriceWei) >
+            resolved.minGasPriceWei
+            ? params.currentGasPriceWei ?? resolved.minGasPriceWei
+            : resolved.minGasPriceWei,
+          params.sweepGasLimit ?? DEFAULT_SWEEP_GAS_LIMIT,
+        )
+      : netSweepableLotusAtoms(
+          params.observedBalanceAtomic,
+          params.lotusInputCount ?? 1,
+          params.lotusFeePerByteAtoms ?? LOTUS_FEE_PER_BYTE,
+        )
+
+  if (params.alreadyClaimedIds?.has(params.claimIdHex)) {
+    return {
+      status: 'already_claimed',
+      netSweepableAtomic,
+      canRecipientClaim: false,
+      canSenderClawback: false,
+    }
+  }
+
+  if (netSweepableAtomic === 0n) {
+    return {
+      status: 'empty_or_swept',
+      netSweepableAtomic: 0n,
+      canRecipientClaim: false,
+      canSenderClawback: false,
+    }
+  }
+
+  const nowMs = params.nowMs ?? Date.now()
+  if (params.expiresAtMs !== undefined && nowMs >= params.expiresAtMs) {
+    return {
+      status: 'expired_clawback_eligible',
+      netSweepableAtomic,
+      canRecipientClaim: false,
+      canSenderClawback: true,
+    }
+  }
+
+  return {
+    status: 'claimable',
+    netSweepableAtomic,
+    canRecipientClaim: true,
+    canSenderClawback: false,
+  }
+}
+
+async function verifyLotusChronikCheckpoint(
+  resolved: Extract<ResolvedClaimChain, { family: 'bitcoin' }>,
+  indexer: LotusClaimSweepIndexer,
+  checkpoint?: ClaimBlockCheckpoint,
+): Promise<void> {
+  const chronikProbes = resolved.entry.identityProbes.filter(
+    probe => probe.capability === 'chronik',
+  )
+  for (const probe of chronikProbes) {
+    if (probe.kind === 'block-hash') {
+      if (typeof indexer.blockHash !== 'function') {
+        throw new ClaimSweepVerificationError(
+          `Lotus Chronik indexer must expose blockHash() to verify ${resolved.chainIdentifier}`,
+        )
+      }
+      const actualHash = (await indexer.blockHash(probe.height)).toLowerCase()
+      if (actualHash !== probe.expected.toLowerCase()) {
+        throw new ClaimSweepVerificationError(
+          `Lotus Chronik block ${probe.height} mismatch on ${resolved.chainIdentifier}: expected ${probe.expected}, got ${actualHash}`,
+        )
+      }
+    } else if (probe.kind === 'operator-block-checkpoint') {
+      if (!checkpoint || typeof indexer.blockHash !== 'function') {
+        throw new ClaimSweepVerificationError(
+          `Lotus regtest sweep on ${resolved.chainIdentifier} requires an operator checkpoint and indexer.blockHash()`,
+        )
+      }
+      const actualHash = (
+        await indexer.blockHash(checkpoint.height)
+      ).toLowerCase()
+      if (actualHash !== checkpoint.hash.toLowerCase()) {
+        throw new ClaimSweepVerificationError(
+          `Lotus operator checkpoint mismatch at height ${checkpoint.height} on ${resolved.chainIdentifier}`,
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Sweeps all confirmed, spendable UTXOs from a Lotus bearer claim account (`lotus-testnet` /
+ * `lotus-regtest`) into `recipientAddress` using `@givelotus/lotus-wallet` output builders
+ * and `@frank/nakamoto/lotus` v7 BIP-340 Schnorr transaction signing.
+ */
+export async function sweepLotusClaimBearer(params: {
+  readonly seedBytes: Uint8Array
+  readonly chainIdentifier: string
+  readonly recipientAddress: string
+  readonly indexer: LotusClaimSweepIndexer
+  readonly checkpoint?: ClaimBlockCheckpoint
+  readonly feePerByteAtoms?: bigint
+}): Promise<LotusClaimSweepResult> {
+  const resolved = resolveClaimChain(params.chainIdentifier)
+  if (resolved.family !== 'bitcoin') {
+    throw new UnsupportedClaimChainError(params.chainIdentifier)
+  }
+
+  const feePerByteAtoms = params.feePerByteAtoms ?? LOTUS_FEE_PER_BYTE
+  if (feePerByteAtoms <= 0n) {
+    throw new Error('feePerByteAtoms must be > 0n')
+  }
+
+  const trimmedRecipient = params.recipientAddress.trim().toLowerCase()
+  const recipientRoot = lotusAddressRoot(resolved.network, trimmedRecipient)
+
+  await verifyLotusChronikCheckpoint(
+    resolved,
+    params.indexer,
+    params.checkpoint,
+  )
+
+  const bearerAccount = deriveClaimBearerAccount(params.seedBytes)
+  const bearerDest = deriveClaimBearerDestination(
+    params.seedBytes,
+    resolved.chainIdentifier,
+  )
+  if (bearerDest.family !== 'bitcoin') {
+    throw new UnsupportedClaimChainError(params.chainIdentifier)
+  }
+
+  const rawCoins = await params.indexer.listUnspent(bearerDest.branchRoot)
+  const hasCoinbase = rawCoins.some(coin => coin.coinbase)
+  let tipHeight: number | undefined
+  if (hasCoinbase) {
+    if (typeof params.indexer.tipHeight !== 'function') {
+      throw new ClaimSweepVerificationError(
+        'Lotus Chronik indexer must expose tipHeight() to validate coinbase maturity',
+      )
+    }
+    tipHeight = await params.indexer.tipHeight()
+  }
+
+  const eligibleCoins = rawCoins.filter(coin => {
+    if (coin.value <= 0n) return false
+    const maybeSpent =
+      (coin as { readonly spent?: boolean }).spent === true ||
+      coin.spentBy !== undefined
+    if (maybeSpent) return false
+    if (coin.coinbase) {
+      if (
+        tipHeight === undefined ||
+        tipHeight - coin.height < LOTUS_COINBASE_MATURITY
+      ) {
+        return false
+      }
+    }
+    return true
+  })
+
+  if (eligibleCoins.length === 0) {
+    return {
+      status: 'empty_or_swept',
+      family: 'bitcoin',
+      kind: 'lotus',
+      chainIdentifier: resolved.chainIdentifier,
+      fromAddress: bearerDest.address,
+      toAddress: trimmedRecipient,
+      observedBalanceAtomic: 0n,
+      feeAtomic: 0n,
+      sweptAmountAtomic: 0n,
+      inputCount: 0,
+    }
+  }
+
+  const observedBalanceAtomic = eligibleCoins.reduce(
+    (sum, coin) => sum + coin.value,
+    0n,
+  )
+  const txSizeBytes = keyhashPaymentSize(eligibleCoins.length, 1)
+  const feeAtomic = BigInt(txSizeBytes) * feePerByteAtoms
+
+  if (
+    observedBalanceAtomic <= feeAtomic ||
+    observedBalanceAtomic - feeAtomic < LOTUS_DUST_ATOMS
+  ) {
+    return {
+      status: 'below_fee_or_dust',
+      family: 'bitcoin',
+      kind: 'lotus',
+      chainIdentifier: resolved.chainIdentifier,
+      fromAddress: bearerDest.address,
+      toAddress: trimmedRecipient,
+      observedBalanceAtomic,
+      feeAtomic,
+      sweptAmountAtomic: 0n,
+      inputCount: eligibleCoins.length,
+    }
+  }
+
+  const sweptAmountAtomic = observedBalanceAtomic - feeAtomic
+  const outputs = lotusPaymentOutputs({
+    recipientRoot,
+    value: sweptAmountAtomic,
+  }).map(output => {
+    if (output.kind === 'burn') {
+      throw new Error('Unexpected burn output in Lotus claim sweep')
+    }
+    return { value: output.value, root: output.root }
+  })
+
+  const secret = fromHex(bearerAccount.privateKeyHex, 32)
+  try {
+    const inputs: KeyhashSpend[] = eligibleCoins.map(coin => ({
+      txid: coin.txid,
+      outIdx: coin.outIdx,
+      value: coin.value,
+      secret,
+    }))
+    const signed = signKeyhashPayment({
+      network: resolved.network,
+      inputs,
+      outputs,
+    })
+    await params.indexer.broadcast(signed.raw)
+    return {
+      status: 'swept',
+      family: 'bitcoin',
+      kind: 'lotus',
+      chainIdentifier: resolved.chainIdentifier,
+      txid: signed.txid,
+      rawTxHex: signed.raw,
+      fromAddress: bearerDest.address,
+      toAddress: trimmedRecipient,
+      observedBalanceAtomic,
+      feeAtomic,
+      sweptAmountAtomic,
+      inputCount: eligibleCoins.length,
+    }
+  } finally {
+    secret.fill(0)
+  }
+}
+
+function parseHexQuantity(raw: unknown, label: string): bigint {
+  if (typeof raw !== 'string' || !/^0x[0-9a-fA-F]+$/.test(raw)) {
+    throw new Error(`Invalid hex quantity for ${label}: ${JSON.stringify(raw)}`)
+  }
+  return BigInt(raw)
+}
+
+/**
+ * Standard JSON-RPC 2.0 transport for EVM EIP-1559 bearer claim sweeps.
+ */
+export function createJsonRpcEvmClaimSweepTransport(params: {
+  readonly rpcUrl: string
+  readonly fetch?: typeof fetch
+  readonly timeoutMs?: number
+}): EvmClaimSweepTransport {
+  const rpcUrl = params.rpcUrl.trim()
+  if (!rpcUrl) {
+    throw new Error('EVM claim sweep rpcUrl must be non-empty')
+  }
+  const doFetch = params.fetch ?? globalThis.fetch
+  if (typeof doFetch !== 'function') {
+    throw new Error('fetch is unavailable for EVM claim sweep')
+  }
+  const timeoutMs = params.timeoutMs ?? DEFAULT_EVM_RPC_TIMEOUT_MS
+  let nextId = 1
+
+  async function callRpc<T>(method: string, rpcParams: unknown[]): Promise<T> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    let response: Response
+    try {
+      response = await doFetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: nextId++,
+          method,
+          params: rpcParams,
+        }),
+        signal: controller.signal,
+      })
+    } finally {
+      clearTimeout(timer)
+    }
+    if (!response.ok) {
+      throw new Error(`EVM RPC ${method} HTTP ${response.status}`)
+    }
+    const body = (await response.json()) as {
+      result?: T
+      error?: { message?: string }
+    }
+    if (body.error) {
+      throw new Error(body.error.message || `EVM RPC ${method} refused request`)
+    }
+    if (body.result === undefined) {
+      throw new Error(`EVM RPC ${method} returned no result`)
+    }
+    return body.result
+  }
+
+  return {
+    async getChainId() {
+      return parseHexQuantity(await callRpc<string>('eth_chainId', []), 'chainId')
+    },
+    async getBlockByNumber(blockTagOrHexHeight: string) {
+      const block = await callRpc<Record<string, unknown> | null>(
+        'eth_getBlockByNumber',
+        [blockTagOrHexHeight, false],
+      )
+      if (!block || typeof block !== 'object') return null
+      return {
+        ...(typeof block.hash === 'string' ? { hash: block.hash } : {}),
+        ...(typeof block.baseFeePerGas === 'string' &&
+        /^0x[0-9a-fA-F]+$/.test(block.baseFeePerGas)
+          ? { baseFeePerGas: BigInt(block.baseFeePerGas) }
+          : {}),
+      }
+    },
+    async getBalance(address: string) {
+      return parseHexQuantity(
+        await callRpc<string>('eth_getBalance', [address, 'latest']),
+        'balance',
+      )
+    },
+    async getPendingNonce(address: string) {
+      const nonce = parseHexQuantity(
+        await callRpc<string>('eth_getTransactionCount', [address, 'pending']),
+        'nonce',
+      )
+      if (nonce > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error('Unsafe EVM nonce')
+      }
+      return Number(nonce)
+    },
+    async getFeeEstimate() {
+      const [latestBlock, gasPriceHex, priorityHex] = await Promise.all([
+        this.getBlockByNumber('latest').catch(() => null),
+        callRpc<string>('eth_gasPrice', []),
+        callRpc<string>('eth_maxPriorityFeePerGas', []).catch(() => null),
+      ])
+      const gasPriceWei = parseHexQuantity(gasPriceHex, 'gasPrice')
+      const priorityWei =
+        priorityHex && /^0x[0-9a-fA-F]+$/.test(priorityHex)
+          ? BigInt(priorityHex)
+          : gasPriceWei > DEFAULT_EVM_MAX_PRIORITY_FEE_WEI
+            ? DEFAULT_EVM_MAX_PRIORITY_FEE_WEI
+            : gasPriceWei
+      const basePlusTip =
+        latestBlock?.baseFeePerGas !== undefined
+          ? latestBlock.baseFeePerGas * 2n + priorityWei
+          : gasPriceWei
+      const maxFeePerGasWei =
+        basePlusTip > gasPriceWei ? basePlusTip : gasPriceWei
+      const maxPriorityFeePerGasWei =
+        priorityWei > maxFeePerGasWei ? maxFeePerGasWei : priorityWei
+      return {
+        maxFeePerGasWei,
+        maxPriorityFeePerGasWei,
+      }
+    },
+    async sendRawTransaction(signedTxHex: string) {
+      const txHash = await callRpc<string>('eth_sendRawTransaction', [
+        signedTxHex,
+      ])
+      if (typeof txHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+        throw new Error('EVM RPC returned invalid transaction hash')
+      }
+      return txHash
+    },
+  }
+}
+
+async function verifyEvmRpcIdentity(
+  resolved: Extract<ResolvedClaimChain, { family: 'evm' }>,
+  rpc: EvmClaimSweepTransport,
+  checkpoint?: ClaimBlockCheckpoint,
+): Promise<void> {
+  const observedChainId = await rpc.getChainId()
+  if (observedChainId !== resolved.nativeChainId) {
+    throw new ClaimSweepVerificationError(
+      `EVM chain ID mismatch for ${resolved.chainIdentifier}: expected ${resolved.nativeChainId}, got ${observedChainId}`,
+    )
+  }
+
+  for (const probe of resolved.entry.identityProbes) {
+    if (probe.capability !== 'json-rpc') continue
+    if (probe.kind === 'evm-chain-id') {
+      if (observedChainId !== BigInt(probe.expected)) {
+        throw new ClaimSweepVerificationError(
+          `EVM probe chain ID mismatch for ${resolved.chainIdentifier}: expected ${probe.expected}, got ${observedChainId}`,
+        )
+      }
+    } else if (probe.kind === 'block-hash') {
+      const block = await rpc.getBlockByNumber(
+        `0x${probe.height.toString(16)}`,
+      )
+      const actualHash = block?.hash?.toLowerCase()
+      if (!actualHash || actualHash !== probe.expected.toLowerCase()) {
+        throw new ClaimSweepVerificationError(
+          `EVM checkpoint block ${probe.height} mismatch for ${resolved.chainIdentifier}: expected ${probe.expected}, got ${actualHash ?? 'missing'}`,
+        )
+      }
+    } else if (probe.kind === 'operator-block-checkpoint') {
+      if (!checkpoint) {
+        throw new ClaimSweepVerificationError(
+          `EVM regtest sweep on ${resolved.chainIdentifier} requires an operator block checkpoint`,
+        )
+      }
+      const block = await rpc.getBlockByNumber(
+        `0x${checkpoint.height.toString(16)}`,
+      )
+      const actualHash = block?.hash?.toLowerCase()
+      if (!actualHash || actualHash !== checkpoint.hash.toLowerCase()) {
+        throw new ClaimSweepVerificationError(
+          `EVM operator checkpoint mismatch at height ${checkpoint.height} for ${resolved.chainIdentifier}`,
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Sweeps the full balance (minus exact EIP-1559 gas reserve) from an EVM bearer claim EOA
+ * into `recipientAddress` using a Type-2 EIP-1559 transaction after verifying registry
+ * `identityProbes` (`evm-chain-id` + genesis/checkpoint `block-hash`).
+ */
+export async function sweepEvmClaimBearer(params: {
+  readonly seedBytes: Uint8Array
+  readonly chainIdentifier: string
+  readonly recipientAddress: string
+  readonly rpc: EvmClaimSweepTransport
+  readonly checkpoint?: ClaimBlockCheckpoint
+  readonly sweepGasLimit?: bigint
+}): Promise<EvmClaimSweepResult> {
+  const resolved = resolveClaimChain(params.chainIdentifier)
+  if (resolved.family !== 'evm') {
+    throw new UnsupportedClaimChainError(params.chainIdentifier)
+  }
+
+  const sweepGasLimit = params.sweepGasLimit ?? DEFAULT_SWEEP_GAS_LIMIT
+  if (sweepGasLimit <= 0n) {
+    throw new Error('sweepGasLimit must be > 0n')
+  }
+
+  const checksumRecipient = getAddress(params.recipientAddress.trim())
+
+  await verifyEvmRpcIdentity(resolved, params.rpc, params.checkpoint)
+
+  const bearer = deriveClaimBearerAccount(params.seedBytes)
+  const [observedBalanceWei, pendingNonce, feeQuote] = await Promise.all([
+    params.rpc.getBalance(bearer.evmAddress),
+    params.rpc.getPendingNonce(bearer.evmAddress),
+    params.rpc.getFeeEstimate(),
+  ])
+
+  if (observedBalanceWei <= 0n) {
+    return {
+      status: 'empty_or_swept',
+      family: 'evm',
+      chainIdentifier: resolved.chainIdentifier,
+      fromAddress: bearer.evmAddress,
+      toAddress: checksumRecipient,
+      observedBalanceAtomic: 0n,
+      feeAtomic: 0n,
+      sweptAmountAtomic: 0n,
+    }
+  }
+
+  const maxFeePerGas =
+    feeQuote.maxFeePerGasWei > resolved.minGasPriceWei
+      ? feeQuote.maxFeePerGasWei
+      : resolved.minGasPriceWei
+  const maxPriorityFeePerGas =
+    feeQuote.maxPriorityFeePerGasWei > maxFeePerGas
+      ? maxFeePerGas
+      : feeQuote.maxPriorityFeePerGasWei < 0n
+        ? 0n
+        : feeQuote.maxPriorityFeePerGasWei
+
+  const feeWei = sweepGasLimit * maxFeePerGas
+  if (observedBalanceWei <= feeWei) {
+    return {
+      status: 'below_fee_or_dust',
+      family: 'evm',
+      chainIdentifier: resolved.chainIdentifier,
+      fromAddress: bearer.evmAddress,
+      toAddress: checksumRecipient,
+      observedBalanceAtomic: observedBalanceWei,
+      feeAtomic: feeWei,
+      sweptAmountAtomic: 0n,
+    }
+  }
+
+  const sweptAmountWei = observedBalanceWei - feeWei
+  const tx = Transaction.from({
+    type: 2,
+    chainId: resolved.nativeChainId,
+    to: checksumRecipient,
+    value: sweptAmountWei,
+    nonce: pendingNonce,
+    gasLimit: sweepGasLimit,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+  })
+  const signingKey = new SigningKey(`0x${bearer.privateKeyHex}`)
+  tx.signature = Signature.from(signingKey.sign(tx.unsignedHash))
+  if (!tx.from || tx.from.toLowerCase() !== bearer.evmAddress.toLowerCase()) {
+    throw new Error('Signed EVM sweep transaction signer mismatch')
+  }
+
+  const txHash = await params.rpc.sendRawTransaction(tx.serialized)
+  return {
+    status: 'swept',
+    family: 'evm',
+    chainIdentifier: resolved.chainIdentifier,
+    txid: txHash,
+    rawTxHex: tx.serialized,
+    fromAddress: bearer.evmAddress,
+    toAddress: checksumRecipient,
+    observedBalanceAtomic: observedBalanceWei,
+    feeAtomic: feeWei,
+    sweptAmountAtomic: sweptAmountWei,
+    nonce: pendingNonce,
+  }
+}
+
+/**
+ * Family-discriminated claim sweep dispatcher selecting the Lotus Chronik UTXO
+ * or EVM EIP-1559 sweep executor strictly from the canonical registry configuration.
+ */
+export async function sweepClaimBearer(
+  params:
+    | {
+        readonly family: 'bitcoin'
+        readonly seedBytes: Uint8Array
+        readonly chainIdentifier: string
+        readonly recipientAddress: string
+        readonly indexer: LotusClaimSweepIndexer
+        readonly checkpoint?: ClaimBlockCheckpoint
+        readonly feePerByteAtoms?: bigint
+      }
+    | {
+        readonly family: 'evm'
+        readonly seedBytes: Uint8Array
+        readonly chainIdentifier: string
+        readonly recipientAddress: string
+        readonly rpc: EvmClaimSweepTransport
+        readonly checkpoint?: ClaimBlockCheckpoint
+        readonly sweepGasLimit?: bigint
+      },
+): Promise<ClaimSweepResult> {
+  const resolved = resolveClaimChain(params.chainIdentifier)
+  if (resolved.family !== params.family) {
+    throw new UnsupportedClaimChainError(params.chainIdentifier)
+  }
+  if (params.family === 'bitcoin') {
+    return sweepLotusClaimBearer(params)
+  }
+  return sweepEvmClaimBearer(params)
 }
