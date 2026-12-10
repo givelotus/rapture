@@ -236,6 +236,10 @@ for (const path of [
     `App navigation excluded from app shell: ${path}`,
   )
 }
+assert(
+  !existsSync(new URL('docs', output)),
+  'Built PWA must not bundle static /docs/ (docs are hosted on the marketing site)',
+)
 const urls = new Set(precache.map(entry => entry.url))
 assert(urls.has('index.html'))
 for (const url of urls) {

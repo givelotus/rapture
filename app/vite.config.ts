@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import net from 'node:net'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -64,81 +63,6 @@ export default module.exports
 `,
         map: null,
       }
-    },
-  }
-}
-
-let isDocsDevRunningCache: boolean | null = null
-let lastDocsDevCheckTime = 0
-
-function checkDocsDevServer(port: number, timeout = 100): Promise<boolean> {
-  const now = Date.now()
-  if (now - lastDocsDevCheckTime < 2000 && isDocsDevRunningCache !== null) {
-    return Promise.resolve(isDocsDevRunningCache)
-  }
-  return new Promise(resolve => {
-    const s = net.createConnection({ port, host: '127.0.0.1', timeout })
-    const onDone = (success: boolean) => {
-      s.destroy()
-      isDocsDevRunningCache = success
-      lastDocsDevCheckTime = Date.now()
-      resolve(success)
-    }
-    s.on('connect', () => onDone(true))
-    s.on('error', () => onDone(false))
-    s.on('timeout', () => onDone(false))
-  })
-}
-
-function serveDocsPlugin(): Plugin {
-  const docsDir = path.resolve(__dirname, 'public/docs')
-  const docsDevPort = Number(
-    process.env.FRANK_DOCS_DEV_PORT || process.env.FRANK_DOCS_PORT || 5173,
-  )
-  return {
-    name: 'frank:serve-docs',
-    configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        const rawUrl = req.url || ''
-        const [pathname, search] = rawUrl.split('?')
-        if (!pathname.startsWith('/docs')) return next()
-
-        const devRunning = await checkDocsDevServer(docsDevPort)
-        if (devRunning) return next()
-
-        if (pathname === '/docs') {
-          res.writeHead(301, {
-            Location: '/docs/' + (search ? '?' + search : ''),
-          })
-          res.end()
-          return
-        }
-
-        const subPath = pathname.slice('/docs/'.length)
-        const candidate = path.join(docsDir, subPath)
-
-        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-          return next()
-        }
-
-        if (fs.existsSync(path.join(candidate, 'index.html'))) {
-          const suffix = pathname.endsWith('/') ? 'index.html' : '/index.html'
-          req.url = pathname + suffix + (search ? '?' + search : '')
-          return next()
-        }
-
-        if (fs.existsSync(candidate + '.html')) {
-          req.url = pathname + '.html' + (search ? '?' + search : '')
-          return next()
-        }
-
-        if (fs.existsSync(path.join(docsDir, '404.html'))) {
-          req.url = '/docs/404.html' + (search ? '?' + search : '')
-          return next()
-        }
-
-        next()
-      })
     },
   }
 }
@@ -440,7 +364,6 @@ export default defineConfig(({ command, mode }) => {
       globalPolyfills,
       globalInject,
       protobufCjsInterop(),
-      serveDocsPlugin(),
       brandPublicIconsPlugin(activeBrand),
       ...(appMode === 'pwa'
         ? [
@@ -563,27 +486,6 @@ export default defineConfig(({ command, mode }) => {
           QCLI_MONAD_RELAY_BASE_URL: loadedEnv.QCLI_MONAD_RELAY_BASE_URL,
           QCLI_E2E_DEMO_RELAY_URL: loadedEnv.QCLI_E2E_DEMO_RELAY_URL,
         }),
-        '/docs': {
-          target: `http://127.0.0.1:${
-            process.env.FRANK_DOCS_DEV_PORT ||
-            process.env.FRANK_DOCS_PORT ||
-            5173
-          }`,
-          changeOrigin: true,
-          ws: true,
-          async bypass(req) {
-            const docsDevPort = Number(
-              process.env.FRANK_DOCS_DEV_PORT ||
-                process.env.FRANK_DOCS_PORT ||
-                5173,
-            )
-            const devRunning = await checkDocsDevServer(docsDevPort)
-            if (!devRunning) {
-              return req.url
-            }
-            return null
-          },
-        },
       },
     },
   }

@@ -66,11 +66,20 @@
           {{ $t('SettingPanel.changeLog') }}
         </UiListItem>
 
-        <UiListItem clickable data-test="open-docs" @click="openDocs">
+        <UiListItem
+          clickable
+          data-test="open-docs"
+          :href="docsUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <template #avatar>
             <UiIcon name="menu_book" />
           </template>
           {{ $t('docs.title') }}
+          <template #side>
+            <UiIcon name="open_in_new" size="16px" />
+          </template>
         </UiListItem>
 
         <UiListItem
@@ -108,6 +117,7 @@ import OwnProfileUncheckedNotice from '../OwnProfileUncheckedNotice.vue'
 import { useProfileStore } from 'src/stores/my-profile'
 import { storeToRefs } from 'pinia'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { getBrandDocsUrl } from 'src/config/brand'
 import { isNarrowWidth } from '../../utils/layout'
 import {
   UiIcon,
@@ -195,15 +205,7 @@ export default defineComponent({
       }
     }
 
-    function openDocs() {
-      const r = getRouter()
-      maybeCloseDrawer('/docs')
-      if (r) {
-        return r.push('/docs').catch(() => {
-          // Don't care. Probably duplicate route
-        })
-      }
-    }
+    const docsUrl = getBrandDocsUrl()
 
     onMounted(async () => {
       try {
@@ -228,7 +230,7 @@ export default defineComponent({
       openBackupDialog: openBackup,
       openProfile,
       openChangelog,
-      openDocs,
+      docsUrl,
       drawerOpenModel,
     }
   },

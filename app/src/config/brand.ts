@@ -21,6 +21,7 @@ export interface AppBrandProfile {
   }
   readonly pwaId?: string
   readonly accountSyncOrigin?: string
+  readonly docsUrl?: string
   readonly geckoId?: string
   readonly palette?: ThemePalette
   readonly publicIcons: Readonly<Record<string, string>>
@@ -99,6 +100,8 @@ export function resolveAppBrand(
   const appId = (readEnvValue('APP_BRAND_ID', env) || '').trim() || base.appId
   const geckoId =
     (readEnvValue('APP_BRAND_GECKO_ID', env) || '').trim() || base.geckoId
+  const docsUrl =
+    (readEnvValue('APP_BRAND_DOCS_URL', env) || '').trim() || base.docsUrl
   const themeColor =
     (readEnvValue('APP_BRAND_THEME_COLOR', env) || '').trim() || base.themeColor
   const backgroundColor =
@@ -131,12 +134,22 @@ export function resolveAppBrand(
     ...(base.accountSyncOrigin
       ? { accountSyncOrigin: base.accountSyncOrigin }
       : {}),
+    ...(docsUrl ? { docsUrl } : {}),
     ...(geckoId ? { geckoId } : {}),
   }
 }
 
+export const DEFAULT_DOCS_URL = 'https://rapture.im/docs/'
+
 export function getActiveBrand(): AppBrandProfile {
   return resolveAppBrand()
+}
+
+export function getBrandDocsUrl(
+  brand: Pick<AppBrandProfile, 'docsUrl'> = getActiveBrand(),
+): string {
+  const raw = brand.docsUrl?.trim() || DEFAULT_DOCS_URL
+  return raw.endsWith('/') ? raw : `${raw}/`
 }
 
 /**

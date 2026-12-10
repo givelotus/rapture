@@ -2,6 +2,7 @@
   "frank": {
     "id": "frank",
     "accountSyncOrigin": "https://signet.mx",
+    "docsUrl": "https://signet.mx/docs/",
     "geckoId": "frank@signet.mx",
     "productName": "Frank",
     "shortName": "Frank",
@@ -105,6 +106,7 @@
   "signet": {
     "id": "signet",
     "accountSyncOrigin": "https://signet.mx",
+    "docsUrl": "https://signet.mx/docs/",
     "geckoId": "signet@signet.mx",
     "productName": "Signet",
     "shortName": "Signet",
@@ -259,6 +261,7 @@
   "rapture": {
     "id": "rapture",
     "accountSyncOrigin": "https://app.rapture.im",
+    "docsUrl": "https://rapture.im/docs/",
     "geckoId": "rapture@rapture.im",
     "productName": "Rapture",
     "shortName": "Rapture",

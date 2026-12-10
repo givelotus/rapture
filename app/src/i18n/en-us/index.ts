@@ -696,8 +696,9 @@ export const rawEnUS = {
   docs: {
     title: 'Documentation',
     header: 'Documentation & Protocol',
-    openInTab: 'Open in Tab',
-    iframeTitle: 'Frank Documentation',
+    openInTab: 'Open Documentation',
+    externalDescription:
+      'Protocol specifications, architecture guides, and SDK documentation for Frank are published on the web.',
   },
   walletPanel: {
     title: 'Wallets',

@@ -96,17 +96,20 @@
               <UiSeparator v-if="rowIndex > 0" inset />
               <UiListItem
                 clickable
+                :href="row.href"
+                :target="row.href ? '_blank' : undefined"
+                :rel="row.href ? 'noopener noreferrer' : undefined"
                 :active="wide && row.section === activeSection"
                 active-class="settings-row--active"
                 :data-test="`settings-row-${row.id}`"
-                @click="openRow(row)"
+                @click="row.href ? undefined : openRow(row)"
               >
                 <template #avatar>
                   <UiIcon :name="row.icon" color="primary" />
                 </template>
                 <div>{{ $t(row.labelKey) }}</div>
                 <template #side>
-                  <UiIcon name="chevron_right" />
+                  <UiIcon :name="row.href ? 'open_in_new' : 'chevron_right'" />
                 </template>
               </UiListItem>
             </template>
