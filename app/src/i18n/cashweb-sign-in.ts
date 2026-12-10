@@ -53,8 +53,7 @@ export const en = {
 
 export const fr: Record<keyof typeof en, string> = {
   title: 'Se connecter avec {brand}',
-  consent:
-    'Partagez votre identifiant propre à ce site pour vous y connecter.',
+  consent: 'Partagez votre identifiant propre à ce site pour vous y connecter.',
   consent_signup:
     'Partagez votre identifiant propre à ce site pour y créer un compte.',
   consent_link:
@@ -86,8 +85,7 @@ export const fr: Record<keyof typeof en, string> = {
     'Impossible d’ouvrir votre compte {brand}. Ouvrez ou restaurez votre compte dans {brand}, puis recommencez la connexion.',
   popup_blocked:
     'Le navigateur a bloqué la fenêtre de connexion {brand}. Autorisez les fenêtres contextuelles pour ce site et réessayez.',
-  window_closed:
-    'La fenêtre de connexion {brand} a été fermée avant la fin.',
+  window_closed: 'La fenêtre de connexion {brand} a été fermée avant la fin.',
 }
 
 export type ConnectLocaleKey = keyof typeof en

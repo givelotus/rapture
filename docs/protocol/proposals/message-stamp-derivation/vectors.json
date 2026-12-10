@@ -1138,7 +1138,7 @@
   "frozen_sha256": [
     {
       "path": "packages/domain-roots/src/index.ts",
-      "sha256": "ff29088db095f06394a128991412fa1d6b459ea613ea18653034555ce3087c4c"
+      "sha256": "87f96de09bb9ef922eaa0cacada56e61990a3dba755ae599024857c71ad6dc5a"
     },
     {
       "path": "packages/domain-roots/vectors/domain-roots-v1.json",

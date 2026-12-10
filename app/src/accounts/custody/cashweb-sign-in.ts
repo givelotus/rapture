@@ -9,9 +9,14 @@ export type BrowserConnectSeedMaterial =
   | { readonly format: 'root32'; readonly bytes: Uint8Array }
   | { readonly format: 'bip39'; readonly bytes: Uint8Array }
 
-function validateSeedMaterial(material: BrowserConnectSeedMaterial): Uint8Array {
+function validateSeedMaterial(
+  material: BrowserConnectSeedMaterial,
+): Uint8Array {
   if (material.format === 'root32') {
-    if (!(material.bytes instanceof Uint8Array) || material.bytes.length !== 32) {
+    if (
+      !(material.bytes instanceof Uint8Array) ||
+      material.bytes.length !== 32
+    ) {
       throw new Error('Invalid Codex32 account root seed length')
     }
     return material.bytes

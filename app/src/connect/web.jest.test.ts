@@ -18,7 +18,9 @@ function createMockPortPair() {
 
   const makePort = (side: 'left' | 'right') => {
     const port: any = {
-      start() {},
+      start() {
+        // MessagePort.start() no-op for mock port
+      },
       close() {
         if (side === 'left') leftClosed = true
         else rightClosed = true
@@ -58,10 +60,7 @@ function createMockPortPair() {
   }
 }
 
-const clickHandlers = new WeakMap<
-  EventTarget,
-  Array<(event: Event) => void>
->()
+const clickHandlers = new WeakMap<EventTarget, Array<(event: Event) => void>>()
 const origAddEventListener = EventTarget.prototype.addEventListener
 beforeAll(() => {
   EventTarget.prototype.addEventListener = function (
@@ -210,7 +209,9 @@ describe('/connect web popup', () => {
       method: 'wallet_authenticate',
       nonce: '0123456789abcdef0123456789abcdef',
       issuedAt: new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      expiresAt: new Date(now + 120_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      expiresAt: new Date(now + 120_000)
+        .toISOString()
+        .replace(/\.\d{3}Z$/, 'Z'),
       action: 'login',
     })
 
