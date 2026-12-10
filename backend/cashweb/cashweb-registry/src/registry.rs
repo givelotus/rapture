@@ -367,6 +367,11 @@ impl Registry {
         self.db.directory_usernames()
     }
 
+    /// The store of signed `open-handle/1` documents.
+    pub fn open_handles(&self) -> crate::store::open_handles::DbOpenHandles<'_> {
+        self.db.open_handles()
+    }
+
     /// Check a signed username claim for `network` against the key it names. See
     /// [`crate::store::directory_usernames::verify_claim`].
     pub fn verify_username_claim(

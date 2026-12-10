@@ -159,7 +159,19 @@ def check(base_url):
 
     discovery = json.loads(get('/.well-known/cashweb.json', 'application/json'))
     assert discovery['version'] == 1 and discovery['relay'] == 'https://relay.rapture.im', discovery
-    print('Public CashWeb discovery, app link and missing-doc 404 verified')
+    handle_url = base_url + '/.well-known/handle.json'
+    with urlopen(Request(handle_url, headers=OPTIONS), timeout=15) as response:
+        assert response.status == 200 and response.url == handle_url, '/.well-known/handle.json'
+        assert response.headers.get_content_type() == 'application/json', '/.well-known/handle.json'
+        assert response.headers.get('Access-Control-Allow-Origin') == '*', response.headers
+        assert response.headers.get('Cache-Control') == 'public, max-age=3600', response.headers
+        handle_discovery = json.loads(response.read())
+    assert (
+        handle_discovery['version'] == 1
+        and handle_discovery['directory'] == 'https://relay.rapture.im'
+        and handle_discovery['relay'] == 'https://relay.rapture.im'
+    ), handle_discovery
+    print('Public Open Handle & CashWeb discovery, app link and missing-doc 404 verified')
 
 
 if __name__ == '__main__':

@@ -24,6 +24,7 @@ FROM ${NGINX_IMAGE}
 COPY marketing/nginx.conf /etc/nginx/nginx.conf
 COPY marketing/index.html marketing/site.css marketing/robots.txt /usr/share/nginx/html/
 COPY marketing/well-known/cashweb.json /usr/share/nginx/html/.well-known/cashweb.json
+COPY marketing/well-known/handle.json /usr/share/nginx/html/.well-known/handle.json
 COPY app/src/assets/brand-rapture/icon-512.png /usr/share/nginx/html/mark.png
 COPY app/src/assets/brand-rapture/favicon.ico /usr/share/nginx/html/favicon.ico
 COPY --from=docs /build/app/public/docs/ /usr/share/nginx/html/docs/

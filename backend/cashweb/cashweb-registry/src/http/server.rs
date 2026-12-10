@@ -23,6 +23,10 @@ use crate::{
         handle_forum_status, handle_get_forum_post, handle_list_forum_discovery,
         handle_list_forum_posts, handle_put_forum_post, handle_put_forum_vote, ForumRuntime,
     },
+    http::handles::{
+        handle_get_open_handle, handle_get_well_known_lnurlp, handle_get_well_known_nostr,
+        handle_put_open_handle,
+    },
     http::pop_protection::{self, EvmReceiptVerifier, PopChallenge, PopGate, PopGateConfigError},
     http::solana_proxy::SolanaProxyRuntime,
     p2p::{peers::Peers, relay_info::RelayInfo},
@@ -176,9 +180,62 @@ async fn handle_get_peers(Extension(server): Extension<RegistryServer>) -> Json<
     })
 }
 
+/// Priority/weight failover entry for a federated messaging relay in `/.well-known/handle.json`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HandleWellKnownRelay {
+    /// Canonical `https://` origin of the relay.
+    pub endpoint: String,
+    /// RFC 2782-style priority (lower is preferred).
+    pub priority: u16,
+    /// Relative selection weight among equal-priority relays.
+    pub weight: u16,
+}
+
+/// Level 1 domain discovery document served at `GET /.well-known/handle.json` (`open-handle/1`
+/// §3.3). Brand-neutral replacement for `/.well-known/cashweb.json`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HandleWellKnown {
+    /// Protocol version (always `1`).
+    pub version: u32,
+    /// Base origin serving `GET <directory>/api/v1/handles/<local>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    /// Primary federated messaging relay origin.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+    /// Optional priority/weight-ordered relay failover list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relays: Option<Vec<HandleWellKnownRelay>>,
+    /// Optional SMTP <-> federated messaging gateway domain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mail_gateway: Option<String>,
+    /// Optional default network identifier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+}
+
+async fn handle_get_well_known_handle(
+    Extension(well_known): Extension<Arc<HandleWellKnown>>,
+    headers: HeaderMap,
+) -> Response {
+    let mut response = (
+        [(header::CACHE_CONTROL, "public, max-age=3600")],
+        Json((*well_known).clone()),
+    )
+        .into_response();
+    if !headers.contains_key(header::ORIGIN) {
+        response.headers_mut().insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
+    }
+    response
+}
+
 /// Domain-level single-record discovery document served at `GET /.well-known/cashweb.json`
-/// (Issue #973). Allows any domain (`signet.mx`, `example.com`) to advertise its authoritative
-/// Cashweb relay and optional mail gateway with O(1) static configuration and zero per-user DNS records.
+/// (Issue #973, read-only transition endpoint for `open-handle/1` §3.4). Allows any domain
+/// (`signet.mx`, `example.com`) to advertise its authoritative Cashweb relay and optional mail
+/// gateway with O(1) static configuration and zero per-user DNS records.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CashwebWellKnown {
     /// Schema version (always `1`).
@@ -364,7 +421,11 @@ async fn log_request<B>(
 fn safe_log_path(path: &str) -> Cow<'_, str> {
     let segments = path.trim_matches('/').split('/').collect::<Vec<_>>();
     match segments.as_slice() {
+        [".well-known", "handle.json"] => Cow::Borrowed("/.well-known/handle.json"),
         [".well-known", "cashweb.json"] => Cow::Borrowed("/.well-known/cashweb.json"),
+        [".well-known", "nostr.json"] => Cow::Borrowed("/.well-known/nostr.json"),
+        [".well-known", "lnurlp", _] => Cow::Borrowed("/.well-known/lnurlp/:local"),
+        ["api", "v1", "handles", _] => Cow::Borrowed("/api/v1/handles/:local"),
         ["api", "v1", "directory", _, subject, "head"] if *subject != "address" => {
             Cow::Borrowed("/api/v1/directory/:network/:subject/head")
         }
@@ -579,6 +640,24 @@ mod request_log_tests {
             assert!(!logged.contains("secret"));
         }
     }
+
+    #[test]
+    fn open_handle_paths_are_safely_logged_and_redact_localpart() {
+        assert_eq!(
+            safe_log_path("/.well-known/handle.json"),
+            "/.well-known/handle.json"
+        );
+        assert_eq!(
+            safe_log_path("/.well-known/nostr.json"),
+            "/.well-known/nostr.json"
+        );
+        let lnurlp = safe_log_path("/.well-known/lnurlp/secret-alice");
+        assert_eq!(lnurlp, "/.well-known/lnurlp/:local");
+        assert!(!lnurlp.contains("secret-alice"));
+        let handle = safe_log_path("/api/v1/handles/secret-alice");
+        assert_eq!(handle, "/api/v1/handles/:local");
+        assert!(!handle.contains("secret-alice"));
+    }
 }
 
 impl RegistryServer {
@@ -635,10 +714,34 @@ impl RegistryServer {
                 network: self.chains.network().id.clone(),
             },
         });
+        let handle_well_known = Arc::new(HandleWellKnown {
+            version: 1,
+            directory: Some(well_known.relay.trim_end_matches('/').to_string()),
+            relay: Some(well_known.relay.trim_end_matches('/').to_string()),
+            relays: None,
+            mail_gateway: well_known.mail_gateway.clone(),
+            network: Some(well_known.network.clone()),
+        });
         let router = Router::new()
+            .route(
+                "/.well-known/handle.json",
+                routing::get(handle_get_well_known_handle),
+            )
             .route(
                 "/.well-known/cashweb.json",
                 routing::get(handle_get_well_known_cashweb),
+            )
+            .route(
+                "/.well-known/nostr.json",
+                routing::get(handle_get_well_known_nostr),
+            )
+            .route(
+                "/.well-known/lnurlp/:local",
+                routing::get(handle_get_well_known_lnurlp),
+            )
+            .route(
+                "/api/v1/handles/:local",
+                routing::get(handle_get_open_handle).put(handle_put_open_handle),
             )
             .route("/api/v1/chains", routing::get(handle_get_chains))
             .route("/api/v1/peers", routing::get(handle_get_peers))
@@ -807,6 +910,7 @@ impl RegistryServer {
             ));
         }
         router
+            .layer(Extension(handle_well_known))
             .layer(Extension(well_known))
             .layer(Extension(self))
             .layer(

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "directory": "https://relay.rapture.im",
+  "relay": "https://relay.rapture.im",
+  "network": "monad-testnet"
+}
