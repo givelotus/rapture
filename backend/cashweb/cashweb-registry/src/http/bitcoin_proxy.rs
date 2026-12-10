@@ -1198,8 +1198,7 @@ fn chronik_policy(method: &Method, path: &str) -> Option<(bool, bool)> {
     // address history, and payment-code recovery snapshots from. Bulk `explorer/*` routes are
     // intentionally NOT allowlisted on the relay proxy. Other Chronik nodes answer them 404.
     let public_get = public_get
-        || (method == Method::GET
-            && matches!(parts.as_slice(), ["status"] | ["outputs", _, _]));
+        || (method == Method::GET && matches!(parts.as_slice(), ["status"] | ["outputs", _, _]));
     let public_post = method == Method::POST
         && matches!(
             parts.as_slice(),
@@ -1861,8 +1860,14 @@ mod tests {
         // Legacy versioned routes are removed (zero aliases).
         let legacy = "v2";
         let legacy_explorer = format!("{legacy}/explorer/v1");
-        assert_eq!(chronik_policy(&Method::GET, &format!("{legacy}/status")), None);
-        assert_eq!(chronik_policy(&Method::GET, &format!("{legacy}/utxos/aa/0")), None);
+        assert_eq!(
+            chronik_policy(&Method::GET, &format!("{legacy}/status")),
+            None
+        );
+        assert_eq!(
+            chronik_policy(&Method::GET, &format!("{legacy}/utxos/aa/0")),
+            None
+        );
         assert_eq!(
             chronik_policy(&Method::POST, &format!("{legacy}/branches/utxos")),
             None
@@ -1876,7 +1881,10 @@ mod tests {
             None
         );
         assert_eq!(
-            chronik_policy(&Method::POST, &format!("{legacy_explorer}/branches/outputs")),
+            chronik_policy(
+                &Method::POST,
+                &format!("{legacy_explorer}/branches/outputs")
+            ),
             None
         );
         assert_eq!(
@@ -1894,7 +1902,10 @@ mod tests {
             .next()
             .expect("pinned sha256 hex");
         let actual = hex::encode(Sha256::digest(proto_bytes));
-        assert_eq!(actual, pinned, "lotus_index.proto drifted from pinned SHA-256");
+        assert_eq!(
+            actual, pinned,
+            "lotus_index.proto drifted from pinned SHA-256"
+        );
     }
 
     #[test]
@@ -1918,21 +1929,16 @@ mod tests {
 
         assert!(validate_explorer_query("branches/outputs", None).is_ok());
         assert!(validate_explorer_query("branches/outputs", Some("")).is_ok());
-        assert!(validate_explorer_query(
-            "branches/outputs",
-            Some("snapshot_token=snapshot-5555")
-        )
-        .is_ok());
-        assert!(validate_explorer_query(
-            "branches/utxos",
-            Some("snapshot_token=snapshot-5555")
-        )
-        .is_ok());
-        assert!(validate_explorer_query(
-            "outputs/aa/0",
-            Some("snapshot_token=snapshot-5555")
-        )
-        .is_ok());
+        assert!(
+            validate_explorer_query("branches/outputs", Some("snapshot_token=snapshot-5555"))
+                .is_ok()
+        );
+        assert!(
+            validate_explorer_query("branches/utxos", Some("snapshot_token=snapshot-5555")).is_ok()
+        );
+        assert!(
+            validate_explorer_query("outputs/aa/0", Some("snapshot_token=snapshot-5555")).is_ok()
+        );
         assert!(validate_explorer_query(
             "branches/outputs",
             Some(&format!(
@@ -1949,43 +1955,35 @@ mod tests {
             ))
         )
         .is_err());
-        assert!(validate_explorer_query(
-            "branches/outputs",
-            Some("snapshot_token=")
-        )
-        .is_err());
+        assert!(validate_explorer_query("branches/outputs", Some("snapshot_token=")).is_err());
         assert!(validate_explorer_query(
             "branches/outputs",
             Some("snapshot_token=a&snapshot_token=b")
         )
         .is_err());
         assert!(validate_explorer_query("branches/outputs", Some("unknown=1")).is_err());
-        assert!(validate_explorer_query(
-            "branches/outputs",
-            Some("snapshot_token=ok&unknown=1")
-        )
-        .is_err());
-        assert!(validate_explorer_query(
-            "branches/outputs",
-            Some("snapshot_token=bad%26value")
-        )
-        .is_err());
-        assert!(validate_explorer_query(
-            "branches/outputs",
-            Some("snapshot_token=bad%20value")
-        )
-        .is_err());
+        assert!(
+            validate_explorer_query("branches/outputs", Some("snapshot_token=ok&unknown=1"))
+                .is_err()
+        );
+        assert!(
+            validate_explorer_query("branches/outputs", Some("snapshot_token=bad%26value"))
+                .is_err()
+        );
+        assert!(
+            validate_explorer_query("branches/outputs", Some("snapshot_token=bad%20value"))
+                .is_err()
+        );
         assert!(validate_explorer_query("branches/outputs", Some("&")).is_err());
         assert!(validate_explorer_query(
             "branches/outputs",
             Some(&"&".repeat(MAX_EXPLORER_RAW_QUERY_LEN + 10))
         )
         .is_err());
-        assert!(validate_explorer_query(
-            "branches/outputs",
-            Some("snapshot_token=snapshot-5555&")
-        )
-        .is_err());
+        assert!(
+            validate_explorer_query("branches/outputs", Some("snapshot_token=snapshot-5555&"))
+                .is_err()
+        );
         assert!(validate_explorer_query(
             "branches/outputs",
             Some(&format!(
@@ -2973,11 +2971,10 @@ mod tests {
                                     .into_response()
                             } else {
                                 assert_eq!(ct, "application/x-protobuf");
-                                let parsed =
-                                    crate::lotus_index_proto::BranchQueryRequest::decode(
-                                        body.as_ref(),
-                                    )
-                                    .unwrap();
+                                let parsed = crate::lotus_index_proto::BranchQueryRequest::decode(
+                                    body.as_ref(),
+                                )
+                                .unwrap();
                                 assert_eq!(parsed.any_branch, vec![vec![0xaa; 32]]);
                                 let resp = crate::lotus_index_proto::BranchQueryResponse {
                                     snapshot_token: uri.query().unwrap_or("").to_string(),
@@ -3151,7 +3148,10 @@ mod tests {
                 .as_ref(),
         )
         .unwrap();
-        assert_eq!(outputs_pb_msg.snapshot_token, "snapshot_token=snapshot-5555");
+        assert_eq!(
+            outputs_pb_msg.snapshot_token,
+            "snapshot_token=snapshot-5555"
+        );
         assert!(outputs_pb_msg.exhausted);
 
         // 3b. POST branches/outputs with application/json is also allowed.

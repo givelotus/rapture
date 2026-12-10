@@ -433,18 +433,14 @@ impl BitcoinChainAdapter {
                 }
             };
             if !response.status().is_success() {
-                last_err = format!(
-                    "Chronik branches/utxos HTTP {}",
-                    response.status().as_u16()
-                );
+                last_err = format!("Chronik branches/utxos HTTP {}", response.status().as_u16());
                 continue;
             }
             let Ok(bytes) = response.bytes().await else {
                 last_err = "Chronik branches/utxos body read failed".to_owned();
                 continue;
             };
-            let Ok(parsed) =
-                crate::lotus_index_proto::BranchQueryResponse::decode(bytes.as_ref())
+            let Ok(parsed) = crate::lotus_index_proto::BranchQueryResponse::decode(bytes.as_ref())
             else {
                 last_err = "Chronik branches/utxos returned malformed Protobuf".to_owned();
                 continue;
