@@ -3118,9 +3118,11 @@ impl GroupStore {
                     claim.ready.push((
                         hex::encode(&key[prefix.len()..]),
                         crate::store::notification_policy::BlindPushSubscription {
+                            device_id: None,
                             endpoint: sub.endpoint.clone(),
                             p256dh: sub.p256dh.clone(),
                             auth: sub.auth.clone(),
+                            updated_at_ms: 0,
                         },
                     ));
                 } else {
