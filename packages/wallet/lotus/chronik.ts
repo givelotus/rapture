@@ -85,7 +85,13 @@ export function chronikLotusIndexer(params: {
   readonly fetch?: typeof fetch;
 }): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
-  const doFetch = params.fetch ?? fetch;
+  // The Chronik client keeps the function it is given on an object and calls it as that
+  // object's method. A browser's `fetch` refuses any receiver but its own window ("Illegal
+  // invocation") before it sends anything, so the bare global must never be handed over: every
+  // read would fail in the web app while passing under Node, whose `fetch` ignores its receiver.
+  const given = params.fetch;
+  const doFetch: typeof fetch = (input, init) =>
+    given ? given(input, init) : fetch(input, init);
   const client = new ChronikClient({
     baseUrl: base,
     fetch: doFetch,
