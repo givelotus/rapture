@@ -3000,7 +3000,7 @@ continuity_file = "/var/lib/frank/continuity"
             lotus_testnet.pinned_block_checkpoint(ProtocolProxyCapability::Chronik),
             Some((
                 1,
-                "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+                "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
             ))
         );
 
@@ -4514,7 +4514,7 @@ min_value_wei = "0"
                 electrum_upstream_env: None,
                 electrum_upstream_envs: vec![],
                 checkpoint_height: 1,
-                checkpoint_hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+                checkpoint_hash: "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
                     .into(),
             }],
             ..Default::default()
