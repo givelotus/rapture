@@ -75,26 +75,119 @@ describe('mentions utility (Wave 5 C7)', () => {
     ).toBe(false)
   })
 
-  it('detects active composer @query and filters/inserts candidates cleanly', () => {
+  it('detects active composer @query and <query, filters by domain, and inserts <handle@domain> or canonical fallback', () => {
     expect(detectActiveMentionQuery('contact alice@ex', 16)).toBeNull()
+    expect(detectActiveMentionQuery('x < 5', 5)).toBeNull()
+    expect(detectActiveMentionQuery('</div', 5)).toBeNull()
+    expect(detectActiveMentionQuery('<bob@rapture.im> hi', 19)).toBeNull()
+
     expect(detectActiveMentionQuery('@al', 3)).toEqual({
       triggerIndex: 0,
       cursorIndex: 3,
       query: 'al',
+      trigger: '@',
     })
     expect(detectActiveMentionQuery('hello @bo world', 9)).toEqual({
       triggerIndex: 6,
       cursorIndex: 9,
       query: 'bo',
+      trigger: '@',
+    })
+    expect(detectActiveMentionQuery('hello <bob@rap', 14)).toEqual({
+      triggerIndex: 6,
+      cursorIndex: 14,
+      query: 'bob@rap',
+      trigger: '<',
+    })
+    expect(detectActiveMentionQuery('hello @bob@rap', 14)).toEqual({
+      triggerIndex: 6,
+      cursorIndex: 14,
+      query: 'bob@rap',
+      trigger: '@',
     })
 
     const matches = filterMentionCandidates(CANDIDATES, 'bo')
     expect(matches.map(m => m.address)).toEqual([BOB_ADDR])
 
     const active = detectActiveMentionQuery('hello @bo', 9)!
-    const applied = applyMentionAutocomplete('hello @bo', active, CANDIDATES[1])
-    expect(applied.text).toBe(`hello @[Bob Builder](mention:${BOB_ADDR}) `)
-    expect(applied.cursorIndex).toBe(applied.text.length)
+    const appliedFederated = applyMentionAutocomplete(
+      'hello @bo',
+      active,
+      CANDIDATES[1],
+    )
+    expect(appliedFederated.text).toBe('hello <bob@rapture.im> ')
+    expect(appliedFederated.cursorIndex).toBe(appliedFederated.text.length)
+
+    const activeAngle = detectActiveMentionQuery('hello <bob@rap', 14)!
+    const appliedAngle = applyMentionAutocomplete(
+      'hello <bob@rap',
+      activeAngle,
+      CANDIDATES[1],
+    )
+    expect(appliedAngle.text).toBe('hello <bob@rapture.im> ')
+
+    const activeLocal = detectActiveMentionQuery('hello @al', 9)!
+    const appliedLocal = applyMentionAutocomplete(
+      'hello @al',
+      activeLocal,
+      CANDIDATES[0],
+    )
+    expect(appliedLocal.text).toBe(
+      `hello @[Alice Nakamoto](mention:${ALICE_ADDR}) `,
+    )
+  })
+
+  it('parses <local@domain> and @local@domain federated mentions and disambiguates across domains', () => {
+    const otherBobAddr = '0x4444444444444444444444444444444444444444'
+    const multiDomain: MentionCandidate[] = [
+      ...CANDIDATES,
+      {
+        address: otherBobAddr,
+        displayName: 'Bob Dev',
+        username: 'bob@chancellor.dev',
+      },
+    ]
+
+    expect(
+      filterMentionCandidates(multiDomain, 'bob@chan').map(m => m.address),
+    ).toEqual([otherBobAddr])
+
+    const text =
+      'Hey <bob@chancellor.dev> and @bob@rapture.im (not `<bob@rapture.im>` or plain bob@rapture.im)'
+    const tokens = parseMentionTokens(text, multiDomain)
+    expect(
+      tokens.map(t => ({
+        kind: t.kind,
+        handle: t.handle,
+        addr: t.address,
+        label: t.displayLabel,
+      })),
+    ).toEqual([
+      {
+        kind: 'federated',
+        handle: 'bob@chancellor.dev',
+        addr: otherBobAddr,
+        label: 'Bob Dev',
+      },
+      {
+        kind: 'federated',
+        handle: 'bob@rapture.im',
+        addr: BOB_ADDR,
+        label: 'Bob Builder',
+      },
+    ])
+
+    const selfRapture = {
+      address: BOB_ADDR,
+      username: 'bob@rapture.im',
+      displayName: 'Bob Builder',
+    }
+    expect(
+      mentionsSelf('Ping <bob@rapture.im>', selfRapture, multiDomain),
+    ).toBe(true)
+    expect(
+      mentionsSelf('Ping <bob@chancellor.dev>', selfRapture, multiDomain),
+    ).toBe(false)
   })
 
   it('splits plain text into safe segments with distinct isSelf flag and strips markup for previews', () => {

@@ -23,6 +23,7 @@ import { replaceAttachmentReferences } from '../../../utils/post-editor'
 import { isDarkTheme } from '../../../utils/theme'
 import {
   isMentionTargetingSelf,
+  normalizeFullHandle,
   prepareMarkdownMentionPlaceholders,
   splitTextIntoMentionSegments,
   type MentionCandidate,
@@ -121,9 +122,14 @@ function splitTextWithMentions(
   if (!rawText) return []
 
   const byAddress = new Map<string, MentionCandidate>()
+  const byFullHandle = new Map<string, MentionCandidate>()
   for (const candidate of candidates) {
     if (candidate.address) {
       byAddress.set(candidate.address.trim().toLowerCase(), candidate)
+    }
+    const fullHandle = normalizeFullHandle(candidate.username)
+    if (fullHandle && !byFullHandle.has(fullHandle)) {
+      byFullHandle.set(fullHandle, candidate)
     }
   }
 
@@ -173,27 +179,38 @@ function splitTextWithMentions(
     const idx = Number(match[1])
     const entry = prepared.mentions[idx]
     if (entry) {
-      const known = byAddress.get(entry.address.toLowerCase())
+      const known =
+        (entry.address
+          ? byAddress.get(entry.address.toLowerCase())
+          : undefined) ??
+        (entry.handle
+          ? byFullHandle.get(entry.handle.toLowerCase())
+          : undefined)
+      const resolvedAddress = known?.address || entry.address
       const resolvedLabel = known?.displayName?.trim() || entry.displayLabel
+      const formattedLabel = resolvedLabel.includes('@')
+        ? resolvedLabel
+        : `@${resolvedLabel.replace(/^@/, '')}`
       if (insideProtectedContext) {
         nodes.push({
           kind: 'text',
-          text: `@${resolvedLabel.replace(/^@/, '')}`,
+          text: entry.kind === 'federated' ? entry.raw : formattedLabel,
         })
       } else {
         const isSelf = isMentionTargetingSelf(
           {
-            address: entry.address,
+            ...(resolvedAddress ? { address: resolvedAddress } : {}),
+            ...(entry.handle ? { handle: entry.handle } : {}),
             displayLabel: resolvedLabel,
           },
           selfFacts,
         )
         nodes.push({
           kind: 'mention',
-          label: `@${resolvedLabel.replace(/^@/, '')}`,
-          address: entry.address,
-          ...(!isReply && entry.address
-            ? { href: `/chat/${entry.address}?info=true` }
+          label: formattedLabel,
+          ...(resolvedAddress ? { address: resolvedAddress } : {}),
+          ...(!isReply && resolvedAddress
+            ? { href: `/chat/${resolvedAddress}?info=true` }
             : {}),
           isSelf,
         })

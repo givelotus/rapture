@@ -287,4 +287,51 @@ describe('ChatMessageText @mention chips (Wave 5 C7)', () => {
     expect(wrapper.get('code').text()).toBe(`@[Code](mention:${selfAddr})`)
     wrapper.unmount()
   })
+
+  it('renders <handle@domain> federated mentions as rich chips instead of mailto autolinks', async () => {
+    const wrapper = mount(ChatMessageText, {
+      props: {
+        text: 'Hey <shammah@chancellor.dev> and <alice@rapture.im> (code `<shammah@chancellor.dev>`)',
+        attachments: [],
+        mentionCandidates: [
+          {
+            address: selfAddr,
+            displayName: 'Shammah',
+            username: 'shammah@chancellor.dev',
+          },
+          {
+            address: aliceAddr,
+            displayName: 'Alice',
+            username: 'alice@rapture.im',
+          },
+        ],
+        selfIdentity: {
+          address: selfAddr,
+          username: 'shammah@chancellor.dev',
+          displayName: 'Shammah',
+        },
+      },
+      global: {
+        mocks: {
+          $router: { push: jest.fn() },
+        },
+      },
+    })
+
+    expect(wrapper.findAll('a[href^="mailto:"]')).toHaveLength(0)
+    const chips = wrapper.findAll('[data-testid="chat-mention-chip"]')
+    expect(chips).toHaveLength(2)
+    expect(chips[0].text()).toBe('@Shammah')
+    expect(chips[0].classes()).toContain('chat-mention-chip--self')
+    expect(chips[1].text()).toBe('@Alice')
+    expect(chips[1].classes()).not.toContain('chat-mention-chip--self')
+    expect(wrapper.get('code').text()).toBe('<shammah@chancellor.dev>')
+
+    await chips[1].trigger('click')
+    expect(openContactProfile).toHaveBeenCalledWith(
+      expect.anything(),
+      aliceAddr,
+    )
+    wrapper.unmount()
+  })
 })

@@ -30,9 +30,9 @@ export interface ParsedMentionToken {
   displayLabel: string
   /** Resolved canonical or raw address when known. */
   address?: string
-  /** Resolved handle when matched by handle or bare `@handle`. */
+  /** Resolved handle when matched by handle, federated `<local@domain>`, or bare `@handle`. */
   handle?: string
-  kind: 'canonical' | 'address' | 'handle'
+  kind: 'canonical' | 'address' | 'federated' | 'handle'
 }
 
 export type MentionTextSegment =
@@ -49,14 +49,22 @@ export type MentionTextSegment =
     }
 
 export interface ActiveMentionQuery {
-  /** Index of the triggering `@` character. */
+  /** Index of the triggering `@` or `<` character. */
   triggerIndex: number
   /** Cursor index where the query ends. */
   cursorIndex: number
-  /** Characters typed after `@` up to the cursor (without `@`). */
+  /** Characters typed after `@` or `<` up to the cursor. */
   query: string
+  /** Which trigger character opened the query. */
+  trigger: '@' | '<'
 }
 
+const FEDERATED_HANDLE_RE =
+  /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
+const ANGLE_FEDERATED_MENTION_BODY =
+  /^<([A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)>/
+const AT_FEDERATED_MENTION_BODY =
+  /^@([A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)(?![A-Za-z0-9._@-])/
 const CANONICAL_MENTION_BODY =
   /^@\[([^\][\r\n]{1,128})\]\(mention:([A-Za-z0-9_:-]{4,128})\)/
 const EVM_ADDRESS_BODY = /^@(0x[0-9a-fA-F]{40})(?![A-Za-z0-9_])/
@@ -76,10 +84,25 @@ function isValidBoundaryBeforeAt(text: string, atIndex: number): boolean {
   return false
 }
 
-function normalizeHandle(raw: string | undefined): string {
+function unwrapHandle(raw: string | undefined): string {
   if (!raw) return ''
-  const trimmed = raw.trim().replace(/^@/, '')
-  const beforeDomain = trimmed.split('@')[0] ?? trimmed
+  let trimmed = raw.trim()
+  if (trimmed.startsWith('<') && trimmed.endsWith('>')) {
+    trimmed = trimmed.slice(1, -1).trim()
+  }
+  return trimmed.replace(/^@/, '')
+}
+
+export function normalizeFullHandle(raw: string | undefined): string {
+  const clean = unwrapHandle(raw)
+  if (!clean || !FEDERATED_HANDLE_RE.test(clean)) return ''
+  return clean.toLowerCase()
+}
+
+function normalizeHandle(raw: string | undefined): string {
+  const clean = unwrapHandle(raw)
+  if (!clean) return ''
+  const beforeDomain = clean.split('@')[0] ?? clean
   return beforeDomain.toLowerCase()
 }
 
@@ -92,9 +115,13 @@ export function formatCanonicalMention(candidate: {
   username?: string
   address: string
 }): string {
+  const fullHandle = normalizeFullHandle(candidate.username)
+  if (fullHandle) {
+    return `<${fullHandle}>`
+  }
   const cleanName = (
     candidate.displayName?.trim() ||
-    candidate.username?.trim().replace(/^@/, '') ||
+    unwrapHandle(candidate.username) ||
     candidate.address.trim()
   )
     .replace(/[\][\r\n()]/g, ' ')
@@ -111,8 +138,9 @@ export function formatCanonicalMention(candidate: {
 }
 
 /**
- * Detects an active `@query` immediately preceding `cursorIndex` for composer autocomplete.
- * Returns `null` for email addresses (`alice@ex`), completed canonical tokens, or whitespace gaps.
+ * Detects an active `@query` or `<query` immediately preceding `cursorIndex` for composer autocomplete.
+ * Returns `null` for email addresses (`alice@ex`), completed `<handle@domain>` or canonical tokens,
+ * HTML closing tags (`</...`), inequalities (`x < 5`), or whitespace gaps.
  */
 export function detectActiveMentionQuery(
   text: string,
@@ -120,19 +148,46 @@ export function detectActiveMentionQuery(
 ): ActiveMentionQuery | null {
   if (!text || cursorIndex < 1 || cursorIndex > text.length) return null
   const prefix = text.slice(0, cursorIndex)
-  const atIndex = prefix.lastIndexOf('@')
-  if (atIndex < 0) return null
-  if (!isValidBoundaryBeforeAt(text, atIndex)) return null
-  const afterAt = prefix.slice(atIndex + 1)
-  // Do not trigger inside canonical `@[Name](mention:...)` or across newlines / brackets
-  if (/[\r\n[\]()]/.test(afterAt)) return null
+
+  // Scan backwards for the nearest `@` or `<` at a valid word boundary.
+  // Scanning past non-boundary `@` allows typing federated `@shammah@chancellor.dev` or `<shammah@chan`.
+  let triggerIndex = -1
+  let trigger: '@' | '<' = '@'
+  for (let i = prefix.length - 1; i >= 0; i--) {
+    const ch = prefix[i]
+    if (ch === '\n' || ch === '\r' || ch === '>') {
+      return null
+    }
+    if ((ch === '@' || ch === '<') && isValidBoundaryBeforeAt(text, i)) {
+      triggerIndex = i
+      trigger = ch
+      break
+    }
+  }
+  if (triggerIndex < 0) return null
+
+  const afterTrigger = prefix.slice(triggerIndex + 1)
+  // Do not trigger inside canonical `@[Name](mention:...)` or across newlines / brackets / closing tags
+  if (/[\r\n[\]()<>]/.test(afterTrigger)) return null
+  if (trigger === '<' && afterTrigger.startsWith('/')) return null
   // Allow up to one space for multi-word display name filtering, but no leading/double spaces
-  if (afterAt.startsWith(' ') || /\s{2,}|\t/.test(afterAt)) return null
-  if (afterAt.length > 48) return null
+  if (afterTrigger.startsWith(' ') || /\s{2,}|\t/.test(afterTrigger)) {
+    return null
+  }
+  // For `<` trigger, require at least one leading alphanumeric character if non-empty (ignore `<=`, `<-`, `<3`)
+  if (
+    trigger === '<' &&
+    afterTrigger.length > 0 &&
+    !/^[A-Za-z0-9]/.test(afterTrigger)
+  ) {
+    return null
+  }
+  if (afterTrigger.length > 64) return null
   return {
-    triggerIndex: atIndex,
+    triggerIndex,
     cursorIndex,
-    query: afterAt,
+    query: afterTrigger,
+    trigger,
   }
 }
 
@@ -145,7 +200,7 @@ export function filterMentionCandidates(
   query: string,
   options: { limit?: number; excludeAddress?: string } = {},
 ): MentionCandidate[] {
-  const q = query.trim().toLowerCase().replace(/^@/, '')
+  const q = query.trim().toLowerCase().replace(/^[@<]/, '').replace(/>$/, '')
   const excluded = normalizeAddr(options.excludeAddress)
   const limit = options.limit ?? 8
 
@@ -158,6 +213,7 @@ export function filterMentionCandidates(
     seen.add(addr)
 
     const name = (candidate.displayName || '').trim().toLowerCase()
+    const fullHandle = normalizeFullHandle(candidate.username)
     const handle = normalizeHandle(candidate.username)
 
     if (!q) {
@@ -166,14 +222,17 @@ export function filterMentionCandidates(
     }
 
     let score = -1
-    if (handle && handle === q) score = 100
+    if (fullHandle && fullHandle === q) score = 105
+    else if (handle && handle === q) score = 100
     else if (name && name === q) score = 95
+    else if (fullHandle && fullHandle.startsWith(q)) score = 92
     else if (handle && handle.startsWith(q)) score = 85
     else if (name && name.startsWith(q)) score = 80
     else if (name && name.split(/\s+/).some(part => part.startsWith(q)))
       score = 70
     else if (addr.startsWith(q) || addr.replace(/^0x/, '').startsWith(q))
       score = 60
+    else if (fullHandle && fullHandle.includes(q)) score = 50
     else if ((handle && handle.includes(q)) || (name && name.includes(q)))
       score = 40
 
@@ -213,12 +272,17 @@ export function applyMentionAutocomplete(
 
 function buildCandidateLookups(candidates: readonly MentionCandidate[]) {
   const byAddress = new Map<string, MentionCandidate>()
+  const byFullHandle = new Map<string, MentionCandidate>()
   const byHandle = new Map<string, MentionCandidate>()
   const bySlugName = new Map<string, MentionCandidate>()
 
   for (const c of candidates) {
     const addr = normalizeAddr(c.address)
     if (addr) byAddress.set(addr, c)
+    const fullHandle = normalizeFullHandle(c.username)
+    if (fullHandle && !byFullHandle.has(fullHandle)) {
+      byFullHandle.set(fullHandle, c)
+    }
     const handle = normalizeHandle(c.username)
     if (handle && !byHandle.has(handle)) byHandle.set(handle, c)
     const nameLower = (c.displayName || '').trim().toLowerCase()
@@ -230,19 +294,20 @@ function buildCandidateLookups(candidates: readonly MentionCandidate[]) {
       }
     }
   }
-  return { byAddress, byHandle, bySlugName }
+  return { byAddress, byFullHandle, byHandle, bySlugName }
 }
 
 /**
- * Parses all valid `@mention` tokens in `text`. Never matches inside email addresses, code spans,
- * or arbitrary mid-word `@` characters.
+ * Parses all valid `@mention` and `<local@domain>` tokens in `text`. Never matches inside email
+ * addresses, code spans, HTML tags, or arbitrary mid-word `@` characters.
  */
 export function parseMentionTokens(
   text: string,
   candidates: readonly MentionCandidate[] = [],
 ): ParsedMentionToken[] {
-  if (!text || !text.includes('@')) return []
-  const { byAddress, byHandle, bySlugName } = buildCandidateLookups(candidates)
+  if (!text || (!text.includes('@') && !text.includes('<'))) return []
+  const { byAddress, byFullHandle, byHandle, bySlugName } =
+    buildCandidateLookups(candidates)
   const tokens: ParsedMentionToken[] = []
 
   let inBackticks = false
@@ -253,7 +318,33 @@ export function parseMentionTokens(
       i += 1
       continue
     }
-    if (inBackticks || text[i] !== '@' || !isValidBoundaryBeforeAt(text, i)) {
+    if (inBackticks) {
+      i += 1
+      continue
+    }
+
+    if (text[i] === '<' && isValidBoundaryBeforeAt(text, i)) {
+      const rest = text.slice(i)
+      const angleMatch = ANGLE_FEDERATED_MENTION_BODY.exec(rest)
+      if (angleMatch) {
+        const raw = angleMatch[0]
+        const handleRaw = angleMatch[1]
+        const matched = byFullHandle.get(handleRaw.toLowerCase())
+        tokens.push({
+          start: i,
+          end: i + raw.length,
+          raw,
+          displayLabel: matched?.displayName?.trim() || handleRaw,
+          ...(matched ? { address: matched.address } : {}),
+          handle: handleRaw,
+          kind: 'federated',
+        })
+        i += raw.length
+        continue
+      }
+    }
+
+    if (text[i] !== '@' || !isValidBoundaryBeforeAt(text, i)) {
       i += 1
       continue
     }
@@ -291,6 +382,24 @@ export function parseMentionTokens(
         displayLabel: known?.displayName?.trim() || addrRaw,
         address: known?.address || addrRaw,
         kind: 'address',
+      })
+      i += raw.length
+      continue
+    }
+
+    const atFederatedMatch = AT_FEDERATED_MENTION_BODY.exec(rest)
+    if (atFederatedMatch) {
+      const raw = atFederatedMatch[0]
+      const handleRaw = atFederatedMatch[1]
+      const matched = byFullHandle.get(handleRaw.toLowerCase())
+      tokens.push({
+        start: i,
+        end: i + raw.length,
+        raw,
+        displayLabel: matched?.displayName?.trim() || handleRaw,
+        ...(matched ? { address: matched.address } : {}),
+        handle: handleRaw,
+        kind: 'federated',
       })
       i += raw.length
       continue
@@ -346,8 +455,18 @@ export function isMentionTargetingSelf(
   if (ownAddr && token.address && normalizeAddr(token.address) === ownAddr) {
     return true
   }
+  const ownFullHandle = normalizeFullHandle(self.username ?? undefined)
+  const tokenFullHandle = normalizeFullHandle(token.handle)
+  if (ownFullHandle && tokenFullHandle) {
+    return tokenFullHandle === ownFullHandle
+  }
   const ownHandle = normalizeHandle(self.username ?? undefined)
-  if (ownHandle && token.handle && token.handle.toLowerCase() === ownHandle) {
+  if (
+    ownHandle &&
+    token.handle &&
+    !tokenFullHandle &&
+    token.handle.toLowerCase() === ownHandle
+  ) {
     return true
   }
   const ownName = (self.displayName || '').trim().toLowerCase()
@@ -409,10 +528,11 @@ export function splitTextIntoMentionSegments(
     if (token.start > cursor) {
       segments.push({ kind: 'text', text: text.slice(cursor, token.start) })
     }
+    const cleanLabel = token.displayLabel.replace(/^@/, '')
     segments.push({
       kind: 'mention',
       raw: token.raw,
-      label: `@${token.displayLabel.replace(/^@/, '')}`,
+      label: cleanLabel.includes('@') ? cleanLabel : `@${cleanLabel}`,
       ...(token.address ? { address: token.address } : {}),
       isSelf,
     })
@@ -443,19 +563,21 @@ export interface PreparedCanonicalMentions {
   mentions: Array<{
     raw: string
     displayLabel: string
-    address: string
+    address?: string
+    handle?: string
+    kind: 'canonical' | 'federated'
   }>
 }
 
 /**
- * Replaces canonical `@[Display Name](mention:<address>)` tokens outside backtick code spans
- * with unforgeable single-pass sentinels `<sentinelPrefix><index>\uE001` so Markdown lexing never
- * treats `[Display Name](mention:...)` as a hyperlink or raw HTML.
+ * Replaces canonical `@[Display Name](mention:<address>)` and federated `<local@domain>` tokens
+ * outside backtick code spans with unforgeable single-pass sentinels `<sentinelPrefix><index>Z`
+ * so Markdown lexing never treats them as hyperlinks, `mailto:` autolinks, or raw HTML.
  */
 export function prepareMarkdownMentionPlaceholders(
   text: string,
 ): PreparedCanonicalMentions {
-  if (!text || !text.includes('@[')) {
+  if (!text || (!text.includes('@[') && !text.includes('<'))) {
     return { preparedText: text, sentinelPrefix: '', mentions: [] }
   }
 
@@ -493,6 +615,23 @@ export function prepareMarkdownMentionPlaceholders(
           raw: match[0],
           displayLabel: match[1].trim(),
           address: match[2].trim(),
+          kind: 'canonical',
+        })
+        out += `${sentinelPrefix}${idx}Z`
+        i += match[0].length
+        continue
+      }
+    }
+
+    if (text[i] === '<' && isValidBoundaryBeforeAt(text, i)) {
+      const match = ANGLE_FEDERATED_MENTION_BODY.exec(text.slice(i))
+      if (match) {
+        const idx = mentions.length
+        mentions.push({
+          raw: match[0],
+          displayLabel: match[1].trim(),
+          handle: match[1].trim(),
+          kind: 'federated',
         })
         out += `${sentinelPrefix}${idx}Z`
         i += match[0].length
