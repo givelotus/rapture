@@ -1,7 +1,11 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions": ["node", "node-addons"]}
+ */
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
+import { createI18n } from 'vue-i18n'
 import JoinGroup from './JoinGroup.vue'
 import {
   buildGroupInviteUrl,
@@ -22,10 +26,8 @@ jest.mock('vue-router', () => ({
   }),
 }))
 
-jest.mock('vue-i18n', () => ({
-  useI18n: () => ({
-    t: (key: string) => key,
-  }),
+jest.mock('src/boot/i18n', () => ({
+  i18n: { global: { t: (key: string) => key } },
 }))
 
 const mockGetPreview = jest.fn()
@@ -117,6 +119,30 @@ describe('JoinGroup.vue', () => {
     mockSubmitJoin.mockReset()
     mockAccountStatus.status = 'ready'
     mockRouteQuery = {}
+  })
+
+  test('mounts under the app\'s legacy-mode i18n (useI18n would throw there)', async () => {
+    mockRouteQuery = { p: 'invalid' }
+    const legacy = createI18n({ legacy: true, locale: 'en-US', messages: {} })
+    const wrapper = mount(JoinGroup, {
+      global: {
+        plugins: [legacy],
+        mocks: { $t: (key: string) => key },
+        stubs: {
+          UiAvatar: slotStub,
+          UiBanner: slotStub,
+          UiButton: buttonStub,
+          UiCard: slotStub,
+          UiCardActions: slotStub,
+          UiCardSection: slotStub,
+          UiPage: slotStub,
+          UiPageContainer: slotStub,
+          UiSeparator: slotStub,
+        },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-test="join-group-invalid"]').exists()).toBe(true)
   })
 
   test('shows invalid link banner when p query param is missing or malformed', async () => {
