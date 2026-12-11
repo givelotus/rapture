@@ -198,8 +198,20 @@ pub(crate) async fn handle_put(
                 }
                 for subscription in wakeup_event.subscriptions {
                     let vapid = runtime.vapid().clone();
+                    let server_clone = server.clone();
                     tokio::spawn(async move {
-                        let _ = dispatch_blind_webpush_wakeup(&subscription, &vapid).await;
+                        if let Ok(404 | 410) =
+                            dispatch_blind_webpush_wakeup(&subscription, &vapid).await
+                        {
+                            let endpoint = subscription.endpoint.clone();
+                            if let Ok(true) = on_store(&server_clone, move |owner| {
+                                owner.prune_push_subscription(recipient, &endpoint)
+                            })
+                            .await
+                            {
+                                observe_web_push(WebPushOutcome::SubscriptionPruned);
+                            }
+                        }
                     });
                 }
             } else {
@@ -1023,7 +1035,9 @@ async fn page(
                     .map(|(claim, direction)| (claim, Some(direction))),
                 MailboxResource::MailboxStream
                 | MailboxResource::NotificationPolicyRead
-                | MailboxResource::NotificationPolicyWrite => {
+                | MailboxResource::NotificationPolicyWrite
+                | MailboxResource::PushSubscriptionWrite
+                | MailboxResource::PushSubscriptionDelete => {
                     unreachable!("only the inbox and the mailbox are paged")
                 }
             })
@@ -1348,18 +1362,145 @@ pub(crate) async fn handle_put_notification_policy(
     if policy.updated_at_ms == 0 {
         policy.updated_at_ms = now_ms().max(0) as u64;
     }
-    let stored = policy.clone();
-    on_store(&server, move |owner| {
-        owner.put_notification_policy(address, &stored)
+    let stored = on_store(&server, move |owner| {
+        owner.put_notification_policy_preserving_subscriptions(address, policy)
     })
     .await?;
-    let mut response = (StatusCode::OK, Json(policy)).into_response();
+    let mut response = (StatusCode::OK, Json(stored)).into_response();
     if let Ok(header_val) = runtime.vapid().public_key_base64url().parse() {
         response
             .headers_mut()
             .insert("x-cashweb-vapid-public-key", header_val);
     }
     Ok(response)
+}
+
+const MAX_PUSH_SUBSCRIPTION_BODY_BYTES: usize = 16 * 1024;
+
+#[derive(Debug, serde::Deserialize)]
+struct DeletePushSubscriptionRequest {
+    #[serde(default)]
+    device_id: Option<String>,
+    #[serde(default)]
+    endpoint: Option<String>,
+}
+
+/// Per-device WebPush subscription upsert (`PUT /api/v1/mailbox/:address/push-subscriptions`).
+pub(crate) async fn handle_put_push_subscription(
+    axum::extract::Path(address): axum::extract::Path<String>,
+    Extension(server): Extension<super::server::RegistryServer>,
+    headers: HeaderMap,
+    RawBody(mut body): RawBody,
+) -> Result<Response> {
+    use hyper::body::HttpBody;
+    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
+    let runtime = server
+        .evm_mailbox
+        .as_enabled()
+        .ok_or(CanonicalError::Unavailable)?;
+    let binding = notification_policy_binding(
+        address,
+        crate::evm_mailbox::MailboxResource::PushSubscriptionWrite,
+    );
+    let Some(auth) =
+        crate::evm_mailbox::parse_mailbox_authentication(&headers, runtime, &binding, now_ms())
+    else {
+        return Ok(notification_policy_challenge(runtime, &binding));
+    };
+    let mut bytes = Vec::new();
+    while let Some(chunk) = body.data().await {
+        let chunk = chunk.map_err(|_| CanonicalError::Invalid)?;
+        if chunk.len() > MAX_PUSH_SUBSCRIPTION_BODY_BYTES.saturating_sub(bytes.len()) {
+            return Err(CanonicalError::TooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    authenticate_notification_policy(&server, runtime, &headers, &binding, auth, "PUT", &bytes)
+        .await?;
+    let sub: crate::store::notification_policy::BlindPushSubscription =
+        serde_json::from_slice(&bytes).map_err(|_| CanonicalError::Invalid)?;
+    if crate::store::notification_policy::validate_push_subscription(&sub).is_err() {
+        return Err(CanonicalError::Invalid);
+    }
+    let ts = now_ms().max(0) as u64;
+    let subs = on_store(&server, move |owner| {
+        owner.upsert_push_subscription(address, sub, ts)
+    })
+    .await?;
+    let mut response = (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "push_subscriptions": subs,
+            "count": subs.len(),
+        })),
+    )
+        .into_response();
+    if let Ok(header_val) = runtime.vapid().public_key_base64url().parse() {
+        response
+            .headers_mut()
+            .insert("x-cashweb-vapid-public-key", header_val);
+    }
+    Ok(response)
+}
+
+/// Per-device WebPush subscription delete (`DELETE /api/v1/mailbox/:address/push-subscriptions`).
+pub(crate) async fn handle_delete_push_subscription(
+    axum::extract::Path(address): axum::extract::Path<String>,
+    Extension(server): Extension<super::server::RegistryServer>,
+    headers: HeaderMap,
+    RawBody(mut body): RawBody,
+) -> Result<Response> {
+    use hyper::body::HttpBody;
+    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
+    let runtime = server
+        .evm_mailbox
+        .as_enabled()
+        .ok_or(CanonicalError::Unavailable)?;
+    let binding = notification_policy_binding(
+        address,
+        crate::evm_mailbox::MailboxResource::PushSubscriptionDelete,
+    );
+    let Some(auth) =
+        crate::evm_mailbox::parse_mailbox_authentication(&headers, runtime, &binding, now_ms())
+    else {
+        return Ok(notification_policy_challenge(runtime, &binding));
+    };
+    let mut bytes = Vec::new();
+    while let Some(chunk) = body.data().await {
+        let chunk = chunk.map_err(|_| CanonicalError::Invalid)?;
+        if chunk.len() > MAX_PUSH_SUBSCRIPTION_BODY_BYTES.saturating_sub(bytes.len()) {
+            return Err(CanonicalError::TooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    authenticate_notification_policy(&server, runtime, &headers, &binding, auth, "DELETE", &bytes)
+        .await?;
+    let req: DeletePushSubscriptionRequest =
+        serde_json::from_slice(&bytes).map_err(|_| CanonicalError::Invalid)?;
+    let has_device = req
+        .device_id
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
+    let has_endpoint = req
+        .endpoint
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
+    if !has_device && !has_endpoint {
+        return Err(CanonicalError::Invalid);
+    }
+    let (removed, subs) = on_store(&server, move |owner| {
+        owner.delete_push_subscription(address, req.device_id.as_deref(), req.endpoint.as_deref())
+    })
+    .await?;
+    Ok((
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "removed": removed,
+            "push_subscriptions": subs,
+            "count": subs.len(),
+        })),
+    )
+        .into_response())
 }
 
 #[derive(Debug, serde::Deserialize)]

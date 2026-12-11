@@ -20,9 +20,13 @@ export const WAKEUP_TOKEN_DOMAIN = 'frank-wakeup-v1'
 
 /** WebPush RFC 8291 subscription credentials for content-free blind wakeup delivery. */
 export interface BlindPushSubscription {
+  /** Optional stable per-device identifier; when omitted, relay keys by SHA256(endpoint). */
+  device_id?: string
   endpoint: string
   p256dh: string
   auth: string
+  /** Timestamp in milliseconds when this device subscription was registered or refreshed. */
+  updated_at_ms?: number
 }
 
 /** Per-mailbox notification policy stored on the home relay. */
@@ -31,9 +35,27 @@ export interface MailboxNotificationPolicy {
   min_notification_avu_micros: number
   allow_contact_bypass: boolean
   contact_wakeup_tokens: string[]
-  push_subscriptions: BlindPushSubscription[]
+  /**
+   * Read-only list of per-device push subscriptions returned by the relay.
+   * Managed via `PUT/DELETE /api/v1/mailbox/:address/push-subscriptions` so
+   * `PUT /notification-policy` never clobbers other devices' subscriptions.
+   */
+  push_subscriptions?: BlindPushSubscription[]
   coalesce_window_seconds?: number
   updated_at_ms?: number
+}
+
+/** Response returned by `PUT /api/v1/mailbox/:address/push-subscriptions`. */
+export interface PutPushSubscriptionResponse {
+  push_subscriptions: BlindPushSubscription[]
+  count: number
+}
+
+/** Response returned by `DELETE /api/v1/mailbox/:address/push-subscriptions`. */
+export interface DeletePushSubscriptionResponse {
+  removed: boolean
+  push_subscriptions: BlindPushSubscription[]
+  count: number
 }
 
 /** Pre-shared contact wakeup capability (#1574). */
@@ -292,7 +314,9 @@ export function buildMailboxNotificationPolicy(options?: {
     contact_wakeup_tokens: (options?.contactWakeupTokens ?? []).map((t) =>
       t.trim().replace(/^0x/i, '').toLowerCase(),
     ),
-    push_subscriptions: options?.pushSubscriptions ?? [],
+    ...(options?.pushSubscriptions !== undefined
+      ? { push_subscriptions: options.pushSubscriptions }
+      : {}),
     coalesce_window_seconds: options?.coalesceWindowSeconds ?? 15,
     updated_at_ms: options?.updatedAtMs ?? Date.now(),
   }
@@ -359,7 +383,7 @@ export function parseNotificationPolicyChallenge(
  */
 export function notificationPolicyAuthPreimage(
   challenge: NotificationPolicyChallenge,
-  method: 'GET' | 'PUT',
+  method: 'GET' | 'PUT' | 'DELETE',
   address: string,
   body: Uint8Array,
 ): Uint8Array {
@@ -402,7 +426,7 @@ export function notificationPolicyAuthPreimage(
  * exactly `body`.
  */
 export async function buildNotificationPolicyAuthHeaders(
-  method: 'GET' | 'PUT',
+  method: 'GET' | 'PUT' | 'DELETE',
   auth: NotificationPolicyAuthContext,
   challenge: NotificationPolicyChallenge,
   body: Uint8Array = new Uint8Array(0),
@@ -440,7 +464,7 @@ function normalizeRelayUrl(relayBaseUrl: string): string {
  */
 async function authorizedPolicyRequest(
   url: string,
-  method: 'GET' | 'PUT',
+  method: 'GET' | 'PUT' | 'DELETE',
   auth: NotificationPolicyAuthContext,
   fetchImpl: typeof fetch,
   body?: string,
@@ -506,12 +530,14 @@ export async function putMailboxNotificationPolicy(
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
   )}/api/v1/mailbox/${address}/notification-policy`
+  // Omit push_subscriptions so policy updates never clobber other devices' push registrations.
+  const { push_subscriptions: _ignored, ...policyWithoutSubscriptions } = policy
   const response = await authorizedPolicyRequest(
     url,
     'PUT',
     auth,
     fetchImpl,
-    JSON.stringify(policy),
+    JSON.stringify(policyWithoutSubscriptions),
   )
   if (!response.ok) {
     throw new Error(
@@ -519,6 +545,64 @@ export async function putMailboxNotificationPolicy(
     )
   }
   return (await response.json()) as MailboxNotificationPolicy
+}
+
+/**
+ * Upsert a single device's WebPush subscription via
+ * `PUT /api/v1/mailbox/:address/push-subscriptions` without clobbering other devices (`C8`).
+ */
+export async function putMailboxPushSubscription(
+  relayBaseUrl: string,
+  subscription: BlindPushSubscription,
+  auth: NotificationPolicyAuthContext,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<PutPushSubscriptionResponse> {
+  const address = auth.address.trim().toLowerCase()
+  const url = `${normalizeRelayUrl(
+    relayBaseUrl,
+  )}/api/v1/mailbox/${address}/push-subscriptions`
+  const response = await authorizedPolicyRequest(
+    url,
+    'PUT',
+    auth,
+    fetchImpl,
+    JSON.stringify(subscription),
+  )
+  if (!response.ok) {
+    throw new Error(
+      `Failed to upsert mailbox push subscription: HTTP ${response.status}`,
+    )
+  }
+  return (await response.json()) as PutPushSubscriptionResponse
+}
+
+/**
+ * Remove a single device's WebPush subscription via
+ * `DELETE /api/v1/mailbox/:address/push-subscriptions` by `device_id` and/or `endpoint` (`C8`).
+ */
+export async function deleteMailboxPushSubscription(
+  relayBaseUrl: string,
+  target: { device_id?: string; endpoint?: string },
+  auth: NotificationPolicyAuthContext,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<DeletePushSubscriptionResponse> {
+  const address = auth.address.trim().toLowerCase()
+  const url = `${normalizeRelayUrl(
+    relayBaseUrl,
+  )}/api/v1/mailbox/${address}/push-subscriptions`
+  const response = await authorizedPolicyRequest(
+    url,
+    'DELETE',
+    auth,
+    fetchImpl,
+    JSON.stringify(target),
+  )
+  if (!response.ok) {
+    throw new Error(
+      `Failed to delete mailbox push subscription: HTTP ${response.status}`,
+    )
+  }
+  return (await response.json()) as DeletePushSubscriptionResponse
 }
 
 /**

@@ -811,7 +811,10 @@ async fn private_headers(
         MailboxResource::Inbox => "inbox",
         MailboxResource::Mailbox => "mailbox",
         MailboxResource::MailboxStream => "mailbox_ws",
-        MailboxResource::NotificationPolicyRead | MailboxResource::NotificationPolicyWrite => {
+        MailboxResource::NotificationPolicyRead
+        | MailboxResource::NotificationPolicyWrite
+        | MailboxResource::PushSubscriptionWrite
+        | MailboxResource::PushSubscriptionDelete => {
             unreachable!("notification-policy challenges come from the policy route")
         }
     };
@@ -1395,17 +1398,13 @@ fn notification_policy_signing_string_matches_the_typescript_signer() {
     );
 }
 
-/// What an unauthenticated notification-policy request is answered with: `401` and a challenge.
-async fn notification_policy_challenge_for(
-    url: &str,
-    owner_hex: &str,
+/// What an unauthenticated mailbox-policy or push-subscription request is answered with: `401` and a challenge.
+async fn mailbox_policy_route_challenge_for(
+    route_url: &str,
     method: reqwest::Method,
 ) -> crate::evm_mailbox::MailboxChallenge {
     let response = reqwest::Client::new()
-        .request(
-            method,
-            format!("{url}/api/v1/mailbox/{owner_hex}/notification-policy"),
-        )
+        .request(method, route_url)
         .send()
         .await
         .unwrap();
@@ -1420,6 +1419,31 @@ async fn notification_policy_challenge_for(
         token: hash_hex(challenge["token"].as_str().unwrap()).unwrap(),
         expires_at_ms: challenge["expires_at_ms"].as_i64().unwrap(),
     }
+}
+
+async fn notification_policy_challenge_for(
+    url: &str,
+    owner_hex: &str,
+    method: reqwest::Method,
+) -> crate::evm_mailbox::MailboxChallenge {
+    mailbox_policy_route_challenge_for(
+        &format!("{url}/api/v1/mailbox/{owner_hex}/notification-policy"),
+        method,
+    )
+    .await
+}
+
+async fn signed_mailbox_route_headers(
+    route_url: &str,
+    sk: &secp256k1_abc::SecretKey,
+    owner: Address,
+    method: reqwest::Method,
+    body: &[u8],
+) -> reqwest::header::HeaderMap {
+    let challenge = mailbox_policy_route_challenge_for(route_url, method.clone()).await;
+    let preimage =
+        notification_policy_auth_preimage(challenge, method.as_str(), owner, b"MONT", body);
+    notification_policy_headers(sk, challenge, &preimage)
 }
 
 /// Headers carrying `challenge` and the owner's signature over `preimage`.
@@ -1464,7 +1488,7 @@ async fn signed_notification_policy_headers(
     notification_policy_headers(sk, challenge, &preimage)
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero_value_inbox_storage(
 ) {
     use crate::evm_rpc::Hash32;
@@ -1609,36 +1633,49 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         assert!(default_policy.allow_contact_bypass);
 
         // Start a local mock WebPush server to verify real outbound RFC 8292 WebPush dispatch
-        let (push_tx, push_rx) = tokio::sync::oneshot::channel::<(String, String, String)>();
+        let (push_tx, push_rx) =
+            tokio::sync::oneshot::channel::<(String, String, String, String, Vec<u8>)>();
         let push_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(push_tx)));
         let push_tx_handler = std::sync::Arc::clone(&push_tx);
-        let push_app = axum::Router::new().route(
-            "/sub/owner",
-            axum::routing::post(move |headers: axum::http::HeaderMap| {
-                let push_tx_handler = std::sync::Arc::clone(&push_tx_handler);
-                async move {
-                    let auth = headers
-                        .get("authorization")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or("")
-                        .to_string();
-                    let ttl = headers
-                        .get("ttl")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or("")
-                        .to_string();
-                    let urgency = headers
-                        .get("urgency")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or("")
-                        .to_string();
-                    if let Some(tx) = push_tx_handler.lock().unwrap().take() {
-                        let _ = tx.send((auth, ttl, urgency));
-                    }
-                    StatusCode::CREATED
-                }
-            }),
-        );
+        let push_app = axum::Router::new()
+            .route(
+                "/sub/owner",
+                axum::routing::post(
+                    move |headers: axum::http::HeaderMap, body: axum::body::Bytes| {
+                        let push_tx_handler = std::sync::Arc::clone(&push_tx_handler);
+                        async move {
+                            let auth = headers
+                                .get("authorization")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("")
+                                .to_string();
+                            let ttl = headers
+                                .get("ttl")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("")
+                                .to_string();
+                            let urgency = headers
+                                .get("urgency")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("")
+                                .to_string();
+                            let encoding = headers
+                                .get("content-encoding")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("")
+                                .to_string();
+                            if let Some(tx) = push_tx_handler.lock().unwrap().take() {
+                                let _ = tx.send((auth, ttl, urgency, encoding, body.to_vec()));
+                            }
+                            StatusCode::CREATED
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/sub/gone",
+                axum::routing::post(|| async { StatusCode::GONE }),
+            );
         let push_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let push_addr = push_listener.local_addr().unwrap();
         let (push_stop, push_stop_rx) = tokio::sync::oneshot::channel::<()>();
@@ -1653,7 +1690,44 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
                 .unwrap();
         });
 
-        // 3. Authenticated PUT updates policy and GET reads it back
+        // 3. Per-device push subscription registration (PUT /push-subscriptions) + non-clobbering PUT /notification-policy
+        let push_subs_url = format!("{url}/api/v1/mailbox/{owner_hex}/push-subscriptions");
+        let owner_sub = crate::store::notification_policy::BlindPushSubscription {
+            device_id: Some("phone-1".to_string()),
+            endpoint: format!("http://{push_addr}/sub/owner"),
+            p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM".to_string(),
+            auth: "tBHItJI5svbpez7KI4CCXg".to_string(),
+            updated_at_ms: 1700000000001,
+        };
+        let desktop_sub = crate::store::notification_policy::BlindPushSubscription {
+            device_id: Some("desktop-2".to_string()),
+            endpoint: format!("http://{push_addr}/sub/desktop"),
+            p256dh: owner_sub.p256dh.clone(),
+            auth: owner_sub.auth.clone(),
+            updated_at_ms: 1700000000002,
+        };
+        for sub in [&owner_sub, &desktop_sub] {
+            let sub_body = serde_json::to_vec(sub).unwrap();
+            let sub_headers = signed_mailbox_route_headers(
+                &push_subs_url,
+                &sk,
+                owner_addr,
+                reqwest::Method::PUT,
+                &sub_body,
+            )
+            .await;
+            let res = client
+                .put(&push_subs_url)
+                .header("content-type", "application/json")
+                .headers(sub_headers)
+                .body(sub_body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+        }
+
+        // Authenticated PUT /notification-policy updates threshold/tokens WITHOUT clobbering push_subscriptions
         let preimage = b"alice-contact-wakeup-secret-32b!";
         let token_hash = crate::store::notification_policy::blind_wakeup_token(preimage);
         let new_policy = crate::store::notification_policy::MailboxNotificationPolicy {
@@ -1661,11 +1735,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
             min_notification_avu_micros: 250_000,
             allow_contact_bypass: true,
             contact_wakeup_tokens: vec![token_hash],
-            push_subscriptions: vec![crate::store::notification_policy::BlindPushSubscription {
-                endpoint: format!("http://{push_addr}/sub/owner"),
-                p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM".to_string(),
-                auth: "tBHItJI5svbpez7KI4CCXg".to_string(),
-            }],
+            push_subscriptions: vec![],
             coalesce_window_seconds: 0,
             updated_at_ms: 1700000000000,
         };
@@ -1734,16 +1804,52 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         assert_eq!(get_updated.status(), StatusCode::OK);
         let fetched_policy: crate::store::notification_policy::MailboxNotificationPolicy =
             serde_json::from_slice(&get_updated.bytes().await.unwrap()).unwrap();
-        assert_eq!(fetched_policy, new_policy);
+        assert_eq!(fetched_policy.min_notification_value_wei, new_policy.min_notification_value_wei);
+        assert_eq!(fetched_policy.contact_wakeup_tokens, new_policy.contact_wakeup_tokens);
+        // Both per-device subscriptions survived PUT /notification-policy!
+        assert_eq!(fetched_policy.push_subscriptions.len(), 2);
+
+        // DELETE desktop-2 via DELETE /push-subscriptions; phone-1 remains.
+        let del_body = serde_json::to_vec(&serde_json::json!({ "device_id": "desktop-2" })).unwrap();
+        let del_headers = signed_mailbox_route_headers(
+            &push_subs_url,
+            &sk,
+            owner_addr,
+            reqwest::Method::DELETE,
+            &del_body,
+        )
+        .await;
+        let del_res = client
+            .delete(&push_subs_url)
+            .header("content-type", "application/json")
+            .headers(del_headers)
+            .body(del_body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_res.status(), StatusCode::OK);
+        let del_json: serde_json::Value = serde_json::from_slice(&del_res.bytes().await.unwrap()).unwrap();
+        assert_eq!(del_json["removed"], true);
+        assert_eq!(del_json["count"], 1);
 
         // 4. Configure the fixture recipient's notification policy with threshold > 1 wei (100 wei)
+        //    plus both a live subscription (/sub/owner) and a stale 410 Gone subscription (/sub/gone).
         let principals = request_principals(&genuine, "monad-testnet").unwrap();
         let recipient =
             crate::evm_stamp_stealth::recipient_address_from_public_key(&principals.recipient)
                 .unwrap();
         let owner = fixture.registry.canonical_dm();
+        let gone_sub = crate::store::notification_policy::BlindPushSubscription {
+            device_id: Some("stale-device".to_string()),
+            endpoint: format!("http://{push_addr}/sub/gone"),
+            p256dh: owner_sub.p256dh.clone(),
+            auth: owner_sub.auth.clone(),
+            updated_at_ms: 1700000000003,
+        };
+        let mut recipient_policy = new_policy.clone();
+        recipient_policy.push_subscriptions = vec![owner_sub.clone(), gone_sub.clone()];
         owner
-            .put_notification_policy(recipient, &new_policy)
+            .put_notification_policy(recipient, &recipient_policy)
             .unwrap();
 
         // Deliver a sub-threshold message (1 wei < 100 wei) without wakeup token:
@@ -1773,10 +1879,10 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         let wakeups = owner.drain_wakeups(recipient);
         assert_eq!(wakeups.len(), 1);
         assert_eq!(wakeups[0].payload.kind, "sync");
-        assert_eq!(wakeups[0].subscriptions.len(), 1);
+        assert_eq!(wakeups[0].subscriptions.len(), 2);
 
-        let (received_auth, received_ttl, received_urgency) =
-            tokio::time::timeout(std::time::Duration::from_secs(3), push_rx)
+        let (received_auth, received_ttl, received_urgency, received_encoding, received_body) =
+            tokio::time::timeout(std::time::Duration::from_secs(60), push_rx)
                 .await
                 .expect("WebPush HTTP POST arrived in time")
                 .unwrap();
@@ -1784,6 +1890,23 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
         assert!(received_auth.ends_with(&format!(", k={vapid_pubkey}")));
         assert_eq!(received_ttl, "86400");
         assert_eq!(received_urgency, "high");
+        assert_eq!(received_encoding, "aes128gcm");
+        // RFC 8291 header (86B) + {"type":"sync"} (15B) + 0x02 delimiter (1B) + GCM tag (16B) = 118B
+        assert_eq!(received_body.len(), 86 + 15 + 1 + 16);
+
+        // Wait briefly for the spawned 410 Gone auto-pruning task to remove /sub/gone from store.
+        let mut pruned = false;
+        for _ in 0..30 {
+            let after = owner.get_notification_policy(recipient).unwrap();
+            if after.push_subscriptions.len() == 1
+                && after.push_subscriptions[0].endpoint == owner_sub.endpoint
+            {
+                pruned = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(pruned, "stale 410 Gone push subscription must be pruned automatically");
 
         let _ = push_stop.send(());
         let _ = push_task.await;

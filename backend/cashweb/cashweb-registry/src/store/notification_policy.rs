@@ -21,6 +21,21 @@ use crate::evm_rpc::Address;
 /// Domain prefix used for domain-separated contact wakeup token blinding (`#1574`).
 pub const WAKEUP_TOKEN_DOMAIN: &[u8] = b"frank-wakeup-v1";
 
+/// Default VAPID contact subject (`RFC 8292`) when `FRANK_VAPID_SUBJECT` is not set.
+pub const DEFAULT_VAPID_SUBJECT: &str = "mailto:postmaster@rapture.im";
+
+/// Maximum number of per-device WebPush subscriptions retained per mailbox (`C8`).
+pub const MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX: usize = 16;
+
+/// Maximum UTF-8 byte length of an optional client-supplied `device_id`.
+pub const MAX_DEVICE_ID_BYTES: usize = 128;
+
+/// Maximum UTF-8 byte length of a push subscription endpoint URL.
+pub const MAX_PUSH_ENDPOINT_BYTES: usize = 2048;
+
+/// Default RFC 8188 record size (`rs`) for single-record `aes128gcm` blind wakeup payloads.
+const RFC8291_RECORD_SIZE: u32 = 4096;
+
 fn default_zero_wei() -> String {
     "0".to_string()
 }
@@ -102,12 +117,141 @@ mod hex_vec_32 {
 /// WebPush RFC 8291 subscription credentials for content-free blind wakeup delivery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlindPushSubscription {
+    /// Optional stable per-device identifier; when omitted, keyed by `SHA256(endpoint)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
     /// Push service endpoint URL.
     pub endpoint: String,
     /// Client P-256 ECDH public key (base64url).
     pub p256dh: String,
     /// Client 16-byte authentication secret (base64url).
     pub auth: String,
+    /// Timestamp in milliseconds when this device subscription was registered or refreshed.
+    #[serde(default)]
+    pub updated_at_ms: u64,
+}
+
+/// Compute the canonical per-device lookup key for a push subscription:
+/// `device_id` when present and non-empty, otherwise `SHA256(endpoint)` lowercase hex.
+pub fn push_subscription_key(device_id: Option<&str>, endpoint: &str) -> String {
+    if let Some(id) = device_id.map(str::trim).filter(|s| !s.is_empty()) {
+        return format!("dev:{id}");
+    }
+    let digest = Sha256::digest(endpoint.trim().as_bytes().to_vec().into());
+    format!("ep:{}", hex::encode(digest.as_slice()))
+}
+
+fn decode_b64url_or_std(encoded: &str) -> Result<Vec<u8>, &'static str> {
+    let trimmed = encoded.trim();
+    if trimmed.is_empty() {
+        return Err("empty base64 value");
+    }
+    base64::decode_config(trimmed, base64::URL_SAFE_NO_PAD)
+        .or_else(|_| base64::decode_config(trimmed, base64::URL_SAFE))
+        .or_else(|_| base64::decode(trimmed))
+        .map_err(|_| "invalid base64 encoding")
+}
+
+/// Validate a per-device WebPush subscription before persisting it.
+pub fn validate_push_subscription(sub: &BlindPushSubscription) -> Result<(), &'static str> {
+    if let Some(id) = sub.device_id.as_deref() {
+        let trimmed = id.trim();
+        if trimmed.len() > MAX_DEVICE_ID_BYTES || trimmed.bytes().any(|b| b.is_ascii_control()) {
+            return Err("invalid device_id");
+        }
+    }
+    let endpoint = sub.endpoint.trim();
+    if endpoint.is_empty() || endpoint.len() > MAX_PUSH_ENDPOINT_BYTES {
+        return Err("invalid push endpoint length");
+    }
+    let parsed = url::Url::parse(endpoint).map_err(|_| "invalid push endpoint URL")?;
+    let host_ok = parsed.host_str().is_some();
+    let scheme_ok = parsed.scheme() == "https"
+        || (parsed.scheme() == "http"
+            && matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "::1")));
+    if !host_ok || !scheme_ok {
+        return Err("push endpoint must be https (or localhost http for tests)");
+    }
+    let p256dh_bytes = decode_b64url_or_std(&sub.p256dh).map_err(|_| "invalid p256dh base64")?;
+    if p256dh_bytes.len() != 65 || p256dh_bytes[0] != 0x04 {
+        return Err("p256dh must be a 65-byte uncompressed P-256 public key");
+    }
+    let auth_bytes = decode_b64url_or_std(&sub.auth).map_err(|_| "invalid auth base64")?;
+    if auth_bytes.len() != 16 {
+        return Err("auth must be a 16-byte secret");
+    }
+    Ok(())
+}
+
+/// Upsert a single device's push subscription into `list`, keyed by `device_id` (when set) or
+/// `SHA256(endpoint)`, enforcing the [`MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX`] cap by evicting the
+/// oldest entries by `updated_at_ms`.
+pub fn upsert_push_subscription_in_list(
+    list: &mut Vec<BlindPushSubscription>,
+    mut sub: BlindPushSubscription,
+    now_ms: u64,
+) {
+    sub.endpoint = sub.endpoint.trim().to_string();
+    sub.p256dh = sub.p256dh.trim().to_string();
+    sub.auth = sub.auth.trim().to_string();
+    sub.device_id = sub
+        .device_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if sub.updated_at_ms == 0 {
+        sub.updated_at_ms = now_ms;
+    }
+
+    let new_key = push_subscription_key(sub.device_id.as_deref(), &sub.endpoint);
+    let new_ep_key = push_subscription_key(None, &sub.endpoint);
+
+    list.retain(|existing| {
+        let existing_key = push_subscription_key(existing.device_id.as_deref(), &existing.endpoint);
+        let existing_ep_key = push_subscription_key(None, &existing.endpoint);
+        existing_key != new_key && existing_ep_key != new_ep_key
+    });
+    list.push(sub);
+
+    if list.len() > MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX {
+        // Retain the newest MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX subscriptions (stable on ties,
+        // keeping later/newer insertions).
+        let excess = list.len() - MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX;
+        for _ in 0..excess {
+            if let Some((oldest_idx, _)) = list
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, entry)| entry.updated_at_ms)
+            {
+                list.remove(oldest_idx);
+            }
+        }
+    }
+}
+
+/// Remove matching push subscription(s) from `list` by `device_id` and/or `endpoint`.
+/// Returns `true` if at least one subscription was removed.
+pub fn remove_push_subscription_from_list(
+    list: &mut Vec<BlindPushSubscription>,
+    device_id: Option<&str>,
+    endpoint: Option<&str>,
+) -> bool {
+    let target_dev = device_id.map(str::trim).filter(|s| !s.is_empty());
+    let target_ep_key = endpoint
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|ep| push_subscription_key(None, ep));
+    if target_dev.is_none() && target_ep_key.is_none() {
+        return false;
+    }
+    let before = list.len();
+    list.retain(|existing| {
+        let matches_dev = target_dev.is_some_and(|id| existing.device_id.as_deref() == Some(id));
+        let matches_ep = target_ep_key
+            .as_deref()
+            .is_some_and(|ep_key| push_subscription_key(None, &existing.endpoint) == ep_key);
+        !(matches_dev || matches_ep)
+    });
+    list.len() < before
 }
 
 /// Per-mailbox notification policy stored on the home relay.
@@ -772,12 +916,26 @@ impl VapidKeyPair {
         let header_b64 = base64::encode_config(header_json.as_bytes(), base64::URL_SAFE_NO_PAD);
         let claims_b64 = base64::encode_config(claims_json.as_bytes(), base64::URL_SAFE_NO_PAD);
         let signing_input = format!("{header_b64}.{claims_b64}");
-        let digest: [u8; 32] = Sha256::digest(signing_input.as_bytes().to_vec().into())
-            .as_slice()
-            .try_into()
-            .expect("SHA256 is 32 bytes");
-        let sig_bytes = sign_p256_ecdsa(&self.private_key, &digest);
-        let sig_b64 = base64::encode_config(sig_bytes, base64::URL_SAFE_NO_PAD);
+        let rng = ring::rand::SystemRandom::new();
+        let sig_b64 = if let Ok(key_pair) =
+            ring::signature::EcdsaKeyPair::from_private_key_and_public_key(
+                &ring::signature::ECDSA_P256_SHA256_FIXED_SIGNING,
+                &self.private_key,
+                &self.public_key_uncompressed,
+                &rng,
+            ) {
+            let sig = key_pair
+                .sign(&rng, signing_input.as_bytes())
+                .map_err(|_| "P-256 VAPID ECDSA signing failed".to_string())?;
+            base64::encode_config(sig.as_ref(), base64::URL_SAFE_NO_PAD)
+        } else {
+            let digest: [u8; 32] = Sha256::digest(signing_input.as_bytes().to_vec().into())
+                .as_slice()
+                .try_into()
+                .expect("SHA256 is 32 bytes");
+            let sig_bytes = sign_p256_ecdsa(&self.private_key, &digest);
+            base64::encode_config(sig_bytes, base64::URL_SAFE_NO_PAD)
+        };
         Ok(format!("{signing_input}.{sig_b64}"))
     }
 
@@ -814,6 +972,7 @@ pub(crate) enum WebPushOutcome {
     ProviderClientError,
     ProviderServerError,
     ProviderUnexpectedStatus,
+    SubscriptionPruned,
 }
 
 impl WebPushOutcome {
@@ -832,7 +991,7 @@ impl WebPushOutcome {
 }
 
 const WEB_PUSH_LOG_INTERVAL: Duration = Duration::from_secs(60);
-const WEB_PUSH_OUTCOME_COUNT: usize = WebPushOutcome::ProviderUnexpectedStatus as usize + 1;
+const WEB_PUSH_OUTCOME_COUNT: usize = WebPushOutcome::SubscriptionPruned as usize + 1;
 static LAST_WEB_PUSH_LOG: Mutex<[Option<Instant>; WEB_PUSH_OUTCOME_COUNT]> =
     Mutex::new([None; WEB_PUSH_OUTCOME_COUNT]);
 
@@ -870,8 +1029,154 @@ fn observe_web_push_result(outcome: WebPushOutcome, status: Option<reqwest::Stat
         "Blind Web Push outcome");
 }
 
-/// Dispatch an RFC 8030 + RFC 8292 content-free WebPush wakeup (`Content-Length: 0`, `TTL: 86400`,
-/// `Urgency: high`, `Authorization: vapid t=..., k=...`) to a registered push subscription endpoint.
+// ============================================================================
+// RFC 8291 + RFC 8188 (`aes128gcm`) WebPush Message Encryption
+// ============================================================================
+
+fn hkdf_sha256_extract(salt: &[u8], ikm: &[u8]) -> [u8; 32] {
+    use hmac::{Hmac, Mac};
+    type HmacSha256 = Hmac<sha2::Sha256>;
+    let mut mac = HmacSha256::new_from_slice(salt).expect("HMAC accepts any key length");
+    mac.update(ikm);
+    mac.finalize().into_bytes().into()
+}
+
+fn hkdf_sha256_expand_single(prk: &[u8; 32], info: &[u8], out_len: usize) -> Vec<u8> {
+    use hmac::{Hmac, Mac};
+    type HmacSha256 = Hmac<sha2::Sha256>;
+    debug_assert!(out_len <= 32);
+    let mut mac = HmacSha256::new_from_slice(prk).expect("HMAC accepts 32-byte PRK");
+    mac.update(info);
+    mac.update(&[0x01]);
+    let block = mac.finalize().into_bytes();
+    block[..out_len].to_vec()
+}
+
+/// Core RFC 8291 (`aes128gcm`) encryption given an already-computed 32-byte P-256 ECDH shared
+/// secret, the 65-byte uncompressed ephemeral sender public key (`as_public`), the 65-byte
+/// uncompressed receiver public key (`ua_public`), the 16-byte `auth_secret`, and the 16-byte
+/// random `salt`.
+fn encrypt_rfc8291_with_ecdh(
+    ecdh_secret: &[u8],
+    as_public: &[u8; 65],
+    ua_public: &[u8; 65],
+    auth_secret: &[u8; 16],
+    salt: &[u8; 16],
+    plaintext: &[u8],
+) -> Result<Vec<u8>, String> {
+    if ecdh_secret.len() != 32 {
+        return Err("ECDH shared secret must be 32 bytes".to_string());
+    }
+    if plaintext.len() + 1 + 16 > RFC8291_RECORD_SIZE as usize {
+        return Err("plaintext exceeds single RFC 8188 record size".to_string());
+    }
+
+    // RFC 8291 §3.3: IKM = HKDF-Expand(HKDF-Extract(auth_secret, ecdh_secret), "WebPush: info\0" || ua_public || as_public, 32)
+    let prk_key = hkdf_sha256_extract(auth_secret, ecdh_secret);
+    let mut key_info = Vec::with_capacity(14 + 65 + 65);
+    key_info.extend_from_slice(b"WebPush: info\x00");
+    key_info.extend_from_slice(ua_public);
+    key_info.extend_from_slice(as_public);
+    let ikm = hkdf_sha256_expand_single(&prk_key, &key_info, 32);
+
+    // RFC 8291 §3.4: PRK = HKDF-Extract(salt, IKM)
+    let prk = hkdf_sha256_extract(salt, &ikm);
+    let cek = hkdf_sha256_expand_single(&prk, b"Content-Encoding: aes128gcm\x00", 16);
+    let nonce_bytes = hkdf_sha256_expand_single(&prk, b"Content-Encoding: nonce\x00", 12);
+
+    // RFC 8188 §2: plaintext || 0x02 (final record delimiter)
+    let mut in_out = Vec::with_capacity(plaintext.len() + 1 + 16);
+    in_out.extend_from_slice(plaintext);
+    in_out.push(0x02);
+
+    let unbound = ring::aead::UnboundKey::new(&ring::aead::AES_128_GCM, &cek)
+        .map_err(|_| "failed to construct AES-128-GCM key".to_string())?;
+    let sealing_key = ring::aead::LessSafeKey::new(unbound);
+    let nonce = ring::aead::Nonce::try_assume_unique_for_key(&nonce_bytes)
+        .map_err(|_| "invalid AES-128-GCM nonce".to_string())?;
+    sealing_key
+        .seal_in_place_append_tag(nonce, ring::aead::Aad::empty(), &mut in_out)
+        .map_err(|_| "AES-128-GCM encryption failed".to_string())?;
+
+    // RFC 8188 §2.1 header: salt (16) || rs (4 BE) || idlen (1 = 65) || keyid (65)
+    let mut output = Vec::with_capacity(16 + 4 + 1 + 65 + in_out.len());
+    output.extend_from_slice(salt);
+    output.extend_from_slice(&RFC8291_RECORD_SIZE.to_be_bytes());
+    output.push(65u8);
+    output.extend_from_slice(as_public);
+    output.extend_from_slice(&in_out);
+    Ok(output)
+}
+
+/// Encrypt a WebPush payload (`plaintext`) under the subscriber's `p256dh` public key and `auth`
+/// secret according to RFC 8291 + RFC 8188 (`Content-Encoding: aes128gcm`).
+pub fn encrypt_rfc8291_aes128gcm(
+    p256dh_b64url: &str,
+    auth_b64url: &str,
+    plaintext: &[u8],
+) -> Result<Vec<u8>, String> {
+    let ua_vec = decode_b64url_or_std(p256dh_b64url)
+        .map_err(|e| format!("invalid subscription p256dh: {e}"))?;
+    let ua_public: [u8; 65] = ua_vec
+        .try_into()
+        .map_err(|_| "subscription p256dh must be 65 bytes".to_string())?;
+    if ua_public[0] != 0x04 {
+        return Err("subscription p256dh must be uncompressed P-256 point (0x04)".to_string());
+    }
+    let auth_vec =
+        decode_b64url_or_std(auth_b64url).map_err(|e| format!("invalid subscription auth: {e}"))?;
+    let auth_secret: [u8; 16] = auth_vec
+        .try_into()
+        .map_err(|_| "subscription auth must be 16 bytes".to_string())?;
+
+    let rng = ring::rand::SystemRandom::new();
+    let ephemeral_priv =
+        ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &rng)
+            .map_err(|_| "failed to generate ephemeral P-256 key".to_string())?;
+    let ephemeral_pub_raw = ephemeral_priv
+        .compute_public_key()
+        .map_err(|_| "failed to compute ephemeral P-256 public key".to_string())?;
+    let as_public: [u8; 65] = ephemeral_pub_raw
+        .as_ref()
+        .try_into()
+        .map_err(|_| "unexpected ephemeral P-256 public key length".to_string())?;
+
+    let mut salt = [0u8; 16];
+    ring::rand::SecureRandom::fill(&rng, &mut salt)
+        .map_err(|_| "failed to generate RFC 8291 salt".to_string())?;
+
+    let peer_pub = ring::agreement::UnparsedPublicKey::new(&ring::agreement::ECDH_P256, &ua_public);
+    ring::agreement::agree_ephemeral(ephemeral_priv, &peer_pub, |ecdh_secret| {
+        encrypt_rfc8291_with_ecdh(
+            ecdh_secret,
+            &as_public,
+            &ua_public,
+            &auth_secret,
+            &salt,
+            plaintext,
+        )
+    })
+    .map_err(|_| "P-256 ECDH key agreement failed (invalid subscriber public key)".to_string())?
+}
+
+fn shared_webpush_http_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15));
+    #[cfg(test)]
+    let builder = builder.no_proxy();
+    let built = builder.build().map_err(|e| {
+        observe_web_push(WebPushOutcome::ClientSetupFailed);
+        format!("failed to build reqwest client: {e}")
+    })?;
+    let _ = CLIENT.set(built);
+    Ok(CLIENT.get().expect("WEBPUSH CLIENT initialized"))
+}
+
+/// Dispatch an RFC 8030 + RFC 8291 (`aes128gcm`) + RFC 8292 (VAPID) content-free WebPush wakeup
+/// encrypting `{"type":"sync"}` under the subscriber's `p256dh`/`auth` credentials.
 pub async fn dispatch_blind_webpush_wakeup(
     subscription: &BlindPushSubscription,
     vapid: &VapidKeyPair,
@@ -884,19 +1189,20 @@ pub async fn dispatch_blind_webpush_wakeup(
     let subject = std::env::var("FRANK_VAPID_SUBJECT")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "mailto:postmaster@signet.mx".to_string());
+        .unwrap_or_else(|| DEFAULT_VAPID_SUBJECT.to_string());
     let auth_header = vapid
         .build_vapid_authorization_header(&subscription.endpoint, exp_sec, &subject)
         .inspect_err(|_| observe_web_push(WebPushOutcome::VapidSetupFailed))?;
     let crypto_key = format!("p256ecdsa={}", vapid.public_key_base64url());
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-        .map_err(|e| {
-            observe_web_push(WebPushOutcome::ClientSetupFailed);
-            format!("failed to build reqwest client: {e}")
-        })?;
+    let plaintext = serde_json::to_vec(&BlindWakeupPayload::default())
+        .map_err(|e| format!("failed to serialize blind wakeup payload: {e}"))?;
+    let encrypted_body =
+        encrypt_rfc8291_aes128gcm(&subscription.p256dh, &subscription.auth, &plaintext)
+            .inspect_err(|_| observe_web_push(WebPushOutcome::VapidSetupFailed))?;
+    let content_length = encrypted_body.len().to_string();
+
+    let client = shared_webpush_http_client()?;
 
     observe_web_push(WebPushOutcome::Attempted);
     let response = client
@@ -905,8 +1211,10 @@ pub async fn dispatch_blind_webpush_wakeup(
         .header("Crypto-Key", crypto_key)
         .header("TTL", "86400")
         .header("Urgency", "high")
-        .header("Content-Length", "0")
-        .body(Vec::<u8>::new())
+        .header("Content-Encoding", "aes128gcm")
+        .header("Content-Type", "application/octet-stream")
+        .header("Content-Length", content_length)
+        .body(encrypted_body)
         .send()
         .await
         .map_err(|e| {
@@ -1051,7 +1359,7 @@ mod tests {
             .sign_vapid_jwt(
                 "https://fcm.googleapis.com/fcm/send/abc123",
                 1_700_043_200,
-                "mailto:postmaster@signet.mx",
+                DEFAULT_VAPID_SUBJECT,
             )
             .unwrap();
         let parts: Vec<&str> = jwt.split('.').collect();
@@ -1069,6 +1377,213 @@ mod tests {
             kp1.public_key_uncompressed(),
             &digest,
             &sig_bytes
+        ));
+    }
+
+    #[test]
+    fn default_vapid_subject_is_rapture_postmaster() {
+        assert_eq!(DEFAULT_VAPID_SUBJECT, "mailto:postmaster@rapture.im");
+    }
+
+    #[test]
+    fn rfc8291_section5_test_vector_matches_exact_aes128gcm_output() {
+        // RFC 8291 Appendix A / Section 5 test vector.
+        let ua_public: [u8; 65] = base64::decode_config(
+            "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            base64::URL_SAFE_NO_PAD,
+        )
+        .unwrap()
+        .try_into()
+        .unwrap();
+        let as_private: [u8; 32] = base64::decode_config(
+            "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+            base64::URL_SAFE_NO_PAD,
+        )
+        .unwrap()
+        .try_into()
+        .unwrap();
+        let as_public: [u8; 65] = base64::decode_config(
+            "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
+            base64::URL_SAFE_NO_PAD,
+        )
+        .unwrap()
+        .try_into()
+        .unwrap();
+        let auth_secret: [u8; 16] =
+            base64::decode_config("BTBZMqHH6r4Tts7J_aSIgg", base64::URL_SAFE_NO_PAD)
+                .unwrap()
+                .try_into()
+                .unwrap();
+        let salt: [u8; 16] =
+            base64::decode_config("DGv6ra1nlYgDCS1FRnbzlw", base64::URL_SAFE_NO_PAD)
+                .unwrap()
+                .try_into()
+                .unwrap();
+        let plaintext = b"When I grow up, I want to be a watermelon";
+
+        // Compute ECDH(as_private, ua_public) using our P-256 scalar multiplication.
+        let d = u256_from_be_bytes(&as_private);
+        let qx = u256_from_be_bytes(ua_public[1..33].try_into().unwrap());
+        let qy = u256_from_be_bytes(ua_public[33..65].try_into().unwrap());
+        let (sx, _) = p256_scalar_mul(&d, (qx, qy)).unwrap();
+        let ecdh_secret = u256_to_be_bytes(&sx);
+
+        let encrypted = encrypt_rfc8291_with_ecdh(
+            &ecdh_secret,
+            &as_public,
+            &ua_public,
+            &auth_secret,
+            &salt,
+            plaintext,
+        )
+        .unwrap();
+
+        // Header check: 16B salt + 4B rs(4096) + 1B idlen(65) + 65B as_public = 86B
+        assert_eq!(&encrypted[0..16], &salt);
+        assert_eq!(&encrypted[16..20], &4096u32.to_be_bytes());
+        assert_eq!(encrypted[20], 65);
+        assert_eq!(&encrypted[21..86], &as_public);
+        assert_eq!(encrypted.len(), 86 + plaintext.len() + 1 + 16);
+
+        // Verify exact RFC 8291 §5 CEK, 12-byte NONCE, and AES-128-GCM decryption roundtrip.
+        let prk_key = hkdf_sha256_extract(&auth_secret, &ecdh_secret);
+        let mut key_info = Vec::new();
+        key_info.extend_from_slice(b"WebPush: info\x00");
+        key_info.extend_from_slice(&ua_public);
+        key_info.extend_from_slice(&as_public);
+        let ikm = hkdf_sha256_expand_single(&prk_key, &key_info, 32);
+        let prk = hkdf_sha256_extract(&salt, &ikm);
+        let cek = hkdf_sha256_expand_single(&prk, b"Content-Encoding: aes128gcm\x00", 16);
+        let nonce_bytes = hkdf_sha256_expand_single(&prk, b"Content-Encoding: nonce\x00", 12);
+        assert_eq!(
+            base64::encode_config(&cek, base64::URL_SAFE_NO_PAD),
+            "oIhVW04MRdy2XN9CiKLxTg"
+        );
+        assert_eq!(
+            base64::encode_config(&nonce_bytes, base64::URL_SAFE_NO_PAD),
+            "4h_95klXJ5E_qnoN"
+        );
+        let unbound = ring::aead::UnboundKey::new(&ring::aead::AES_128_GCM, &cek).unwrap();
+        let opening_key = ring::aead::LessSafeKey::new(unbound);
+        let nonce = ring::aead::Nonce::try_assume_unique_for_key(&nonce_bytes).unwrap();
+        let mut buf = encrypted[86..].to_vec();
+        let opened = opening_key
+            .open_in_place(nonce, ring::aead::Aad::empty(), &mut buf)
+            .unwrap();
+        assert_eq!(opened, [plaintext.as_slice(), &[0x02]].concat().as_slice());
+    }
+
+    #[test]
+    fn encrypt_rfc8291_aes128gcm_roundtrips_sync_payload_and_rejects_bad_keys() {
+        let ua_kp = VapidKeyPair::generate();
+        let auth = [0x42u8; 16];
+        let auth_b64 = base64::encode_config(auth, base64::URL_SAFE_NO_PAD);
+        let plaintext = br#"{"type":"sync"}"#;
+
+        let encrypted =
+            encrypt_rfc8291_aes128gcm(ua_kp.public_key_base64url(), &auth_b64, plaintext).unwrap();
+        assert_eq!(encrypted.len(), 86 + plaintext.len() + 1 + 16);
+        assert_eq!(&encrypted[16..20], &4096u32.to_be_bytes());
+        assert_eq!(encrypted[20], 65);
+
+        let salt: [u8; 16] = encrypted[0..16].try_into().unwrap();
+        let as_public: [u8; 65] = encrypted[21..86].try_into().unwrap();
+        let d = u256_from_be_bytes(ua_kp.private_key_bytes());
+        let qx = u256_from_be_bytes(as_public[1..33].try_into().unwrap());
+        let qy = u256_from_be_bytes(as_public[33..65].try_into().unwrap());
+        let (sx, _) = p256_scalar_mul(&d, (qx, qy)).unwrap();
+        let ecdh_secret = u256_to_be_bytes(&sx);
+
+        let prk_key = hkdf_sha256_extract(&auth, &ecdh_secret);
+        let mut key_info = Vec::new();
+        key_info.extend_from_slice(b"WebPush: info\x00");
+        key_info.extend_from_slice(ua_kp.public_key_uncompressed());
+        key_info.extend_from_slice(&as_public);
+        let ikm = hkdf_sha256_expand_single(&prk_key, &key_info, 32);
+        let prk = hkdf_sha256_extract(&salt, &ikm);
+        let cek = hkdf_sha256_expand_single(&prk, b"Content-Encoding: aes128gcm\x00", 16);
+        let nonce_bytes = hkdf_sha256_expand_single(&prk, b"Content-Encoding: nonce\x00", 12);
+
+        let unbound = ring::aead::UnboundKey::new(&ring::aead::AES_128_GCM, &cek).unwrap();
+        let opening_key = ring::aead::LessSafeKey::new(unbound);
+        let nonce = ring::aead::Nonce::try_assume_unique_for_key(&nonce_bytes).unwrap();
+        let mut buf = encrypted[86..].to_vec();
+        let opened = opening_key
+            .open_in_place(nonce, ring::aead::Aad::empty(), &mut buf)
+            .unwrap();
+        assert_eq!(
+            opened,
+            br#"{"type":"sync"}"#.iter().copied().chain([0x02]).collect::<Vec<_>>().as_slice()
+        );
+
+        // Invalid p256dh or auth are rejected.
+        assert!(encrypt_rfc8291_aes128gcm("not-a-key", &auth_b64, plaintext).is_err());
+        assert!(
+            encrypt_rfc8291_aes128gcm(ua_kp.public_key_base64url(), "short", plaintext).is_err()
+        );
+    }
+
+    #[test]
+    fn push_subscription_upsert_caps_at_16_devices_and_supports_device_id_or_endpoint_delete() {
+        let kp = VapidKeyPair::deterministic_fallback();
+        let auth = base64::encode_config([7u8; 16], base64::URL_SAFE_NO_PAD);
+        let mut list = Vec::new();
+
+        for i in 0..20u64 {
+            let sub = BlindPushSubscription {
+                device_id: Some(format!("dev-{i}")),
+                endpoint: format!("https://push.example/sub/{i}"),
+                p256dh: kp.public_key_base64url().to_string(),
+                auth: auth.clone(),
+                updated_at_ms: 1_000 + i,
+            };
+            assert!(validate_push_subscription(&sub).is_ok());
+            upsert_push_subscription_in_list(&mut list, sub, 1_000 + i);
+        }
+        assert_eq!(list.len(), MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX);
+        // Oldest 4 (dev-0..dev-3) were evicted; dev-4..dev-19 remain.
+        assert_eq!(list[0].device_id.as_deref(), Some("dev-4"));
+        assert_eq!(list[15].device_id.as_deref(), Some("dev-19"));
+
+        // Updating an existing device_id replaces in-place without growing count.
+        upsert_push_subscription_in_list(
+            &mut list,
+            BlindPushSubscription {
+                device_id: Some("dev-4".to_string()),
+                endpoint: "https://push.example/sub/4-rotated".to_string(),
+                p256dh: kp.public_key_base64url().to_string(),
+                auth: auth.clone(),
+                updated_at_ms: 9_999,
+            },
+            9_999,
+        );
+        assert_eq!(list.len(), MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX);
+        assert!(list
+            .iter()
+            .any(|s| s.endpoint == "https://push.example/sub/4-rotated"));
+        assert!(!list
+            .iter()
+            .any(|s| s.endpoint == "https://push.example/sub/4"));
+
+        // Delete by device_id
+        assert!(remove_push_subscription_from_list(
+            &mut list,
+            Some("dev-4"),
+            None
+        ));
+        assert_eq!(list.len(), MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX - 1);
+
+        // Delete by endpoint (SHA256(endpoint) match)
+        assert!(remove_push_subscription_from_list(
+            &mut list,
+            None,
+            Some("https://push.example/sub/19")
+        ));
+        assert_eq!(list.len(), MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX - 2);
+        assert!(!remove_push_subscription_from_list(
+            &mut list,
+            Some("nonexistent"),
+            None
         ));
     }
 }

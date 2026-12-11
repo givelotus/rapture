@@ -8,9 +8,11 @@
 import {
   buildMailboxNotificationPolicy,
   computeActiveContactWakeupTokenHashes,
+  deleteMailboxPushSubscription,
   derivePeerWakeupCapability,
   fetchRelayVapidPublicKey,
   putMailboxNotificationPolicy,
+  putMailboxPushSubscription,
   urlBase64ToUint8Array,
   type BlindPushSubscription,
   type MailboxNotificationPolicy,
@@ -25,8 +27,64 @@ import { BLIND_WAKEUP_HANDLED_TYPE } from '../../src-pwa/blind-wakeup-messages'
 import { messagingWallet } from './identity-session'
 
 const CACHED_PUSH_SUBSCRIPTION_STORAGE_KEY = 'frank-webpush-subscription-v1'
+const WEBPUSH_DEVICE_ID_STORAGE_KEY = 'frank-webpush-device-id-v1'
 
 let cachedPushSubscription: BlindPushSubscription | null = null
+let cachedDeviceId: string | null = null
+
+/**
+ * Return a stable per-browser/per-device identifier used to key this device's WebPush
+ * subscription on the relay (`PUT/DELETE /api/v1/mailbox/:address/push-subscriptions`).
+ */
+export function getOrCreateWebPushDeviceId(): string {
+  if (cachedDeviceId) {
+    return cachedDeviceId
+  }
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const existing = window.localStorage
+        .getItem(WEBPUSH_DEVICE_ID_STORAGE_KEY)
+        ?.trim()
+      if (existing) {
+        cachedDeviceId = existing
+        return existing
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+
+  let generated: string
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    generated = globalThis.crypto.randomUUID()
+  } else {
+    const buf = new Uint8Array(16)
+    if (
+      typeof globalThis.crypto !== 'undefined' &&
+      typeof globalThis.crypto.getRandomValues === 'function'
+    ) {
+      globalThis.crypto.getRandomValues(buf)
+    } else {
+      for (let i = 0; i < buf.length; i++) {
+        buf[i] = Math.floor(Math.random() * 256)
+      }
+    }
+    generated = Array.from(buf, b => b.toString(16).padStart(2, '0')).join('')
+  }
+
+  cachedDeviceId = generated
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(WEBPUSH_DEVICE_ID_STORAGE_KEY, generated)
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+  return generated
+}
 
 function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
@@ -452,21 +510,89 @@ export async function syncRelayNotificationPolicy(options?: {
       avuThreshold,
       allowContactBypass,
       contactWakeupTokens,
-      pushSubscriptions: pushSub ? [pushSub] : [],
     })
 
-    return await putMailboxNotificationPolicy(
+    const updatedPolicy = await putMailboxNotificationPolicy(
       relayBaseUrl,
       policy,
       authContext,
       options?.fetchImpl,
     )
+
+    if (pushSub) {
+      const deviceId = pushSub.device_id?.trim() || getOrCreateWebPushDeviceId()
+      const subRes = await putMailboxPushSubscription(
+        relayBaseUrl,
+        {
+          ...pushSub,
+          device_id: deviceId,
+        },
+        authContext,
+        options?.fetchImpl,
+      )
+      return {
+        ...updatedPolicy,
+        push_subscriptions: subRes.push_subscriptions,
+      }
+    }
+
+    return updatedPolicy
   } catch (err) {
     console.warn(
       '[webpush-sync] Failed to sync relay notification policy:',
       err,
     )
     return null
+  }
+}
+
+/**
+ * Unregister only this device's WebPush subscription from the relay
+ * (`DELETE /api/v1/mailbox/:address/push-subscriptions`) without affecting other devices.
+ */
+export async function unregisterBrowserPushSubscription(options?: {
+  relayBaseUrl?: string
+  deviceId?: string
+  endpoint?: string
+  identity?: MonadIdentity | null
+  authContext?: NotificationPolicyAuthContext
+  fetchImpl?: typeof fetch
+}): Promise<boolean> {
+  try {
+    const identity =
+      options?.identity !== undefined
+        ? options.identity
+        : await resolveActiveMonadIdentity()
+    const authContext =
+      options?.authContext ??
+      (identity ? authContextFromMonadIdentity(identity) : null)
+    if (!authContext) {
+      return false
+    }
+    const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
+    const cached = getCachedBlindPushSubscription()
+    const deviceId =
+      options?.deviceId?.trim() ||
+      cached?.device_id?.trim() ||
+      getOrCreateWebPushDeviceId()
+    const endpoint = options?.endpoint?.trim() || cached?.endpoint?.trim()
+    const result = await deleteMailboxPushSubscription(
+      relayBaseUrl,
+      {
+        ...(deviceId ? { device_id: deviceId } : {}),
+        ...(endpoint ? { endpoint } : {}),
+      },
+      authContext,
+      options?.fetchImpl,
+    )
+    setCachedBlindPushSubscription(null)
+    return result.removed
+  } catch (err) {
+    console.warn(
+      '[webpush-sync] Failed to unregister browser push subscription:',
+      err,
+    )
+    return false
   }
 }
 

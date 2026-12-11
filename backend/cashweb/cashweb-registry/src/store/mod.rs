@@ -16,6 +16,7 @@ pub mod large_values;
 pub mod metadata;
 pub mod notification_policy;
 pub mod open_handles;
+pub mod passkey_backup;
 pub mod pubkeyhash;
 pub mod s3_objects;
 pub mod topics;

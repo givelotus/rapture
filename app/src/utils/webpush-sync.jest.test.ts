@@ -4,8 +4,10 @@ import {
   coalesceRuns,
   ensureBrowserPushSubscription,
   extractBlindPushSubscription,
+  getOrCreateWebPushDeviceId,
   setCachedBlindPushSubscription,
   syncRelayNotificationPolicy,
+  unregisterBrowserPushSubscription,
 } from './webpush-sync'
 import {
   derivePeerWakeupCapability,
@@ -194,13 +196,28 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
       },
     })
 
-    const putBodies: Array<Record<string, unknown>> = []
-    const fetchMock = (async (
-      _input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    const requests: Array<{
+      url: string
+      method: string
+      body: Record<string, unknown>
+    }> = []
+    const fetchMock = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = (init?.method ?? 'GET').toUpperCase()
       const parsed = JSON.parse(String(init?.body ?? '{}'))
-      putBodies.push(parsed)
+      requests.push({ url, method, body: parsed })
+      if (url.endsWith('/push-subscriptions')) {
+        if (method === 'DELETE') {
+          return new Response(
+            JSON.stringify({ removed: true, push_subscriptions: [], count: 0 }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        return new Response(
+          JSON.stringify({ push_subscriptions: [parsed], count: 1 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
       return new Response(JSON.stringify(parsed), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -209,7 +226,7 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
 
     const bobCap = derivePeerWakeupCapability(ALICE_SECRET, BOB_ADDR)
 
-    // 1. Active unmuted contact -> tokenHashHex included in policy
+    // 1. Active unmuted contact -> policy PUT omits push_subscriptions, device PUT upserts per-device
     const activePolicy = await syncRelayNotificationPolicy({
       relayBaseUrl: 'https://relay.example',
       authContext: mockAuthContext,
@@ -225,8 +242,18 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
     })
     expect(activePolicy?.contact_wakeup_tokens).toEqual([bobCap.tokenHashHex])
     expect(activePolicy?.push_subscriptions).toHaveLength(1)
+    expect(requests).toHaveLength(2)
+    expect(requests[0].url).toBe(
+      `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/notification-policy`,
+    )
+    expect(requests[0].body.push_subscriptions).toBeUndefined()
+    expect(requests[1].url).toBe(
+      `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/push-subscriptions`,
+    )
+    expect(requests[1].method).toBe('PUT')
+    expect(requests[1].body.device_id).toBe(getOrCreateWebPushDeviceId())
 
-    // 2. Mute Bob -> tokenHashHex immediately removed from policy
+    // 2. Mute Bob -> tokenHashHex immediately removed from policy without touching push-subscriptions
     contacts.setNotify({ address: BOB_ADDR, value: false })
     const mutedPolicy = await syncRelayNotificationPolicy({
       relayBaseUrl: 'https://relay.example',
@@ -239,6 +266,24 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
       fetchImpl: fetchMock,
     })
     expect(mutedPolicy?.contact_wakeup_tokens).toEqual([])
+    expect(requests).toHaveLength(3)
+    expect(requests[2].url).toBe(
+      `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/notification-policy`,
+    )
+
+    // 3. Unregister this device via DELETE /push-subscriptions
+    const removed = await unregisterBrowserPushSubscription({
+      relayBaseUrl: 'https://relay.example',
+      authContext: mockAuthContext,
+      deviceId: 'device-1',
+      fetchImpl: fetchMock,
+    })
+    expect(removed).toBe(true)
+    expect(requests[3]).toEqual({
+      url: `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/push-subscriptions`,
+      method: 'DELETE',
+      body: { device_id: 'device-1' },
+    })
   })
 
   it('roundtrips wakeupTokenHex in ContactCardItem codec and wires outbound wakeup token provider', () => {

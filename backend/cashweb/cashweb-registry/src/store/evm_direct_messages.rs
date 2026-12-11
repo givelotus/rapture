@@ -876,7 +876,8 @@ impl Owner {
         serde_json::from_slice(&raw).map_err(|_| CanonicalError::Unavailable)
     }
 
-    /// Persist a mailbox's notification policy.
+    /// Persist a mailbox's notification policy (replacing the full record, e.g. in tests).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn put_notification_policy(
         &self,
         address: Address,
@@ -888,6 +889,122 @@ impl Owner {
         }
         let store = self.writable()?;
         Ok(store.transact(|tx| -> Body<()> { Ok(tx.set(&policy_key(address), &encoded)?) })?)
+    }
+
+    /// Update a mailbox's notification policy settings while preserving all existing per-device
+    /// `push_subscriptions` so `PUT /notification-policy` on one device never clobbers another
+    /// device's push registration (`C8`).
+    pub(crate) fn put_notification_policy_preserving_subscriptions(
+        &self,
+        address: Address,
+        mut policy: crate::store::notification_policy::MailboxNotificationPolicy,
+    ) -> Result<crate::store::notification_policy::MailboxNotificationPolicy> {
+        let store = self.writable()?;
+        let key = policy_key(address);
+        let stored = store.transact(
+            |tx| -> Body<crate::store::notification_policy::MailboxNotificationPolicy> {
+                let existing = match tx.get(&key)? {
+                    Some(raw) => serde_json::from_slice::<
+                        crate::store::notification_policy::MailboxNotificationPolicy,
+                    >(&raw)
+                    .map_err(|_| CanonicalError::Unavailable)?,
+                    None => crate::store::notification_policy::MailboxNotificationPolicy::default(),
+                };
+                policy.push_subscriptions = existing.push_subscriptions;
+                let encoded = serde_json::to_vec(&policy).map_err(|_| CanonicalError::Invalid)?;
+                if encoded.len() > MAX_VALUE_BYTES {
+                    return Err(CanonicalError::TooLarge.into());
+                }
+                tx.set(&key, &encoded)?;
+                Ok(policy.clone())
+            },
+        )?;
+        Ok(stored)
+    }
+
+    /// Upsert a single device's WebPush subscription on `address`, enforcing the per-mailbox
+    /// device cap ([`crate::store::notification_policy::MAX_PUSH_SUBSCRIPTIONS_PER_MAILBOX`]).
+    pub(crate) fn upsert_push_subscription(
+        &self,
+        address: Address,
+        sub: crate::store::notification_policy::BlindPushSubscription,
+        now_ms: u64,
+    ) -> Result<Vec<crate::store::notification_policy::BlindPushSubscription>> {
+        let store = self.writable()?;
+        let key = policy_key(address);
+        let subs = store.transact(
+            |tx| -> Body<Vec<crate::store::notification_policy::BlindPushSubscription>> {
+                let mut policy = match tx.get(&key)? {
+                    Some(raw) => serde_json::from_slice::<
+                        crate::store::notification_policy::MailboxNotificationPolicy,
+                    >(&raw)
+                    .map_err(|_| CanonicalError::Unavailable)?,
+                    None => crate::store::notification_policy::MailboxNotificationPolicy::default(),
+                };
+                crate::store::notification_policy::upsert_push_subscription_in_list(
+                    &mut policy.push_subscriptions,
+                    sub.clone(),
+                    now_ms,
+                );
+                policy.updated_at_ms = policy.updated_at_ms.max(now_ms);
+                let encoded = serde_json::to_vec(&policy).map_err(|_| CanonicalError::Invalid)?;
+                if encoded.len() > MAX_VALUE_BYTES {
+                    return Err(CanonicalError::TooLarge.into());
+                }
+                tx.set(&key, &encoded)?;
+                Ok(policy.push_subscriptions)
+            },
+        )?;
+        Ok(subs)
+    }
+
+    /// Remove a device's WebPush subscription from `address` by `device_id` and/or `endpoint`.
+    pub(crate) fn delete_push_subscription(
+        &self,
+        address: Address,
+        device_id: Option<&str>,
+        endpoint: Option<&str>,
+    ) -> Result<(
+        bool,
+        Vec<crate::store::notification_policy::BlindPushSubscription>,
+    )> {
+        let store = self.writable()?;
+        let key = policy_key(address);
+        let result = store.transact(
+            |tx| -> Body<(
+                bool,
+                Vec<crate::store::notification_policy::BlindPushSubscription>,
+            )> {
+                let Some(raw) = tx.get(&key)? else {
+                    return Ok((false, Vec::new()));
+                };
+                let mut policy = serde_json::from_slice::<
+                    crate::store::notification_policy::MailboxNotificationPolicy,
+                >(&raw)
+                .map_err(|_| CanonicalError::Unavailable)?;
+                let removed = crate::store::notification_policy::remove_push_subscription_from_list(
+                    &mut policy.push_subscriptions,
+                    device_id,
+                    endpoint,
+                );
+                if removed {
+                    let encoded =
+                        serde_json::to_vec(&policy).map_err(|_| CanonicalError::Invalid)?;
+                    if encoded.len() > MAX_VALUE_BYTES {
+                        return Err(CanonicalError::TooLarge.into());
+                    }
+                    tx.set(&key, &encoded)?;
+                }
+                Ok((removed, policy.push_subscriptions))
+            },
+        )?;
+        Ok(result)
+    }
+
+    /// Automatically prune a stale WebPush subscription endpoint (e.g. after HTTP `404` or `410`).
+    pub(crate) fn prune_push_subscription(&self, address: Address, endpoint: &str) -> Result<bool> {
+        let (removed, _) = self.delete_push_subscription(address, None, Some(endpoint))?;
+        Ok(removed)
     }
 
     /// Emit a content-free blind wakeup event (`{"type":"sync"}`) for `recipient`, coalescing

@@ -129,6 +129,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 md-5 = "0.10"
 hmac = "0.12"
 sha2 = "0.10"
+# RFC 8291 (aes128gcm) WebPush payload encryption (ECDH P-256 + AES-128-GCM); already locked via rustls.
+ring = "0.17"
 secp256k1-abc = { git = "https://github.com/raipay/secp256k1-abc" }
 # Open Handle Discovery (`open-handle/1`) Ed25519 signature verification and RFC 8785 JCS float
 # formatting; both crates are already locked in the workspace Cargo.lock.

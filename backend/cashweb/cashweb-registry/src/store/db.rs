@@ -23,6 +23,7 @@
 //! | `u/n` name | username record (JSON) | `directory_usernames.rs` |
 //! | `u/a` address | name; derived reverse index | `directory_usernames.rs` |
 //! | `h/` local | `open-handle/1` signed handle record (JSON) | `open_handles.rs` |
+//! | `pkb/` backup_id | optional encrypted passkey-envelope backup (JSON) | `passkey_backup.rs` |
 //! | `x/` key ++ part_be32 | parts of a value longer than the store's value limit | this module |
 //!
 //! Every derived row is written in the same transaction as the record it is derived from, and
@@ -45,6 +46,7 @@ use crate::store::kv_store::{
 };
 use crate::store::metadata::DbMetadata;
 use crate::store::open_handles::DbOpenHandles;
+use crate::store::passkey_backup::DbPasskeyBackups;
 use crate::store::topics::DbTopics;
 
 /// Format marker key; present once any registry row has been written by this format.
@@ -452,6 +454,11 @@ impl Db {
     /// Returns `DbOpenHandles`, the store of signed `open-handle/1` documents.
     pub fn open_handles(&self) -> DbOpenHandles<'_> {
         DbOpenHandles::new(self)
+    }
+
+    /// Returns `DbPasskeyBackups`, the store of optional PRF-keyed passkey-envelope backups.
+    pub fn passkey_backups(&self) -> DbPasskeyBackups<'_> {
+        DbPasskeyBackups::new(self)
     }
 
     /// The RocksDB driver's database, for tests that copy or inspect it directly.
