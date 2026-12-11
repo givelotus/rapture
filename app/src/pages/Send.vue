@@ -446,6 +446,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { sentTransactionNotify, errorNotify } from '../utils/notifications'
 import { fundsInPendingSendMessage } from '../utils/funds-in-pending-send'
+import { LotusFeeUnavailableError } from '@frank/wallet/lotus/fees'
 import {
   activeChain,
   onActiveChainChange,
@@ -1197,6 +1198,16 @@ export default defineComponent({
           if (err instanceof NativeTransactionRefusedError) {
             dispatched.value = false
             refusal.value = err.reason
+            return
+          }
+          // Lotus: the network reported no fee, so the wallet signed nothing. Said plainly, in
+          // the wallet's own words, back on the review.
+          if (
+            err instanceof LotusFeeUnavailableError &&
+            signedTxHash === undefined
+          ) {
+            dispatched.value = false
+            errorNotify(err, { safeMessage: err.message })
             return
           }
           // Nothing was signed: the fee is now higher than the one reviewed. Back to review,

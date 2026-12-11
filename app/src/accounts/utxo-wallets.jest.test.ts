@@ -178,6 +178,9 @@ it('installs setStampKeyDeriver on LotusWallet open so previously-claimed stamps
       broadcast: async () => undefined,
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      // The lowest fee rate a node publishes (a fresh regtest chain): at it a payment's
+      // network fee is its size in bytes, which these small stamps can pay.
+      feeRate: async () => ({ atomsPerKcu: 1n, height: 200 }),
     }
   }
 
