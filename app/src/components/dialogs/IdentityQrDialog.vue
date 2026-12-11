@@ -682,8 +682,10 @@ import { createNativeTransferContext } from 'src/accounts/native-transfer'
 import {
   activeChain,
   getChainRegistryEntry,
+  loadMonadChainConfigFromEnv,
   onActiveChainChange,
 } from '@frank/wallet/chain'
+import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
 import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
 import {
@@ -702,6 +704,11 @@ import {
 
 export interface ClaimLinkFundingExecutor {
   getBalance(): Promise<bigint>
+  /**
+   * Lotus only: the network's fee rate now (atoms per 1,000 cost units), which prices the
+   * later claim transaction's reserve. `undefined` when the network reports none.
+   */
+  sweepFeeRate?(): Promise<bigint | undefined>
   estimateFundingFee?(recipient: string, amountAtomic: bigint): Promise<bigint>
   fundBearer(
     recipient: string,
@@ -847,12 +854,55 @@ export default defineComponent({
     const fundingClaimLink = ref(false)
     const claimFundingError = ref('')
     const fundingTxHash = ref('')
+    // Lotus only: the network's fee rate (atoms per 1,000 cost units) the claim reserve is
+    // priced at, with the chain it was read for. Null until read, or when none is reported.
+    const lotusSweepFeeRate = ref<{ chainId: string; rate: bigint } | null>(
+      null,
+    )
+
+    const isLotusChain = (chainId: string) =>
+      getChainRegistryEntry(chainId)?.kind === 'lotus'
+
+    /** Reads the fee rate from the network now. Never throws; null when there is none. */
+    async function refreshLotusSweepFeeRate(
+      chainId: string,
+    ): Promise<bigint | null> {
+      if (!isLotusChain(chainId)) return null
+      let rate: bigint | undefined
+      try {
+        if (props.claimFundingExecutor?.sweepFeeRate) {
+          rate = await props.claimFundingExecutor.sweepFeeRate()
+        } else if (!props.claimFundingExecutor) {
+          const relayBaseUrl = loadMonadChainConfigFromEnv()
+            .relayBaseUrl.trim()
+            .replace(/\/+$/, '')
+          if (relayBaseUrl) {
+            rate = (
+              await chronikLotusIndexer({
+                url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
+                  chainId,
+                )}/chronik`,
+              }).feeRate()
+            )?.atomsPerKcu
+          }
+        }
+      } catch {
+        rate = undefined
+      }
+      const next = rate !== undefined && rate > 0n ? rate : null
+      if (!disposed && effectiveChainIdentifier.value === chainId) {
+        lotusSweepFeeRate.value = next === null ? null : { chainId, rate: next }
+      }
+      return next
+    }
 
     watch(effectiveChainIdentifier, nextChainId => {
       claimLinkAmount.value = defaultStaticStampForChain(nextChainId)
       generatedClaimLinkUrl.value = ''
       claimFundingError.value = ''
       fundingTxHash.value = ''
+      lotusSweepFeeRate.value = null
+      if (showClaimLinkCreator.value) void refreshLotusSweepFeeRate(nextChainId)
     })
 
     watch([claimLinkAmount, claimLinkNote], () => {
@@ -1157,6 +1207,9 @@ export default defineComponent({
             giftAmountAtomic: giftAtomic,
             replyStampAtomic,
             replyCount: 1,
+            ...(lotusSweepFeeRate.value?.chainId === chainId
+              ? { lotusFeeRateAtomsPerKcu: lotusSweepFeeRate.value.rate }
+              : {}),
           }),
         }
       } catch {
@@ -1179,6 +1232,8 @@ export default defineComponent({
     const toggleClaimLinkCreator = () => {
       showClaimLinkCreator.value = !showClaimLinkCreator.value
       claimFundingError.value = ''
+      if (showClaimLinkCreator.value)
+        void refreshLotusSweepFeeRate(effectiveChainIdentifier.value)
     }
 
     async function buildDefaultFundingExecutor(
@@ -1226,6 +1281,25 @@ export default defineComponent({
       generatedClaimLinkUrl.value = ''
       claimFundingError.value = ''
       fundingTxHash.value = ''
+
+      // The claim reserve is priced at the network's fee now, read again for this link.
+      const feeChainId = effectiveChainIdentifier.value
+      if (isLotusChain(feeChainId)) {
+        // Held while the fee is read, so a second press cannot fund a second link.
+        fundingClaimLink.value = true
+        const rate = await refreshLotusSweepFeeRate(feeChainId)
+        if (disposed) return
+        fundingClaimLink.value = false
+        if (rate === null) {
+          const msg = t('identityQr.networkFeeUnavailable')
+          claimFundingError.value = msg
+          errorNotify(new Error(msg), {
+            fallbackKey: 'identityQr.networkFeeUnavailable',
+          })
+          return
+        }
+        if (effectiveChainIdentifier.value !== feeChainId) return
+      }
 
       const current = computedFundingBreakdown.value
       if (!current || current.breakdown.giftAmountAtomic <= 0n) {
