@@ -79,6 +79,18 @@ Dependency injection, separation of concerns, and "keep it simple" are names for
 
 Do not treat SOLID or DRY as a per-diff checklist. [The wrong abstraction is worse than duplication](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction) — three calls to a bad helper are not the rule of three.
 
+## One rule, one function
+
+A rule, calculation, or check lives in exactly one function that every caller uses.
+
+- A second implementation of the same rule is a defect whether or not the two currently agree, because only one of them will be tested.
+- A guard that repeats a check made elsewhere is removed, not kept "for safety".
+- When two paths must produce the same result (a fast path and a slow path, a validator and a builder), they call the same code and differ only in when the work happens.
+
+A fee computed in a validator and computed again in a block builder drifts: someone changes one, the tests cover that one, and the builder starts producing blocks the validator rejects.
+
+This is not the rule of three. Similar code can wait for tension; the same rule cannot have two homes.
+
 ## States, names, and the edge
 
 Ask, when the diff invents a type, a name, or a check:

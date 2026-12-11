@@ -4,7 +4,7 @@
 Usage:
   python3 .agents/scripts/emit_claim.py --event claim --issue 1 \\
     --worker grok-implement-1 --actor @schancel --branch issue-1 \\
-    --worktree machine-id/workspace-id --base SHA --scope 'bounded scope'
+    --worktree /path/to/.worktrees/issue-1 --base SHA --scope 'bounded scope'
   python3 .agents/scripts/emit_claim.py --event recovery_needed --issue 1 \\
     --worker grok-implement-1 --claim-id UUID --observer coordinator-session \\
     --workspace-reachable false --durable-ref origin:refs/heads/issue-1 \\

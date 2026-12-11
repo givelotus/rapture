@@ -29,9 +29,9 @@ Do not delegate duplicate investigations or overlapping file or semantic scopes.
 
 ## Workspace isolation
 
-Parallel production edits use separate worktrees or equivalently isolated workspaces based on the same exact revision. Never let multiple workers edit one shared checkout concurrently. Before assignment, inspect active workers, worktrees, branches, claimed file and semantic scopes, and the clone's shared [local workspace state](local-workspace-state.md) for overlap.
+Parallel production edits use separate worktrees or equivalently isolated workspaces based on the same exact revision. Never let multiple workers edit one shared checkout concurrently. Before assignment, inspect active workers, worktrees (`git worktree list`), branches, and claimed file and semantic scopes for overlap.
 
-Record each worker's bounded scope, base revision, and non-secret workspace identity on the item as a [claim](work-claims.md). Branch names and worker messages alone are not durable ownership.
+Record each worker's bounded scope, base revision, branch, and worktree on the item as a [claim](work-claims.md). Branch names and worker messages alone are not durable ownership.
 
 Workers do not use shared stash state, reset another workspace, rewrite shared history, or clean up another worker's files. Shared databases and listen ports need per-worker names. How a language's build cache, package store, or test runner behaves across worktrees is a consuming-repo problem — do not encode language-specific slot wrappers in this kernel.
 

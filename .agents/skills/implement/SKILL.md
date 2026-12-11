@@ -35,12 +35,13 @@ A tier is blast radius, not diff size. When two look defensible, pick the lower 
 
 ## Implement, prove, compress
 
-Every implementation worktree, including direct work, requires the [local workspace record](../../references/local-workspace-state.md) before edits. Keep the default checkout untouched until landing.
+Keep the default checkout untouched until landing.
 
 - DO implement the accepted outcome only.
 - DO add outcome-appropriate proof: fail-before/pass-after at the visible boundary for a defect; equivalence, integration, and dependency-boundary proof for a refactor; reachability plus tests for a deletion; a usable downstream seam for enabling work.
 - DO follow [execution efficiency](../../references/execution-efficiency.md): short handoffs, no recap, do not open the review protocol.
 - DO isolate with `.agents/scripts/issue_worktree.sh add <n>`.
+- DO push the work branch to the remote at every coherent commit, without asking ([push rule](../../references/work-claims.md#push-every-coherent-commit)).
 - DO check the [task packet](../../references/task-packet.md) for your model lane.
 - DO return to specification if the outcome, scope, or authority is still unclear.
 - DO name an external dependency that blocks progress.
