@@ -7,7 +7,7 @@
       flat
       dense
       round
-      :icon="playing ? 'pause' : 'play_arrow'"
+      :icon="playing ? 'graphic_eq' : 'play_arrow'"
       data-testid="chat-voice-note-play"
       :aria-label="
         playing ? $t('a11y.pauseVoiceNote') : $t('a11y.playVoiceNote')

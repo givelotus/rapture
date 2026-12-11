@@ -69,7 +69,7 @@
             @click="select('pinClick')"
           >
             <template #avatar>
-              <UiIcon name="push_pin" size="xs" />
+              <UiIcon name="tag" size="xs" />
             </template>
             {{
               isPinned ? $t('chatMessageMenu.unpin') : $t('chatMessageMenu.pin')
@@ -124,7 +124,7 @@
             @click="select('recallClick')"
           >
             <template #avatar>
-              <UiIcon name="delete_forever" size="xs" color="negative" />
+              <UiIcon name="delete_outline" size="xs" color="negative" />
             </template>
             {{ $t('chatMessageMenu.deleteForEveryone') }}
           </UiListItem>
@@ -136,7 +136,7 @@
             @click="select('adminDeleteClick')"
           >
             <template #avatar>
-              <UiIcon name="gavel" size="xs" color="negative" />
+              <UiIcon name="block" size="xs" color="negative" />
             </template>
             {{ $t('chatMessageMenu.adminDelete') }}
           </UiListItem>

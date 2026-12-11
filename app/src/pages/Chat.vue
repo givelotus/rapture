@@ -202,7 +202,7 @@
           class="chat-pinned-banner q-px-md q-py-xs row items-center no-wrap q-gutter-x-xs"
           data-testid="chat-pinned-banner"
         >
-          <UiIcon name="push_pin" size="16px" color="primary" />
+          <UiIcon name="tag" size="16px" color="primary" />
           <template v-if="!pinnedBannerCollapsed">
             <button
               type="button"
@@ -244,7 +244,7 @@
               dense
               round
               size="sm"
-              icon="push_pin"
+              icon="tag"
               data-testid="chat-pinned-banner-unpin"
               :aria-label="$t('chat.unpinMessage')"
               @click="
@@ -603,7 +603,7 @@ import ChatBannerStack from '../components/chat/ChatBannerStack.vue'
 import ChatInput, {
   type EditingMessageTarget,
 } from '../components/chat/ChatInput.vue'
-import { projectConversationActions } from '../stores/chats'
+import { projectConversationActions } from '../utils/conversation-actions'
 import { messageItems } from '../utils/message-items'
 import BlackjackChallengeForm from '../components/chat/BlackjackChallengeForm.vue'
 import RpsChallengeForm from '../components/chat/RpsChallengeForm.vue'
