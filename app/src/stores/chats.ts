@@ -209,6 +209,12 @@ import {
   sameCanonicalAddress,
 } from '../utils/own-address'
 import { shortAddress } from '../utils/short-address'
+import {
+  mentionsSelf,
+  stripCanonicalMentionMarkup,
+  type MentionCandidate,
+  type SelfIdentityFacts,
+} from '../utils/mentions'
 import { captureOutgoingApplicationAuthorization } from '../utils/outgoing-application-authorization'
 import { captureOutgoingFinancialOperations } from '../stealth-payments/outgoing'
 
@@ -509,6 +515,8 @@ export interface Conversation {
   mutedSetAt?: number
   /** Mute state changed locally and has not yet been noted to the self-mailbox. */
   mutedToNote?: boolean
+  /** Whether `@self` mentions in this conversation override local mute suppression (default `true`). */
+  notifyOnMentionWhenMuted?: boolean
   /** Timestamp (ms) when `membershipStatus` was last changed locally (LWW for group sync). */
   membershipStatusSetAt?: number
   /** Group membership status changed locally and has not yet been noted to the self-mailbox. */
@@ -531,6 +539,95 @@ export function isConversationMuted(
   now = Date.now(),
 ): boolean {
   return Boolean(conv?.mutedUntil && conv.mutedUntil > now)
+}
+
+export function isMentionMuteOverrideEnabled(
+  conv: Pick<Conversation, 'notifyOnMentionWhenMuted'> | null | undefined,
+): boolean {
+  return conv?.notifyOnMentionWhenMuted !== false
+}
+
+function buildConversationMentionCandidates(
+  conv: Conversation | undefined,
+): MentionCandidate[] {
+  if (!conv) return []
+  const contactsStore = useContactStore()
+  const candidates: MentionCandidate[] = []
+  const seen = new Set<string>()
+
+  const addEntry = (addressRaw: string | undefined, fallbackName?: string) => {
+    const addr = addressRaw?.trim()
+    if (!addr) return
+    const key = addr.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    const contact = contactsStore.isContact(addr)
+      ? contactsStore.getContact(addr)
+      : undefined
+    const name = contact?.profile?.name?.trim() || fallbackName?.trim() || addr
+    const username = contact?.profile?.username?.trim()
+    candidates.push({
+      address: addr,
+      displayName: name,
+      ...(username ? { username } : {}),
+      ...(contact?.profile?.avatar ? { avatar: contact.profile.avatar } : {}),
+    })
+  }
+
+  for (const member of conv.groupState?.roster ?? []) {
+    addEntry(member.address, (member as { displayName?: string }).displayName)
+  }
+  for (const participant of conv.participants ?? []) {
+    addEntry(participant)
+  }
+  return candidates
+}
+
+function resolveSelfMentionFacts(
+  conv: Conversation | undefined,
+  explicitOwnAddress?: string | null,
+): SelfIdentityFacts {
+  const myProfile = useProfileStore()
+  let ownAddress = explicitOwnAddress || myProfile.owner || null
+  if (!ownAddress && conv) {
+    const outbound = conv.messages.find(m => m.outbound && m.senderAddress)
+    if (outbound?.senderAddress) {
+      ownAddress = outbound.senderAddress
+    } else if (conv.kind !== 'group') {
+      const inbound = conv.messages.find(
+        m =>
+          !m.outbound &&
+          m.destinationAddress &&
+          isChainAddress(m.destinationAddress),
+      )
+      if (inbound?.destinationAddress) {
+        ownAddress = inbound.destinationAddress
+      }
+    }
+  }
+  let rosterDisplayName: string | undefined
+  if (ownAddress && conv?.groupState?.roster) {
+    const resolvedOwn = ownAddress
+    const selfMember = conv.groupState.roster.find(m =>
+      sameCanonicalAddress(m.address, resolvedOwn),
+    )
+    rosterDisplayName =
+      (
+        selfMember as { displayName?: string } | undefined
+      )?.displayName?.trim() || undefined
+  }
+  return {
+    address: ownAddress,
+    username: myProfile.profile?.username ?? null,
+    displayName: myProfile.profile?.name ?? rosterDisplayName ?? null,
+  }
+}
+
+function extractMessageTextForMentions(items: readonly MessageItem[]): string {
+  return joinConsecutiveTextItems([...items])
+    .filter((item): item is TextItem => item.type === 'text')
+    .map(item => item.text)
+    .join('\n')
 }
 
 export function muteReplaces(
@@ -593,6 +690,7 @@ import {
   indexOutboundDeliveryOwners,
   isAnotherMessage,
   isOwnMessage,
+  isUnreadReceived,
   isUntimedOutgoing,
   makeParticipantsKey,
   messageDestinationAddress,
@@ -3374,6 +3472,63 @@ export const useChatStore = defineStore('chats', {
     getMutedUntil: state => (conversationId: string) => {
       return state.conversations[conversationId]?.mutedUntil ?? 0
     },
+    getNotifyOnMentionWhenMuted: state => (conversationId: string) => {
+      return isMentionMuteOverrideEnabled(state.conversations[conversationId])
+    },
+    hasUnreadMention:
+      state =>
+      (addressOrId: string): boolean => {
+        let chat: Conversation | undefined
+        if (state.conversations && addressOrId in state.conversations) {
+          chat = state.conversations[addressOrId]
+        } else {
+          try {
+            const displayAddress = toChainDisplayAddress(addressOrId)
+            chat = peerThread(state.conversations, displayAddress)
+          } catch {
+            chat = undefined
+          }
+        }
+        if (
+          !chat ||
+          chat.totalUnreadMessages <= 0 ||
+          chat.id === state.activeConversationId
+        ) {
+          return false
+        }
+        const selfFacts = resolveSelfMentionFacts(chat)
+        if (
+          !selfFacts.address &&
+          !selfFacts.username &&
+          !selfFacts.displayName
+        ) {
+          return false
+        }
+        const candidates = buildConversationMentionCandidates(chat)
+        const actions = projectConversationActions(chat)
+        for (const message of chat.messages) {
+          if (!isUnreadReceived(chat, message, state.activeConversationId)) {
+            continue
+          }
+          if (actions.hiddenActionDigests.has(message.payloadDigest)) {
+            continue
+          }
+          const digestLower = (message.payloadDigest || '').toLowerCase()
+          if (actions.recalls.has(digestLower)) {
+            continue
+          }
+          const edits = actions.edits.get(digestLower)
+          const latestEdit =
+            edits && edits.length > 0 ? edits[edits.length - 1] : undefined
+          const effectiveText = latestEdit
+            ? latestEdit.text
+            : extractMessageTextForMentions(message.items)
+          if (mentionsSelf(effectiveText, selfFacts, candidates)) {
+            return true
+          }
+        }
+        return false
+      },
     getConversationsForAddress: state => (address: string) => {
       try {
         const canonical = toChainDisplayAddress(address)
@@ -3530,15 +3685,16 @@ export const useChatStore = defineStore('chats', {
       // If the message contains a structured email item, prioritize it over wire fallback text items
       const emailItem = items.find(it => it.type === 'email')
       const previewItem = emailItem || lastItem
+      const rawPreviewText = latestEdit
+        ? latestEdit.text
+        : pictures
+        ? pictures.text
+        : messageItems.previewText(previewItem)
       return {
         outbound: lastMessage.outbound,
         senderAddress: lastMessage.senderAddress,
         photos: pictures?.photos ?? 0,
-        text: latestEdit
-          ? latestEdit.text
-          : pictures
-          ? pictures.text
-          : messageItems.previewText(previewItem),
+        text: stripCanonicalMentionMarkup(rawPreviewText),
         // A record of a group invitation or membership change is previewed with the line the
         // chat shows for it, not the item's own protocol summary.
         systemLine: conversationSystemLine(
@@ -5634,6 +5790,17 @@ export const useChatStore = defineStore('chats', {
       if (conv.kind === 'group') {
         void this.syncGroupPushState(conversationId)
       }
+    },
+    setConversationMentionNotify({
+      conversationId,
+      enabled,
+    }: {
+      conversationId: string
+      enabled: boolean
+    }): void {
+      const conv = this.conversations[conversationId]
+      if (!conv) return
+      conv.notifyOnMentionWhenMuted = enabled
     },
     /**
      * The conversation was deleted, on another device of this account, with everything up to
@@ -8439,6 +8606,7 @@ export const useChatStore = defineStore('chats', {
           'Group mailbox epoch differs from authenticated certificate',
         )
       let addedCount = 0
+      const newlyAddedInbound: ChatMessage[] = []
 
       checkGroup()
       for (const row of fetched.messages) {
@@ -8609,11 +8777,97 @@ export const useChatStore = defineStore('chats', {
         recomputeChatAccounting(conv, this.activeConversationId)
         this.lastReceived = Math.max(this.lastReceived ?? 0, row.server_time_ms)
         conv.groupState.lastSyncedSeq = row.server_seq
+        if (!isOutbound) {
+          newlyAddedInbound.push(chatMsg)
+        }
         addedCount += 1
       }
 
       checkGroup()
       await this.flushPersistence?.()
+
+      const isFocused =
+        typeof document !== 'undefined' &&
+        typeof document.hasFocus === 'function'
+          ? document.hasFocus()
+          : false
+      if (
+        newlyAddedInbound.length > 0 &&
+        !isFocused &&
+        conv.id !== this.activeConversationId
+      ) {
+        const actions = projectConversationActions(conv)
+        const notifiable = newlyAddedInbound.filter(msg => {
+          if (actions.hiddenActionDigests.has(msg.payloadDigest)) return false
+          if (actions.recalls.has((msg.payloadDigest || '').toLowerCase())) {
+            return false
+          }
+          if (msg.items.every(item => item.type === 'group-system-event')) {
+            return false
+          }
+          return conv.lastRead < msg.serverTime
+        })
+        if (notifiable.length > 0) {
+          const selfFacts = resolveSelfMentionFacts(conv, ownAddress)
+          const groupCandidates = buildConversationMentionCandidates(conv)
+          const mentioningSelf = notifiable.filter(msg => {
+            const digestLower = (msg.payloadDigest || '').toLowerCase()
+            const edits = actions.edits.get(digestLower)
+            const latestEdit =
+              edits && edits.length > 0 ? edits[edits.length - 1] : undefined
+            const effectiveText = latestEdit
+              ? latestEdit.text
+              : extractMessageTextForMentions(msg.items)
+            return mentionsSelf(effectiveText, selfFacts, groupCandidates)
+          })
+          const muted = isConversationMuted(conv)
+          const targetMsg = muted
+            ? isMentionMuteOverrideEnabled(conv)
+              ? mentioningSelf[mentioningSelf.length - 1]
+              : undefined
+            : mentioningSelf[mentioningSelf.length - 1] ??
+              (notifiable.length === 1 ? notifiable[0] : undefined)
+
+          if (targetMsg) {
+            const contacts = useContactStore()
+            const senderContact = contacts.isContact(targetMsg.senderAddress)
+              ? contacts.getContact(targetMsg.senderAddress)
+              : undefined
+            const rosterSender = conv.groupState?.roster?.find(m =>
+              sameCanonicalAddress(m.address, targetMsg.senderAddress),
+            )
+            const senderLabel =
+              senderContact?.profile?.name?.trim() ||
+              (
+                rosterSender as { displayName?: string } | undefined
+              )?.displayName?.trim() ||
+              shortAddress(targetMsg.senderAddress)
+            const groupTitle = conv.name?.trim() || 'Group'
+            const digestLower = (targetMsg.payloadDigest || '').toLowerCase()
+            const edits = actions.edits.get(digestLower)
+            const latestEdit =
+              edits && edits.length > 0 ? edits[edits.length - 1] : undefined
+            const rawBody = latestEdit
+              ? latestEdit.text
+              : extractMessageTextForMentions(targetMsg.items) ||
+                messageItems.previewText(
+                  targetMsg.items[targetMsg.items.length - 1],
+                )
+            acknowledgeServiceWorkerWakeupHandled()
+            desktopNotify(
+              `${senderLabel} (${groupTitle})`,
+              stripCanonicalMentionMarkup(rawBody),
+              senderContact?.profile?.avatar ?? '',
+              async () =>
+                this.setActiveConversation(conv.id, {
+                  requestFocus: true,
+                }),
+              targetMsg.payloadDigest,
+            )
+          }
+        }
+      }
+
       return addedCount
     },
     /**
@@ -9742,11 +9996,21 @@ export const useChatStore = defineStore('chats', {
         const conv = stored.conversationId
           ? this.conversations[stored.conversationId]
           : undefined
-        if (!isConversationMuted(conv) && contact?.notify !== false) {
+        const muted = isConversationMuted(conv)
+        let mentionOverridesMute = false
+        if (muted && isMentionMuteOverrideEnabled(conv)) {
+          const ownAddr = await getOwnCanonicalAddress()
+          mentionOverridesMute = mentionsSelf(
+            textItem.text,
+            resolveSelfMentionFacts(conv, ownAddr),
+            buildConversationMentionCandidates(conv),
+          )
+        }
+        if ((!muted && contact?.notify !== false) || mentionOverridesMute) {
           acknowledgeServiceWorkerWakeupHandled()
           desktopNotify(
             senderName,
-            body,
+            stripCanonicalMentionMarkup(body),
             contact?.profile?.avatar ?? '',
             async () =>
               this.setActiveConversation(stored.conversationId!, {

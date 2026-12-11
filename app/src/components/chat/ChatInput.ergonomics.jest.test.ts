@@ -281,3 +281,93 @@ describe('ChatInput Wave 4 edit bar & voice-note recording', () => {
     }
   })
 })
+
+describe('ChatInput @mention autocomplete (Wave 5 C7)', () => {
+  const candidates = [
+    {
+      address: '0x1111111111111111111111111111111111111111',
+      displayName: 'Alice Nakamoto',
+      username: 'alice',
+    },
+    {
+      address: '0x2222222222222222222222222222222222222222',
+      displayName: 'Bob Builder',
+      username: 'bob',
+    },
+    {
+      address: '0x3333333333333333333333333333333333333333',
+      displayName: 'Charlie',
+      username: 'charlie',
+    },
+  ]
+
+  it('opens on @ in groups, ignores email addresses, navigates via ArrowDown/ArrowUp/Enter/Tab, and supports click & Escape', async () => {
+    const wrapper = mount(ChatInput, {
+      global: globalOptions,
+      props: {
+        groupMode: true,
+        message: 'email alice@example.com',
+        mentionCandidates: candidates,
+      },
+    })
+
+    // Email address never triggers mention popup
+    expect(wrapper.find('[data-testid="chat-mention-popup"]').exists()).toBe(
+      false,
+    )
+
+    // Typing @ after whitespace opens listbox with all 3 candidates
+    await wrapper.setProps({ message: 'Hey @' })
+    const popup = wrapper.get('[data-testid="chat-mention-popup"]')
+    expect(popup.attributes('role')).toBe('listbox')
+    let options = wrapper.findAll('[data-testid="chat-mention-option"]')
+    expect(options).toHaveLength(3)
+    expect(options[0].attributes('aria-selected')).toBe('true')
+
+    // ArrowDown selects second candidate (Bob Builder), Enter inserts canonical token without sending
+    const input = wrapper.get('input')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    options = wrapper.findAll('[data-testid="chat-mention-option"]')
+    expect(options[1].attributes('aria-selected')).toBe('true')
+
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('sendMessage')).toBeUndefined()
+    const updates = wrapper.emitted('update:message')!
+    expect(updates[updates.length - 1]).toEqual([
+      'Hey @[Bob Builder](mention:0x2222222222222222222222222222222222222222) ',
+    ])
+
+    // Filtering as you type + Tab selection
+    await wrapper.setProps({ message: 'Hey @cha' })
+    options = wrapper.findAll('[data-testid="chat-mention-option"]')
+    expect(options).toHaveLength(1)
+    expect(options[0].text()).toContain('Charlie')
+    await input.trigger('keydown', { key: 'Tab' })
+    const afterTab = wrapper.emitted('update:message')!
+    expect(afterTab[afterTab.length - 1]).toEqual([
+      'Hey @[Charlie](mention:0x3333333333333333333333333333333333333333) ',
+    ])
+
+    // Click selection
+    await wrapper.setProps({ message: '@al' })
+    await wrapper.get('[data-testid="chat-mention-option"]').trigger('click')
+    const afterClick = wrapper.emitted('update:message')!
+    expect(afterClick[afterClick.length - 1]).toEqual([
+      '@[Alice Nakamoto](mention:0x1111111111111111111111111111111111111111) ',
+    ])
+
+    // Escape dismisses popup without canceling an active edit
+    await wrapper.setProps({
+      editingMessage: { payloadDigest: 'a'.repeat(64), text: 'Original' },
+      message: 'Updated @bo',
+    })
+    expect(wrapper.find('[data-testid="chat-mention-popup"]').exists()).toBe(
+      true,
+    )
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[data-testid="chat-mention-popup"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.emitted('cancelEdit')).toBeUndefined()
+  })
+})

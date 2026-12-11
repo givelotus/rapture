@@ -31,11 +31,19 @@ jest.mock('src/stores/contacts', () => ({
   }),
 }))
 
+let mockMentionOverrideEnabled = true
+const mockSetConversationMentionNotify = jest.fn(
+  ({ enabled }: { conversationId: string; enabled: boolean }) => {
+    mockMentionOverrideEnabled = enabled
+  },
+)
 jest.mock('src/stores/chats', () => ({
   useChatStore: () => ({
     isMuted: () => false,
     setConversationMute: jest.fn(),
     getConversationsForAddress: () => [],
+    getNotifyOnMentionWhenMuted: () => mockMentionOverrideEnabled,
+    setConversationMentionNotify: mockSetConversationMentionNotify,
   }),
 }))
 
@@ -337,5 +345,20 @@ describe('ChatInfoView contact profile display and actions', () => {
     expect(
       pinned.find('[data-test="info-contact-username-reassigned"]').exists(),
     ).toBe(false)
+  })
+
+  it('toggles Notify on @mentions when muted preference for the selected conversation (Wave 5 C7)', async () => {
+    mockMentionOverrideEnabled = true
+    mockSetConversationMentionNotify.mockClear()
+    const convId = '22222222-2222-4222-8222-222222222222'
+    const wrapper = mountView({ conversationId: convId })
+    const row = wrapper.get('[data-test="chat-info-mention-override-row"]')
+    expect(row.text()).toContain('chatRightDrawer.notifyOnMentionsWhenMuted')
+
+    await row.trigger('click')
+    expect(mockSetConversationMentionNotify).toHaveBeenCalledWith({
+      conversationId: convId,
+      enabled: false,
+    })
   })
 })
