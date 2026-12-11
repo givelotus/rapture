@@ -1,10 +1,12 @@
-import { encodeCanonical, isMimeType, MAX_PLUGIN_ITEM_PAYLOAD_BYTES } from '@frank/codec'
+import { isMimeType, MAX_PLUGIN_ITEM_PAYLOAD_BYTES } from '@frank/codec'
 import type { BlobItem } from '@frank/cashweb/types/messages'
+import { cborItemCodec, opt, req, text, type Field } from '@frank/cashweb/message-items/cbor-fields'
 import {
   MessageItemDecodeError,
   MessageItemEncodeError,
   type MessageItemDecodeContext,
 } from '@frank/cashweb/message-items/registry'
+import { refine } from '../shared/application-payload'
 
 /** Largest attachment. The CBOR map (header, keys, byte-string header and a filename of up to
  * 128 characters) always fits `MAX_PLUGIN_ITEM_PAYLOAD_BYTES` below this. */
@@ -25,10 +27,7 @@ export function sanitizeBlobFilename(name: string): string | undefined {
   const cleaned = [
     ...base
       .normalize('NFC')
-      .replace(
-        /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\ufffd]/gu,
-        '',
-      )
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\ufffd]/gu, '')
       .replace(/^[\s.]+|\s+$/g, ''),
   ]
     .slice(0, MAX_BLOB_FILENAME_CHARS)
@@ -41,22 +40,47 @@ function isCleanFilename(value: unknown): value is string {
   return typeof value === 'string' && sanitizeBlobFilename(value) === value
 }
 
+const rawBytesField: Field<Uint8Array> = {
+  enc: (v, path) => {
+    if (!(v instanceof Uint8Array) || v.length > MAX_BLOB_BYTES)
+      throw new Error(`${path}: expected attachment bytes within ${MAX_BLOB_BYTES}`)
+    return Uint8Array.from(v)
+  },
+  dec: (v, path) => {
+    if (!(v instanceof Uint8Array) || v.length > MAX_BLOB_BYTES)
+      throw new Error(`${path}: expected attachment bytes within ${MAX_BLOB_BYTES}`)
+    return Uint8Array.from(v)
+  },
+}
+
+const filenameField = refine(text, (v, path) => {
+  if (!isCleanFilename(v))
+    throw new Error(`${path}: expected a sanitized filename of at most 128 characters`)
+})
+
+interface BlobCborBody {
+  type: 'blob'
+  data: Uint8Array
+  filename?: string
+}
+
+const innerCodec = cborItemCodec<BlobCborBody>('blob', {
+  data: req(0, rawBytesField),
+  filename: opt(1, filenameField),
+})
+
 export const blobCodec = {
   encode(item: BlobWithFilename): Uint8Array {
     if (
       item.type !== 'blob' ||
       !isMimeType(item.mimeType) ||
-      !(item.data instanceof Uint8Array) ||
-      item.data.length > MAX_BLOB_BYTES ||
-      (item.filename !== undefined && !isCleanFilename(item.filename))
+      !(item.data instanceof Uint8Array)
     )
       throw new MessageItemEncodeError(
         'blob',
         'expected native bytes within the size limit, a canonical MIME type and an optional sanitized filename of at most 128 characters',
       )
-    const map = new Map<number, Uint8Array | string>([[0, Uint8Array.from(item.data)]])
-    if (item.filename !== undefined) map.set(1, item.filename)
-    const encoded = encodeCanonical(map)
+    const encoded = innerCodec.encode(item)
     if (encoded.length > MAX_PLUGIN_ITEM_PAYLOAD_BYTES)
       throw new MessageItemEncodeError('blob', 'encoded blob exceeds 512 KiB')
     return encoded
@@ -71,22 +95,12 @@ export const blobCodec = {
         'blob',
         'expected a canonical CBOR map within 512 KiB and a canonical MIME type',
       )
-    const map = context.budget.decodeCbor(data, 'blob')
-    if (!(map instanceof Map)) throw new MessageItemDecodeError('blob', 'expected a map')
-    for (const key of map.keys())
-      if (key !== 0n && key !== 1n)
-        throw new MessageItemDecodeError('blob', `unknown key ${String(key)}`)
-    const bytes = map.get(0n)
-    const filename = map.get(1n)
-    if (!(bytes instanceof Uint8Array) || bytes.length > MAX_BLOB_BYTES)
-      throw new MessageItemDecodeError('blob', 'expected attachment bytes within the size limit')
-    if (filename !== undefined && !isCleanFilename(filename))
-      throw new MessageItemDecodeError('blob', 'expected a sanitized filename of at most 128 characters')
+    const decoded = innerCodec.decode(data, context)
     return {
       type: 'blob',
       mimeType: context.mimeType,
-      data: Uint8Array.from(bytes),
-      ...(filename === undefined ? {} : { filename }),
+      data: decoded.data,
+      ...(decoded.filename === undefined ? {} : { filename: decoded.filename }),
     }
   },
 }
