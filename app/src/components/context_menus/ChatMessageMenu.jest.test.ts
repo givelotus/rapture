@@ -100,4 +100,39 @@ describe('ChatMessageMenu.vue', () => {
     await vm.copyMessage()
     expect(copyToClipboard).toHaveBeenCalledWith('digest-xyz')
   })
+
+  it('exposes quick-react bar, pin, edit, and delete-for-everyone / admin-delete for canonical digests', async () => {
+    const canonical = 'a'.repeat(64)
+    const wrapper = mountMenu({
+      payloadDigest: canonical,
+      canPin: true,
+      canEdit: true,
+      canDeleteForEveryone: true,
+      activeReactions: ['👍'],
+    })
+    const vm = wrapper.vm as any
+    expect(vm.canReact).toBe(true)
+    expect(vm.canPinMessage).toBe(true)
+    expect(vm.canEditMessage).toBe(true)
+    expect(vm.canRecallAuthor).toBe(true)
+    expect(vm.quickEmojis).toEqual(['👍', '❤️', '😂', '😮', '😢', '🙏'])
+
+    vm.chooseReaction('❤️')
+    expect(wrapper.emitted('reactClick')).toEqual([['❤️']])
+
+    vm.select('pinClick')
+    expect(wrapper.emitted('pinClick')).toHaveLength(1)
+
+    vm.select('editClick')
+    expect(wrapper.emitted('editClick')).toHaveLength(1)
+
+    vm.select('recallClick')
+    expect(wrapper.emitted('recallClick')).toHaveLength(1)
+
+    const adminWrapper = mountMenu({
+      payloadDigest: canonical,
+      canAdminDelete: true,
+    })
+    expect((adminWrapper.vm as any).canRecallAdmin).toBe(true)
+  })
 })

@@ -196,6 +196,86 @@
             />
           </div>
         </div>
+        <!-- Collapsible Pinned Message Banner -->
+        <div
+          v-if="activePinnedDigest"
+          class="chat-pinned-banner q-px-md q-py-xs row items-center no-wrap q-gutter-x-xs"
+          data-testid="chat-pinned-banner"
+        >
+          <UiIcon name="tag" size="16px" color="primary" />
+          <template v-if="!pinnedBannerCollapsed">
+            <button
+              type="button"
+              class="chat-pinned-banner__jump col text-left"
+              data-testid="chat-pinned-banner-jump"
+              @click="scrollToPinnedMessage"
+            >
+              <div class="text-caption text-weight-bold text-primary">
+                {{
+                  visiblePinnedDigests.length > 1
+                    ? $t('chat.pinnedMessagesCount', {
+                        index: effectivePinnedIndex + 1,
+                        total: visiblePinnedDigests.length,
+                      })
+                    : $t('chat.pinnedMessageLabel')
+                }}
+              </div>
+              <div
+                class="text-caption ellipsis"
+                data-testid="chat-pinned-banner-preview"
+              >
+                {{ activePinnedPreview }}
+              </div>
+            </button>
+            <UiButton
+              v-if="visiblePinnedDigests.length > 1"
+              flat
+              dense
+              round
+              size="sm"
+              icon="expand_more"
+              data-testid="chat-pinned-banner-next"
+              :aria-label="$t('chat.nextPinnedMessage')"
+              @click="cyclePinnedBanner"
+            />
+            <UiButton
+              v-if="canPinInCurrentChat"
+              flat
+              dense
+              round
+              size="sm"
+              icon="tag"
+              data-testid="chat-pinned-banner-unpin"
+              :aria-label="$t('chat.unpinMessage')"
+              @click="
+                handlePinAction({
+                  payloadDigest: activePinnedDigest,
+                  action: 'unpin',
+                })
+              "
+            />
+            <UiButton
+              flat
+              dense
+              round
+              size="sm"
+              icon="close"
+              data-testid="chat-pinned-banner-collapse"
+              :aria-label="$t('chat.collapsePinnedBanner')"
+              @click="pinnedBannerCollapsed = true"
+            />
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="chat-pinned-banner__jump col text-left text-caption text-primary"
+              data-testid="chat-pinned-banner-expand"
+              @click="pinnedBannerCollapsed = false"
+            >
+              {{ $t('chat.expandPinnedBanner') }}
+            </button>
+          </template>
+        </div>
       </div>
       <email-thread-view
         v-if="isEmailThread"
@@ -258,6 +338,17 @@
                   :style="messageScrollMarginStyle"
                   :ref="msg.payloadDigest"
                   :focus-after-retry="focusComposerAfterRetry"
+                  :reactions="messageReactions(msg.payloadDigest)"
+                  :edited-text="messageEditedText(msg.payloadDigest)"
+                  :is-edited="isMessageEdited(msg.payloadDigest)"
+                  :recall-info="messageRecallInfo(msg.payloadDigest)"
+                  :is-pinned="isMessagePinned(msg.payloadDigest)"
+                  :can-pin="canPinInCurrentChat"
+                  :can-admin-delete="canAdminDeleteInCurrentChat"
+                  :system-event-authorized="
+                    isSystemEventAuthorized(msg.payloadDigest)
+                  "
+                  :own-address="ownAddress"
                   @replyClicked="({ payloadDigest }) => setReply(payloadDigest)"
                   @forwardClicked="handleForwardClicked"
                   @replyDivClick="scrollToMessage"
@@ -265,6 +356,10 @@
                   @openReader="openArticleReader"
                   @playAgain="blackjackDialog = true"
                   @senderClicked="openSenderProfile"
+                  @reactClicked="handleReactionAction"
+                  @pinClicked="handlePinAction"
+                  @editClicked="startMessageEdit"
+                  @recallClicked="handleRecallAction"
                 />
               </template>
             </div>
@@ -457,6 +552,7 @@
       <chat-input
         :group-mode="conversation?.kind === 'group'"
         :group-write-price="groupWritePriceLabel"
+        :editing-message="editingMessage"
         @giveLotusClicked="$emit('giveLotusClicked')"
         @blackjackClicked="blackjackDialog = true"
         @mentalPokerClicked="sendMentalPokerChallenge"
@@ -484,6 +580,8 @@
         @resetStampDefault="resetStampDefault"
         @sendMessage="sendMessage"
         @sendFollowUp="sendFollowUpItems"
+        @submitEdit="submitMessageEdit"
+        @cancelEdit="cancelMessageEdit"
       />
     </UiFooter>
   </div>
@@ -502,7 +600,11 @@ import EmailThreadView, {
   type EmailReply,
 } from '../components/chat/email/EmailThreadView.vue'
 import ChatBannerStack from '../components/chat/ChatBannerStack.vue'
-import ChatInput from '../components/chat/ChatInput.vue'
+import ChatInput, {
+  type EditingMessageTarget,
+} from '../components/chat/ChatInput.vue'
+import { projectConversationActions } from '../utils/conversation-actions'
+import { messageItems } from '../utils/message-items'
 import BlackjackChallengeForm from '../components/chat/BlackjackChallengeForm.vue'
 import RpsChallengeForm from '../components/chat/RpsChallengeForm.vue'
 import ArticleReaderPane from '../components/chat/ArticleReaderPane.vue'
@@ -804,6 +906,10 @@ export default defineComponent({
       swapDialog: false,
       forwardDialogOpen: false,
       messageToForward: null as ChatMessage | null,
+      editingMessage: null as EditingMessageTarget | null,
+      savedDraftBeforeEdit: '' as string,
+      pinnedBannerCollapsed: false,
+      pinnedCursorOffset: 0,
       // Automatic dealer steps already attempted in this page session.
       blackjackAttempted: new Set<string>(),
       // An own undelivered hand message is being resumed; no automatic step meanwhile.
@@ -2081,6 +2187,183 @@ export default defineComponent({
     openSwapDialog() {
       this.swapDialog = true
     },
+    messageReactions(payloadDigest: string) {
+      return (
+        this.conversationActions.reactions.get(
+          (payloadDigest || '').toLowerCase(),
+        ) ?? []
+      )
+    },
+    messageEditedText(payloadDigest: string): string | undefined {
+      const list = this.conversationActions.edits.get(
+        (payloadDigest || '').toLowerCase(),
+      )
+      return list && list.length > 0 ? list[list.length - 1].text : undefined
+    },
+    isMessageEdited(payloadDigest: string): boolean {
+      const list = this.conversationActions.edits.get(
+        (payloadDigest || '').toLowerCase(),
+      )
+      return Boolean(list && list.length > 0)
+    },
+    messageRecallInfo(payloadDigest: string) {
+      return this.conversationActions.recalls.get(
+        (payloadDigest || '').toLowerCase(),
+      )
+    },
+    isMessagePinned(payloadDigest: string): boolean {
+      const lower = (payloadDigest || '').toLowerCase()
+      return this.visiblePinnedDigests.some(d => d.toLowerCase() === lower)
+    },
+    isSystemEventAuthorized(payloadDigest: string): boolean {
+      return this.conversationActions.authorizedSystemEvents.has(payloadDigest)
+    },
+    scrollToPinnedMessage() {
+      const digest = this.activePinnedDigest
+      if (!digest) return
+      const found = this.messages.find(
+        m => m.payloadDigest.toLowerCase() === digest.toLowerCase(),
+      )
+      this.scrollToMessage(found ? found.payloadDigest : digest)
+    },
+    cyclePinnedBanner() {
+      if (this.visiblePinnedDigests.length <= 1) return
+      this.pinnedCursorOffset =
+        (this.pinnedCursorOffset + 1) % this.visiblePinnedDigests.length
+    },
+    async handleReactionAction({
+      payloadDigest,
+      emoji,
+    }: {
+      payloadDigest: string
+      emoji: string
+    }) {
+      if (!payloadDigest || !emoji) return
+      const own = this.ownAddress
+      const pills = this.messageReactions(payloadDigest)
+      const current = pills.find(p => p.emoji === emoji)
+      const alreadyReacted = Boolean(
+        own && current?.senders.some(s => sameCanonicalAddress(s, own)),
+      )
+      await this.sendFollowUpItems({
+        items: [
+          {
+            type: 'reaction',
+            targetDigest: payloadDigest.toLowerCase(),
+            emoji,
+            action: alreadyReacted ? 'remove' : 'add',
+          },
+        ],
+        stampValueWei: 0n,
+      })
+    },
+    async handlePinAction({
+      payloadDigest,
+      action,
+    }: {
+      payloadDigest: string
+      action: 'pin' | 'unpin'
+    }) {
+      if (!payloadDigest || !this.canPinInCurrentChat) return
+      const items: MessageItem[] = [
+        {
+          type: 'message-pin',
+          targetDigest: payloadDigest.toLowerCase(),
+          action,
+        },
+      ]
+      if (this.conversation?.kind === 'group' && action === 'pin') {
+        items.push({
+          type: 'group-system-event',
+          kind: 'message-pinned',
+          ...(this.conversation.groupState?.epoch !== undefined
+            ? { epoch: this.conversation.groupState.epoch }
+            : {}),
+        })
+      }
+      if (action === 'pin') {
+        this.pinnedBannerCollapsed = false
+        this.pinnedCursorOffset = 0
+      }
+      await this.sendFollowUpItems({ items, stampValueWei: 0n })
+    },
+    startMessageEdit({
+      payloadDigest,
+      text,
+    }: {
+      payloadDigest: string
+      text: string
+    }) {
+      if (!payloadDigest) return
+      if (!this.editingMessage) {
+        this.savedDraftBeforeEdit = this.message
+      }
+      this.editingMessage = { payloadDigest, text }
+      this.replyDigest = null
+      this.restoringDraft = true
+      this.message = text
+      this.restoringDraft = false
+      void this.$nextTick(() => this.focusComposeNow(true))
+    },
+    cancelMessageEdit() {
+      if (!this.editingMessage) return
+      const restored = this.savedDraftBeforeEdit
+      this.editingMessage = null
+      this.savedDraftBeforeEdit = ''
+      this.restoringDraft = true
+      this.message = restored
+      this.restoringDraft = false
+    },
+    async submitMessageEdit({
+      payloadDigest,
+      text,
+    }: {
+      payloadDigest: string
+      text: string
+    }) {
+      const trimmed = text.trim()
+      if (!payloadDigest || !trimmed) return
+      const sent = await this.sendFollowUpItems({
+        items: [
+          {
+            type: 'message-edit',
+            targetDigest: payloadDigest.toLowerCase(),
+            text: trimmed,
+          },
+        ],
+        stampValueWei: 0n,
+      })
+      if (sent) {
+        const restored = this.savedDraftBeforeEdit
+        this.editingMessage = null
+        this.savedDraftBeforeEdit = ''
+        this.restoringDraft = true
+        this.message = restored
+        this.restoringDraft = false
+      }
+    },
+    async handleRecallAction({
+      payloadDigest,
+      reason,
+    }: {
+      payloadDigest: string
+      reason: 'author-delete' | 'admin-delete'
+    }) {
+      if (!payloadDigest) return
+      if (this.editingMessage?.payloadDigest === payloadDigest) {
+        this.cancelMessageEdit()
+      }
+      await this.sendFollowUpItems({
+        items: [
+          {
+            type: 'message-recall',
+            targetDigest: payloadDigest.toLowerCase(),
+            reason,
+          },
+        ],
+        stampValueWei: 0n,
+      })
+    },
     // Shows the preparation stage of a send in the composer status line, translated --
     // only when a background on-chain funding transaction is genuinely in-flight.
     showStampPreparation(progress: DirectMessagePreparationProgress) {
@@ -2960,6 +3243,81 @@ export default defineComponent({
     messages(): ChatMessage[] {
       return this.conversation?.messages ?? []
     },
+    conversationActions() {
+      return projectConversationActions(this.conversation)
+    },
+    isCurrentUserGroupAdmin(): boolean {
+      if (
+        this.conversation?.kind !== 'group' ||
+        !this.conversation.groupState ||
+        !this.ownAddress
+      ) {
+        return false
+      }
+      return (
+        this.conversation.groupState.roster?.some(
+          m =>
+            m.role === 'admin' &&
+            sameCanonicalAddress(m.address, this.ownAddress),
+        ) === true
+      )
+    },
+    canPinInCurrentChat(): boolean {
+      if (!this.conversation) return true
+      if (this.conversation.kind === 'group') {
+        return (
+          this.conversation.membershipStatus === 'joined' &&
+          this.isCurrentUserGroupAdmin
+        )
+      }
+      return !this.isEmailThread
+    },
+    canAdminDeleteInCurrentChat(): boolean {
+      return (
+        this.conversation?.kind === 'group' &&
+        this.conversation.membershipStatus === 'joined' &&
+        this.isCurrentUserGroupAdmin
+      )
+    },
+    visiblePinnedDigests(): string[] {
+      return this.conversationActions.pinnedDigests.filter(
+        d => !this.conversationActions.recalls.has(d.toLowerCase()),
+      )
+    },
+    effectivePinnedIndex(): number {
+      const len = this.visiblePinnedDigests.length
+      if (len === 0) return 0
+      const newestIdx = len - 1
+      return (((newestIdx - this.pinnedCursorOffset) % len) + len) % len
+    },
+    activePinnedDigest(): string | null {
+      if (this.visiblePinnedDigests.length === 0) return null
+      return this.visiblePinnedDigests[this.effectivePinnedIndex] ?? null
+    },
+    activePinnedPreview(): string {
+      const digest = this.activePinnedDigest
+      if (!digest) return ''
+      const edited = this.messageEditedText(digest)
+      if (edited) return edited
+      const target = this.messages.find(
+        m => m.payloadDigest.toLowerCase() === digest.toLowerCase(),
+      )
+      if (
+        !target ||
+        !Array.isArray(target.items) ||
+        target.items.length === 0
+      ) {
+        return digest.slice(0, 12)
+      }
+      const textItem = target.items.find(it => it.type === 'text')
+      if (textItem && textItem.type === 'text') return textItem.text
+      return messageItems.previewText(target.items[0])
+    },
+    visibleMessages(): ChatMessage[] {
+      const hidden = this.conversationActions.hiddenActionDigests
+      if (hidden.size === 0) return this.messages
+      return this.messages.filter(m => !hidden.has(m.payloadDigest))
+    },
     /** This is the account's active device (`stores/leader.ts`). */
     activeDevice(): boolean {
       return useLeaderStore().isActiveMaster
@@ -3035,15 +3393,15 @@ export default defineComponent({
     chunkedMessages() {
       // TODO: Improve stacking logic e.g. long durations between messages prevent stacking
       // TODO: Optimize this by progressively constructing it
-      if (!this.messages) {
+      if (!this.visibleMessages) {
         return []
       }
 
-      const length = Math.min(this.messages.length, this.messagesToShow)
-      const start = this.messages.length - length
-      const end = this.messages.length
+      const length = Math.min(this.visibleMessages.length, this.messagesToShow)
+      const start = this.visibleMessages.length - length
+      const end = this.visibleMessages.length
 
-      return this.messages.slice(start, end)
+      return this.visibleMessages.slice(start, end)
     },
     detachedActiveCallController(): WebRtcCallSessionController | null {
       void this.activeCallRegistryTick
@@ -3239,6 +3597,10 @@ export default defineComponent({
       // writer here raced the AppRuntime watcher that opens the selected conversation.
       void this.refreshMinimumStamp()
       // Another conversation opens on its newest message, wherever the last one was left.
+      this.editingMessage = null
+      this.savedDraftBeforeEdit = ''
+      this.pinnedBannerCollapsed = false
+      this.pinnedCursorOffset = 0
       this.followBottom = true
       this.$nextTick(() => this.pinScrollToBottom())
       const req = this.chatStore?.composeFocusRequest
@@ -3346,6 +3708,21 @@ export default defineComponent({
   height: auto !important;
   max-height: 100% !important;
   padding-bottom: 0 !important;
+}
+
+.chat-pinned-banner {
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+  background: var(--q-chat-pinned-bg, rgba(25, 118, 210, 0.06));
+}
+
+.chat-pinned-banner__jump {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
 }
 
 .chat-container > :deep(.q-page-container) {

@@ -319,7 +319,12 @@ it('prepares an ordinary binary file and composes exact bytes with its MIME type
     },
   ])
   expect(items).toEqual([
-    { type: 'blob', mimeType: 'application/octet-stream', data },
+    {
+      type: 'blob',
+      mimeType: 'application/octet-stream',
+      data,
+      filename: 'notes.bin',
+    },
   ])
   expect(shownAttachments(items)).toEqual([])
 })
@@ -350,5 +355,6 @@ it('shows a file reference as its name while the opaque file gets its own downlo
     type: 'blob',
     mimeType: 'application/octet-stream',
     data: Uint8Array.of(0, 255, 128),
+    filename: 'report.bin',
   })
 })

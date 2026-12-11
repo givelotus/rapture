@@ -10,14 +10,14 @@
  *
  * Pure constants and arithmetic: no wallet, no transport.
  */
-import type { MessageItem } from '@frank/cashweb/types/messages'
-import { MAX_DM_CIPHERTEXT_BYTES, MAX_MESSAGE_ITEMS_TOTAL } from '@frank/codec'
-import { utf8ByteLength } from '../message-item-plugins/text/long-text'
+import type { MessageItem } from "@frank/cashweb/types/messages";
+import { MAX_DM_CIPHERTEXT_BYTES, MAX_MESSAGE_ITEMS_TOTAL } from "@frank/codec";
+import { utf8ByteLength } from "../message-item-plugins/text/long-text";
 
 /** Counted for each item of a message on top of its content: a text item's frame adds 25 bytes
  * to its text; a blob's MIME header may be 127 bytes, so 192 covers its frame, and the note to self adds a few bytes per
  * item frame it holds. */
-export const DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES = 192
+export const DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES = 192;
 
 /**
  * The fields of a sealed message and of its note to self, at their widest, that are not counted
@@ -29,7 +29,7 @@ export const DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES = 192
  * 16 KiB leaves ample room. self-wallet-sync.jest.test.ts sends a message of exactly {@link
  * MAX_SEALED_MESSAGE_CONTENT_BYTES} with a reply, the widest subject and a wakeup card.
  */
-export const SEALED_MESSAGE_FIELDS_ALLOWANCE_BYTES = 16 * 1024
+export const SEALED_MESSAGE_FIELDS_ALLOWANCE_BYTES = 16 * 1024;
 
 /**
  * The most a sealed message's content may take: the sum, over its items, of each one's content
@@ -38,7 +38,7 @@ export const SEALED_MESSAGE_FIELDS_ALLOWANCE_BYTES = 16 * 1024
  * note to self.
  */
 export const MAX_SEALED_MESSAGE_CONTENT_BYTES =
-  MAX_DM_CIPHERTEXT_BYTES - SEALED_MESSAGE_FIELDS_ALLOWANCE_BYTES
+  MAX_DM_CIPHERTEXT_BYTES - SEALED_MESSAGE_FIELDS_ALLOWANCE_BYTES;
 
 /**
  * What `items` take of a sealed message, counted as {@link MAX_SEALED_MESSAGE_CONTENT_BYTES}
@@ -46,23 +46,28 @@ export const MAX_SEALED_MESSAGE_CONTENT_BYTES =
  * DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES} for every item. Other items count only their allowance;
  * the wallet still refuses, when it encodes them, a message they make too large.
  */
-export function sealedMessageContentBytes(items: readonly MessageItem[]): number {
-  let bytes = 0
+export function sealedMessageContentBytes(
+  items: readonly MessageItem[]
+): number {
+  let bytes = 0;
   for (const item of items) {
-    bytes += DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES
-    if (item.type === 'text') bytes += utf8ByteLength(item.text)
-    else if (item.type === 'blob') bytes += item.data.length
+    bytes += DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES;
+    if (item.type === "text") bytes += utf8ByteLength(item.text);
+    else if (item.type === "blob") bytes += item.data.length;
+    else if (item.type === "voice-note") bytes += item.data.length + 128;
   }
-  return bytes
+  return bytes;
 }
 
 /** Why `items` (with long texts already split into text items) cannot be one sealed message:
  * more items than a message holds, or more content than it carries. Undefined when they fit. */
-export function sealedMessageOverLimit(items: readonly MessageItem[]): string | undefined {
+export function sealedMessageOverLimit(
+  items: readonly MessageItem[]
+): string | undefined {
   if (items.length > MAX_MESSAGE_ITEMS_TOTAL)
-    return `it has ${items.length} items and a message holds at most ${MAX_MESSAGE_ITEMS_TOTAL}`
-  const bytes = sealedMessageContentBytes(items)
+    return `it has ${items.length} items and a message holds at most ${MAX_MESSAGE_ITEMS_TOTAL}`;
+  const bytes = sealedMessageContentBytes(items);
   if (bytes > MAX_SEALED_MESSAGE_CONTENT_BYTES)
-    return `it takes ${bytes} bytes and a sealed message carries at most ${MAX_SEALED_MESSAGE_CONTENT_BYTES}`
-  return undefined
+    return `it takes ${bytes} bytes and a sealed message carries at most ${MAX_SEALED_MESSAGE_CONTENT_BYTES}`;
+  return undefined;
 }

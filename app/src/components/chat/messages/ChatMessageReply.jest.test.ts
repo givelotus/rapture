@@ -231,4 +231,42 @@ describe('ChatMessageReply discriminated preview projection', () => {
     await wrapper.trigger('click')
     expect(wrapper.emitted('replyDivClick')).toEqual([[null]])
   })
+
+  it('renders voice note, file blob filename, and article previews', () => {
+    const voiceWrapper = mountPreview([
+      {
+        type: 'voice-note',
+        mimeType: 'audio/webm',
+        data: Uint8Array.of(1, 2),
+        durationMs: 14_000,
+        waveform: new Array(64).fill(20),
+      },
+    ])
+    expect(
+      voiceWrapper.get('[data-testid="reply-voice-note-preview"]').text(),
+    ).toBe('Voice message (0:14)')
+
+    const fileWrapper = mountPreview([
+      {
+        type: 'blob',
+        mimeType: 'application/pdf',
+        data: Uint8Array.of(1, 2),
+        filename: 'spec-v3.pdf',
+      },
+    ])
+    expect(fileWrapper.get('[data-testid="reply-file-preview"]').text()).toBe(
+      'spec-v3.pdf',
+    )
+
+    const articleWrapper = mountPreview([
+      {
+        type: 'application',
+        itemType: 'article-v1',
+        value: { title: 'Daily Driver Parity' },
+      },
+    ])
+    expect(
+      articleWrapper.get('[data-testid="reply-article-preview"]').text(),
+    ).toBe('Article: Daily Driver Parity')
+  })
 })

@@ -39,8 +39,13 @@
     </UiDialog>
 
     <!-- A record of a group invitation or membership change, not something said: one line. -->
+    <chat-message-system-event
+      v-if="payloadDigest && soleAuthorizedSystemEvent"
+      :item="soleAuthorizedSystemEvent"
+      :sender-address="message.senderAddress"
+    />
     <div
-      v-if="payloadDigest && systemLine"
+      v-else-if="payloadDigest && systemLine"
       class="chat-system-line text-caption text-center full-width q-my-xs"
       data-testid="chat-system-line"
       role="note"
@@ -140,176 +145,231 @@
                     :message="message"
                     :payload-digest="payloadDigest"
                     :index="index"
+                    :can-pin="canPin"
+                    :is-pinned="isPinned"
+                    :can-edit="canEditOwnMessage"
+                    :can-delete-for-everyone="canDeleteForEveryone"
+                    :can-admin-delete="canAdminDelete"
+                    :is-recalled="Boolean(recallInfo)"
+                    :active-reactions="activeReactionEmojis"
+                    :edited-text="editedText"
                     @replyClick="replyClicked({ address, payloadDigest })"
                     @forwardClick="forwardClicked({ address, payloadDigest })"
                     @txClick="transactionDialog = true"
                     @deleteClick="deleteDialog = true"
                     @resendClick="resend()"
                     @discardClick="confirmDiscard()"
+                    @reactClick="
+                      emoji => $emit('reactClicked', { payloadDigest, emoji })
+                    "
+                    @pinClick="
+                      $emit('pinClicked', {
+                        payloadDigest,
+                        action: isPinned ? 'unpin' : 'pin',
+                      })
+                    "
+                    @editClick="emitEditClicked()"
+                    @recallClick="
+                      $emit('recallClicked', {
+                        payloadDigest,
+                        reason: 'author-delete',
+                      })
+                    "
+                    @adminDeleteClick="
+                      $emit('recallClicked', {
+                        payloadDigest,
+                        reason: 'admin-delete',
+                      })
+                    "
                   />
+                  <div
+                    v-if="recallInfo"
+                    class="chat-message-recalled text-italic q-py-xs"
+                    data-testid="chat-message-recalled"
+                  >
+                    {{ recalledTombstoneText }}
+                  </div>
                   <!-- A long text travels as consecutive text items, shown as one text; `subIndex` is
           each shown item's first index in `message.items`. -->
-                  <template
-                    v-for="{ item, index: subIndex } in displayedItems"
-                    :key="subIndex"
-                  >
-                    <chat-message-reply
-                      v-if="item.type == 'reply'"
-                      :payload-digest="item.payloadDigest"
-                      @replyDivClick="handleReplyDivClick"
-                    />
-                    <chat-message-stealth
-                      v-else-if="item.type == 'stealth'"
-                      :amount="item.amount"
-                      :chain-id="item.chainId"
-                      :network-tag="item.networkTag"
-                      :amount-wei="item.amountWei"
-                      :ephemeral-pub-key="item.ephemeralPubKey"
-                      :transactions="item.transactions"
-                      :memo="item.memo"
-                      :outbound="message.outbound"
-                      :outbound-state="
-                        stealthTransactionGroups.find(
-                          group => group.itemIndex === subIndex,
-                        )?.state
-                      "
-                      :outbound-payment="
-                        stealthTransactionGroups.find(
-                          group => group.itemIndex === subIndex,
-                        )?.payment
-                      "
-                      :stamp-wei="
-                        message.outbound ? message.stampValueWei : undefined
-                      "
-                    />
-                    <chat-message-stealth
-                      v-else-if="
-                        item.type == 'stealth-asset' && stealthAssetCard(item)
-                      "
-                      v-bind="stealthAssetCard(item)!"
-                      :outbound="message.outbound"
-                      :outbound-state="
-                        message.outbound
-                          ? sentStealthAsset(item).state
-                          : undefined
-                      "
-                      :outbound-payment="
-                        message.outbound
-                          ? sentStealthAsset(item).payment
-                          : undefined
-                      "
-                      :stamp-wei="
-                        message.outbound ? message.stampValueWei : undefined
-                      "
-                    />
-                    <!-- A picture the text shows where it is referenced is not shown a second time. -->
-                    <template v-else-if="item.type == 'blob'">
-                      <chat-message-blob
-                        v-if="!inlineImageItems.has(subIndex)"
+                  <template v-else>
+                    <template
+                      v-for="{ item, index: subIndex } in displayedItems"
+                      :key="subIndex"
+                    >
+                      <chat-message-reply
+                        v-if="item.type == 'reply'"
+                        :payload-digest="item.payloadDigest"
+                        @replyDivClick="handleReplyDivClick"
+                      />
+                      <chat-message-stealth
+                        v-else-if="item.type == 'stealth'"
+                        :amount="item.amount"
+                        :chain-id="item.chainId"
+                        :network-tag="item.networkTag"
+                        :amount-wei="item.amountWei"
+                        :ephemeral-pub-key="item.ephemeralPubKey"
+                        :transactions="item.transactions"
+                        :memo="item.memo"
+                        :outbound="message.outbound"
+                        :outbound-state="
+                          stealthTransactionGroups.find(
+                            group => group.itemIndex === subIndex,
+                          )?.state
+                        "
+                        :outbound-payment="
+                          stealthTransactionGroups.find(
+                            group => group.itemIndex === subIndex,
+                          )?.payment
+                        "
+                        :stamp-wei="
+                          message.outbound ? message.stampValueWei : undefined
+                        "
+                      />
+                      <chat-message-stealth
+                        v-else-if="
+                          item.type == 'stealth-asset' && stealthAssetCard(item)
+                        "
+                        v-bind="stealthAssetCard(item)!"
+                        :outbound="message.outbound"
+                        :outbound-state="
+                          message.outbound
+                            ? sentStealthAsset(item).state
+                            : undefined
+                        "
+                        :outbound-payment="
+                          message.outbound
+                            ? sentStealthAsset(item).payment
+                            : undefined
+                        "
+                        :stamp-wei="
+                          message.outbound ? message.stampValueWei : undefined
+                        "
+                      />
+                      <!-- A picture the text shows where it is referenced is not shown a second time. -->
+                      <template v-else-if="item.type == 'blob'">
+                        <chat-message-blob
+                          v-if="!inlineImageItems.has(subIndex)"
+                          :item="item"
+                        />
+                      </template>
+                      <chat-message-text
+                        v-else-if="item.type == 'text'"
+                        :text="effectiveItemText(item.text)"
+                        :attachments="shownAttachments"
+                        @imageClick="openImage"
+                      />
+                      <chat-message-voice-note
+                        v-else-if="item.type == 'voice-note'"
                         :item="item"
                       />
-                    </template>
-                    <chat-message-text
-                      v-else-if="item.type == 'text'"
-                      :text="item.text"
-                      :attachments="shownAttachments"
-                      @imageClick="openImage"
-                    />
-                    <chat-message-blackjack
-                      v-else-if="item.type == 'blackjack-hand'"
-                      :item="item"
-                      :address="address"
-                      :payload-digest="payloadDigest"
-                      @sendFollowUp="handleSendFollowUp"
-                      @retry="resend()"
-                      @playAgain="$emit('playAgain')"
-                    />
-                    <chat-message-digital-goods
-                      v-else-if="item.type == 'digital-goods'"
-                      :item="item"
-                      :address="address"
-                      :recipient-name="name"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <chat-message-raffle
-                      v-else-if="item.type == 'raffle'"
-                      :item="item"
-                      :address="address"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <component
-                      :is="applicationRenderer(item.itemType)"
-                      v-else-if="
-                        item.type === 'application' &&
-                        applicationRenderer(item.itemType)
-                      "
-                      :item="item"
-                      :address="address"
-                      :conversation-id="message.conversationId || ''"
-                      :sender-address="message.senderAddress"
-                      :outbound="message.outbound"
-                      @sendFollowUp="handleSendFollowUp"
-                      @openReader="$emit('openReader', $event)"
-                    />
-                    <span
-                      v-else-if="item.type === 'swap-offer'"
-                      class="text-caption"
-                      >{{ $t('signedSwap.legacy') }}</span
-                    >
-                    <chat-message-rps
-                      v-else-if="item.type == 'rps'"
-                      :item="item"
-                      :address="address"
-                      :outbound="message.outbound"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <chat-message-dice
-                      v-else-if="item.type == 'dice'"
-                      :item="item"
-                      :address="address"
-                      :outbound="message.outbound"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <chat-message-poker
-                      v-else-if="item.type == 'poker'"
-                      :item="item"
-                      :address="address"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <chat-message-liars-dice
-                      v-else-if="item.type == 'liars-dice'"
-                      :item="item"
-                      :address="address"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <chat-message-channel
-                      v-else-if="item.type == 'channel-update'"
-                      :item="item"
-                      :address="address"
-                      :payload-digest="payloadDigest"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <chat-message-calendar-invite
-                      v-else-if="item.type == 'calendar-invite'"
-                      :item="item"
-                      :address="address"
-                      @sendFollowUp="handleSendFollowUp"
-                    />
-                    <template v-else-if="item.type == 'contact-card'">
-                      <chat-message-contact-card
-                        v-if="!isWakeupCapabilitySidecar(item)"
+                      <chat-message-system-event
+                        v-else-if="item.type == 'group-system-event'"
+                        :item="item"
+                        :sender-address="message.senderAddress"
+                      />
+                      <chat-message-blackjack
+                        v-else-if="item.type == 'blackjack-hand'"
                         :item="item"
                         :address="address"
+                        :payload-digest="payloadDigest"
+                        @sendFollowUp="handleSendFollowUp"
+                        @retry="resend()"
+                        @playAgain="$emit('playAgain')"
                       />
-                    </template>
-                    <!-- Previously silently unrendered (no branch existed at all for this or any other
+                      <chat-message-digital-goods
+                        v-else-if="item.type == 'digital-goods'"
+                        :item="item"
+                        :address="address"
+                        :recipient-name="name"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <chat-message-raffle
+                        v-else-if="item.type == 'raffle'"
+                        :item="item"
+                        :address="address"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <component
+                        :is="applicationRenderer(item.itemType)"
+                        v-else-if="
+                          item.type === 'application' &&
+                          applicationRenderer(item.itemType)
+                        "
+                        :item="item"
+                        :address="address"
+                        :conversation-id="message.conversationId || ''"
+                        :sender-address="message.senderAddress"
+                        :outbound="message.outbound"
+                        @sendFollowUp="handleSendFollowUp"
+                        @openReader="$emit('openReader', $event)"
+                      />
+                      <span
+                        v-else-if="item.type === 'swap-offer'"
+                        class="text-caption"
+                        >{{ $t('signedSwap.legacy') }}</span
+                      >
+                      <chat-message-rps
+                        v-else-if="item.type == 'rps'"
+                        :item="item"
+                        :address="address"
+                        :outbound="message.outbound"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <chat-message-dice
+                        v-else-if="item.type == 'dice'"
+                        :item="item"
+                        :address="address"
+                        :outbound="message.outbound"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <chat-message-poker
+                        v-else-if="item.type == 'poker'"
+                        :item="item"
+                        :address="address"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <chat-message-liars-dice
+                        v-else-if="item.type == 'liars-dice'"
+                        :item="item"
+                        :address="address"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <chat-message-channel
+                        v-else-if="item.type == 'channel-update'"
+                        :item="item"
+                        :address="address"
+                        :payload-digest="payloadDigest"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <chat-message-calendar-invite
+                        v-else-if="item.type == 'calendar-invite'"
+                        :item="item"
+                        :address="address"
+                        @sendFollowUp="handleSendFollowUp"
+                      />
+                      <template v-else-if="item.type == 'contact-card'">
+                        <chat-message-contact-card
+                          v-if="!isWakeupCapabilitySidecar(item)"
+                          :item="item"
+                          :address="address"
+                        />
+                      </template>
+                      <!-- Previously silently unrendered (no branch existed at all for this or any other
             unhandled type) -- a real preview string instead, via the same registry `chats.ts` now
             uses for the sidebar/notifications, so this can never silently go blank again as new
             types get added. -->
-                    <span v-else class="text-caption text-italic">
-                      {{ getMessageItemPreview(item) }}
-                    </span>
+                      <span v-else class="text-caption text-italic">
+                        {{ getMessageItemPreview(item) }}
+                      </span>
+                    </template>
                   </template>
+                  <div
+                    v-if="isEdited && !recallInfo"
+                    class="chat-message-edited-badge text-caption"
+                    data-testid="chat-message-edited"
+                  >
+                    {{ $t('chatMessage.editedLabel') }}
+                  </div>
                   <!-- One footer position across delivery states; status and failure copy live above it. -->
                   <chat-message-suffix
                     ref="suffix"
@@ -337,6 +397,37 @@
                   />
                 </div>
               </div>
+            </div>
+            <div
+              v-if="reactions && reactions.length > 0 && !recallInfo"
+              class="chat-reaction-pills row items-center q-gutter-xs q-mt-xs"
+              :class="{ 'justify-end': message.outbound }"
+              data-testid="chat-reaction-pills"
+            >
+              <button
+                v-for="pill in reactions"
+                :key="pill.emoji"
+                type="button"
+                class="chat-reaction-pill"
+                :class="{
+                  'chat-reaction-pill--active': isOwnReaction(pill),
+                }"
+                :data-testid="`reaction-pill-${pill.emoji}`"
+                :aria-pressed="isOwnReaction(pill)"
+                :aria-label="
+                  $t('chatMessage.reactWithEmoji', { emoji: pill.emoji })
+                "
+                @click="
+                  $emit('reactClicked', { payloadDigest, emoji: pill.emoji })
+                "
+              >
+                <span class="chat-reaction-pill__emoji">{{ pill.emoji }}</span>
+                <span
+                  class="chat-reaction-pill__count"
+                  data-testid="reaction-pill-count"
+                  >{{ pill.senders.length }}</span
+                >
+              </button>
             </div>
           </div>
         </div>
@@ -418,6 +509,8 @@ import moment from 'moment'
 import ChatMessageReply from './ChatMessageReply.vue'
 import ChatMessageText from './ChatMessageText.vue'
 import ChatMessageBlob from './ChatMessageBlob.vue'
+import ChatMessageVoiceNote from './ChatMessageVoiceNote.vue'
+import ChatMessageSystemEvent from './ChatMessageSystemEvent.vue'
 import ChatMessageStealth from './ChatMessageStealth.vue'
 import ChatMessageBlackjack from './ChatMessageBlackjack.vue'
 import ChatMessageDigitalGoods from './ChatMessageDigitalGoods.vue'
@@ -451,7 +544,14 @@ import {
   formatRawAmount,
   registryAmountAdapter,
 } from '../../../utils/chain-amount'
-import { Message, MessageItem } from '@frank/cashweb/types/messages'
+import {
+  Message,
+  MessageItem,
+  GroupSystemEventItem,
+} from '@frank/cashweb/types/messages'
+import type { ReactionTally } from '@frank/wallet/message-item-plugins/reaction'
+import type { MessageRecall } from '@frank/wallet/message-item-plugins/message-recall'
+import { sameCanonicalAddress } from '../../../utils/own-address'
 import { useMonadWallet } from '../../../utils/clients'
 import { errorNotify, infoNotify } from '../../../utils/notifications'
 import {
@@ -495,6 +595,8 @@ export default defineComponent({
     ChatMessageCalendarInvite,
     ChatMessageContactCard,
     ChatMessageBlob,
+    ChatMessageVoiceNote,
+    ChatMessageSystemEvent,
     ChatMessageStealth,
     ChatMessageSuffix,
     TransactionDialog,
@@ -515,6 +617,10 @@ export default defineComponent({
     'playAgain',
     'senderClicked',
     'openReader',
+    'reactClicked',
+    'pinClicked',
+    'editClicked',
+    'recallClicked',
   ],
   data() {
     return {
@@ -607,6 +713,51 @@ export default defineComponent({
      * awaited action returns, so a component event is no longer deliverable at that point. */
     focusAfterRetry: {
       type: Function as PropType<() => void>,
+      required: false,
+      default: undefined,
+    },
+    reactions: {
+      type: Array as PropType<ReactionTally[]>,
+      required: false,
+      default: () => [],
+    },
+    editedText: {
+      type: String as PropType<string | undefined>,
+      required: false,
+      default: undefined,
+    },
+    isEdited: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    recallInfo: {
+      type: Object as PropType<MessageRecall | undefined>,
+      required: false,
+      default: undefined,
+    },
+    isPinned: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    canPin: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    canAdminDelete: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    systemEventAuthorized: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    ownAddress: {
+      type: String as PropType<string | null | undefined>,
       required: false,
       default: undefined,
     },
@@ -803,9 +954,73 @@ export default defineComponent({
     forwardClicked(args: { address: string; payloadDigest: string }) {
       this.$emit('forwardClicked', args)
     },
+    effectiveItemText(rawText: string): string {
+      return typeof this.editedText === 'string' ? this.editedText : rawText
+    },
+    isOwnReaction(pill: ReactionTally): boolean {
+      const own =
+        this.ownAddress ||
+        (this.message.outbound ? this.message.senderAddress : '')
+      if (!own) return false
+      return pill.senders.some(s => sameCanonicalAddress(s, own))
+    },
+    emitEditClicked() {
+      const current =
+        typeof this.editedText === 'string'
+          ? this.editedText
+          : this.displayedItems.find(entry => entry.item.type === 'text')?.item
+              .type === 'text'
+          ? (
+              this.displayedItems.find(entry => entry.item.type === 'text')!
+                .item as { text: string }
+            ).text
+          : ''
+      this.$emit('editClicked', {
+        payloadDigest: this.payloadDigest,
+        text: current,
+      })
+    },
   },
   computed: {
     /** The group this outgoing message is a write of, when it is one. */
+    soleAuthorizedSystemEvent(): GroupSystemEventItem | undefined {
+      if (!this.systemEventAuthorized) return undefined
+      const items = (this.message.items ?? []).filter(
+        it => !isWakeupCapabilitySidecar(it),
+      )
+      if (items.length === 1 && items[0].type === 'group-system-event') {
+        return items[0]
+      }
+      return undefined
+    },
+    recalledTombstoneText(): string {
+      return this.recallInfo?.reason === 'admin-delete'
+        ? this.$t('chatMessage.recalledAdminTombstone')
+        : this.$t('chatMessage.recalledAuthorTombstone')
+    },
+    activeReactionEmojis(): string[] {
+      return (this.reactions ?? [])
+        .filter(pill => this.isOwnReaction(pill))
+        .map(pill => pill.emoji)
+    },
+    canEditOwnMessage(): boolean {
+      if (!this.message.outbound || this.message.status !== 'confirmed') {
+        return false
+      }
+      const meaningful = (this.message.items ?? []).filter(
+        it => !isWakeupCapabilitySidecar(it),
+      )
+      const hasText = meaningful.some(it => it.type === 'text')
+      const onlyTextAndReply = meaningful.every(
+        it => it.type === 'text' || it.type === 'reply',
+      )
+      return hasText && onlyTextAndReply
+    },
+    canDeleteForEveryone(): boolean {
+      return (
+        Boolean(this.message.outbound) && this.message.status === 'confirmed'
+      )
+    },
     groupWriteConversationId(): string | undefined {
       const id = this.message.conversationId
       return this.message.outbound &&
@@ -1169,5 +1384,39 @@ export default defineComponent({
 .chat-system-line-link:focus-visible {
   outline: 2px solid var(--q-primary);
   outline-offset: 2px;
+}
+.chat-message-recalled {
+  opacity: 0.72;
+  font-size: 0.92em;
+}
+.chat-message-edited-badge {
+  opacity: 0.7;
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+.chat-reaction-pills {
+  flex-wrap: wrap;
+}
+.chat-reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  background: var(--q-message-color, rgba(128, 128, 128, 0.1));
+  color: var(--q-message-text-received, inherit);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.chat-reaction-pill:hover {
+  border-color: var(--q-primary);
+}
+.chat-reaction-pill--active {
+  border-color: var(--q-primary);
+  background: rgba(25, 118, 210, 0.14);
+  font-weight: 600;
 }
 </style>

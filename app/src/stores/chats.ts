@@ -8,6 +8,16 @@ import {
   type OutgoingRecoveryPorts,
 } from '../messaging/outgoing-recovery'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
+import {
+  isSilentActionOnlyMessage,
+  projectConversationActions,
+  type ConversationActionProjection,
+} from '../utils/conversation-actions'
+export {
+  isSilentActionOnlyMessage,
+  projectConversationActions,
+  type ConversationActionProjection,
+}
 import type { GroupEpochCertificate } from '@frank/cashweb/groups/types'
 import type {
   GroupWelcomeItem,
@@ -108,6 +118,8 @@ import type {
   OutboxMessageItem,
   MessageTombstoneItem,
   JournalCheckpointItem,
+  GroupSystemEventItem,
+  MessageRecallReason,
 } from '@frank/cashweb/types/messages'
 import {
   bytesToHex,
@@ -3319,7 +3331,36 @@ export const useChatStore = defineStore('chats', {
         return null
       }
 
-      const lastMessage = chat.messages[chat.messages.length - 1]
+      const actions = projectConversationActions(chat)
+      let lastMessage: ChatMessage | undefined
+      for (let i = chat.messages.length - 1; i >= 0; i--) {
+        const candidate = chat.messages[i]
+        if (!actions.hiddenActionDigests.has(candidate.payloadDigest)) {
+          lastMessage = candidate
+          break
+        }
+      }
+      if (!lastMessage) {
+        return null
+      }
+      const digestLower = (lastMessage.payloadDigest || '').toLowerCase()
+      const recall = actions.recalls.get(digestLower)
+      if (recall) {
+        return {
+          outbound: lastMessage.outbound,
+          senderAddress: lastMessage.senderAddress,
+          photos: 0,
+          text:
+            recall.reason === 'admin-delete'
+              ? 'Removed by group admin'
+              : 'Message deleted',
+          systemLine: undefined,
+        }
+      }
+      const edits = actions.edits.get(digestLower)
+      const latestEdit =
+        edits && edits.length > 0 ? edits[edits.length - 1] : undefined
+
       // A long text travels as consecutive text items: it is previewed as one text.
       const items = joinConsecutiveTextItems(
         lastMessage.items.filter(item => !isWakeupCapabilitySidecar(item)),
@@ -3341,7 +3382,11 @@ export const useChatStore = defineStore('chats', {
         outbound: lastMessage.outbound,
         senderAddress: lastMessage.senderAddress,
         photos: pictures?.photos ?? 0,
-        text: pictures ? pictures.text : messageItems.previewText(previewItem),
+        text: latestEdit
+          ? latestEdit.text
+          : pictures
+          ? pictures.text
+          : messageItems.previewText(previewItem),
         // A record of a group invitation or membership change is previewed with the line the
         // chat shows for it, not the item's own protocol summary.
         systemLine: conversationSystemLine(
@@ -3351,11 +3396,166 @@ export const useChatStore = defineStore('chats', {
         ),
       }
     },
+    getConversationActions:
+      state =>
+      (conversationIdOrAddress: string): ConversationActionProjection => {
+        let chat: Conversation | undefined =
+          state.conversations?.[conversationIdOrAddress]
+        if (!chat) {
+          try {
+            chat = peerThread(
+              state.conversations,
+              toChainDisplayAddress(conversationIdOrAddress),
+            )
+          } catch {
+            chat = undefined
+          }
+        }
+        return projectConversationActions(chat)
+      },
+    isGroupAdmin:
+      state =>
+      (conversationId: string, address: string): boolean => {
+        const conv = state.conversations?.[conversationId]
+        if (!conv || conv.kind !== 'group' || !conv.groupState || !address) {
+          return false
+        }
+        return (
+          conv.groupState.roster?.some(
+            m => m.role === 'admin' && sameCanonicalAddress(m.address, address),
+          ) === true
+        )
+      },
     getLastReceived(state) {
       return state.lastReceived
     },
   },
   actions: {
+    async sendReactionAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      emoji,
+      action,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      emoji: string
+      action: 'add' | 'remove'
+    }): Promise<OutgoingOutcome> {
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items: [
+          {
+            type: 'reaction',
+            targetDigest: targetDigest.toLowerCase(),
+            emoji,
+            action,
+          },
+        ],
+        stampValue: 0n,
+      })
+    },
+    async sendPinAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      action,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      action: 'pin' | 'unpin'
+    }): Promise<OutgoingOutcome> {
+      const conv = conversationId
+        ? this.conversations[canonicalConversationId(conversationId)]
+        : undefined
+      const items: MessageItem[] = [
+        {
+          type: 'message-pin',
+          targetDigest: targetDigest.toLowerCase(),
+          action,
+        },
+      ]
+      if (conv?.kind === 'group' && action === 'pin') {
+        const eventItem: GroupSystemEventItem = {
+          type: 'group-system-event',
+          kind: 'message-pinned',
+          ...(conv.groupState?.epoch !== undefined
+            ? { epoch: conv.groupState.epoch }
+            : {}),
+        }
+        items.push(eventItem)
+      }
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items,
+        stampValue: 0n,
+      })
+    },
+    async sendEditAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      text,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      text: string
+    }): Promise<OutgoingOutcome> {
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items: [
+          {
+            type: 'message-edit',
+            targetDigest: targetDigest.toLowerCase(),
+            text,
+          },
+        ],
+        stampValue: 0n,
+      })
+    },
+    async sendRecallAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      reason,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      reason?: MessageRecallReason
+    }): Promise<OutgoingOutcome> {
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items: [
+          {
+            type: 'message-recall',
+            targetDigest: targetDigest.toLowerCase(),
+            ...(reason ? { reason } : {}),
+          },
+        ],
+        stampValue: 0n,
+      })
+    },
     reverifyEmailGateways(gatewayAddress?: string): void {
       const trusted = (
         gatewayAddress || getTrustedEmailGatewayAddress()

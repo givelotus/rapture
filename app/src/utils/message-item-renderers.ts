@@ -82,6 +82,11 @@ registerMessageItemRenderer({
 })
 
 registerMessageItemRenderer({
+  type: 'voice-note',
+  wantsLargeBubble: item => item.type === 'voice-note' && item.data.length > 0,
+})
+
+registerMessageItemRenderer({
   type: 'reply',
   wantsSmallBubble: item => item.type === 'reply' && !!item.payloadDigest,
 })
