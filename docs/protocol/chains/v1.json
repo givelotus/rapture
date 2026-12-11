@@ -234,7 +234,7 @@
       "id": "lotus-testnet",
       "family": "bitcoin",
       "network": "testnet",
-      "caip2": "bip122:73385671f9a3af0b0f7d2d31b8756ab5",
+      "caip2": "bip122:14027b3cbe7691fbfdc1630045e31ea2",
       "native_chain_id": null,
       "allowed_proxy_capabilities": ["chronik"],
       "identity_probes": [
@@ -242,7 +242,13 @@
           "kind": "block-hash",
           "capability": "chronik",
           "height": 1,
-          "expected": "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+          "expected": "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
+        },
+        {
+          "kind": "block-hash",
+          "capability": "chronik",
+          "height": 0,
+          "expected": "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214"
         }
       ]
     },

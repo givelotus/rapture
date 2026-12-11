@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { LOTUS_TESTNET } from "@frank/nakamoto/lotus";
 import {
   keyhashPaymentSize,
   lotusAddressRoot,
+  lotusChain,
   lotusKeyhashDestination,
+  lotusTestnetGenesis,
   LotusUnsupportedNetworkError,
   lotusXOnlyKey,
   requireLotusNetwork,
@@ -28,6 +33,36 @@ function withPrefix(address: string, hrp: string): string {
   checksum ^= CONSTANTS[from]! ^ CONSTANTS[hrp]!;
   const tail = Array.from({ length: 8 }, (_, i) => CHARSET[Number((checksum >> BigInt(5 * (7 - i))) & 31n)]);
   return `${hrp}1${body.slice(0, -8)}${tail.join("")}`;
+}
+
+interface RegistryRow {
+  readonly id: string;
+  readonly caip2: string;
+  readonly identity_probes: ReadonlyArray<{
+    readonly kind: string;
+    readonly capability: string;
+    readonly height?: number;
+    readonly expected?: string;
+  }>;
+}
+function registryRow(id: string): RegistryRow {
+  const registry = JSON.parse(
+    readFileSync(resolve(__dirname, "../../../docs/protocol/chains/v1.json"), "utf8")
+  ) as { chains: RegistryRow[] };
+  const row = registry.chains.find((chain) => chain.id === id);
+  if (!row) throw new Error(`${id} is not a registry row`);
+  return row;
+}
+/** The block the registry pins for the Lotus testnet's Chronik at `height`. */
+function registryTestnetBlock(height: number): { height: number; hash: string } {
+  const probe = registryRow("lotus-testnet").identity_probes.find(
+    (candidate) =>
+      candidate.kind === "block-hash" &&
+      candidate.capability === "chronik" &&
+      candidate.height === height
+  );
+  if (!probe?.expected) throw new Error(`lotus-testnet pins no block at height ${height}`);
+  return { height, hash: probe.expected };
 }
 
 const scalar = (n: number) => {
@@ -152,15 +187,48 @@ describe("Supported Lotus networks", () => {
     })).rejects.toThrow("must match the registry");
     expect(blockHash).not.toHaveBeenCalled();
 
+    // The checkpoint of the testnet before its reset is refused the same way: no copy of the
+    // chain's identity outside the registry is accepted.
     await expect(LotusWallet.create({
       ...params,
       checkpoint: {
         height: 1,
         hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8",
       },
+    })).rejects.toThrow("must match the registry");
+    expect(blockHash).not.toHaveBeenCalled();
+
+    await expect(LotusWallet.create({
+      ...params,
+      checkpoint: registryTestnetBlock(1),
     })).rejects.toThrow("not on the checkpoint chain");
     expect(blockHash).toHaveBeenCalledWith(1);
     expect(storeFor).not.toHaveBeenCalled();
+  });
+
+  it("takes the testnet's chain identity from the protocol registry, not from the SDK build", () => {
+    // The reset testnet (daemon lotus-v20.0.0-preview.1), as its node reports it: block one
+    // and the genesis block in the legacy block API's display order.
+    expect(registryTestnetBlock(1).hash).toBe(
+      "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
+    );
+    expect(registryTestnetBlock(0).hash).toBe(
+      "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214"
+    );
+    // The genesis the wallet binds payment codes to is that block in digest (wire) order, the
+    // order of the node's Chronik status binding.
+    const genesis = "14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000";
+    expect(lotusTestnetGenesis()).toBe(genesis);
+    const chain = lotusChain("testnet");
+    expect(chain.genesisHash).toBe(genesis);
+    expect(Object.isFrozen(chain)).toBe(true);
+    expect(lotusChain("testnet")).toBe(chain);
+    // CAIP-2 names the same genesis: its first 16 bytes in digest order.
+    expect(registryRow("lotus-testnet").caip2).toBe(`bip122:${genesis.slice(0, 32)}`);
+    // A reset keeps the signing ChainID and the address parameters; those stay the SDK's.
+    expect(chain.chainId).toBe(LOTUS_TESTNET.chainId);
+    expect(chain.address).toBe(LOTUS_TESTNET.address);
+    expect(chain.protocolId).toBe("lotus-testnet");
   });
 
 });

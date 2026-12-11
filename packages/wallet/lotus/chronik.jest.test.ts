@@ -1,6 +1,7 @@
 import { CoreProto } from "@givelotus/chronik-client";
 const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
+import { getChainRegistryEntry } from "../chain/chains-registry";
 import { chronikLotusIndexer, LotusBroadcastRefused } from "./chronik";
 import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
 import { LotusWallet } from "./wallet";
@@ -84,10 +85,12 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
 
 test("a restart keeps the original input claimed when the node already knows the payment", async () => {
   const chainIdentifier = "lotus-testnet";
-  const checkpoint = {
-    height: 1,
-    hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8",
-  };
+  // The registry's pinned checkpoint: the wallet refuses any other for this network.
+  const pinned = getChainRegistryEntry(chainIdentifier)!.identityProbes.find(
+    (probe) => probe.kind === "block-hash" && probe.capability === "chronik"
+  );
+  if (pinned?.kind !== "block-hash") throw new Error("lotus-testnet pins a Chronik checkpoint");
+  const checkpoint = { height: pinned.height, hash: pinned.expected };
   const input = { txid: "ab".repeat(32), outIdx: 0 };
   const secret = new Uint8Array(32);
   secret[31] = 1;

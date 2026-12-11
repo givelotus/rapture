@@ -443,11 +443,15 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
   })
 
   describe('Lotus Chronik UTXO sweep executor (sweepLotusClaimBearer)', () => {
-    const lotusTestnetProbe = getChainRegistryEntry(
-      'lotus-testnet',
-    )!.identityProbes.find(p => p.kind === 'block-hash')!
-    const expectedBlock1Hash =
-      lotusTestnetProbe.kind === 'block-hash' ? lotusTestnetProbe.expected : ''
+    /** The node of the registry's chain: every block the registry pins, at its height. */
+    const pinnedBlockHash = async (height: number): Promise<string> => {
+      const pinned = getChainRegistryEntry('lotus-testnet')!.identityProbes.find(
+        p => p.kind === 'block-hash' && p.height === height,
+      )
+      if (pinned?.kind !== 'block-hash')
+        throw new Error(`lotus-testnet pins no block at height ${height}`)
+      return pinned.expected
+    }
 
     it('verifies Chronik checkpoint, filters immature coinbase, and signs/broadcasts a valid Lotus v7 transaction', async () => {
       const bearerDest = deriveClaimBearerDestination(
@@ -467,10 +471,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
 
       const broadcastRawHexes: string[] = []
       const mockIndexer = {
-        blockHash: jest.fn(async (height: number) => {
-          expect(height).toBe(1)
-          return expectedBlock1Hash
-        }),
+        blockHash: jest.fn(pinnedBlockHash),
         tipHeight: jest.fn(async () => 250),
         listUnspent: jest.fn(async (root: string) => {
           expect(root).toBe(bearerDest.branchRoot)
@@ -572,7 +573,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
           chainIdentifier: 'lotus-testnet',
           recipientAddress: recipientRegtest.address,
           indexer: {
-            blockHash: async () => expectedBlock1Hash,
+            blockHash: pinnedBlockHash,
             listUnspent: async () => [],
             broadcast: async () => undefined,
           },
@@ -586,7 +587,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         chainIdentifier: 'lotus-testnet',
         recipientAddress: recipientTestnet.address,
         indexer: {
-          blockHash: async () => expectedBlock1Hash,
+          blockHash: pinnedBlockHash,
           listUnspent: async () => [
             {
               txid: '44'.repeat(32),
