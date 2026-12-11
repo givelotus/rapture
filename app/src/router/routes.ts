@@ -112,6 +112,11 @@ export function createRoutes(): RouteRecordRaw[] {
           component: () => import('pages/NewGroup.vue'),
         },
         {
+          path: 'join-group',
+          name: 'join-group',
+          component: () => import('pages/JoinGroup.vue'),
+        },
+        {
           path: 'new-conversation',
           component: () => import('pages/AddContact.vue'),
         },

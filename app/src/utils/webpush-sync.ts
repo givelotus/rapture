@@ -20,6 +20,7 @@ import {
   type WakeupCapability,
   type WakeupPolicyContactEntry,
 } from '@frank/cashweb/relay/notification-policy'
+import { GroupRelayClient } from '@frank/cashweb/groups/group-relay-client'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import type { MonadIdentity } from '@frank/wallet/evm-identity'
 import { accountSession } from '../accounts/session'
@@ -28,9 +29,11 @@ import { messagingWallet } from './identity-session'
 
 const CACHED_PUSH_SUBSCRIPTION_STORAGE_KEY = 'frank-webpush-subscription-v1'
 const WEBPUSH_DEVICE_ID_STORAGE_KEY = 'frank-webpush-device-id-v1'
+const GROUP_PUSH_SECRET_PREFIX = 'frank-group-push-secret-v1:'
 
 let cachedPushSubscription: BlindPushSubscription | null = null
 let cachedDeviceId: string | null = null
+const cachedGroupPushSecrets = new Map<string, string>()
 
 /**
  * Return a stable per-browser/per-device identifier used to key this device's WebPush
@@ -621,5 +624,137 @@ export function acknowledgeServiceWorkerWakeupHandled(): void {
     }
   } catch {
     // Ignore when serviceWorker is unavailable
+  }
+}
+
+/**
+ * Per-device, per-group 32-byte ownership secret whose SHA-256 hash is registered with
+ * `PUT /api/v1/groups/:group_id/push-subscriptions` so no other member or device can
+ * overwrite or delete this device's blinded group push subscription (`C8`).
+ */
+export function getOrCreateGroupPushSecretHex(groupIdHex: string): string {
+  const cleanId = groupIdHex
+    .trim()
+    .replace(/^group:/i, '')
+    .toLowerCase()
+  const existingMem = cachedGroupPushSecrets.get(cleanId)
+  if (existingMem) return existingMem
+  const storageKey = `${GROUP_PUSH_SECRET_PREFIX}${cleanId}`
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const stored = window.localStorage.getItem(storageKey)?.trim()
+      if (stored && /^[0-9a-f]{64}$/i.test(stored)) {
+        const lower = stored.toLowerCase()
+        cachedGroupPushSecrets.set(cleanId, lower)
+        return lower
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  const buf = new Uint8Array(32)
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
+    globalThis.crypto.getRandomValues(buf)
+  } else {
+    for (let i = 0; i < buf.length; i += 1) {
+      buf[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  const secretHex = Array.from(buf, b => b.toString(16).padStart(2, '0')).join(
+    '',
+  )
+  cachedGroupPushSecrets.set(cleanId, secretHex)
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(storageKey, secretHex)
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+  return secretHex
+}
+
+/**
+ * Register or update this device's blinded group push subscription (`C8`).
+ * Uses `X-Group-Read-Token` for eligibility and `subscription_secret_hash` for device ownership,
+ * honoring the conversation's `muted` flag.
+ */
+export async function syncGroupPushSubscription(params: {
+  groupIdHex: string
+  homeRelay: string
+  readTokenHex: string
+  muted?: boolean
+  subscription?: BlindPushSubscription | null
+  relayClient?: GroupRelayClient
+}): Promise<boolean> {
+  try {
+    const sub =
+      params.subscription !== undefined
+        ? params.subscription
+        : getCachedBlindPushSubscription()
+    if (!sub || !sub.endpoint || !sub.p256dh || !sub.auth) {
+      return false
+    }
+    const client = params.relayClient ?? new GroupRelayClient(params.homeRelay)
+    const subscriptionSecretHex = getOrCreateGroupPushSecretHex(
+      params.groupIdHex,
+    )
+    await client.putGroupPushSubscription(
+      params.groupIdHex,
+      params.readTokenHex,
+      {
+        endpoint: sub.endpoint,
+        p256dh: sub.p256dh,
+        auth: sub.auth,
+        subscriptionSecretHex,
+        muted: Boolean(params.muted),
+      },
+    )
+    return true
+  } catch (err) {
+    console.warn(
+      '[webpush-sync] Failed to sync blinded group push subscription:',
+      err,
+    )
+    return false
+  }
+}
+
+/**
+ * Unregister this device's blinded group push subscription using its ownership secret (`C8`).
+ * Safe to call after leaving or being removed from a group (requires no read token).
+ */
+export async function deleteGroupPushSubscription(params: {
+  groupIdHex: string
+  homeRelay: string
+  subscription?: BlindPushSubscription | null
+  relayClient?: GroupRelayClient
+}): Promise<boolean> {
+  try {
+    const sub =
+      params.subscription !== undefined
+        ? params.subscription
+        : getCachedBlindPushSubscription()
+    if (!sub?.endpoint) {
+      return false
+    }
+    const client = params.relayClient ?? new GroupRelayClient(params.homeRelay)
+    const subscriptionSecretHex = getOrCreateGroupPushSecretHex(
+      params.groupIdHex,
+    )
+    await client.deleteGroupPushSubscription(params.groupIdHex, {
+      endpoint: sub.endpoint,
+      subscriptionSecretHex,
+    })
+    return true
+  } catch (err) {
+    console.warn(
+      '[webpush-sync] Failed to delete blinded group push subscription:',
+      err,
+    )
+    return false
   }
 }

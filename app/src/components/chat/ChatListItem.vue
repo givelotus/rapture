@@ -13,12 +13,17 @@
             <UiAvatar
               class="chat-list-avatar-image"
               rounded
-              :color="isGroup ? 'primary' : undefined"
-              :text-color="isGroup ? 'white' : undefined"
-              :icon="isGroup ? 'group' : undefined"
+              :color="isGroup && !groupAvatarSrc ? 'primary' : undefined"
+              :text-color="isGroup && !groupAvatarSrc ? 'white' : undefined"
+              :icon="isGroup && !groupAvatarSrc ? 'group' : undefined"
             >
               <img
-                v-if="!isGroup"
+                v-if="isGroup && groupAvatarSrc"
+                :src="groupAvatarSrc"
+                data-testid="chat-list-group-avatar-img"
+              />
+              <img
+                v-else-if="!isGroup"
                 :src="profileAvatar(presentedAvatar, effectiveAddress)"
               />
               <UiBadge
@@ -329,6 +334,7 @@ import {
   senderOf,
   type SenderIdentity,
 } from 'src/utils/chat-attribution'
+import { groupAvatarDataUrl } from '../../utils/group-invite-link'
 import {
   UiAvatar,
   UiBadge,
@@ -480,6 +486,9 @@ export default defineComponent({
         this.ownAddress,
         this.conversation?.address,
       )
+    },
+    groupAvatarSrc(): string | null {
+      return groupAvatarDataUrl(this.conversation?.groupState?.avatar)
     },
     /** Everyone but this user, as they are named in the chat itself. */
     senders(): Map<string, SenderIdentity> {

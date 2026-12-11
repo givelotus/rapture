@@ -14,14 +14,28 @@
             <div class="row items-center q-gutter-sm">
               <UiAvatar
                 rounded
-                color="primary"
-                text-color="white"
-                icon="group"
-                size="36px"
-              />
+                :color="groupAvatarSrc ? undefined : 'primary'"
+                :text-color="groupAvatarSrc ? undefined : 'white'"
+                :icon="groupAvatarSrc ? undefined : 'group'"
+                size="44px"
+                data-test="group-info-avatar"
+              >
+                <img
+                  v-if="groupAvatarSrc"
+                  :src="groupAvatarSrc"
+                  data-test="group-info-avatar-img"
+                />
+              </UiAvatar>
               <div>
                 <div class="text-h6" data-test="group-info-name">
                   {{ conversation.name || $t('groupChat.groupInfoTitle') }}
+                </div>
+                <div
+                  v-if="conversation.groupState?.description"
+                  class="text-caption group-info-muted"
+                  data-test="group-info-description"
+                >
+                  {{ conversation.groupState.description }}
                 </div>
                 <UiBadge
                   color="primary"
@@ -30,6 +44,97 @@
                   data-test="group-info-epoch"
                 />
               </div>
+            </div>
+            <UiButton
+              v-if="isSelfAdmin && conversation.membershipStatus === 'joined'"
+              flat
+              dense
+              no-caps
+              size="sm"
+              icon="edit"
+              color="primary"
+              :label="$t('groupChat.editProfileBtn')"
+              data-test="group-edit-profile-toggle"
+              @click="toggleEditProfile"
+            />
+          </UiCardSection>
+
+          <UiCardSection
+            v-if="editingProfile && isSelfAdmin"
+            class="q-gutter-sm"
+            data-test="group-edit-profile-section"
+          >
+            <UiInput
+              v-model="editName"
+              filled
+              dense
+              :label="$t('groupChat.groupNameLabel')"
+              data-test="group-edit-name-input"
+            />
+            <UiInput
+              v-model="editDescription"
+              filled
+              dense
+              :label="$t('groupChat.groupDescriptionLabel')"
+              :placeholder="$t('groupChat.groupDescriptionPlaceholder')"
+              maxlength="512"
+              data-test="group-edit-description-input"
+            />
+            <div class="row items-center q-gutter-xs">
+              <input
+                ref="avatarFileInput"
+                type="file"
+                accept="image/webp,image/png,image/jpeg"
+                class="hidden"
+                data-test="group-avatar-file-input"
+                @change="onAvatarFileSelected"
+              />
+              <UiButton
+                flat
+                dense
+                no-caps
+                size="sm"
+                icon="add_a_photo"
+                :disable="busy"
+                :label="$t('groupChat.changeAvatarBtn')"
+                data-test="group-avatar-upload-btn"
+                @click="triggerAvatarPicker"
+              />
+              <UiButton
+                v-if="pendingAvatarSrc"
+                flat
+                dense
+                no-caps
+                size="sm"
+                color="negative"
+                icon="delete"
+                :disable="busy"
+                :label="$t('groupChat.removeAvatarBtn')"
+                data-test="group-avatar-remove-btn"
+                @click="removePendingAvatar"
+              />
+              <div class="col" />
+              <UiButton
+                flat
+                dense
+                no-caps
+                size="sm"
+                :label="$t('groupChat.cancel')"
+                data-test="group-edit-profile-cancel"
+                @click="editingProfile = false"
+              />
+              <UiButton
+                color="primary"
+                unelevated
+                dense
+                no-caps
+                size="sm"
+                :disable="busy || !editName.trim()"
+                :loading="busy"
+                :label="$t('groupChat.saveProfileBtn')"
+                data-test="group-save-profile-btn"
+                @click="saveProfile"
+              />
             </div>
           </UiCardSection>
 
@@ -287,19 +392,55 @@
                     {{ member.shortAddr }}
                   </div>
                 </div>
-                <template v-if="canRemoveMember(member)" #side>
-                  <UiButton
-                    flat
-                    dense
-                    no-caps
-                    size="sm"
-                    color="negative"
-                    icon="person_remove"
-                    :disable="busy"
-                    :label="$t('groupChat.removeMemberBtn')"
-                    data-test="remove-group-member-btn"
-                    @click="pendingRemoval = member"
-                  />
+                <template
+                  v-if="
+                    canPromoteMember(member) ||
+                    canDemoteMember(member) ||
+                    canRemoveMember(member)
+                  "
+                  #side
+                >
+                  <div class="row items-center no-wrap q-gutter-xs">
+                    <UiButton
+                      v-if="canPromoteMember(member)"
+                      flat
+                      dense
+                      no-caps
+                      size="sm"
+                      color="primary"
+                      icon="verified_user"
+                      :disable="busy"
+                      :label="$t('groupChat.promoteAdminBtn')"
+                      data-test="promote-group-admin-btn"
+                      @click="promoteAdmin(member.address)"
+                    />
+                    <UiButton
+                      v-if="canDemoteMember(member)"
+                      flat
+                      dense
+                      no-caps
+                      size="sm"
+                      color="warning"
+                      icon="shield"
+                      :disable="busy"
+                      :label="$t('groupChat.demoteAdminBtn')"
+                      data-test="demote-group-admin-btn"
+                      @click="demoteAdmin(member.address)"
+                    />
+                    <UiButton
+                      v-if="canRemoveMember(member)"
+                      flat
+                      dense
+                      no-caps
+                      size="sm"
+                      color="negative"
+                      icon="person_remove"
+                      :disable="busy"
+                      :label="$t('groupChat.removeMemberBtn')"
+                      data-test="remove-group-member-btn"
+                      @click="pendingRemoval = member"
+                    />
+                  </div>
                 </template>
               </UiListItem>
             </UiList>
@@ -339,7 +480,7 @@
             </section>
 
             <div
-              v-if="conversation.membershipStatus === 'joined'"
+              v-if="conversation.membershipStatus === 'joined' && isSelfAdmin"
               class="row items-center no-wrap q-gutter-xs q-mt-md"
             >
               <UiInput
@@ -364,6 +505,144 @@
               />
             </div>
           </UiCardSection>
+
+          <template
+            v-if="isSelfAdmin && conversation.membershipStatus === 'joined'"
+          >
+            <UiSeparator />
+
+            <UiCardSection
+              class="q-gutter-sm"
+              data-test="group-invite-link-section"
+            >
+              <div class="row items-center justify-between">
+                <div class="text-subtitle2">
+                  {{ $t('groupChat.inviteLinkHeading') }}
+                </div>
+                <UiButton
+                  v-if="!activeInvite"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  color="primary"
+                  icon="link"
+                  :disable="busy"
+                  :label="$t('groupChat.createInviteLinkBtn')"
+                  data-test="create-group-invite-btn"
+                  @click="createInviteLink"
+                />
+              </div>
+
+              <div v-if="activeInvite" class="q-gutter-sm">
+                <div class="row justify-center q-py-xs">
+                  <qrcode-vue
+                    :value="activeInvite.url"
+                    :size="152"
+                    level="M"
+                    data-test="group-invite-qr"
+                  />
+                </div>
+                <div
+                  class="font-mono text-caption break-word"
+                  data-test="group-invite-url"
+                >
+                  {{ activeInvite.url }}
+                </div>
+                <div class="row q-gutter-xs">
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    size="sm"
+                    color="primary"
+                    icon="content_copy"
+                    :label="$t('groupChat.copyInviteLinkBtn')"
+                    data-test="copy-group-invite-btn"
+                    @click="copyInviteLink"
+                  />
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    size="sm"
+                    color="negative"
+                    icon="delete"
+                    :disable="busy"
+                    :label="$t('groupChat.revokeInviteLinkBtn')"
+                    data-test="revoke-group-invite-btn"
+                    @click="revokeInviteLink"
+                  />
+                </div>
+              </div>
+
+              <div class="row items-center justify-between q-mt-sm">
+                <div class="text-subtitle2">
+                  {{
+                    $t('groupChat.pendingJoinRequestsHeading', {
+                      count: pendingJoinRequests.length,
+                    })
+                  }}
+                </div>
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  icon="refresh"
+                  :disable="busy"
+                  :label="$t('groupChat.refreshJoinRequestsBtn')"
+                  data-test="refresh-join-requests-btn"
+                  @click="refreshJoinRequests"
+                />
+              </div>
+
+              <UiList
+                v-if="pendingJoinRequests.length > 0"
+                bordered
+                separator
+                dense
+                class="rounded-borders"
+                data-test="group-join-requests-list"
+              >
+                <UiListItem
+                  v-for="req in pendingJoinRequests"
+                  :key="req.requestId"
+                  data-test="group-join-request-row"
+                >
+                  <div class="font-mono text-caption">
+                    {{ formatJoinRequestAddress(req.identityPubKey) }}
+                  </div>
+                  <template #side>
+                    <div class="row no-wrap q-gutter-xs">
+                      <UiButton
+                        flat
+                        dense
+                        no-caps
+                        size="sm"
+                        color="primary"
+                        :disable="busy"
+                        :label="$t('groupChat.approveJoinRequestBtn')"
+                        data-test="approve-join-request-btn"
+                        @click="approveJoinRequest(req)"
+                      />
+                      <UiButton
+                        flat
+                        dense
+                        no-caps
+                        size="sm"
+                        color="negative"
+                        :disable="busy"
+                        :label="$t('groupChat.rejectJoinRequestBtn')"
+                        data-test="reject-join-request-btn"
+                        @click="rejectJoinRequest(req.requestId)"
+                      />
+                    </div>
+                  </template>
+                </UiListItem>
+              </UiList>
+            </UiCardSection>
+          </template>
 
           <UiSeparator />
 
@@ -439,6 +718,12 @@ import {
 import { shortAddress } from '../utils/short-address'
 import { errorNotify } from '../utils/notifications'
 import { registryAmountAdapter } from '../utils/chain-amount'
+import QrcodeVue from 'qrcode.vue'
+import { directoryAddress } from '@frank/cashweb/relay/open-directory'
+import type { GroupAvatar } from '@frank/cashweb/groups/group-crypto'
+import type { GroupJoinRequestWire } from '@frank/cashweb/groups/group-relay-client'
+import { compressGroupAvatarFile } from '../utils/group-avatar'
+import { groupAvatarDataUrl } from '../utils/group-invite-link'
 import {
   groupWritePriceLabel,
   groupWritePriceRefusalMessage,
@@ -460,6 +745,7 @@ interface MemberRow {
 export default defineComponent({
   name: 'GroupInfoPage',
   components: {
+    QrcodeVue,
     UiAvatar,
     UiBadge,
     UiBanner,
@@ -539,7 +825,11 @@ export default defineComponent({
       return conversation.value?.groupState?.homeRelay || ''
     })
 
-    const creatorAddress = computed<string>(() => {
+    const groupAvatarSrc = computed<string | null>(() =>
+      groupAvatarDataUrl(conversation.value?.groupState?.avatar),
+    )
+
+    const founderAddress = computed<string>(() => {
       return (
         conversation.value?.groupState?.roster.find(
           member => member.role === 'admin',
@@ -547,23 +837,33 @@ export default defineComponent({
       )
     })
 
+    const isSelfFounder = computed<boolean>(() => {
+      return Boolean(conversation.value?.groupState?.groupSecretKeyHex)
+    })
+
     const isSelfAdmin = computed<boolean>(() => {
-      if (
-        !ownAddress.value ||
-        !creatorAddress.value ||
-        !conversation.value?.groupState?.groupSecretKeyHex
+      if (isSelfFounder.value) return true
+      if (!ownAddress.value) return false
+      return Boolean(
+        conversation.value?.groupState?.roster.some(
+          member =>
+            member.role === 'admin' &&
+            sameCanonicalAddress(member.address, ownAddress.value!),
+        ),
       )
-        return false
-      return sameCanonicalAddress(ownAddress.value, creatorAddress.value)
     })
 
     const memberRows = computed<MemberRow[]>(() => {
       const conv = conversation.value
       if (!conv) return []
       const participants = conv.participants ?? []
+      const roster = conv.groupState?.roster ?? []
       return participants.map(address => {
         const isSelf = Boolean(
           ownAddress.value && sameCanonicalAddress(address, ownAddress.value),
+        )
+        const rosterEntry = roster.find(member =>
+          sameCanonicalAddress(member.address, address),
         )
         // This user's own name is their profile's; a contact entry for a member is a
         // placeholder ("Loading...") until its profile arrives, and never named the member.
@@ -589,18 +889,33 @@ export default defineComponent({
               ? name
               : shortAddr,
           shortAddr,
-          isAdmin: Boolean(
-            creatorAddress.value &&
-              sameCanonicalAddress(address, creatorAddress.value),
-          ),
+          isAdmin:
+            rosterEntry?.role === 'admin' ||
+            Boolean(
+              founderAddress.value &&
+                sameCanonicalAddress(address, founderAddress.value),
+            ),
           isSelf,
         }
       })
     })
 
+    const canPromoteMember = (member: MemberRow): boolean => {
+      if (conversation.value?.membershipStatus !== 'joined') return false
+      return isSelfFounder.value && !member.isSelf && !member.isAdmin
+    }
+
+    const canDemoteMember = (member: MemberRow): boolean => {
+      if (conversation.value?.membershipStatus !== 'joined') return false
+      return isSelfFounder.value && !member.isSelf && member.isAdmin
+    }
+
     const canRemoveMember = (member: MemberRow): boolean => {
       if (conversation.value?.membershipStatus !== 'joined') return false
-      return isSelfAdmin.value && !member.isSelf
+      if (!isSelfAdmin.value || member.isSelf) return false
+      // Co-admins cannot remove other admins or the founder.
+      if (!isSelfFounder.value && member.isAdmin) return false
+      return true
     }
 
     const canInvite = computed<boolean>(() => {
@@ -626,12 +941,11 @@ export default defineComponent({
         ? registryAmountAdapter(writePrice.value.network)?.unit ?? ''
         : '',
     )
-    // Only the group's administrator signs its price, and only on a network with a unit to
-    // type it in.
+    // Only the group's founding administrator signs its write price (`C1`).
     const canSetPrice = computed(
       () =>
         conversation.value?.membershipStatus === 'joined' &&
-        isSelfAdmin.value &&
+        isSelfFounder.value &&
         Boolean(priceUnit.value),
     )
     const newPriceWei = computed(() =>
@@ -813,6 +1127,207 @@ export default defineComponent({
       }
     }
 
+    const editingProfile = ref(false)
+    const editName = ref('')
+    const editDescription = ref('')
+    const pendingAvatar = ref<GroupAvatar | null | undefined>(undefined)
+    const avatarFileInput = ref<HTMLInputElement | null>(null)
+    const pendingAvatarSrc = computed<string | null>(() => {
+      if (pendingAvatar.value === null) return null
+      if (pendingAvatar.value !== undefined)
+        return groupAvatarDataUrl(pendingAvatar.value)
+      return groupAvatarSrc.value
+    })
+    const toggleEditProfile = () => {
+      editingProfile.value = !editingProfile.value
+      if (editingProfile.value) {
+        editName.value = conversation.value?.name || ''
+        editDescription.value =
+          conversation.value?.groupState?.description || ''
+        pendingAvatar.value = undefined
+      }
+    }
+    const triggerAvatarPicker = () => {
+      avatarFileInput.value?.click()
+    }
+    const onAvatarFileSelected = async (event: Event) => {
+      const target = event.target as HTMLInputElement | null
+      const file = target?.files?.[0]
+      if (!file) return
+      try {
+        pendingAvatar.value = await compressGroupAvatarFile(file)
+      } catch (err) {
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (target) target.value = ''
+      }
+    }
+    const removePendingAvatar = () => {
+      pendingAvatar.value = null
+    }
+    const saveProfile = async () => {
+      if (!conversation.value || busy.value || !editName.value.trim()) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.updateGroupProfile({
+          conversationId: started.id,
+          name: editName.value.trim(),
+          description: editDescription.value.trim(),
+          ...(pendingAvatar.value !== undefined
+            ? { avatar: pendingAvatar.value }
+            : {}),
+        })
+        if (isCurrent(started)) {
+          editingProfile.value = false
+          pendingAvatar.value = undefined
+        }
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+
+    const promoteAdmin = async (memberAddress: string) => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.promoteGroupAdmin({
+          conversationId: started.id,
+          memberAddress,
+        })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+
+    const demoteAdmin = async (memberAddress: string) => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.demoteGroupAdmin({
+          conversationId: started.id,
+          memberAddress,
+        })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+
+    const activeInvite = computed(
+      () => conversation.value?.groupState?.activeInvite,
+    )
+    const pendingJoinRequests = computed(
+      () => conversation.value?.groupState?.pendingJoinRequests ?? [],
+    )
+    const formatJoinRequestAddress = (identityPubKeyHex: string): string => {
+      try {
+        const addr = directoryAddress(identityPubKeyHex)
+        if (!addr) return identityPubKeyHex.slice(0, 14)
+        const display = safeToChainDisplayAddress(addr) ?? addr
+        return shortAddress(display)
+      } catch {
+        return identityPubKeyHex.slice(0, 14)
+      }
+    }
+    const createInviteLink = async () => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.createGroupInviteLink({ conversationId: started.id })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+    const copyInviteLink = async () => {
+      const url = activeInvite.value?.url
+      if (!url || !navigator.clipboard?.writeText) return
+      try {
+        await navigator.clipboard.writeText(url)
+      } catch {
+        // Ignore clipboard errors
+      }
+    }
+    const revokeInviteLink = async () => {
+      const inviteId = activeInvite.value?.inviteId
+      if (!conversation.value || !inviteId || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.revokeGroupInviteLink({
+          conversationId: started.id,
+          inviteId,
+        })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+    const refreshJoinRequests = async () => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.refreshGroupJoinRequests({ conversationId: started.id })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+    const approveJoinRequest = async (req: GroupJoinRequestWire) => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        const memberAddress = directoryAddress(req.identityPubKey)
+        if (!memberAddress) throw new Error('Invalid joiner identity key')
+        await chatStore.approveGroupJoinRequest({
+          conversationId: started.id,
+          request: req,
+          memberAddress,
+        })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+    const rejectJoinRequest = async (requestId: string) => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
+      try {
+        await chatStore.rejectGroupJoinRequest({
+          conversationId: started.id,
+          requestId,
+        })
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
+      }
+    }
+
     const isMuted = computed(() =>
       Boolean(
         conversation.value?.mutedUntil &&
@@ -828,6 +1343,32 @@ export default defineComponent({
 
     return {
       conversation,
+      groupAvatarSrc,
+      isSelfAdmin,
+      isSelfFounder,
+      editingProfile,
+      editName,
+      editDescription,
+      pendingAvatarSrc,
+      avatarFileInput,
+      toggleEditProfile,
+      triggerAvatarPicker,
+      onAvatarFileSelected,
+      removePendingAvatar,
+      saveProfile,
+      canPromoteMember,
+      canDemoteMember,
+      promoteAdmin,
+      demoteAdmin,
+      activeInvite,
+      pendingJoinRequests,
+      formatJoinRequestAddress,
+      createInviteLink,
+      copyInviteLink,
+      revokeInviteLink,
+      refreshJoinRequests,
+      approveJoinRequest,
+      rejectJoinRequest,
       isMuted,
       setMute,
       currentEpoch,
