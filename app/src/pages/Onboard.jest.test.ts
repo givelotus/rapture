@@ -1,6 +1,6 @@
 /**
  * @jest-environment jsdom
- * @jest-environment-options {"url":"https://signet.mx/"}
+ * @jest-environment-options {"url":"https://app.rapture.im/"}
  */
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -23,6 +23,11 @@ import Onboard from './Onboard.vue'
 import AccountSyncReceive from './AccountSyncReceive.vue'
 
 const mockReceiveAccount = jest.fn()
+jest.mock('../../src-bex/runtime-adapter', () => {
+  process.env.APP_BRAND = 'rapture'
+  process.env.QCLI_ACCOUNT_SYNC_ORIGIN = 'https://app.rapture.im'
+  return jest.requireActual('../../src-bex/runtime-adapter')
+})
 jest.mock('../utils/extension-account-sync', () => ({
   ...jest.requireActual('../utils/extension-account-sync'),
   receiveAccountOverBridge: (...args: unknown[]) => mockReceiveAccount(...args),
@@ -125,8 +130,9 @@ jest.mock('vue-router', () => ({
 
 const mockAccount = reactive(toRaw(accountStatus))
 
-function renderOnboard() {
+function renderOnboard(props: Record<string, unknown> = {}) {
   return mount(Onboard, {
+    props,
     global: {
       mocks: {
         $t: (key: string) => key,
@@ -332,7 +338,7 @@ describe('Onboard.vue & /onboard route', () => {
       peerName: 'Bob (@bob)',
       email: 'alice@gmail.com',
       claim: 'signed-claim-token-xyz',
-      gateway: 'https://signet.mx',
+      gateway: 'https://app.rapture.im',
     }
 
     const view = renderOnboard()
@@ -350,7 +356,7 @@ describe('Onboard.vue & /onboard route', () => {
         '0x9999999999999999999999999999999999999999',
       )
       expect(fetchSpy).toHaveBeenCalledWith(
-        'https://signet.mx/onboard/claim/signed-claim-token-xyz',
+        'https://app.rapture.im/onboard/claim/signed-claim-token-xyz',
         expect.objectContaining({ method: 'GET' }),
       )
       expect(fetchContactSpy).toHaveBeenCalledWith({
@@ -462,7 +468,7 @@ describe('Onboard.vue & /onboard route', () => {
     mockRoute.query = {
       peer: PEER_ADDRESS,
       claim: 'token-ready-user',
-      gateway: 'https://signet.mx',
+      gateway: 'https://app.rapture.im',
     }
 
     const view = renderOnboard()
@@ -502,7 +508,7 @@ describe('Onboard.vue & /onboard route', () => {
     }
   })
 
-  test('when a valid #claim=<token> hash fragment is present and user is already logged in (status === ready), displays bearer claim banner and imports sender contact + decrypted welcome note into chat without overwriting account', async () => {
+  test('when a valid #claim=<token> hash fragment is present and user is already logged in (status === ready), sweeps claim on-chain without overwriting account or fabricating a fake local chat bubble', async () => {
     Object.assign(mockAccount, {
       status: 'ready',
       revision: 1,
@@ -520,7 +526,7 @@ describe('Onboard.vue & /onboard route', () => {
       senderAddress: PEER_ADDRESS,
       senderName: 'Vitalik (@vitalik)',
       amountAtomic: 50_000_000_000_000_000n,
-      note: 'Welcome to Frank! Here is 0.05 MON to reply.',
+      note: 'Welcome to Rapture! Here is 0.05 MONT to reply.',
       createdAtMs: 1720000000000,
     })
 
@@ -532,14 +538,28 @@ describe('Onboard.vue & /onboard route', () => {
       .spyOn(contactStore, 'fetchAndAddContact')
       .mockResolvedValue(undefined as never)
 
-    const view = renderOnboard()
+    const sweepRunner = jest.fn(async () => ({
+      status: 'swept' as const,
+      family: 'evm' as const,
+      chainIdentifier: 'monad-testnet',
+      txid: '0x' + 'aa'.repeat(32),
+      rawTxHex: '0x02',
+      fromAddress: created.bearerDestination.address,
+      toAddress: '0x9999999999999999999999999999999999999999',
+      observedBalanceAtomic: 52_100_000_000_000_000n,
+      feeAtomic: 2_100_000_000_000_000n,
+      sweptAmountAtomic: 50_000_000_000_000_000n,
+      nonce: 0,
+    }))
+
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
     try {
       const banner = view.get('[data-test="onboard-bearer-claim-banner"]')
       expect(banner.text()).toContain('Vitalik (@vitalik)')
-      expect(banner.text()).toContain('50000000000000000')
+      expect(banner.text()).toContain('0.05 MONT')
       expect(banner.text()).toContain(created.bearerAccount.evmAddress)
       expect(banner.text()).toContain(
-        'Welcome to Frank! Here is 0.05 MON to reply.',
+        'Welcome to Rapture! Here is 0.05 MONT to reply.',
       )
 
       await view.get('[data-test="onboard-import-existing"]').trigger('click')
@@ -548,6 +568,10 @@ describe('Onboard.vue & /onboard route', () => {
       expect(mockCreateDirect).not.toHaveBeenCalled()
       expect(mockSession.activatePending).not.toHaveBeenCalled()
       expect(mockAccount.account?.accountId).toBe('existing-acc-bearer')
+      expect(sweepRunner).toHaveBeenCalledTimes(1)
+
+      const sweepStatus = view.get('[data-test="onboard-claim-sweep-status"]')
+      expect(sweepStatus.attributes('data-phase')).toBe('confirmed')
 
       expect(fetchContactSpy).toHaveBeenCalledWith({
         address: PEER_ADDRESS,
@@ -557,16 +581,8 @@ describe('Onboard.vue & /onboard route', () => {
       const chatStore = useChatStore()
       const conv = chatStore.chats[PEER_ADDRESS] ?? chatStore.activeConversation
       expect(conv).toBeTruthy()
-      expect(conv?.messages).toHaveLength(1)
-      expect(conv?.messages[0]?.payloadDigest).toBe(
-        `onboard-bearer-claim-${created.bearerAccount.claimIdHex}`,
-      )
-      expect(conv?.messages[0]?.items).toEqual([
-        {
-          type: 'text',
-          text: 'Welcome to Frank! Here is 0.05 MON to reply.',
-        },
-      ])
+      // No fake local chat bubble is fabricated from bearerClaim.note
+      expect(conv?.messages).toHaveLength(0)
 
       expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
     } finally {
@@ -574,21 +590,23 @@ describe('Onboard.vue & /onboard route', () => {
     }
   })
 
-  test('when a valid #claim=<token> hash fragment is present and no account is logged in, clicking onboard-create-direct creates account, imports bearer claim welcome note and sender contact, and routes to /chat/<senderAddress>', async () => {
+  test('defers real Lotus #claim=<token> on-chain sweep strictly until after accountSession.activatePending, showing pending then confirmed state without faking a local chat bubble', async () => {
     const created = createClaimLink({
       baseUrl: 'https://app.rapture.im/#/onboard',
-      chainIdentifier: 'monad-testnet',
+      chainIdentifier: 'lotus-testnet',
       senderAddress: PEER_ADDRESS,
       senderName: 'Satoshi (@satoshi)',
-      amountAtomic: 25_000_000_000_000_000n,
-      note: 'Zero-backend bearer claim onboarding note!',
+      amountAtomic: 5_000_000n,
+      note: 'Lotus bearer claim onboarding note!',
       createdAtMs: 1720000100000,
     })
 
     window.location.hash = `#claim=${created.fragmentToken}`
     mockRoute.hash = `#claim=${created.fragmentToken}`
 
+    const callOrder: string[] = []
     mockCreateDirect.mockImplementation(async (name: string) => {
+      callOrder.push('createDirect')
       mockAccount.pending = {
         status: 'staging',
         account: {
@@ -605,27 +623,75 @@ describe('Onboard.vue & /onboard route', () => {
       return { attemptId: 'attempt-bearer-direct-1' }
     })
 
+    jest.spyOn(mockSession, 'activatePending').mockImplementation(async () => {
+      callOrder.push('activatePending')
+      mockAccount.account = mockAccount.pending?.account ?? null
+      mockAccount.status = 'ready'
+      mockAccount.revision = 1
+      mockAccount.pending = null
+    })
+
+    let resolveSweep!: (val: unknown) => void
+    const sweepRunner = jest.fn(
+      () =>
+        new Promise(resolve => {
+          // Must only be invoked once wallet status is 'ready'
+          expect(mockAccount.status).toBe('ready')
+          callOrder.push('sweepClaimBearer')
+          resolveSweep = resolve
+        }),
+    )
+
     const contactStore = useContactStore()
     const fetchContactSpy = jest
       .spyOn(contactStore, 'fetchAndAddContact')
       .mockResolvedValue(undefined as never)
 
-    const view = renderOnboard()
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
     try {
       const banner = view.get('[data-test="onboard-bearer-claim-banner"]')
       expect(banner.text()).toContain('Satoshi (@satoshi)')
-      expect(banner.text()).toContain(
-        'Zero-backend bearer claim onboarding note!',
-      )
+      expect(banner.text()).toContain('5 tXPI')
+      expect(banner.text()).toContain(created.bearerDestination.address)
+      expect(created.bearerDestination.address).toMatch(/^txpi1/)
 
       await view.get('[data-test="onboard-create-direct"]').trigger('click')
       await flushPromises()
 
-      expect(mockCreateDirect).toHaveBeenCalledWith('Frank User')
-      expect(mockSession.activatePending).toHaveBeenCalledWith(
-        'attempt-bearer-direct-1',
-        { revision: 0, accountId: null },
-      )
+      expect(callOrder).toEqual([
+        'createDirect',
+        'activatePending',
+        'sweepClaimBearer',
+      ])
+      // Pending sweep state is shown while the on-chain sweep is in flight, before navigation
+      expect(
+        view
+          .get('[data-test="onboard-claim-sweep-status"]')
+          .attributes('data-phase'),
+      ).toBe('pending')
+      expect(mockReplace).not.toHaveBeenCalled()
+
+      resolveSweep({
+        status: 'swept',
+        family: 'bitcoin',
+        kind: 'lotus',
+        chainIdentifier: 'lotus-testnet',
+        txid: 'bb'.repeat(32),
+        rawTxHex: '07',
+        fromAddress: created.bearerDestination.address,
+        toAddress: 'txpi1recipient',
+        observedBalanceAtomic: 6_000_200n,
+        feeAtomic: 200n,
+        sweptAmountAtomic: 6_000_000n,
+        inputCount: 1,
+      })
+      await flushPromises()
+
+      expect(
+        view
+          .get('[data-test="onboard-claim-sweep-status"]')
+          .attributes('data-phase'),
+      ).toBe('confirmed')
       expect(fetchContactSpy).toHaveBeenCalledWith({
         address: PEER_ADDRESS,
         contact: pendingContactNamed('Satoshi (@satoshi)'),
@@ -634,17 +700,97 @@ describe('Onboard.vue & /onboard route', () => {
       const chatStore = useChatStore()
       const conv = chatStore.chats[PEER_ADDRESS] ?? chatStore.activeConversation
       expect(conv).toBeTruthy()
-      expect(conv?.messages).toHaveLength(1)
-      expect(conv?.messages[0]?.payloadDigest).toBe(
-        `onboard-bearer-claim-${created.bearerAccount.claimIdHex}`,
-      )
-      expect(conv?.messages[0]?.items).toEqual([
-        {
-          type: 'text',
-          text: 'Zero-backend bearer claim onboarding note!',
-        },
-      ])
+      expect(conv?.messages).toHaveLength(0)
 
+      expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test('preserves #claim= on sweep error with Retry and uses active brand accountSyncOrigin without accepting wakeup tokens from URL', async () => {
+    process.env.APP_BRAND = 'rapture'
+    Object.assign(mockAccount, {
+      status: 'ready',
+      revision: 1,
+      account: {
+        accountId: 'acc-retry',
+        displayName: 'Alice',
+        descriptor: 'DESC-RETRY',
+        receipt: { operationId: 'op-retry' },
+      },
+    })
+
+    const created = createClaimLink({
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'lotus-testnet',
+      senderAddress: PEER_ADDRESS,
+      senderName: 'Inviter',
+      amountAtomic: 2_000_000n,
+      createdAtMs: 1720000200000,
+    })
+    window.location.hash = `#claim=${created.fragmentToken}`
+    mockRoute.hash = `#claim=${created.fragmentToken}`
+    mockRoute.query = {
+      wakeupToken: 'deadbeef'.repeat(8),
+      outboundWakeupToken: 'cafebabe'.repeat(8),
+    }
+
+    const contactStore = useContactStore()
+    const fetchContactSpy = jest
+      .spyOn(contactStore, 'fetchAndAddContact')
+      .mockResolvedValue(undefined as never)
+
+    let attempts = 0
+    const sweepRunner = jest.fn(async () => {
+      attempts += 1
+      if (attempts === 1) {
+        throw new Error('Chronik timeout')
+      }
+      return {
+        status: 'swept' as const,
+        family: 'bitcoin' as const,
+        kind: 'lotus' as const,
+        chainIdentifier: 'lotus-testnet',
+        txid: 'cc'.repeat(32),
+        rawTxHex: '07',
+        fromAddress: created.bearerDestination.address,
+        toAddress: 'txpi1dest',
+        observedBalanceAtomic: 2_000_200n,
+        feeAtomic: 200n,
+        sweptAmountAtomic: 2_000_000n,
+        inputCount: 1,
+      }
+    })
+
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
+    try {
+      await view.get('[data-test="onboard-import-existing"]').trigger('click')
+      await flushPromises()
+
+      // Stays on Onboard on failure so #claim= is not lost, showing error + retry
+      expect(mockReplace).not.toHaveBeenCalled()
+      expect(
+        view
+          .get('[data-test="onboard-claim-sweep-status"]')
+          .attributes('data-phase'),
+      ).toBe('error')
+      // Untrusted wakeup tokens in URL query are never passed into contactStore
+      const addedContactArg = fetchContactSpy.mock.calls[0]?.[0] as
+        | { contact?: Record<string, unknown> }
+        | undefined
+      expect(addedContactArg?.contact?.inboundWakeupToken).toBeUndefined()
+      expect(addedContactArg?.contact?.outboundWakeupToken).toBeUndefined()
+
+      await view.get('[data-test="onboard-retry-claim-sweep"]').trigger('click')
+      await flushPromises()
+
+      expect(sweepRunner).toHaveBeenCalledTimes(2)
+      expect(
+        view
+          .get('[data-test="onboard-claim-sweep-status"]')
+          .attributes('data-phase'),
+      ).toBe('confirmed')
       expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
     } finally {
       view.unmount()
@@ -744,7 +890,7 @@ describe('Onboard.vue & /onboard route', () => {
       conversationId: 'thread-2',
       subject: 'Invoice #42',
       textBody: 'Invoice body',
-      gateway: 'https://signet.mx',
+      gateway: 'https://app.rapture.im',
     }
     mockRoute.query = invitation
     mockRoute.fullPath =

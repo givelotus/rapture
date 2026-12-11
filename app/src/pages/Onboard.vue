@@ -60,29 +60,81 @@
               data-test="onboard-bearer-claim-banner"
             >
               <div class="text-caption">
-                <strong>{{ bearerClaimUi.senderLabel }}</strong>
+                <strong>{{ $t('onboard.bearerClaim.senderLabel') }} </strong>
                 <span data-test="onboard-bearer-claim-sender">{{
                   bearerClaim.senderName ||
                   shortAddress(bearerClaim.senderAddress)
                 }}</span>
               </div>
               <div class="text-caption">
-                <strong>{{ bearerClaimUi.amountLabel }}</strong>
+                <strong>{{ $t('onboard.bearerClaim.amountLabel') }} </strong>
                 <span data-test="onboard-bearer-claim-amount">{{
-                  String(bearerClaim.amountAtomic)
+                  formattedBearerClaimAmount
                 }}</span>
               </div>
               <div class="text-caption">
-                <strong>{{ bearerClaimUi.bearerAccountLabel }}</strong>
+                <strong
+                  >{{ $t('onboard.bearerClaim.bearerAddressLabel') }}
+                </strong>
                 <span data-test="onboard-bearer-claim-eoa">{{
-                  bearerClaim.bearerAccount.evmAddress
+                  bearerClaim.bearerDestination.address
                 }}</span>
               </div>
               <div v-if="bearerClaim.note" class="text-caption">
-                <strong>{{ bearerClaimUi.noteLabel }}</strong>
+                <strong>{{ $t('onboard.bearerClaim.noteLabel') }} </strong>
                 <span data-test="onboard-bearer-claim-note">{{
                   bearerClaim.note
                 }}</span>
+              </div>
+            </UiBanner>
+          </UiCardSection>
+
+          <UiCardSection
+            v-if="claimSweepState.phase !== 'idle'"
+            class="q-pt-xs"
+          >
+            <UiBanner
+              dense
+              rounded
+              class="onboard-info-banner q-pa-sm"
+              :data-phase="claimSweepState.phase"
+              data-test="onboard-claim-sweep-status"
+            >
+              <div
+                class="text-caption"
+                :class="
+                  claimSweepState.phase === 'error' ? 'text-negative' : ''
+                "
+              >
+                {{ claimSweepStatusText }}
+              </div>
+              <div
+                v-if="claimSweepState.phase === 'error'"
+                class="row q-gutter-sm q-mt-sm"
+              >
+                <UiButton
+                  dense
+                  no-caps
+                  unelevated
+                  size="sm"
+                  color="primary"
+                  :label="$t('onboard.bearerClaim.retrySweepBtn')"
+                  :loading="busy"
+                  :disable="busy"
+                  data-test="onboard-retry-claim-sweep"
+                  @click="retryFailedClaimSweep"
+                />
+                <UiButton
+                  dense
+                  no-caps
+                  outline
+                  size="sm"
+                  color="secondary"
+                  :label="$t('onboard.bearerClaim.continueToChatBtn')"
+                  :disable="busy"
+                  data-test="onboard-continue-to-chat"
+                  @click="continueAfterSweepError"
+                />
               </div>
             </UiBanner>
           </UiCardSection>
@@ -297,6 +349,7 @@ import {
   PasskeyAccountError,
   supportsPasskeyPrf,
 } from '../accounts/passkey-prf'
+import { requireRelayOperatorCheckpoint } from '../accounts/relay-wallet-route'
 import { usePersistentStorageStore } from '../stores/persistent-storage'
 import { pendingRelayData, useContactStore } from '../stores/contacts'
 import {
@@ -313,14 +366,50 @@ import {
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { shortAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress } from '../utils/own-address'
-import { setCustomRelayBaseUrl } from '@frank/wallet/chain'
 import {
+  getChainRegistryEntry,
+  loadMonadChainConfigFromEnv,
+  setCustomRelayBaseUrl,
+} from '@frank/wallet/chain'
+import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
+import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
+import {
+  createJsonRpcEvmClaimSweepTransport,
   deriveClaimBearerAccount,
+  deriveClaimBearerDestination,
   parseClaimLink,
+  resolveClaimChain,
+  sweepClaimBearer,
+  type ClaimSweepResult,
   type ParsedClaimLink,
 } from '../../../packages/wallet/claim-link'
 
-const props = defineProps<{ myDrawerOpen?: boolean }>()
+export type OnboardClaimSweepRunner = (
+  claim: ParsedClaimLink,
+) => Promise<ClaimSweepResult>
+
+export type OnboardClaimSweepState =
+  | { readonly phase: 'idle' }
+  | { readonly phase: 'pending'; readonly chainIdentifier: string }
+  | {
+      readonly phase: 'confirmed'
+      readonly chainIdentifier: string
+      readonly txid: string
+      readonly sweptAmountAtomic: bigint
+    }
+  | { readonly phase: 'empty'; readonly chainIdentifier: string }
+  | { readonly phase: 'already_claimed'; readonly chainIdentifier: string }
+  | {
+      readonly phase: 'error'
+      readonly chainIdentifier: string
+      readonly reason: string
+      readonly targetRoute: string
+    }
+
+const props = defineProps<{
+  myDrawerOpen?: boolean
+  claimSweepRunner?: OnboardClaimSweepRunner
+}>()
 const emit = defineEmits(['toggleMyDrawerOpen', 'setupCompleted'])
 const injectedDrawerOpen = useMyDrawerOpen()
 const drawerExpanded = computed(
@@ -333,18 +422,13 @@ const t = useTranslate()
 const ceremony = createAccountCeremony()
 const passkeysSupported = supportsPasskeyPrf()
 const accountSyncAvailable = isAccountSyncAvailable()
-
-const bearerClaimUi = {
-  senderLabel: 'From: ',
-  amountLabel: 'Gift Amount (wei): ',
-  bearerAccountLabel: 'Bearer EOA: ',
-  noteLabel: 'Welcome Note: ',
-}
+const brandProductName = getActiveBrand().productName
 
 const windowHash = ref(
   typeof window !== 'undefined' ? window.location.hash : '',
 )
 const redeemedClaimIds = ref<string[]>([])
+const claimSweepState = ref<OnboardClaimSweepState>({ phase: 'idle' })
 
 function onWindowHashChange() {
   if (typeof window !== 'undefined') {
@@ -371,6 +455,9 @@ function extractBearerClaimFromCandidate(
       ...direct,
       bearerAccount:
         direct.bearerAccount ?? deriveClaimBearerAccount(direct.seedBytes),
+      bearerDestination:
+        direct.bearerDestination ??
+        deriveClaimBearerDestination(direct.seedBytes, direct.chainIdentifier),
     }
   }
   const match = /(?:^|[#&])claim=([A-Za-z0-9\-_]+)/.exec(trimmed)
@@ -381,6 +468,12 @@ function extractBearerClaimFromCandidate(
         ...parsed,
         bearerAccount:
           parsed.bearerAccount ?? deriveClaimBearerAccount(parsed.seedBytes),
+        bearerDestination:
+          parsed.bearerDestination ??
+          deriveClaimBearerDestination(
+            parsed.seedBytes,
+            parsed.chainIdentifier,
+          ),
       }
     }
   }
@@ -403,6 +496,68 @@ const bearerClaim = computed<ParsedClaimLink | null>(() => {
     extractBearerClaimFromCandidate(liveWindowHash)
   )
 })
+
+function formatChainAtomicAmount(
+  amountAtomic: bigint,
+  chainIdentifier: string,
+): string {
+  const entry = getChainRegistryEntry(chainIdentifier)
+  if (entry && entry.nativeDecimals !== null) {
+    return `${formatBaseUnit(amountAtomic, entry.nativeDecimals)} ${entry.unit}`
+  }
+  return String(amountAtomic)
+}
+
+const formattedBearerClaimAmount = computed(() => {
+  const claim = bearerClaim.value
+  if (!claim) return ''
+  return formatChainAtomicAmount(claim.amountAtomic, claim.chainIdentifier)
+})
+
+const claimSweepStatusText = computed(() => {
+  const state = claimSweepState.value
+  switch (state.phase) {
+    case 'pending':
+      return t('onboard.bearerClaim.statusPending', {
+        brand: brandProductName,
+      })
+    case 'confirmed':
+      return t('onboard.bearerClaim.statusConfirmed', {
+        amount: formatChainAtomicAmount(
+          state.sweptAmountAtomic,
+          state.chainIdentifier,
+        ),
+        txid: state.txid,
+      })
+    case 'empty':
+      return t('onboard.bearerClaim.statusEmpty')
+    case 'already_claimed':
+      return t('onboard.bearerClaim.statusAlreadyClaimed')
+    case 'error':
+      return t('onboard.bearerClaim.statusError', { reason: state.reason })
+    default:
+      return ''
+  }
+})
+
+function isClaimAlreadyRedeemed(claimIdHex: string): boolean {
+  if (!claimIdHex) return false
+  if (redeemedClaimIds.value.includes(claimIdHex)) return true
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const existingRaw = localStorage.getItem('frank:redeemed-claim-ids')
+      if (existingRaw) {
+        const parsed = JSON.parse(existingRaw) as unknown
+        if (Array.isArray(parsed) && parsed.includes(claimIdHex)) {
+          return true
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false
+}
 
 function recordRedeemedClaimId(claimIdHex: string) {
   if (!claimIdHex) return
@@ -429,7 +584,7 @@ function firstQueryString(val: unknown): string {
   return ''
 }
 
-const defaultDisplayName = `${getActiveBrand().productName} User`
+const defaultDisplayName = `${brandProductName} User`
 
 function deriveDefaultDisplayName(
   nameQuery: string,
@@ -488,17 +643,37 @@ const peerDisplayLabel = computed(() => {
   return ''
 })
 
+function resolveActiveBrandOrigin(): string {
+  const configured = getActiveBrand().accountSyncOrigin?.trim()
+  if (configured) {
+    return configured.replace(/\/+$/, '')
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    /^https?:\/\//i.test(window.location.origin)
+  ) {
+    return window.location.origin.replace(/\/+$/, '')
+  }
+  return 'https://app.rapture.im'
+}
+
 const gatewayBaseUrl = computed(() => {
   if (gatewayParam.value) {
     return gatewayParam.value.replace(/\/+$/, '')
   }
   try {
     const settingsStore = useSettingsStore()
-    const domain = settingsStore.acceptedEmailGateway?.domain || 'signet.mx'
-    return `https://${domain}`
+    const domain = settingsStore.acceptedEmailGateway?.domain?.trim()
+    if (domain) {
+      return `https://${domain
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/+$/, '')}`
+    }
   } catch {
-    return 'https://signet.mx'
+    // fall back to active brand origin
   }
+  return resolveActiveBrandOrigin()
 })
 
 const busy = ref(false)
@@ -546,6 +721,142 @@ async function fetchClaimTokenPayload(
   }
 }
 
+async function runDefaultOnChainClaimSweep(
+  claim: ParsedClaimLink,
+): Promise<ClaimSweepResult> {
+  if (account.status !== 'ready') {
+    throw new Error('Wallet must be activated before sweeping claim funds')
+  }
+  const resolvedChain = resolveClaimChain(claim.chainIdentifier)
+  const relayBaseUrl = loadMonadChainConfigFromEnv()
+    .relayBaseUrl.trim()
+    .replace(/\/+$/, '')
+  if (!relayBaseUrl) {
+    throw new Error('Relay endpoint is unavailable for on-chain claim sweep')
+  }
+
+  if (resolvedChain.family === 'bitcoin') {
+    const { openUtxoWallet } = await import('../accounts/utxo-wallets')
+    const { wallet } = await openUtxoWallet(resolvedChain.chainIdentifier)
+    const recipientAddress = (await wallet.getReceiveAddress()).raw
+    const opCheckpoint =
+      resolvedChain.network === 'regtest'
+        ? await requireRelayOperatorCheckpoint(
+            relayBaseUrl,
+            resolvedChain.chainIdentifier,
+          )
+        : undefined
+    const indexer = chronikLotusIndexer({
+      url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
+        resolvedChain.chainIdentifier,
+      )}/chronik`,
+    })
+    return sweepClaimBearer({
+      family: 'bitcoin',
+      seedBytes: claim.seedBytes,
+      chainIdentifier: resolvedChain.chainIdentifier,
+      recipientAddress,
+      indexer,
+      ...(opCheckpoint
+        ? {
+            checkpoint: {
+              height: opCheckpoint.blockNumber,
+              hash: opCheckpoint.blockHash,
+            },
+          }
+        : {}),
+    })
+  }
+
+  const { openEvmWallet } = await import('../accounts/evm-wallets')
+  const { wallet } = await openEvmWallet(resolvedChain.chainIdentifier)
+  const recipientAddress = (await wallet.getReceiveAddress()).raw
+  const opCheckpoint =
+    resolvedChain.entry.network === 'regtest'
+      ? await requireRelayOperatorCheckpoint(
+          relayBaseUrl,
+          resolvedChain.chainIdentifier,
+        )
+      : undefined
+  const rpc = createJsonRpcEvmClaimSweepTransport({
+    rpcUrl: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
+      resolvedChain.chainIdentifier,
+    )}/rpc`,
+  })
+  return sweepClaimBearer({
+    family: 'evm',
+    seedBytes: claim.seedBytes,
+    chainIdentifier: resolvedChain.chainIdentifier,
+    recipientAddress,
+    rpc,
+    ...(opCheckpoint
+      ? {
+          checkpoint: {
+            height: opCheckpoint.blockNumber,
+            hash: opCheckpoint.blockHash,
+          },
+        }
+      : {}),
+  })
+}
+
+async function executePostActivationClaimSweep(
+  claim: ParsedClaimLink,
+  targetRoute: string,
+): Promise<boolean> {
+  if (account.status !== 'ready') {
+    throw new Error('Cannot sweep bearer claim before wallet activation')
+  }
+  const claimId = claim.bearerAccount.claimIdHex
+  if (isClaimAlreadyRedeemed(claimId)) {
+    claimSweepState.value = {
+      phase: 'already_claimed',
+      chainIdentifier: claim.chainIdentifier,
+    }
+    return true
+  }
+
+  claimSweepState.value = {
+    phase: 'pending',
+    chainIdentifier: claim.chainIdentifier,
+  }
+
+  const runner = props.claimSweepRunner ?? runDefaultOnChainClaimSweep
+  try {
+    const result = await runner(claim)
+    if (!alive) return false
+    if (result.status === 'swept') {
+      recordRedeemedClaimId(claimId)
+      claimSweepState.value = {
+        phase: 'confirmed',
+        chainIdentifier: result.chainIdentifier,
+        txid: result.txid,
+        sweptAmountAtomic: result.sweptAmountAtomic,
+      }
+      return true
+    }
+    recordRedeemedClaimId(claimId)
+    claimSweepState.value = {
+      phase: 'empty',
+      chainIdentifier: result.chainIdentifier,
+    }
+    return true
+  } catch (sweepErr) {
+    if (!alive) return false
+    const reason =
+      sweepErr instanceof Error && sweepErr.message
+        ? sweepErr.message
+        : String(sweepErr)
+    claimSweepState.value = {
+      phase: 'error',
+      chainIdentifier: claim.chainIdentifier,
+      reason,
+      targetRoute,
+    }
+    return false
+  }
+}
+
 async function completeOnboardingMigration() {
   const activeBearerClaim = bearerClaim.value
   const claimData = claimParam.value
@@ -570,11 +881,12 @@ async function completeOnboardingMigration() {
     subjectParam.value ||
     ''
   ).trim()
-  const resolvedTextBody = (
+  // Do NOT fabricate a fake local chat bubble from `activeBearerClaim.note`;
+  // only real bridged email-gateway thread imports (`claimData` / query body) populate local history.
+  const resolvedBridgedBody = (
     claimData?.textBody ||
     claimData?.text ||
     textBodyParam.value ||
-    activeBearerClaim?.note ||
     ''
   ).trim()
   const resolvedConvId = (
@@ -583,13 +895,14 @@ async function completeOnboardingMigration() {
     ''
   ).trim()
 
-  if (activeBearerClaim) {
-    recordRedeemedClaimId(activeBearerClaim.bearerAccount.claimIdHex)
-  }
+  let targetRoute = '/forum'
 
   if (resolvedPeer && isChainAddress(resolvedPeer)) {
     const canonicalPeer = toChainDisplayAddress(resolvedPeer)
+    targetRoute = '/chat/' + encodeURIComponent(canonicalPeer)
     const contactsStore = useContactStore()
+    // Never accept or import unbound wakeup capabilities from URL parameters or gateway JSON;
+    // bilateral wakeup tokens are derived post-greeting inside encrypted contact-card sidecars.
     await contactsStore
       .fetchAndAddContact({
         address: canonicalPeer,
@@ -621,18 +934,16 @@ async function completeOnboardingMigration() {
       chatStore.activeConversation ??
       chatStore.openDirectConversation?.(canonicalPeer)
 
-    if (conv) {
+    if (conv && !activeBearerClaim) {
       if (resolvedSubject && !conv.name) {
         conv.name = resolvedSubject
       }
-      const bodyText = resolvedTextBody || resolvedSubject
+      const bodyText = resolvedBridgedBody || resolvedSubject
       if (bodyText) {
         const digest = (
           claimData?.payloadDigest ||
           claimData?.messageId ||
-          (activeBearerClaim
-            ? `onboard-bearer-claim-${activeBearerClaim.bearerAccount.claimIdHex}`
-            : claimParam.value
+          (claimParam.value
             ? `onboard-claim-${claimParam.value}`
             : `onboard-import-${resolvedConvId || canonicalPeer.toLowerCase()}`)
         ).trim()
@@ -646,9 +957,6 @@ async function completeOnboardingMigration() {
             typeof claimData?.timestamp === 'number' &&
             Number.isFinite(claimData.timestamp)
               ? claimData.timestamp
-              : typeof activeBearerClaim?.createdAtMs === 'number' &&
-                Number.isFinite(activeBearerClaim.createdAtMs)
-              ? activeBearerClaim.createdAtMs
               : Date.now()
           const ownAddress = await getOwnCanonicalAddress().catch(() => null)
           const isOutbound = claimData?.direction === 'inbound'
@@ -682,15 +990,23 @@ async function completeOnboardingMigration() {
         }
       }
     }
+  }
 
-    emit('setupCompleted')
-    // The finished onboarding gives way to the conversation: Back does not reopen it.
-    await router.replace('/chat/' + encodeURIComponent(canonicalPeer))
-    return
+  if (activeBearerClaim) {
+    const canNavigate = await executePostActivationClaimSweep(
+      activeBearerClaim,
+      targetRoute,
+    )
+    if (!canNavigate) {
+      // Keep the user on Onboard with the #claim= fragment intact so they can retry or continue explicitly.
+      emit('setupCompleted')
+      return
+    }
   }
 
   emit('setupCompleted')
-  await router.replace('/forum')
+  // The finished onboarding gives way to the conversation: Back does not reopen it.
+  await router.replace(targetRoute)
 }
 
 async function activateStagedAndMigrate(outcome?: {
@@ -771,6 +1087,32 @@ function importWithExistingAccount() {
   })
 }
 
+function retryFailedClaimSweep() {
+  return runOnboardAction(async () => {
+    const activeBearerClaim = bearerClaim.value
+    if (!activeBearerClaim || account.status !== 'ready') return
+    const targetRoute =
+      claimSweepState.value.phase === 'error'
+        ? claimSweepState.value.targetRoute
+        : '/forum'
+    const ok = await executePostActivationClaimSweep(
+      activeBearerClaim,
+      targetRoute,
+    )
+    if (ok) {
+      await router.replace(targetRoute)
+    }
+  })
+}
+
+async function continueAfterSweepError() {
+  const targetRoute =
+    claimSweepState.value.phase === 'error'
+      ? claimSweepState.value.targetRoute
+      : '/forum'
+  await router.replace(targetRoute)
+}
+
 onBeforeUnmount(() => {
   alive = false
   if (typeof window !== 'undefined') {
@@ -782,6 +1124,7 @@ onBeforeUnmount(() => {
 defineExpose({
   bearerClaim,
   redeemedClaimIds,
+  claimSweepState,
 })
 </script>
 

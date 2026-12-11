@@ -83,7 +83,16 @@
                 class="text-h6 text-weight-bold q-my-none"
                 data-test="handle-invite-heading"
               >
-                {{ previewHeading }}
+                {{
+                  canonicalHandle
+                    ? $t('handleInvite.chatWithHandle', {
+                        name: displayPeerName,
+                        handle: canonicalHandle,
+                      })
+                    : $t('handleInvite.chatWithName', {
+                        name: displayPeerName,
+                      })
+                }}
               </h1>
 
               <div
@@ -142,9 +151,6 @@
  * Resolves `open-handle/1` handles via `@givelotus/open-handle` (`resolveAppOpenHandle`),
  * displays a clean profile preview card, and routes directly to `/chat/<addr>` when signed in
  * or `/onboard` when new.
- *
- * Candidate Wave 2 Part 2 i18n key if localized heading template is added to `i18n/{en-us,fr-fr}`:
- * - `handleInvite.chatWithHandle`: `'Chat with {name} ({handle})'`
  */
 import {
   computed,
@@ -323,12 +329,6 @@ export default defineComponent({
           : canonicalHandle.value
       }
       return resolvedAddress.value
-    })
-
-    const previewHeading = computed(() => {
-      const name = displayPeerName.value
-      const handle = canonicalHandle.value
-      return handle ? `Chat with ${name} (${handle})` : `Chat with ${name}`
     })
 
     const primaryActionLabel = computed(() =>
@@ -616,7 +616,7 @@ export default defineComponent({
       profileAvatar,
       isSignedIn,
       signedInLabel,
-      previewHeading,
+      displayPeerName,
       primaryActionLabel,
       continueToChatOrOnboard,
     }

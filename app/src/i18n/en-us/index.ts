@@ -85,6 +85,8 @@ export const rawEnUS = {
       'Payments cannot be sent in a group conversation. Nothing was sent.',
     sendContextChanged:
       'The account, chain or conversation changed. Review the action again.',
+    zeroBalanceFreeStampHint:
+      'Your balance is empty, so this message is sent without a stamp. It will still be delivered to people you know.',
     chainUnreachable:
       'The network cannot be reached. Paid messages are queued and will be sent when it is back.',
     donationMessage:
@@ -2774,6 +2776,25 @@ export const rawEnUS = {
     displayNameHint: 'Shown to contacts when you message them on Frank',
     createAccountAndOpenChat: 'Create Self-Custodial Account & Open Chat',
     continueWithPasskey: 'Continue with Passkey',
+    bearerClaim: {
+      senderLabel: 'From:',
+      amountLabel: 'Gift Amount:',
+      bearerAddressLabel: 'Bearer Address:',
+      noteLabel: 'Welcome Note:',
+      statusPending: 'Sweeping gift funds on-chain to your {brand} wallet…',
+      statusConfirmed: 'Swept {amount} to your wallet (tx {txid}).',
+      statusEmpty:
+        'This claim link has already been swept or holds no spendable funds.',
+      statusAlreadyClaimed:
+        'This claim link was already redeemed on this device.',
+      statusError: 'Could not sweep claim funds right now: {reason}',
+      retrySweepBtn: 'Retry Claim Sweep',
+      continueToChatBtn: 'Continue to Chat',
+    },
+  },
+  handleInvite: {
+    chatWithHandle: 'Chat with {name} ({handle})',
+    chatWithName: 'Chat with {name}',
   },
   webrtcCall: {
     title: 'WebRTC Call',

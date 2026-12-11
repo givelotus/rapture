@@ -154,6 +154,8 @@ export const rawFrFR = {
       'Les paiements ne peuvent pas être envoyés dans une conversation de groupe. Rien n’a été envoyé.',
     sendContextChanged:
       'Le compte, la chaîne ou la conversation a changé. Vérifiez à nouveau cette action.',
+    zeroBalanceFreeStampHint:
+      'Votre solde est vide : ce message est envoyé sans timbre. Il sera tout de même remis aux personnes que vous connaissez.',
     chainUnreachable:
       'Le réseau est injoignable. Les messages payants sont mis en file et partiront à son retour.',
     donationMessage:
@@ -2868,6 +2870,28 @@ export const rawFrFR = {
     createAccountAndOpenChat:
       'Créer un compte auto-hébergé et ouvrir la discussion',
     continueWithPasskey: 'Continuer avec une clé d’accès',
+    bearerClaim: {
+      senderLabel: 'De :',
+      amountLabel: 'Montant du cadeau :',
+      bearerAddressLabel: 'Adresse au porteur :',
+      noteLabel: 'Mot de bienvenue :',
+      statusPending:
+        'Transfert sur la chaîne des fonds vers votre portefeuille {brand}…',
+      statusConfirmed:
+        '{amount} transférés vers votre portefeuille (tx {txid}).',
+      statusEmpty:
+        'Ce lien de réclamation a déjà été utilisé ou ne contient aucun fonds disponible.',
+      statusAlreadyClaimed:
+        'Ce lien de réclamation a déjà été utilisé sur cet appareil.',
+      statusError:
+        'Impossible de récupérer les fonds du lien pour le moment : {reason}',
+      retrySweepBtn: 'Réessayer la récupération',
+      continueToChatBtn: 'Continuer vers la discussion',
+    },
+  },
+  handleInvite: {
+    chatWithHandle: 'Discuter avec {name} ({handle})',
+    chatWithName: 'Discuter avec {name}',
   },
   webrtcCall: {
     title: 'Appel WebRTC',
