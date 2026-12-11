@@ -1,5 +1,6 @@
 import {
   encodeFrame,
+  encodeCanonical,
   encodePluginMessageItem,
   projectPluginMessageItem,
   standaloneItemBudget,
@@ -15,7 +16,7 @@ import {
 } from '@frank/cashweb/message-items/registry'
 import { createDefaultMessageItemRegistry } from '../default-registry'
 import { encodeItemFrames, decodeItemFrames } from '../wire'
-import { MAX_BLOB_BYTES } from './codec'
+import { MAX_BLOB_BYTES, MAX_BLOB_FILENAME_CHARS, sanitizeBlobFilename } from './codec'
 const registry = createDefaultMessageItemRegistry(
   pluginCapabilitiesNotYetAvailable,
 )
@@ -55,10 +56,11 @@ it('carries exact opaque native bytes and one MIME header, including empty and n
     expect(read(frames)).toEqual([item])
     const frame = validateFrame(frames[0])
     if (frame.kind !== 'parsed') throw new Error('expected parsed frame')
+    // The frame payload is the canonical CBOR map `{0: data}`, not the bare bytes.
     expect(projectPluginMessageItem(frame)).toEqual({
       itemType: 'blob',
       mimeType: item.mimeType,
-      data,
+      data: encodeCanonical(new Map([[0, data]])),
     })
   }
 })
@@ -141,7 +143,7 @@ it('copies Buffer and subarray inputs into owned native bytes', () => {
     data,
   })
   data.fill(42)
-  expect(encoded.bytes).toEqual(Uint8Array.of(0, 255))
+  expect(encoded.bytes).toEqual(encodeCanonical(new Map([[0, Uint8Array.of(0, 255)]])))
   expect(Buffer.isBuffer(encoded.bytes)).toBe(false)
 })
 
@@ -154,7 +156,60 @@ it('does not let many individually valid blobs exceed the enclosing 8 MiB messag
   expect(() =>
     encodeItemFrames(
       registry,
-      Array.from({ length: 16 }, () => item),
+      Array.from({ length: 17 }, () => item),
     ),
   ).toThrow(MessageItemEncodeError)
+})
+
+describe('blob filename', () => {
+  const base = { type: 'blob' as const, mimeType: 'application/pdf', data: Uint8Array.of(1, 2, 3) }
+  const decodeBytes = (bytes: Uint8Array) =>
+    registry.decodeItem('blob', bytes, { budget: standaloneItemBudget(), mimeType: 'application/pdf' })
+
+  it('round trips a sanitized filename as map key 1 and omits it when absent', () => {
+    const item = { ...base, filename: 'report 2024.pdf' }
+    expect(read(encodeItemFrames(registry, [item]))).toEqual([item])
+    expect(registry.encodeItem(item).bytes).toEqual(
+      encodeCanonical(new Map<number, Uint8Array | string>([[0, base.data], [1, 'report 2024.pdf']])),
+    )
+    expect(read(encodeItemFrames(registry, [base]))).toEqual([base])
+  })
+
+  it('round trips a maximum-length filename with maximum data inside 512 KiB', () => {
+    const filename = '界'.repeat(MAX_BLOB_FILENAME_CHARS)
+    const item = { ...base, filename, data: new Uint8Array(MAX_BLOB_BYTES).fill(7) }
+    expect(read(encodeItemFrames(registry, [item]))).toEqual([item])
+    expect(registry.encodeItem(item).bytes.length).toBeLessThanOrEqual(524_288)
+  })
+
+  it.each([
+    ['empty', ''],
+    ['a path', 'dir/file.txt'],
+    ['a windows path', 'C:\\x\\file.txt'],
+    ['a dotfile traversal', '..'],
+    ['leading dots', '.hidden'],
+    ['control characters', 'a\u0000b.txt'],
+    ['a bidi override', 'a\u202egnp.exe'],
+    ['trailing space', 'a.txt '],
+    ['over 128 chars', 'a'.repeat(MAX_BLOB_FILENAME_CHARS + 1)],
+  ])('refuses an unsanitized filename: %s', (_name, filename) => {
+    expect(() => registry.encodeItem({ ...base, filename })).toThrow(MessageItemEncodeError)
+  })
+
+  it('refuses unsanitized filenames, unknown keys, and non-map bodies on decode', () => {
+    const dirty = encodeCanonical(new Map<number, Uint8Array | string>([[0, base.data], [1, '../etc/passwd']]))
+    expect(() => decodeBytes(dirty)).toThrow(MessageItemDecodeError)
+    expect(() => decodeBytes(encodeCanonical(new Map<number, Uint8Array | number>([[0, base.data], [2, 1]])))).toThrow(MessageItemDecodeError)
+    expect(() => decodeBytes(encodeCanonical(new Map<number, string>([[0, 'text']])))).toThrow(MessageItemDecodeError)
+    expect(() => decodeBytes(encodeCanonical(new Map<number, Uint8Array>([[1, base.data]])))).toThrow(MessageItemDecodeError)
+    expect(() => decodeBytes(base.data)).toThrow(MessageItemDecodeError)
+  })
+
+  it('sanitizeBlobFilename keeps the basename and trims safely', () => {
+    expect(sanitizeBlobFilename('a/b\\c.txt')).toBe('c.txt')
+    expect(sanitizeBlobFilename('  ..x.png ')).toBe('x.png')
+    expect(sanitizeBlobFilename('///')).toBeUndefined()
+    expect(sanitizeBlobFilename('x'.repeat(300))).toHaveLength(MAX_BLOB_FILENAME_CHARS)
+    expect(sanitizeBlobFilename('😀'.repeat(200))).toBe('😀'.repeat(MAX_BLOB_FILENAME_CHARS))
+  })
 })

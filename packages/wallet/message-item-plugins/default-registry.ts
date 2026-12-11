@@ -19,6 +19,12 @@ import { initDicePlugin } from './dice/plugin'
 import { initDigitalGoodsPlugin } from './digital-goods/plugin'
 import { initEmailPlugin } from './email/plugin'
 import { initBlobPlugin } from './blob/plugin'
+import { createGroupSystemEventPlugin } from './group-system-event'
+import { createMessageEditPlugin } from './message-edit'
+import { createMessagePinPlugin } from './pin'
+import { createMessageRecallPlugin } from './message-recall'
+import { createReactionPlugin } from './reaction'
+import { createVoiceNotePlugin } from './voice-note'
 import { initJournalCheckpointPlugin } from './journal-checkpoint/plugin'
 import { initLiarsDicePlugin } from './liars-dice/plugin'
 import { initMessageTombstonePlugin } from './message-tombstone/plugin'
@@ -42,6 +48,7 @@ import {
   createMessageItemRegistry,
   installMessageItemPlugin,
   type MessageItemCapabilityProvider,
+  type ApplicationItemPlugin,
   type MessageItemPluginInit,
   type MessageItemRegistry,
 } from '@frank/cashweb/message-items/registry'
@@ -95,4 +102,23 @@ export function createDefaultMessageItemRegistry(
     installMessageItemPlugin(registry, capabilities, type, init)
   }
   return registry
+}
+
+/** Feature-owned application items (Type-27, `type: 'application'` carrier) that are not
+ * members of the cashweb `MessageItem` union. Hosts install them explicitly, like articles. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const MESSAGE_ACTION_APPLICATION_PLUGINS: ReadonlyArray<ApplicationItemPlugin<any>> = [
+  createReactionPlugin(),
+  createMessagePinPlugin(),
+  createMessageEditPlugin(),
+  createMessageRecallPlugin(),
+  createVoiceNotePlugin(),
+  createGroupSystemEventPlugin(),
+]
+
+/** Installs reaction, message-pin, message-edit, message-recall, voice-note and
+ * group-system-event into `registry`. Pure item codecs: no capabilities are needed. */
+export function installMessageActionPlugins(registry: MessageItemRegistry): void {
+  for (const plugin of MESSAGE_ACTION_APPLICATION_PLUGINS)
+    registry.registerApplication(plugin)
 }

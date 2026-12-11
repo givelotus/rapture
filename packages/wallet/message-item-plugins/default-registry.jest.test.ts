@@ -138,6 +138,12 @@ describe('default message item registry', () => {
       'invoice',
       'mental-poker',
       'webrtc-call',
+      'reaction',
+      'pin',
+      'message-edit',
+      'message-recall',
+      'voice-note',
+      'group-system-event',
     ])
     const directories = readdirSync(__dirname)
       .filter(name => statSync(join(__dirname, name)).isDirectory())
