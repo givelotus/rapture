@@ -121,7 +121,7 @@ describe('JoinGroup.vue', () => {
     mockRouteQuery = {}
   })
 
-  test('mounts under the app\'s legacy-mode i18n (useI18n would throw there)', async () => {
+  test("mounts under the app's legacy-mode i18n (useI18n would throw there)", async () => {
     mockRouteQuery = { p: 'invalid' }
     const legacy = createI18n({ legacy: true, locale: 'en-US', messages: {} })
     const wrapper = mount(JoinGroup, {
