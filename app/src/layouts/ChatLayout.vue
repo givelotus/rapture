@@ -105,10 +105,16 @@
             v-if="isGroup"
             rounded
             class="chat-header-group-avatar"
-            text-color="primary"
-            icon="group"
+            :text-color="groupAvatarSrc ? undefined : 'primary'"
+            :icon="groupAvatarSrc ? undefined : 'group'"
             data-testid="chat-header-group-avatar"
-          />
+          >
+            <img
+              v-if="groupAvatarSrc"
+              :src="groupAvatarSrc"
+              data-testid="chat-header-group-avatar-img"
+            />
+          </UiAvatar>
           <UiAvatar v-else rounded :style="contactColorStyle">
             <img
               :src="profileAvatar(presentedAvatar, effectiveAddress || address)"
@@ -482,6 +488,7 @@ import {
   isGroupConversation,
   otherParticipants,
 } from 'src/utils/chat-attribution'
+import { groupAvatarDataUrl } from '../utils/group-invite-link'
 import {
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
@@ -909,6 +916,9 @@ export default defineComponent({
         this.ownAddress,
         this.activeConversation?.address,
       )
+    },
+    groupAvatarSrc(): string | null {
+      return groupAvatarDataUrl(this.activeConversation?.groupState?.avatar)
     },
     callMedia(): readonly WebRtcCallMedia[] {
       return supportedCallMedia({
