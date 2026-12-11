@@ -23,8 +23,12 @@ const mockStrangers = new Set<string>()
 const mockNames: Record<string, string> = {}
 const mockCurated = new Set<string>()
 const mockRoles: Record<string, { accountType: number; botRole: number }> = {}
+const mockUnreadMentions = new Set<string>()
 jest.mock('src/stores/chats', () => ({
-  useChatStore: () => ({ getLatestMessage: () => latest }),
+  useChatStore: () => ({
+    getLatestMessage: () => latest,
+    hasUnreadMention: (id: string) => mockUnreadMentions.has(id),
+  }),
 }))
 jest.mock('src/stores/contacts', () => ({
   useContactStore: () => ({
@@ -789,5 +793,54 @@ describe('ChatListItem subject', () => {
     expect(wrapper.get('.chat-list-preview').text()).toBe(
       'You: Payment has been received successfully.',
     )
+  })
+})
+
+describe('ChatListItem unread @self mention badge (Wave 5 C7)', () => {
+  beforeEach(() => {
+    mockOwnAddress.value = OWN_ADDRESS
+    mockUnreadMentions.clear()
+    latest = { text: 'Ping @me', outbound: false }
+  })
+
+  it('renders subtle @ badge only when the conversation has an unread @self mention', () => {
+    const withoutMention = shallowMount(ChatListItem, {
+      props: {
+        conversationId: 'conv-mention-1',
+        chatAddress: '0x2b2B2b2B2b2b2b2b2b2b2b2b2b2b2b2B2B2b2b2b',
+        numUnread: 2,
+        compact: false,
+      },
+      global: {
+        mocks: {
+          $t: translator('en-us'),
+          $status: { setup: true },
+          $route: { params: {} },
+        },
+      },
+    })
+    expect(
+      withoutMention.find('[data-testid="chat-unread-mention-badge"]').exists(),
+    ).toBe(false)
+
+    mockUnreadMentions.add('conv-mention-1')
+    const withMention = shallowMount(ChatListItem, {
+      props: {
+        conversationId: 'conv-mention-1',
+        chatAddress: '0x2b2B2b2B2b2b2b2b2b2b2b2b2b2b2b2B2B2b2b2b',
+        numUnread: 2,
+        compact: false,
+      },
+      global: {
+        mocks: {
+          $t: translator('en-us'),
+          $status: { setup: true },
+          $route: { params: {} },
+        },
+      },
+    })
+    const badge = withMention.get('[data-testid="chat-unread-mention-badge"]')
+    expect(badge.text()).toBe('@')
+    expect(badge.attributes('aria-label')).toBe('Unread mention')
   })
 })

@@ -110,7 +110,9 @@
             class="chat-list-metadata column items-end justify-start"
             :class="{
               'chat-list-metadata-unread':
-                !!effectiveNumUnread || !!effectiveScreenerStamp,
+                !!effectiveNumUnread ||
+                !!effectiveScreenerStamp ||
+                hasUnreadMention,
             }"
           >
             <div
@@ -127,16 +129,35 @@
               }}</span>
             </div>
             <div
-              v-if="!!effectiveNumUnread || !!effectiveScreenerStamp"
+              v-if="
+                !!effectiveNumUnread ||
+                !!effectiveScreenerStamp ||
+                hasUnreadMention
+              "
               class="chat-list-unread-chips"
             >
-              <UiBadge
-                v-if="!!effectiveNumUnread"
-                rounded
-                color="secondary"
-                :label="effectiveNumUnread"
-                data-testid="chat-unread-count"
-              />
+              <div
+                v-if="hasUnreadMention || !!effectiveNumUnread"
+                class="chat-list-unread-row"
+              >
+                <UiBadge
+                  v-if="hasUnreadMention"
+                  rounded
+                  color="primary"
+                  label="@"
+                  :title="$t('chatList.unreadMentionAria')"
+                  :aria-label="$t('chatList.unreadMentionAria')"
+                  class="chat-unread-mention-badge"
+                  data-testid="chat-unread-mention-badge"
+                />
+                <UiBadge
+                  v-if="!!effectiveNumUnread"
+                  rounded
+                  color="secondary"
+                  :label="effectiveNumUnread"
+                  data-testid="chat-unread-count"
+                />
+              </div>
               <UiBadge
                 v-if="effectiveScreenerStamp"
                 rounded
@@ -502,6 +523,10 @@ export default defineComponent({
     effectiveNumUnread(): number {
       return this.numUnread || this.conversation?.totalUnreadMessages || 0
     },
+    hasUnreadMention(): boolean {
+      if (!this.effectiveId) return false
+      return Boolean(this.chats.hasUnreadMention?.(this.effectiveId))
+    },
     effectiveValueUnread(): string {
       return this.valueUnread || ''
     },
@@ -807,6 +832,16 @@ export default defineComponent({
   align-items: flex-end;
   gap: 4px;
   max-width: 100%;
+}
+
+.chat-list-unread-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-unread-mention-badge {
+  font-weight: 700;
 }
 
 .chat-list-unread-value {

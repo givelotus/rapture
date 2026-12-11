@@ -1,5 +1,37 @@
 <template>
-  <div class="row full-width items-center">
+  <div class="chat-input-root row full-width items-center">
+    <div
+      v-if="isMentionPopupOpen"
+      role="listbox"
+      :aria-label="$t('chatInput.mentionListAria')"
+      class="chat-mention-popup"
+      data-testid="chat-mention-popup"
+    >
+      <button
+        v-for="(candidate, idx) in filteredMentionCandidates"
+        :id="`chat-mention-opt-${idx}`"
+        :key="candidate.address"
+        type="button"
+        role="option"
+        :aria-selected="idx === mentionSelectedIndex"
+        class="chat-mention-option"
+        :class="{ 'chat-mention-option--active': idx === mentionSelectedIndex }"
+        data-testid="chat-mention-option"
+        @mouseenter="mentionSelectedIndex = idx"
+        @mousedown.prevent
+        @click="selectMentionCandidate(candidate)"
+      >
+        <span class="chat-mention-option__avatar" aria-hidden="true">{{
+          mentionCandidateInitial(candidate)
+        }}</span>
+        <span class="chat-mention-option__name">{{
+          candidate.displayName
+        }}</span>
+        <span class="chat-mention-option__meta">{{
+          mentionCandidateMeta(candidate)
+        }}</span>
+      </button>
+    </div>
     <!-- What one message to this group pays its host, shown before the member writes. -->
     <div
       v-if="groupMode && groupWritePrice"
@@ -169,8 +201,12 @@
           @paste="pasted($event)"
           @drop.prevent="dropped($event)"
           @keydown.esc.exact="onEscapeKey"
-          @keydown.enter.exact.prevent
-          @keydown.enter.exact="sendMessage"
+          @keydown.enter.exact.prevent="onEnterKey"
+          @keydown.up="onMentionArrowUp"
+          @keydown.down="onMentionArrowDown"
+          @keydown.tab="onMentionTab"
+          @keyup="syncMentionCursor"
+          @click="syncMentionCursor"
           @mousedown.self.stop
         />
       </div>
@@ -733,6 +769,13 @@ import {
 } from '@frank/wallet/message-item-plugins/voice-note'
 import { MESSAGE_EDIT_MAX_TEXT_BYTES } from '@frank/wallet/message-item-plugins/message-edit'
 import { utf8ByteLength } from '@frank/wallet/message-item-plugins/text/long-text'
+import {
+  applyMentionAutocomplete,
+  detectActiveMentionQuery,
+  filterMentionCandidates,
+  type ActiveMentionQuery,
+  type MentionCandidate,
+} from '../../utils/mentions'
 
 export interface EditingMessageTarget {
   payloadDigest: string
@@ -893,6 +936,10 @@ export default defineComponent({
       type: Object as PropType<EditingMessageTarget | null>,
       default: null,
     },
+    mentionCandidates: {
+      type: Array as PropType<MentionCandidate[]>,
+      default: undefined,
+    },
   },
   setup() {
     const { stampCurrency: sharedStampCurrency } = useStampCurrency()
@@ -924,6 +971,9 @@ export default defineComponent({
       stampMenuOpen: false,
       // A lone surrogate (a broken emoji paste) was replaced with "�": said under the text.
       replacedCharacter: false,
+      mentionCursorIndex: 0,
+      mentionSelectedIndex: 0,
+      dismissedMentionTriggerIndex: -1,
     }
   },
   watch: {
@@ -937,6 +987,27 @@ export default defineComponent({
           this.replacedCharacter = true
           this.$emit('update:message', replaceLoneSurrogates(text))
         } else if (!text) this.replacedCharacter = false
+
+        const ctrl = this.composerTextControl()
+        if (
+          ctrl &&
+          typeof ctrl.selectionStart === 'number' &&
+          typeof document !== 'undefined' &&
+          document.activeElement === ctrl &&
+          ctrl.value === text
+        ) {
+          this.mentionCursorIndex = ctrl.selectionStart
+        } else {
+          this.mentionCursorIndex = text.length
+        }
+        this.mentionSelectedIndex = 0
+        const active = detectActiveMentionQuery(text, this.mentionCursorIndex)
+        if (
+          !active ||
+          active.triggerIndex !== this.dismissedMentionTriggerIndex
+        ) {
+          this.dismissedMentionTriggerIndex = -1
+        }
       },
     },
   },
@@ -1163,6 +1234,91 @@ export default defineComponent({
       const root = (this.$refs.inputBox as { $el?: Element } | undefined)?.$el
       return root?.querySelector?.('textarea') ?? null
     },
+    composerTextControl(): HTMLTextAreaElement | HTMLInputElement | null {
+      const ta = this.textarea()
+      if (ta) return ta
+      const root = (this.$refs.inputBox as { $el?: Element } | undefined)?.$el
+      if (
+        root instanceof HTMLInputElement ||
+        root instanceof HTMLTextAreaElement
+      ) {
+        return root
+      }
+      return (
+        (root?.querySelector?.('textarea, input') as
+          | HTMLTextAreaElement
+          | HTMLInputElement
+          | null
+          | undefined) ?? null
+      )
+    },
+    syncMentionCursor() {
+      const ctrl = this.composerTextControl()
+      if (ctrl && typeof ctrl.selectionStart === 'number') {
+        this.mentionCursorIndex = ctrl.selectionStart
+      }
+    },
+    mentionCandidateInitial(candidate: MentionCandidate): string {
+      const label = (candidate.displayName || candidate.address || '?').trim()
+      return (label[0] || '@').toUpperCase()
+    },
+    mentionCandidateMeta(candidate: MentionCandidate): string {
+      if (candidate.username) {
+        const clean = candidate.username.trim().replace(/^@/, '')
+        return `@${clean}`
+      }
+      const addr = candidate.address.trim()
+      return addr.length > 14 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr
+    },
+    selectMentionCandidate(candidate: MentionCandidate | undefined) {
+      if (!candidate || !this.activeMentionQuery) return
+      const applied = applyMentionAutocomplete(
+        this.innerMessage,
+        this.activeMentionQuery,
+        candidate,
+      )
+      this.dismissedMentionTriggerIndex = -1
+      this.mentionSelectedIndex = 0
+      this.mentionCursorIndex = applied.cursorIndex
+      this.$emit('update:message', applied.text)
+      void this.$nextTick(() => {
+        const ctrl = this.composerTextControl()
+        ctrl?.focus?.()
+        ctrl?.setSelectionRange?.(applied.cursorIndex, applied.cursorIndex)
+      })
+    },
+    onEnterKey() {
+      if (this.isMentionPopupOpen) {
+        this.selectMentionCandidate(
+          this.filteredMentionCandidates[this.mentionSelectedIndex],
+        )
+        return
+      }
+      this.sendMessage()
+    },
+    onMentionArrowDown(event: KeyboardEvent) {
+      if (!this.isMentionPopupOpen) return
+      event.preventDefault()
+      const len = this.filteredMentionCandidates.length
+      if (len > 0) {
+        this.mentionSelectedIndex = (this.mentionSelectedIndex + 1) % len
+      }
+    },
+    onMentionArrowUp(event: KeyboardEvent) {
+      if (!this.isMentionPopupOpen) return
+      event.preventDefault()
+      const len = this.filteredMentionCandidates.length
+      if (len > 0) {
+        this.mentionSelectedIndex = (this.mentionSelectedIndex - 1 + len) % len
+      }
+    },
+    onMentionTab(event: KeyboardEvent) {
+      if (!this.isMentionPopupOpen) return
+      event.preventDefault()
+      this.selectMentionCandidate(
+        this.filteredMentionCandidates[this.mentionSelectedIndex],
+      )
+    },
     formatAttachmentSize,
     sendMessage() {
       // A message too large to send is refused here, before anything is paid.
@@ -1189,6 +1345,12 @@ export default defineComponent({
       this.$emit('sendMessage', replaceLoneSurrogates(this.innerMessage))
     },
     onEscapeKey(event: KeyboardEvent) {
+      if (this.isMentionPopupOpen && this.activeMentionQuery) {
+        event.preventDefault()
+        event.stopPropagation()
+        this.dismissedMentionTriggerIndex = this.activeMentionQuery.triggerIndex
+        return
+      }
       if (this.editingMessage) {
         event.preventDefault()
         this.$emit('cancelEdit')
@@ -1609,6 +1771,117 @@ export default defineComponent({
     minimumStampAmount() {
       return this.effectiveStampCurrency.toDisplayAmount(this.minimumStampWei)
     },
+    effectiveMentionCandidates(): MentionCandidate[] {
+      if (this.mentionCandidates !== undefined) {
+        return this.mentionCandidates
+      }
+      if (!this.groupMode) return []
+      const pinia = (
+        this.$?.appContext?.config?.globalProperties as
+          | {
+              $pinia?: {
+                state?: { value?: Record<string, unknown> }
+              }
+            }
+          | undefined
+      )?.$pinia
+      const rootState = pinia?.state?.value
+      if (!rootState) return []
+      const chatsState = rootState.chats as
+        | {
+            activeConversationId?: string | null
+            conversations?: Record<
+              string,
+              {
+                participants?: string[]
+                groupState?: {
+                  roster?: Array<{
+                    address?: string
+                    displayName?: string
+                  }>
+                }
+              }
+            >
+          }
+        | undefined
+      const contactsState = rootState.contacts as
+        | {
+            contacts?: Record<
+              string,
+              {
+                profile?: { name?: string; username?: string; avatar?: string }
+              }
+            >
+          }
+        | undefined
+      const activeId = chatsState?.activeConversationId
+      const conv = activeId ? chatsState?.conversations?.[activeId] : undefined
+      if (!conv) return []
+
+      const candidates: MentionCandidate[] = []
+      const seen = new Set<string>()
+      const addMember = (
+        addrRaw: string | undefined,
+        fallbackName?: string,
+      ) => {
+        const addr = addrRaw?.trim()
+        if (!addr) return
+        const lower = addr.toLowerCase()
+        if (seen.has(lower)) return
+        seen.add(lower)
+        const contact =
+          contactsState?.contacts?.[addr] ?? contactsState?.contacts?.[lower]
+        const displayName =
+          contact?.profile?.name?.trim() ||
+          fallbackName?.trim() ||
+          (addr.length > 14 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr)
+        candidates.push({
+          address: addr,
+          displayName,
+          ...(contact?.profile?.username
+            ? { username: contact.profile.username }
+            : {}),
+          ...(contact?.profile?.avatar
+            ? { avatar: contact.profile.avatar }
+            : {}),
+        })
+      }
+
+      for (const member of conv.groupState?.roster ?? []) {
+        addMember(member.address, member.displayName)
+      }
+      for (const participant of conv.participants ?? []) {
+        addMember(participant)
+      }
+      return candidates
+    },
+    activeMentionQuery(): ActiveMentionQuery | null {
+      if (this.voiceRecording || this.effectiveMentionCandidates.length === 0) {
+        return null
+      }
+      const detected = detectActiveMentionQuery(
+        this.innerMessage,
+        this.mentionCursorIndex,
+      )
+      if (!detected) return null
+      if (detected.triggerIndex === this.dismissedMentionTriggerIndex) {
+        return null
+      }
+      return detected
+    },
+    filteredMentionCandidates(): MentionCandidate[] {
+      if (!this.activeMentionQuery) return []
+      return filterMentionCandidates(
+        this.effectiveMentionCandidates,
+        this.activeMentionQuery.query,
+      )
+    },
+    isMentionPopupOpen(): boolean {
+      return (
+        Boolean(this.activeMentionQuery) &&
+        this.filteredMentionCandidates.length > 0
+      )
+    },
     innerMessage: {
       get() {
         return this.message
@@ -1655,6 +1928,83 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.chat-input-root {
+  position: relative;
+}
+
+.chat-mention-popup {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 14px;
+  right: 14px;
+  max-width: 360px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 40;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--q-color-surface, #ffffff);
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.chat-mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.12s ease;
+}
+
+.chat-mention-option:hover,
+.chat-mention-option--active {
+  background: rgba(33, 150, 243, 0.14);
+}
+
+.chat-mention-option__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(33, 150, 243, 0.2);
+}
+
+.chat-mention-option__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-mention-option__meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  opacity: 0.68;
+}
+
+body.body--dark {
+  .chat-mention-popup {
+    background: var(--q-dark-page, #1e1e1e);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+}
+
 .chat-input-toolbar {
   display: flex;
   flex-direction: column;

@@ -257,6 +257,7 @@ export const rawEnUS = {
     voiceNoteUnsupported: 'Voice recording is not supported in this browser.',
     voiceNotePermissionDenied: 'Microphone access was denied.',
     voiceNoteTooLarge: 'Voice message reached the size limit.',
+    mentionListAria: 'Mention member',
     emojiPickerTitle: 'Select an emoji',
     stampPrice: 'Stamp Price',
     stampPayment: 'Stamp payment',
@@ -1022,6 +1023,7 @@ export const rawEnUS = {
     screenerApprove: 'Approve & Add Contact',
     screenerReplyOnce: 'Reply Once',
     screenerDismissKeepStamp: 'Dismiss & Keep Stamp',
+    unreadMentionAria: 'Unread mention',
   },
   selfChat: {
     you: 'You',
@@ -1222,6 +1224,9 @@ export const rawEnUS = {
     stampPrice: 'Stamp Price',
     sendLotus: 'Send Lotus',
     notifications: 'Notifications',
+    notifyOnMentionsWhenMuted: 'Notify on @mentions when muted',
+    notifyOnMentionsCaption:
+      'Deliver local alerts when someone mentions you in a muted chat',
     clearHistory: 'Clear History',
     deleteChat: 'Delete Chat',
     unknownContact: 'Unknown',

@@ -263,6 +263,7 @@ export const rawFrFR = {
     voiceNoteUnsupported:
       'L’enregistrement vocal n’est pas pris en charge par ce navigateur.',
     voiceNotePermissionDenied: 'L’accès au microphone a été refusé.',
+    mentionListAria: 'Mentionner un membre',
     voiceNoteTooLarge: 'Le message vocal a atteint la taille limite.',
     emojiPickerTitle: 'Choisir un emoji',
     stampPrice: 'Prix du timbre',
@@ -1043,6 +1044,7 @@ export const rawFrFR = {
     screenerApprove: 'Approuver et ajouter aux contacts',
     screenerReplyOnce: 'Répondre une fois',
     screenerDismissKeepStamp: 'Ignorer et garder le timbre',
+    unreadMentionAria: 'Mention non lue',
   },
   selfChat: {
     you: 'Vous',
@@ -1255,6 +1257,9 @@ export const rawFrFR = {
     stampPrice: 'Prix du timbre',
     sendLotus: 'Envoyer des Lotus',
     notifications: 'Notifications',
+    notifyOnMentionsWhenMuted: 'Notifier les @mentions en sourdine',
+    notifyOnMentionsCaption:
+      'Afficher une alerte locale lorsque quelqu’un vous mentionne dans une discussion en sourdine',
     clearHistory: 'Effacer l’historique',
     deleteChat: 'Supprimer la discussion',
     unknownContact: 'Inconnu',

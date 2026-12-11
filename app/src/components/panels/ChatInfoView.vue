@@ -163,6 +163,30 @@
             />
           </template>
         </div>
+        <UiListItem
+          v-if="targetConversationId"
+          clickable
+          data-test="chat-info-mention-override-row"
+          @click="notifyOnMentionsWhenMuted = !notifyOnMentionsWhenMuted"
+        >
+          <template #avatar>
+            <UiIcon name="notifications" />
+          </template>
+          <div>
+            <div>{{ $t('chatRightDrawer.notifyOnMentionsWhenMuted') }}</div>
+            <div class="text-caption info-contact-bio">
+              {{ $t('chatRightDrawer.notifyOnMentionsCaption') }}
+            </div>
+          </div>
+          <template #side>
+            <UiSwitch
+              v-model="notifyOnMentionsWhenMuted"
+              data-test="chat-info-mention-override"
+              :aria-label="$t('chatRightDrawer.notifyOnMentionsWhenMuted')"
+              @click.stop
+            />
+          </template>
+        </UiListItem>
 
         <UiSeparator spaced inset />
 
@@ -322,6 +346,23 @@ export default defineComponent({
           return
         }
         this.setNotify({ address: this.address, value: Boolean(value) })
+      },
+    },
+    notifyOnMentionsWhenMuted: {
+      get(): boolean {
+        if (!this.targetConversationId) return true
+        return (
+          this.chatStore.getNotifyOnMentionWhenMuted?.(
+            this.targetConversationId,
+          ) ?? true
+        )
+      },
+      set(value: boolean) {
+        if (!this.targetConversationId) return
+        this.chatStore.setConversationMentionNotify?.({
+          conversationId: this.targetConversationId,
+          enabled: Boolean(value),
+        })
       },
     },
     displayAddress(): string {

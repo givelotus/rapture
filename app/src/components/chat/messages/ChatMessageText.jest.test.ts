@@ -208,3 +208,83 @@ describe('ChatMessageText exact address mentions', () => {
     expect(mockListeners.size).toBe(0)
   })
 })
+
+describe('ChatMessageText @mention chips (Wave 5 C7)', () => {
+  const aliceAddr = '0x' + '1'.repeat(40)
+  const selfAddr = '0x' + '2'.repeat(40)
+
+  beforeEach(() => {
+    clearMarkdownCache()
+    mockCurrentChain = mockChain
+    mockListeners.clear()
+    jest.clearAllMocks()
+    ;(fetchContactProfile as jest.Mock).mockReset().mockResolvedValue(undefined)
+  })
+
+  it('renders canonical and matched @handle mentions as safe chips with distinct @self accent', async () => {
+    const wrapper = mount(ChatMessageText, {
+      props: {
+        text: `Ping @[Alice Smith](mention:${aliceAddr}) and @me_user — email alice@example.com stays text`,
+        attachments: [],
+        mentionCandidates: [
+          { address: aliceAddr, displayName: 'Alice Smith', username: 'alice' },
+          { address: selfAddr, displayName: 'Me', username: 'me_user' },
+        ],
+        selfIdentity: {
+          address: selfAddr,
+          username: 'me_user',
+          displayName: 'Me',
+        },
+      },
+      global: {
+        mocks: {
+          $router: { push: jest.fn() },
+        },
+      },
+    })
+
+    const chips = wrapper.findAll('[data-testid="chat-mention-chip"]')
+    expect(chips).toHaveLength(2)
+
+    expect(chips[0].text()).toBe('@Alice Smith')
+    expect(chips[0].classes()).toContain('chat-mention-chip')
+    expect(chips[0].classes()).not.toContain('chat-mention-chip--self')
+
+    expect(chips[1].text()).toBe('@Me')
+    expect(chips[1].classes()).toContain('chat-mention-chip')
+    expect(chips[1].classes()).toContain('chat-mention-chip--self')
+
+    expect(wrapper.text()).toContain('alice@example.com')
+
+    await chips[0].trigger('click')
+    expect(openContactProfile).toHaveBeenCalledWith(
+      expect.anything(),
+      aliceAddr,
+    )
+    wrapper.unmount()
+  })
+
+  it('highlights canonical @[Me](mention:<selfAddr>) with @self accent and renders hostile HTML labels as inert text', () => {
+    const wrapper = mount(ChatMessageText, {
+      props: {
+        text: `Hi @[Me](mention:${selfAddr}) and @[<img src=x onerror=alert(1)>](mention:${aliceAddr}) and \`@[Code](mention:${selfAddr})\``,
+        attachments: [],
+        selfIdentity: { address: selfAddr },
+      },
+      global: {
+        mocks: {
+          $router: { push: jest.fn() },
+        },
+      },
+    })
+
+    expect(wrapper.findAll('img')).toHaveLength(0)
+    const chips = wrapper.findAll('[data-testid="chat-mention-chip"]')
+    expect(chips).toHaveLength(2)
+    expect(chips[0].text()).toBe('@Me')
+    expect(chips[0].classes()).toContain('chat-mention-chip--self')
+    expect(chips[1].text()).toBe('@<img src=x onerror=alert(1)>')
+    expect(wrapper.get('code').text()).toBe(`@[Code](mention:${selfAddr})`)
+    wrapper.unmount()
+  })
+})

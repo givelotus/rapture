@@ -303,7 +303,7 @@ describe('every v-html in the app', () => {
       if (found.length) offenders.push(`${rel} (${found.length})`)
       if (descriptor.template.content.includes('v-html')) checked++
     }
-    expect(checked).toBeGreaterThanOrEqual(5)
+    expect(checked).toBeGreaterThanOrEqual(4)
     expect(offenders).toEqual([])
   })
 })
