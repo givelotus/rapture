@@ -1264,8 +1264,12 @@ export default defineComponent({
     },
     mentionCandidateMeta(candidate: MentionCandidate): string {
       if (candidate.username) {
-        const clean = candidate.username.trim().replace(/^@/, '')
-        return `@${clean}`
+        const clean = candidate.username
+          .trim()
+          .replace(/^</, '')
+          .replace(/>$/, '')
+          .replace(/^@/, '')
+        return clean.includes('@') ? `<${clean}>` : `@${clean}`
       }
       const addr = candidate.address.trim()
       return addr.length > 14 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr
