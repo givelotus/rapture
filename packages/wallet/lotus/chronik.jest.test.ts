@@ -1,6 +1,7 @@
 import { CoreProto } from "@givelotus/chronik-client";
 const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
+import { getChainRegistryEntry } from "../chain/chains-registry";
 import { chronikLotusIndexer, LotusBroadcastRefused } from "./chronik";
 import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
 import { LotusWallet } from "./wallet";
@@ -82,12 +83,45 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
   await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
 });
 
+test("reads work with a browser's fetch, which refuses to be called as another object's method", async () => {
+  // A browser's `fetch` throws before sending anything unless its receiver is its own window
+  // (or none). Node's ignores the receiver, so only a receiver-checking double shows the fault.
+  const calls: string[] = [];
+  function browserFetch(this: unknown, input: RequestInfo | URL): Promise<Response> {
+    if (this !== undefined && this !== globalThis)
+      throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    calls.push(String(input));
+    return Promise.resolve(
+      protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
+    );
+  }
+  const lookup = `${base}/tx/${legacyChronikTxid(txid)}`;
+  const original = globalThis.fetch;
+  globalThis.fetch = browserFetch as typeof fetch;
+  try {
+    // The global, as the web app uses it.
+    const fromGlobal = chronikLotusIndexer({ url: base });
+    await expect(fromGlobal.transactionState(txid)).resolves.toBe("unknown");
+    // The same function handed in by a caller.
+    const handedIn = chronikLotusIndexer({ url: base, fetch: browserFetch as typeof fetch });
+    await expect(handedIn.transactionState(txid)).resolves.toBe("unknown");
+    // Payment-code recovery builds its own client around this function and calls it as a method.
+    const holder = { fetcher: fromGlobal.paymentCodeApi!.fetcher };
+    await expect(holder.fetcher(`${base}/status`)).resolves.toBeInstanceOf(Response);
+  } finally {
+    globalThis.fetch = original;
+  }
+  expect(calls).toEqual([lookup, lookup, `${base}/status`]);
+});
+
 test("a restart keeps the original input claimed when the node already knows the payment", async () => {
   const chainIdentifier = "lotus-testnet";
-  const checkpoint = {
-    height: 1,
-    hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8",
-  };
+  // The registry's pinned checkpoint: the wallet refuses any other for this network.
+  const pinned = getChainRegistryEntry(chainIdentifier)!.identityProbes.find(
+    (probe) => probe.kind === "block-hash" && probe.capability === "chronik"
+  );
+  if (pinned?.kind !== "block-hash") throw new Error("lotus-testnet pins a Chronik checkpoint");
+  const checkpoint = { height: pinned.height, hash: pinned.expected };
   const input = { txid: "ab".repeat(32), outIdx: 0 };
   const secret = new Uint8Array(32);
   secret[31] = 1;

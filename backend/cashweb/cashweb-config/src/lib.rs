@@ -354,6 +354,26 @@ impl ProtocolChainDescriptor {
         })
     }
 
+    /// Every block `(height, expected_hash)` the registry pins for a proxy capability, in
+    /// registry order. The first is the checkpoint ([`Self::pinned_block_checkpoint`]); a row
+    /// may pin more (the Lotus testnet also pins its genesis block), and an upstream must have
+    /// all of them.
+    pub fn pinned_blocks(
+        &self,
+        capability: ProtocolProxyCapability,
+    ) -> impl Iterator<Item = (u64, &str)> {
+        self.identity_probes
+            .iter()
+            .filter_map(move |probe| match probe {
+                ProtocolIdentityProbe::BlockHash {
+                    capability: probe_capability,
+                    height,
+                    expected,
+                } if *probe_capability == capability => Some((*height, expected.as_str())),
+                _ => None,
+            })
+    }
+
     /// Return the protocol-pinned genesis hash for a Solana chain, if any.
     pub fn pinned_genesis_hash(&self) -> Option<&str> {
         self.identity_probes.iter().find_map(|probe| match probe {
@@ -2110,10 +2130,70 @@ pub struct BitcoinProxyChainConf {
     /// Additional server-only environment variables containing Electrum base URLs.
     #[serde(default)]
     pub electrum_upstream_envs: Vec<String>,
-    /// Checkpoint height queried on every configured upstream before readiness.
-    pub checkpoint_height: u64,
+    /// Checkpoint height queried on every configured upstream before readiness. Omit it, with
+    /// `checkpoint_hash`, when the protocol registry pins the block for every configured
+    /// capability: the registry is then its one source (see [`Self::checkpoint`]).
+    #[serde(default)]
+    pub checkpoint_height: Option<u64>,
     /// Expected conventional big-endian block hash at the checkpoint.
-    pub checkpoint_hash: String,
+    #[serde(default)]
+    pub checkpoint_hash: Option<String>,
+}
+
+impl BitcoinProxyChainConf {
+    /// Proxy capabilities this row configures an upstream for.
+    fn configured_capabilities(&self) -> impl Iterator<Item = ProtocolProxyCapability> {
+        [
+            (self.rpc_upstream_env.is_some() || !self.rpc_upstream_envs.is_empty())
+                .then_some(ProtocolProxyCapability::JsonRpc),
+            (self.chronik_upstream_env.is_some() || !self.chronik_upstream_envs.is_empty())
+                .then_some(ProtocolProxyCapability::Chronik),
+            (self.electrum_upstream_env.is_some() || !self.electrum_upstream_envs.is_empty())
+                .then_some(ProtocolProxyCapability::Electrum),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// The block `(height, lowercase hash)` every upstream of this row must have.
+    ///
+    /// A block the protocol registry pins for a configured capability is protocol data: the row
+    /// need not state it, and may not contradict it. Only a capability the registry leaves to
+    /// the operator (a regtest chain, an Electrum upstream) needs the row to name the block.
+    pub fn checkpoint(&self) -> std::result::Result<(u64, String), BitcoinProxyConfigError> {
+        let invalid = || BitcoinProxyConfigError::InvalidCheckpoint(self.id.clone());
+        let protocol = protocol_chain(&self.id)
+            .filter(|row| row.family == ProtocolChainFamily::Bitcoin)
+            .ok_or_else(|| BitcoinProxyConfigError::WrongChainFamily(self.id.clone()))?;
+        let mut pinned: Option<(u64, &str)> = None;
+        let mut operator_owned = false;
+        for capability in self.configured_capabilities() {
+            match protocol.pinned_block_checkpoint(capability) {
+                Some(block) => match pinned {
+                    Some(first) if first != block => return Err(invalid()),
+                    _ => pinned = Some(block),
+                },
+                None => operator_owned = true,
+            }
+        }
+        match (self.checkpoint_height, self.checkpoint_hash.as_deref()) {
+            (Some(height), Some(hash)) => {
+                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(invalid());
+                }
+                if pinned.is_some_and(|(pinned_height, expected)| {
+                    height != pinned_height || !hash.eq_ignore_ascii_case(expected)
+                }) {
+                    return Err(BitcoinProxyConfigError::CheckpointMismatch(self.id.clone()));
+                }
+                Ok((height, hash.to_ascii_lowercase()))
+            }
+            (None, None) if !operator_owned => pinned
+                .map(|(height, expected)| (height, expected.to_ascii_lowercase()))
+                .ok_or_else(invalid),
+            _ => Err(invalid()),
+        }
+    }
 }
 
 /// Invalid Bitcoin-family proxy configuration.
@@ -2223,49 +2303,14 @@ impl BitcoinProxyConf {
                     return Err(BitcoinProxyConfigError::InvalidUpstreamEnv(name.clone()));
                 }
             }
-            if chain.checkpoint_hash.len() != 64
-                || !chain.checkpoint_hash.bytes().all(|b| b.is_ascii_hexdigit())
-            {
-                return Err(BitcoinProxyConfigError::InvalidCheckpoint(chain.id.clone()));
-            }
-            let configured_capabilities = [
-                (chain.rpc_upstream_env.is_some() || !chain.rpc_upstream_envs.is_empty())
-                    .then_some(ProtocolProxyCapability::JsonRpc),
-                (chain.chronik_upstream_env.is_some() || !chain.chronik_upstream_envs.is_empty())
-                    .then_some(ProtocolProxyCapability::Chronik),
-                (chain.electrum_upstream_env.is_some() || !chain.electrum_upstream_envs.is_empty())
-                    .then_some(ProtocolProxyCapability::Electrum),
-            ];
-            for capability in configured_capabilities.into_iter().flatten() {
+            for capability in chain.configured_capabilities() {
                 if !protocol.allowed_proxy_capabilities.contains(&capability) {
                     return Err(BitcoinProxyConfigError::CapabilityNotPermitted(
                         chain.id.clone(),
                     ));
                 }
-                if let Some((height, expected)) =
-                    protocol
-                        .identity_probes
-                        .iter()
-                        .find_map(|probe| match probe {
-                            ProtocolIdentityProbe::BlockHash {
-                                capability: probe_capability,
-                                height,
-                                expected,
-                            } if *probe_capability == capability => {
-                                Some((*height, expected.as_str()))
-                            }
-                            _ => None,
-                        })
-                {
-                    if chain.checkpoint_height != height
-                        || !chain.checkpoint_hash.eq_ignore_ascii_case(expected)
-                    {
-                        return Err(BitcoinProxyConfigError::CheckpointMismatch(
-                            chain.id.clone(),
-                        ));
-                    }
-                }
             }
+            chain.checkpoint()?;
         }
         Ok(())
     }
@@ -2947,21 +2992,50 @@ continuity_file = "/var/lib/frank/continuity"
                 chronik_upstream_envs: vec![],
                 electrum_upstream_env: None,
                 electrum_upstream_envs: vec![],
-                checkpoint_height: 661_648,
-                checkpoint_hash: "000000000000000004284c9d8b2c8ff731efeaec6be50729bdc9bd07f910757d"
-                    .to_string(),
+                checkpoint_height: Some(661_648),
+                checkpoint_hash: Some(
+                    "000000000000000004284c9d8b2c8ff731efeaec6be50729bdc9bd07f910757d".to_string(),
+                ),
             }],
             ..BitcoinProxyConf::default()
         };
         assert_eq!(bitcoin.validate(), Ok(()));
-        bitcoin.chains[0].checkpoint_height = 0;
+        bitcoin.chains[0].checkpoint_height = Some(0);
         assert_eq!(
             bitcoin.validate(),
             Err(crate::BitcoinProxyConfigError::CheckpointMismatch(
                 "xec-mainnet".to_string()
             ))
         );
-        bitcoin.chains[0].checkpoint_height = 661_648;
+        // A registry-pinned block need not be restated: the row then takes the registry's.
+        bitcoin.chains[0].checkpoint_height = None;
+        assert_eq!(
+            bitcoin.validate(),
+            Err(crate::BitcoinProxyConfigError::InvalidCheckpoint(
+                "xec-mainnet".to_string()
+            )),
+            "a height without a hash, or a hash without a height, is refused"
+        );
+        bitcoin.chains[0].checkpoint_hash = None;
+        assert_eq!(bitcoin.validate(), Ok(()));
+        assert_eq!(
+            bitcoin.chains[0].checkpoint(),
+            Ok((
+                661_648,
+                "000000000000000004284c9d8b2c8ff731efeaec6be50729bdc9bd07f910757d".to_string()
+            ))
+        );
+        // An Electrum upstream's block is the operator's to name, so it cannot be omitted.
+        let mut electrum = bitcoin.chains[0].clone();
+        electrum.id = "btc-mainnet".to_string();
+        electrum.chronik_upstream_env = None;
+        electrum.electrum_upstream_env = Some("BTC_ELECTRUM".to_string());
+        assert_eq!(
+            electrum.checkpoint(),
+            Err(crate::BitcoinProxyConfigError::InvalidCheckpoint(
+                "btc-mainnet".to_string()
+            ))
+        );
         bitcoin.capability_ttl_ms = 59_999;
         assert_eq!(
             bitcoin.validate(),
@@ -2996,11 +3070,58 @@ continuity_file = "/var/lib/frank/continuity"
             lotus_testnet.allowed_proxy_capabilities,
             [ProtocolProxyCapability::Chronik]
         );
+        // The reset testnet (daemon lotus-v20.0.0-preview.1): block one is the checkpoint, and
+        // the genesis block is pinned after it. Both are in the legacy block API's display order.
+        assert_eq!(
+            lotus_testnet
+                .pinned_blocks(ProtocolProxyCapability::Chronik)
+                .collect::<Vec<_>>(),
+            [
+                (
+                    1,
+                    "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
+                ),
+                (
+                    0,
+                    "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214"
+                ),
+            ]
+        );
         assert_eq!(
             lotus_testnet.pinned_block_checkpoint(ProtocolProxyCapability::Chronik),
-            Some((
+            lotus_testnet
+                .pinned_blocks(ProtocolProxyCapability::Chronik)
+                .next()
+        );
+        // The CAIP-2 reference is the first 16 bytes of the genesis block id in digest order.
+        let genesis_display = lotus_testnet
+            .pinned_blocks(ProtocolProxyCapability::Chronik)
+            .find(|(height, _)| *height == 0)
+            .expect("pinned genesis")
+            .1;
+        let genesis_digest: String = genesis_display
+            .as_bytes()
+            .chunks(2)
+            .rev()
+            .map(|byte| std::str::from_utf8(byte).unwrap())
+            .collect();
+        assert_eq!(
+            lotus_testnet.caip2,
+            format!("bip122:{}", &genesis_digest[..32])
+        );
+        // An operator row for it states no block: the registry is the one source.
+        let lotus_row: BitcoinProxyChainConf = toml::from_str(
+            r#"
+            id = "lotus-testnet"
+            chronik_upstream_env = "LOTUS_TESTNET_CHRONIK_URL"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(
+            lotus_row.checkpoint(),
+            Ok((
                 1,
-                "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
+                "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642".to_string()
             ))
         );
 
@@ -4513,9 +4634,8 @@ min_value_wei = "0"
                 chronik_upstream_envs: vec![],
                 electrum_upstream_env: None,
                 electrum_upstream_envs: vec![],
-                checkpoint_height: 1,
-                checkpoint_hash: "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8"
-                    .into(),
+                checkpoint_height: None,
+                checkpoint_hash: None,
             }],
             ..Default::default()
         };

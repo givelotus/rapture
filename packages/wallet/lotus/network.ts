@@ -31,6 +31,7 @@ import {
 } from "@frank/nakamoto/lotus";
 import type { LotusPaymentCode } from "@frank/nakamoto/lotus";
 import { randomBytes } from "@noble/hashes/utils";
+import { getChainRegistryEntry } from "../chain/chains-registry";
 
 export type LotusNetwork = "regtest" | "testnet";
 
@@ -49,10 +50,31 @@ export function requireLotusNetwork(network: string): LotusNetwork {
   return network;
 }
 
+/**
+ * The testnet's genesis block id in digest (wire) order, as the node's Chronik status binding
+ * reports it. Its one source is the protocol registry (`docs/protocol/chains/v1.json`), whose
+ * `lotus-testnet` row pins the genesis block (height 0) in the legacy block API's display
+ * order. The testnet is temporary and is reset onto a new genesis without an SDK release, so
+ * the genesis and block-one probe compiled into `@frank/nakamoto`'s `LOTUS_TESTNET` are not
+ * used; the signing ChainID and the address parameters, which a reset keeps, still are.
+ */
+export function lotusTestnetGenesis(): string {
+  const pinned = getChainRegistryEntry(LOTUS_TESTNET.protocolId)?.identityProbes.find(
+    (probe) => probe.kind === "block-hash" && probe.capability === "chronik" && probe.height === 0
+  );
+  if (pinned?.kind !== "block-hash")
+    throw new Error("The chain registry does not pin the Lotus testnet genesis block");
+  return toHex(fromHex(pinned.expected.toLowerCase(), 32).reverse());
+}
+
+let testnetChain: LotusChainDescriptor | undefined;
+
 /** The nakamoto descriptor of a network the wallet supports. */
 export function lotusChain(network: LotusNetwork): LotusChainDescriptor {
   requireLotusNetwork(network);
-  return network === "testnet" ? LOTUS_TESTNET : LOTUS_REGTEST;
+  if (network === "regtest") return LOTUS_REGTEST;
+  testnetChain ??= Object.freeze({ ...LOTUS_TESTNET, genesisHash: lotusTestnetGenesis() });
+  return testnetChain;
 }
 
 export function toHex(bytes: Uint8Array): string {

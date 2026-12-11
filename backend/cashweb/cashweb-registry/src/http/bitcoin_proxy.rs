@@ -2142,8 +2142,8 @@ mod tests {
                 chronik_upstream_envs: vec![],
                 electrum_upstream_env: None,
                 electrum_upstream_envs: vec![],
-                checkpoint_height: 42,
-                checkpoint_hash: hex::encode(&conventional_hash),
+                checkpoint_height: Some(42),
+                checkpoint_hash: Some(hex::encode(&conventional_hash)),
             }],
             ..BitcoinProxyConf::default()
         };
@@ -2161,7 +2161,7 @@ mod tests {
 
         // The relay starts either way; a chain that fails its check is simply not served.
         conventional_hash[0] ^= 1;
-        conf.chains[0].checkpoint_hash = hex::encode(&conventional_hash);
+        conf.chains[0].checkpoint_hash = Some(hex::encode(&conventional_hash));
         assert!(!verified(
             BitcoinProxyRuntime::from_conf_with_env(&conf, |_| Some(url.clone()))
                 .await
@@ -2170,7 +2170,7 @@ mod tests {
         ));
 
         conventional_hash[0] ^= 1;
-        conf.chains[0].checkpoint_hash = hex::encode(&conventional_hash);
+        conf.chains[0].checkpoint_hash = Some(hex::encode(&conventional_hash));
         conf.chains[0].rpc_upstream_env = Some("RPC_URL".to_string());
         let duplicate_rpc_body = format!(
             r#"{{"result":"{}","error":null,"id":"startup","id":"wrong"}}"#,
@@ -2203,6 +2203,85 @@ mod tests {
             .unwrap()
             .unwrap()
         ));
+    }
+
+    #[tokio::test]
+    async fn the_lotus_testnet_row_states_no_block_and_its_upstream_must_have_every_pinned_one() {
+        // The registry is the one source of the Lotus testnet's identity: the operator row
+        // names only the upstream.
+        let conf = BitcoinProxyConf {
+            enabled: true,
+            chains: vec![BitcoinProxyChainConf {
+                checkpoint_height: None,
+                checkpoint_hash: None,
+                ..chronik_chain("lotus-testnet", "LOTUS_TESTNET_CHRONIK_URL", [0; 32])
+            }],
+            ..BitcoinProxyConf::default()
+        };
+        assert_eq!(conf.validate(), Ok(()));
+        let pinned = cashweb_config::protocol_chain("lotus-testnet")
+            .unwrap()
+            .pinned_blocks(cashweb_config::ProtocolProxyCapability::Chronik)
+            .map(|(height, hash)| (height, hash.to_string()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            pinned.iter().map(|(height, _)| *height).collect::<Vec<_>>(),
+            [1, 0],
+            "block one is the checkpoint and the genesis block is pinned with it"
+        );
+        // An indexer that has `blocks` (height, conventional hash); any other height is absent.
+        let upstream_with = |blocks: Vec<(u64, String)>| {
+            let router = Router::new().route(
+                "/block/:height",
+                routing::get(move |Path(height): Path<u64>| {
+                    let found = blocks
+                        .iter()
+                        .find(|(at, _)| *at == height)
+                        .map(|(_, hash)| {
+                            let mut wire = hex::decode(hash).unwrap();
+                            wire.reverse();
+                            proto::Block {
+                                block_info: Some(proto::BlockInfo {
+                                    hash: wire,
+                                    ..Default::default()
+                                }),
+                            }
+                            .encode_to_vec()
+                        });
+                    async move { found.ok_or(StatusCode::NOT_FOUND) }
+                }),
+            );
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            serve(listener, router);
+            url
+        };
+        let verified = |url: String| {
+            let conf = conf.clone();
+            async move {
+                BitcoinProxyRuntime::from_conf_with_env(&conf, |_| Some(url.clone()))
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .chains
+                    .bitcoin("lotus-testnet")
+                    .unwrap()
+                    .chronik_upstreams()
+                    .all_verified()
+            }
+        };
+        assert!(verified(upstream_with(pinned.clone())).await);
+        // The chain before the reset: its block one is another block.
+        assert!(
+            !verified(upstream_with(vec![(
+                1,
+                "000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8".to_string()
+            )]))
+            .await
+        );
+        // The checkpoint alone is not enough: the pinned genesis block must be there too.
+        assert!(!verified(upstream_with(vec![pinned[0].clone()])).await);
+        assert!(!verified(upstream_with(vec![pinned[0].clone(), (0, "11".repeat(32))])).await);
     }
 
     /// An indexer upstream answering as the chain whose checkpoint block hash is `hash`.
@@ -2245,8 +2324,8 @@ mod tests {
             chronik_upstream_envs: vec![],
             electrum_upstream_env: None,
             electrum_upstream_envs: vec![],
-            checkpoint_height: 42,
-            checkpoint_hash: hex::encode(hash),
+            checkpoint_height: Some(42),
+            checkpoint_hash: Some(hex::encode(hash)),
         }
     }
     /// A relay with this proxy and nothing else, and a way to ask it for a block of `chain`.
@@ -3422,8 +3501,8 @@ mod tests {
             })
             .expect("Lotus testnet Chronik checkpoint");
         let lotus_config = BitcoinProxyChainConf {
-            checkpoint_height: height,
-            checkpoint_hash: hash,
+            checkpoint_height: Some(height),
+            checkpoint_hash: Some(hash),
             ..chronik_chain(lotus, "TEST_LOTUS", [0; 32])
         };
         let conf = BitcoinProxyConf {

@@ -27,6 +27,9 @@ pub struct BitcoinChainAdapter {
     checkpoint_height: u64,
     /// Lowercase conventional (big-endian) block hash.
     checkpoint_hash: String,
+    /// Blocks the registry pins for Chronik besides the checkpoint (the Lotus testnet's genesis
+    /// block), as `(height, lowercase conventional hash)`. A Chronik upstream must have them too.
+    chronik_pinned_blocks: Vec<(u64, String)>,
     client: reqwest::Client,
     timeout: Duration,
 }
@@ -59,6 +62,16 @@ impl BitcoinChainAdapter {
         let descriptor = cashweb_config::protocol_chain(&row.id).ok_or_else(|| {
             ChainsStartError::InvalidConfig(format!("{} is not a registry chain", row.id))
         })?;
+        // A registry-pinned block is taken from the registry; only an operator-owned block comes
+        // from the row (`BitcoinProxyChainConf::checkpoint`).
+        let (checkpoint_height, checkpoint_hash) = row
+            .checkpoint()
+            .map_err(|error| ChainsStartError::InvalidConfig(error.to_string()))?;
+        let chronik_pinned_blocks = descriptor
+            .pinned_blocks(ProtocolProxyCapability::Chronik)
+            .map(|(height, hash)| (height, hash.to_ascii_lowercase()))
+            .filter(|block| *block != (checkpoint_height, checkpoint_hash.clone()))
+            .collect();
         Ok(Self {
             descriptor,
             rpc: UpstreamSet::new(resolve(
@@ -76,8 +89,9 @@ impl BitcoinChainAdapter {
                 &row.electrum_upstream_envs,
                 &["tcp", "ssl", "ws", "wss"],
             )?,
-            checkpoint_height: row.checkpoint_height,
-            checkpoint_hash: row.checkpoint_hash.to_ascii_lowercase(),
+            checkpoint_height,
+            checkpoint_hash,
+            chronik_pinned_blocks,
             client: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
@@ -97,6 +111,7 @@ impl BitcoinChainAdapter {
             electrum_urls: Vec::new(),
             checkpoint_height: 1,
             checkpoint_hash: "00".repeat(32),
+            chronik_pinned_blocks: Vec::new(),
             client: reqwest::Client::new(),
             timeout: Duration::from_secs(10),
         };
@@ -208,12 +223,27 @@ impl BitcoinChainAdapter {
         Ok(())
     }
 
-    /// Check that the Chronik indexer at `base` has the checkpoint block.
+    /// Check that the Chronik indexer at `base` has the checkpoint block and every other block
+    /// the registry pins for it.
     pub(crate) async fn probe_chronik(&self, base: &Url) -> Result<(), IdentityError> {
+        self.probe_chronik_block(base, self.checkpoint_height, &self.checkpoint_hash)
+            .await?;
+        for (height, hash) in &self.chronik_pinned_blocks {
+            self.probe_chronik_block(base, *height, hash).await?;
+        }
+        Ok(())
+    }
+
+    async fn probe_chronik_block(
+        &self,
+        base: &Url,
+        height: u64,
+        expected: &str,
+    ) -> Result<(), IdentityError> {
         let unavailable = || IdentityError::Unavailable(self.id().to_string());
         let url = crate::http::bitcoin_proxy::chronik_endpoint_url(
             base,
-            &format!("block/{}", self.checkpoint_height),
+            &format!("block/{height}"),
             None,
         )
         .map_err(|_| unavailable())?;
@@ -226,7 +256,7 @@ impl BitcoinChainAdapter {
             .ok_or_else(unavailable)?
             .hash;
         hash.reverse();
-        if hex::encode(hash) != self.checkpoint_hash {
+        if hex::encode(hash) != expected {
             return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
         }
         Ok(())

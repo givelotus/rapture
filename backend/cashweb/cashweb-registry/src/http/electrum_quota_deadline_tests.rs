@@ -27,8 +27,8 @@ async fn quota_wait(boundary: Boundary) {
             chronik_upstream_envs: vec![],
             electrum_upstream_env: None,
             electrum_upstream_envs: vec![],
-            checkpoint_height: 42,
-            checkpoint_hash: "00".repeat(32),
+            checkpoint_height: Some(42),
+            checkpoint_hash: Some("00".repeat(32)),
         }],
         ..Default::default()
     };

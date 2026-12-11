@@ -30,6 +30,9 @@ export function lotusWalletChainDescriptor(chainIdentifier: string): LotusChainD
  */
 export function asLotusWalletAdapter(wallet: LotusWallet): LotusWalletAdapter {
   const descriptor = lotusWalletChainDescriptor(wallet.chainIdentifier);
+  // CAIP-2 names the chain by its genesis block, which the protocol registry owns (a testnet
+  // reset changes it); the SDK descriptor supplies the unit and the signing identity.
+  const caip2 = getChainRegistryEntry(wallet.chainIdentifier)?.caip2 ?? descriptor.caip2;
   return {
     family: "bitcoin",
     kind: "lotus",
@@ -40,7 +43,7 @@ export function asLotusWalletAdapter(wallet: LotusWallet): LotusWalletAdapter {
       kind: "lotus",
       symbol: descriptor.symbol,
       decimals: descriptor.decimals,
-      caip2: descriptor.caip2,
+      caip2,
     }),
     async balance() {
       const confirmed = await wallet.getBalance();

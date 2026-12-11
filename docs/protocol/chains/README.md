@@ -244,14 +244,45 @@ one). The legacy Lotus v1 rows `xpi-*` remain protocol-only.
 
 ### Commissioned Lotus testnet
 
-`lotus-testnet` serves the temporary native v7 testnet using the
-commissioned testnet digest v1 profile, address prefix `txpi`,
-and 6 decimal places. Its CashWeb network tag is `XP2T`. The registry anchors
-the private Chronik upstream to
-block one in the legacy block API's display order. The wallet rechecks the
-same block before opening custody. Native signing uses the testnet ChainID
-from Nakamoto. The relay advertises Chronik only and keeps daemon RPC private.
-Monad testnet remains the messaging and email-postage network.
+`lotus-testnet` serves the temporary native v7 testnet, address prefix `txpi`,
+and 6 decimal places. Its CashWeb network tag is `XP2T`. The relay advertises
+Chronik only and keeps daemon RPC private. Monad testnet remains the messaging
+and email-postage network.
+
+Its row in `v1.json` is the one source of the chain's identity. It pins two
+blocks, both in the legacy block API's display order:
+
+- block one, the checkpoint (listed first): the relay admits a Chronik upstream
+  only when it has this block, and the wallet rechecks it before opening custody;
+- the genesis block (height 0): the relay requires it of the upstream too
+  (`BitcoinChainAdapter::probe_chronik` checks every pinned block), a claim-link
+  sweep checks it, and the wallet binds payment codes to it and requires the
+  node's Chronik status binding to report it (`lotusTestnetGenesis` in
+  `packages/wallet/lotus/network.ts`, which converts it to digest order).
+
+`caip2` is `bip122:` followed by the first 16 bytes of the genesis block id in
+digest order. Native signing uses the testnet ChainID and address parameters
+from Nakamoto, which a reset of the chain keeps.
+
+Nothing else restates these blocks. A relay operator's
+`[[registry.bitcoin_proxy.chains]]` row for `lotus-testnet` names only
+`chronik_upstream_env`: `checkpoint_height` and `checkpoint_hash` are omitted
+for a row whose configured capabilities are all registry-pinned
+(`BitcoinProxyChainConf::checkpoint`), and a stated block that contradicts the
+registry is refused. The genesis and block-one probe compiled into the
+published `@givelotus/nakamoto` `LOTUS_TESTNET` descriptor are not read.
+
+When the testnet is reset onto a new genesis, change the two `expected` hashes
+and `caip2` in this row, regenerate the Solana WASM package (it embeds the
+whole file, see above), and rebuild and redeploy the relay, the web app and
+the bots from that revision. Read the hashes from the new node's Chronik
+(`GET /block/0`, `GET /block/1`; the block API prints them byte-reversed
+relative to the node's digest order). No relay configuration, client table or
+test fixture needs another edit. The checks are
+`cargo test -p cashweb-config`, `cargo test -p cashweb-registry --lib lotus_testnet`
+and `yarn --cwd packages/wallet test lotus/network.jest lotus/sdk-registry`.
+
+The testnet was reset on 2026-12-10 onto daemon `lotus-v20.0.0-preview.1`.
 
 ### Monad regtest
 

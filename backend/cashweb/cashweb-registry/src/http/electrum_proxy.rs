@@ -139,20 +139,64 @@ fn block_hash_from_header_hex(header_hex: &str) -> Option<String> {
 /// Upstream errors are otherwise replaced wholesale, because a provider's message can carry its
 /// URL or key. A refusal reason is words and hyphenated codes ("bad-txns-inputs-missingorspent",
 /// "min relay fee not met"), so only the leading run of letters, digits, spaces and `-_.,:()` is
-/// kept, at most 160 characters: nothing with `/`, `@`, `=`, `?` or `%` gets through.
+/// kept, at most 160 characters: nothing with `/`, `@`, `?` or `%` gets through.
+///
+/// `=` gets through in one shape only: a fee refusal's amounts, `required=<digits>`,
+/// `paid=<digits>` and `rate=<digits>` ([`FEE_REFUSAL_FIELDS`]), which a wallet needs to quote
+/// the fee again ("indexed-fee-too-low, required=12296 paid=287 rate=8000"). Any other `=`
+/// still ends the reason, so a `key=value` of a provider's never does.
 pub(crate) fn safe_node_reason(message: &str) -> Option<String> {
     let mut reason = String::new();
-    for ch in message.chars() {
-        let ch = if ch.is_whitespace() { ' ' } else { ch };
-        if !(ch.is_ascii_alphanumeric() || " -_.,:()".contains(ch)) || reason.len() >= 160 {
+    let mut rest = message;
+    while let Some(ch) = rest.chars().next() {
+        if reason.len() >= 160 {
             break;
         }
-        if !(ch == ' ' && reason.ends_with(' ')) {
-            reason.push(ch);
+        if let Some(field) = fee_refusal_field(&reason, rest) {
+            if reason.len() + field.len() > 160 {
+                break;
+            }
+            reason.push_str(field);
+            rest = &rest[field.len()..];
+            continue;
         }
+        let kept = if ch.is_whitespace() { ' ' } else { ch };
+        if !(kept.is_ascii_alphanumeric() || " -_.,:()".contains(kept)) {
+            break;
+        }
+        if !(kept == ' ' && reason.ends_with(' ')) {
+            reason.push(kept);
+        }
+        rest = &rest[ch.len_utf8()..];
     }
     let reason = reason.trim();
     (!reason.is_empty()).then(|| reason.to_string())
+}
+
+/// The numeric fields of a node's fee refusal that [`safe_node_reason`] lets through.
+const FEE_REFUSAL_FIELDS: [&str; 3] = ["required", "paid", "rate"];
+
+/// `<field>=<digits>` at the start of `rest`, when it is a whole word: it follows the start of
+/// the reason, a space or a comma, names one of [`FEE_REFUSAL_FIELDS`], and its value is 1 to 20
+/// decimal digits ending at the end of the text, white space or one of `,.)`.
+fn fee_refusal_field<'a>(kept: &str, rest: &'a str) -> Option<&'a str> {
+    if !(kept.is_empty() || kept.ends_with([' ', ',', '('])) {
+        return None;
+    }
+    let name = FEE_REFUSAL_FIELDS
+        .iter()
+        .find(|name| rest.starts_with(**name) && rest[name.len()..].starts_with('='))?;
+    let value = &rest[name.len() + 1..];
+    let digits = value.bytes().take_while(u8::is_ascii_digit).count();
+    if !(1..=20).contains(&digits) {
+        return None;
+    }
+    match value[digits..].chars().next() {
+        None => {}
+        Some(next) if next.is_whitespace() || ",.)".contains(next) => {}
+        Some(_) => return None,
+    }
+    Some(&rest[..name.len() + 1 + digits])
 }
 
 /// The node's reason, when an Electrum server's error to a broadcast says the node refused
@@ -786,6 +830,62 @@ mod tests {
         );
         assert_eq!(safe_node_reason("?key=abc"), None);
         assert_eq!(safe_node_reason(&"a".repeat(500)).unwrap().len(), 160);
+    }
+
+    #[test]
+    fn keeps_the_amounts_of_a_fee_refusal_and_no_other_key_value() {
+        // The Lotus node's fee refusal, as its Chronik reports it: a wallet quotes again from
+        // these three numbers.
+        assert_eq!(
+            safe_node_reason(
+                "Transaction rejected by mempool: indexed-fee-too-low, required=12296 paid=287 rate=8000"
+            )
+            .as_deref(),
+            Some(
+                "Transaction rejected by mempool: indexed-fee-too-low, required=12296 paid=287 rate=8000"
+            )
+        );
+        assert_eq!(
+            safe_node_reason("indexed-fee-too-low required=5 paid=4 rate=3 (code 64)").as_deref(),
+            Some("indexed-fee-too-low required=5 paid=4 rate=3 (code 64)")
+        );
+        assert_eq!(
+            safe_node_reason("indexed-fee-too-low (required=5, paid=4, rate=3).\n[0200beef]")
+                .as_deref(),
+            Some("indexed-fee-too-low (required=5, paid=4, rate=3).")
+        );
+        // Any other key, a value that is not a plain number, or a field glued to other text
+        // still ends the reason at the `=`, as before.
+        for (message, kept) in [
+            ("refused key=12345 required=5", "refused key"),
+            ("refused apikey=abc", "refused apikey"),
+            ("refused required=abc123", "refused required"),
+            ("refused required=12ab", "refused required"),
+            ("refused required=", "refused required"),
+            ("refused required=5/secret", "refused required"),
+            ("refused required=5@host", "refused required"),
+            ("refused notrequired=5", "refused notrequired"),
+            ("refused x-rate=5", "refused x-rate"),
+            ("refused rate=123456789012345678901", "refused rate"),
+            ("refused paid=5=6", "refused paid"),
+        ] {
+            assert_eq!(
+                safe_node_reason(message).as_deref(),
+                Some(kept),
+                "{message}"
+            );
+        }
+        assert_eq!(safe_node_reason("token=5").as_deref(), Some("token"));
+        assert_eq!(safe_node_reason("=5"), None);
+        // The 160-character bound holds with a field at the end.
+        let long = format!("{} required=12296", "a".repeat(150));
+        assert_eq!(safe_node_reason(&long).unwrap(), "a".repeat(150));
+        assert!(safe_node_reason(&format!(
+            "{} rate=8000 {}",
+            "a".repeat(100),
+            "b".repeat(200)
+        ))
+        .is_some_and(|reason| reason.len() == 160 && reason.contains(" rate=8000 ")));
     }
 
     #[test]

@@ -1623,8 +1623,8 @@ mod spa_tests {
                 chronik_upstream_envs: vec![],
                 electrum_upstream_env: None,
                 electrum_upstream_envs: vec![],
-                checkpoint_height: height,
-                checkpoint_hash: hash.to_string(),
+                checkpoint_height: Some(height),
+                checkpoint_hash: Some(hash.to_string()),
             }
         }
         let lotus_hash = "cd".repeat(32);
