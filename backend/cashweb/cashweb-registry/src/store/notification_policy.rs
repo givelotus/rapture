@@ -916,12 +916,26 @@ impl VapidKeyPair {
         let header_b64 = base64::encode_config(header_json.as_bytes(), base64::URL_SAFE_NO_PAD);
         let claims_b64 = base64::encode_config(claims_json.as_bytes(), base64::URL_SAFE_NO_PAD);
         let signing_input = format!("{header_b64}.{claims_b64}");
-        let digest: [u8; 32] = Sha256::digest(signing_input.as_bytes().to_vec().into())
-            .as_slice()
-            .try_into()
-            .expect("SHA256 is 32 bytes");
-        let sig_bytes = sign_p256_ecdsa(&self.private_key, &digest);
-        let sig_b64 = base64::encode_config(sig_bytes, base64::URL_SAFE_NO_PAD);
+        let rng = ring::rand::SystemRandom::new();
+        let sig_b64 = if let Ok(key_pair) =
+            ring::signature::EcdsaKeyPair::from_private_key_and_public_key(
+                &ring::signature::ECDSA_P256_SHA256_FIXED_SIGNING,
+                &self.private_key,
+                &self.public_key_uncompressed,
+                &rng,
+            ) {
+            let sig = key_pair
+                .sign(&rng, signing_input.as_bytes())
+                .map_err(|_| "P-256 VAPID ECDSA signing failed".to_string())?;
+            base64::encode_config(sig.as_ref(), base64::URL_SAFE_NO_PAD)
+        } else {
+            let digest: [u8; 32] = Sha256::digest(signing_input.as_bytes().to_vec().into())
+                .as_slice()
+                .try_into()
+                .expect("SHA256 is 32 bytes");
+            let sig_bytes = sign_p256_ecdsa(&self.private_key, &digest);
+            base64::encode_config(sig_bytes, base64::URL_SAFE_NO_PAD)
+        };
         Ok(format!("{signing_input}.{sig_b64}"))
     }
 
@@ -1145,6 +1159,22 @@ pub fn encrypt_rfc8291_aes128gcm(
     .map_err(|_| "P-256 ECDH key agreement failed (invalid subscriber public key)".to_string())?
 }
 
+fn shared_webpush_http_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15));
+    #[cfg(test)]
+    let builder = builder.no_proxy();
+    let built = builder.build().map_err(|e| {
+        observe_web_push(WebPushOutcome::ClientSetupFailed);
+        format!("failed to build reqwest client: {e}")
+    })?;
+    let _ = CLIENT.set(built);
+    Ok(CLIENT.get().expect("WEBPUSH CLIENT initialized"))
+}
+
 /// Dispatch an RFC 8030 + RFC 8291 (`aes128gcm`) + RFC 8292 (VAPID) content-free WebPush wakeup
 /// encrypting `{"type":"sync"}` under the subscriber's `p256dh`/`auth` credentials.
 pub async fn dispatch_blind_webpush_wakeup(
@@ -1172,13 +1202,7 @@ pub async fn dispatch_blind_webpush_wakeup(
             .inspect_err(|_| observe_web_push(WebPushOutcome::VapidSetupFailed))?;
     let content_length = encrypted_body.len().to_string();
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-        .map_err(|e| {
-            observe_web_push(WebPushOutcome::ClientSetupFailed);
-            format!("failed to build reqwest client: {e}")
-        })?;
+    let client = shared_webpush_http_client()?;
 
     observe_web_push(WebPushOutcome::Attempted);
     let response = client

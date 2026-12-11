@@ -1488,7 +1488,7 @@ async fn signed_notification_policy_headers(
     notification_policy_headers(sk, challenge, &preimage)
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero_value_inbox_storage(
 ) {
     use crate::evm_rpc::Hash32;
