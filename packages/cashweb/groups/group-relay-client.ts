@@ -1254,6 +1254,12 @@ export function prepareGroupEpochRotation(
   const groupName = canonicalGroupName(params.groupName);
   const cleanGroupId = normalizeGroupId(params.groupIdHex);
   const nextEpoch = params.prevEpoch + 1;
+  const signerPubKeyHex = bytesToHex(
+    secp256k1.getPublicKey(params.authorityPrivateKey, true)
+  );
+  const groupPubKeyHex = (
+    params.groupPubKeyHex ?? signerPubKeyHex
+  ).toLowerCase();
   const nextEpochSecret =
     params.nextEpochSecret ??
     (params.freshEntropy
@@ -1263,6 +1269,14 @@ export function prepareGroupEpochRotation(
           nextEpoch,
           params.freshEntropy
         )
+      : signerPubKeyHex === groupPubKeyHex
+      ? deriveAdminEpochSecret({
+          authorityPrivateKey: params.authorityPrivateKey,
+          groupIdHex: cleanGroupId,
+          prevEpochSecret: params.prevEpochSecret,
+          prevEpochHashHex: params.prevEpochHashHex,
+          nextEpoch,
+        })
       : randomBytes(32));
   const epochKeys = deriveEpochKeys(nextEpochSecret, cleanGroupId, nextEpoch);
 
@@ -1295,12 +1309,6 @@ export function prepareGroupEpochRotation(
 
   if (rosterMembers.length > 256)
     throw new Error("Invalid group roster or name");
-  const signerPubKeyHex = bytesToHex(
-    secp256k1.getPublicKey(params.authorityPrivateKey, true)
-  );
-  const groupPubKeyHex = (
-    params.groupPubKeyHex ?? signerPubKeyHex
-  ).toLowerCase();
   const adminPubKeys = rosterAdminPubKeys(rosterMembers, groupPubKeyHex);
   if (signerPubKeyHex !== groupPubKeyHex) {
     // Only the founder may change the admin set.
