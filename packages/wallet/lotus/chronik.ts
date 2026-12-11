@@ -9,6 +9,10 @@
  *   too. Those routes print ids byte-reversed; this file converts, so everything above it uses
  *   wire-order ids.
  * - The checkpoint check uses core Chronik `GET /block/:height`.
+ * - The relay fee rate is field 11 (`fee_rate { atoms_per_kcu, height }`) of the `/status`
+ *   reply. `@givelotus/chronik-client` 0.1.0 predates that field and drops it while decoding,
+ *   so {@link decodeLotusStatusFeeRate} reads it from the reply's own bytes. Replace it with
+ *   the client's `status()` once a release exposes the rate.
  *
  * The base URL is a relay's `/api/v1/chain-rpc/<chain>/chronik` proxy or, in tests, the node's own
  * Chronik. Nothing here parses a transaction.
@@ -20,7 +24,10 @@ import {
   type LotusOutputRecord,
 } from "@givelotus/chronik-client";
 
+import type { LotusFeeRate } from "./fees";
 import { legacyChronikTxid } from "./network";
+
+export type { LotusFeeRate } from "./fees";
 
 export interface LotusIndexedCoin {
   /** Wire-order txid. */
@@ -57,6 +64,11 @@ export interface LotusIndexer {
   blockHash(height: number): Promise<string>;
   /** Height of the tip the confirmed index has reached. */
   tipHeight(): Promise<number>;
+  /**
+   * The node's relay fee rate for a transaction entering the next block, read now. `undefined`
+   * when the node reports none: it cannot price a transaction, so none can be sent.
+   */
+  feeRate(): Promise<LotusFeeRate | undefined>;
   /** Snapshot-pinned Lotus Chronik endpoint used only for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
@@ -77,6 +89,74 @@ function matchesSingleKeyhash(root: string, record: LotusOutputRecord): boolean 
     record.paths[0]?.length === 1 &&
     record.paths[0][0] === 0
   );
+}
+
+/**
+ * `LotusStatusResponse.fee_rate` (field 11) from the Protobuf bytes of a `/status` reply:
+ *
+ *     message LotusFeeRate {
+ *         uint64 atoms_per_kcu = 1;   // atoms per 1,000 cost units
+ *         uint64 height = 2;          // tip the rate was computed on
+ *     }
+ *     optional LotusFeeRate fee_rate = 11;   // absent when the node cannot price
+ *
+ * Every other field is skipped. `undefined` when the field is absent or carries no rate.
+ */
+export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | undefined {
+  const malformed = () => new Error("Lotus Chronik returned a malformed status");
+  const varint = (buffer: Uint8Array, at: number): [bigint, number] => {
+    let value = 0n;
+    for (let shift = 0n; shift < 70n; shift += 7n) {
+      const byte = buffer[at++];
+      if (byte === undefined) throw malformed();
+      value |= BigInt(byte & 0x7f) << shift;
+      if ((byte & 0x80) === 0) return [BigInt.asUintN(64, value), at];
+    }
+    throw malformed();
+  };
+  /** Calls `visit` per field; `visit` gets the varint value or the length-delimited bytes. */
+  const fields = (
+    buffer: Uint8Array,
+    visit: (field: number, value: bigint | Uint8Array) => void
+  ) => {
+    let at = 0;
+    while (at < buffer.length) {
+      let tag: bigint;
+      [tag, at] = varint(buffer, at);
+      const field = Number(tag >> 3n);
+      const wire = Number(tag & 7n);
+      if (wire === 0) {
+        let value: bigint;
+        [value, at] = varint(buffer, at);
+        visit(field, value);
+      } else if (wire === 2) {
+        let length: bigint;
+        [length, at] = varint(buffer, at);
+        const end = at + Number(length);
+        if (end > buffer.length) throw malformed();
+        visit(field, buffer.subarray(at, end));
+        at = end;
+      } else if (wire === 1 || wire === 5) {
+        at += wire === 1 ? 8 : 4;
+        if (at > buffer.length) throw malformed();
+      } else throw malformed();
+    }
+  };
+  let message: Uint8Array | undefined;
+  fields(bytes, (field, value) => {
+    if (field === 11 && value instanceof Uint8Array) message = value;
+  });
+  if (!message) return undefined;
+  let atomsPerKcu = 0n;
+  let height = 0n;
+  fields(message, (field, value) => {
+    if (typeof value !== "bigint") return;
+    if (field === 1) atomsPerKcu = value;
+    if (field === 2) height = value;
+  });
+  if (atomsPerKcu <= 0n) return undefined;
+  if (height > BigInt(Number.MAX_SAFE_INTEGER)) throw malformed();
+  return { atomsPerKcu, height: Number(height) };
 }
 
 export function chronikLotusIndexer(params: {
@@ -203,6 +283,18 @@ export function chronikLotusIndexer(params: {
         throw new Error("Lotus Chronik confirmed index is not ready");
       }
       return height;
+    },
+    async feeRate() {
+      const response = await doFetch(`${base}/status`, {
+        method: "GET",
+        headers: { accept: "application/x-protobuf" },
+      });
+      if (!response.ok)
+        throw new Error(`Lotus Chronik status request failed: HTTP ${response.status}`);
+      const contentType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim();
+      if (contentType.toLowerCase() !== "application/x-protobuf")
+        throw new Error("Lotus Chronik returned a status that is not Protobuf");
+      return decodeLotusStatusFeeRate(new Uint8Array(await response.arrayBuffer()));
     },
   };
 }

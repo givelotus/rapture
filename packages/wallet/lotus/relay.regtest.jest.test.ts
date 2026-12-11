@@ -17,7 +17,7 @@ import { join } from "path";
 import { openRelayUtxoChain } from "../chain/utxo-family";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { findLotusd, freePort, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
-import { keyhashPaymentSize } from "./network";
+import { keyhashPaymentFee } from "./fees";
 import { memoryLotusWalletStore } from "./wallet";
 
 const lotusd = findLotusd();
@@ -148,7 +148,7 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
     await node.mine(1);
     expect(await transfers.getTransactionStatus({ wallet: alice.wallet, transaction: sent })).toBe("confirmed");
     expect(await bob.wallet.getBalance()).toBe(2n * XPI);
-    expect(await alice.wallet.getBalance()).toBe(3n * XPI - BigInt(keyhashPaymentSize(1, 2)));
+    expect(await alice.wallet.getBalance()).toBe(3n * XPI - keyhashPaymentFee(1, 2, await node.feeRate()));
     await alice.close();
     await bob.close();
   }, 120_000);

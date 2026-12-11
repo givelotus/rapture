@@ -21,9 +21,9 @@ import {
   lotusCommitmentOutput,
   lotusPaymentOutputs,
 } from "./commitment";
+import { keyhashTransactionFee } from "./fees";
 import {
   fromHex,
-  keyhashTransactionSize,
   lotusAddressRoot,
   lotusKeyhashDestination,
   lotusXOnlyKey,
@@ -110,6 +110,9 @@ describe("lotusCommitmentOutput", () => {
   });
 });
 
+/** The network's fee rate the fake node reports: atoms per 1,000 cost units. */
+const RATE = 8000n;
+
 describe("planLotusSend with a commitment", () => {
   const coin = (value: bigint): LotusCoin => ({
     txid: "ab".repeat(32),
@@ -122,32 +125,30 @@ describe("planLotusSend with a commitment", () => {
   const commitment = x402QuoteCommitment("q1.abc.def");
   const burnBytes = BigInt(encodeLotusOutput(toLotusOutput(lotusCommitmentOutput(commitment))).length);
   const value = 1_000_000n;
+  const change = { kind: "spendable" as const, value: 0n, root: "00".repeat(32) };
+  const plainOutputs = lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value });
+  const committedOutputs = lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value, commitment });
 
-  it("pays for the commitment output's bytes, and only those", () => {
-    const plain = planLotusSend([coin(10n * value)], value);
-    const committed = planLotusSend([coin(10n * value)], value, commitment);
+  it("pays for the commitment output's cost at the network's rate, and only that", () => {
+    const plain = planLotusSend([coin(10n * value)], value, RATE);
+    const committed = planLotusSend([coin(10n * value)], value, RATE, commitment);
     expect(burnBytes).toBe(43n);
-    expect(committed.fee - plain.fee).toBe(burnBytes);
+    expect(plain.fee).toBe(keyhashTransactionFee(1, [...plainOutputs, change], RATE));
+    expect(committed.fee).toBe(keyhashTransactionFee(1, [...committedOutputs, change], RATE));
+    expect(committed.fee).toBeGreaterThan(plain.fee);
     expect(committed.change).toBe(10n * value - value - committed.fee);
-    expect(committed.fee).toBe(
-      BigInt(
-        keyhashTransactionSize(1, [
-          ...lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value, commitment }),
-          { kind: "spendable", value: 0n, root: "00".repeat(32) },
-        ])
-      )
-    );
   });
 
-  it("refuses a coin that covers the plain fee but not the commitment's bytes", () => {
+  it("refuses a coin that covers the plain fee but not the commitment's cost", () => {
     // Exactly value + the change-less plain fee: enough without the commitment, short with it.
-    const plainFee = BigInt(keyhashTransactionSize(1, [{ kind: "spendable", value, root: "00".repeat(32) }]));
-    expect(planLotusSend([coin(value + plainFee)], value).fee).toBe(plainFee);
-    expect(() => planLotusSend([coin(value + plainFee)], value, commitment)).toThrow(/Insufficient funds/);
-    expect(planLotusSend([coin(value + plainFee + burnBytes)], value, commitment)).toMatchObject({
-      fee: plainFee + burnBytes,
+    const plainFee = keyhashTransactionFee(1, plainOutputs, RATE);
+    const committedFee = keyhashTransactionFee(1, committedOutputs, RATE);
+    expect(planLotusSend([coin(value + plainFee)], value, RATE).fee).toBe(plainFee);
+    expect(() => planLotusSend([coin(value + plainFee)], value, RATE, commitment)).toThrow(/Insufficient funds/);
+    expect(planLotusSend([coin(value + committedFee)], value, RATE, commitment)).toMatchObject({
+      fee: committedFee,
     });
-    expect(() => planLotusSend([coin(10n * value)], LOTUS_DUST_ATOMS - 1n, commitment)).toThrow(RangeError);
+    expect(() => planLotusSend([coin(10n * value)], LOTUS_DUST_ATOMS - 1n, RATE, commitment)).toThrow(RangeError);
   });
 });
 
@@ -168,6 +169,7 @@ describe("LotusWallet.sendNative with a commitment", () => {
       broadcast: async (raw) => void broadcasts.push(raw),
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8000n, height: 200 }),
     };
     const wallet = await LotusWallet.create({
       chainIdentifier: "lotus-regtest",
@@ -185,7 +187,7 @@ describe("LotusWallet.sendNative with a commitment", () => {
   const commitment = x402QuoteCommitment(quote);
   const amt = 1_500n;
 
-  it("builds payee, commitment and change outputs; the fee is the signed size; x402 accepts it", async () => {
+  it("builds payee, commitment and change outputs; the fee is the network's for that transaction; x402 accepts it", async () => {
     const { wallet, broadcasts } = await fundedWallet(10_000_000n);
     const fee = await wallet.estimateFee({ recipient: { raw: payee.address }, value: amt, commitment });
     const sent = await wallet.sendNative({ recipient: { raw: payee.address }, value: amt, commitment, maxFee: fee });
@@ -199,9 +201,18 @@ describe("LotusWallet.sendNative with a commitment", () => {
     expect(burn).toMatchObject({ value: 0n, burn: true, paths: [] });
     expect(burn!.branches.map(toHex)).toEqual([toHex(commitment)]);
     expect(flagsOf(change!)).toBe(0);
-    // Fee = inputs - outputs = exact signed size at 1 atom/byte, as estimated beforehand.
+    // Fee = inputs - outputs = the fee for exactly these outputs at the node's rate, as estimated.
     expect(10_000_000n - amt - change!.value).toBe(fee);
-    expect(BigInt(raw.length)).toBe(fee);
+    expect(fee).toBe(
+      keyhashTransactionFee(
+        1,
+        [
+          ...lotusPaymentOutputs({ recipientRoot: payee.root, value: amt, commitment }),
+          { kind: "spendable", value: 0n, root: "00".repeat(32) },
+        ],
+        RATE
+      )
+    );
     expect(wallet.pendingSends()[0]).toMatchObject({ changeOutputs: [{ outIdx: 2 }] });
     expect(x402Accepts(tx.outputs, 0, { pay: payee.root, amt, commitment: toHex(commitment) })).toBe(true);
     // The same check refuses a different quote's commitment and a plain payment.
