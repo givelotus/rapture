@@ -18,6 +18,12 @@ export const en = {
     'This passkey or browser did not provide the required PRF secret. No account was activated. Try a supported passkey provider and browser, or use recovery shares.',
   passkey_not_found:
     'No passkey-protected account was found on this device. Restore your account with Codex32 recovery shares or pair from an existing device.',
+  passkey_not_found_sheet_title: 'Passkey found, but not paired here yet',
+  passkey_not_found_sheet_body:
+    'Your passkey synced to this device, but your encrypted wallet vault lives on your other device. Pair from that device or restore your recovery code to continue.',
+  passkey_not_found_pair_device:
+    'Pair from your other device (QR / 6-digit PIN)',
+  passkey_not_found_restore_code: 'Restore recovery code',
   passkey_failed:
     'The passkey request could not finish. No account was activated. Retry with your passkey or restore with Codex32 recovery shares.',
   wallet_chain_mismatch:
@@ -237,6 +243,13 @@ export const fr = {
     'Cette clé d’accès ou ce navigateur n’a pas fourni le secret PRF requis. Aucun compte n’a été activé. Essayez un fournisseur et un navigateur compatibles, ou utilisez les parts de récupération.',
   passkey_not_found:
     'Aucun compte protégé par cette clé d’accès n’a été trouvé sur cet appareil. Restaurez votre compte avec vos parts Codex32 ou associez un appareil existant.',
+  passkey_not_found_sheet_title:
+    'Clé d’accès trouvée, mais appareil non associé',
+  passkey_not_found_sheet_body:
+    'Votre clé d’accès est synchronisée sur cet appareil, mais votre coffre chiffré se trouve sur votre autre appareil. Associez-le ou restaurez votre code de récupération pour continuer.',
+  passkey_not_found_pair_device:
+    'Associer depuis votre autre appareil (QR / code à 6 chiffres)',
+  passkey_not_found_restore_code: 'Restaurer le code de récupération',
   passkey_failed:
     'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec votre clé ou restaurez avec vos parts Codex32.',
   wallet_chain_mismatch:

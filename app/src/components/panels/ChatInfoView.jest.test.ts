@@ -31,6 +31,14 @@ jest.mock('src/stores/contacts', () => ({
   }),
 }))
 
+jest.mock('src/stores/chats', () => ({
+  useChatStore: () => ({
+    isMuted: () => false,
+    setConversationMute: jest.fn(),
+    getConversationsForAddress: () => [],
+  }),
+}))
+
 jest.mock('src/utils/avatar', () => ({
   profileAvatar: (avatar: string | undefined) => avatar ?? 'default-avatar.png',
 }))

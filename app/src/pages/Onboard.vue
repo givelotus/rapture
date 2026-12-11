@@ -113,6 +113,42 @@
             >
               {{ error }}
             </p>
+            <UiCard
+              v-if="passkeyNotFound"
+              flat
+              bordered
+              class="q-mt-sm"
+              data-test="onboard-passkey-not-found-recovery-sheet"
+            >
+              <UiCardSection class="q-pb-xs">
+                <div class="text-subtitle2">
+                  {{ $t('accountRecovery.passkey_not_found_sheet_title') }}
+                </div>
+                <p class="text-body2 q-mt-xs q-mb-none">
+                  {{ $t('accountRecovery.passkey_not_found_sheet_body') }}
+                </p>
+              </UiCardSection>
+              <UiCardSection class="column q-gutter-sm">
+                <UiButton
+                  color="primary"
+                  unelevated
+                  no-caps
+                  icon="devices"
+                  :label="$t('accountRecovery.passkey_not_found_pair_device')"
+                  to="/pair-device/receive"
+                  data-test="onboard-passkey-recovery-pair-device"
+                />
+                <UiButton
+                  outline
+                  color="primary"
+                  no-caps
+                  icon="key"
+                  :label="$t('accountRecovery.passkey_not_found_restore_code')"
+                  to="/setup?mode=restore"
+                  data-test="onboard-passkey-recovery-restore-code"
+                />
+              </UiCardSection>
+            </UiCard>
           </UiCardSection>
 
           <!-- Case 2: Active Account Already Exists -->
@@ -467,6 +503,7 @@ const gatewayBaseUrl = computed(() => {
 
 const busy = ref(false)
 const error = ref('')
+const passkeyNotFound = ref(false)
 let alive = true
 
 interface OnboardClaimPayload {
@@ -693,11 +730,14 @@ async function runOnboardAction(action: () => Promise<void>) {
   if (busy.value) return
   busy.value = true
   error.value = ''
+  passkeyNotFound.value = false
   try {
     await action()
   } catch (failure) {
     ceremony.cancel()
     if (alive) {
+      passkeyNotFound.value =
+        failure instanceof PasskeyAccountError && failure.code === 'not_found'
       error.value =
         failure instanceof PasskeyAccountError
           ? t(`accountRecovery.passkey_${failure.code}`)

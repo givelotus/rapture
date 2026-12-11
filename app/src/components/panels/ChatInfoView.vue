@@ -100,7 +100,9 @@
       <UiList padding>
         <UiListItem clickable @click="notifications = !notifications">
           <template #avatar>
-            <UiIcon name="notifications_none" />
+            <UiIcon
+              :name="notifications ? 'notifications_none' : 'notifications_off'"
+            />
           </template>
           {{ $t('chatRightDrawer.notifications') }}
           <template #side>
@@ -111,6 +113,56 @@
             />
           </template>
         </UiListItem>
+        <div
+          v-if="targetConversationId"
+          class="row q-px-md q-pb-sm q-gutter-xs"
+          data-test="chat-info-mute-controls"
+        >
+          <UiButton
+            v-if="isMuted"
+            flat
+            dense
+            no-caps
+            size="sm"
+            color="primary"
+            icon="notifications"
+            :label="$t('chatListMenu.unmute')"
+            data-test="chat-info-unmute"
+            @click="setMute('unmute')"
+          />
+          <template v-else>
+            <UiButton
+              flat
+              dense
+              no-caps
+              size="sm"
+              icon="notifications_off"
+              :label="$t('chatListMenu.mute1h')"
+              data-test="chat-info-mute-1h"
+              @click="setMute('1h')"
+            />
+            <UiButton
+              flat
+              dense
+              no-caps
+              size="sm"
+              icon="notifications_off"
+              :label="$t('chatListMenu.mute8h')"
+              data-test="chat-info-mute-8h"
+              @click="setMute('8h')"
+            />
+            <UiButton
+              flat
+              dense
+              no-caps
+              size="sm"
+              icon="notifications_off"
+              :label="$t('chatListMenu.muteForever')"
+              data-test="chat-info-mute-forever"
+              @click="setMute('forever')"
+            />
+          </template>
+        </div>
 
         <UiSeparator spaced inset />
 
@@ -175,6 +227,7 @@ import { copyToClipboard } from 'src/utils/clipboard'
 import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
 import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
 import { useContactStore } from 'src/stores/contacts'
+import { type ConversationMuteDuration, useChatStore } from 'src/stores/chats'
 import { activeChain } from '@frank/wallet/chain'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
@@ -218,9 +271,11 @@ export default defineComponent({
   emits: ['deleted', 'chat'],
   setup() {
     const contactStore = useContactStore()
+    const chatStore = useChatStore()
     return {
       setNotify: contactStore.setNotify,
       getNotify: contactStore.getNotify,
+      chatStore,
       profileAvatar,
     }
   },
@@ -244,11 +299,28 @@ export default defineComponent({
     }
   },
   computed: {
+    targetConversationId(): string {
+      if (this.conversationId) return this.conversationId
+      const matching = this.chatStore
+        .getConversationsForAddress?.(this.address)
+        ?.find(c => c.kind === 'direct')
+      return matching?.id ?? ''
+    },
+    isMuted(): boolean {
+      if (this.targetConversationId) {
+        return this.chatStore.isMuted?.(this.targetConversationId) ?? false
+      }
+      return (this.getNotify(this.address) ?? true) === false
+    },
     notifications: {
       get(): boolean {
-        return this.getNotify(this.address) ?? false
+        return !this.isMuted
       },
       set(value: boolean) {
+        if (this.targetConversationId) {
+          this.setMute(value ? 'unmute' : 'forever')
+          return
+        }
         this.setNotify({ address: this.address, value: Boolean(value) })
       },
     },
@@ -269,6 +341,13 @@ export default defineComponent({
     },
   },
   methods: {
+    setMute(duration: ConversationMuteDuration) {
+      if (!this.targetConversationId) return
+      this.chatStore.setConversationMute?.({
+        conversationId: this.targetConversationId,
+        duration,
+      })
+    },
     contactDeleted() {
       this.confirmDeleteOpen = false
       this.$emit('deleted')

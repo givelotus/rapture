@@ -84,8 +84,8 @@ function render(locale: 'en' | 'fr' = 'en') {
             '<input type="checkbox" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)" />',
         },
         UiAccordion: true,
-        UiCard: true,
-        UiCardSection: true,
+        UiCard: { template: '<div><slot /></div>' },
+        UiCardSection: { template: '<div><slot /></div>' },
         UiCardActions: true,
         UiAvatar: true,
         UiForm: {
@@ -495,6 +495,24 @@ test('acknowledged local replacement still requires pending activation confirmat
     await flushPromises()
     expect(mockPasskey).toHaveBeenCalledWith('login')
     expect(mockSession.activatePending).not.toHaveBeenCalled()
+  } finally {
+    view.unmount()
+  }
+})
+
+test('PasskeyAccountError(not_found) shows guided recovery sheet with pair-device and restore-code CTAs', async () => {
+  mockPasskey.mockRejectedValueOnce(new PasskeyAccountError('not_found'))
+  const view = render()
+  try {
+    await choosePasskey(view, 'login')
+    await flushPromises()
+    expect(
+      view.find('[data-test="passkey-not-found-recovery-sheet"]').exists(),
+    ).toBe(true)
+    const pairBtn = view.get('[data-test="passkey-recovery-pair-device"]')
+    const restoreBtn = view.get('[data-test="passkey-recovery-restore-code"]')
+    expect(pairBtn.attributes('to')).toBe('/pair-device/receive')
+    expect(restoreBtn.attributes('to')).toBe('/setup?mode=restore')
   } finally {
     view.unmount()
   }

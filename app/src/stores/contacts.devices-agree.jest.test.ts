@@ -396,4 +396,35 @@ describe('someone who writes', () => {
       expect(contacts.isContact(STRANGER)).toBe(false)
     })
   })
+
+  it('syncs inbound and outbound wakeup tokens via contact-state notes across devices', async () => {
+    const one = device()
+    const two = device()
+    const inboundToken = 'aa'.repeat(32)
+    const outboundToken = 'bb'.repeat(32)
+    await addFaucet(one)
+    await deliver(two, await notes(one))
+
+    await on(one, ({ contacts }) => {
+      contacts.setInboundWakeupToken({ address: FAUCET, token: inboundToken })
+      contacts.setOutboundWakeupToken({ address: FAUCET, token: outboundToken })
+    })
+    const tokenNotes = await notes(one)
+    expect(tokenNotes.length).toBeGreaterThanOrEqual(1)
+    expect(tokenNotes[0].message.items[0]).toMatchObject({
+      type: 'contact-state',
+      address: FAUCET.toLowerCase(),
+      present: true,
+      inboundWakeupToken: inboundToken,
+      outboundWakeupToken: outboundToken,
+    })
+
+    await deliver(two, tokenNotes)
+    expect(useContactStore(two).getInboundWakeupToken(FAUCET)).toBe(
+      inboundToken,
+    )
+    expect(useContactStore(two).getOutboundWakeupToken(FAUCET)).toBe(
+      outboundToken,
+    )
+  })
 })

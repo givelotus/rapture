@@ -225,7 +225,17 @@ export type ContactState = {
 export interface ContactDecision {
   present: boolean
   setAt: number
+  inboundWakeupToken?: string
+  outboundWakeupToken?: string
   toNote?: boolean
+}
+
+function normalizedWakeupTokenHex(
+  token: string | undefined,
+): string | undefined {
+  const trimmed = token?.trim().toLowerCase()
+  if (!trimmed || !/^(?:0x)?[0-9a-f]{64}$/.test(trimmed)) return undefined
+  return trimmed.replace(/^0x/, '')
 }
 
 export interface CuratedDefaultProvenance {
@@ -408,7 +418,7 @@ function contactNoteId(note: ContactStateItem): Uint8Array {
     new Uint8Array(16),
     `frank-contact-state:${note.address.toLowerCase()}:${note.present}:${
       note.setAt
-    }`,
+    }:${note.inboundWakeupToken ?? ''}:${note.outboundWakeupToken ?? ''}`,
   )
 }
 
@@ -655,12 +665,16 @@ export const useContactStore = defineStore('contacts', {
       this.contacts[apiAddress] = fixedContact
       // A contact the user adds is the account's: its other devices are told (`noteContactStates`).
       if (!existing && !addingWithoutDecision) {
+        const inbound = normalizedWakeupTokenHex(derivedInbound)
+        const outbound = normalizedWakeupTokenHex(resolvedOutbound)
         this.contactDecisions[apiAddress] = {
           present: true,
           setAt: Math.max(
             Date.now(),
             (this.contactDecisions[apiAddress]?.setAt ?? 0) + 1,
           ),
+          ...(inbound ? { inboundWakeupToken: inbound } : {}),
+          ...(outbound ? { outboundWakeupToken: outbound } : {}),
           toNote: true,
         }
         void this.noteContactStates()
@@ -686,6 +700,8 @@ export const useContactStore = defineStore('contacts', {
         return
       }
       if (ownAddress && sameCanonicalAddress(apiAddress, ownAddress)) return
+      const noteInbound = normalizedWakeupTokenHex(note.inboundWakeupToken)
+      const noteOutbound = normalizedWakeupTokenHex(note.outboundWakeupToken)
       const current = this.contactDecisions[apiAddress]
       if (!decisionReplaces(current, note)) {
         // The mailbox now says what this device decided: nothing is left to note.
@@ -693,7 +709,10 @@ export const useContactStore = defineStore('contacts', {
           current &&
           current.toNote &&
           current.setAt === note.setAt &&
-          current.present === note.present
+          current.present === note.present &&
+          normalizedWakeupTokenHex(current.inboundWakeupToken) ===
+            noteInbound &&
+          normalizedWakeupTokenHex(current.outboundWakeupToken) === noteOutbound
         )
           current.toNote = undefined
         return
@@ -701,6 +720,8 @@ export const useContactStore = defineStore('contacts', {
       this.contactDecisions[apiAddress] = {
         present: note.present,
         setAt: note.setAt,
+        ...(noteInbound ? { inboundWakeupToken: noteInbound } : {}),
+        ...(noteOutbound ? { outboundWakeupToken: noteOutbound } : {}),
       }
       if (note.present) {
         this.dismissedDefaults = this.dismissedDefaults.filter(
@@ -714,12 +735,29 @@ export const useContactStore = defineStore('contacts', {
               contact: {
                 ...pendingRelayData,
                 profile: { ...pendingRelayData.profile, pubKey: null },
+                ...(noteInbound ? { inboundWakeupToken: noteInbound } : {}),
+                ...(noteOutbound ? { outboundWakeupToken: noteOutbound } : {}),
               },
             })
           } finally {
             addingWithoutDecision = false
           }
           void this.refresh(apiAddress)
+        } else {
+          const existing = this.contacts[apiAddress]
+          if (existing) {
+            let inboundChanged = false
+            if (noteInbound && existing.inboundWakeupToken !== noteInbound) {
+              existing.inboundWakeupToken = noteInbound
+              inboundChanged = true
+            }
+            if (noteOutbound && existing.outboundWakeupToken !== noteOutbound) {
+              existing.outboundWakeupToken = noteOutbound
+            }
+            if (inboundChanged) {
+              void requestRelayNotificationPolicySync()
+            }
+          }
         }
         return
       }
@@ -752,11 +790,24 @@ export const useContactStore = defineStore('contacts', {
           noteContactsAgain = false
           for (const [address, decision] of Object.entries(decisions)) {
             if (!decision?.toNote || failed.has(address)) continue
+            const contact = this.contacts[address]
+            const inbound = decision.present
+              ? normalizedWakeupTokenHex(
+                  decision.inboundWakeupToken ?? contact?.inboundWakeupToken,
+                )
+              : undefined
+            const outbound = decision.present
+              ? normalizedWakeupTokenHex(
+                  decision.outboundWakeupToken ?? contact?.outboundWakeupToken,
+                )
+              : undefined
             const note: ContactStateItem = {
               type: 'contact-state',
               address: address.toLowerCase(),
               present: decision.present,
               setAt: decision.setAt,
+              ...(inbound ? { inboundWakeupToken: inbound } : {}),
+              ...(outbound ? { outboundWakeupToken: outbound } : {}),
             }
             try {
               await activeChain.directMessages.send({
@@ -778,7 +829,10 @@ export const useContactStore = defineStore('contacts', {
             if (
               current &&
               current.setAt === note.setAt &&
-              current.present === note.present
+              current.present === note.present &&
+              normalizedWakeupTokenHex(current.inboundWakeupToken) ===
+                inbound &&
+              normalizedWakeupTokenHex(current.outboundWakeupToken) === outbound
             )
               current.toNote = undefined
           }
@@ -1177,7 +1231,23 @@ export const useContactStore = defineStore('contacts', {
       if (!apiAddress) return
       const contact = this.contacts[apiAddress]
       if (!contact) return
+      const prev = contact.inboundWakeupToken
       contact.inboundWakeupToken = token
+      if (prev !== token) {
+        const inbound = normalizedWakeupTokenHex(token)
+        const outbound = normalizedWakeupTokenHex(contact.outboundWakeupToken)
+        this.contactDecisions[apiAddress] = {
+          present: true,
+          setAt: Math.max(
+            Date.now(),
+            (this.contactDecisions[apiAddress]?.setAt ?? 0) + 1,
+          ),
+          ...(inbound ? { inboundWakeupToken: inbound } : {}),
+          ...(outbound ? { outboundWakeupToken: outbound } : {}),
+          toNote: true,
+        }
+        void this.noteContactStates()
+      }
       void requestRelayNotificationPolicySync()
     },
     setOutboundWakeupToken({
@@ -1191,7 +1261,23 @@ export const useContactStore = defineStore('contacts', {
       if (!apiAddress) return
       const contact = this.contacts[apiAddress]
       if (contact) {
+        const prev = contact.outboundWakeupToken
         contact.outboundWakeupToken = token
+        if (prev !== token) {
+          const inbound = normalizedWakeupTokenHex(contact.inboundWakeupToken)
+          const outbound = normalizedWakeupTokenHex(token)
+          this.contactDecisions[apiAddress] = {
+            present: true,
+            setAt: Math.max(
+              Date.now(),
+              (this.contactDecisions[apiAddress]?.setAt ?? 0) + 1,
+            ),
+            ...(inbound ? { inboundWakeupToken: inbound } : {}),
+            ...(outbound ? { outboundWakeupToken: outbound } : {}),
+            toNote: true,
+          }
+          void this.noteContactStates()
+        }
       } else if (token) {
         pendingOutboundWakeupTokens.set(apiAddress, token)
       } else {

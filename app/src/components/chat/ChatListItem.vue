@@ -68,6 +68,14 @@
               >
                 {{ titleName }}
               </div>
+              <UiIcon
+                v-if="isMuted"
+                name="notifications_off"
+                size="xs"
+                class="q-ml-xs text-muted"
+                :title="$t('chatListMenu.mutedLabel')"
+                data-testid="chat-muted-icon"
+              />
             </div>
             <account-badge
               v-if="effectiveAddress && !conversation?.topic && !isGroup"
@@ -195,25 +203,70 @@
           </template>
           {{ $t('chatListMenu.copyAddress') }}
         </UiListItem>
-        <UiSeparator v-if="effectiveAddress && hasNotifyToggle" />
+        <UiSeparator v-if="hasNotifyToggle" />
         <UiListItem
-          v-if="effectiveAddress && hasNotifyToggle"
+          v-if="hasNotifyToggle && isMuted"
           clickable
+          data-testid="chat-menu-unmute"
           @click="
             () => {
               close()
-              toggleNotify()
+              setMute('unmute')
             }
           "
         >
           <template #avatar>
-            <UiIcon
-              :name="isMuted ? 'notifications' : 'notifications_off'"
-              size="xs"
-            />
+            <UiIcon name="notifications" size="xs" />
           </template>
-          {{ isMuted ? $t('chatListMenu.unmute') : $t('chatListMenu.mute') }}
+          {{ $t('chatListMenu.unmute') }}
         </UiListItem>
+        <template v-else-if="hasNotifyToggle">
+          <UiListItem
+            clickable
+            data-testid="chat-menu-mute-1h"
+            @click="
+              () => {
+                close()
+                setMute('1h')
+              }
+            "
+          >
+            <template #avatar>
+              <UiIcon name="notifications_off" size="xs" />
+            </template>
+            {{ $t('chatListMenu.mute1h') }}
+          </UiListItem>
+          <UiListItem
+            clickable
+            data-testid="chat-menu-mute-8h"
+            @click="
+              () => {
+                close()
+                setMute('8h')
+              }
+            "
+          >
+            <template #avatar>
+              <UiIcon name="notifications_off" size="xs" />
+            </template>
+            {{ $t('chatListMenu.mute8h') }}
+          </UiListItem>
+          <UiListItem
+            clickable
+            data-testid="chat-menu-mute-forever"
+            @click="
+              () => {
+                close()
+                setMute('forever')
+              }
+            "
+          >
+            <template #avatar>
+              <UiIcon name="notifications_off" size="xs" />
+            </template>
+            {{ $t('chatListMenu.muteForever') }}
+          </UiListItem>
+        </template>
         <UiSeparator />
         <UiListItem
           clickable
@@ -246,7 +299,11 @@
 
 <script lang="ts">
 import { useChatDeletionNavigation } from 'src/utils/chat-deletion-navigation'
-import { type Conversation, useChatStore } from 'src/stores/chats'
+import {
+  type Conversation,
+  type ConversationMuteDuration,
+  useChatStore,
+} from 'src/stores/chats'
 import { picturePreviewText } from '../../utils/chat-attachments'
 import { systemLineText } from '../../utils/message-item-renderers'
 import {
@@ -345,12 +402,11 @@ export default defineComponent({
           // copy failed
         })
     },
-    toggleNotify() {
-      if (!this.effectiveAddress) return
-      const current = this.contacts.getNotify?.(this.effectiveAddress) ?? true
-      this.contacts.setNotify?.({
-        address: this.effectiveAddress,
-        value: !current,
+    setMute(duration: ConversationMuteDuration) {
+      if (!this.effectiveId) return
+      this.chats.setConversationMute?.({
+        conversationId: this.effectiveId,
+        duration,
       })
     },
     onChatDeleted(conversationId: string) {
@@ -366,12 +422,20 @@ export default defineComponent({
   },
   computed: {
     isMuted(): boolean {
-      if (!this.effectiveAddress) return false
-      return (
-        (this.contacts.getNotify?.(this.effectiveAddress) ?? true) === false
-      )
+      if (this.conversation) {
+        return Boolean(
+          this.conversation.mutedUntil &&
+            this.conversation.mutedUntil > Date.now(),
+        )
+      }
+      if (this.effectiveId && this.chats.isMuted) {
+        return this.chats.isMuted(this.effectiveId)
+      }
+      return false
     },
     hasNotifyToggle(): boolean {
+      if (!this.effectiveId) return false
+      if (this.isGroup) return true
       return Boolean(
         this.effectiveAddress &&
           isChainAddress(this.effectiveAddress) &&

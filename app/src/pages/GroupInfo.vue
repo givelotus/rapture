@@ -174,6 +174,72 @@
 
           <UiSeparator />
 
+          <UiCardSection data-test="group-notifications-section">
+            <div class="row items-center justify-between q-mb-xs">
+              <div class="text-subtitle2">
+                {{ $t('groupChat.notificationsLabel') }}
+              </div>
+              <UiBadge
+                :color="isMuted ? 'secondary' : 'primary'"
+                outline
+                :label="
+                  isMuted
+                    ? $t('groupChat.mutedStatus')
+                    : $t('groupChat.notificationsActive')
+                "
+                data-test="group-mute-status"
+              />
+            </div>
+            <div class="row q-gutter-xs">
+              <UiButton
+                v-if="isMuted"
+                flat
+                dense
+                no-caps
+                size="sm"
+                color="primary"
+                icon="notifications"
+                :label="$t('chatListMenu.unmute')"
+                data-test="group-unmute-btn"
+                @click="setMute('unmute')"
+              />
+              <template v-else>
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  icon="notifications_off"
+                  :label="$t('chatListMenu.mute1h')"
+                  data-test="group-mute-1h-btn"
+                  @click="setMute('1h')"
+                />
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  icon="notifications_off"
+                  :label="$t('chatListMenu.mute8h')"
+                  data-test="group-mute-8h-btn"
+                  @click="setMute('8h')"
+                />
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  icon="notifications_off"
+                  :label="$t('chatListMenu.muteForever')"
+                  data-test="group-mute-forever-btn"
+                  @click="setMute('forever')"
+                />
+              </template>
+            </div>
+          </UiCardSection>
+
+          <UiSeparator />
+
           <UiCardSection>
             <div class="row items-center justify-between q-mb-xs">
               <div class="text-subtitle2" data-test="group-members-heading">
@@ -351,7 +417,11 @@ import { activeChain } from '@frank/wallet/chain'
 import { accountStatus } from '../accounts/session'
 import { goBack } from '../utils/navigation'
 import { viewportPageStyle } from '../utils/layout'
-import { useChatStore, type Conversation } from '../stores/chats'
+import {
+  useChatStore,
+  type Conversation,
+  type ConversationMuteDuration,
+} from '../stores/chats'
 import {
   isBlankName,
   pendingRelayData,
@@ -743,8 +813,23 @@ export default defineComponent({
       }
     }
 
+    const isMuted = computed(() =>
+      Boolean(
+        conversation.value?.mutedUntil &&
+          conversation.value.mutedUntil > Date.now(),
+      ),
+    )
+    function setMute(duration: ConversationMuteDuration) {
+      chatStore.setConversationMute?.({
+        conversationId: props.conversationId,
+        duration,
+      })
+    }
+
     return {
       conversation,
+      isMuted,
+      setMute,
       currentEpoch,
       groupIdDisplay,
       hostingRelayDisplay,

@@ -560,11 +560,14 @@ const SUITES: Array<{ item: MessageItem; cases: Case[] }> = [
     item: {
       type: "conversation-state",
       conversationId: "123e4567-e89b-52d3-a456-426614174000",
+      kind: "direct",
       peer: A,
       clearedBefore: 1760000000000,
       readUpTo: 1760000000001,
       subject: "Audit thread",
       subjectSetAt: 1760000000002,
+      mutedUntil: 1760003600000,
+      mutedSetAt: 1760000000003,
     },
     cases: [
       ...each(
@@ -578,12 +581,15 @@ const SUITES: Array<{ item: MessageItem; cases: Case[] }> = [
           1,
         ]
       ),
-      ...each("peer", [1], BAD_CHAIN_ADDRESSES),
-      ...each("clearedBefore", [2], BAD_TIMESTAMPS),
-      ...each("readUpTo", [3], BAD_TIMESTAMPS),
-      ["subject: 513 bytes", [4], "x".repeat(513)],
-      ["subject: not text", [4], 1],
-      ...each("subjectSetAt", [5], BAD_TIMESTAMPS),
+      ["kind: invalid", [1], "email"],
+      ...each("peer", [2], BAD_CHAIN_ADDRESSES),
+      ...each("clearedBefore", [4], BAD_TIMESTAMPS),
+      ...each("readUpTo", [5], BAD_TIMESTAMPS),
+      ["subject: 513 bytes", [6], "x".repeat(513)],
+      ["subject: not text", [6], 1],
+      ...each("subjectSetAt", [7], BAD_TIMESTAMPS),
+      ...each("mutedUntil", [8], BAD_TIMESTAMPS),
+      ...each("mutedSetAt", [9], BAD_TIMESTAMPS),
     ],
   },
   {
@@ -592,11 +598,15 @@ const SUITES: Array<{ item: MessageItem; cases: Case[] }> = [
       address: A,
       present: true,
       setAt: 1760000000000,
+      inboundWakeupToken: H,
+      outboundWakeupToken: H,
     },
     cases: [
       ...each("address", [0], BAD_CHAIN_ADDRESSES),
       ["present: not a boolean", [1], 1],
       ...each("setAt", [2], BAD_TIMESTAMPS),
+      ...each("inboundWakeupToken", [3], BAD_HASHES),
+      ...each("outboundWakeupToken", [4], BAD_HASHES),
     ],
   },
   {
