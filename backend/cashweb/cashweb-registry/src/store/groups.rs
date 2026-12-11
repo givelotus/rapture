@@ -63,7 +63,11 @@ pub const DEFAULT_GROUP_MIRROR_THRESHOLD: usize = 2;
 /// Domain separator for `group_id = SHA256("frank-group-v1" || P_G)`.
 pub const GROUP_ID_DOMAIN: &[u8] = b"frank-group-v1";
 /// Domain separator for `epoch_hash`.
-pub const GROUP_EPOCH_HASH_DOMAIN: &[u8] = b"frank-group-epoch-v1";
+pub const GROUP_EPOCH_HASH_DOMAIN: &[u8] = b"frank-group-epoch-v2";
+/// Most admin public keys one epoch may carry.
+pub const MAX_GROUP_ADMINS: usize = 16;
+/// Largest sealed admin recovery box, in bytes.
+pub const MAX_ADMIN_RECOVERY_BOX_BYTES: usize = 1024;
 /// Domain separator for outer `write_sig` over `(group_id, epoch, nonce, SHA256(ciphertext))`.
 pub const GROUP_MSG_SIG_DOMAIN: &[u8] = b"frank-group-msg-v1";
 
@@ -172,6 +176,221 @@ pub struct GroupEpochFrame {
     /// Deterministic 64-character hex digest of this epoch frame.
     #[serde(default)]
     pub epoch_hash: String,
+    /// This epoch's admin set: 1..=16 compressed secp256k1 keys, sorted ascending and
+    /// deduplicated, always containing the immutable founder `group_pubkey`.
+    pub admin_pubkeys: Vec<String>,
+    /// The admin in `admin_pubkeys` that produced `admin_sig`.
+    pub signer_pubkey: String,
+    /// Outer admin recovery boxes sorted by recipient, committed in the epoch hash.
+    #[serde(default)]
+    pub admin_recovery_boxes: Vec<AdminRecoveryBox>,
+}
+
+/// An ECIES box sealing `(group_id, epoch, S_e)` to one admin identity key. The relay only
+/// checks its shape; it never opens it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminRecoveryBox {
+    /// 66-character hex compressed key of the admin this box is sealed to.
+    pub recipient_pubkey: String,
+    /// Hex of the sealed box.
+    pub sealed_box: String,
+}
+
+/// Compact, signed authority record of one epoch: everything the epoch hash commits to,
+/// with the roster and the recovery box bytes replaced by their digests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupEpochAuthorityHeader {
+    /// 64-character hex group identifier.
+    pub group_id: String,
+    /// Immutable founder key pinned by `group_id`.
+    pub group_pubkey: String,
+    /// Epoch number.
+    pub epoch: u64,
+    /// Hash of the previous epoch (zero for epoch 0).
+    pub prev_epoch_hash: String,
+    /// Group write public key of the epoch.
+    pub write_pubkey: String,
+    /// Hash of the epoch's read token.
+    pub read_token_hash: String,
+    /// The epoch's admin set.
+    pub admin_pubkeys: Vec<String>,
+    /// Digest of the canonical admin recovery boxes.
+    pub admin_recovery_boxes_hash: String,
+    /// Digest of the encrypted epoch descriptor.
+    pub descriptor_hash: String,
+    /// The admin that signed the epoch.
+    pub signer_pubkey: String,
+    /// The signer's signature over `epoch_hash`.
+    pub admin_sig: String,
+    /// The epoch hash the signature covers.
+    pub epoch_hash: String,
+}
+
+fn is_sorted_unique(keys: &[[u8; 33]]) -> bool {
+    keys.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+/// Canonical digest of an admin set: `SHA256(key_0 || key_1 || ...)` over sorted keys.
+pub fn admin_pubkeys_digest(keys: &[[u8; 33]]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    for key in keys {
+        hasher.update(key);
+    }
+    hasher.finalize().into()
+}
+
+/// Canonical digest of the recovery boxes:
+/// `SHA256(recipient_0 || u32_be(len_0) || box_0 || ...)` over boxes sorted by recipient.
+pub fn admin_recovery_boxes_digest(boxes: &[([u8; 33], Vec<u8>)]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    for (recipient, sealed) in boxes {
+        hasher.update(recipient);
+        hasher.update((sealed.len() as u32).to_be_bytes());
+        hasher.update(sealed);
+    }
+    hasher.finalize().into()
+}
+
+/// The v2 epoch hash over already-reduced parts, so a full frame and its compact header
+/// commit to the same value.
+#[allow(clippy::too_many_arguments)]
+pub fn epoch_hash_v2(
+    group_id: &[u8; 32],
+    epoch: u64,
+    prev_epoch_hash: &[u8; 32],
+    write_pubkey: &[u8; 33],
+    read_token_hash: &[u8; 32],
+    admin_pubkeys_digest: &[u8; 32],
+    admin_recovery_boxes_digest: &[u8; 32],
+    descriptor_digest: &[u8; 32],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_EPOCH_HASH_DOMAIN);
+    hasher.update(group_id);
+    hasher.update(epoch.to_be_bytes());
+    hasher.update(prev_epoch_hash);
+    hasher.update(write_pubkey);
+    hasher.update(read_token_hash);
+    hasher.update(admin_pubkeys_digest);
+    hasher.update(admin_recovery_boxes_digest);
+    hasher.update(descriptor_digest);
+    hasher.finalize().into()
+}
+
+fn parse_admin_key(value: &str, field: &str) -> Result<[u8; 33], GroupError> {
+    let key = parse_fixed_hex::<33>(value, field)?;
+    PublicKey::from_slice(&key).map_err(|_| {
+        GroupError::InvalidInput(format!("{field} is not a valid secp256k1 public key"))
+    })?;
+    Ok(key)
+}
+
+impl GroupEpochFrame {
+    /// The parsed, validated admin set: 1..=16 sorted unique valid keys including the founder.
+    fn parsed_admins(&self) -> Result<Vec<[u8; 33]>, GroupError> {
+        if self.admin_pubkeys.is_empty() || self.admin_pubkeys.len() > MAX_GROUP_ADMINS {
+            return Err(GroupError::InvalidInput(format!(
+                "admin_pubkeys must hold 1..={MAX_GROUP_ADMINS} keys"
+            )));
+        }
+        let admins = self
+            .admin_pubkeys
+            .iter()
+            .map(|key| parse_admin_key(key, "admin_pubkeys"))
+            .collect::<Result<Vec<_>, _>>()?;
+        if !is_sorted_unique(&admins) {
+            return Err(GroupError::InvalidInput(
+                "admin_pubkeys must be sorted and deduplicated".into(),
+            ));
+        }
+        let founder = parse_admin_key(&self.group_pubkey, "group_pubkey")?;
+        if !admins.contains(&founder) {
+            return Err(GroupError::InvalidInput(
+                "admin_pubkeys must contain the founder group_pubkey".into(),
+            ));
+        }
+        Ok(admins)
+    }
+
+    /// The parsed recovery boxes: at most one per admin, recipients sorted and unique.
+    fn parsed_recovery_boxes(
+        &self,
+        admins: &[[u8; 33]],
+    ) -> Result<Vec<([u8; 33], Vec<u8>)>, GroupError> {
+        let mut boxes = Vec::with_capacity(self.admin_recovery_boxes.len());
+        for item in &self.admin_recovery_boxes {
+            let recipient = parse_admin_key(&item.recipient_pubkey, "recipient_pubkey")?;
+            if !admins.contains(&recipient) {
+                return Err(GroupError::InvalidInput(
+                    "admin recovery box recipient is not an epoch admin".into(),
+                ));
+            }
+            let sealed =
+                parse_var_hex(&item.sealed_box, "sealed_box", MAX_ADMIN_RECOVERY_BOX_BYTES)?;
+            if sealed.is_empty() {
+                return Err(GroupError::InvalidInput(
+                    "admin recovery box must not be empty".into(),
+                ));
+            }
+            boxes.push((recipient, sealed));
+        }
+        let recipients: Vec<[u8; 33]> = boxes.iter().map(|(key, _)| *key).collect();
+        if !is_sorted_unique(&recipients) {
+            return Err(GroupError::InvalidInput(
+                "admin_recovery_boxes must be sorted by unique recipient".into(),
+            ));
+        }
+        Ok(boxes)
+    }
+
+    /// Compact authority header of this (validated) frame.
+    pub fn authority_header(&self) -> Result<GroupEpochAuthorityHeader, GroupError> {
+        let admins = self.parsed_admins()?;
+        let boxes = self.parsed_recovery_boxes(&admins)?;
+        let descriptor = parse_var_hex(
+            &self.encrypted_epoch_descriptor,
+            "encrypted_epoch_descriptor",
+            256 * 1024,
+        )?;
+        Ok(GroupEpochAuthorityHeader {
+            group_id: self.group_id.clone(),
+            group_pubkey: self.group_pubkey.clone(),
+            epoch: self.epoch,
+            prev_epoch_hash: self.prev_epoch_hash.clone(),
+            write_pubkey: self.write_pubkey.clone(),
+            read_token_hash: self.read_token_hash.clone(),
+            admin_pubkeys: self.admin_pubkeys.clone(),
+            admin_recovery_boxes_hash: hex::encode(admin_recovery_boxes_digest(&boxes)),
+            descriptor_hash: hex::encode(Sha256::digest(descriptor)),
+            signer_pubkey: self.signer_pubkey.clone(),
+            admin_sig: self.admin_sig.clone(),
+            epoch_hash: self.epoch_hash.clone(),
+        })
+    }
+
+    /// Check that this frame is a lawful successor of `prev`: consecutive, hash-linked,
+    /// signed by an admin of `prev`, and changing the admin set only when the founder signs.
+    pub fn verify_transition(&self, prev: &GroupEpochFrame) -> Result<(), GroupError> {
+        if prev.epoch.checked_add(1) != Some(self.epoch)
+            || self.prev_epoch_hash != prev.epoch_hash
+            || self.group_pubkey != prev.group_pubkey
+        {
+            return Err(GroupError::Forbidden(
+                "epoch is not a successor of the previous epoch".into(),
+            ));
+        }
+        if !prev.admin_pubkeys.contains(&self.signer_pubkey) {
+            return Err(GroupError::Forbidden(
+                "epoch signer is not an admin of the previous epoch".into(),
+            ));
+        }
+        if self.signer_pubkey != self.group_pubkey && self.admin_pubkeys != prev.admin_pubkeys {
+            return Err(GroupError::Forbidden(
+                "only the founder may change admin_pubkeys".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl GroupEpochFrame {
@@ -202,16 +421,19 @@ impl GroupEpochFrame {
         )?;
         let _sig_bytes = parse_var_hex(&self.admin_sig, "admin_sig", 73)?;
 
+        let admins = self.parsed_admins()?;
+        let boxes = self.parsed_recovery_boxes(&admins)?;
         let descriptor_digest: [u8; 32] = Sha256::digest(&descriptor_bytes).into();
-        let mut hasher = Sha256::new();
-        hasher.update(GROUP_EPOCH_HASH_DOMAIN);
-        hasher.update(group_id_bytes);
-        hasher.update(self.epoch.to_be_bytes());
-        hasher.update(prev_hash_bytes);
-        hasher.update(write_pk_bytes);
-        hasher.update(read_token_hash_bytes);
-        hasher.update(descriptor_digest);
-        Ok(hasher.finalize().into())
+        Ok(epoch_hash_v2(
+            &group_id_bytes,
+            self.epoch,
+            &prev_hash_bytes,
+            &write_pk_bytes,
+            &read_token_hash_bytes,
+            &admin_pubkeys_digest(&admins),
+            &admin_recovery_boxes_digest(&boxes),
+            &descriptor_digest,
+        ))
     }
 
     /// Verify the root authority independently of any shared epoch write/read secret.
@@ -223,14 +445,25 @@ impl GroupEpochFrame {
                 "group root key does not match group_id".into(),
             ));
         }
+        let signer = parse_admin_key(&self.signer_pubkey, "signer_pubkey")?;
+        if !self.admin_pubkeys.contains(&self.signer_pubkey) {
+            return Err(GroupError::Forbidden(
+                "signer_pubkey is not in admin_pubkeys".into(),
+            ));
+        }
+        if self.epoch == 0 && signer != root {
+            return Err(GroupError::Forbidden(
+                "epoch 0 must be signed by the founder".into(),
+            ));
+        }
         let signature_bytes = parse_fixed_hex::<64>(&self.admin_sig, "admin_sig")?;
         let mut normalized_signature = Signature::from_compact(&signature_bytes)
             .map_err(|_| GroupError::Forbidden("malformed admin_sig".into()))?;
         normalized_signature.normalize_s();
         if normalized_signature.serialize_compact() != signature_bytes
-            || !verify_secp256k1_sig(&root, &self.compute_epoch_hash()?, &signature_bytes)
+            || !verify_secp256k1_sig(&signer, &self.compute_epoch_hash()?, &signature_bytes)
         {
-            return Err(GroupError::Forbidden("invalid root admin_sig".into()));
+            return Err(GroupError::Forbidden("invalid admin_sig".into()));
         }
         Ok(())
     }
@@ -283,6 +516,13 @@ impl GroupEpochFrame {
             .strip_prefix("0x")
             .unwrap_or(&self.admin_sig)
             .to_lowercase();
+        let clean = |value: &str| value.strip_prefix("0x").unwrap_or(value).to_lowercase();
+        self.signer_pubkey = clean(&self.signer_pubkey);
+        self.admin_pubkeys = self.admin_pubkeys.iter().map(|key| clean(key)).collect();
+        for item in &mut self.admin_recovery_boxes {
+            item.recipient_pubkey = clean(&item.recipient_pubkey);
+            item.sealed_box = clean(&item.sealed_box);
+        }
         let hash = self.compute_epoch_hash()?;
         self.epoch_hash = hex::encode(hash);
         Ok(self)
@@ -305,11 +545,52 @@ impl GroupEpochFrame {
             ),
             (
                 F::ENCRYPTED_EPOCH_DESCRIPTOR,
-                CborValue::Text(self.encrypted_epoch_descriptor.clone()),
+                CborValue::Bytes(
+                    hex::decode(&self.encrypted_epoch_descriptor)
+                        .map_err(|e| GroupError::InvalidInput(e.to_string()))?,
+                ),
             ),
             (F::ADMIN_SIG, CborValue::Text(self.admin_sig.clone())),
             (F::EPOCH_HASH, CborValue::Text(self.epoch_hash.clone())),
             (F::GROUP_PUBKEY, CborValue::Text(self.group_pubkey.clone())),
+            (
+                F::ADMIN_PUBKEYS,
+                CborValue::Array(
+                    self.admin_pubkeys
+                        .iter()
+                        .map(|key| {
+                            hex::decode(key)
+                                .map(CborValue::Bytes)
+                                .map_err(|e| GroupError::InvalidInput(e.to_string()))
+                        })
+                        .collect::<Result<_, _>>()?,
+                ),
+            ),
+            (
+                F::SIGNER_PUBKEY,
+                CborValue::Bytes(
+                    hex::decode(&self.signer_pubkey)
+                        .map_err(|e| GroupError::InvalidInput(e.to_string()))?,
+                ),
+            ),
+            (
+                F::ADMIN_RECOVERY_BOXES,
+                CborValue::Array(
+                    self.admin_recovery_boxes
+                        .iter()
+                        .map(|item| {
+                            let recipient = hex::decode(&item.recipient_pubkey)
+                                .map_err(|e| GroupError::InvalidInput(e.to_string()))?;
+                            let sealed = hex::decode(&item.sealed_box)
+                                .map_err(|e| GroupError::InvalidInput(e.to_string()))?;
+                            Ok(CborValue::Array(vec![
+                                CborValue::Bytes(recipient),
+                                CborValue::Bytes(sealed),
+                            ]))
+                        })
+                        .collect::<Result<_, GroupError>>()?,
+                ),
+            ),
         ]);
         encode_canonical(&val).map_err(|e| GroupError::Storage(e.to_string()))
     }
@@ -330,9 +611,50 @@ impl GroupEpochFrame {
         let mut encrypted_epoch_descriptor = None;
         let mut admin_sig = None;
         let mut epoch_hash = String::new();
+        let mut admin_pubkeys = None;
+        let mut signer_pubkey = None;
+        let mut admin_recovery_boxes = Vec::new();
 
         for (k, v) in entries {
             match (k, v) {
+                (F::ADMIN_PUBKEYS, CborValue::Array(items)) => {
+                    admin_pubkeys = Some(
+                        items
+                            .into_iter()
+                            .map(|item| match item {
+                                CborValue::Bytes(b) => Ok(hex::encode(b)),
+                                _ => Err(GroupError::InvalidInput(
+                                    "admin_pubkeys entries must be byte strings".into(),
+                                )),
+                            })
+                            .collect::<Result<Vec<_>, _>>()?,
+                    )
+                }
+                (F::SIGNER_PUBKEY, CborValue::Bytes(b)) => signer_pubkey = Some(hex::encode(b)),
+                (F::ADMIN_RECOVERY_BOXES, CborValue::Array(items)) => {
+                    for item in items {
+                        match item {
+                            CborValue::Array(pair) => match <[CborValue; 2]>::try_from(pair) {
+                                Ok([CborValue::Bytes(recipient), CborValue::Bytes(sealed)]) => {
+                                    admin_recovery_boxes.push(AdminRecoveryBox {
+                                        recipient_pubkey: hex::encode(recipient),
+                                        sealed_box: hex::encode(sealed),
+                                    })
+                                }
+                                _ => {
+                                    return Err(GroupError::InvalidInput(
+                                        "admin recovery box must be [recipient, box] bytes".into(),
+                                    ))
+                                }
+                            },
+                            _ => {
+                                return Err(GroupError::InvalidInput(
+                                    "admin recovery box must be an array".into(),
+                                ))
+                            }
+                        }
+                    }
+                }
                 (F::GROUP_PUBKEY, CborValue::Text(s)) => group_pubkey = Some(s),
                 (F::GROUP_PUBKEY, CborValue::Bytes(b)) => group_pubkey = Some(hex::encode(b)),
                 (F::GROUP_ID, CborValue::Text(s)) => group_id = Some(s),
@@ -374,6 +696,11 @@ impl GroupEpochFrame {
             admin_sig: admin_sig
                 .ok_or_else(|| GroupError::InvalidInput("missing admin_sig".into()))?,
             epoch_hash,
+            admin_pubkeys: admin_pubkeys
+                .ok_or_else(|| GroupError::InvalidInput("missing admin_pubkeys".into()))?,
+            signer_pubkey: signer_pubkey
+                .ok_or_else(|| GroupError::InvalidInput("missing signer_pubkey".into()))?,
+            admin_recovery_boxes,
         };
         frame.normalized()
     }
@@ -561,6 +888,12 @@ pub enum GroupError {
     /// The transaction ran out of time before committing; nothing was written. Retryable.
     #[error("group_storage_timeout")]
     StorageTimedOut,
+    /// A rate or capacity limit refused the request (`429`).
+    #[error("rate limited: {0}")]
+    RateLimited(String),
+    /// The invite or request existed but can no longer be used (`410`).
+    #[error("gone: {0}")]
+    Gone(String),
 }
 
 impl From<KvError> for GroupError {
@@ -743,6 +1076,11 @@ const GROUP_OWNED_PREFIXES: &[&[u8]] = &[
     GROUP_PAYMENT_NONCE_PREFIX,
     GROUP_WRITE_PRICE_PREFIX,
     GROUP_REFUSED_PAYMENT_PREFIX,
+    GROUP_INVITE_PREFIX,
+    GROUP_INVITE_PREVIEW_PREFIX,
+    GROUP_JOIN_REQUEST_PREFIX,
+    GROUP_JOIN_NONCE_PREFIX,
+    GROUP_PUSH_PREFIX,
     GROUP_PART_PREFIX,
     GROUP_LARGE_VALUE_PREFIX,
 ];
@@ -1198,6 +1536,30 @@ impl GroupStore {
             .transpose()
     }
 
+    /// Compact authority headers for the contiguous epochs `from..=to` this store holds,
+    /// stopping at the first missing epoch. At most `limit` headers are returned.
+    pub fn list_epoch_headers(
+        &self,
+        group_id_hex: &str,
+        from: u64,
+        to: u64,
+        limit: usize,
+    ) -> Result<Vec<GroupEpochAuthorityHeader>, GroupError> {
+        let mut headers = Vec::new();
+        let mut epoch = from;
+        while epoch <= to && headers.len() < limit {
+            let Some(frame) = self.get_epoch(group_id_hex, epoch)? else {
+                break;
+            };
+            headers.push(frame.authority_header()?);
+            let Some(next) = epoch.checked_add(1) else {
+                break;
+            };
+            epoch = next;
+        }
+        Ok(headers)
+    }
+
     /// Atomically advance or initialize the group's epoch.
     ///
     /// - Epoch `0`: initializes the group if no epoch exists; otherwise returns `409 Conflict`
@@ -1239,6 +1601,7 @@ impl GroupStore {
                             current: Box::new(current),
                         });
                     }
+                    frame.verify_transition(&current)?;
                 }
                 (_, None) => {
                     return Err(GroupError::InvalidInput(
@@ -1834,6 +2197,11 @@ impl GroupStore {
         let epoch_frame = epoch_frame.map(GroupEpochFrame::normalized).transpose()?;
         if let Some(frame) = &epoch_frame {
             frame.verify_authority(group_id_hex)?;
+            if let Some(previous) = frame.epoch.checked_sub(1) {
+                if let Some(prev) = self.get_epoch(group_id_hex, previous)? {
+                    frame.verify_transition(&prev)?;
+                }
+            }
         }
         for message in messages {
             if message.group_id != group_id_hex || message.server_seq == 0 {
@@ -1953,6 +2321,819 @@ impl GroupStore {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Admin-authenticated requests, revocable invites, join requests and blinded push subscriptions
+// ---------------------------------------------------------------------------------------------
+
+/// Domain of the digest an epoch admin signs to authenticate one relay request.
+pub const GROUP_ADMIN_REQUEST_DOMAIN: &[u8] = b"frank-group-admin-request-v1";
+/// Domain of `invite_id = SHA256(domain || pk_invite)`.
+pub const GROUP_INVITE_ID_DOMAIN: &[u8] = b"frank-group-invite-id-v1";
+/// Domain of the digest `inviteProof` signs under `sk_invite`.
+pub const GROUP_INVITE_PROOF_DOMAIN: &[u8] = b"frank-group-invite-proof-v1";
+/// Domain of the digest `joinerSig` signs under the joiner's identity key.
+pub const GROUP_JOIN_REQUEST_DOMAIN: &[u8] = b"frank-group-join-request-v1";
+const GROUP_JOIN_REQUEST_ID_DOMAIN: &[u8] = b"frank-group-join-request-id-v1";
+const GROUP_PUSH_DEVICE_DOMAIN: &[u8] = b"frank-group-push-device-v1";
+const GROUP_INVITE_PREFIX: &[u8] = b"G_invite:";
+const GROUP_INVITE_PREVIEW_PREFIX: &[u8] = b"G_invprev:";
+const GROUP_JOIN_REQUEST_PREFIX: &[u8] = b"G_jreq:";
+const GROUP_JOIN_NONCE_PREFIX: &[u8] = b"G_jnonce:";
+const GROUP_PUSH_PREFIX: &[u8] = b"G_push:";
+
+/// Largest accepted clock difference between an admin request and this relay.
+pub const ADMIN_REQUEST_SKEW_MS: u64 = 5 * 60 * 1000;
+/// Largest encrypted invite preview, in bytes.
+pub const MAX_INVITE_PREVIEW_BYTES: usize = 64 * 1024;
+/// Most unrevoked invites one group may hold.
+pub const MAX_GROUP_INVITES: usize = 64;
+/// Hard ceiling on `maxUses`, also applied to invites that set none.
+pub const MAX_INVITE_USES: u32 = 10_000;
+/// How long a join request waits for an admin before it expires.
+pub const JOIN_REQUEST_TTL_MS: u64 = 24 * 60 * 60 * 1000;
+/// Most join requests one group holds pending.
+pub const MAX_PENDING_JOIN_REQUESTS: usize = 256;
+/// Most join requests one invite accepts per minute.
+pub const JOIN_REQUESTS_PER_MINUTE: u32 = 30;
+/// Blind wakeups are coalesced to at most one per subscription per this interval.
+pub const GROUP_PUSH_COALESCE_MS: u64 = 15_000;
+/// How long a group push subscription lives without being renewed by its device.
+pub const GROUP_PUSH_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+/// Most push subscriptions one group holds.
+pub const MAX_GROUP_PUSH_SUBSCRIPTIONS: usize = 1024;
+
+/// Digest an epoch admin signs to authenticate one request:
+/// `SHA256(domain || group_id || u8(len method) || METHOD || u16_be(len path) || path ||
+/// u64_be(timestamp_ms) || SHA256(body))`. `path` excludes the query string.
+pub fn admin_request_digest(
+    group_id: &[u8; 32],
+    method: &str,
+    path: &str,
+    timestamp_ms: u64,
+    body: &[u8],
+) -> [u8; 32] {
+    let method = method.to_ascii_uppercase();
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_ADMIN_REQUEST_DOMAIN);
+    hasher.update(group_id);
+    hasher.update([method.len() as u8]);
+    hasher.update(method.as_bytes());
+    hasher.update((path.len() as u16).to_be_bytes());
+    hasher.update(path.as_bytes());
+    hasher.update(timestamp_ms.to_be_bytes());
+    hasher.update(Sha256::digest(body));
+    hasher.finalize().into()
+}
+
+/// `invite_id = SHA256("frank-group-invite-id-v1" || pk_invite)`.
+pub fn derive_invite_id(pk_invite: &[u8; 33]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_INVITE_ID_DOMAIN);
+    hasher.update(pk_invite);
+    hasher.finalize().into()
+}
+
+fn invite_proof_digest(
+    group_id: &[u8; 32],
+    pk_invite: &[u8; 33],
+    identity: &[u8; 33],
+    nonce: &[u8],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_INVITE_PROOF_DOMAIN);
+    hasher.update(group_id);
+    hasher.update(pk_invite);
+    hasher.update(identity);
+    hasher.update(nonce);
+    hasher.finalize().into()
+}
+
+fn join_request_digest(
+    group_id: &[u8; 32],
+    invite_id: &[u8; 32],
+    pk_invite: &[u8; 33],
+    identity: &[u8; 33],
+    nonce: &[u8],
+    invite_proof: &[u8; 64],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_JOIN_REQUEST_DOMAIN);
+    hasher.update(group_id);
+    hasher.update(invite_id);
+    hasher.update(pk_invite);
+    hasher.update(identity);
+    hasher.update(nonce);
+    hasher.update(invite_proof);
+    hasher.finalize().into()
+}
+
+fn join_request_id(group_id: &[u8; 32], invite_id: &[u8; 32], nonce: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_JOIN_REQUEST_ID_DOMAIN);
+    hasher.update(group_id);
+    hasher.update(invite_id);
+    hasher.update(nonce);
+    hasher.finalize().into()
+}
+
+/// A canonical low-S compact signature check shared by every signed group request.
+fn verify_low_s_sig(key: &[u8; 33], digest: &[u8; 32], sig_hex: &str) -> Result<(), GroupError> {
+    let bytes = parse_fixed_hex::<64>(sig_hex, "signature")
+        .map_err(|_| GroupError::Forbidden("malformed signature".into()))?;
+    let mut normalized = Signature::from_compact(&bytes)
+        .map_err(|_| GroupError::Forbidden("malformed signature".into()))?;
+    normalized.normalize_s();
+    if normalized.serialize_compact() != bytes || !verify_secp256k1_sig(key, digest, &bytes) {
+        return Err(GroupError::Forbidden("invalid signature".into()));
+    }
+    Ok(())
+}
+
+fn keyed(prefix: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+    let mut key = prefix.to_vec();
+    for part in parts {
+        key.extend_from_slice(part);
+    }
+    key
+}
+
+/// An invite an epoch admin registers: only the public `pk_invite` and an encrypted preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupInviteRegistration {
+    /// `SHA256("frank-group-invite-id-v1" || pk_invite)`, 64 hex characters.
+    pub invite_id: String,
+    /// 66-character hex compressed `pk_invite` derived by the link from its `inviteToken`.
+    pub pk_invite: String,
+    /// Hex of the group preview encrypted under the link's `previewKey`.
+    pub encrypted_preview: String,
+    /// Optional cap on accepted join requests (`1..=10000`).
+    #[serde(default)]
+    pub max_uses: Option<u32>,
+    /// Optional expiry in Unix milliseconds.
+    #[serde(default)]
+    pub expires_at: Option<u64>,
+}
+
+/// Stored invite metadata (the preview is stored separately).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupInviteSummary {
+    /// Invite identifier.
+    pub invite_id: String,
+    /// Registered `pk_invite`.
+    pub pk_invite: String,
+    /// Optional cap on accepted join requests.
+    pub max_uses: Option<u32>,
+    /// Optional expiry in Unix milliseconds.
+    pub expires_at: Option<u64>,
+    /// Join requests accepted so far.
+    pub uses: u32,
+    /// Registration time in Unix milliseconds.
+    pub created_ms: u64,
+    /// The admin key that registered it.
+    pub created_by: String,
+    /// Whether an admin revoked it.
+    pub revoked: bool,
+    /// Start of the current one-minute rate window.
+    #[serde(default)]
+    pub window_start_ms: u64,
+    /// Requests accepted in the current rate window.
+    #[serde(default)]
+    pub window_count: u32,
+}
+
+/// The public preview of an invite, readable by anyone holding its `invite_id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupInvitePreview {
+    /// Invite identifier.
+    pub invite_id: String,
+    /// Hex of the preview, encrypted under the link's `previewKey`.
+    pub encrypted_preview: String,
+    /// Optional expiry in Unix milliseconds.
+    pub expires_at: Option<u64>,
+}
+
+/// A join request as the joiner submits it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupJoinRequestInput {
+    /// Invite being used.
+    pub invite_id: String,
+    /// The invite's `pk_invite`.
+    pub pk_invite: String,
+    /// The joiner's compressed identity public key.
+    pub identity_pub_key: String,
+    /// 16..32 random bytes, hex; one use per `(invite, nonce)`.
+    pub request_nonce: String,
+    /// Signature under `sk_invite` over `(group_id, pk_invite, identity, nonce)`.
+    pub invite_proof: String,
+    /// Signature under the identity key over the whole request.
+    pub joiner_sig: String,
+}
+
+/// A persisted, verified join request awaiting an admin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupJoinRequest {
+    /// `SHA256("frank-group-join-request-id-v1" || group_id || invite_id || nonce)`.
+    pub request_id: String,
+    /// The submitted request, which admins re-verify.
+    #[serde(flatten)]
+    pub request: GroupJoinRequestInput,
+    /// Persistence time in Unix milliseconds.
+    pub created_ms: u64,
+    /// Expiry in Unix milliseconds.
+    pub expires_ms: u64,
+}
+
+/// A device's blinded group push subscription, as it registers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupPushSubscriptionInput {
+    /// Push service endpoint URL.
+    pub endpoint: String,
+    /// Client P-256 ECDH public key (base64url).
+    pub p256dh: String,
+    /// Client authentication secret (base64url).
+    pub auth: String,
+    /// `SHA256(subscription_secret)`, 64 hex characters.
+    pub subscription_secret_hash: String,
+    /// The current secret; required to change or remove an existing subscription.
+    #[serde(default)]
+    pub subscription_secret: Option<String>,
+    /// Suppress relay wakeups while set.
+    #[serde(default)]
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct StoredGroupPush {
+    endpoint: String,
+    p256dh: String,
+    auth: String,
+    subscription_secret_hash: String,
+    muted: bool,
+    expires_ms: u64,
+    last_wakeup_ms: u64,
+    pending: bool,
+}
+
+/// What a group message wakeup should send now, and when to look again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupWakeupClaim {
+    /// Subscriptions to wake now.
+    pub ready: Vec<(
+        String,
+        crate::store::notification_policy::BlindPushSubscription,
+    )>,
+    /// When coalesced subscriptions become due, if any are waiting.
+    pub retry_at_ms: Option<u64>,
+}
+
+fn json_encode<T: Serialize>(value: &T) -> Result<Vec<u8>, GroupError> {
+    serde_json::to_vec(value).map_err(|e| GroupError::Storage(e.to_string()))
+}
+
+fn json_decode<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, GroupError> {
+    serde_json::from_slice(bytes).map_err(|e| GroupError::Storage(format!("corrupt record: {e}")))
+}
+
+fn push_device_id(endpoint: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(GROUP_PUSH_DEVICE_DOMAIN);
+    hasher.update(endpoint.as_bytes());
+    hasher.finalize().into()
+}
+
+fn validate_push_input(input: &GroupPushSubscriptionInput) -> Result<(), GroupError> {
+    let url = url::Url::parse(&input.endpoint)
+        .map_err(|_| GroupError::InvalidInput("invalid push endpoint".into()))?;
+    if input.endpoint.len() > 2048
+        || url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(GroupError::InvalidInput("invalid push endpoint".into()));
+    }
+    let key = base64::decode_config(&input.p256dh, base64::URL_SAFE_NO_PAD)
+        .map_err(|_| GroupError::InvalidInput("invalid p256dh".into()))?;
+    if key.len() != 65 || key[0] != 4 {
+        return Err(GroupError::InvalidInput("invalid p256dh".into()));
+    }
+    let auth = base64::decode_config(&input.auth, base64::URL_SAFE_NO_PAD)
+        .map_err(|_| GroupError::InvalidInput("invalid auth secret".into()))?;
+    if auth.len() != 16 {
+        return Err(GroupError::InvalidInput("invalid auth secret".into()));
+    }
+    parse_fixed_hex::<32>(&input.subscription_secret_hash, "subscription_secret_hash")?;
+    Ok(())
+}
+
+fn secret_matches(secret: &str, hash_hex: &str) -> bool {
+    let Ok(bytes) = hex::decode(secret.trim_start_matches("0x")) else {
+        return false;
+    };
+    !bytes.is_empty() && hex::encode(Sha256::digest(bytes)) == hash_hex
+}
+
+impl GroupStore {
+    /// Authenticate one admin-signed request against the group's current epoch admin set.
+    #[allow(clippy::too_many_arguments)]
+    pub fn verify_admin_request(
+        &self,
+        group_id_hex: &str,
+        method: &str,
+        path: &str,
+        signer_pubkey: &str,
+        timestamp_ms: u64,
+        signature: &str,
+        body: &[u8],
+        now_ms: u64,
+    ) -> Result<(), GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let current = self
+            .get_current_epoch(group_id_hex)?
+            .ok_or_else(|| GroupError::NotFound(group_id_hex.to_string()))?;
+        let signer_hex = signer_pubkey
+            .strip_prefix("0x")
+            .unwrap_or(signer_pubkey)
+            .to_lowercase();
+        let signer = parse_admin_key(&signer_hex, "admin pubkey")?;
+        if !current.admin_pubkeys.contains(&signer_hex) {
+            return Err(GroupError::Forbidden(
+                "signer is not an admin of the current epoch".into(),
+            ));
+        }
+        if now_ms.abs_diff(timestamp_ms) > ADMIN_REQUEST_SKEW_MS {
+            return Err(GroupError::Forbidden(
+                "admin request timestamp is stale".into(),
+            ));
+        }
+        let digest = admin_request_digest(&group_id, method, path, timestamp_ms, body);
+        verify_low_s_sig(&signer, &digest, signature)
+    }
+
+    fn require_local_group(
+        tx: &mut dyn KvTransaction,
+        group_id: &[u8; 32],
+        group_id_hex: &str,
+    ) -> Result<(), GroupError> {
+        check_baseline(tx)?;
+        if get_mirror_state(tx, group_id)?.is_some() {
+            return Err(GroupError::Forbidden(
+                "foreign groups cannot accept local invites or subscriptions".into(),
+            ));
+        }
+        if get_value(tx, &meta_key(group_id))?.is_none() {
+            return Err(GroupError::NotFound(group_id_hex.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Register (or re-register, idempotently) a revocable invite by its public `pk_invite`.
+    pub fn put_invite(
+        &self,
+        group_id_hex: &str,
+        registration: GroupInviteRegistration,
+        created_by: &str,
+        now_ms: u64,
+    ) -> Result<GroupInviteSummary, GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let pk_invite = parse_admin_key(&registration.pk_invite.to_lowercase(), "pkInvite")?;
+        let invite_id = parse_fixed_hex::<32>(&registration.invite_id.to_lowercase(), "inviteId")?;
+        if derive_invite_id(&pk_invite) != invite_id {
+            return Err(GroupError::InvalidInput(
+                "inviteId does not match pkInvite".into(),
+            ));
+        }
+        let preview = parse_var_hex(
+            &registration.encrypted_preview,
+            "encryptedPreview",
+            MAX_INVITE_PREVIEW_BYTES,
+        )?;
+        if preview.is_empty() {
+            return Err(GroupError::InvalidInput("encryptedPreview is empty".into()));
+        }
+        if registration
+            .max_uses
+            .is_some_and(|max| max == 0 || max > MAX_INVITE_USES)
+        {
+            return Err(GroupError::InvalidInput("maxUses out of range".into()));
+        }
+        if registration.expires_at.is_some_and(|at| at <= now_ms) {
+            return Err(GroupError::InvalidInput("expiresAt is in the past".into()));
+        }
+        let key = keyed(GROUP_INVITE_PREFIX, &[&group_id, &invite_id]);
+        let preview_key = keyed(GROUP_INVITE_PREVIEW_PREFIX, &[&group_id, &invite_id]);
+        let prefix = keyed(GROUP_INVITE_PREFIX, &[&group_id]);
+        self.initialize_baseline()?;
+        self.kv.transact(|tx| {
+            Self::require_local_group(tx, &group_id, group_id_hex)?;
+            if let Some(raw) = tx.get(&key)? {
+                let existing: GroupInviteSummary = json_decode(&raw)?;
+                if existing.revoked {
+                    return Err(GroupError::Gone("invite was revoked".into()));
+                }
+                return Ok(existing);
+            }
+            let mut active = 0usize;
+            for (_, raw) in tx.scan_prefix(&prefix, None, 4 * MAX_GROUP_INVITES)? {
+                if !json_decode::<GroupInviteSummary>(&raw)?.revoked {
+                    active += 1;
+                }
+            }
+            if active >= MAX_GROUP_INVITES {
+                return Err(GroupError::RateLimited("too many active invites".into()));
+            }
+            let summary = GroupInviteSummary {
+                invite_id: hex::encode(invite_id),
+                pk_invite: hex::encode(pk_invite),
+                max_uses: registration.max_uses,
+                expires_at: registration.expires_at,
+                uses: 0,
+                created_ms: now_ms,
+                created_by: created_by.to_string(),
+                revoked: false,
+                window_start_ms: now_ms,
+                window_count: 0,
+            };
+            tx.set(&key, &json_encode(&summary)?)?;
+            put_value(tx, &preview_key, &preview)?;
+            Ok(summary)
+        })
+    }
+
+    /// Revoke an invite. Its record stays as a tombstone so it cannot be registered again.
+    pub fn revoke_invite(
+        &self,
+        group_id_hex: &str,
+        invite_id_hex: &str,
+    ) -> Result<GroupInviteSummary, GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let invite_id = parse_fixed_hex::<32>(&invite_id_hex.to_lowercase(), "inviteId")?;
+        let key = keyed(GROUP_INVITE_PREFIX, &[&group_id, &invite_id]);
+        self.kv.transact(|tx| {
+            Self::require_local_group(tx, &group_id, group_id_hex)?;
+            let raw = tx
+                .get(&key)?
+                .ok_or_else(|| GroupError::NotFound(invite_id_hex.to_string()))?;
+            let mut summary: GroupInviteSummary = json_decode(&raw)?;
+            if !summary.revoked {
+                summary.revoked = true;
+                tx.set(&key, &json_encode(&summary)?)?;
+            }
+            Ok(summary)
+        })
+    }
+
+    /// The encrypted preview of a live invite.
+    pub fn invite_preview(
+        &self,
+        group_id_hex: &str,
+        invite_id_hex: &str,
+        now_ms: u64,
+    ) -> Result<GroupInvitePreview, GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let invite_id = parse_fixed_hex::<32>(&invite_id_hex.to_lowercase(), "inviteId")?;
+        let key = keyed(GROUP_INVITE_PREFIX, &[&group_id, &invite_id]);
+        let preview_key = keyed(GROUP_INVITE_PREVIEW_PREFIX, &[&group_id, &invite_id]);
+        self.read(|tx| {
+            let summary: GroupInviteSummary = json_decode(
+                &tx.get(&key)?
+                    .ok_or_else(|| GroupError::NotFound(invite_id_hex.to_string()))?,
+            )?;
+            if summary.revoked || summary.expires_at.is_some_and(|at| at <= now_ms) {
+                return Err(GroupError::Gone("invite is no longer valid".into()));
+            }
+            let preview = get_value(tx, &preview_key)?
+                .ok_or_else(|| GroupError::NotFound(invite_id_hex.to_string()))?;
+            Ok(GroupInvitePreview {
+                invite_id: summary.invite_id,
+                encrypted_preview: hex::encode(preview),
+                expires_at: summary.expires_at,
+            })
+        })
+    }
+
+    /// Verify and persist one join request. Both signatures, the invite's liveness, the rate
+    /// limit, `maxUses` and nonce replay are checked before `uses` moves or anything is stored.
+    pub fn submit_join_request(
+        &self,
+        group_id_hex: &str,
+        input: GroupJoinRequestInput,
+        now_ms: u64,
+    ) -> Result<GroupJoinRequest, GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let invite_id = parse_fixed_hex::<32>(&input.invite_id.to_lowercase(), "inviteId")?;
+        let pk_invite = parse_admin_key(&input.pk_invite.to_lowercase(), "pkInvite")?;
+        let identity = parse_admin_key(&input.identity_pub_key.to_lowercase(), "identityPubKey")?;
+        let nonce = parse_var_hex(&input.request_nonce.to_lowercase(), "requestNonce", 32)?;
+        if nonce.len() < 16 {
+            return Err(GroupError::InvalidInput(
+                "requestNonce must be 16..32 bytes".into(),
+            ));
+        }
+        let proof_bytes = parse_fixed_hex::<64>(&input.invite_proof.to_lowercase(), "inviteProof")?;
+        if derive_invite_id(&pk_invite) != invite_id {
+            return Err(GroupError::Forbidden(
+                "inviteId does not match pkInvite".into(),
+            ));
+        }
+        verify_low_s_sig(
+            &pk_invite,
+            &invite_proof_digest(&group_id, &pk_invite, &identity, &nonce),
+            &input.invite_proof.to_lowercase(),
+        )
+        .map_err(|_| GroupError::Forbidden("invalid inviteProof".into()))?;
+        verify_low_s_sig(
+            &identity,
+            &join_request_digest(
+                &group_id,
+                &invite_id,
+                &pk_invite,
+                &identity,
+                &nonce,
+                &proof_bytes,
+            ),
+            &input.joiner_sig.to_lowercase(),
+        )
+        .map_err(|_| GroupError::Forbidden("invalid joinerSig".into()))?;
+
+        let request_id = join_request_id(&group_id, &invite_id, &nonce);
+        let invite_key = keyed(GROUP_INVITE_PREFIX, &[&group_id, &invite_id]);
+        let request_key = keyed(GROUP_JOIN_REQUEST_PREFIX, &[&group_id, &request_id]);
+        let nonce_key = keyed(GROUP_JOIN_NONCE_PREFIX, &[&group_id, &invite_id, &nonce]);
+        let request_prefix = keyed(GROUP_JOIN_REQUEST_PREFIX, &[&group_id]);
+        let stored = GroupJoinRequest {
+            request_id: hex::encode(request_id),
+            request: GroupJoinRequestInput {
+                invite_id: hex::encode(invite_id),
+                pk_invite: hex::encode(pk_invite),
+                identity_pub_key: hex::encode(identity),
+                request_nonce: hex::encode(&nonce),
+                invite_proof: hex::encode(proof_bytes),
+                joiner_sig: input.joiner_sig.to_lowercase(),
+            },
+            created_ms: now_ms,
+            expires_ms: now_ms.saturating_add(JOIN_REQUEST_TTL_MS),
+        };
+        self.initialize_baseline()?;
+        self.kv.transact(|tx| {
+            Self::require_local_group(tx, &group_id, group_id_hex)?;
+            let raw = tx
+                .get(&invite_key)?
+                .ok_or_else(|| GroupError::NotFound(input.invite_id.clone()))?;
+            let mut invite: GroupInviteSummary = json_decode(&raw)?;
+            if invite.revoked || invite.expires_at.is_some_and(|at| at <= now_ms) {
+                return Err(GroupError::Gone("invite is no longer valid".into()));
+            }
+            if invite.pk_invite != hex::encode(pk_invite) {
+                return Err(GroupError::Forbidden("pkInvite is not registered".into()));
+            }
+            if tx.get(&nonce_key)?.is_some() {
+                return match tx.get(&request_key)? {
+                    Some(existing) => {
+                        let existing: GroupJoinRequest = json_decode(&existing)?;
+                        if existing.request.joiner_sig == stored.request.joiner_sig {
+                            Ok(existing)
+                        } else {
+                            Err(GroupError::Forbidden("requestNonce already used".into()))
+                        }
+                    }
+                    None => Err(GroupError::Forbidden("requestNonce already used".into())),
+                };
+            }
+            if now_ms.saturating_sub(invite.window_start_ms) >= 60_000 {
+                invite.window_start_ms = now_ms;
+                invite.window_count = 0;
+            }
+            if invite.window_count >= JOIN_REQUESTS_PER_MINUTE {
+                return Err(GroupError::RateLimited("too many join requests".into()));
+            }
+            if invite.uses >= invite.max_uses.unwrap_or(MAX_INVITE_USES) {
+                return Err(GroupError::Gone("invite has no uses left".into()));
+            }
+            let mut pending = 0usize;
+            for (key, raw) in
+                tx.scan_prefix(&request_prefix, None, 2 * MAX_PENDING_JOIN_REQUESTS)?
+            {
+                if json_decode::<GroupJoinRequest>(&raw)?.expires_ms <= now_ms {
+                    tx.clear(&key)?;
+                } else {
+                    pending += 1;
+                }
+            }
+            if pending >= MAX_PENDING_JOIN_REQUESTS {
+                return Err(GroupError::RateLimited(
+                    "too many pending join requests".into(),
+                ));
+            }
+            invite.uses += 1;
+            invite.window_count += 1;
+            tx.set(&invite_key, &json_encode(&invite)?)?;
+            tx.set(&nonce_key, &request_id)?;
+            tx.set(&request_key, &json_encode(&stored)?)?;
+            Ok(stored.clone())
+        })
+    }
+
+    /// Pending, unexpired join requests, oldest first.
+    pub fn list_join_requests(
+        &self,
+        group_id_hex: &str,
+        now_ms: u64,
+    ) -> Result<Vec<GroupJoinRequest>, GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let prefix = keyed(GROUP_JOIN_REQUEST_PREFIX, &[&group_id]);
+        let mut requests = self.read(|tx| {
+            tx.scan_prefix(&prefix, None, MAX_PENDING_JOIN_REQUESTS * 2)?
+                .into_iter()
+                .map(|(_, raw)| json_decode::<GroupJoinRequest>(&raw))
+                .collect::<Result<Vec<_>, _>>()
+        })?;
+        requests.retain(|request| request.expires_ms > now_ms);
+        requests.sort_by_key(|request| (request.created_ms, request.request_id.clone()));
+        Ok(requests)
+    }
+
+    /// Remove a handled join request. The nonce marker stays so the request cannot be replayed.
+    pub fn delete_join_request(
+        &self,
+        group_id_hex: &str,
+        request_id_hex: &str,
+    ) -> Result<(), GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let request_id = parse_fixed_hex::<32>(&request_id_hex.to_lowercase(), "requestId")?;
+        let key = keyed(GROUP_JOIN_REQUEST_PREFIX, &[&group_id, &request_id]);
+        self.kv.transact(|tx| {
+            Self::require_local_group(tx, &group_id, group_id_hex)?;
+            if tx.get(&key)?.is_none() {
+                return Err(GroupError::NotFound(request_id_hex.to_string()));
+            }
+            tx.clear(&key)?;
+            Ok(())
+        })
+    }
+
+    /// Register or update one device's blinded push subscription. `read_token` only proves the
+    /// caller belongs to the current epoch; ownership of the subscription is the secret whose
+    /// hash was stored with it. Epoch rotations never touch these records.
+    pub fn put_push_subscription(
+        &self,
+        group_id_hex: &str,
+        read_token: &str,
+        input: GroupPushSubscriptionInput,
+        now_ms: u64,
+    ) -> Result<(), GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        validate_push_input(&input)?;
+        let hash = input.subscription_secret_hash.to_lowercase();
+        let device = push_device_id(&input.endpoint);
+        let key = keyed(GROUP_PUSH_PREFIX, &[&group_id, &device]);
+        let prefix = keyed(GROUP_PUSH_PREFIX, &[&group_id]);
+        self.initialize_baseline()?;
+        self.kv.transact(|tx| {
+            Self::require_local_group(tx, &group_id, group_id_hex)?;
+            let current = get_value(tx, &meta_key(&group_id))?
+                .map(|raw| GroupEpochFrame::from_cbor_bytes(&raw))
+                .transpose()?
+                .ok_or_else(|| GroupError::NotFound(group_id_hex.to_string()))?;
+            current.verify_read_token(read_token)?;
+            let mut last_wakeup_ms = 0;
+            match tx.get(&key)? {
+                Some(raw) => {
+                    let existing: StoredGroupPush = json_decode(&raw)?;
+                    let owned = input.subscription_secret.as_deref().is_some_and(|secret| {
+                        secret_matches(secret, &existing.subscription_secret_hash)
+                    });
+                    if !owned && existing.expires_ms > now_ms {
+                        return Err(GroupError::Forbidden(
+                            "subscription belongs to another device".into(),
+                        ));
+                    }
+                    if owned {
+                        last_wakeup_ms = existing.last_wakeup_ms;
+                    }
+                }
+                None => {
+                    if tx
+                        .scan_prefix(&prefix, None, MAX_GROUP_PUSH_SUBSCRIPTIONS + 1)?
+                        .len()
+                        >= MAX_GROUP_PUSH_SUBSCRIPTIONS
+                    {
+                        return Err(GroupError::RateLimited(
+                            "too many push subscriptions".into(),
+                        ));
+                    }
+                }
+            }
+            let stored = StoredGroupPush {
+                endpoint: input.endpoint.clone(),
+                p256dh: input.p256dh.clone(),
+                auth: input.auth.clone(),
+                subscription_secret_hash: hash.clone(),
+                muted: input.muted,
+                expires_ms: now_ms.saturating_add(GROUP_PUSH_TTL_MS),
+                last_wakeup_ms,
+                pending: false,
+            };
+            tx.set(&key, &json_encode(&stored)?)?;
+            Ok(())
+        })
+    }
+
+    /// Remove a device's subscription, proving ownership with its secret (no read token: a
+    /// member removed from the group can still unsubscribe).
+    pub fn delete_push_subscription(
+        &self,
+        group_id_hex: &str,
+        endpoint: &str,
+        subscription_secret: &str,
+    ) -> Result<(), GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let key = keyed(GROUP_PUSH_PREFIX, &[&group_id, &push_device_id(endpoint)]);
+        self.kv.transact(|tx| {
+            check_baseline(tx)?;
+            let raw = tx
+                .get(&key)?
+                .ok_or_else(|| GroupError::NotFound("push subscription".into()))?;
+            let existing: StoredGroupPush = json_decode(&raw)?;
+            if !secret_matches(subscription_secret, &existing.subscription_secret_hash) {
+                return Err(GroupError::Forbidden(
+                    "subscription belongs to another device".into(),
+                ));
+            }
+            tx.clear(&key)?;
+            Ok(())
+        })
+    }
+
+    /// Drop one subscription the push service reported gone (`404`/`410`).
+    pub fn prune_push_subscription(
+        &self,
+        group_id_hex: &str,
+        device_id_hex: &str,
+    ) -> Result<(), GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let device = parse_fixed_hex::<32>(device_id_hex, "device id")?;
+        let key = keyed(GROUP_PUSH_PREFIX, &[&group_id, &device]);
+        self.kv.transact(|tx| {
+            tx.clear(&key)?;
+            Ok(())
+        })
+    }
+
+    /// Decide which subscriptions a group event wakes now. Each subscription is woken at most
+    /// once per [`GROUP_PUSH_COALESCE_MS`]; events inside the window leave it `pending` so it is
+    /// woken once when the window ends. Muted and expired subscriptions are never woken.
+    pub fn claim_group_wakeups(
+        &self,
+        group_id_hex: &str,
+        new_event: bool,
+        now_ms: u64,
+    ) -> Result<GroupWakeupClaim, GroupError> {
+        let group_id = parse_group_id_hex(group_id_hex)?;
+        let prefix = keyed(GROUP_PUSH_PREFIX, &[&group_id]);
+        self.kv.transact(|tx| {
+            check_baseline(tx)?;
+            let mut claim = GroupWakeupClaim {
+                ready: Vec::new(),
+                retry_at_ms: None,
+            };
+            for (key, raw) in tx.scan_prefix(&prefix, None, MAX_GROUP_PUSH_SUBSCRIPTIONS)? {
+                let mut sub: StoredGroupPush = json_decode(&raw)?;
+                if sub.expires_ms <= now_ms {
+                    tx.clear(&key)?;
+                    continue;
+                }
+                if sub.muted || !(new_event || sub.pending) {
+                    continue;
+                }
+                let due_at = sub.last_wakeup_ms.saturating_add(GROUP_PUSH_COALESCE_MS);
+                if now_ms >= due_at {
+                    sub.last_wakeup_ms = now_ms;
+                    sub.pending = false;
+                    claim.ready.push((
+                        hex::encode(&key[prefix.len()..]),
+                        crate::store::notification_policy::BlindPushSubscription {
+                            endpoint: sub.endpoint.clone(),
+                            p256dh: sub.p256dh.clone(),
+                            auth: sub.auth.clone(),
+                        },
+                    ));
+                } else {
+                    sub.pending = true;
+                    claim.retry_at_ms = Some(claim.retry_at_ms.map_or(due_at, |at| at.min(due_at)));
+                }
+                tx.set(&key, &json_encode(&sub)?)?;
+            }
+            Ok(claim)
+        })
+    }
+}
+
 /// Where the registry's groups keep their state, chosen by daemon composition.
 #[derive(Debug, Clone)]
 pub enum GroupBackend {
@@ -2061,6 +3242,9 @@ mod tests {
             GroupEpochFrame {
                 group_id: hex::encode(derive_group_id(&root_pk)),
                 group_pubkey: hex::encode(root_pk),
+                admin_pubkeys: vec![hex::encode(root_pk)],
+                signer_pubkey: hex::encode(root_pk),
+                admin_recovery_boxes: vec![],
                 epoch,
                 prev_epoch_hash: previous.to_string(),
                 write_pubkey: hex::encode(write_pk),
@@ -3253,6 +4437,8 @@ mod tests {
         }
         let mut replaced_root = next.clone();
         replaced_root.group_pubkey = hex::encode(attacker_pk);
+        replaced_root.admin_pubkeys = vec![hex::encode(attacker_pk)];
+        replaced_root.signer_pubkey = hex::encode(attacker_pk);
         replaced_root.admin_sig = sign_digest(&attacker_sk, &next.compute_epoch_hash().unwrap());
         assert!(matches!(
             store.put_epoch(&id, replaced_root),
@@ -3354,6 +4540,9 @@ mod tests {
         let mut epoch0 = GroupEpochFrame {
             group_id: group_id.clone(),
             group_pubkey: hex::encode(group_pk),
+            admin_pubkeys: vec![hex::encode(group_pk)],
+            signer_pubkey: hex::encode(group_pk),
+            admin_recovery_boxes: vec![],
             epoch: 0,
             prev_epoch_hash: "00".repeat(32),
             write_pubkey: hex::encode(write_pk_0),
@@ -3382,6 +4571,9 @@ mod tests {
         let mut epoch1 = GroupEpochFrame {
             group_id: group_id.clone(),
             group_pubkey: hex::encode(group_pk),
+            admin_pubkeys: vec![hex::encode(group_pk)],
+            signer_pubkey: hex::encode(group_pk),
+            admin_recovery_boxes: vec![],
             epoch: 1,
             prev_epoch_hash: committed_0.epoch_hash.clone(),
             write_pubkey: hex::encode(write_pk_1),
@@ -3420,6 +4612,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: group_id.clone(),
                         group_pubkey: hex::encode(group_pk),
+                        admin_pubkeys: vec![hex::encode(group_pk)],
+                        signer_pubkey: hex::encode(group_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_pk_0),
@@ -3469,6 +4664,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: group_id.clone(),
                         group_pubkey: hex::encode(group_pk),
+                        admin_pubkeys: vec![hex::encode(group_pk)],
+                        signer_pubkey: hex::encode(group_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 1,
                         prev_epoch_hash: epoch0.epoch_hash,
                         write_pubkey: hex::encode(write_pk_1),
@@ -4278,5 +5476,487 @@ mod tests {
                 assert_eq!(values.references(10).unwrap().len(), 2);
             });
         }
+    }
+
+    // ---- v2 epoch authority, invites, join requests and push subscriptions ----
+
+    fn admin_frame(
+        founder_seed: u8,
+        signer_seed: u8,
+        admin_seeds: &[u8],
+        epoch: u64,
+        previous: &str,
+    ) -> GroupEpochFrame {
+        let (_, founder_pk) = keypair(founder_seed);
+        let (signer_sk, signer_pk) = keypair(signer_seed);
+        let (_, write_pk) = keypair(42);
+        let mut admins: Vec<[u8; 33]> = admin_seeds.iter().map(|seed| keypair(*seed).1).collect();
+        admins.sort();
+        let mut frame = GroupEpochFrame {
+            group_id: hex::encode(derive_group_id(&founder_pk)),
+            group_pubkey: hex::encode(founder_pk),
+            admin_pubkeys: admins.iter().map(hex::encode).collect(),
+            signer_pubkey: hex::encode(signer_pk),
+            admin_recovery_boxes: vec![AdminRecoveryBox {
+                recipient_pubkey: hex::encode(founder_pk),
+                sealed_box: hex::encode([7u8; 80]),
+            }],
+            epoch,
+            prev_epoch_hash: previous.to_string(),
+            write_pubkey: hex::encode(write_pk),
+            read_token_hash: hex::encode(Sha256::digest([epoch as u8; 32])),
+            encrypted_epoch_descriptor: hex::encode(vec![9u8; 64]),
+            admin_sig: String::new(),
+            epoch_hash: String::new(),
+        };
+        frame.admin_sig = match frame.compute_epoch_hash() {
+            Ok(hash) => sign_digest(&signer_sk, &hash),
+            // A malformed frame stays malformed; the store must refuse it.
+            Err(_) => "ab".repeat(64),
+        };
+        frame
+    }
+
+    #[test]
+    fn only_the_founder_changes_the_admin_set_and_co_admins_sign_successors() {
+        let store = GroupStore::new_temporary();
+        let zero = "00".repeat(32);
+        let e0 = admin_frame(3, 3, &[3, 4], 0, &zero);
+        let id = e0.group_id.clone();
+        let e0 = store.put_epoch(&id, e0).unwrap();
+        // A co-admin signs the successor with the same admin set.
+        let e1 = store
+            .put_epoch(&id, admin_frame(3, 4, &[3, 4], 1, &e0.epoch_hash))
+            .unwrap();
+        // A co-admin cannot change the set (promote, demote or drop the founder).
+        for seeds in [&[3u8, 4, 5][..], &[3u8][..]] {
+            assert!(matches!(
+                store.put_epoch(&id, admin_frame(3, 4, seeds, 2, &e1.epoch_hash)),
+                Err(GroupError::Forbidden(_))
+            ));
+        }
+        // A key outside the previous admin set cannot sign.
+        assert!(matches!(
+            store.put_epoch(&id, admin_frame(3, 5, &[3, 4, 5], 2, &e1.epoch_hash)),
+            Err(GroupError::InvalidInput(_)) | Err(GroupError::Forbidden(_))
+        ));
+        // A set without the founder is malformed whoever signs it.
+        assert!(matches!(
+            store.put_epoch(&id, admin_frame(3, 4, &[4, 5], 2, &e1.epoch_hash)),
+            Err(GroupError::InvalidInput(_))
+        ));
+        // The founder changes the set.
+        let e2 = store
+            .put_epoch(&id, admin_frame(3, 3, &[3, 5], 2, &e1.epoch_hash))
+            .unwrap();
+        assert_eq!(e2.admin_pubkeys.len(), 2);
+        // The compact headers cover every epoch and commit to the same hashes.
+        let headers = store.list_epoch_headers(&id, 0, 2, 10).unwrap();
+        assert_eq!(headers.len(), 3);
+        assert_eq!(headers[1].epoch_hash, e1.epoch_hash);
+        assert_eq!(headers[2].signer_pubkey, e2.signer_pubkey);
+        assert_eq!(store.list_epoch_headers(&id, 1, 1, 10).unwrap().len(), 1);
+        // The CBOR round trip keeps the new fields and a raw byte-string roster.
+        let decoded = GroupEpochFrame::from_cbor_bytes(&e0.to_cbor_bytes().unwrap()).unwrap();
+        assert_eq!(decoded, e0);
+    }
+
+    #[test]
+    fn epoch_zero_must_be_signed_by_the_founder_and_admin_sets_are_canonical() {
+        let zero = "00".repeat(32);
+        let store = GroupStore::new_temporary();
+        let by_co_admin = admin_frame(3, 4, &[3, 4], 0, &zero);
+        assert!(matches!(
+            store.put_epoch(&by_co_admin.group_id.clone(), by_co_admin),
+            Err(GroupError::Forbidden(_))
+        ));
+        let mut unsorted = admin_frame(3, 3, &[3, 4], 0, &zero);
+        unsorted.admin_pubkeys.reverse();
+        assert!(unsorted.compute_epoch_hash().is_err());
+        let mut duplicate = admin_frame(3, 3, &[3, 4], 0, &zero);
+        duplicate
+            .admin_pubkeys
+            .push(duplicate.admin_pubkeys[0].clone());
+        assert!(duplicate.compute_epoch_hash().is_err());
+        let mut too_many = admin_frame(3, 3, &[3], 0, &zero);
+        too_many.admin_pubkeys = (1u8..=17).map(|s| hex::encode(keypair(s).1)).collect();
+        assert!(too_many.compute_epoch_hash().is_err());
+        let mut stray_box = admin_frame(3, 3, &[3, 4], 0, &zero);
+        stray_box.admin_recovery_boxes[0].recipient_pubkey = hex::encode(keypair(9).1);
+        assert!(stray_box.compute_epoch_hash().is_err());
+        // The recovery boxes are committed in the epoch hash.
+        let a = admin_frame(3, 3, &[3, 4], 0, &zero);
+        let mut b = a.clone();
+        b.admin_recovery_boxes[0].sealed_box = hex::encode([8u8; 80]);
+        assert_ne!(
+            a.compute_epoch_hash().unwrap(),
+            b.compute_epoch_hash().unwrap()
+        );
+    }
+
+    struct Fixture {
+        store: GroupStore,
+        group_id: String,
+    }
+
+    fn hosted_group() -> Fixture {
+        let store = GroupStore::new_temporary();
+        let e0 = admin_frame(3, 3, &[3, 4], 0, &"00".repeat(32));
+        let group_id = e0.group_id.clone();
+        store.put_epoch(&group_id, e0).unwrap();
+        Fixture { store, group_id }
+    }
+
+    fn sign_low_s(sk: &SecretKey, digest: &[u8; 32]) -> String {
+        sign_digest(sk, digest)
+    }
+
+    #[test]
+    fn admin_requests_require_a_current_admin_a_fresh_timestamp_and_the_exact_request() {
+        let f = hosted_group();
+        let gid = parse_group_id_hex(&f.group_id).unwrap();
+        let now = 1_700_000_000_000u64;
+        let path = format!("/api/v1/groups/{}/join-requests", f.group_id);
+        let (co_sk, co_pk) = keypair(4);
+        let sig = sign_low_s(&co_sk, &admin_request_digest(&gid, "GET", &path, now, b""));
+        let signer = hex::encode(co_pk);
+        let verify = |signer: &str, method: &str, ts: u64, sig: &str| {
+            f.store
+                .verify_admin_request(&f.group_id, method, &path, signer, ts, sig, b"", now)
+        };
+        assert!(verify(&signer, "GET", now, &sig).is_ok());
+        assert!(verify(&signer, "DELETE", now, &sig).is_err());
+        assert!(verify(&signer, "GET", now - ADMIN_REQUEST_SKEW_MS - 1, &sig).is_err());
+        let (out_sk, out_pk) = keypair(77);
+        let out_sig = sign_low_s(&out_sk, &admin_request_digest(&gid, "GET", &path, now, b""));
+        assert!(verify(&hex::encode(out_pk), "GET", now, &out_sig).is_err());
+    }
+
+    fn invite_material(seed: u8) -> ([u8; 33], [u8; 32], SecretKey) {
+        let (sk, pk) = keypair(seed);
+        (pk, derive_invite_id(&pk), sk)
+    }
+
+    fn join_input(
+        gid: &[u8; 32],
+        invite: &([u8; 33], [u8; 32], SecretKey),
+        joiner_seed: u8,
+        nonce: [u8; 16],
+    ) -> GroupJoinRequestInput {
+        let (joiner_sk, joiner_pk) = keypair(joiner_seed);
+        let proof = sign_digest(
+            &invite.2,
+            &invite_proof_digest(gid, &invite.0, &joiner_pk, &nonce),
+        );
+        let proof_bytes: [u8; 64] = hex::decode(&proof).unwrap().try_into().unwrap();
+        let joiner_sig = sign_digest(
+            &joiner_sk,
+            &join_request_digest(gid, &invite.1, &invite.0, &joiner_pk, &nonce, &proof_bytes),
+        );
+        GroupJoinRequestInput {
+            invite_id: hex::encode(invite.1),
+            pk_invite: hex::encode(invite.0),
+            identity_pub_key: hex::encode(joiner_pk),
+            request_nonce: hex::encode(nonce),
+            invite_proof: proof,
+            joiner_sig,
+        }
+    }
+
+    #[test]
+    fn invites_verify_proofs_before_counting_uses_and_replays_never_burn_them() {
+        let f = hosted_group();
+        let gid = parse_group_id_hex(&f.group_id).unwrap();
+        let now = 1_700_000_000_000u64;
+        let invite = invite_material(60);
+        let registration = GroupInviteRegistration {
+            invite_id: hex::encode(invite.1),
+            pk_invite: hex::encode(invite.0),
+            encrypted_preview: hex::encode([1u8; 40]),
+            max_uses: Some(2),
+            expires_at: Some(now + 3_600_000),
+        };
+        // An id that is not derived from the key is refused.
+        let mut forged = registration.clone();
+        forged.invite_id = hex::encode([5u8; 32]);
+        assert!(f
+            .store
+            .put_invite(&f.group_id, forged, "admin", now)
+            .is_err());
+        f.store
+            .put_invite(&f.group_id, registration.clone(), "admin", now)
+            .unwrap();
+        assert_eq!(
+            f.store
+                .invite_preview(&f.group_id, &hex::encode(invite.1), now)
+                .unwrap()
+                .encrypted_preview,
+            hex::encode([1u8; 40])
+        );
+
+        // A bad proof or bad joiner signature never moves `uses` or persists anything.
+        let mut bad_proof = join_input(&gid, &invite, 70, [1; 16]);
+        bad_proof.invite_proof = sign_digest(&keypair(71).0, &[0u8; 32]);
+        assert!(f
+            .store
+            .submit_join_request(&f.group_id, bad_proof, now)
+            .is_err());
+        let mut bad_joiner = join_input(&gid, &invite, 70, [2; 16]);
+        bad_joiner.joiner_sig = sign_digest(&keypair(72).0, &[0u8; 32]);
+        assert!(f
+            .store
+            .submit_join_request(&f.group_id, bad_joiner, now)
+            .is_err());
+        // A proof from an unregistered key is refused.
+        let other = invite_material(61);
+        assert!(f
+            .store
+            .submit_join_request(&f.group_id, join_input(&gid, &other, 70, [3; 16]), now)
+            .is_err());
+        assert!(f
+            .store
+            .list_join_requests(&f.group_id, now)
+            .unwrap()
+            .is_empty());
+
+        // A valid request is stored; an identical replay is idempotent and burns no use.
+        let first = join_input(&gid, &invite, 70, [4; 16]);
+        let stored = f
+            .store
+            .submit_join_request(&f.group_id, first.clone(), now)
+            .unwrap();
+        assert_eq!(
+            f.store
+                .submit_join_request(&f.group_id, first.clone(), now)
+                .unwrap(),
+            stored
+        );
+        // After the admin handles it, the same request cannot be replayed to burn uses.
+        f.store
+            .delete_join_request(&f.group_id, &stored.request_id)
+            .unwrap();
+        assert!(f
+            .store
+            .submit_join_request(&f.group_id, first, now)
+            .is_err());
+        assert!(f
+            .store
+            .list_join_requests(&f.group_id, now)
+            .unwrap()
+            .is_empty());
+
+        // maxUses = 2: one more is accepted, then the invite is spent.
+        f.store
+            .submit_join_request(&f.group_id, join_input(&gid, &invite, 73, [5; 16]), now)
+            .unwrap();
+        assert!(matches!(
+            f.store
+                .submit_join_request(&f.group_id, join_input(&gid, &invite, 74, [6; 16]), now),
+            Err(GroupError::Gone(_))
+        ));
+        assert_eq!(
+            f.store.list_join_requests(&f.group_id, now).unwrap().len(),
+            1
+        );
+        // Requests expire.
+        assert!(f
+            .store
+            .list_join_requests(&f.group_id, now + JOIN_REQUEST_TTL_MS + 1)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn revoked_and_expired_invites_refuse_previews_and_requests() {
+        let f = hosted_group();
+        let gid = parse_group_id_hex(&f.group_id).unwrap();
+        let now = 1_700_000_000_000u64;
+        let invite = invite_material(60);
+        let registration = GroupInviteRegistration {
+            invite_id: hex::encode(invite.1),
+            pk_invite: hex::encode(invite.0),
+            encrypted_preview: hex::encode([1u8; 40]),
+            max_uses: None,
+            expires_at: Some(now + 1000),
+        };
+        f.store
+            .put_invite(&f.group_id, registration.clone(), "admin", now)
+            .unwrap();
+        assert!(matches!(
+            f.store
+                .invite_preview(&f.group_id, &hex::encode(invite.1), now + 1000),
+            Err(GroupError::Gone(_))
+        ));
+        f.store
+            .revoke_invite(&f.group_id, &hex::encode(invite.1))
+            .unwrap();
+        assert!(matches!(
+            f.store
+                .submit_join_request(&f.group_id, join_input(&gid, &invite, 70, [1; 16]), now),
+            Err(GroupError::Gone(_))
+        ));
+        // A revoked invite cannot be registered again.
+        assert!(matches!(
+            f.store.put_invite(&f.group_id, registration, "admin", now),
+            Err(GroupError::Gone(_))
+        ));
+    }
+
+    #[test]
+    fn invite_requests_are_rate_limited_per_minute() {
+        let f = hosted_group();
+        let gid = parse_group_id_hex(&f.group_id).unwrap();
+        let now = 1_700_000_000_000u64;
+        let invite = invite_material(60);
+        f.store
+            .put_invite(
+                &f.group_id,
+                GroupInviteRegistration {
+                    invite_id: hex::encode(invite.1),
+                    pk_invite: hex::encode(invite.0),
+                    encrypted_preview: hex::encode([1u8; 8]),
+                    max_uses: None,
+                    expires_at: None,
+                },
+                "admin",
+                now,
+            )
+            .unwrap();
+        for i in 0..JOIN_REQUESTS_PER_MINUTE {
+            f.store
+                .submit_join_request(
+                    &f.group_id,
+                    join_input(&gid, &invite, 70, [i as u8; 16]),
+                    now,
+                )
+                .unwrap();
+        }
+        assert!(matches!(
+            f.store
+                .submit_join_request(&f.group_id, join_input(&gid, &invite, 70, [200; 16]), now),
+            Err(GroupError::RateLimited(_))
+        ));
+        f.store
+            .submit_join_request(
+                &f.group_id,
+                join_input(&gid, &invite, 70, [201; 16]),
+                now + 61_000,
+            )
+            .unwrap();
+    }
+
+    fn push_input(secret: &[u8], endpoint: &str, muted: bool) -> GroupPushSubscriptionInput {
+        GroupPushSubscriptionInput {
+            endpoint: endpoint.to_string(),
+            p256dh: base64::encode_config([4u8; 65], base64::URL_SAFE_NO_PAD),
+            auth: base64::encode_config([1u8; 16], base64::URL_SAFE_NO_PAD),
+            subscription_secret_hash: hex::encode(Sha256::digest(secret)),
+            subscription_secret: Some(hex::encode(secret)),
+            muted,
+        }
+    }
+
+    #[test]
+    fn push_subscriptions_are_device_owned_survive_rotation_coalesce_and_honor_mute() {
+        let f = hosted_group();
+        let now = 1_700_000_000_000u64;
+        let token0 = hex::encode([0u8; 32]);
+        let ep = "https://push.example/device-a";
+        let token = |epoch: u8| hex::encode([epoch; 32]);
+        // Eligibility needs the current read token.
+        assert!(f
+            .store
+            .put_push_subscription(
+                &f.group_id,
+                &token(9),
+                push_input(b"secret-a", ep, false),
+                now
+            )
+            .is_err());
+        // admin_frame's epoch-0 read token hash is SHA256([0;32]).
+        f.store
+            .put_push_subscription(
+                &f.group_id,
+                &token0,
+                push_input(b"secret-a", ep, false),
+                now,
+            )
+            .unwrap();
+        // Another member cannot overwrite or delete this device's subscription.
+        let mut thief = push_input(b"secret-b", ep, false);
+        thief.subscription_secret = None;
+        assert!(matches!(
+            f.store
+                .put_push_subscription(&f.group_id, &token0, thief, now),
+            Err(GroupError::Forbidden(_))
+        ));
+        assert!(f
+            .store
+            .delete_push_subscription(&f.group_id, ep, &hex::encode(b"secret-b"))
+            .is_err());
+        // Insecure endpoints are refused.
+        assert!(f
+            .store
+            .put_push_subscription(
+                &f.group_id,
+                &token0,
+                push_input(b"s", "http://push.example/x", false),
+                now
+            )
+            .is_err());
+
+        // A benign epoch rotation leaves the subscription in place.
+        let current = f.store.get_current_epoch(&f.group_id).unwrap().unwrap();
+        f.store
+            .put_epoch(
+                &f.group_id,
+                admin_frame(3, 4, &[3, 4], 1, &current.epoch_hash),
+            )
+            .unwrap();
+        let first = f.store.claim_group_wakeups(&f.group_id, true, now).unwrap();
+        assert_eq!(first.ready.len(), 1);
+        // Inside the window the wakeup is deferred, not lost, and arrives once.
+        let second = f
+            .store
+            .claim_group_wakeups(&f.group_id, true, now + 1000)
+            .unwrap();
+        assert!(second.ready.is_empty());
+        assert_eq!(second.retry_at_ms, Some(now + GROUP_PUSH_COALESCE_MS));
+        let flushed = f
+            .store
+            .claim_group_wakeups(&f.group_id, false, now + GROUP_PUSH_COALESCE_MS)
+            .unwrap();
+        assert_eq!(flushed.ready.len(), 1);
+        assert!(f
+            .store
+            .claim_group_wakeups(&f.group_id, false, now + 2 * GROUP_PUSH_COALESCE_MS)
+            .unwrap()
+            .ready
+            .is_empty());
+
+        // Muting suppresses wakeups; the owner can update (with the new epoch's token), then delete.
+        let (_, device) = &first.ready[0];
+        assert_eq!(device.endpoint, ep);
+        f.store
+            .put_push_subscription(
+                &f.group_id,
+                &token(1),
+                push_input(b"secret-a", ep, true),
+                now,
+            )
+            .unwrap();
+        assert!(f
+            .store
+            .claim_group_wakeups(&f.group_id, true, now + 100 * GROUP_PUSH_COALESCE_MS)
+            .unwrap()
+            .ready
+            .is_empty());
+        f.store
+            .delete_push_subscription(&f.group_id, ep, &hex::encode(b"secret-a"))
+            .unwrap();
+        assert!(f
+            .store
+            .delete_push_subscription(&f.group_id, ep, &hex::encode(b"secret-a"))
+            .is_err());
     }
 }

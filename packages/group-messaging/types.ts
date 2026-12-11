@@ -1,4 +1,7 @@
-import type { GroupEpochCertificate } from '@frank/cashweb/groups/types'
+import type {
+  GroupEpochAuthorityHeader,
+  GroupEpochCertificate,
+} from "@frank/cashweb/groups/types";
 
 /**
  * Group invitation item delivered via an end-to-end encrypted 1:1 DM (Issues #70 & #1365).
@@ -7,40 +10,46 @@ import type { GroupEpochCertificate } from '@frank/cashweb/groups/types'
  * conversation is quarantined in `'invited'` status until explicitly approved by the user.
  */
 export interface GroupWelcomeItem {
-  type: 'group-welcome'
+  type: "group-welcome";
   /** Sent only in the administrator's authenticated encrypted self-mailbox. */
-  adminSecretKeyHex?: string
-  epochFrame: GroupEpochCertificate
-  groupId: string
-  groupPubKey: string
-  groupName: string
-  homeRelay: string
-  epoch: number
-  epochSecretHex: string
-  memberIndex: number
-  inviterAddress?: string
+  adminSecretKeyHex?: string;
+  epochFrame: GroupEpochCertificate;
+  /**
+   * Compact signed authority headers for epochs `0..e-1`, oldest first; a long-lived group may
+   * bundle only the most recent ones, and the receiver fetches the remaining prefix from the
+   * relay before activating.
+   */
+  epochHeaders?: GroupEpochAuthorityHeader[];
+  groupId: string;
+  groupPubKey: string;
+  groupName: string;
+  homeRelay: string;
+  epoch: number;
+  epochSecretHex: string;
+  memberIndex: number;
+  inviterAddress?: string;
 }
 
 /**
  * Group epoch transition & membership control item (Issue #70).
  */
 export interface GroupControlItem {
-  type: 'group-control'
-  epochFrame: GroupEpochCertificate
-  groupId: string
-  action: 'rotate-epoch' | 'add-member' | 'remove-member' | 'leave'
-  epoch: number
-  prevEpochHash: string
-  epochSecretHex?: string
-  targetAddress?: string
-  targetMemberIndex?: number
-  targetEpochSigningPubKeyHex?: string
-  authoritySigHex: string
+  type: "group-control";
+  epochFrame: GroupEpochCertificate;
+  groupId: string;
+  action: "rotate-epoch" | "add-member" | "remove-member" | "leave";
+  epoch: number;
+  prevEpochHash: string;
+  epochSecretHex?: string;
+  targetAddress?: string;
+  targetMemberIndex?: number;
+  targetEpochSigningPubKeyHex?: string;
+  authoritySigHex: string;
 }
 
-declare module '@frank/cashweb/types/messages' {
+declare module "@frank/cashweb/types/messages" {
   interface MessageItemExtensions {
-    'group-welcome': GroupWelcomeItem
-    'group-control': GroupControlItem
+    "group-welcome": GroupWelcomeItem;
+    "group-control": GroupControlItem;
   }
 }

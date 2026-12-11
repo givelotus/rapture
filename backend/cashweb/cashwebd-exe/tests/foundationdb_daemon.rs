@@ -321,6 +321,9 @@ async fn cluster_mode_daemons_share_groups_through_foundationdb() {
     let mut epoch = GroupEpochFrame {
         group_id: group_id.clone(),
         group_pubkey: hex::encode(root_pub),
+        admin_pubkeys: vec![hex::encode(root_pub)],
+        signer_pubkey: hex::encode(root_pub),
+        admin_recovery_boxes: vec![],
         epoch: 0,
         prev_epoch_hash: "00".repeat(32),
         write_pubkey: hex::encode(write_pub),

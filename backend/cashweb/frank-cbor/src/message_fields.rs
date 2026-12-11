@@ -1172,7 +1172,7 @@ pub mod frank_envelope {
     };
 }
 
-/// `group-epoch-frame` field keys: Shared group mailbox epoch transition frame: the cashweb-registry 'G_meta'/'G_epoch' store value and the optional CBOR body of PUT /groups/:group_id/epochs. Each field is text or bytes (bytes are read as hex); unknown keys are ignored.
+/// `group-epoch-frame` field keys: Shared group mailbox epoch transition frame (v2: 'admin-pubkeys' is the epoch's sorted, deduplicated admin set of 1..16 compressed keys that always contains the immutable founder 'group-pubkey'; 'signer-pubkey' is the admin that produced 'admin-sig'; 'admin-recovery-boxes' is an outer list of [recipient-pubkey, sealed-box] pairs sorted by recipient, committed in the epoch hash frank-group-epoch-v2): the cashweb-registry 'G_meta'/'G_epoch' store value and the optional CBOR body of PUT /groups/:group_id/epochs. Each field is text or bytes (bytes are read as hex); unknown keys are ignored.
 pub mod group_epoch_frame {
     use super::MapShape;
 
@@ -1194,10 +1194,16 @@ pub mod group_epoch_frame {
     pub const EPOCH_HASH: u64 = 7;
     /// Field `group-pubkey`.
     pub const GROUP_PUBKEY: u64 = 8;
+    /// Field `admin-pubkeys`.
+    pub const ADMIN_PUBKEYS: u64 = 9;
+    /// Field `signer-pubkey`.
+    pub const SIGNER_PUBKEY: u64 = 10;
+    /// Field `admin-recovery-boxes`.
+    pub const ADMIN_RECOVERY_BOXES: u64 = 11;
     /// `group-epoch-frame` map shape.
     pub const SHAPE: MapShape = MapShape {
-        required: &[GROUP_ID, EPOCH, WRITE_PUBKEY, READ_TOKEN_HASH, ENCRYPTED_EPOCH_DESCRIPTOR, ADMIN_SIG, GROUP_PUBKEY],
-        optional: &[PREV_EPOCH_HASH, EPOCH_HASH],
+        required: &[GROUP_ID, EPOCH, WRITE_PUBKEY, READ_TOKEN_HASH, ENCRYPTED_EPOCH_DESCRIPTOR, ADMIN_SIG, GROUP_PUBKEY, ADMIN_PUBKEYS, SIGNER_PUBKEY],
+        optional: &[PREV_EPOCH_HASH, EPOCH_HASH, ADMIN_RECOVERY_BOXES],
         open: true,
         open_from: 0,
     };

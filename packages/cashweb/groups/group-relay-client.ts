@@ -1,82 +1,176 @@
-import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { directoryAddress } from '../relay/open-directory'
-import type { GroupEpochCertificate } from './types'
-import axios, { type AxiosInstance } from 'axios'
-import { randomBytes } from '@frank/crypto-box'
-import { hkdf } from '@noble/hashes/hkdf.js'
-import { sha256 } from '@noble/hashes/sha256.js'
-import { concatBytes } from '@noble/hashes/utils.js'
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { directoryAddress } from "../relay/open-directory";
+import type { GroupEpochCertificate } from "./types";
+import axios, { type AxiosInstance } from "axios";
+import { randomBytes } from "@frank/crypto-box";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha256.js";
+import { concatBytes } from "@noble/hashes/utils.js";
 import {
   bytesToHex,
   deriveEpochKeys,
   decryptGroupRoster,
+  deriveGroupInviteKeys,
+  groupInviteProofDigest,
+  groupJoinRequestDigest,
+  signGroupAdminRequest,
   verifyEpochFrame,
   deriveGroupIdentity,
   deriveIdentityMemberEpochPublicKey,
   hexToBytes,
   deriveNextEpochSecret,
+  buildAdminRecoveryBoxes,
+  canonicalAdminPubKeys,
+  epochAuthorityHeader,
+  type GroupEpochAuthorityHeaderWire,
   encryptGroupRoster,
   signEpochFrame,
   type GroupEpochFrameWire,
   type GroupEpochKeys,
   type GroupIdentity,
+  type GroupAvatar,
   type GroupRoster,
   type GroupRosterMember,
   type SealedGroupMessageEnvelope,
-} from './group-crypto'
+} from "./group-crypto";
 import {
   parseGroupWritePolicy,
   type GroupWritePaymentWire,
   type GroupWritePolicy,
   type GroupWritePriceRecord,
-} from './group-write-payment'
+} from "./group-write-payment";
 
 export interface PublishEpochResponse {
-  epoch: number
-  epoch_hash: string
-  group_pubkey: string
+  epoch: number;
+  epoch_hash: string;
+  group_pubkey: string;
+}
+
+export interface GroupInviteSummaryWire {
+  inviteId: string;
+  pkInvite: string;
+  maxUses: number | null;
+  expiresAt: number | null;
+  uses: number;
+  createdMs: number;
+  createdBy: string;
+  revoked: boolean;
+}
+
+export interface GroupInvitePreviewWire {
+  inviteId: string;
+  encryptedPreview: string;
+  expiresAt: number | null;
+}
+
+export interface GroupJoinRequestWire {
+  requestId: string;
+  inviteId: string;
+  pkInvite: string;
+  identityPubKey: string;
+  requestNonce: string;
+  inviteProof: string;
+  joinerSig: string;
+  createdMs: number;
+  expiresMs: number;
 }
 
 export interface StoredGroupMessageWire extends SealedGroupMessageEnvelope {
-  group_id: string
-  server_seq: number
-  server_time_ms: number
+  group_id: string;
+  server_seq: number;
+  server_time_ms: number;
 }
 /** The hosting relay's answer to a write it holds (newly appended or already accepted): the
  * write's original receipt and the payment recorded as funding it. */
 export interface SendGroupMessageResponse extends StoredGroupMessageWire {
   /** `0x`-prefixed lowercase Keccak256 of the signed payment that funded the write. A writer
    * whose own payment has another hash did not pay for it, and must not broadcast its own. */
-  payment_tx_hash: string
+  payment_tx_hash: string;
 }
 
 export interface FetchGroupMessagesResponse {
-  group_id: string
-  epoch: number
-  messages: StoredGroupMessageWire[]
+  group_id: string;
+  epoch: number;
+  messages: StoredGroupMessageWire[];
 }
 
 export interface GroupRelayClientOptions {
-  axiosInstance?: AxiosInstance
-  timeoutMs?: number
-  homeRelayUrl?: string
-  subscriberTag?: (groupIdHex: string) => Promise<string>
-  webSocketFactory?: (url: string) => WebSocket
+  axiosInstance?: AxiosInstance;
+  timeoutMs?: number;
+  homeRelayUrl?: string;
+  subscriberTag?: (groupIdHex: string) => Promise<string>;
+  webSocketFactory?: (url: string) => WebSocket;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+function isRecoveryBoxArray(
+  value: unknown
+): value is { recipient_pubkey: string; sealed_box: string }[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as Record<string, unknown>).recipient_pubkey ===
+          "string" &&
+        typeof (item as Record<string, unknown>).sealed_box === "string"
+    )
+  );
+}
+
+function parseEpochHeader(raw: unknown): GroupEpochAuthorityHeaderWire {
+  const item = raw as Record<string, unknown>;
+  if (
+    typeof item !== "object" ||
+    item === null ||
+    !Number.isSafeInteger(item.epoch) ||
+    Number(item.epoch) < 0 ||
+    typeof item.group_pubkey !== "string" ||
+    typeof item.prev_epoch_hash !== "string" ||
+    typeof item.write_pubkey !== "string" ||
+    typeof item.read_token_hash !== "string" ||
+    !isStringArray(item.admin_pubkeys) ||
+    typeof item.admin_recovery_boxes_hash !== "string" ||
+    typeof item.descriptor_hash !== "string" ||
+    typeof item.signer_pubkey !== "string" ||
+    typeof item.admin_sig !== "string" ||
+    typeof item.epoch_hash !== "string"
+  )
+    throw new Error("Invalid group epoch header");
+  return {
+    epoch: Number(item.epoch),
+    group_pubkey: item.group_pubkey,
+    prev_epoch_hash: item.prev_epoch_hash,
+    write_pubkey: item.write_pubkey,
+    read_token_hash: item.read_token_hash,
+    admin_pubkeys: item.admin_pubkeys,
+    admin_recovery_boxes_hash: item.admin_recovery_boxes_hash,
+    descriptor_hash: item.descriptor_hash,
+    signer_pubkey: item.signer_pubkey,
+    authority_sig: item.admin_sig,
+    epoch_hash: item.epoch_hash,
+  };
 }
 
 function normalizeGroupId(groupIdHex: string): string {
   const id = groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
-  if (!/^[0-9a-f]{64}$/.test(id)) throw new Error('Invalid group identifier')
-  return id
+    .replace(/^group:/i, "")
+    .toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(id)) throw new Error("Invalid group identifier");
+  return id;
 }
 
 /** The one canonical name rule for writers and signed-roster admission. */
 function canonicalGroupName(value: string): string {
-  if (typeof value !== 'string') throw new Error('Invalid group name')
-  const name = value.trim()
+  if (typeof value !== "string") throw new Error("Invalid group name");
+  const name = value.trim();
   // Direction overrides/isolates and control characters cannot safely name a conversation.
   // eslint-disable-next-line no-control-regex
   if (
@@ -84,26 +178,26 @@ function canonicalGroupName(value: string): string {
     new TextEncoder().encode(name).length > 128 ||
     /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/u.test(name)
   )
-    throw new Error('Invalid group name')
-  return name
+    throw new Error("Invalid group name");
+  return name;
 }
 
 export function normalizeGroupRelayOrigin(relayUrl: string): string {
-  const parsed = new URL(relayUrl)
+  const parsed = new URL(relayUrl);
   if (
     parsed.username ||
     parsed.password ||
     parsed.search ||
     parsed.hash ||
-    parsed.pathname !== '/' ||
-    (parsed.protocol !== 'https:' &&
+    parsed.pathname !== "/" ||
+    (parsed.protocol !== "https:" &&
       !(
-        parsed.protocol === 'http:' &&
-        ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+        parsed.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)
       ))
   )
-    throw new Error('Invalid group relay URL')
-  return parsed.href.replace(/\/+$/, '')
+    throw new Error("Invalid group relay URL");
+  return parsed.href.replace(/\/+$/, "");
 }
 
 /**
@@ -129,14 +223,14 @@ export class GroupWriteRefusedError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | undefined,
-    readonly reason: string | undefined,
+    readonly reason: string | undefined
   ) {
     super(
-      `Group write refused (${status}${code ? ` ${code}` : ''}${
-        reason ? `: ${reason}` : ''
-      })`,
-    )
-    this.name = 'GroupWriteRefusedError'
+      `Group write refused (${status}${code ? ` ${code}` : ""}${
+        reason ? `: ${reason}` : ""
+      })`
+    );
+    this.name = "GroupWriteRefusedError";
   }
 }
 
@@ -148,8 +242,8 @@ export class GroupWriteRefusedError extends Error {
  */
 export class GroupWriteDeferredError extends Error {
   constructor(readonly code: string, readonly reason: string | undefined) {
-    super(`Group write deferred (${code}${reason ? `: ${reason}` : ''})`)
-    this.name = 'GroupWriteDeferredError'
+    super(`Group write deferred (${code}${reason ? `: ${reason}` : ""})`);
+    this.name = "GroupWriteDeferredError";
   }
 }
 
@@ -158,105 +252,105 @@ export class GroupWriteDeferredError extends Error {
  * or `refused` (anything else the host answered with a 4xx). Nothing was changed. */
 export class GroupWritePriceRefusedError extends Error {
   constructor(
-    readonly reason: 'below_minimum' | 'conflict' | 'refused',
+    readonly reason: "below_minimum" | "conflict" | "refused",
     readonly status: number,
     readonly minPriceWei?: bigint,
-    readonly current?: { readonly version: number; readonly priceWei: bigint },
+    readonly current?: { readonly version: number; readonly priceWei: bigint }
   ) {
     super(
-      reason === 'below_minimum'
+      reason === "below_minimum"
         ? `The relay's minimum price is ${minPriceWei} wei`
-        : reason === 'conflict'
+        : reason === "conflict"
         ? `The group's price changed meanwhile (version ${current?.version})`
-        : `The relay refused the price (${status})`,
-    )
-    this.name = 'GroupWritePriceRefusedError'
+        : `The relay refused the price (${status})`
+    );
+    this.name = "GroupWritePriceRefusedError";
   }
 }
 
 function groupWritePriceRefusal(
-  error: unknown,
+  error: unknown
 ): GroupWritePriceRefusedError | undefined {
-  if (!axios.isAxiosError(error) || !error.response) return undefined
-  const status = error.response.status
+  if (!axios.isAxiosError(error) || !error.response) return undefined;
+  const status = error.response.status;
   // A timeout or rate limit says nothing about the price: retried, kept pending.
   if (status < 400 || status >= 500 || status === 408 || status === 429)
-    return undefined
-  const body = error.response.data as Record<string, unknown> | undefined
+    return undefined;
+  const body = error.response.data as Record<string, unknown> | undefined;
   if (
     status === 422 &&
-    body?.error === 'write_price_below_minimum' &&
-    typeof body.min_price_wei === 'string' &&
+    body?.error === "write_price_below_minimum" &&
+    typeof body.min_price_wei === "string" &&
     /^[0-9]{1,39}$/.test(body.min_price_wei)
   )
     return new GroupWritePriceRefusedError(
-      'below_minimum',
+      "below_minimum",
       status,
-      BigInt(body.min_price_wei),
-    )
-  const current = body?.current as Record<string, unknown> | undefined
+      BigInt(body.min_price_wei)
+    );
+  const current = body?.current as Record<string, unknown> | undefined;
   if (
     status === 409 &&
-    body?.error === 'write_price_conflict' &&
-    typeof current?.version === 'number' &&
-    typeof current.price_wei === 'string' &&
+    body?.error === "write_price_conflict" &&
+    typeof current?.version === "number" &&
+    typeof current.price_wei === "string" &&
     /^[0-9]{1,39}$/.test(current.price_wei)
   )
-    return new GroupWritePriceRefusedError('conflict', status, undefined, {
+    return new GroupWritePriceRefusedError("conflict", status, undefined, {
       version: current.version,
       priceWei: BigInt(current.price_wei),
-    })
-  return new GroupWritePriceRefusedError('refused', status)
+    });
+  return new GroupWritePriceRefusedError("refused", status);
 }
 
 function groupWriteRefusal(
-  error: unknown,
+  error: unknown
 ): GroupWriteRefusedError | GroupWriteDeferredError | undefined {
-  if (!axios.isAxiosError(error) || !error.response) return undefined
-  const status = error.response.status
-  const body = error.response.data as Record<string, unknown> | undefined
-  const code = typeof body?.error === 'string' ? body.error : undefined
+  if (!axios.isAxiosError(error) || !error.response) return undefined;
+  const status = error.response.status;
+  const body = error.response.data as Record<string, unknown> | undefined;
+  const code = typeof body?.error === "string" ? body.error : undefined;
   const definitive =
     status === 403 ||
     status === 404 ||
     (status === 402 &&
       code !== undefined &&
-      (code.startsWith('group_payment_') ||
-        code.startsWith('group_relay_stamp_')))
-  if (status === 503 && code !== undefined && code.startsWith('group_payment_'))
+      (code.startsWith("group_payment_") ||
+        code.startsWith("group_relay_stamp_")));
+  if (status === 503 && code !== undefined && code.startsWith("group_payment_"))
     return new GroupWriteDeferredError(
       code,
-      typeof body?.reason === 'string' ? body.reason : undefined,
-    )
-  if (!definitive) return undefined
+      typeof body?.reason === "string" ? body.reason : undefined
+    );
+  if (!definitive) return undefined;
   return new GroupWriteRefusedError(
     status,
     code,
-    typeof body?.reason === 'string' ? body.reason : undefined,
-  )
+    typeof body?.reason === "string" ? body.reason : undefined
+  );
 }
 
 export class GroupRelayClient {
-  readonly relayUrl: string
-  private readonly http: AxiosInstance
-  private readonly transportUrl: string
-  private readonly subscriberTag?: (groupIdHex: string) => Promise<string>
-  private readonly webSocketFactory: (url: string) => WebSocket
+  readonly relayUrl: string;
+  private readonly http: AxiosInstance;
+  private readonly transportUrl: string;
+  private readonly subscriberTag?: (groupIdHex: string) => Promise<string>;
+  private readonly webSocketFactory: (url: string) => WebSocket;
 
   constructor(relayUrl: string, options: GroupRelayClientOptions = {}) {
-    this.relayUrl = normalizeGroupRelayOrigin(relayUrl)
+    this.relayUrl = normalizeGroupRelayOrigin(relayUrl);
     this.transportUrl = normalizeGroupRelayOrigin(
-      options.homeRelayUrl ?? relayUrl,
-    )
-    this.subscriberTag = options.subscriberTag
+      options.homeRelayUrl ?? relayUrl
+    );
+    this.subscriberTag = options.subscriberTag;
     this.webSocketFactory =
-      options.webSocketFactory ?? (url => new WebSocket(url))
+      options.webSocketFactory ?? ((url) => new WebSocket(url));
     this.http =
       options.axiosInstance ??
       axios.create({
         baseURL: this.transportUrl,
         timeout: options.timeoutMs ?? 15_000,
-      })
+      });
   }
 
   /** Wakeups contain no authoritative state. Fetch the durable range on every wake/reconnect. */
@@ -265,50 +359,50 @@ export class GroupRelayClient {
     epoch: number,
     readTokenHex: string,
     onWake: () => Promise<void>,
-    onError: () => void = () => undefined,
+    onError: () => void = () => undefined
   ): { close(): void } {
-    const groupId = normalizeGroupId(groupIdHex)
+    const groupId = normalizeGroupId(groupIdHex);
     if (
       !Number.isSafeInteger(epoch) ||
       epoch < 0 ||
       !/^[0-9a-f]{64}$/.test(readTokenHex)
     )
-      throw new Error('Invalid group subscription capability')
-    const url = new URL(`/api/v1/groups/${groupId}/live`, this.transportUrl)
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      throw new Error("Invalid group subscription capability");
+    const url = new URL(`/api/v1/groups/${groupId}/live`, this.transportUrl);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     let closed = false,
       running = false,
-      dirty = false
-    let socket: WebSocket | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let delay = 1000
+      dirty = false;
+    let socket: WebSocket | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1000;
     const wake = async () => {
-      dirty = true
-      if (running || closed) return
-      running = true
+      dirty = true;
+      if (running || closed) return;
+      running = true;
       try {
         while (dirty && !closed) {
-          dirty = false
+          dirty = false;
           try {
-            await onWake()
+            await onWake();
           } catch {
-            if (!closed) onError()
+            if (!closed) onError();
           }
         }
       } finally {
-        running = false
+        running = false;
       }
-    }
+    };
     const connect = async () => {
       try {
         const tag = this.subscriberTag
           ? await this.subscriberTag(groupId)
-          : undefined
-        if (closed) return
-        const current = this.webSocketFactory(url.href)
-        socket = current
+          : undefined;
+        if (closed) return;
+        const current = this.webSocketFactory(url.href);
+        socket = current;
         current.onopen = () => {
-          if (closed || socket !== current) return
+          if (closed || socket !== current) return;
           // Browser WebSockets cannot set headers. Secrets belong in the first bounded TLS frame.
           current.send(
             JSON.stringify({
@@ -318,56 +412,56 @@ export class GroupRelayClient {
                 ? {}
                 : { upstream_relay: this.relayUrl }),
               ...(tag ? { subscriber_tag: tag } : {}),
-            }),
-          )
-        }
-        current.onmessage = event => {
+            })
+          );
+        };
+        current.onmessage = (event) => {
           if (
             closed ||
             socket !== current ||
-            typeof event.data !== 'string' ||
+            typeof event.data !== "string" ||
             event.data.length > 128
           )
-            return
+            return;
           if (event.data === '{"type":"group-wakeup"}') {
-            delay = 1000
-            void wake()
+            delay = 1000;
+            void wake();
           }
-        }
+        };
         current.onerror = () => {
-          if (!closed && socket === current) onError()
-        }
+          if (!closed && socket === current) onError();
+        };
         current.onclose = () => {
-          if (closed || socket !== current) return
-          socket = undefined
-          timer = setTimeout(() => void connect(), delay)
-          delay = Math.min(delay * 2, 30_000)
-        }
+          if (closed || socket !== current) return;
+          socket = undefined;
+          timer = setTimeout(() => void connect(), delay);
+          delay = Math.min(delay * 2, 30_000);
+        };
       } catch {
         if (!closed) {
-          onError()
-          timer = setTimeout(() => void connect(), delay)
-          delay = Math.min(delay * 2, 30_000)
+          onError();
+          timer = setTimeout(() => void connect(), delay);
+          delay = Math.min(delay * 2, 30_000);
         }
       }
-    }
-    void connect()
+    };
+    void connect();
     return {
       close() {
-        closed = true
-        dirty = false
-        if (timer) clearTimeout(timer)
-        const current = socket
-        socket = undefined
-        current?.close()
+        closed = true;
+        dirty = false;
+        if (timer) clearTimeout(timer);
+        const current = socket;
+        socket = undefined;
+        current?.close();
       },
-    }
+    };
   }
 
   private routingHeaders(): Record<string, string> {
     return this.transportUrl === this.relayUrl
       ? {}
-      : { 'X-Group-Upstream-Relay': this.relayUrl }
+      : { "X-Group-Upstream-Relay": this.relayUrl };
   }
 
   /**
@@ -377,9 +471,9 @@ export class GroupRelayClient {
   async publishEpoch(
     groupIdHex: string,
     frame: GroupEpochFrameWire,
-    expectedPrevEpochHash?: string,
+    expectedPrevEpochHash?: string
   ): Promise<PublishEpochResponse> {
-    const cleanGroupId = normalizeGroupId(groupIdHex)
+    const cleanGroupId = normalizeGroupId(groupIdHex);
     const wireBody = {
       group_id: cleanGroupId,
       epoch: frame.epoch,
@@ -390,79 +484,401 @@ export class GroupRelayClient {
       encrypted_epoch_descriptor: frame.encrypted_roster,
       admin_sig: frame.authority_sig,
       ...(frame.epoch_hash ? { epoch_hash: frame.epoch_hash } : {}),
-    }
-    const headers: Record<string, string> = this.routingHeaders()
+      admin_pubkeys: frame.admin_pubkeys,
+      signer_pubkey: frame.signer_pubkey,
+      admin_recovery_boxes: frame.admin_recovery_boxes,
+    };
+    const headers: Record<string, string> = this.routingHeaders();
     if (expectedPrevEpochHash) {
-      headers['If-Match'] = expectedPrevEpochHash.trim().toLowerCase()
+      headers["If-Match"] = expectedPrevEpochHash.trim().toLowerCase();
     }
     const response = await this.http.put<PublishEpochResponse>(
       `${this.transportUrl}/api/v1/groups/${cleanGroupId}/epochs`,
       wireBody,
-      { headers },
-    )
+      { headers }
+    );
     if (
       response.data.epoch !== frame.epoch ||
       response.data.epoch_hash !== frame.epoch_hash ||
       response.data.group_pubkey !== frame.group_pubkey
     )
-      throw new Error('Invalid group epoch acknowledgement')
-    return response.data
+      throw new Error("Invalid group epoch acknowledgement");
+    return response.data;
   }
 
   /**
    * Fetches the public root-signed latest epoch certificate for `groupIdHex`.
    */
   async getLatestEpoch(groupIdHex: string): Promise<GroupEpochFrameWire> {
-    return this.getEpoch(groupIdHex)
+    return this.getEpoch(groupIdHex);
   }
 
   /** Public signed certificate only; does not provide historical epoch secrets. */
   async getEpoch(
     groupIdHex: string,
-    epoch?: number,
+    epoch?: number
   ): Promise<GroupEpochFrameWire> {
     if (epoch !== undefined && (!Number.isSafeInteger(epoch) || epoch < 0))
-      throw new Error('Invalid requested group epoch')
-    const cleanGroupId = normalizeGroupId(groupIdHex)
+      throw new Error("Invalid requested group epoch");
+    const cleanGroupId = normalizeGroupId(groupIdHex);
     const response = await this.http.get<Record<string, unknown>>(
       `${this.transportUrl}/api/v1/groups/${cleanGroupId}/epochs`,
       {
         headers: this.routingHeaders(),
         ...(epoch === undefined ? {} : { params: { epoch } }),
-      },
-    )
-    const raw = response.data
+      }
+    );
+    const raw = response.data;
     if (
       raw.group_id !== cleanGroupId ||
       !Number.isSafeInteger(raw.epoch) ||
       Number(raw.epoch) < 0 ||
       (epoch !== undefined && raw.epoch !== epoch) ||
-      typeof raw.group_pubkey !== 'string' ||
-      typeof raw.prev_epoch_hash !== 'string' ||
-      typeof raw.write_pubkey !== 'string' ||
-      typeof raw.read_token_hash !== 'string' ||
-      typeof raw.encrypted_epoch_descriptor !== 'string' ||
-      typeof raw.admin_sig !== 'string' ||
-      typeof raw.epoch_hash !== 'string'
+      typeof raw.group_pubkey !== "string" ||
+      typeof raw.prev_epoch_hash !== "string" ||
+      typeof raw.write_pubkey !== "string" ||
+      typeof raw.read_token_hash !== "string" ||
+      typeof raw.encrypted_epoch_descriptor !== "string" ||
+      typeof raw.admin_sig !== "string" ||
+      typeof raw.epoch_hash !== "string" ||
+      typeof raw.signer_pubkey !== "string" ||
+      !isStringArray(raw.admin_pubkeys) ||
+      !isRecoveryBoxArray(raw.admin_recovery_boxes ?? [])
     )
-      throw new Error('Invalid group epoch response')
-    const encryptedRoster = String(raw.encrypted_epoch_descriptor ?? '')
-    const authoritySig = String(raw.admin_sig ?? '')
+      throw new Error("Invalid group epoch response");
+    const encryptedRoster = String(raw.encrypted_epoch_descriptor ?? "");
+    const authoritySig = String(raw.admin_sig ?? "");
     return {
       group_id: String(raw.group_id ?? cleanGroupId),
       epoch: Number(raw.epoch ?? 0),
-      ...(typeof raw.group_pubkey === 'string'
+      ...(typeof raw.group_pubkey === "string"
         ? { group_pubkey: raw.group_pubkey }
         : {}),
-      prev_epoch_hash: String(raw.prev_epoch_hash ?? '00'.repeat(32)),
-      write_pubkey: String(raw.write_pubkey ?? ''),
-      read_token_hash: String(raw.read_token_hash ?? ''),
+      prev_epoch_hash: String(raw.prev_epoch_hash ?? "00".repeat(32)),
+      write_pubkey: String(raw.write_pubkey ?? ""),
+      read_token_hash: String(raw.read_token_hash ?? ""),
       encrypted_roster: encryptedRoster,
       authority_sig: authoritySig,
-      ...(typeof raw.epoch_hash === 'string'
+      ...(typeof raw.epoch_hash === "string"
         ? { epoch_hash: raw.epoch_hash }
         : {}),
+      admin_pubkeys: raw.admin_pubkeys as string[],
+      signer_pubkey: raw.signer_pubkey as string,
+      admin_recovery_boxes: (raw.admin_recovery_boxes ?? []) as {
+        recipient_pubkey: string;
+        sealed_box: string;
+      }[],
+    };
+  }
+
+  /**
+   * One page of compact signed authority headers for epochs `from..=to` (oldest first), as the
+   * relay bounds it. The page may stop short of `to`; continue from the last epoch + 1.
+   */
+  async getEpochHeaders(
+    groupIdHex: string,
+    from: number,
+    to: number
+  ): Promise<GroupEpochAuthorityHeaderWire[]> {
+    if (
+      !Number.isSafeInteger(from) ||
+      !Number.isSafeInteger(to) ||
+      from < 0 ||
+      to < from
+    )
+      throw new Error("Invalid group epoch header range");
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    const response = await this.http.get<{ headers?: unknown }>(
+      `${this.transportUrl}/api/v1/groups/${cleanGroupId}/epochs`,
+      {
+        headers: this.routingHeaders(),
+        params: { from, to, view: "headers" },
+      }
+    );
+    const raw = response.data.headers;
+    if (!Array.isArray(raw) || raw.length > to - from + 1)
+      throw new Error("Invalid group epoch headers response");
+    const headers = raw.map(parseEpochHeader);
+    headers.forEach((header, index) => {
+      if (header.epoch !== from + index)
+        throw new Error("Invalid group epoch headers response");
+    });
+    return headers;
+  }
+
+  /** Every header `from..=to`, following the relay's pagination. */
+  async fetchEpochHeaderChain(
+    groupIdHex: string,
+    from: number,
+    to: number
+  ): Promise<GroupEpochAuthorityHeaderWire[]> {
+    const chain: GroupEpochAuthorityHeaderWire[] = [];
+    let next = from;
+    while (next <= to) {
+      const page = await this.getEpochHeaders(groupIdHex, next, to);
+      if (page.length === 0) throw new Error("Group epoch headers unavailable");
+      chain.push(...page);
+      next += page.length;
     }
+    return chain;
+  }
+
+  /** Admin-signed JSON request to the group's host relay (these endpoints are never proxied). */
+  private async adminRequest<T>(
+    groupIdHex: string,
+    method: "POST" | "GET" | "DELETE",
+    path: string,
+    adminPrivateKey: Uint8Array,
+    body?: unknown
+  ): Promise<T> {
+    const payload =
+      body === undefined
+        ? undefined
+        : new TextEncoder().encode(JSON.stringify(body));
+    const auth = signGroupAdminRequest({
+      groupIdHex,
+      method,
+      path,
+      body: payload,
+      adminPrivateKey,
+    });
+    const response = await this.http.request<T>({
+      method,
+      url: `${this.relayUrl}${path}`,
+      ...(payload === undefined
+        ? {}
+        : {
+            data: new TextDecoder().decode(payload),
+            headers: { "Content-Type": "application/json" },
+          }),
+      headers: {
+        ...(payload === undefined
+          ? {}
+          : { "Content-Type": "application/json" }),
+        "X-Group-Admin-Pubkey": auth.pubkey,
+        "X-Group-Admin-Timestamp": auth.timestamp,
+        "X-Group-Admin-Signature": auth.signature,
+      },
+      transformRequest: [(data: unknown) => data],
+    });
+    return response.data;
+  }
+
+  /**
+   * Register a revocable invite by its public `pk_invite` (never the raw `inviteToken`), with the
+   * group preview encrypted under the link's `previewKey`. Signed by a current epoch admin.
+   */
+  async createGroupInvite(
+    groupIdHex: string,
+    params: {
+      inviteToken: Uint8Array;
+      encryptedPreviewHex: string;
+      maxUses?: number;
+      expiresAt?: number;
+      adminPrivateKey: Uint8Array;
+    }
+  ): Promise<GroupInviteSummaryWire> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    const keys = deriveGroupInviteKeys(params.inviteToken);
+    return this.adminRequest<GroupInviteSummaryWire>(
+      cleanGroupId,
+      "POST",
+      `/api/v1/groups/${cleanGroupId}/invites`,
+      params.adminPrivateKey,
+      {
+        inviteId: keys.inviteId,
+        pkInvite: keys.pkInviteHex,
+        encryptedPreview: params.encryptedPreviewHex,
+        ...(params.maxUses === undefined ? {} : { maxUses: params.maxUses }),
+        ...(params.expiresAt === undefined
+          ? {}
+          : { expiresAt: params.expiresAt }),
+      }
+    );
+  }
+
+  /** Revoke an invite; later join requests under it are refused. */
+  async revokeGroupInvite(
+    groupIdHex: string,
+    inviteIdHex: string,
+    adminPrivateKey: Uint8Array
+  ): Promise<GroupInviteSummaryWire> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    return this.adminRequest<GroupInviteSummaryWire>(
+      cleanGroupId,
+      "DELETE",
+      `/api/v1/groups/${cleanGroupId}/invites/${inviteIdHex.toLowerCase()}`,
+      adminPrivateKey
+    );
+  }
+
+  /** Public encrypted preview of a live invite (decrypt it under the link's `previewKey`). */
+  async getGroupInvitePreview(
+    groupIdHex: string,
+    inviteIdHex: string
+  ): Promise<GroupInvitePreviewWire> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    const response = await this.http.get<GroupInvitePreviewWire>(
+      `${
+        this.relayUrl
+      }/api/v1/groups/${cleanGroupId}/invites/${inviteIdHex.toLowerCase()}/preview`
+    );
+    if (
+      response.data.inviteId !== inviteIdHex.toLowerCase() ||
+      typeof response.data.encryptedPreview !== "string"
+    )
+      throw new Error("Invalid group invite preview");
+    return response.data;
+  }
+
+  /**
+   * Ask to join through an invite link. The reusable `inviteToken` never leaves the device: only
+   * a one-time signature under the derived `sk_invite` and the joiner's own signature do.
+   */
+  async submitGroupJoinRequest(
+    groupIdHex: string,
+    params: {
+      inviteToken: Uint8Array;
+      identityPrivateKey: Uint8Array;
+      requestNonce?: Uint8Array;
+    }
+  ): Promise<GroupJoinRequestWire> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    const keys = deriveGroupInviteKeys(params.inviteToken);
+    const identityPubKeyHex = bytesToHex(
+      secp256k1.getPublicKey(params.identityPrivateKey, true)
+    );
+    const requestNonceHex = bytesToHex(params.requestNonce ?? randomBytes(16));
+    const inviteProofHex = bytesToHex(
+      secp256k1
+        .sign(
+          groupInviteProofDigest({
+            groupIdHex: cleanGroupId,
+            pkInviteHex: keys.pkInviteHex,
+            identityPubKeyHex,
+            requestNonceHex,
+          }),
+          keys.skInvite,
+          { lowS: true }
+        )
+        .toCompactRawBytes()
+    );
+    const joinerSigHex = bytesToHex(
+      secp256k1
+        .sign(
+          groupJoinRequestDigest({
+            groupIdHex: cleanGroupId,
+            inviteIdHex: keys.inviteId,
+            pkInviteHex: keys.pkInviteHex,
+            identityPubKeyHex,
+            requestNonceHex,
+            inviteProofHex,
+          }),
+          params.identityPrivateKey,
+          { lowS: true }
+        )
+        .toCompactRawBytes()
+    );
+    const response = await this.http.post<GroupJoinRequestWire>(
+      `${this.relayUrl}/api/v1/groups/${cleanGroupId}/join-requests`,
+      {
+        inviteId: keys.inviteId,
+        pkInvite: keys.pkInviteHex,
+        identityPubKey: identityPubKeyHex,
+        requestNonce: requestNonceHex,
+        inviteProof: inviteProofHex,
+        joinerSig: joinerSigHex,
+      }
+    );
+    if (
+      typeof response.data.requestId !== "string" ||
+      response.data.inviteId !== keys.inviteId
+    )
+      throw new Error("Invalid group join request acknowledgement");
+    return response.data;
+  }
+
+  /** Pending join requests, for an epoch admin. Admins re-verify both signatures themselves. */
+  async listGroupJoinRequests(
+    groupIdHex: string,
+    adminPrivateKey: Uint8Array
+  ): Promise<GroupJoinRequestWire[]> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    const data = await this.adminRequest<{ requests?: GroupJoinRequestWire[] }>(
+      cleanGroupId,
+      "GET",
+      `/api/v1/groups/${cleanGroupId}/join-requests`,
+      adminPrivateKey
+    );
+    if (!Array.isArray(data.requests))
+      throw new Error("Invalid group join requests response");
+    return data.requests;
+  }
+
+  /** Remove a handled join request. */
+  async deleteGroupJoinRequest(
+    groupIdHex: string,
+    requestIdHex: string,
+    adminPrivateKey: Uint8Array
+  ): Promise<void> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    await this.adminRequest<unknown>(
+      cleanGroupId,
+      "DELETE",
+      `/api/v1/groups/${cleanGroupId}/join-requests/${requestIdHex.toLowerCase()}`,
+      adminPrivateKey
+    );
+  }
+
+  /**
+   * Register or update this device's blinded push subscription. The read token only proves
+   * current-epoch membership; `subscriptionSecretHex` (kept on the device) proves ownership of
+   * the subscription, so no member can replace or remove another's. Updating an existing
+   * subscription must repeat the same secret.
+   */
+  async putGroupPushSubscription(
+    groupIdHex: string,
+    readTokenHex: string,
+    params: {
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+      subscriptionSecretHex: string;
+      muted?: boolean;
+    }
+  ): Promise<void> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    await this.http.put(
+      `${this.relayUrl}/api/v1/groups/${cleanGroupId}/push-subscriptions`,
+      {
+        endpoint: params.endpoint,
+        p256dh: params.p256dh,
+        auth: params.auth,
+        subscription_secret_hash: bytesToHex(
+          sha256(hexToBytes(params.subscriptionSecretHex))
+        ),
+        subscription_secret: params.subscriptionSecretHex.toLowerCase(),
+        muted: params.muted ?? false,
+      },
+      { headers: { "X-Group-Read-Token": readTokenHex.trim().toLowerCase() } }
+    );
+  }
+
+  /** Remove this device's push subscription (the secret, not group membership, authorizes it). */
+  async deleteGroupPushSubscription(
+    groupIdHex: string,
+    params: { endpoint: string; subscriptionSecretHex: string }
+  ): Promise<void> {
+    const cleanGroupId = normalizeGroupId(groupIdHex);
+    await this.http.delete(
+      `${this.relayUrl}/api/v1/groups/${cleanGroupId}/push-subscriptions`,
+      {
+        data: {
+          endpoint: params.endpoint,
+          subscription_secret: params.subscriptionSecretHex.toLowerCase(),
+        },
+      }
+    );
   }
 
   /** What a write to this group pays its hosting relay (proxied by a home relay). */
@@ -470,50 +886,50 @@ export class GroupRelayClient {
    * record is checked against the group's root key, so the host cannot name another price. */
   async getWritePolicy(
     groupIdHex: string,
-    groupPubKeyHex?: string,
+    groupPubKeyHex?: string
   ): Promise<GroupWritePolicy> {
-    const cleanGroupId = normalizeGroupId(groupIdHex)
+    const cleanGroupId = normalizeGroupId(groupIdHex);
     const response = await this.http.get<unknown>(
       `${this.transportUrl}/api/v1/groups/${cleanGroupId}/write-policy`,
-      { headers: this.routingHeaders() },
-    )
+      { headers: this.routingHeaders() }
+    );
     const policy = parseGroupWritePolicy(
       response.data,
       this.relayUrl,
       groupPubKeyHex === undefined
         ? undefined
-        : { groupIdHex: cleanGroupId, groupPubKeyHex },
-    )
+        : { groupIdHex: cleanGroupId, groupPubKeyHex }
+    );
     if (policy.priceRecord && policy.priceRecord.group_id !== cleanGroupId)
-      throw new Error('Group write price is for another group')
-    return policy
+      throw new Error("Group write price is for another group");
+    return policy;
   }
 
   /** Set or change the group's write price on its host (proxied by a home relay). Resolves
    * when the host holds `record`; rejects with `GroupWritePriceRefusedError` when it refused. */
   async setWritePrice(
     groupIdHex: string,
-    record: GroupWritePriceRecord,
+    record: GroupWritePriceRecord
   ): Promise<void> {
-    const cleanGroupId = normalizeGroupId(groupIdHex)
+    const cleanGroupId = normalizeGroupId(groupIdHex);
     if (record.group_id !== cleanGroupId)
-      throw new Error('Write price is for another group')
+      throw new Error("Write price is for another group");
     const response = await this.http
       .put<unknown>(
         `${this.transportUrl}/api/v1/groups/${cleanGroupId}/write-price`,
         record,
-        { headers: this.routingHeaders() },
+        { headers: this.routingHeaders() }
       )
-      .catch(error => {
-        throw groupWritePriceRefusal(error) ?? error
-      })
-    const held = response.data as Record<string, unknown> | null
+      .catch((error) => {
+        throw groupWritePriceRefusal(error) ?? error;
+      });
+    const held = response.data as Record<string, unknown> | null;
     if (
       held?.version !== record.version ||
       held.price_wei !== record.price_wei ||
       held.group_id !== record.group_id
     )
-      throw new Error('Invalid group write price acknowledgement')
+      throw new Error("Invalid group write price acknowledgement");
   }
 
   /**
@@ -524,9 +940,9 @@ export class GroupRelayClient {
     groupIdHex: string,
     envelope: SealedGroupMessageEnvelope,
     payment: GroupWritePaymentWire,
-    relayStamp?: GroupWritePaymentWire,
+    relayStamp?: GroupWritePaymentWire
   ): Promise<SendGroupMessageResponse> {
-    const cleanGroupId = normalizeGroupId(groupIdHex)
+    const cleanGroupId = normalizeGroupId(groupIdHex);
     const response = await this.http
       .put<SendGroupMessageResponse>(
         `${this.transportUrl}/api/v1/groups/${cleanGroupId}/messages`,
@@ -549,12 +965,12 @@ export class GroupRelayClient {
               }
             : {}),
         },
-        { headers: this.routingHeaders() },
+        { headers: this.routingHeaders() }
       )
-      .catch(error => {
-        throw groupWriteRefusal(error) ?? error
-      })
-    const row = response.data
+      .catch((error) => {
+        throw groupWriteRefusal(error) ?? error;
+      });
+    const row = response.data;
     if (
       row.group_id !== cleanGroupId ||
       row.epoch !== envelope.epoch ||
@@ -565,11 +981,11 @@ export class GroupRelayClient {
       row.server_seq <= 0 ||
       !Number.isSafeInteger(row.server_time_ms) ||
       row.server_time_ms < 0 ||
-      typeof row.payment_tx_hash !== 'string' ||
+      typeof row.payment_tx_hash !== "string" ||
       !/^0x[0-9a-f]{64}$/.test(row.payment_tx_hash)
     )
-      throw new Error('Invalid group message acknowledgement')
-    return row
+      throw new Error("Invalid group message acknowledgement");
+    return row;
   }
 
   /**
@@ -580,9 +996,9 @@ export class GroupRelayClient {
     groupIdHex: string,
     readTokenHex: string,
     afterSeq = 0,
-    limit = 100,
+    limit = 100
   ): Promise<FetchGroupMessagesResponse> {
-    const cleanGroupId = normalizeGroupId(groupIdHex)
+    const cleanGroupId = normalizeGroupId(groupIdHex);
     const response = await this.http.get<FetchGroupMessagesResponse>(
       `${this.transportUrl}/api/v1/groups/${cleanGroupId}/messages`,
       {
@@ -594,49 +1010,66 @@ export class GroupRelayClient {
           ...this.routingHeaders(),
           ...(this.subscriberTag
             ? {
-                'X-Group-Subscriber-Tag': await this.subscriberTag(
-                  cleanGroupId,
+                "X-Group-Subscriber-Tag": await this.subscriberTag(
+                  cleanGroupId
                 ),
               }
             : {}),
-          'X-Group-Read-Token': readTokenHex.trim().toLowerCase(),
+          "X-Group-Read-Token": readTokenHex.trim().toLowerCase(),
         },
-      },
-    )
-    const data = response.data
+      }
+    );
+    const data = response.data;
     if (
       data.group_id !== cleanGroupId ||
       !Number.isSafeInteger(data.epoch) ||
       data.epoch < 0 ||
       !Array.isArray(data.messages)
     )
-      throw new Error('Invalid group mailbox response')
-    return data
+      throw new Error("Invalid group mailbox response");
+    return data;
   }
 }
 
 export interface CreateGroupOnRelayMemberInput {
-  address: string
-  role?: 'admin' | 'member'
-  identityPubKeyHex: string
+  address: string;
+  role?: "admin" | "member";
+  identityPubKeyHex: string;
 }
 
 export interface CreateGroupOnRelayParams {
-  client: GroupRelayClient
-  groupName: string
-  creatorAddress: string
-  creatorIdentityPubKeyHex: string
-  members?: readonly CreateGroupOnRelayMemberInput[]
-  groupSeed?: Uint8Array
-  initialEpochSecret?: Uint8Array
+  client: GroupRelayClient;
+  groupName: string;
+  creatorAddress: string;
+  creatorIdentityPubKeyHex: string;
+  members?: readonly CreateGroupOnRelayMemberInput[];
+  groupSeed?: Uint8Array;
+  initialEpochSecret?: Uint8Array;
+  description?: string;
+  avatar?: GroupAvatar;
 }
 
 export interface CreateGroupOnRelayResult {
-  identity: GroupIdentity
-  epochKeys: GroupEpochKeys
-  roster: GroupRoster
-  epochFrame: GroupEpochFrameWire
-  epochHash: string
+  identity: GroupIdentity;
+  epochKeys: GroupEpochKeys;
+  roster: GroupRoster;
+  epochFrame: GroupEpochFrameWire;
+  epochHash: string;
+}
+
+/**
+ * The epoch admin set implied by a roster: every `role === 'admin'` member's identity key plus
+ * the immutable founder `group_pubkey` (which signs as the root authority).
+ */
+export function rosterAdminPubKeys(
+  members: readonly GroupRosterMember[],
+  groupPubKeyHex: string
+): string[] {
+  const admins = members
+    .filter((member) => member.role === "admin")
+    .map((member) => member.identityPubKeyHex);
+  if (admins.length === 0) throw new Error("Invalid group roster or name");
+  return canonicalAdminPubKeys(admins, groupPubKeyHex);
 }
 
 /**
@@ -644,80 +1077,91 @@ export interface CreateGroupOnRelayResult {
  * builds & encrypts the initial member roster, signs epoch 0, and publishes it to the relay.
  */
 export function prepareGroupCreation(
-  params: CreateGroupOnRelayParams,
+  params: CreateGroupOnRelayParams
 ): CreateGroupOnRelayResult {
-  const groupName = canonicalGroupName(params.groupName)
-  const identity = deriveGroupIdentity(params.groupSeed ?? randomBytes(32))
-  const epochSecret = params.initialEpochSecret ?? randomBytes(32)
-  const epochKeys = deriveEpochKeys(epochSecret, identity.groupIdHex, 0)
+  const groupName = canonicalGroupName(params.groupName);
+  const identity = deriveGroupIdentity(params.groupSeed ?? randomBytes(32));
+  const epochSecret = params.initialEpochSecret ?? randomBytes(32);
+  const epochKeys = deriveEpochKeys(epochSecret, identity.groupIdHex, 0);
 
-  const seenAddresses = new Set<string>()
-  const rosterMembers: GroupRosterMember[] = []
+  const seenAddresses = new Set<string>();
+  const rosterMembers: GroupRosterMember[] = [];
 
   const addRosterMember = (
     addressRaw: string,
-    role: 'admin' | 'member',
-    identityPubKeyHex: string,
+    role: "admin" | "member",
+    identityPubKeyHex: string
   ) => {
-    const address = addressRaw.trim().toLowerCase()
+    const address = addressRaw.trim().toLowerCase();
     if (!address || directoryAddress(identityPubKeyHex) !== address)
-      throw new Error('Group member identity mismatch')
-    if (seenAddresses.has(address)) return
-    seenAddresses.add(address)
-    const index = rosterMembers.length
+      throw new Error("Group member identity mismatch");
+    if (seenAddresses.has(address)) return;
+    seenAddresses.add(address);
+    const index = rosterMembers.length;
     const epochSigningPubKeyHex = bytesToHex(
       deriveIdentityMemberEpochPublicKey(
         hexToBytes(identityPubKeyHex),
         identity.groupIdHex,
-        0,
-      ),
-    )
+        0
+      )
+    );
     rosterMembers.push({
       index,
       address,
       epochSigningPubKeyHex,
       identityPubKeyHex,
       role,
-    })
-  }
+    });
+  };
 
   addRosterMember(
     params.creatorAddress,
-    'admin',
-    params.creatorIdentityPubKeyHex,
-  )
+    "admin",
+    params.creatorIdentityPubKeyHex
+  );
   for (const entry of params.members ?? []) {
     addRosterMember(
       entry.address,
-      entry.role ?? 'member',
-      entry.identityPubKeyHex,
-    )
+      entry.role ?? "member",
+      entry.identityPubKeyHex
+    );
   }
 
-  if (
-    rosterMembers.length > 256 ||
-    rosterMembers.filter(member => member.role === 'admin').length !== 1
-  )
-    throw new Error('Invalid group roster or name')
+  const adminPubKeys = rosterAdminPubKeys(
+    rosterMembers,
+    identity.groupPubKeyHex
+  );
   const roster: GroupRoster = {
     epoch: 0,
     groupName,
     homeRelay: params.client.relayUrl,
     members: rosterMembers,
-  }
+    ...(params.description === undefined
+      ? {}
+      : { description: params.description }),
+    ...(params.avatar === undefined ? {} : { avatar: params.avatar }),
+  };
 
-  const encryptedRoster = encryptGroupRoster(roster, epochKeys)
+  const encryptedRoster = encryptGroupRoster(roster, epochKeys);
   const epochFrame = signEpochFrame({
     groupIdHex: identity.groupIdHex,
     groupPubKeyHex: identity.groupPubKeyHex,
     epoch: 0,
-    prevEpochHashHex: '00'.repeat(32),
+    prevEpochHashHex: "00".repeat(32),
     epochKeys,
     encryptedRoster,
     authorityPrivateKey: identity.groupSecretKey,
-  })
+    adminPubKeys,
+    adminRecoveryBoxes: buildAdminRecoveryBoxes({
+      groupIdHex: identity.groupIdHex,
+      epoch: 0,
+      prevEpochHashHex: "00".repeat(32),
+      epochSecret,
+      adminPubKeys,
+    }),
+  });
 
-  const epochHash = epochFrame.epoch_hash!
+  const epochHash = epochFrame.epoch_hash!;
 
   return {
     identity,
@@ -728,34 +1172,42 @@ export function prepareGroupCreation(
       epoch_hash: epochHash,
     },
     epochHash,
-  }
+  };
 }
 
 export interface RotateGroupEpochOnRelayParams {
-  client: GroupRelayClient
-  groupIdHex: string
-  groupPubKeyHex?: string
-  prevEpoch: number
-  prevEpochHashHex: string
-  prevEpochSecret: Uint8Array
-  nextEpochSecret?: Uint8Array
-  freshEntropy?: Uint8Array
-  groupName: string
-  members: readonly CreateGroupOnRelayMemberInput[]
-  authorityPrivateKey: Uint8Array
+  client: GroupRelayClient;
+  groupIdHex: string;
+  groupPubKeyHex?: string;
+  prevEpoch: number;
+  prevEpochHashHex: string;
+  prevEpochSecret: Uint8Array;
+  nextEpochSecret?: Uint8Array;
+  freshEntropy?: Uint8Array;
+  groupName: string;
+  members: readonly CreateGroupOnRelayMemberInput[];
+  /** The signing admin's key: the founder's group root key, or a co-admin's identity key. */
+  authorityPrivateKey: Uint8Array;
+  /** The previous epoch's admin set; required so a co-admin cannot change it. */
+  prevAdminPubKeys?: readonly string[];
+  description?: string;
+  avatar?: GroupAvatar;
 }
 
 export interface RotateGroupEpochOnRelayResult {
-  epoch: number
-  epochSecret: Uint8Array
-  epochSecretHex: string
-  epochKeys: GroupEpochKeys
-  roster: GroupRoster
-  epochFrame: GroupEpochFrameWire
-  epochHash: string
+  epoch: number;
+  epochSecret: Uint8Array;
+  epochSecretHex: string;
+  epochKeys: GroupEpochKeys;
+  roster: GroupRoster;
+  epochFrame: GroupEpochFrameWire;
+  epochHash: string;
 }
 
 /**
+ * @deprecated Root-only derivation; co-admins cannot compute it. Rotations now draw a fresh
+ * random successor secret and seal it to every admin in the outer `admin_recovery_boxes`.
+ *
  * The secret of the epoch that follows `prevEpochHashHex`. It mixes entropy that only the
  * founding administrator's key can produce into the previous secret, so a removed member (who
  * knows the previous secret but not the administrator key) cannot derive it, while every device
@@ -764,31 +1216,31 @@ export interface RotateGroupEpochOnRelayResult {
  * loses can therefore open and adopt the winning certificate instead of being stuck behind it.
  */
 export function deriveAdminEpochSecret(params: {
-  authorityPrivateKey: Uint8Array
-  groupIdHex: string
-  prevEpochSecret: Uint8Array
-  prevEpochHashHex: string
-  nextEpoch: number
+  authorityPrivateKey: Uint8Array;
+  groupIdHex: string;
+  prevEpochSecret: Uint8Array;
+  prevEpochHashHex: string;
+  nextEpoch: number;
 }): Uint8Array {
-  const cleanGroupId = normalizeGroupId(params.groupIdHex)
-  const prevHash = hexToBytes(params.prevEpochHashHex)
+  const cleanGroupId = normalizeGroupId(params.groupIdHex);
+  const prevHash = hexToBytes(params.prevEpochHashHex);
   if (params.authorityPrivateKey.length !== 32 || prevHash.length !== 32)
-    throw new Error('Invalid group rotation authority input')
+    throw new Error("Invalid group rotation authority input");
   const entropy = hkdf(
     sha256,
     params.authorityPrivateKey,
     concatBytes(hexToBytes(cleanGroupId), prevHash),
     new TextEncoder().encode(
-      `frank-group-admin-rotation-v1:${params.nextEpoch}`,
+      `frank-group-admin-rotation-v1:${params.nextEpoch}`
     ),
-    32,
-  )
+    32
+  );
   return deriveNextEpochSecret(
     params.prevEpochSecret,
     cleanGroupId,
     params.nextEpoch,
-    entropy,
-  )
+    entropy
+  );
 }
 
 /**
@@ -797,11 +1249,17 @@ export function deriveAdminEpochSecret(params: {
  * to the relay with `If-Match: prevEpochHashHex` Compare-And-Swap protection.
  */
 export function prepareGroupEpochRotation(
-  params: RotateGroupEpochOnRelayParams,
+  params: RotateGroupEpochOnRelayParams
 ): RotateGroupEpochOnRelayResult {
-  const groupName = canonicalGroupName(params.groupName)
-  const cleanGroupId = normalizeGroupId(params.groupIdHex)
-  const nextEpoch = params.prevEpoch + 1
+  const groupName = canonicalGroupName(params.groupName);
+  const cleanGroupId = normalizeGroupId(params.groupIdHex);
+  const nextEpoch = params.prevEpoch + 1;
+  const signerPubKeyHex = bytesToHex(
+    secp256k1.getPublicKey(params.authorityPrivateKey, true)
+  );
+  const groupPubKeyHex = (
+    params.groupPubKeyHex ?? signerPubKeyHex
+  ).toLowerCase();
   const nextEpochSecret =
     params.nextEpochSecret ??
     (params.freshEntropy
@@ -809,68 +1267,89 @@ export function prepareGroupEpochRotation(
           params.prevEpochSecret,
           cleanGroupId,
           nextEpoch,
-          params.freshEntropy,
+          params.freshEntropy
         )
-      : deriveAdminEpochSecret({
+      : signerPubKeyHex === groupPubKeyHex
+      ? deriveAdminEpochSecret({
           authorityPrivateKey: params.authorityPrivateKey,
           groupIdHex: cleanGroupId,
           prevEpochSecret: params.prevEpochSecret,
           prevEpochHashHex: params.prevEpochHashHex,
           nextEpoch,
-        }))
-  const epochKeys = deriveEpochKeys(nextEpochSecret, cleanGroupId, nextEpoch)
+        })
+      : randomBytes(32));
+  const epochKeys = deriveEpochKeys(nextEpochSecret, cleanGroupId, nextEpoch);
 
-  const seenAddresses = new Set<string>()
-  const rosterMembers: GroupRosterMember[] = []
+  const seenAddresses = new Set<string>();
+  const rosterMembers: GroupRosterMember[] = [];
   for (const entry of params.members) {
-    const address = entry.address.trim().toLowerCase()
+    const address = entry.address.trim().toLowerCase();
     if (!address || directoryAddress(entry.identityPubKeyHex) !== address)
-      throw new Error('Group member identity mismatch')
-    if (seenAddresses.has(address)) continue
-    seenAddresses.add(address)
-    const index = rosterMembers.length
-    const role = entry.role ?? 'member'
-    const identityPubKeyHex = entry.identityPubKeyHex
+      throw new Error("Group member identity mismatch");
+    if (seenAddresses.has(address)) continue;
+    seenAddresses.add(address);
+    const index = rosterMembers.length;
+    const role = entry.role ?? "member";
+    const identityPubKeyHex = entry.identityPubKeyHex;
     const epochSigningPubKeyHex = bytesToHex(
       deriveIdentityMemberEpochPublicKey(
         hexToBytes(identityPubKeyHex),
         cleanGroupId,
-        nextEpoch,
-      ),
-    )
+        nextEpoch
+      )
+    );
     rosterMembers.push({
       index,
       address,
       epochSigningPubKeyHex,
       identityPubKeyHex,
       role,
-    })
+    });
   }
 
-  if (
-    rosterMembers.length > 256 ||
-    rosterMembers.filter(member => member.role === 'admin').length !== 1
-  )
-    throw new Error('Invalid group roster or name')
+  if (rosterMembers.length > 256)
+    throw new Error("Invalid group roster or name");
+  const adminPubKeys = rosterAdminPubKeys(rosterMembers, groupPubKeyHex);
+  if (signerPubKeyHex !== groupPubKeyHex) {
+    // Only the founder may change the admin set.
+    if (
+      !params.prevAdminPubKeys ||
+      canonicalAdminPubKeys(params.prevAdminPubKeys).join() !==
+        adminPubKeys.join()
+    )
+      throw new Error("Only the founder may change group admins");
+  }
   const roster: GroupRoster = {
     epoch: nextEpoch,
     groupName,
     homeRelay: params.client.relayUrl,
     members: rosterMembers,
-  }
+    ...(params.description === undefined
+      ? {}
+      : { description: params.description }),
+    ...(params.avatar === undefined ? {} : { avatar: params.avatar }),
+  };
 
-  const encryptedRoster = encryptGroupRoster(roster, epochKeys)
+  const encryptedRoster = encryptGroupRoster(roster, epochKeys);
   const epochFrame = signEpochFrame({
     groupIdHex: cleanGroupId,
-    groupPubKeyHex: params.groupPubKeyHex,
+    groupPubKeyHex,
     epoch: nextEpoch,
     prevEpochHashHex: params.prevEpochHashHex,
     epochKeys,
     encryptedRoster,
     authorityPrivateKey: params.authorityPrivateKey,
-  })
+    adminPubKeys,
+    adminRecoveryBoxes: buildAdminRecoveryBoxes({
+      groupIdHex: cleanGroupId,
+      epoch: nextEpoch,
+      prevEpochHashHex: params.prevEpochHashHex,
+      epochSecret: nextEpochSecret,
+      adminPubKeys,
+    }),
+  });
 
-  const epochHash = epochFrame.epoch_hash!
+  const epochHash = epochFrame.epoch_hash!;
 
   return {
     epoch: nextEpoch,
@@ -883,15 +1362,15 @@ export function prepareGroupEpochRotation(
       epoch_hash: epochHash,
     },
     epochHash,
-  }
+  };
 }
 
 /** Normalize the signed certificate carried by invitations and membership controls. */
 export function groupEpochCertificate(
-  frame: GroupEpochFrameWire,
+  frame: GroupEpochFrameWire
 ): GroupEpochCertificate {
   if (!frame.group_pubkey || !frame.epoch_hash)
-    throw new Error('Missing signed group epoch certificate')
+    throw new Error("Missing signed group epoch certificate");
   return {
     epoch: frame.epoch,
     group_pubkey: frame.group_pubkey,
@@ -901,50 +1380,68 @@ export function groupEpochCertificate(
     encrypted_roster: frame.encrypted_roster,
     authority_sig: frame.authority_sig,
     epoch_hash: frame.epoch_hash,
-  }
+    admin_pubkeys: [...frame.admin_pubkeys],
+    signer_pubkey: frame.signer_pubkey,
+    admin_recovery_boxes: frame.admin_recovery_boxes.map((box) => ({ ...box })),
+  };
+}
+
+/** Compact headers for `0..e-1` plus the full certificate for `e`, as a welcome bundles them. */
+export function groupEpochCertificateBundle(
+  chain: readonly GroupEpochFrameWire[]
+): {
+  epochFrame: GroupEpochCertificate;
+  epochHeaders: GroupEpochAuthorityHeaderWire[];
+} {
+  const target = chain[chain.length - 1];
+  if (!target) throw new Error("Missing signed group epoch certificate");
+  return {
+    epochFrame: groupEpochCertificate(target),
+    epochHeaders: chain.slice(0, -1).map(epochAuthorityHeader),
+  };
 }
 
 /** Only authenticated group metadata can become a local roster. */
 export function openGroupEpochCertificate(params: {
-  groupIdHex: string
-  groupPubKeyHex: string
-  epochSecretHex: string
-  certificate: GroupEpochCertificate
-  expectedPreviousHash?: string
-  expectedEpoch?: number
+  groupIdHex: string;
+  groupPubKeyHex: string;
+  epochSecretHex: string;
+  certificate: GroupEpochCertificate;
+  expectedPreviousHash?: string;
+  expectedEpoch?: number;
 }): { roster: GroupRoster; epochKeys: GroupEpochKeys } {
-  const cert = params.certificate
+  const cert = params.certificate;
   if (!verifyEpochFrame(cert, params.groupIdHex, params.groupPubKeyHex))
-    throw new Error('Invalid group epoch certificate')
+    throw new Error("Invalid group epoch certificate");
   if (
     params.expectedPreviousHash !== undefined &&
     cert.prev_epoch_hash !== params.expectedPreviousHash
   )
-    throw new Error('Group epoch predecessor mismatch')
+    throw new Error("Group epoch predecessor mismatch");
   if (params.expectedEpoch !== undefined && cert.epoch !== params.expectedEpoch)
-    throw new Error('Group epoch sequence mismatch')
+    throw new Error("Group epoch sequence mismatch");
   const epochKeys = deriveEpochKeys(
     hexToBytes(params.epochSecretHex),
     params.groupIdHex,
-    cert.epoch,
-  )
+    cert.epoch
+  );
   if (
     cert.write_pubkey !== epochKeys.writeKeyPair.publicKeyHex ||
     cert.read_token_hash !== epochKeys.readTokenHashHex
   )
-    throw new Error('Group epoch secret does not match certificate')
-  const roster = decryptGroupRoster(cert.encrypted_roster, epochKeys)
+    throw new Error("Group epoch secret does not match certificate");
+  const roster = decryptGroupRoster(cert.encrypted_roster, epochKeys);
   if (canonicalGroupName(roster.groupName) !== roster.groupName)
-    throw new Error('Invalid group name')
+    throw new Error("Invalid group name");
   if (
-    typeof roster.homeRelay !== 'string' ||
+    typeof roster.homeRelay !== "string" ||
     normalizeGroupRelayOrigin(roster.homeRelay) !== roster.homeRelay
   )
-    throw new Error('Invalid group relay URL')
+    throw new Error("Invalid group relay URL");
   if (!roster.members.length || roster.members.length > 256)
-    throw new Error('Invalid group roster size')
+    throw new Error("Invalid group roster size");
   const addresses = new Set<string>(),
-    indices = new Set<number>()
+    indices = new Set<number>();
   for (const member of roster.members) {
     if (
       !Number.isInteger(member.index) ||
@@ -952,61 +1449,68 @@ export function openGroupEpochCertificate(params: {
       member.index > 255 ||
       indices.has(member.index)
     )
-      throw new Error('Invalid group member index')
-    indices.add(member.index)
-    const address = directoryAddress(member.identityPubKeyHex)
+      throw new Error("Invalid group member index");
+    indices.add(member.index);
+    const address = directoryAddress(member.identityPubKeyHex);
     if (member.address !== address || addresses.has(address))
-      throw new Error('Group member identity mismatch')
-    addresses.add(address)
+      throw new Error("Group member identity mismatch");
+    addresses.add(address);
     const expected = bytesToHex(
       deriveIdentityMemberEpochPublicKey(
         hexToBytes(member.identityPubKeyHex),
         params.groupIdHex,
-        cert.epoch,
-      ),
-    )
+        cert.epoch
+      )
+    );
     if (expected !== member.epochSigningPubKeyHex)
-      throw new Error('Group member signing key mismatch')
+      throw new Error("Group member signing key mismatch");
   }
-  if (roster.members.filter(member => member.role === 'admin').length !== 1)
-    throw new Error('Group must have one founding administrator')
-  return { roster, epochKeys }
+  const rosterAdmins = roster.members
+    .filter((member) => member.role === "admin")
+    .map((member) => member.identityPubKeyHex.toLowerCase());
+  if (
+    rosterAdmins.length === 0 ||
+    canonicalAdminPubKeys(rosterAdmins, params.groupPubKeyHex).join() !==
+      cert.admin_pubkeys.join()
+  )
+    throw new Error("Group administrators do not match the signed admin set");
+  return { roster, epochKeys };
 }
 
 /** Convenience publication for hosts that already own their durability boundary. */
 export async function createGroupOnRelay(
-  params: CreateGroupOnRelayParams,
+  params: CreateGroupOnRelayParams
 ): Promise<CreateGroupOnRelayResult> {
-  const prepared = prepareGroupCreation(params)
+  const prepared = prepareGroupCreation(params);
   await params.client.publishEpoch(
     prepared.identity.groupIdHex,
-    prepared.epochFrame,
-  )
-  return prepared
+    prepared.epochFrame
+  );
+  return prepared;
 }
 export async function rotateGroupEpochOnRelay(
-  params: RotateGroupEpochOnRelayParams,
+  params: RotateGroupEpochOnRelayParams
 ): Promise<RotateGroupEpochOnRelayResult> {
-  const prepared = prepareGroupEpochRotation(params)
+  const prepared = prepareGroupEpochRotation(params);
   await params.client.publishEpoch(
     params.groupIdHex,
     prepared.epochFrame,
-    params.prevEpochHashHex,
-  )
-  return prepared
+    params.prevEpochHashHex
+  );
+  return prepared;
 }
 
 /** Only the founding administrator's self-mailbox carries this scoped group capability. */
 export function groupAdminSecretMatches(
   secretHex: string,
-  publicKeyHex: string,
+  publicKeyHex: string
 ): boolean {
   try {
     return (
       bytesToHex(secp256k1.getPublicKey(hexToBytes(secretHex), true)) ===
       publicKeyHex
-    )
+    );
   } catch {
-    return false
+    return false;
   }
 }

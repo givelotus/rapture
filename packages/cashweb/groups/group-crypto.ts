@@ -1,94 +1,104 @@
-import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
-import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { hkdf } from '@noble/hashes/hkdf.js'
-import { sha256 } from '@noble/hashes/sha256.js'
-import { tweakAddPublicKey } from '@frank/nakamoto/curve'
-import { randomBytes } from '@frank/crypto-box'
+import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha256.js";
+import { tweakAddPublicKey } from "@frank/nakamoto/curve";
+import { randomBytes } from "@frank/crypto-box";
 
 const SECP256K1_N =
-  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
+  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
-export const GROUP_ID_DOMAIN = 'frank-group-v1'
-export const GROUP_IDENTIFIER_PREFIX = 'group:'
-export const GROUP_EPOCH_SIGN_DOMAIN = 'frank-group-epoch-v1'
-export const GROUP_MSG_WRITE_SIGN_DOMAIN = 'frank-group-msg-v1'
-export const GROUP_INNER_MSG_SIGN_DOMAIN = 'frank-group-inner-msg-v1'
-export const GROUP_MSG_AEAD_DOMAIN = 'frank-group-aead-v1'
-export const GROUP_ROSTER_AEAD_DOMAIN = 'frank-group-roster-v1'
+export const GROUP_ID_DOMAIN = "frank-group-v1";
+export const GROUP_IDENTIFIER_PREFIX = "group:";
+export const GROUP_EPOCH_SIGN_DOMAIN = "frank-group-epoch-v2";
+export const GROUP_ADMIN_RECOVERY_DOMAIN = "frank-group-admin-recovery-v1";
+export const GROUP_INVITE_KEY_DOMAIN = "frank-group-invite-key-v1";
+export const GROUP_INVITE_ID_DOMAIN = "frank-group-invite-id-v1";
+export const GROUP_INVITE_PROOF_DOMAIN = "frank-group-invite-proof-v1";
+export const GROUP_JOIN_REQUEST_DOMAIN = "frank-group-join-request-v1";
+export const GROUP_ADMIN_REQUEST_DOMAIN = "frank-group-admin-request-v1";
+/** Most admins one epoch may name. */
+export const MAX_GROUP_ADMINS = 16;
+export const GROUP_DESCRIPTION_MAX_CHARS = 512;
+export const GROUP_AVATAR_MAX_BYTES = 24 * 1024;
+export const GROUP_MSG_WRITE_SIGN_DOMAIN = "frank-group-msg-v1";
+export const GROUP_INNER_MSG_SIGN_DOMAIN = "frank-group-inner-msg-v1";
+export const GROUP_MSG_AEAD_DOMAIN = "frank-group-aead-v1";
+export const GROUP_ROSTER_AEAD_DOMAIN = "frank-group-roster-v1";
 
-const utf8Encoder = new TextEncoder()
-const utf8Decoder = new TextDecoder()
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
 
 export function bytesToHex(bytes: Uint8Array): string {
-  let out = ''
+  let out = "";
   for (let i = 0; i < bytes.length; i += 1) {
-    out += (bytes[i] ?? 0).toString(16).padStart(2, '0')
+    out += (bytes[i] ?? 0).toString(16).padStart(2, "0");
   }
-  return out
+  return out;
 }
 
 export function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.trim().replace(/^0x/i, '').toLowerCase()
+  const clean = hex.trim().replace(/^0x/i, "").toLowerCase();
   if (clean.length % 2 !== 0 || !/^[0-9a-f]*$/.test(clean)) {
-    throw new Error(`Invalid hex string (length ${clean.length})`)
+    throw new Error(`Invalid hex string (length ${clean.length})`);
   }
-  const out = new Uint8Array(clean.length / 2)
+  const out = new Uint8Array(clean.length / 2);
   for (let i = 0; i < out.length; i += 1) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16)
+    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
   }
-  return out
+  return out;
 }
 
 function concatBytes(...parts: Uint8Array[]): Uint8Array {
-  let total = 0
-  for (const part of parts) total += part.length
-  const out = new Uint8Array(total)
-  let offset = 0
+  let total = 0;
+  for (const part of parts) total += part.length;
+  const out = new Uint8Array(total);
+  let offset = 0;
   for (const part of parts) {
-    out.set(part, offset)
-    offset += part.length
+    out.set(part, offset);
+    offset += part.length;
   }
-  return out
+  return out;
 }
 
 function u64Be(value: number): Uint8Array {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new Error(`Invalid non-negative integer for u64: ${value}`)
+    throw new Error(`Invalid non-negative integer for u64: ${value}`);
   }
-  const buf = new Uint8Array(8)
-  const view = new DataView(buf.buffer)
-  const hi = Math.floor(value / 0x100000000)
-  const lo = value >>> 0
-  view.setUint32(0, hi, false)
-  view.setUint32(4, lo, false)
-  return buf
+  const buf = new Uint8Array(8);
+  const view = new DataView(buf.buffer);
+  const hi = Math.floor(value / 0x100000000);
+  const lo = value >>> 0;
+  view.setUint32(0, hi, false);
+  view.setUint32(4, lo, false);
+  return buf;
 }
 
 function u32Be(value: number): Uint8Array {
   if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
-    throw new Error(`Invalid u32: ${value}`)
+    throw new Error(`Invalid u32: ${value}`);
   }
-  const buf = new Uint8Array(4)
-  new DataView(buf.buffer).setUint32(0, value >>> 0, false)
-  return buf
+  const buf = new Uint8Array(4);
+  new DataView(buf.buffer).setUint32(0, value >>> 0, false);
+  return buf;
 }
 
 function bytesToBigInt(bytes: Uint8Array): bigint {
-  let acc = 0n
+  let acc = 0n;
   for (let i = 0; i < bytes.length; i += 1) {
-    acc = (acc << 8n) | BigInt(bytes[i] ?? 0)
+    acc = (acc << 8n) | BigInt(bytes[i] ?? 0);
   }
-  return acc
+  return acc;
 }
 
 function bigIntTo32Bytes(value: bigint): Uint8Array {
-  const out = new Uint8Array(32)
-  let rem = value
+  const out = new Uint8Array(32);
+  let rem = value;
   for (let i = 31; i >= 0; i -= 1) {
-    out[i] = Number(rem & 0xffn)
-    rem >>= 8n
+    out[i] = Number(rem & 0xffn);
+    rem >>= 8n;
   }
-  return out
+  return out;
 }
 
 /**
@@ -96,35 +106,35 @@ function bigIntTo32Bytes(value: bigint): Uint8Array {
  */
 export function normalizeSecp256k1Scalar(material32: Uint8Array): Uint8Array {
   if (material32.length !== 32) {
-    throw new Error(`Expected 32 bytes for scalar, got ${material32.length}`)
+    throw new Error(`Expected 32 bytes for scalar, got ${material32.length}`);
   }
-  const raw = bytesToBigInt(material32)
-  const scalar = (raw % (SECP256K1_N - 1n)) + 1n
-  return bigIntTo32Bytes(scalar)
+  const raw = bytesToBigInt(material32);
+  const scalar = (raw % (SECP256K1_N - 1n)) + 1n;
+  return bigIntTo32Bytes(scalar);
 }
 
 export function formatGroupIdentifier(groupIdHex: string): string {
   const clean = groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
+    .replace(/^group:/i, "")
+    .toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(clean)) {
-    throw new Error(`groupIdHex must be 64 hex chars, got: ${groupIdHex}`)
+    throw new Error(`groupIdHex must be 64 hex chars, got: ${groupIdHex}`);
   }
-  return `${GROUP_IDENTIFIER_PREFIX}${clean}`
+  return `${GROUP_IDENTIFIER_PREFIX}${clean}`;
 }
 
 export function isGroupIdentifier(value: string | undefined | null): boolean {
-  if (typeof value !== 'string') return false
-  const trimmed = value.trim().toLowerCase()
-  if (!trimmed.startsWith(GROUP_IDENTIFIER_PREFIX)) return false
-  const hex = trimmed.slice(GROUP_IDENTIFIER_PREFIX.length)
-  return /^[0-9a-f]{64}$/.test(hex)
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed.startsWith(GROUP_IDENTIFIER_PREFIX)) return false;
+  const hex = trimmed.slice(GROUP_IDENTIFIER_PREFIX.length);
+  return /^[0-9a-f]{64}$/.test(hex);
 }
 
 export function parseGroupIdentifier(value: string): string | null {
-  if (!isGroupIdentifier(value)) return null
-  return value.trim().toLowerCase().slice(GROUP_IDENTIFIER_PREFIX.length)
+  if (!isGroupIdentifier(value)) return null;
+  return value.trim().toLowerCase().slice(GROUP_IDENTIFIER_PREFIX.length);
 }
 
 /**
@@ -134,63 +144,63 @@ export function parseGroupIdentifier(value: string): string | null {
 /** Shared-group namespace: ordinary direct claims never acquire ownership here. */
 export function isGroupConversationId(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  )
+    value
+  );
 }
 
 export function groupConversationUuid(groupIdHex: string): string {
   const clean = groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
+    .replace(/^group:/i, "")
+    .toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(clean)) {
-    throw new Error(`Invalid groupIdHex: ${groupIdHex}`)
+    throw new Error(`Invalid groupIdHex: ${groupIdHex}`);
   }
   const digest = sha256(
     concatBytes(
-      utf8Encoder.encode('frank-group-conversation-uuid-v1:'),
-      hexToBytes(clean),
-    ),
-  )
-  const b = new Uint8Array(digest.slice(0, 16))
-  b[6] = ((b[6] ?? 0) & 0x0f) | 0x80 // version 8: reserved shared-group namespace
-  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80 // RFC 4122 variant
-  const hex = bytesToHex(b)
+      utf8Encoder.encode("frank-group-conversation-uuid-v1:"),
+      hexToBytes(clean)
+    )
+  );
+  const b = new Uint8Array(digest.slice(0, 16));
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x80; // version 8: reserved shared-group namespace
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80; // RFC 4122 variant
+  const hex = bytesToHex(b);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(
     12,
-    16,
-  )}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+    16
+  )}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 export interface GroupIdentity {
-  readonly groupSecretKey: Uint8Array
-  readonly groupSecretKeyHex: string
-  readonly groupPubKey: Uint8Array
-  readonly groupPubKeyHex: string
-  readonly groupIdBytes: Uint8Array
-  readonly groupIdHex: string
-  readonly groupIdentifier: string
-  readonly conversationId: string
+  readonly groupSecretKey: Uint8Array;
+  readonly groupSecretKeyHex: string;
+  readonly groupPubKey: Uint8Array;
+  readonly groupPubKeyHex: string;
+  readonly groupIdBytes: Uint8Array;
+  readonly groupIdHex: string;
+  readonly groupIdentifier: string;
+  readonly conversationId: string;
 }
 
 /**
  * Derives the group root keypair $(k_G, P_G)$ and $\text{group\_id} = \text{SHA256}(\text{"frank-group-v1"} \parallel P_G)$.
  */
 export function deriveGroupIdentity(
-  groupSeed: Uint8Array = randomBytes(32),
+  groupSeed: Uint8Array = randomBytes(32)
 ): GroupIdentity {
   if (groupSeed.length !== 32) {
-    throw new Error(`groupSeed must be 32 bytes, got ${groupSeed.length}`)
+    throw new Error(`groupSeed must be 32 bytes, got ${groupSeed.length}`);
   }
-  const groupSecretKey = normalizeSecp256k1Scalar(groupSeed)
-  const groupPubKey = secp256k1.getPublicKey(groupSecretKey, true)
-  const groupPubKeyHex = bytesToHex(groupPubKey)
+  const groupSecretKey = normalizeSecp256k1Scalar(groupSeed);
+  const groupPubKey = secp256k1.getPublicKey(groupSecretKey, true);
+  const groupPubKeyHex = bytesToHex(groupPubKey);
   const groupIdBytes = sha256(
-    concatBytes(utf8Encoder.encode(GROUP_ID_DOMAIN), groupPubKey),
-  )
-  const groupIdHex = bytesToHex(groupIdBytes)
-  const groupIdentifier = formatGroupIdentifier(groupIdHex)
-  const conversationId = groupConversationUuid(groupIdHex)
+    concatBytes(utf8Encoder.encode(GROUP_ID_DOMAIN), groupPubKey)
+  );
+  const groupIdHex = bytesToHex(groupIdBytes);
+  const groupIdentifier = formatGroupIdentifier(groupIdHex);
+  const conversationId = groupConversationUuid(groupIdHex);
   return {
     groupSecretKey,
     groupSecretKeyHex: bytesToHex(groupSecretKey),
@@ -200,47 +210,47 @@ export function deriveGroupIdentity(
     groupIdHex,
     groupIdentifier,
     conversationId,
-  }
+  };
 }
 
 export function computeGroupIdFromPubKey(
-  groupPubKey: Uint8Array | string,
+  groupPubKey: Uint8Array | string
 ): string {
   const pubBytes =
-    typeof groupPubKey === 'string' ? hexToBytes(groupPubKey) : groupPubKey
+    typeof groupPubKey === "string" ? hexToBytes(groupPubKey) : groupPubKey;
   if (pubBytes.length !== 33) {
     throw new Error(
-      `Expected 33-byte compressed groupPubKey, got ${pubBytes.length}`,
-    )
+      `Expected 33-byte compressed groupPubKey, got ${pubBytes.length}`
+    );
   }
   return bytesToHex(
-    sha256(concatBytes(utf8Encoder.encode(GROUP_ID_DOMAIN), pubBytes)),
-  )
+    sha256(concatBytes(utf8Encoder.encode(GROUP_ID_DOMAIN), pubBytes))
+  );
 }
 
 export interface GroupKeyPair {
-  readonly privateKey: Uint8Array
-  readonly privateKeyHex: string
-  readonly publicKey: Uint8Array
-  readonly publicKeyHex: string
+  readonly privateKey: Uint8Array;
+  readonly privateKeyHex: string;
+  readonly publicKey: Uint8Array;
+  readonly publicKeyHex: string;
 }
 
 export interface GroupEpochKeys {
-  readonly groupIdHex: string
-  readonly epoch: number
-  readonly epochSecret: Uint8Array
-  readonly epochSecretHex: string
+  readonly groupIdHex: string;
+  readonly epoch: number;
+  readonly epochSecret: Uint8Array;
+  readonly epochSecretHex: string;
   /** $K_e = \text{HKDF-SHA256}(S_e, \text{group\_id}, \text{"frank-group-enc:"} \parallel e)$ */
-  readonly encryptionKey: Uint8Array
-  readonly encryptionKeyHex: string
+  readonly encryptionKey: Uint8Array;
+  readonly encryptionKeyHex: string;
   /** $w_e = \text{HKDF-SHA256}(S_e, \text{group\_id}, \text{"frank-group-write:"} \parallel e)$, $W_{G,e} = w_e \cdot G$ */
-  readonly writeKeyPair: GroupKeyPair
+  readonly writeKeyPair: GroupKeyPair;
   /** $R_e = \text{HKDF-SHA256}(S_e, \text{group\_id}, \text{"frank-group-read:"} \parallel e)$ */
-  readonly readToken: Uint8Array
-  readonly readTokenHex: string
+  readonly readToken: Uint8Array;
+  readonly readTokenHex: string;
   /** $\text{SHA256}(R_e)$ stored in the relay's `G_meta` epoch frame */
-  readonly readTokenHash: Uint8Array
-  readonly readTokenHashHex: string
+  readonly readTokenHash: Uint8Array;
+  readonly readTokenHashHex: string;
 }
 
 /**
@@ -250,21 +260,21 @@ export interface GroupEpochKeys {
 export function deriveEpochKeys(
   epochSecret: Uint8Array,
   groupIdHex: string,
-  epoch: number,
+  epoch: number
 ): GroupEpochKeys {
   if (epochSecret.length !== 32) {
-    throw new Error(`epochSecret must be 32 bytes, got ${epochSecret.length}`)
+    throw new Error(`epochSecret must be 32 bytes, got ${epochSecret.length}`);
   }
   if (!Number.isSafeInteger(epoch) || epoch < 0) {
-    throw new Error(`epoch must be a non-negative integer, got ${epoch}`)
+    throw new Error(`epoch must be a non-negative integer, got ${epoch}`);
   }
   const cleanGroupId = groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
-  const groupIdBytes = hexToBytes(cleanGroupId)
+    .replace(/^group:/i, "")
+    .toLowerCase();
+  const groupIdBytes = hexToBytes(cleanGroupId);
   if (groupIdBytes.length !== 32) {
-    throw new Error(`groupIdHex must decode to 32 bytes`)
+    throw new Error(`groupIdHex must decode to 32 bytes`);
   }
 
   const encryptionKey = hkdf(
@@ -272,26 +282,26 @@ export function deriveEpochKeys(
     epochSecret,
     groupIdBytes,
     utf8Encoder.encode(`frank-group-enc:${epoch}`),
-    32,
-  )
+    32
+  );
   const rawWriteSecret = hkdf(
     sha256,
     epochSecret,
     groupIdBytes,
     utf8Encoder.encode(`frank-group-write:${epoch}`),
-    32,
-  )
-  const writePrivateKey = normalizeSecp256k1Scalar(rawWriteSecret)
-  const writePublicKey = secp256k1.getPublicKey(writePrivateKey, true)
+    32
+  );
+  const writePrivateKey = normalizeSecp256k1Scalar(rawWriteSecret);
+  const writePublicKey = secp256k1.getPublicKey(writePrivateKey, true);
 
   const readToken = hkdf(
     sha256,
     epochSecret,
     groupIdBytes,
     utf8Encoder.encode(`frank-group-read:${epoch}`),
-    32,
-  )
-  const readTokenHash = sha256(readToken)
+    32
+  );
+  const readTokenHash = sha256(readToken);
 
   return {
     groupIdHex: cleanGroupId,
@@ -310,7 +320,7 @@ export function deriveEpochKeys(
     readTokenHex: bytesToHex(readToken),
     readTokenHash,
     readTokenHashHex: bytesToHex(readTokenHash),
-  }
+  };
 }
 
 /**
@@ -321,48 +331,44 @@ export function deriveNextEpochSecret(
   prevEpochSecret: Uint8Array,
   groupIdHex: string,
   nextEpoch: number,
-  freshEntropy?: Uint8Array,
+  freshEntropy?: Uint8Array
 ): Uint8Array {
   if (prevEpochSecret.length !== 32) {
     throw new Error(
-      `prevEpochSecret must be 32 bytes, got ${prevEpochSecret.length}`,
-    )
+      `prevEpochSecret must be 32 bytes, got ${prevEpochSecret.length}`
+    );
   }
   if (!Number.isSafeInteger(nextEpoch) || nextEpoch <= 0) {
-    throw new Error(`nextEpoch must be a positive integer, got ${nextEpoch}`)
+    throw new Error(`nextEpoch must be a positive integer, got ${nextEpoch}`);
   }
   const cleanGroupId = groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
-  const groupIdBytes = hexToBytes(cleanGroupId)
+    .replace(/^group:/i, "")
+    .toLowerCase();
+  const groupIdBytes = hexToBytes(cleanGroupId);
   if (groupIdBytes.length !== 32) {
-    throw new Error('groupIdHex must decode to 32 bytes')
+    throw new Error("groupIdHex must decode to 32 bytes");
   }
   const ikm = freshEntropy
     ? concatBytes(prevEpochSecret, freshEntropy)
-    : prevEpochSecret
+    : prevEpochSecret;
   return hkdf(
     sha256,
     ikm,
     groupIdBytes,
     utf8Encoder.encode(`frank-group-epoch-ratchet:${nextEpoch}`),
-    32,
-  )
+    32
+  );
 }
 
 export function deriveNextEpochSecretHex(
   prevEpochSecretHex: string,
   groupIdHex: string,
-  nextEpoch: number,
+  nextEpoch: number
 ): string {
   return bytesToHex(
-    deriveNextEpochSecret(
-      hexToBytes(prevEpochSecretHex),
-      groupIdHex,
-      nextEpoch,
-    ),
-  )
+    deriveNextEpochSecret(hexToBytes(prevEpochSecretHex), groupIdHex, nextEpoch)
+  );
 }
 
 /**
@@ -375,36 +381,36 @@ export function deriveNextEpochSecretHex(
 export function deriveMemberEpochSigningKey(
   memberSecretSeed: Uint8Array,
   groupIdHex: string,
-  epoch: number,
+  epoch: number
 ): GroupKeyPair {
   if (memberSecretSeed.length !== 32) {
     throw new Error(
-      `memberSecretSeed must be 32 bytes, got ${memberSecretSeed.length}`,
-    )
+      `memberSecretSeed must be 32 bytes, got ${memberSecretSeed.length}`
+    );
   }
   const cleanGroupId = groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
-  const groupIdBytes = hexToBytes(cleanGroupId)
+    .replace(/^group:/i, "")
+    .toLowerCase();
+  const groupIdBytes = hexToBytes(cleanGroupId);
   if (groupIdBytes.length !== 32) {
-    throw new Error(`groupIdHex must decode to 32 bytes`)
+    throw new Error(`groupIdHex must decode to 32 bytes`);
   }
   const raw = hkdf(
     sha256,
     memberSecretSeed,
     groupIdBytes,
     utf8Encoder.encode(`frank-group-member-sig:${epoch}`),
-    32,
-  )
-  const privateKey = normalizeSecp256k1Scalar(raw)
-  const publicKey = secp256k1.getPublicKey(privateKey, true)
+    32
+  );
+  const privateKey = normalizeSecp256k1Scalar(raw);
+  const publicKey = secp256k1.getPublicKey(privateKey, true);
   return {
     privateKey,
     privateKeyHex: bytesToHex(privateKey),
     publicKey,
     publicKeyHex: bytesToHex(publicKey),
-  }
+  };
 }
 
 /** Public, account-bound tweak. This is not secret signing material.
@@ -413,62 +419,102 @@ export function deriveMemberEpochSigningKey(
 export function deriveIdentityMemberEpochTweak(
   accountPublicKey: Uint8Array,
   groupIdHex: string,
-  epoch: number,
+  epoch: number
 ): Uint8Array {
   if (accountPublicKey.length !== 33)
-    throw new Error('Expected compressed account public key')
-  secp256k1.ProjectivePoint.fromHex(accountPublicKey).assertValidity()
-  const groupId = hexToBytes(groupIdHex)
-  if (groupId.length !== 32) throw new Error('Expected 32-byte group ID')
+    throw new Error("Expected compressed account public key");
+  secp256k1.ProjectivePoint.fromHex(accountPublicKey).assertValidity();
+  const groupId = hexToBytes(groupIdHex);
+  if (groupId.length !== 32) throw new Error("Expected 32-byte group ID");
   return normalizeSecp256k1Scalar(
     sha256(
       concatBytes(
-        utf8Encoder.encode('frank-group-identity-member-tweak-v1'),
+        utf8Encoder.encode("frank-group-identity-member-tweak-v1"),
         accountPublicKey,
         groupId,
-        u64Be(epoch),
-      ),
-    ),
-  )
+        u64Be(epoch)
+      )
+    )
+  );
 }
 
 /** P_member = P_account + tweak(P_account, group, epoch) * G. */
 export function deriveIdentityMemberEpochPublicKey(
   accountPublicKey: Uint8Array,
   groupIdHex: string,
-  epoch: number,
+  epoch: number
 ): Uint8Array {
   const tweak = deriveIdentityMemberEpochTweak(
     accountPublicKey,
     groupIdHex,
-    epoch,
-  )
-  const result = tweakAddPublicKey(accountPublicKey, tweak)
-  if (!result.ok) throw new Error('Invalid group member public key')
-  return result.value
+    epoch
+  );
+  const result = tweakAddPublicKey(accountPublicKey, tweak);
+  if (!result.ok) throw new Error("Invalid group member public key");
+  return result.value;
 }
 
 export interface GroupRosterMember {
-  readonly index: number
-  readonly address: string
-  readonly identityPubKeyHex: string
-  readonly epochSigningPubKeyHex: string
-  readonly role?: 'admin' | 'member'
+  readonly index: number;
+  readonly address: string;
+  readonly identityPubKeyHex: string;
+  readonly epochSigningPubKeyHex: string;
+  readonly role?: "admin" | "member";
+}
+
+export interface GroupAvatar {
+  readonly mimeType: "image/webp" | "image/png";
+  readonly dataBase64: string;
 }
 
 export interface GroupRoster {
-  readonly epoch: number
-  readonly groupName: string
-  readonly homeRelay: string
-  readonly members: readonly GroupRosterMember[]
+  readonly epoch: number;
+  readonly groupName: string;
+  readonly homeRelay: string;
+  readonly members: readonly GroupRosterMember[];
+  /** At most {@link GROUP_DESCRIPTION_MAX_CHARS} characters. */
+  readonly description?: string;
+  /** At most {@link GROUP_AVATAR_MAX_BYTES} decoded bytes. */
+  readonly avatar?: GroupAvatar;
+}
+
+/** Throws unless the optional roster identity metadata is within its bounds. */
+export function assertGroupRosterMetadata(roster: GroupRoster): void {
+  if (roster.description !== undefined) {
+    if (
+      typeof roster.description !== "string" ||
+      [...roster.description].length > GROUP_DESCRIPTION_MAX_CHARS
+    )
+      throw new Error("Invalid group description");
+  }
+  if (roster.avatar !== undefined) {
+    const avatar = roster.avatar;
+    if (
+      typeof avatar !== "object" ||
+      avatar === null ||
+      (avatar.mimeType !== "image/webp" && avatar.mimeType !== "image/png") ||
+      typeof avatar.dataBase64 !== "string" ||
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(avatar.dataBase64) ||
+      avatar.dataBase64.length % 4 !== 0
+    )
+      throw new Error("Invalid group avatar");
+    const padding = avatar.dataBase64.endsWith("==")
+      ? 2
+      : avatar.dataBase64.endsWith("=")
+      ? 1
+      : 0;
+    const bytes = (avatar.dataBase64.length / 4) * 3 - padding;
+    if (bytes === 0 || bytes > GROUP_AVATAR_MAX_BYTES)
+      throw new Error("Invalid group avatar");
+  }
 }
 
 function buildRosterAad(groupIdBytes: Uint8Array, epoch: number): Uint8Array {
   return concatBytes(
     utf8Encoder.encode(GROUP_ROSTER_AEAD_DOMAIN),
     groupIdBytes,
-    u64Be(epoch),
-  )
+    u64Be(epoch)
+  );
 }
 
 /**
@@ -478,20 +524,21 @@ function buildRosterAad(groupIdBytes: Uint8Array, epoch: number): Uint8Array {
 export function encryptGroupRoster(
   roster: GroupRoster,
   epochKeys: GroupEpochKeys,
-  nonce: Uint8Array = randomBytes(24),
+  nonce: Uint8Array = randomBytes(24)
 ): Uint8Array {
   if (nonce.length !== 24) {
-    throw new Error(`Nonce must be 24 bytes, got ${nonce.length}`)
+    throw new Error(`Nonce must be 24 bytes, got ${nonce.length}`);
   }
-  const groupIdBytes = hexToBytes(epochKeys.groupIdHex)
-  const aad = buildRosterAad(groupIdBytes, epochKeys.epoch)
-  const plaintext = utf8Encoder.encode(JSON.stringify(roster))
+  const groupIdBytes = hexToBytes(epochKeys.groupIdHex);
+  const aad = buildRosterAad(groupIdBytes, epochKeys.epoch);
+  assertGroupRosterMetadata(roster);
+  const plaintext = utf8Encoder.encode(JSON.stringify(roster));
   const ciphertext = xchacha20poly1305(
     epochKeys.encryptionKey,
     nonce,
-    aad,
-  ).encrypt(plaintext)
-  return concatBytes(nonce, ciphertext)
+    aad
+  ).encrypt(plaintext);
+  return concatBytes(nonce, ciphertext);
 }
 
 /**
@@ -499,103 +546,239 @@ export function encryptGroupRoster(
  */
 export function decryptGroupRoster(
   encryptedRoster: Uint8Array | string,
-  epochKeys: GroupEpochKeys,
+  epochKeys: GroupEpochKeys
 ): GroupRoster {
   const raw =
-    typeof encryptedRoster === 'string'
+    typeof encryptedRoster === "string"
       ? hexToBytes(encryptedRoster)
-      : encryptedRoster
+      : encryptedRoster;
   if (raw.length < 24 + 16) {
-    throw new Error('Encrypted roster is too short')
+    throw new Error("Encrypted roster is too short");
   }
-  const nonce = raw.slice(0, 24)
-  const ciphertext = raw.slice(24)
-  const groupIdBytes = hexToBytes(epochKeys.groupIdHex)
-  const aad = buildRosterAad(groupIdBytes, epochKeys.epoch)
+  const nonce = raw.slice(0, 24);
+  const ciphertext = raw.slice(24);
+  const groupIdBytes = hexToBytes(epochKeys.groupIdHex);
+  const aad = buildRosterAad(groupIdBytes, epochKeys.epoch);
   const plaintext = xchacha20poly1305(
     epochKeys.encryptionKey,
     nonce,
-    aad,
-  ).decrypt(ciphertext)
-  const parsed = JSON.parse(utf8Decoder.decode(plaintext)) as GroupRoster
+    aad
+  ).decrypt(ciphertext);
+  const parsed = JSON.parse(utf8Decoder.decode(plaintext)) as GroupRoster;
   if (
-    typeof parsed !== 'object' ||
+    typeof parsed !== "object" ||
     parsed === null ||
     parsed.epoch !== epochKeys.epoch ||
     !Array.isArray(parsed.members)
   ) {
-    throw new Error('Decrypted roster failed validation')
+    throw new Error("Decrypted roster failed validation");
   }
-  return parsed
+  assertGroupRosterMetadata(parsed);
+  return parsed;
+}
+
+export interface GroupAdminRecoveryBoxWire {
+  readonly recipient_pubkey: string;
+  readonly sealed_box: string;
 }
 
 export interface GroupEpochFrameWire {
-  readonly group_id?: string
-  readonly epoch: number
-  readonly group_pubkey?: string
-  readonly prev_epoch_hash: string
-  readonly write_pubkey: string
-  readonly read_token_hash: string
-  readonly encrypted_roster: string
-  readonly authority_sig: string
-  readonly epoch_hash?: string
+  readonly group_id?: string;
+  readonly epoch: number;
+  readonly group_pubkey?: string;
+  readonly prev_epoch_hash: string;
+  readonly write_pubkey: string;
+  readonly read_token_hash: string;
+  readonly encrypted_roster: string;
+  readonly authority_sig: string;
+  readonly epoch_hash?: string;
+  readonly admin_pubkeys: readonly string[];
+  readonly signer_pubkey: string;
+  readonly admin_recovery_boxes: readonly GroupAdminRecoveryBoxWire[];
 }
 
-export function computeEpochSigningHash(params: {
-  groupIdHex: string
-  epoch: number
-  prevEpochHashHex: string
-  writePubKeyHex: string
-  readTokenHashHex: string
-  encryptedRoster: Uint8Array | string
-}): Uint8Array {
-  const cleanGroupId = params.groupIdHex
-    .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
-  const groupIdBytes = hexToBytes(cleanGroupId)
-  const prevHashBytes = hexToBytes(params.prevEpochHashHex)
-  const writePubKeyBytes = hexToBytes(params.writePubKeyHex)
-  const readTokenHashBytes = hexToBytes(params.readTokenHashHex)
-  const rosterBytes =
-    typeof params.encryptedRoster === 'string'
-      ? hexToBytes(params.encryptedRoster)
-      : params.encryptedRoster
-  const rosterHash = sha256(rosterBytes)
+/** Compact signed authority record of one epoch (no roster, no recovery box bytes). */
+export interface GroupEpochAuthorityHeaderWire {
+  readonly epoch: number;
+  readonly group_pubkey: string;
+  readonly prev_epoch_hash: string;
+  readonly write_pubkey: string;
+  readonly read_token_hash: string;
+  readonly admin_pubkeys: readonly string[];
+  readonly admin_recovery_boxes_hash: string;
+  readonly descriptor_hash: string;
+  readonly signer_pubkey: string;
+  readonly authority_sig: string;
+  readonly epoch_hash: string;
+}
 
+function lowerHex(value: string): string {
+  return value.trim().replace(/^0x/i, "").toLowerCase();
+}
+
+function compareBytes(left: Uint8Array, right: Uint8Array): number {
+  const length = Math.min(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    const delta = (left[i] ?? 0) - (right[i] ?? 0);
+    if (delta !== 0) return delta;
+  }
+  return left.length - right.length;
+}
+
+/** Canonical admin set: valid compressed keys, lowercase, sorted, no duplicates. */
+export function canonicalAdminPubKeys(
+  keys: readonly string[],
+  founderPubKeyHex?: string
+): string[] {
+  const unique = new Set<string>();
+  for (const key of keys) {
+    const clean = lowerHex(key);
+    if (!/^0[23][0-9a-f]{64}$/.test(clean))
+      throw new Error("Invalid admin key");
+    secp256k1.ProjectivePoint.fromHex(clean).assertValidity();
+    unique.add(clean);
+  }
+  if (founderPubKeyHex !== undefined) unique.add(lowerHex(founderPubKeyHex));
+  const sorted = [...unique].sort((a, b) =>
+    compareBytes(hexToBytes(a), hexToBytes(b))
+  );
+  if (sorted.length < 1 || sorted.length > MAX_GROUP_ADMINS)
+    throw new Error(`Group must have 1..${MAX_GROUP_ADMINS} admins`);
+  return sorted;
+}
+
+/** Throws unless `keys` is already canonical (sorted, unique, valid, 1..16). */
+function assertCanonicalAdminPubKeys(keys: readonly string[]): void {
+  const canonical = canonicalAdminPubKeys(keys);
+  if (
+    canonical.length !== keys.length ||
+    canonical.some((key, index) => key !== keys[index])
+  )
+    throw new Error("admin_pubkeys must be sorted and deduplicated");
+}
+
+export function adminPubKeysDigest(keys: readonly string[]): Uint8Array {
+  return sha256(concatBytes(...keys.map((key) => hexToBytes(key))));
+}
+
+/** Canonical recovery boxes: sorted by unique recipient, every recipient an epoch admin. */
+export function adminRecoveryBoxesDigest(
+  boxes: readonly GroupAdminRecoveryBoxWire[]
+): Uint8Array {
+  const parts: Uint8Array[] = [];
+  let previous: Uint8Array | undefined;
+  for (const box of boxes) {
+    const recipient = hexToBytes(box.recipient_pubkey);
+    const sealed = hexToBytes(box.sealed_box);
+    if (recipient.length !== 33 || sealed.length < 1 || sealed.length > 1024)
+      throw new Error("Invalid admin recovery box");
+    if (previous && compareBytes(previous, recipient) >= 0)
+      throw new Error(
+        "admin_recovery_boxes must be sorted by unique recipient"
+      );
+    previous = recipient;
+    parts.push(recipient, u32Be(sealed.length), sealed);
+  }
+  return sha256(concatBytes(...parts));
+}
+
+/** The v2 epoch hash over already-reduced parts, shared by full frames and compact headers. */
+export function computeEpochSigningHashFromDigests(params: {
+  groupIdHex: string;
+  epoch: number;
+  prevEpochHashHex: string;
+  writePubKeyHex: string;
+  readTokenHashHex: string;
+  adminPubKeysDigest: Uint8Array;
+  adminRecoveryBoxesDigest: Uint8Array;
+  descriptorDigest: Uint8Array;
+}): Uint8Array {
+  const groupIdBytes = hexToBytes(
+    params.groupIdHex
+      .trim()
+      .replace(/^group:/i, "")
+      .toLowerCase()
+  );
   return sha256(
     concatBytes(
       utf8Encoder.encode(GROUP_EPOCH_SIGN_DOMAIN),
       groupIdBytes,
       u64Be(params.epoch),
-      prevHashBytes,
-      writePubKeyBytes,
-      readTokenHashBytes,
-      rosterHash,
+      hexToBytes(params.prevEpochHashHex),
+      hexToBytes(params.writePubKeyHex),
+      hexToBytes(params.readTokenHashHex),
+      params.adminPubKeysDigest,
+      params.adminRecoveryBoxesDigest,
+      params.descriptorDigest
+    )
+  );
+}
+
+export function computeEpochSigningHash(params: {
+  groupIdHex: string;
+  epoch: number;
+  prevEpochHashHex: string;
+  writePubKeyHex: string;
+  readTokenHashHex: string;
+  encryptedRoster: Uint8Array | string;
+  adminPubKeys: readonly string[];
+  adminRecoveryBoxes?: readonly GroupAdminRecoveryBoxWire[];
+}): Uint8Array {
+  const rosterBytes =
+    typeof params.encryptedRoster === "string"
+      ? hexToBytes(params.encryptedRoster)
+      : params.encryptedRoster;
+  return computeEpochSigningHashFromDigests({
+    groupIdHex: params.groupIdHex,
+    epoch: params.epoch,
+    prevEpochHashHex: params.prevEpochHashHex,
+    writePubKeyHex: params.writePubKeyHex,
+    readTokenHashHex: params.readTokenHashHex,
+    adminPubKeysDigest: adminPubKeysDigest(params.adminPubKeys),
+    adminRecoveryBoxesDigest: adminRecoveryBoxesDigest(
+      params.adminRecoveryBoxes ?? []
     ),
-  )
+    descriptorDigest: sha256(rosterBytes),
+  });
 }
 
 export function signEpochFrame(params: {
-  groupIdHex: string
-  groupPubKeyHex?: string
-  epoch: number
-  prevEpochHashHex?: string
-  epochKeys: GroupEpochKeys
-  encryptedRoster: Uint8Array | string
-  authorityPrivateKey: Uint8Array
+  groupIdHex: string;
+  groupPubKeyHex?: string;
+  epoch: number;
+  prevEpochHashHex?: string;
+  epochKeys: GroupEpochKeys;
+  encryptedRoster: Uint8Array | string;
+  /** Key of the admin signing this epoch: the founder's group root key, or a co-admin's identity key. */
+  authorityPrivateKey: Uint8Array;
+  /** The epoch's admin set; the founder `group_pubkey` is added if absent. */
+  adminPubKeys?: readonly string[];
+  adminRecoveryBoxes?: readonly GroupAdminRecoveryBoxWire[];
 }): GroupEpochFrameWire {
   const cleanGroupId = params.groupIdHex
     .trim()
-    .replace(/^group:/i, '')
-    .toLowerCase()
+    .replace(/^group:/i, "")
+    .toLowerCase();
   const prevEpochHashHex = (
-    params.prevEpochHashHex ?? '00'.repeat(32)
-  ).toLowerCase()
+    params.prevEpochHashHex ?? "00".repeat(32)
+  ).toLowerCase();
   const encryptedRosterHex =
-    typeof params.encryptedRoster === 'string'
+    typeof params.encryptedRoster === "string"
       ? params.encryptedRoster.toLowerCase()
-      : bytesToHex(params.encryptedRoster)
+      : bytesToHex(params.encryptedRoster);
+  const signerPubKeyHex = bytesToHex(
+    secp256k1.getPublicKey(params.authorityPrivateKey, true)
+  );
+  const groupPubKeyHex = (
+    params.groupPubKeyHex ?? signerPubKeyHex
+  ).toLowerCase();
+  const adminPubKeys = canonicalAdminPubKeys(
+    params.adminPubKeys ?? [],
+    groupPubKeyHex
+  );
+  if (!adminPubKeys.includes(signerPubKeyHex))
+    throw new Error("Epoch signer is not an admin");
+  const adminRecoveryBoxes = [...(params.adminRecoveryBoxes ?? [])];
   const digest = computeEpochSigningHash({
     groupIdHex: cleanGroupId,
     epoch: params.epoch,
@@ -603,16 +786,12 @@ export function signEpochFrame(params: {
     writePubKeyHex: params.epochKeys.writeKeyPair.publicKeyHex,
     readTokenHashHex: params.epochKeys.readTokenHashHex,
     encryptedRoster: encryptedRosterHex,
-  })
+    adminPubKeys,
+    adminRecoveryBoxes,
+  });
   const sig = secp256k1.sign(digest, params.authorityPrivateKey, {
     lowS: true,
-  })
-  const authoritySigHex = bytesToHex(sig.toCompactRawBytes())
-  const epochHashHex = bytesToHex(digest)
-  const groupPubKeyHex = (
-    params.groupPubKeyHex ??
-    bytesToHex(secp256k1.getPublicKey(params.authorityPrivateKey, true))
-  ).toLowerCase()
+  });
   return {
     group_id: cleanGroupId,
     epoch: params.epoch,
@@ -621,80 +800,455 @@ export function signEpochFrame(params: {
     write_pubkey: params.epochKeys.writeKeyPair.publicKeyHex,
     read_token_hash: params.epochKeys.readTokenHashHex,
     encrypted_roster: encryptedRosterHex,
-    authority_sig: authoritySigHex,
-    epoch_hash: epochHashHex,
-  }
+    authority_sig: bytesToHex(sig.toCompactRawBytes()),
+    epoch_hash: bytesToHex(digest),
+    admin_pubkeys: adminPubKeys,
+    signer_pubkey: signerPubKeyHex,
+    admin_recovery_boxes: adminRecoveryBoxes,
+  };
 }
 
+function verifyAuthoritySignature(
+  signerPubKeyHex: string,
+  digest: Uint8Array,
+  authoritySigHex: string
+): boolean {
+  const sig = secp256k1.Signature.fromCompact(hexToBytes(authoritySigHex));
+  if (sig.hasHighS()) return false;
+  return secp256k1.verify(sig, digest, hexToBytes(signerPubKeyHex), {
+    lowS: true,
+  });
+}
+
+/**
+ * Stateless check of one epoch frame: the group id pins the founder, the admin set is canonical
+ * and contains the founder, the signer is an admin (the founder at epoch 0), and the signature
+ * covers the committed fields. Use {@link verifyEpochAuthorityChain} for the `0..e` chain.
+ */
 export function verifyEpochFrame(
   frame: GroupEpochFrameWire,
   groupIdHex: string,
-  authorityPubKeyHex?: string,
+  authorityPubKeyHex?: string
 ): boolean {
   try {
     const cleanGroupId = groupIdHex
       .trim()
-      .replace(/^group:/i, '')
-      .toLowerCase()
-    const encryptedRoster = frame.encrypted_roster
-    const authoritySig = frame.authority_sig
-    const pubKeyHex = authorityPubKeyHex || frame.group_pubkey
-    if (!encryptedRoster || !authoritySig || !pubKeyHex) return false
-    if (computeGroupIdFromPubKey(pubKeyHex) !== cleanGroupId) return false
+      .replace(/^group:/i, "")
+      .toLowerCase();
+    const founder = lowerHex(authorityPubKeyHex || frame.group_pubkey || "");
+    if (!frame.encrypted_roster || !frame.authority_sig || !founder)
+      return false;
+    if (computeGroupIdFromPubKey(founder) !== cleanGroupId) return false;
+    if (frame.group_pubkey && lowerHex(frame.group_pubkey) !== founder)
+      return false;
+    if (frame.group_id && frame.group_id !== cleanGroupId) return false;
+    assertCanonicalAdminPubKeys(frame.admin_pubkeys);
+    if (!frame.admin_pubkeys.includes(founder)) return false;
+    const signer = lowerHex(frame.signer_pubkey);
+    if (!frame.admin_pubkeys.includes(signer)) return false;
+    if (frame.epoch === 0 && signer !== founder) return false;
+    const recipients = frame.admin_recovery_boxes.map((box) =>
+      lowerHex(box.recipient_pubkey)
+    );
     if (
-      frame.group_pubkey &&
-      frame.group_pubkey.toLowerCase() !== pubKeyHex.toLowerCase()
+      recipients.some((recipient) => !frame.admin_pubkeys.includes(recipient))
     )
-      return false
-    if (frame.group_id && frame.group_id !== cleanGroupId) return false
+      return false;
     const digest = computeEpochSigningHash({
       groupIdHex: cleanGroupId,
       epoch: frame.epoch,
       prevEpochHashHex: frame.prev_epoch_hash,
       writePubKeyHex: frame.write_pubkey,
       readTokenHashHex: frame.read_token_hash,
-      encryptedRoster,
-    })
+      encryptedRoster: frame.encrypted_roster,
+      adminPubKeys: frame.admin_pubkeys,
+      adminRecoveryBoxes: frame.admin_recovery_boxes,
+    });
     if (frame.epoch_hash && frame.epoch_hash !== bytesToHex(digest))
-      return false
-    const sig = secp256k1.Signature.fromCompact(hexToBytes(authoritySig))
-    if (sig.hasHighS()) return false
-    return secp256k1.verify(sig, digest, hexToBytes(pubKeyHex), {
-      lowS: true,
-    })
+      return false;
+    return verifyAuthoritySignature(signer, digest, frame.authority_sig);
   } catch {
-    return false
+    return false;
   }
 }
 
+/** Reduce a full epoch frame to its compact signed authority header. */
+export function epochAuthorityHeader(
+  frame: GroupEpochFrameWire
+): GroupEpochAuthorityHeaderWire {
+  if (!frame.group_pubkey || !frame.epoch_hash)
+    throw new Error("Missing signed group epoch certificate");
+  return {
+    epoch: frame.epoch,
+    group_pubkey: frame.group_pubkey,
+    prev_epoch_hash: frame.prev_epoch_hash,
+    write_pubkey: frame.write_pubkey,
+    read_token_hash: frame.read_token_hash,
+    admin_pubkeys: [...frame.admin_pubkeys],
+    admin_recovery_boxes_hash: bytesToHex(
+      adminRecoveryBoxesDigest(frame.admin_recovery_boxes)
+    ),
+    descriptor_hash: bytesToHex(sha256(hexToBytes(frame.encrypted_roster))),
+    signer_pubkey: frame.signer_pubkey,
+    authority_sig: frame.authority_sig,
+    epoch_hash: frame.epoch_hash,
+  };
+}
+
+/** Epoch hash a compact header commits to. */
+export function computeHeaderEpochHash(
+  header: GroupEpochAuthorityHeaderWire,
+  groupIdHex: string
+): Uint8Array {
+  return computeEpochSigningHashFromDigests({
+    groupIdHex,
+    epoch: header.epoch,
+    prevEpochHashHex: header.prev_epoch_hash,
+    writePubKeyHex: header.write_pubkey,
+    readTokenHashHex: header.read_token_hash,
+    adminPubKeysDigest: adminPubKeysDigest(header.admin_pubkeys),
+    adminRecoveryBoxesDigest: hexToBytes(header.admin_recovery_boxes_hash),
+    descriptorDigest: hexToBytes(header.descriptor_hash),
+  });
+}
+
+function headerOf(
+  item: GroupEpochAuthorityHeaderWire | GroupEpochFrameWire
+): GroupEpochAuthorityHeaderWire {
+  return "descriptor_hash" in item ? item : epochAuthorityHeader(item);
+}
+
+/**
+ * Verify the unbroken epoch authority chain. `chain` holds consecutive epochs `first..e` oldest
+ * first (headers, with the target epoch possibly a full frame). Each link must be hash-linked to
+ * its predecessor, signed by an admin of the predecessor, and only the founder may change the
+ * admin set. With `trustedPrefix` the chain may start at `trustedPrefix.epoch + 1`; otherwise it
+ * must start at epoch 0 whose signer is the founder.
+ */
+export function verifyEpochAuthorityChain(params: {
+  groupIdHex: string;
+  groupPubKeyHex: string;
+  chain: readonly (GroupEpochAuthorityHeaderWire | GroupEpochFrameWire)[];
+  trustedPrefix?: GroupEpochAuthorityHeaderWire;
+}): boolean {
+  try {
+    const groupId = params.groupIdHex
+      .trim()
+      .replace(/^group:/i, "")
+      .toLowerCase();
+    const founder = lowerHex(params.groupPubKeyHex);
+    if (computeGroupIdFromPubKey(founder) !== groupId) return false;
+    if (params.chain.length === 0) return false;
+    let previous = params.trustedPrefix;
+    for (const item of params.chain) {
+      const header = headerOf(item);
+      if (lowerHex(header.group_pubkey) !== founder) return false;
+      assertCanonicalAdminPubKeys(header.admin_pubkeys);
+      if (!header.admin_pubkeys.includes(founder)) return false;
+      const signer = lowerHex(header.signer_pubkey);
+      if (!header.admin_pubkeys.includes(signer)) return false;
+      const digest = computeHeaderEpochHash(header, groupId);
+      if (bytesToHex(digest) !== header.epoch_hash) return false;
+      if (!verifyAuthoritySignature(signer, digest, header.authority_sig))
+        return false;
+      if (previous === undefined) {
+        if (
+          header.epoch !== 0 ||
+          signer !== founder ||
+          header.prev_epoch_hash !== "00".repeat(32)
+        )
+          return false;
+      } else {
+        if (
+          header.epoch !== previous.epoch + 1 ||
+          header.prev_epoch_hash !== previous.epoch_hash ||
+          !previous.admin_pubkeys.includes(signer)
+        )
+          return false;
+        if (
+          signer !== founder &&
+          (header.admin_pubkeys.length !== previous.admin_pubkeys.length ||
+            header.admin_pubkeys.some(
+              (key, index) => key !== previous?.admin_pubkeys[index]
+            ))
+        )
+          return false;
+      }
+      previous = header;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function adminRecoveryAad(params: {
+  groupIdHex: string;
+  epoch: number;
+  prevEpochHashHex: string;
+  recipientPubKeyHex: string;
+}): Uint8Array {
+  return concatBytes(
+    utf8Encoder.encode(GROUP_ADMIN_RECOVERY_DOMAIN),
+    hexToBytes(params.groupIdHex),
+    u64Be(params.epoch),
+    hexToBytes(params.prevEpochHashHex),
+    hexToBytes(params.recipientPubKeyHex)
+  );
+}
+
+function recoveryBoxKey(shared: Uint8Array, ephemeralPub: Uint8Array) {
+  return hkdf(
+    sha256,
+    shared,
+    ephemeralPub,
+    utf8Encoder.encode(GROUP_ADMIN_RECOVERY_DOMAIN),
+    32
+  );
+}
+
+/**
+ * ECIES-seal `(group_id, epoch, S_e)` to one admin identity key:
+ * `ephemeral_pub(33) || nonce(24) || XChaCha20-Poly1305(AAD(group_id, epoch, prev_epoch_hash,
+ * recipient))`. Lives outside the `K_e` roster ciphertext so an admin can recover without it.
+ */
+export function sealAdminRecoveryBox(params: {
+  groupIdHex: string;
+  epoch: number;
+  prevEpochHashHex: string;
+  epochSecret: Uint8Array;
+  recipientPubKeyHex: string;
+  ephemeralSecret?: Uint8Array;
+  nonce?: Uint8Array;
+}): GroupAdminRecoveryBoxWire {
+  if (params.epochSecret.length !== 32)
+    throw new Error("Epoch secret must be 32 bytes");
+  const recipient = lowerHex(params.recipientPubKeyHex);
+  const ephemeralSecret =
+    params.ephemeralSecret ?? secp256k1.utils.randomPrivateKey();
+  const ephemeralPub = secp256k1.getPublicKey(ephemeralSecret, true);
+  const shared = secp256k1.getSharedSecret(
+    ephemeralSecret,
+    hexToBytes(recipient),
+    true
+  );
+  const nonce = params.nonce ?? randomBytes(24);
+  const aad = adminRecoveryAad({ ...params, recipientPubKeyHex: recipient });
+  const plaintext = concatBytes(
+    hexToBytes(params.groupIdHex),
+    u64Be(params.epoch),
+    params.epochSecret
+  );
+  const ciphertext = xchacha20poly1305(
+    recoveryBoxKey(shared, ephemeralPub),
+    nonce,
+    aad
+  ).encrypt(plaintext);
+  return {
+    recipient_pubkey: recipient,
+    sealed_box: bytesToHex(concatBytes(ephemeralPub, nonce, ciphertext)),
+  };
+}
+
+/** Seal `S_e` to every admin: canonical boxes sorted by recipient. */
+export function buildAdminRecoveryBoxes(params: {
+  groupIdHex: string;
+  epoch: number;
+  prevEpochHashHex: string;
+  epochSecret: Uint8Array;
+  adminPubKeys: readonly string[];
+}): GroupAdminRecoveryBoxWire[] {
+  return canonicalAdminPubKeys(params.adminPubKeys).map((recipientPubKeyHex) =>
+    sealAdminRecoveryBox({ ...params, recipientPubKeyHex })
+  );
+}
+
+/** Open the box addressed to `adminPrivateKey`, returning `S_e`. Throws on any mismatch. */
+export function openAdminRecoveryBox(params: {
+  groupIdHex: string;
+  epoch: number;
+  prevEpochHashHex: string;
+  boxes: readonly GroupAdminRecoveryBoxWire[];
+  adminPrivateKey: Uint8Array;
+}): Uint8Array {
+  const recipient = bytesToHex(
+    secp256k1.getPublicKey(params.adminPrivateKey, true)
+  );
+  const box = params.boxes.find(
+    (item) => lowerHex(item.recipient_pubkey) === recipient
+  );
+  if (!box) throw new Error("No admin recovery box for this key");
+  const raw = hexToBytes(box.sealed_box);
+  if (raw.length < 33 + 24 + 16)
+    throw new Error("Admin recovery box too short");
+  const ephemeralPub = raw.slice(0, 33);
+  const nonce = raw.slice(33, 57);
+  const shared = secp256k1.getSharedSecret(
+    params.adminPrivateKey,
+    ephemeralPub,
+    true
+  );
+  const plaintext = xchacha20poly1305(
+    recoveryBoxKey(shared, ephemeralPub),
+    nonce,
+    adminRecoveryAad({ ...params, recipientPubKeyHex: recipient })
+  ).decrypt(raw.slice(57));
+  const groupId = lowerHex(params.groupIdHex);
+  if (
+    plaintext.length !== 32 + 8 + 32 ||
+    bytesToHex(plaintext.slice(0, 32)) !== groupId ||
+    bytesToHex(plaintext.slice(32, 40)) !== bytesToHex(u64Be(params.epoch))
+  )
+    throw new Error("Admin recovery box does not match this epoch");
+  return plaintext.slice(40);
+}
+
+export interface GroupInviteKeys {
+  readonly skInvite: Uint8Array;
+  readonly pkInvite: Uint8Array;
+  readonly pkInviteHex: string;
+  /** `SHA256("frank-group-invite-id-v1" || pk_invite)`, hex. */
+  readonly inviteId: string;
+}
+
+/** Deterministic `(sk_invite, pk_invite)` from a 32-byte invite token held only in the link. */
+export function deriveGroupInviteKeys(
+  inviteToken: Uint8Array
+): GroupInviteKeys {
+  if (inviteToken.length !== 32)
+    throw new Error("inviteToken must be 32 bytes");
+  const skInvite = normalizeSecp256k1Scalar(
+    hkdf(
+      sha256,
+      inviteToken,
+      undefined,
+      utf8Encoder.encode(GROUP_INVITE_KEY_DOMAIN),
+      32
+    )
+  );
+  const pkInvite = secp256k1.getPublicKey(skInvite, true);
+  return {
+    skInvite,
+    pkInvite,
+    pkInviteHex: bytesToHex(pkInvite),
+    inviteId: bytesToHex(
+      sha256(concatBytes(utf8Encoder.encode(GROUP_INVITE_ID_DOMAIN), pkInvite))
+    ),
+  };
+}
+
+/** Digest `inviteProof` signs under `sk_invite`: binds group, invite key, joiner and a nonce. */
+export function groupInviteProofDigest(params: {
+  groupIdHex: string;
+  pkInviteHex: string;
+  identityPubKeyHex: string;
+  requestNonceHex: string;
+}): Uint8Array {
+  return sha256(
+    concatBytes(
+      utf8Encoder.encode(GROUP_INVITE_PROOF_DOMAIN),
+      hexToBytes(params.groupIdHex),
+      hexToBytes(params.pkInviteHex),
+      hexToBytes(params.identityPubKeyHex),
+      hexToBytes(params.requestNonceHex)
+    )
+  );
+}
+
+export interface GroupAdminRequestAuth {
+  readonly pubkey: string;
+  readonly timestamp: string;
+  readonly signature: string;
+}
+
+/**
+ * Sign one relay request as an epoch admin: `SHA256(domain || group_id || u8(len method) ||
+ * METHOD || u16_be(len path) || path || u64_be(timestamp_ms) || SHA256(body))`. `path` excludes
+ * the query string. The relay checks the key against the current epoch's `admin_pubkeys`.
+ */
+export function signGroupAdminRequest(params: {
+  groupIdHex: string;
+  method: string;
+  path: string;
+  body?: Uint8Array;
+  adminPrivateKey: Uint8Array;
+  timestampMs?: number;
+}): GroupAdminRequestAuth {
+  const method = utf8Encoder.encode(params.method.toUpperCase());
+  const path = utf8Encoder.encode(params.path);
+  const timestampMs = params.timestampMs ?? Date.now();
+  const pathLength = new Uint8Array(2);
+  new DataView(pathLength.buffer).setUint16(0, path.length, false);
+  const digest = sha256(
+    concatBytes(
+      utf8Encoder.encode(GROUP_ADMIN_REQUEST_DOMAIN),
+      hexToBytes(params.groupIdHex),
+      Uint8Array.of(method.length),
+      method,
+      pathLength,
+      path,
+      u64Be(timestampMs),
+      sha256(params.body ?? new Uint8Array())
+    )
+  );
+  const sig = secp256k1.sign(digest, params.adminPrivateKey, { lowS: true });
+  return {
+    pubkey: bytesToHex(secp256k1.getPublicKey(params.adminPrivateKey, true)),
+    timestamp: String(timestampMs),
+    signature: bytesToHex(sig.toCompactRawBytes()),
+  };
+}
+
+/** Digest `joinerSig` signs under the joiner's identity key: the whole request. */
+export function groupJoinRequestDigest(params: {
+  groupIdHex: string;
+  inviteIdHex: string;
+  pkInviteHex: string;
+  identityPubKeyHex: string;
+  requestNonceHex: string;
+  inviteProofHex: string;
+}): Uint8Array {
+  return sha256(
+    concatBytes(
+      utf8Encoder.encode(GROUP_JOIN_REQUEST_DOMAIN),
+      hexToBytes(params.groupIdHex),
+      hexToBytes(params.inviteIdHex),
+      hexToBytes(params.pkInviteHex),
+      hexToBytes(params.identityPubKeyHex),
+      hexToBytes(params.requestNonceHex),
+      hexToBytes(params.inviteProofHex)
+    )
+  );
+}
+
 export interface GroupInnerMessageFrame {
-  readonly groupId: string
-  readonly epoch: number
-  readonly senderIndex: number
-  readonly senderEpochPubKeyHex: string
-  readonly senderAddress?: string
-  readonly timestampMs: number
-  readonly payloadHex: string
-  readonly innerSigHex: string
+  readonly groupId: string;
+  readonly epoch: number;
+  readonly senderIndex: number;
+  readonly senderEpochPubKeyHex: string;
+  readonly senderAddress?: string;
+  readonly timestampMs: number;
+  readonly payloadHex: string;
+  readonly innerSigHex: string;
 }
 
 export interface SealedGroupMessageEnvelope {
-  readonly epoch: number
-  readonly nonce: string
-  readonly ciphertext: string
-  readonly write_sig: string
+  readonly epoch: number;
+  readonly nonce: string;
+  readonly ciphertext: string;
+  readonly write_sig: string;
 }
 
 export function computeInnerMessageSigningHash(params: {
-  groupIdHex: string
-  epoch: number
-  senderIndex: number
-  senderEpochPubKey: Uint8Array
-  timestampMs: number
-  payload: Uint8Array
+  groupIdHex: string;
+  epoch: number;
+  senderIndex: number;
+  senderEpochPubKey: Uint8Array;
+  timestampMs: number;
+  payload: Uint8Array;
 }): Uint8Array {
-  const groupIdBytes = hexToBytes(params.groupIdHex)
-  const payloadHash = sha256(params.payload)
+  const groupIdBytes = hexToBytes(params.groupIdHex);
+  const payloadHash = sha256(params.payload);
   return sha256(
     concatBytes(
       utf8Encoder.encode(GROUP_INNER_MSG_SIGN_DOMAIN),
@@ -703,36 +1257,36 @@ export function computeInnerMessageSigningHash(params: {
       u32Be(params.senderIndex),
       params.senderEpochPubKey,
       u64Be(params.timestampMs),
-      payloadHash,
-    ),
-  )
+      payloadHash
+    )
+  );
 }
 
 export function computeOuterWriteSigningHash(params: {
-  groupIdHex: string
-  epoch: number
-  nonce: Uint8Array
-  ciphertext: Uint8Array
+  groupIdHex: string;
+  epoch: number;
+  nonce: Uint8Array;
+  ciphertext: Uint8Array;
 }): Uint8Array {
-  const groupIdBytes = hexToBytes(params.groupIdHex)
-  const ciphertextHash = sha256(params.ciphertext)
+  const groupIdBytes = hexToBytes(params.groupIdHex);
+  const ciphertextHash = sha256(params.ciphertext);
   return sha256(
     concatBytes(
       utf8Encoder.encode(GROUP_MSG_WRITE_SIGN_DOMAIN),
       groupIdBytes,
       u64Be(params.epoch),
       params.nonce,
-      ciphertextHash,
-    ),
-  )
+      ciphertextHash
+    )
+  );
 }
 
 function buildMessageAad(groupIdBytes: Uint8Array, epoch: number): Uint8Array {
   return concatBytes(
     utf8Encoder.encode(GROUP_MSG_AEAD_DOMAIN),
     groupIdBytes,
-    u64Be(epoch),
-  )
+    u64Be(epoch)
+  );
 }
 
 /**
@@ -745,39 +1299,39 @@ function buildMessageAad(groupIdBytes: Uint8Array, epoch: number): Uint8Array {
  */
 export function sealGroupMessage(
   params: {
-    epochKeys: GroupEpochKeys
-    senderIndex: number
-    payload: Uint8Array | string
-    senderAddress?: string
-    timestampMs?: number
-    nonce?: Uint8Array
+    epochKeys: GroupEpochKeys;
+    senderIndex: number;
+    payload: Uint8Array | string;
+    senderAddress?: string;
+    timestampMs?: number;
+    nonce?: Uint8Array;
   } & (
     | {
-        senderEpochKeyPair: GroupKeyPair
-        senderEpochPublicKey?: never
-        senderSignature?: never
+        senderEpochKeyPair: GroupKeyPair;
+        senderEpochPublicKey?: never;
+        senderSignature?: never;
       }
     | {
-        senderEpochKeyPair?: never
-        senderEpochPublicKey: Uint8Array
-        senderSignature: Uint8Array
+        senderEpochKeyPair?: never;
+        senderEpochPublicKey: Uint8Array;
+        senderSignature: Uint8Array;
       }
-  ),
+  )
 ): SealedGroupMessageEnvelope {
-  const { epochKeys, senderIndex } = params
+  const { epochKeys, senderIndex } = params;
   const senderPublicKey =
-    params.senderEpochKeyPair?.publicKey ?? params.senderEpochPublicKey
+    params.senderEpochKeyPair?.publicKey ?? params.senderEpochPublicKey;
   if (!senderPublicKey || senderPublicKey.length !== 33) {
-    throw new Error('Expected compressed sender public key')
+    throw new Error("Expected compressed sender public key");
   }
   const payloadBytes =
-    typeof params.payload === 'string'
+    typeof params.payload === "string"
       ? utf8Encoder.encode(params.payload)
-      : params.payload
-  const timestampMs = params.timestampMs ?? Date.now()
-  const nonce = params.nonce ?? randomBytes(24)
+      : params.payload;
+  const timestampMs = params.timestampMs ?? Date.now();
+  const nonce = params.nonce ?? randomBytes(24);
   if (nonce.length !== 24) {
-    throw new Error(`Nonce must be 24 bytes, got ${nonce.length}`)
+    throw new Error(`Nonce must be 24 bytes, got ${nonce.length}`);
   }
 
   const innerDigest = computeInnerMessageSigningHash({
@@ -787,17 +1341,17 @@ export function sealGroupMessage(
     senderEpochPubKey: senderPublicKey,
     timestampMs,
     payload: payloadBytes,
-  })
+  });
   const innerSig = params.senderEpochKeyPair
     ? secp256k1
         .sign(innerDigest, params.senderEpochKeyPair.privateKey, { lowS: true })
         .toCompactRawBytes()
-    : params.senderSignature
-  if (!innerSig) throw new Error('Expected supplied member signature')
+    : params.senderSignature;
+  if (!innerSig) throw new Error("Expected supplied member signature");
   if (
     !secp256k1.verify(innerSig, innerDigest, senderPublicKey, { lowS: true })
   ) {
-    throw new Error('Invalid supplied member signature')
+    throw new Error("Invalid supplied member signature");
   }
 
   const innerFrame: GroupInnerMessageFrame = {
@@ -809,79 +1363,79 @@ export function sealGroupMessage(
     timestampMs,
     payloadHex: bytesToHex(payloadBytes),
     innerSigHex: bytesToHex(innerSig),
-  }
+  };
 
-  const innerPlaintext = utf8Encoder.encode(JSON.stringify(innerFrame))
-  const groupIdBytes = hexToBytes(epochKeys.groupIdHex)
-  const aad = buildMessageAad(groupIdBytes, epochKeys.epoch)
+  const innerPlaintext = utf8Encoder.encode(JSON.stringify(innerFrame));
+  const groupIdBytes = hexToBytes(epochKeys.groupIdHex);
+  const aad = buildMessageAad(groupIdBytes, epochKeys.epoch);
   const ciphertext = xchacha20poly1305(
     epochKeys.encryptionKey,
     nonce,
-    aad,
-  ).encrypt(innerPlaintext)
+    aad
+  ).encrypt(innerPlaintext);
 
   const outerDigest = computeOuterWriteSigningHash({
     groupIdHex: epochKeys.groupIdHex,
     epoch: epochKeys.epoch,
     nonce,
     ciphertext,
-  })
+  });
   const writeSig = secp256k1
     .sign(outerDigest, epochKeys.writeKeyPair.privateKey, { lowS: true })
-    .toCompactRawBytes()
+    .toCompactRawBytes();
 
   return {
     epoch: epochKeys.epoch,
     nonce: bytesToHex(nonce),
     ciphertext: bytesToHex(ciphertext),
     write_sig: bytesToHex(writeSig),
-  }
+  };
 }
 
 export interface OpenedGroupMessage {
-  readonly groupId: string
-  readonly epoch: number
-  readonly senderIndex: number
-  readonly senderEpochPubKeyHex: string
+  readonly groupId: string;
+  readonly epoch: number;
+  readonly senderIndex: number;
+  readonly senderEpochPubKeyHex: string;
   /** From the authenticated epoch roster, never from the frame. */
-  readonly senderAddress: string
-  readonly timestampMs: number
-  readonly payload: Uint8Array
-  readonly payloadText: string
+  readonly senderAddress: string;
+  readonly timestampMs: number;
+  readonly payload: Uint8Array;
+  readonly payloadText: string;
   /** The member-signed digest. It names the logical message: a re-encryption of the same
    * signed frame under a new nonce has a different ciphertext but this same digest. */
-  readonly innerDigestHex: string
+  readonly innerDigestHex: string;
 }
 
 /** Validate opaque pre-join history without granting its decryption secret. */
 export function verifyGroupMessageWriteSignature(
   envelope: SealedGroupMessageEnvelope,
   groupIdHex: string,
-  writePubKeyHex: string,
+  writePubKeyHex: string
 ): void {
   if (!Number.isSafeInteger(envelope.epoch) || envelope.epoch < 0)
-    throw new Error('Invalid group message epoch')
-  const nonce = hexToBytes(envelope.nonce)
-  if (nonce.length !== 24) throw new Error('Invalid group message nonce')
-  const ciphertext = hexToBytes(envelope.ciphertext)
+    throw new Error("Invalid group message epoch");
+  const nonce = hexToBytes(envelope.nonce);
+  if (nonce.length !== 24) throw new Error("Invalid group message nonce");
+  const ciphertext = hexToBytes(envelope.ciphertext);
   if (ciphertext.length < 16 || ciphertext.length > 1024 * 1024)
-    throw new Error('Invalid group ciphertext size')
+    throw new Error("Invalid group ciphertext size");
   const signature = secp256k1.Signature.fromCompact(
-    hexToBytes(envelope.write_sig),
-  )
+    hexToBytes(envelope.write_sig)
+  );
   const digest = computeOuterWriteSigningHash({
     groupIdHex,
     epoch: envelope.epoch,
     nonce,
     ciphertext,
-  })
+  });
   if (
     signature.hasHighS() ||
     !secp256k1.verify(signature, digest, hexToBytes(writePubKeyHex), {
       lowS: true,
     })
   )
-    throw new Error('Invalid outer group write signature')
+    throw new Error("Invalid outer group write signature");
 }
 
 /**
@@ -891,77 +1445,77 @@ export function verifyGroupMessageWriteSignature(
  * signature over the payload.
  */
 export function openGroupMessage(params: {
-  envelope: SealedGroupMessageEnvelope
-  epochKeys: GroupEpochKeys
-  roster: GroupRoster | readonly GroupRosterMember[]
+  envelope: SealedGroupMessageEnvelope;
+  epochKeys: GroupEpochKeys;
+  roster: GroupRoster | readonly GroupRosterMember[];
 }): OpenedGroupMessage {
-  const { envelope, epochKeys, roster } = params
+  const { envelope, epochKeys, roster } = params;
   if (envelope.epoch !== epochKeys.epoch) {
     throw new Error(
-      `Envelope epoch ${envelope.epoch} does not match epochKeys epoch ${epochKeys.epoch}`,
-    )
+      `Envelope epoch ${envelope.epoch} does not match epochKeys epoch ${epochKeys.epoch}`
+    );
   }
-  const nonce = hexToBytes(envelope.nonce)
+  const nonce = hexToBytes(envelope.nonce);
   if (nonce.length !== 24) {
-    throw new Error(`Invalid nonce length: ${nonce.length}`)
+    throw new Error(`Invalid nonce length: ${nonce.length}`);
   }
-  const ciphertext = hexToBytes(envelope.ciphertext)
+  const ciphertext = hexToBytes(envelope.ciphertext);
   verifyGroupMessageWriteSignature(
     envelope,
     epochKeys.groupIdHex,
-    epochKeys.writeKeyPair.publicKeyHex,
-  )
+    epochKeys.writeKeyPair.publicKeyHex
+  );
 
   // 2. Decrypt XChaCha20-Poly1305 ciphertext under K_e
-  const groupIdBytes = hexToBytes(epochKeys.groupIdHex)
-  const aad = buildMessageAad(groupIdBytes, epochKeys.epoch)
-  let innerPlaintext: Uint8Array
+  const groupIdBytes = hexToBytes(epochKeys.groupIdHex);
+  const aad = buildMessageAad(groupIdBytes, epochKeys.epoch);
+  let innerPlaintext: Uint8Array;
   try {
     innerPlaintext = xchacha20poly1305(
       epochKeys.encryptionKey,
       nonce,
-      aad,
-    ).decrypt(ciphertext)
+      aad
+    ).decrypt(ciphertext);
   } catch {
-    throw new Error('Failed to decrypt group message ciphertext')
+    throw new Error("Failed to decrypt group message ciphertext");
   }
 
   const innerFrame = JSON.parse(
-    utf8Decoder.decode(innerPlaintext),
-  ) as GroupInnerMessageFrame
+    utf8Decoder.decode(innerPlaintext)
+  ) as GroupInnerMessageFrame;
   if (
     innerFrame.groupId !== epochKeys.groupIdHex ||
     innerFrame.epoch !== epochKeys.epoch
   ) {
-    throw new Error('Inner group message metadata mismatch')
+    throw new Error("Inner group message metadata mismatch");
   }
 
-  const senderEpochPubKey = hexToBytes(innerFrame.senderEpochPubKeyHex)
+  const senderEpochPubKey = hexToBytes(innerFrame.senderEpochPubKeyHex);
   if (senderEpochPubKey.length !== 33) {
-    throw new Error('Invalid inner senderEpochPubKey length')
+    throw new Error("Invalid inner senderEpochPubKey length");
   }
 
   // 3. The sender's address comes only from the authenticated epoch roster.
   const members: readonly GroupRosterMember[] = Array.isArray(roster)
     ? roster
-    : (roster as GroupRoster).members
-  const member = members.find(m => m.index === innerFrame.senderIndex)
+    : (roster as GroupRoster).members;
+  const member = members.find((m) => m.index === innerFrame.senderIndex);
   if (!member) {
     throw new Error(
-      `Sender index ${innerFrame.senderIndex} is not in the epoch roster`,
-    )
+      `Sender index ${innerFrame.senderIndex} is not in the epoch roster`
+    );
   }
   if (
     member.epochSigningPubKeyHex.toLowerCase() !==
     innerFrame.senderEpochPubKeyHex.toLowerCase()
   ) {
     throw new Error(
-      `Sender epoch pubkey mismatch for member index ${innerFrame.senderIndex}`,
-    )
+      `Sender epoch pubkey mismatch for member index ${innerFrame.senderIndex}`
+    );
   }
 
   // 4. Verify inner member signature S_{i,e}
-  const payload = hexToBytes(innerFrame.payloadHex)
+  const payload = hexToBytes(innerFrame.payloadHex);
   const innerDigest = computeInnerMessageSigningHash({
     groupIdHex: innerFrame.groupId,
     epoch: innerFrame.epoch,
@@ -969,15 +1523,15 @@ export function openGroupMessage(params: {
     senderEpochPubKey,
     timestampMs: innerFrame.timestampMs,
     payload,
-  })
+  });
   const innerSig = secp256k1.Signature.fromCompact(
-    hexToBytes(innerFrame.innerSigHex),
-  )
+    hexToBytes(innerFrame.innerSigHex)
+  );
   if (
     innerSig.hasHighS() ||
     !secp256k1.verify(innerSig, innerDigest, senderEpochPubKey, { lowS: true })
   ) {
-    throw new Error('Invalid inner member signature')
+    throw new Error("Invalid inner member signature");
   }
 
   return {
@@ -990,5 +1544,5 @@ export function openGroupMessage(params: {
     payload,
     payloadText: utf8Decoder.decode(payload),
     innerDigestHex: bytesToHex(innerDigest),
-  }
+  };
 }

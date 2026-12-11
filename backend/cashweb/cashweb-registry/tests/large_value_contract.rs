@@ -590,6 +590,9 @@ fn initial_epoch() -> GroupEpochFrame {
     let mut frame = GroupEpochFrame {
         group_id: group_id(),
         group_pubkey: hex::encode(root_public),
+        admin_pubkeys: vec![hex::encode(root_public)],
+        signer_pubkey: hex::encode(root_public),
+        admin_recovery_boxes: vec![],
         epoch: 0,
         prev_epoch_hash: "00".repeat(32),
         write_pubkey: hex::encode(keypair("write").1),

@@ -16,6 +16,7 @@
 //!   subscribers) and local mirror promotion (`>= n` local subscribers) when
 //!   `X-Group-Upstream-Relay` is specified.
 
+mod admin;
 mod live;
 #[cfg(test)]
 mod nats_tests;
@@ -57,11 +58,21 @@ pub const HEADER_GROUP_SUBSCRIBER_TAG: &str = "x-group-subscriber-tag";
 /// Response header indicating whether the request was served `local`, `proxy`, or `mirrored`.
 pub const HEADER_GROUP_RELAY_MODE: &str = "x-group-relay-mode";
 
+/// Public key (hex) of the epoch admin signing an admin request.
+pub const HEADER_GROUP_ADMIN_PUBKEY: &str = "x-group-admin-pubkey";
+/// Unix-millisecond timestamp an admin request was signed at.
+pub const HEADER_GROUP_ADMIN_TIMESTAMP: &str = "x-group-admin-timestamp";
+/// Compact secp256k1 signature of an admin request.
+pub const HEADER_GROUP_ADMIN_SIGNATURE: &str = "x-group-admin-signature";
+
 /// CORS headers used by the group mailbox endpoints.
-pub const GROUP_CORS_HEADERS: [&str; 3] = [
+pub const GROUP_CORS_HEADERS: [&str; 6] = [
     HEADER_GROUP_READ_TOKEN,
     HEADER_GROUP_UPSTREAM_RELAY,
     HEADER_GROUP_SUBSCRIBER_TAG,
+    HEADER_GROUP_ADMIN_PUBKEY,
+    HEADER_GROUP_ADMIN_TIMESTAMP,
+    HEADER_GROUP_ADMIN_SIGNATURE,
 ];
 
 /// Query parameters for `GET /api/v1/groups/:group_id/epochs`.
@@ -69,6 +80,12 @@ pub const GROUP_CORS_HEADERS: [&str; 3] = [
 pub struct EpochQuery {
     /// Optional specific epoch number to retrieve (`None` returns the latest epoch).
     pub epoch: Option<u64>,
+    /// First epoch of a `view=headers` page.
+    pub from: Option<u64>,
+    /// Last epoch (inclusive) of a `view=headers` request.
+    pub to: Option<u64>,
+    /// `headers` selects compact signed authority headers instead of full certificates.
+    pub view: Option<String>,
 }
 
 /// Query parameters for `GET /api/v1/groups/:group_id/messages`.
@@ -182,6 +199,12 @@ fn group_error_response(err: GroupError) -> Response {
         GroupError::UpstreamTimeout(msg) => {
             (StatusCode::GATEWAY_TIMEOUT, Json(ErrorBody { error: msg })).into_response()
         }
+        GroupError::RateLimited(msg) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(ErrorBody { error: msg }),
+        )
+            .into_response(),
+        GroupError::Gone(msg) => (StatusCode::GONE, Json(ErrorBody { error: msg })).into_response(),
         GroupError::Storage(msg) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(ErrorBody { error: msg }),
@@ -600,6 +623,31 @@ pub fn router() -> Router {
             "/api/v1/groups/:group_id/write-price",
             routing::put(handle_put_write_price),
         )
+        .route(
+            "/api/v1/groups/:group_id/invites",
+            routing::post(admin::handle_post_invite),
+        )
+        .route(
+            "/api/v1/groups/:group_id/invites/:invite_id",
+            routing::delete(admin::handle_delete_invite),
+        )
+        .route(
+            "/api/v1/groups/:group_id/invites/:invite_id/preview",
+            routing::get(admin::handle_get_invite_preview),
+        )
+        .route(
+            "/api/v1/groups/:group_id/join-requests",
+            routing::post(admin::handle_post_join_request).get(admin::handle_get_join_requests),
+        )
+        .route(
+            "/api/v1/groups/:group_id/join-requests/:request_id",
+            routing::delete(admin::handle_delete_join_request),
+        )
+        .route(
+            "/api/v1/groups/:group_id/push-subscriptions",
+            routing::put(admin::handle_put_push_subscription)
+                .delete(admin::handle_delete_push_subscription),
+        )
 }
 
 /// Standalone router backed directly by a [`GroupStore`] (convenient for isolated unit/integration
@@ -625,6 +673,31 @@ pub fn router_with_store(store: GroupStore, writes: std::sync::Arc<GroupWriteRun
         .route(
             "/api/v1/groups/:group_id/write-price",
             routing::put(handle_put_write_price_store),
+        )
+        .route(
+            "/api/v1/groups/:group_id/invites",
+            routing::post(admin::handle_post_invite),
+        )
+        .route(
+            "/api/v1/groups/:group_id/invites/:invite_id",
+            routing::delete(admin::handle_delete_invite),
+        )
+        .route(
+            "/api/v1/groups/:group_id/invites/:invite_id/preview",
+            routing::get(admin::handle_get_invite_preview),
+        )
+        .route(
+            "/api/v1/groups/:group_id/join-requests",
+            routing::post(admin::handle_post_join_request).get(admin::handle_get_join_requests),
+        )
+        .route(
+            "/api/v1/groups/:group_id/join-requests/:request_id",
+            routing::delete(admin::handle_delete_join_request),
+        )
+        .route(
+            "/api/v1/groups/:group_id/push-subscriptions",
+            routing::put(admin::handle_put_push_subscription)
+                .delete(admin::handle_delete_push_subscription),
         )
         .layer(Extension(store))
         .layer(Extension(Some(writes)))
@@ -815,6 +888,98 @@ async fn fetch_verified_epoch(
     Ok(frame)
 }
 
+/// Epoch headers a single `view=headers` page may hold, whatever the byte budget allows.
+const EPOCH_HEADERS_PAGE_LIMIT: usize = 1024;
+
+#[derive(Serialize, Deserialize)]
+struct EpochHeadersPage {
+    group_id: String,
+    headers: Vec<crate::store::groups::GroupEpochAuthorityHeader>,
+}
+
+/// `GET /epochs?from=&to=&view=headers`: contiguous compact signed authority headers, cut so the
+/// page stays within [`UPSTREAM_EPOCH_BUDGET`]; a client continues from the last epoch + 1.
+async fn get_epoch_headers_impl(
+    store: GroupStore,
+    group_id: String,
+    query: EpochQuery,
+    headers: HeaderMap,
+) -> Response {
+    if query.view.as_deref() != Some("headers") {
+        return group_error_response(GroupError::InvalidInput("unknown epoch view".into()));
+    }
+    let (Some(from), Some(to)) = (query.from, query.to) else {
+        return group_error_response(GroupError::InvalidInput(
+            "view=headers requires from and to".into(),
+        ));
+    };
+    if to < from {
+        return group_error_response(GroupError::InvalidInput("to must not precede from".into()));
+    }
+    let (owned_group, local) = (group_id.clone(), (from, to));
+    let local_headers = match on_store(&store, move |store| {
+        store.list_epoch_headers(&owned_group, local.0, local.1, EPOCH_HEADERS_PAGE_LIMIT)
+    })
+    .await
+    {
+        Ok(headers) => headers,
+        Err(error) => return group_error_response(error),
+    };
+    if local_headers.is_empty() {
+        if let Some(upstream_raw) = header_str(&headers, HEADER_GROUP_UPSTREAM_RELAY) {
+            let (upstream, client) = match upstream_transport(&store, &group_id, upstream_raw).await
+            {
+                Ok(transport) => transport,
+                Err(error) => return group_error_response(error),
+            };
+            let url = format!(
+                "{upstream}/api/v1/groups/{group_id}/epochs?from={from}&to={to}&view=headers"
+            );
+            let response = match client.get(&url).send().await {
+                Ok(response) => response,
+                Err(error) => return group_error_response(upstream_send_error(error)),
+            };
+            let status =
+                StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+            let bytes = match read_upstream_body(response, UPSTREAM_EPOCH_BUDGET).await {
+                Ok(bytes) => bytes,
+                Err(error) => return group_error_response(error),
+            };
+            if status.is_success() && serde_json::from_slice::<EpochHeadersPage>(&bytes).is_err() {
+                return group_error_response(GroupError::Upstream(
+                    "invalid upstream epoch headers JSON".into(),
+                ));
+            }
+            return (
+                status,
+                [(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                )],
+                bytes,
+            )
+                .into_response();
+        }
+        return group_error_response(GroupError::NotFound(group_id));
+    }
+    let mut page = EpochHeadersPage {
+        group_id,
+        headers: Vec::new(),
+    };
+    let mut size = 256usize;
+    for header in local_headers {
+        let item = serde_json::to_vec(&header)
+            .map(|bytes| bytes.len() + 1)
+            .unwrap_or(0);
+        if size + item > UPSTREAM_EPOCH_BUDGET && !page.headers.is_empty() {
+            break;
+        }
+        size += item;
+        page.headers.push(header);
+    }
+    (StatusCode::OK, Json(page)).into_response()
+}
+
 async fn get_group_epoch_impl(
     store: GroupStore,
     group_id: String,
@@ -824,6 +989,9 @@ async fn get_group_epoch_impl(
     let group_id = group_id.to_lowercase();
     if let Err(e) = parse_group_id_hex(&group_id) {
         return group_error_response(e);
+    }
+    if query.view.is_some() {
+        return get_epoch_headers_impl(store, group_id, query, headers).await;
     }
 
     let requested_upstream = header_str(&headers, HEADER_GROUP_UPSTREAM_RELAY).map(str::to_owned);
@@ -923,6 +1091,7 @@ async fn handle_put_group_message(
         Err(e) => return group_error_response(e),
     };
     let writes = server.group_writes.clone();
+    let push_store = store.clone();
     let response = put_group_message_impl(store, writes, group_id.clone(), headers, body).await;
     if response.status().is_success()
         && response
@@ -936,6 +1105,14 @@ async fn handle_put_group_message(
             bus.publish_group_wakeup(&group_id.to_lowercase()),
         )
         .await;
+        admin::spawn_group_push(
+            push_store,
+            server
+                .evm_mailbox
+                .as_enabled()
+                .map(|runtime| runtime.vapid().clone()),
+            group_id.to_lowercase(),
+        );
     }
     response
 }
@@ -1813,6 +1990,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: group_id.clone(),
                         group_pubkey: hex::encode(root_pk),
+                        admin_pubkeys: vec![hex::encode(root_pk)],
+                        signer_pubkey: hex::encode(root_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_pk),
@@ -2030,6 +2210,9 @@ mod tests {
         let mut epoch0 = GroupEpochFrame {
             group_id: group_id.clone(),
             group_pubkey: hex::encode(group_pk),
+            admin_pubkeys: vec![hex::encode(group_pk)],
+            signer_pubkey: hex::encode(group_pk),
+            admin_recovery_boxes: vec![],
             epoch: 0,
             prev_epoch_hash: "00".repeat(32),
             write_pubkey: hex::encode(write_pk_0),
@@ -2188,6 +2371,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: group_id.clone(),
                         group_pubkey: hex::encode(root_pk),
+                        admin_pubkeys: vec![hex::encode(root_pk)],
+                        signer_pubkey: hex::encode(root_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_pk),
@@ -2390,6 +2576,9 @@ mod tests {
                         GroupEpochFrame {
                             group_id: id.clone(),
                             group_pubkey: hex::encode(root_pk),
+                            admin_pubkeys: vec![hex::encode(root_pk)],
+                            signer_pubkey: hex::encode(root_pk),
+                            admin_recovery_boxes: vec![],
                             epoch: 0,
                             prev_epoch_hash: "00".repeat(32),
                             write_pubkey: hex::encode(write_pk),
@@ -2452,6 +2641,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: id.clone(),
                         group_pubkey: hex::encode(root_pk),
+                        admin_pubkeys: vec![hex::encode(root_pk)],
+                        signer_pubkey: hex::encode(root_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_pk),
@@ -3264,6 +3456,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: id.clone(),
                         group_pubkey: hex::encode(root_pk),
+                        admin_pubkeys: vec![hex::encode(root_pk)],
+                        signer_pubkey: hex::encode(root_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_pk),
@@ -3354,6 +3549,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: id.clone(),
                         group_pubkey: hex::encode(root_pk),
+                        admin_pubkeys: vec![hex::encode(root_pk)],
+                        signer_pubkey: hex::encode(root_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 1,
                         prev_epoch_hash: initial.epoch_hash,
                         write_pubkey: hex::encode(write_pk),
@@ -3457,6 +3655,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: group_id.clone(),
                         group_pubkey: hex::encode(group_pk),
+                        admin_pubkeys: vec![hex::encode(group_pk)],
+                        signer_pubkey: hex::encode(group_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_pk),
@@ -3492,6 +3693,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: group_id.clone(),
                         group_pubkey: hex::encode(group_pk),
+                        admin_pubkeys: vec![hex::encode(group_pk)],
+                        signer_pubkey: hex::encode(group_pk),
+                        admin_recovery_boxes: vec![],
                         epoch: 1,
                         prev_epoch_hash: current.epoch_hash,
                         write_pubkey: hex::encode(write_pk),
@@ -3711,6 +3915,9 @@ mod tests {
                     GroupEpochFrame {
                         group_id: id.clone(),
                         group_pubkey: hex::encode(public),
+                        admin_pubkeys: vec![hex::encode(public)],
+                        signer_pubkey: hex::encode(public),
+                        admin_recovery_boxes: vec![],
                         epoch: 0,
                         prev_epoch_hash: "00".repeat(32),
                         write_pubkey: hex::encode(write_public),
@@ -3813,5 +4020,350 @@ mod tests {
                 .is_err()
         );
         assert_eq!(store.list_messages(&id, 0, 10).unwrap(), vec![receipt]);
+    }
+
+    #[tokio::test]
+    async fn http_v2_headers_invites_join_requests_and_push_subscriptions() {
+        use crate::store::groups::{
+            admin_request_digest, derive_invite_id, GROUP_INVITE_PROOF_DOMAIN,
+            GROUP_JOIN_REQUEST_DOMAIN,
+        };
+        let store = GroupStore::new_temporary();
+        let app = test_router(store.clone());
+
+        let (founder_sk, founder_pk) = keypair(21);
+        let (co_sk, co_pk) = keypair(22);
+        let (_, write_pk) = keypair(23);
+        let (invite_sk, invite_pk) = keypair(24);
+        let (joiner_sk, joiner_pk) = keypair(25);
+        let gid_bytes = derive_group_id(&founder_pk);
+        let group_id = hex::encode(gid_bytes);
+        let mut admins = vec![founder_pk, co_pk];
+        admins.sort();
+        let admin_pubkeys: Vec<String> = admins.iter().map(hex::encode).collect();
+        let read_token_0 = hex::encode([7u8; 32]);
+        let read_token_hash_0 = hex::encode(Sha256::digest([7u8; 32]));
+
+        let epoch0 = signed_epoch(
+            &founder_sk,
+            GroupEpochFrame {
+                group_id: group_id.clone(),
+                group_pubkey: hex::encode(founder_pk),
+                admin_pubkeys: admin_pubkeys.clone(),
+                signer_pubkey: hex::encode(founder_pk),
+                admin_recovery_boxes: vec![],
+                epoch: 0,
+                prev_epoch_hash: "00".repeat(32),
+                write_pubkey: hex::encode(write_pk),
+                read_token_hash: read_token_hash_0,
+                encrypted_epoch_descriptor: hex::encode(b"epoch-0-roster"),
+                admin_sig: String::new(),
+                epoch_hash: String::new(),
+            },
+        );
+        let res0 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/groups/{group_id}/epochs"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&epoch0).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res0.status(), StatusCode::OK);
+        let committed0: GroupEpochFrame =
+            serde_json::from_slice(&hyper::body::to_bytes(res0.into_body()).await.unwrap())
+                .unwrap();
+
+        // Co-admin rotates to epoch 1 with same admin_pubkeys.
+        let epoch1 = signed_epoch(
+            &co_sk,
+            GroupEpochFrame {
+                group_id: group_id.clone(),
+                group_pubkey: hex::encode(founder_pk),
+                admin_pubkeys,
+                signer_pubkey: hex::encode(co_pk),
+                admin_recovery_boxes: vec![],
+                epoch: 1,
+                prev_epoch_hash: committed0.epoch_hash.clone(),
+                write_pubkey: hex::encode(write_pk),
+                read_token_hash: hex::encode(Sha256::digest([8u8; 32])),
+                encrypted_epoch_descriptor: hex::encode(b"epoch-1-roster"),
+                admin_sig: String::new(),
+                epoch_hash: String::new(),
+            },
+        );
+        let res1 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/groups/{group_id}/epochs"))
+                    .header("content-type", "application/json")
+                    .header("if-match", &committed0.epoch_hash)
+                    .body(Body::from(serde_json::to_vec(&epoch1).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res1.status(), StatusCode::OK);
+
+        // 1. GET /epochs?from=0&to=1&view=headers returns both compact headers.
+        let headers_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/epochs?from=0&to=1&view=headers"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(headers_res.status(), StatusCode::OK);
+        let page: serde_json::Value = serde_json::from_slice(
+            &hyper::body::to_bytes(headers_res.into_body())
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(page["headers"].as_array().unwrap().len(), 2);
+        assert_eq!(page["headers"][1]["signer_pubkey"], hex::encode(co_pk));
+
+        // 2. Co-admin registers an invite, invitee fetches preview & submits join request.
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let invite_id_bytes = derive_invite_id(&invite_pk);
+        let invite_id = hex::encode(invite_id_bytes);
+        let invite_path = format!("/api/v1/groups/{group_id}/invites");
+        let invite_body = serde_json::to_vec(&serde_json::json!({
+            "inviteId": invite_id,
+            "pkInvite": hex::encode(invite_pk),
+            "encryptedPreview": hex::encode(b"encrypted-preview"),
+            "maxUses": 2
+        }))
+        .unwrap();
+        let invite_sig = sign_digest(
+            &co_sk,
+            &admin_request_digest(&gid_bytes, "POST", &invite_path, now_ms, &invite_body),
+        );
+        let post_invite = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(&invite_path)
+                    .header("content-type", "application/json")
+                    .header(HEADER_GROUP_ADMIN_PUBKEY, hex::encode(co_pk))
+                    .header(HEADER_GROUP_ADMIN_TIMESTAMP, now_ms.to_string())
+                    .header(HEADER_GROUP_ADMIN_SIGNATURE, invite_sig)
+                    .body(Body::from(invite_body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(post_invite.status(), StatusCode::OK);
+
+        let preview_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!(
+                        "/api/v1/groups/{group_id}/invites/{invite_id}/preview"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(preview_res.status(), StatusCode::OK);
+
+        let nonce = [0x99u8; 16];
+        let proof_digest: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(GROUP_INVITE_PROOF_DOMAIN);
+            h.update(gid_bytes);
+            h.update(invite_pk);
+            h.update(joiner_pk);
+            h.update(nonce);
+            h.finalize().into()
+        };
+        let invite_proof = sign_digest(&invite_sk, &proof_digest);
+        let proof_bytes: [u8; 64] = hex::decode(&invite_proof).unwrap().try_into().unwrap();
+        let join_digest: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(GROUP_JOIN_REQUEST_DOMAIN);
+            h.update(gid_bytes);
+            h.update(invite_id_bytes);
+            h.update(invite_pk);
+            h.update(joiner_pk);
+            h.update(nonce);
+            h.update(proof_bytes);
+            h.finalize().into()
+        };
+        let joiner_sig = sign_digest(&joiner_sk, &join_digest);
+        let join_body = serde_json::to_vec(&serde_json::json!({
+            "inviteId": invite_id,
+            "pkInvite": hex::encode(invite_pk),
+            "identityPubKey": hex::encode(joiner_pk),
+            "requestNonce": hex::encode(nonce),
+            "inviteProof": invite_proof,
+            "joinerSig": joiner_sig,
+        }))
+        .unwrap();
+        let join_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/groups/{group_id}/join-requests"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(join_body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(join_res.status(), StatusCode::OK);
+        let joined: serde_json::Value =
+            serde_json::from_slice(&hyper::body::to_bytes(join_res.into_body()).await.unwrap())
+                .unwrap();
+        let request_id = joined["requestId"].as_str().unwrap().to_string();
+
+        // Co-admin lists & deletes the join request, then revokes the invite.
+        let list_path = format!("/api/v1/groups/{group_id}/join-requests");
+        let list_sig = sign_digest(
+            &co_sk,
+            &admin_request_digest(&gid_bytes, "GET", &list_path, now_ms, b""),
+        );
+        let list_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(&list_path)
+                    .header(HEADER_GROUP_ADMIN_PUBKEY, hex::encode(co_pk))
+                    .header(HEADER_GROUP_ADMIN_TIMESTAMP, now_ms.to_string())
+                    .header(HEADER_GROUP_ADMIN_SIGNATURE, list_sig)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(list_res.status(), StatusCode::OK);
+        let listed: serde_json::Value =
+            serde_json::from_slice(&hyper::body::to_bytes(list_res.into_body()).await.unwrap())
+                .unwrap();
+        assert_eq!(listed["requests"].as_array().unwrap().len(), 1);
+
+        let del_req_path = format!("/api/v1/groups/{group_id}/join-requests/{request_id}");
+        let del_req_sig = sign_digest(
+            &co_sk,
+            &admin_request_digest(&gid_bytes, "DELETE", &del_req_path, now_ms, b""),
+        );
+        let del_req = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(&del_req_path)
+                    .header(HEADER_GROUP_ADMIN_PUBKEY, hex::encode(co_pk))
+                    .header(HEADER_GROUP_ADMIN_TIMESTAMP, now_ms.to_string())
+                    .header(HEADER_GROUP_ADMIN_SIGNATURE, del_req_sig)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(del_req.status(), StatusCode::NO_CONTENT);
+
+        let del_inv_path = format!("/api/v1/groups/{group_id}/invites/{invite_id}");
+        let del_inv_sig = sign_digest(
+            &co_sk,
+            &admin_request_digest(&gid_bytes, "DELETE", &del_inv_path, now_ms, b""),
+        );
+        let del_inv = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(&del_inv_path)
+                    .header(HEADER_GROUP_ADMIN_PUBKEY, hex::encode(co_pk))
+                    .header(HEADER_GROUP_ADMIN_TIMESTAMP, now_ms.to_string())
+                    .header(HEADER_GROUP_ADMIN_SIGNATURE, del_inv_sig)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(del_inv.status(), StatusCode::OK);
+
+        // 3. Blinded group push subscription: gated by current read token, owned by secret.
+        let secret = hex::encode([0x42u8; 32]);
+        let secret_hash = hex::encode(Sha256::digest([0x42u8; 32]));
+        let push_body = serde_json::to_vec(&serde_json::json!({
+            "endpoint": "https://push.example/group-device",
+            "p256dh": base64::encode_config([4u8; 65], base64::URL_SAFE_NO_PAD),
+            "auth": base64::encode_config([1u8; 16], base64::URL_SAFE_NO_PAD),
+            "subscription_secret_hash": secret_hash,
+            "muted": false,
+        }))
+        .unwrap();
+        // Stale epoch-0 read token rejected.
+        let push_stale = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/groups/{group_id}/push-subscriptions"))
+                    .header("content-type", "application/json")
+                    .header(HEADER_GROUP_READ_TOKEN, &read_token_0)
+                    .body(Body::from(push_body.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(push_stale.status(), StatusCode::FORBIDDEN);
+        // Current epoch-1 read token accepted.
+        let push_ok = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/groups/{group_id}/push-subscriptions"))
+                    .header("content-type", "application/json")
+                    .header(HEADER_GROUP_READ_TOKEN, hex::encode([8u8; 32]))
+                    .body(Body::from(push_body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(push_ok.status(), StatusCode::NO_CONTENT);
+        // Delete requires matching subscription_secret.
+        let del_push = app
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/v1/groups/{group_id}/push-subscriptions"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::to_vec(&serde_json::json!({
+                            "endpoint": "https://push.example/group-device",
+                            "subscription_secret": secret,
+                        }))
+                        .unwrap(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(del_push.status(), StatusCode::NO_CONTENT);
     }
 }

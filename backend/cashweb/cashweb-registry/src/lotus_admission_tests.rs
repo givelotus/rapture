@@ -2778,6 +2778,9 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
     let mut epoch_frame = GroupEpochFrame {
         group_id: group_id.clone(),
         group_pubkey: hex::encode(root_pk),
+        admin_pubkeys: vec![hex::encode(root_pk)],
+        signer_pubkey: hex::encode(root_pk),
+        admin_recovery_boxes: vec![],
         epoch: 0,
         prev_epoch_hash: hex::encode([0u8; 32]),
         epoch_hash: String::new(),

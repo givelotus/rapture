@@ -3,7 +3,7 @@
   "structs": [
     {
       "key": "group-epoch-frame",
-      "description": "Shared group mailbox epoch transition frame: the cashweb-registry 'G_meta'/'G_epoch' store value and the optional CBOR body of PUT /groups/:group_id/epochs. Each field is text or bytes (bytes are read as hex); unknown keys are ignored.",
+      "description": "Shared group mailbox epoch transition frame (v2: 'admin-pubkeys' is the epoch's sorted, deduplicated admin set of 1..16 compressed keys that always contains the immutable founder 'group-pubkey'; 'signer-pubkey' is the admin that produced 'admin-sig'; 'admin-recovery-boxes' is an outer list of [recipient-pubkey, sealed-box] pairs sorted by recipient, committed in the epoch hash frank-group-epoch-v2): the cashweb-registry 'G_meta'/'G_epoch' store value and the optional CBOR body of PUT /groups/:group_id/epochs. Each field is text or bytes (bytes are read as hex); unknown keys are ignored.",
       "fields": {
         "group-id": 0,
         "epoch": 1,
@@ -13,7 +13,10 @@
         "encrypted-epoch-descriptor": 5,
         "admin-sig": 6,
         "epoch-hash": 7,
-        "group-pubkey": 8
+        "group-pubkey": 8,
+        "admin-pubkeys": 9,
+        "signer-pubkey": 10,
+        "admin-recovery-boxes": 11
       },
       "shapes": [
         {
@@ -24,9 +27,11 @@
             "read-token-hash",
             "encrypted-epoch-descriptor",
             "admin-sig",
-            "group-pubkey"
+            "group-pubkey",
+            "admin-pubkeys",
+            "signer-pubkey"
           ],
-          "optional": ["prev-epoch-hash", "epoch-hash"],
+          "optional": ["prev-epoch-hash", "epoch-hash", "admin-recovery-boxes"],
           "open": true
         }
       ]
@@ -44,13 +49,7 @@
       },
       "shapes": [
         {
-          "required": [
-            "group-id",
-            "epoch",
-            "nonce",
-            "ciphertext",
-            "write-sig"
-          ],
+          "required": ["group-id", "epoch", "nonce", "ciphertext", "write-sig"],
           "optional": ["payment"],
           "open": true
         }

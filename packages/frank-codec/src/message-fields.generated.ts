@@ -1215,7 +1215,7 @@ export const FRANK_ENVELOPE_SHAPE: MapShape = {
   openFrom: 0,
 }
 
-/** `group-epoch-frame` field keys: Shared group mailbox epoch transition frame: the cashweb-registry 'G_meta'/'G_epoch' store value and the optional CBOR body of PUT /groups/:group_id/epochs. Each field is text or bytes (bytes are read as hex); unknown keys are ignored. */
+/** `group-epoch-frame` field keys: Shared group mailbox epoch transition frame (v2: 'admin-pubkeys' is the epoch's sorted, deduplicated admin set of 1..16 compressed keys that always contains the immutable founder 'group-pubkey'; 'signer-pubkey' is the admin that produced 'admin-sig'; 'admin-recovery-boxes' is an outer list of [recipient-pubkey, sealed-box] pairs sorted by recipient, committed in the epoch hash frank-group-epoch-v2): the cashweb-registry 'G_meta'/'G_epoch' store value and the optional CBOR body of PUT /groups/:group_id/epochs. Each field is text or bytes (bytes are read as hex); unknown keys are ignored. */
 export const GROUP_EPOCH_FRAME = {
   groupId: 0,
   epoch: 1,
@@ -1226,6 +1226,9 @@ export const GROUP_EPOCH_FRAME = {
   adminSig: 6,
   epochHash: 7,
   groupPubkey: 8,
+  adminPubkeys: 9,
+  signerPubkey: 10,
+  adminRecoveryBoxes: 11,
 } as const
 /** `group-epoch-frame` map shape. */
 export const GROUP_EPOCH_FRAME_SHAPE: MapShape = {
@@ -1237,8 +1240,14 @@ export const GROUP_EPOCH_FRAME_SHAPE: MapShape = {
     GROUP_EPOCH_FRAME.encryptedEpochDescriptor,
     GROUP_EPOCH_FRAME.adminSig,
     GROUP_EPOCH_FRAME.groupPubkey,
+    GROUP_EPOCH_FRAME.adminPubkeys,
+    GROUP_EPOCH_FRAME.signerPubkey,
   ],
-  optional: [GROUP_EPOCH_FRAME.prevEpochHash, GROUP_EPOCH_FRAME.epochHash],
+  optional: [
+    GROUP_EPOCH_FRAME.prevEpochHash,
+    GROUP_EPOCH_FRAME.epochHash,
+    GROUP_EPOCH_FRAME.adminRecoveryBoxes,
+  ],
   open: true,
   openFrom: 0,
 }

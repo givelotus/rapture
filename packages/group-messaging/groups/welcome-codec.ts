@@ -1,4 +1,4 @@
-import type { GroupWelcomeItem } from '../types'
+import type { GroupWelcomeItem } from "../types";
 
 import {
   cborItemCodec,
@@ -6,17 +6,22 @@ import {
   hash32,
   hex,
   int,
+  listOf,
   opt,
   req,
   str,
-} from '@frank/cashweb/message-items/cbor-fields'
-import { groupEpochCertificate } from './epoch-certificate'
+} from "@frank/cashweb/message-items/cbor-fields";
+import {
+  groupEpochAuthorityHeader,
+  groupEpochCertificate,
+  MAX_WELCOME_EPOCH_HEADERS,
+} from "./epoch-certificate";
 
 /**
  * Group invitation item delivered in a 1:1 DM (Issues #70 & #1365).
  */
 export const groupWelcomeCodec = cborItemCodec<GroupWelcomeItem>(
-  'group-welcome',
+  "group-welcome",
   {
     groupId: req(0, hash32),
     groupPubKey: req(1, hex(33)),
@@ -28,5 +33,9 @@ export const groupWelcomeCodec = cborItemCodec<GroupWelcomeItem>(
     inviterAddress: opt(7, chainAddress),
     epochFrame: req(9, groupEpochCertificate),
     adminSecretKeyHex: opt(10, hash32),
-  },
-)
+    epochHeaders: opt(
+      11,
+      listOf(groupEpochAuthorityHeader, MAX_WELCOME_EPOCH_HEADERS)
+    ),
+  }
+);
