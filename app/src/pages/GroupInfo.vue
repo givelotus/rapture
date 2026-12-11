@@ -94,7 +94,7 @@
                 dense
                 no-caps
                 size="sm"
-                icon="photo_camera"
+                icon="add_a_photo"
                 :disable="busy"
                 :label="$t('groupChat.changeAvatarBtn')"
                 data-test="group-avatar-upload-btn"
@@ -408,7 +408,7 @@
                       no-caps
                       size="sm"
                       color="primary"
-                      icon="admin_panel_settings"
+                      icon="verified_user"
                       :disable="busy"
                       :label="$t('groupChat.promoteAdminBtn')"
                       data-test="promote-group-admin-btn"
@@ -421,7 +421,7 @@
                       no-caps
                       size="sm"
                       color="warning"
-                      icon="remove_moderator"
+                      icon="shield"
                       :disable="busy"
                       :label="$t('groupChat.demoteAdminBtn')"
                       data-test="demote-group-admin-btn"
@@ -567,7 +567,7 @@
                     no-caps
                     size="sm"
                     color="negative"
-                    icon="link_off"
+                    icon="delete"
                     :disable="busy"
                     :label="$t('groupChat.revokeInviteLinkBtn')"
                     data-test="revoke-group-invite-btn"
