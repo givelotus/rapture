@@ -446,6 +446,14 @@
         />
       </div>
       <!-- Message box -->
+      <div
+        v-if="zeroBalanceFreeStampHint"
+        class="text-caption text-center q-px-md q-py-xs"
+        role="note"
+        data-test="zero-balance-free-stamp-hint"
+      >
+        {{ $t('chat.zeroBalanceFreeStampHint') }}
+      </div>
       <chat-input
         :group-mode="conversation?.kind === 'group'"
         :group-write-price="groupWritePriceLabel"
@@ -774,6 +782,8 @@ export default defineComponent({
       defaultStampFailure: '' as string,
       defaultStampBasisNote: '',
       stampQuoteSequence: 0,
+      // Conversations whose free (0) stamp this page chose itself for a zero-balance wallet.
+      autoFreeStampTargets: new Set<string>(),
       stampQuoteTimer: undefined as ReturnType<typeof setInterval> | undefined,
       sendingMessage: false,
       activeSendCount: 0,
@@ -1496,6 +1506,41 @@ export default defineComponent({
             ? 'missing-fee'
             : 'messaging-pending'
       }
+    },
+    /**
+     * A brand-new account with nothing to spend that writes to someone it knows (the inviter,
+     * an existing contact) sends a free (0) stamp instead of being blocked on the default.
+     * Only an unset choice is filled, and it is taken back once money arrives.
+     */
+    syncZeroBalanceFreeStamp() {
+      const target = this.conversation?.id || this.recipientAddress
+      if (!target) return
+      const explicit = this.chatStore?.getStampWei?.(target)
+      const balance = this.availableBalanceWei
+      if (this.autoFreeStampTargets.has(target)) {
+        if (explicit !== 0n) {
+          // Someone chose an amount since: it is theirs now.
+          this.autoFreeStampTargets.delete(target)
+        } else if (balance !== undefined && balance > 0n) {
+          this.chatStore?.setStampWei?.({
+            address: target,
+            stampWei: undefined,
+          })
+          this.autoFreeStampTargets.delete(target)
+        }
+        return
+      }
+      if (
+        explicit !== undefined ||
+        balance !== 0n ||
+        this.conversation?.kind === 'group' ||
+        this.isEmailThread
+      )
+        return
+      const peer = this.recipientAddress || this.address
+      if (!peer || !this.contactStore?.isContact?.(peer)) return
+      this.chatStore?.setStampWei?.({ address: target, stampWei: 0n })
+      this.autoFreeStampTargets.add(target)
     },
     resetStampDefault() {
       const target = this.conversation?.id || this.recipientAddress
@@ -2815,6 +2860,14 @@ export default defineComponent({
       }
       return false
     },
+    zeroBalanceFreeStampHint(): boolean {
+      const target = this.conversation?.id || this.recipientAddress
+      return (
+        Boolean(target) &&
+        this.autoFreeStampTargets.has(target) &&
+        this.chatStore?.getStampWei?.(target) === 0n
+      )
+    },
     isEmailThread(): boolean {
       if (this.conversation?.kind === 'email') {
         return true
@@ -3094,6 +3147,7 @@ export default defineComponent({
       immediate: true,
       handler(_id: string | undefined, previous: string | undefined) {
         if (previous !== undefined) this.sanitizeStaleEmailStampOverride()
+        this.syncZeroBalanceFreeStamp()
         // Opening a group asks its host what one write costs now.
         const conv = this.conversation
         if (conv?.kind === 'group' && conv.groupState)
@@ -3106,7 +3160,14 @@ export default defineComponent({
       immediate: true,
       handler() {
         this.sanitizeStaleEmailStampOverride()
+        this.syncZeroBalanceFreeStamp()
       },
+    },
+    'contact'() {
+      this.syncZeroBalanceFreeStamp()
+    },
+    'recipientAddress'() {
+      this.syncZeroBalanceFreeStamp()
     },
     'defaultStampWei'() {
       this.sanitizeStaleEmailStampOverride()
