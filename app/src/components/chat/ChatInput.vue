@@ -65,7 +65,43 @@
       {{ $t('chatInput.brokenCharacterReplaced') }}
     </div>
     <div
-      v-if="stampUnavailable && !stampUnavailablePending"
+      v-if="editingMessage"
+      class="col-12 chat-edit-bar row items-center no-wrap q-px-md q-pt-xs q-gutter-x-sm"
+      data-testid="chat-edit-bar"
+    >
+      <UiIcon name="edit" size="16px" color="primary" />
+      <div class="col" style="min-width: 0">
+        <div class="text-caption text-weight-bold text-primary">
+          {{ $t('chatInput.editingLabel') }}
+        </div>
+        <div
+          class="text-caption chat-input-muted ellipsis"
+          data-testid="chat-edit-bar-preview"
+        >
+          {{ editingMessage.text }}
+        </div>
+      </div>
+      <UiButton
+        flat
+        dense
+        round
+        size="sm"
+        icon="close"
+        data-testid="chat-edit-cancel"
+        :aria-label="$t('chatInput.cancelEdit')"
+        @click="$emit('cancelEdit')"
+      />
+    </div>
+    <div
+      v-if="voiceError"
+      class="col-12 text-negative text-caption q-px-md q-pt-xs"
+      role="alert"
+      data-testid="chat-voice-error"
+    >
+      {{ voiceError }}
+    </div>
+    <div
+      v-if="stampUnavailable && !stampUnavailablePending && !editingMessage"
       class="col-12 text-negative text-caption q-px-md"
       role="alert"
       data-testid="stamp-unavailable"
@@ -74,6 +110,46 @@
     </div>
     <UiToolbar class="chat-input-toolbar full-width items-center column">
       <div
+        v-if="voiceRecording"
+        class="col chat-voice-recording-bar full-width row no-wrap items-center justify-between q-px-sm"
+        data-testid="chat-voice-recording-bar"
+      >
+        <div class="row items-center no-wrap q-gutter-x-sm">
+          <span class="chat-voice-recording-dot" aria-hidden="true" />
+          <span
+            class="text-body2 text-weight-medium"
+            data-testid="chat-voice-timer"
+            >{{ formattedVoiceElapsed }}</span
+          >
+          <span class="text-caption chat-input-muted">{{
+            $t('chatInput.voiceNoteRecording')
+          }}</span>
+        </div>
+        <div class="row items-center no-wrap q-gutter-x-xs">
+          <UiButton
+            flat
+            dense
+            round
+            color="negative"
+            icon="delete"
+            data-testid="chat-voice-cancel"
+            :aria-label="$t('chatInput.cancelVoiceNote')"
+            @click="cancelVoiceRecording"
+          />
+          <UiButton
+            unelevated
+            dense
+            round
+            color="primary"
+            icon="send"
+            data-testid="chat-voice-send"
+            :aria-label="$t('chatInput.sendVoiceNote')"
+            @click="finishVoiceRecording"
+          />
+        </div>
+      </div>
+      <div
+        v-else
         class="col chat-input-container full-width row no-wrap items-center"
         :class="{ 'chat-input-container--focused': isInputFocused }"
         @focusin="isInputFocused = true"
@@ -92,6 +168,7 @@
           @blur="isInputFocused = false"
           @paste="pasted($event)"
           @drop.prevent="dropped($event)"
+          @keydown.esc.exact="onEscapeKey"
           @keydown.enter.exact.prevent
           @keydown.enter.exact="sendMessage"
           @mousedown.self.stop
@@ -541,19 +618,46 @@
           </UiMenu>
         </div>
 
-        <UiButton
-          unelevated
-          color="primary"
-          icon="send"
-          class="chat-send-btn"
-          :aria-label="$t('a11y.sendMessage')"
-          :disable="disable || Boolean(stampUnavailable) || overBudget"
-          :loading="disable"
-          @mousedown.prevent="sendMessage"
-          @keydown.enter.prevent="sendMessage"
-          @keydown.space.prevent="sendMessage"
-          @click="onSendClick"
-        />
+        <div class="row items-center no-wrap q-gutter-x-xs">
+          <UiButton
+            v-if="
+              !editingMessage &&
+              !voiceRecording &&
+              !innerMessage.trim() &&
+              attachments.length === 0
+            "
+            dense
+            flat
+            round
+            icon="mic"
+            class="chat-attach-btn"
+            data-testid="chat-voice-record-btn"
+            :aria-label="$t('chatInput.recordVoiceNote')"
+            :disable="disable || Boolean(stampUnavailable)"
+            @click="startVoiceRecording"
+          />
+          <UiButton
+            v-if="!voiceRecording"
+            unelevated
+            color="primary"
+            :icon="editingMessage ? 'check' : 'send'"
+            class="chat-send-btn"
+            :aria-label="
+              editingMessage ? $t('chatInput.saveEdit') : $t('a11y.sendMessage')
+            "
+            :disable="
+              disable ||
+              (!editingMessage && Boolean(stampUnavailable)) ||
+              overBudget ||
+              (Boolean(editingMessage) && !innerMessage.trim())
+            "
+            :loading="disable"
+            @mousedown.prevent="sendMessage"
+            @keydown.enter.prevent="sendMessage"
+            @keydown.space.prevent="sendMessage"
+            @click="onSendClick"
+          />
+        </div>
       </div>
     </UiToolbar>
     <input
@@ -619,6 +723,77 @@ import {
   formatCompactAmount,
   formatDisplayAmount,
 } from '../../utils/chain-amount'
+import {
+  formatVoiceNoteDuration,
+  VOICE_NOTE_MAX_BYTES,
+  VOICE_NOTE_MAX_DURATION_MS,
+  VOICE_NOTE_WAVEFORM_BARS,
+  voiceNoteItem,
+  type VoiceNoteMimeType,
+} from '@frank/wallet/message-item-plugins/voice-note'
+import { MESSAGE_EDIT_MAX_TEXT_BYTES } from '@frank/wallet/message-item-plugins/message-edit'
+import { utf8ByteLength } from '@frank/wallet/message-item-plugins/text/long-text'
+
+export interface EditingMessageTarget {
+  payloadDigest: string
+  text: string
+}
+
+const VOICE_RECORDER_CANDIDATES: ReadonlyArray<{
+  recorderMime: string
+  bareMime: VoiceNoteMimeType
+  codec?: 'opus' | 'aac'
+}> = [
+  {
+    recorderMime: 'audio/webm;codecs=opus',
+    bareMime: 'audio/webm',
+    codec: 'opus',
+  },
+  { recorderMime: 'audio/webm', bareMime: 'audio/webm', codec: 'opus' },
+  {
+    recorderMime: 'audio/ogg;codecs=opus',
+    bareMime: 'audio/ogg',
+    codec: 'opus',
+  },
+  {
+    recorderMime: 'audio/mp4;codecs=mp4a.40.2',
+    bareMime: 'audio/mp4',
+    codec: 'aac',
+  },
+  { recorderMime: 'audio/mp4', bareMime: 'audio/mp4', codec: 'aac' },
+]
+
+export function normalizeRecorderMime(
+  rawMime: string | undefined,
+  fallback: VoiceNoteMimeType,
+): VoiceNoteMimeType {
+  const bare = (rawMime || '').split(';')[0].trim().toLowerCase()
+  if (bare === 'audio/webm' || bare === 'audio/ogg' || bare === 'audio/mp4') {
+    return bare
+  }
+  return fallback
+}
+
+export function quantizeWaveformSamples(
+  samples: readonly number[],
+  barCount = VOICE_NOTE_WAVEFORM_BARS,
+): number[] {
+  const out = new Array<number>(barCount).fill(0)
+  if (samples.length === 0) return out
+  for (let i = 0; i < barCount; i++) {
+    const start = Math.floor((i * samples.length) / barCount)
+    const end = Math.max(
+      start + 1,
+      Math.floor(((i + 1) * samples.length) / barCount),
+    )
+    let peak = 0
+    for (let j = start; j < end && j < samples.length; j++) {
+      if (samples[j] > peak) peak = samples[j]
+    }
+    out[i] = Math.max(0, Math.min(255, Math.round(peak)))
+  }
+  return out
+}
 
 function isCalendarOrVcardFile(f: File): boolean {
   const lower = f.name.toLowerCase()
@@ -714,6 +889,10 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    editingMessage: {
+      type: Object as PropType<EditingMessageTarget | null>,
+      default: null,
+    },
   },
   setup() {
     const { stampCurrency: sharedStampCurrency } = useStampCurrency()
@@ -723,6 +902,20 @@ export default defineComponent({
     return {
       // Why the last picture could not be attached; empty when it could.
       attachError: '',
+      voiceRecording: false,
+      voiceElapsedMs: 0,
+      voiceError: '',
+      voiceRecorder: null as MediaRecorder | null,
+      voiceStream: null as MediaStream | null,
+      voiceChunks: [] as Blob[],
+      voiceChunkBytes: 0,
+      voiceStartedAt: 0,
+      voiceTimerId: null as ReturnType<typeof setInterval> | null,
+      voiceAudioCtx: null as AudioContext | null,
+      voicePeakSamples: [] as number[],
+      voiceChosenMime: 'audio/webm' as VoiceNoteMimeType,
+      voiceChosenCodec: 'opus' as 'opus' | 'aac' | undefined,
+      voiceSendOnStop: false,
       // The stamp as the user is typing it; shown while it still means the chosen amount.
       typedStamp: null as string | null,
       multiplierSteps: STAMP_MULTIPLIER_TENTHS,
@@ -747,6 +940,9 @@ export default defineComponent({
       },
     },
   },
+  beforeUnmount() {
+    this.teardownVoiceSession()
+  },
   emits: [
     'update:message',
     'update:attachments',
@@ -754,6 +950,8 @@ export default defineComponent({
     'resetStampDefault',
     'sendMessage',
     'sendFollowUp',
+    'submitEdit',
+    'cancelEdit',
     'blackjackClicked',
     'diceClicked',
     'rpsClicked',
@@ -968,13 +1166,240 @@ export default defineComponent({
     formatAttachmentSize,
     sendMessage() {
       // A message too large to send is refused here, before anything is paid.
-      if (this.disable || this.overBudget || this.stampUnavailable) {
+      if (this.disable || this.overBudget) {
+        return
+      }
+      if (this.editingMessage) {
+        const cleaned = replaceLoneSurrogates(this.innerMessage).trim()
+        if (!cleaned) return
+        this.attachError = ''
+        this.replacedCharacter = false
+        this.$emit('submitEdit', {
+          payloadDigest: this.editingMessage.payloadDigest,
+          text: cleaned,
+        })
+        return
+      }
+      if (this.stampUnavailable) {
         return
       }
       this.attachError = ''
       this.typedStamp = null
       this.replacedCharacter = false
       this.$emit('sendMessage', replaceLoneSurrogates(this.innerMessage))
+    },
+    onEscapeKey(event: KeyboardEvent) {
+      if (this.editingMessage) {
+        event.preventDefault()
+        this.$emit('cancelEdit')
+      }
+    },
+    teardownVoiceSession() {
+      if (this.voiceTimerId !== null) {
+        clearInterval(this.voiceTimerId)
+        this.voiceTimerId = null
+      }
+      if (this.voiceRecorder && this.voiceRecorder.state !== 'inactive') {
+        try {
+          this.voiceRecorder.stop()
+        } catch {
+          // ignore
+        }
+      }
+      this.voiceRecorder = null
+      if (this.voiceStream) {
+        for (const track of this.voiceStream.getTracks()) {
+          try {
+            track.stop()
+          } catch {
+            // ignore
+          }
+        }
+        this.voiceStream = null
+      }
+      if (this.voiceAudioCtx) {
+        try {
+          void this.voiceAudioCtx.close()
+        } catch {
+          // ignore
+        }
+        this.voiceAudioCtx = null
+      }
+      this.voiceRecording = false
+    },
+    async startVoiceRecording() {
+      if (this.disable || this.voiceRecording) return
+      this.voiceError = ''
+      if (
+        typeof window === 'undefined' ||
+        typeof MediaRecorder === 'undefined' ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
+        this.voiceError = this.$t('chatInput.voiceNoteUnsupported')
+        return
+      }
+      let stream: MediaStream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      } catch {
+        this.voiceError = this.$t('chatInput.voiceNotePermissionDenied')
+        return
+      }
+      let chosen = VOICE_RECORDER_CANDIDATES[0]
+      let recorderOptions: MediaRecorderOptions | undefined
+      if (typeof MediaRecorder.isTypeSupported === 'function') {
+        const supported = VOICE_RECORDER_CANDIDATES.find(c =>
+          MediaRecorder.isTypeSupported(c.recorderMime),
+        )
+        if (supported) {
+          chosen = supported
+          recorderOptions = {
+            mimeType: supported.recorderMime,
+            audioBitsPerSecond: 24_000,
+          }
+        }
+      }
+      let recorder: MediaRecorder
+      try {
+        recorder = new MediaRecorder(stream, recorderOptions)
+      } catch {
+        try {
+          recorder = new MediaRecorder(stream)
+        } catch {
+          for (const t of stream.getTracks()) t.stop()
+          this.voiceError = this.$t('chatInput.voiceNoteUnsupported')
+          return
+        }
+      }
+
+      this.voiceStream = stream
+      this.voiceRecorder = recorder
+      this.voiceChosenMime = chosen.bareMime
+      this.voiceChosenCodec = chosen.codec
+      this.voiceChunks = []
+      this.voiceChunkBytes = 0
+      this.voicePeakSamples = []
+      this.voiceElapsedMs = 0
+      this.voiceStartedAt = Date.now()
+      this.voiceSendOnStop = false
+      this.voiceRecording = true
+
+      let analyser: AnalyserNode | null = null
+      let sampleBuf: Uint8Array<ArrayBuffer> | null = null
+      const AudioCtx =
+        (window as unknown as { AudioContext?: typeof AudioContext })
+          .AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext
+      if (AudioCtx) {
+        try {
+          const ctx = new AudioCtx()
+          const source = ctx.createMediaStreamSource(stream)
+          analyser = ctx.createAnalyser()
+          analyser.fftSize = 256
+          source.connect(analyser)
+          sampleBuf = new Uint8Array(new ArrayBuffer(analyser.fftSize))
+          this.voiceAudioCtx = ctx
+        } catch {
+          analyser = null
+        }
+      }
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (!ev.data || ev.data.size <= 0) return
+        if (this.voiceChunkBytes + ev.data.size > VOICE_NOTE_MAX_BYTES) {
+          this.voiceError = this.$t('chatInput.voiceNoteTooLarge')
+          this.finishVoiceRecording()
+          return
+        }
+        this.voiceChunks.push(ev.data)
+        this.voiceChunkBytes += ev.data.size
+      }
+
+      recorder.onstop = () => {
+        const shouldSend = this.voiceSendOnStop
+        const chunks = this.voiceChunks.slice()
+        const durationMs = Math.min(
+          VOICE_NOTE_MAX_DURATION_MS,
+          Math.max(100, Date.now() - this.voiceStartedAt),
+        )
+        const peaks = this.voicePeakSamples.slice()
+        const rawMime = recorder.mimeType
+        const fallbackMime = this.voiceChosenMime
+        const codec = this.voiceChosenCodec
+        this.teardownVoiceSession()
+        if (!shouldSend || chunks.length === 0) return
+        void (async () => {
+          const blob = new Blob(chunks, {
+            type: rawMime || fallbackMime,
+          })
+          const bytes = new Uint8Array(await blob.arrayBuffer())
+          if (bytes.length === 0) return
+          if (bytes.length > VOICE_NOTE_MAX_BYTES) {
+            this.voiceError = this.$t('chatInput.voiceNoteTooLarge')
+            return
+          }
+          const mimeType = normalizeRecorderMime(rawMime, fallbackMime)
+          const waveform =
+            peaks.length > 0
+              ? quantizeWaveformSamples(peaks)
+              : quantizeWaveformSamples(
+                  Array.from(
+                    { length: VOICE_NOTE_WAVEFORM_BARS },
+                    (_, i) =>
+                      bytes[
+                        Math.floor(
+                          (i * bytes.length) / VOICE_NOTE_WAVEFORM_BARS,
+                        )
+                      ] ?? 64,
+                  ),
+                )
+          const item = voiceNoteItem({
+            mimeType,
+            data: bytes,
+            durationMs,
+            waveform,
+            ...(codec ? { codec } : {}),
+          })
+          this.$emit('sendFollowUp', { items: [item] })
+        })()
+      }
+
+      recorder.start(250)
+      this.voiceTimerId = setInterval(() => {
+        if (!this.voiceRecording) return
+        this.voiceElapsedMs = Date.now() - this.voiceStartedAt
+        if (analyser && sampleBuf) {
+          analyser.getByteTimeDomainData(sampleBuf)
+          let maxDev = 0
+          for (let i = 0; i < sampleBuf.length; i++) {
+            const dev = Math.abs(sampleBuf[i] - 128) * 2
+            if (dev > maxDev) maxDev = dev
+          }
+          this.voicePeakSamples.push(Math.min(255, maxDev))
+        }
+        if (this.voiceElapsedMs >= VOICE_NOTE_MAX_DURATION_MS) {
+          this.finishVoiceRecording()
+        }
+      }, 150)
+    },
+    cancelVoiceRecording() {
+      this.voiceSendOnStop = false
+      this.voiceChunks = []
+      this.teardownVoiceSession()
+    },
+    finishVoiceRecording() {
+      if (!this.voiceRecording || !this.voiceRecorder) return
+      this.voiceSendOnStop = true
+      try {
+        if (this.voiceRecorder.state !== 'inactive') {
+          this.voiceRecorder.stop()
+        } else {
+          this.teardownVoiceSession()
+        }
+      } catch {
+        this.teardownVoiceSession()
+      }
     },
     // Pointer and touch presses send on mousedown (default prevented so the textarea keeps focus
     // and the mobile keyboard stays open), and the browser then also fires a click with
@@ -1006,7 +1431,13 @@ export default defineComponent({
     },
   },
   computed: {
+    formattedVoiceElapsed(): string {
+      return formatVoiceNoteDuration(this.voiceElapsedMs)
+    },
     overBudget(): boolean {
+      if (this.editingMessage) {
+        return utf8ByteLength(this.message) > MESSAGE_EDIT_MAX_TEXT_BYTES
+      }
       return !fitsOneMessage(this.message, this.attachments)
     },
     /** Why Send is refused for an oversized message: the limit and this message's size. */
@@ -1382,6 +1813,20 @@ body.body--dark {
 .chat-menu-divider {
   height: 1px;
   background: rgba(128, 128, 128, 0.2);
+}
+
+.chat-voice-recording-bar {
+  min-height: 40px;
+  border-radius: 16px;
+  background-color: rgba(211, 47, 47, 0.08);
+  border: 1px solid rgba(211, 47, 47, 0.28);
+}
+
+.chat-voice-recording-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--q-negative, #d32f2f);
 }
 
 .chat-input-field :deep(.ui-input__textarea:focus),

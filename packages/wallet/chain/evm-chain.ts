@@ -1,26 +1,35 @@
-import { findNonceConsumer } from '../evm-nonce-consumer';
+import { findNonceConsumer } from "../evm-nonce-consumer";
 import { canonicalStampDestination } from "@frank/cashweb/relay/canonical-dm-stamp";
 import {
   fromHex as lotusFromHex,
   lotusKeyhashBranchRootFromCompressed,
   toHex as lotusToHex,
 } from "../lotus/network";
+import { lotusNetworkOf, type LotusStampKeyDeriver } from "../lotus/wallet";
+import { EVM_FAILURE_CONFIRMATIONS } from "./evm-settlement";
 import {
-  lotusNetworkOf,
-  type LotusStampKeyDeriver,
-} from "../lotus/wallet";
-import { EVM_FAILURE_CONFIRMATIONS } from './evm-settlement';
-import { transactionSetFinancialCompletionReceipt, transactionSetCancellationReceipt } from '../evm-operation-completion';
+  transactionSetFinancialCompletionReceipt,
+  transactionSetCancellationReceipt,
+} from "../evm-operation-completion";
 import { DERIVATION_REGISTRY_ID } from "../../domain-roots/src";
 import { type DefaultStampQuote } from "../oracle/stamp-policy";
 import type { EvmChainConfig } from "./evm-chain-config";
 import type { EvmChainWalletHandle } from "../evm-wallet-handle";
 export type { EvmChainConfig } from "./evm-chain-config";
-export type { EvmChainWalletHandle, EvmWalletHandle } from "../evm-wallet-handle";
-import { evmNativeOperationDigest, nativeMemberEnded, nativeMemberNeedsOwnMoveRecovery, nativeMemberSuperseded, memberSignings, type ArchivedOwnMoveRecoveryInput, type EvmNativeSource } from "../storage/evm-native-operation-journal";
-import type {
-  EvmWalletOperationAdmission,
-} from "../storage/evm-wallet-bundle";
+export type {
+  EvmChainWalletHandle,
+  EvmWalletHandle,
+} from "../evm-wallet-handle";
+import {
+  evmNativeOperationDigest,
+  nativeMemberEnded,
+  nativeMemberNeedsOwnMoveRecovery,
+  nativeMemberSuperseded,
+  memberSignings,
+  type ArchivedOwnMoveRecoveryInput,
+  type EvmNativeSource,
+} from "../storage/evm-native-operation-journal";
+import type { EvmWalletOperationAdmission } from "../storage/evm-wallet-bundle";
 import {
   nativeAdmissionJournal,
   EvmInputAdmissionError,
@@ -59,7 +68,10 @@ import {
   EvmCoinList,
   type StoredEvmListCoin,
 } from "../evm-coin-list";
-import { installEvmTransactionSetRuntime, SPENDABLE_POLICY_MAX_AGE_MS } from "../evm-transaction-set-runtime";
+import {
+  installEvmTransactionSetRuntime,
+  SPENDABLE_POLICY_MAX_AGE_MS,
+} from "../evm-transaction-set-runtime";
 import { receivedAccountBalanceSnapshot } from "../evm-wallet-coin-list";
 import { evmTransactionSetJournal } from "../evm-transaction-set-journal";
 import { observeRetainedForumSpend } from "../evm-forum-operation";
@@ -93,7 +105,10 @@ function retryHeldPeerNotes(
   if (heldPeerNoteRetries.has(wallet)) return;
   const pass = applyHeldPeerNotes(wallet, onForeignWalletSync)
     .catch((error) =>
-      console.debug("[wallet-sync] held notes for other networks not retried yet:", error)
+      console.debug(
+        "[wallet-sync] held notes for other networks not retried yet:",
+        error
+      )
     )
     .finally(() => heldPeerNoteRetries.delete(wallet));
   heldPeerNoteRetries.set(wallet, pass);
@@ -207,10 +222,7 @@ import {
   evmWalletInternals,
   type MainAccountAdmission,
 } from "../evm-wallet";
-import {
-  BurnNotSentError,
-  SubAccountLeaseManager,
-} from "../evm-account-lease";
+import { BurnNotSentError, SubAccountLeaseManager } from "../evm-account-lease";
 import { MonadHttpClient } from "../evm-http";
 import {
   EVM_NOTED_SENDS_NAMESPACE,
@@ -235,19 +247,13 @@ import {
   openExistingPoolEvmWalletBundle,
   type EvmWalletPersistenceBundle,
 } from "../storage/evm-wallet-bundle";
-import {
-  MonadIdentity,
-  fetchMonadProfile,
-} from "../evm-identity";
+import { MonadIdentity, fetchMonadProfile } from "../evm-identity";
 import {
   MonadCanonicalStampClient,
   quoteMonadStampPaymentGasReserve,
 } from "../evm-stamp-client";
 import { MailboxAuthParams } from "@frank/cashweb/relay/mailbox-client";
-import {
-  TopicPostClient,
-  TopicPostAbandonedError,
-} from "../topic-post-client";
+import { TopicPostClient, TopicPostAbandonedError } from "../topic-post-client";
 import { TopicVoteClient } from "../topic-vote-client";
 import { createEvmTopicOperations } from "../evm-topic-operations";
 import {
@@ -266,13 +272,13 @@ import {
   installedMessageItemRegistry,
   type CanonicalDirectory,
   type CanonicalMessagingOwner,
-} from './canonical-dm'
+} from "./canonical-dm";
 import {
   LevelOutgoingMessageStore,
   MemoryOutgoingMessageStore,
   noticeOldLinkState,
   type OutgoingMessageStore,
-} from '../storage/outgoing-message-store'
+} from "../storage/outgoing-message-store";
 import { waitForSpendSpacing } from "../evm-stamp-payer";
 import {
   earlierWalletStateLocations,
@@ -534,9 +540,7 @@ export function loadMonadChainConfigFromEnv(overrides?: {
       return getCustomRelayBaseUrl() ?? getDefaultRelayBaseUrl();
     },
     networkTag:
-      protocolIdentity?.networkTag ??
-      readEnv("FRANK_NETWORK_TAG") ??
-      "MONT",
+      protocolIdentity?.networkTag ?? readEnv("FRANK_NETWORK_TAG") ?? "MONT",
     // A regtest chain is new on every start, so its contracts are deployed per run and their
     // addresses come with the run's configuration. Every other network uses the registry.
     ...(rpcChain === "monad-regtest"
@@ -552,7 +556,8 @@ export function loadMonadChainConfigFromEnv(overrides?: {
       "0x000000000000000000000000000000000000dEaD",
     // The network's reserve-balance rule, from its registry row (Monad: 10 MON, 3 blocks).
     ...registrySpendRule(rpcChain),
-    paymentPollIntervalMs: getChainRegistryEntry(rpcChain)?.paymentPollIntervalMs,
+    paymentPollIntervalMs:
+      getChainRegistryEntry(rpcChain)?.paymentPollIntervalMs,
     // A vote is burned, never moved, so the payment floor does not apply to it; it is not the
     // relay's message minimum either.
     defaultTopicVoteValueWei: BigInt(
@@ -632,7 +637,9 @@ export function reconcileEvmWallet(
   onProgress?: (progress: WalletReconcileProgress) => void
 ): Promise<WalletReconcileSummary> {
   if (wallet.family !== "evm")
-    return Promise.reject(new Error("Wallet reconcile is unsupported on this network"));
+    return Promise.reject(
+      new Error("Wallet reconcile is unsupported on this network")
+    );
   const internals = evmWalletInternals(wallet);
   if (internals.closed) return Promise.reject(new Error("Wallet is closed"));
   const reconcile = internals.reconcile;
@@ -642,7 +649,11 @@ export function reconcileEvmWallet(
     );
   return reconcile(onProgress);
 }
-export type { WalletReconcileProgress, WalletReconcileSummary, EarlierWalletState };
+export type {
+  WalletReconcileProgress,
+  WalletReconcileSummary,
+  EarlierWalletState,
+};
 
 /** Opt-in bridge verifies the actual registered live typed wallet; no caller-supplied owner. */
 export function canonicalMonadStampClient(
@@ -733,7 +744,11 @@ export function swapSecretCapabilityOf(
   wallet: NativeWalletHandle | WalletHandle
 ): SwapSecretCapability | undefined {
   const internals = evmWalletInternals(wallet);
-  if (!internals.material?.canonicalRoles || !internals.typed || internals.closed)
+  if (
+    !internals.material?.canonicalRoles ||
+    !internals.typed ||
+    internals.closed
+  )
     return undefined;
   return Object.freeze({
     swapPreimage(input: { policyName: string; swapId: Uint8Array }) {
@@ -767,7 +782,11 @@ export function tableSecretCapabilityOf(
   wallet: NativeWalletHandle | WalletHandle
 ): TableSecretCapability | undefined {
   const internals = evmWalletInternals(wallet);
-  if (!internals.material?.canonicalRoles || !internals.typed || internals.closed)
+  if (
+    !internals.material?.canonicalRoles ||
+    !internals.typed ||
+    internals.closed
+  )
     return undefined;
   return Object.freeze({
     tablePreimage(input: { game: string; tableId: Uint8Array }) {
@@ -788,7 +807,11 @@ export function lotusStampKeyDeriverOf(
   wallet: NativeWalletHandle | WalletHandle
 ): LotusStampKeyDeriver | undefined {
   const internals = evmWalletInternals(wallet);
-  if (!internals.material?.canonicalRoles || !internals.typed || internals.closed)
+  if (
+    !internals.material?.canonicalRoles ||
+    !internals.typed ||
+    internals.closed
+  )
     return undefined;
   return ({ network, sharedPoint, childIndex, branchRoot }) => {
     const live = evmWalletInternals(wallet);
@@ -833,7 +856,8 @@ export function tableJoinSignerOf(
   wallet: EvmChainWalletHandle
 ): TableJoinSigner | undefined {
   const internals = evmWalletInternals(wallet);
-  if (!internals.material?.mainAccount || !internals.typed || internals.closed) return undefined;
+  if (!internals.material?.mainAccount || !internals.typed || internals.closed)
+    return undefined;
   const chainIdentifier = wallet.chainIdentifier;
   const live = () => {
     const now = evmWalletInternals(wallet);
@@ -893,7 +917,7 @@ async function reconcileNativeAdmission(
       transaction: persisted,
       reason: new Error(
         "Unsupported retained hash-only native evidence; preserve and reconcile before native admission"
-      )
+      ),
     });
 }
 // One typed economic owner per EVM account/network in this runtime, across chain factories.
@@ -971,7 +995,9 @@ export const MAILBOX_RECOVERY_SYNC_INTERVAL_MS = 60_000;
 /** JSON-serializes `items` for use as a direct message's plaintext.
  * Throws only on `'p2pkh'` items, which are legacy Lotus-only script items.
  * Stealth items are supported across chains (Monad, Solana, eCash). */
-export function serializeMessageItems(items: Exclude<MessageItem, { type: 'blob' }>[]): string {
+export function serializeMessageItems(
+  items: Exclude<MessageItem, { type: "blob" } | { type: "voice-note" }>[]
+): string {
   for (const item of items) {
     if (item.type === "p2pkh") {
       throw new Error(
@@ -1001,10 +1027,14 @@ export function deserializeMessageItems(plaintext: string): MessageItem[] {
 export function createEvmChain(config: EvmChainConfig): ActiveChain {
   const chainIdentifier = config.chainIdentifier ?? config.rpcChain;
   if (config.rpcChain !== chainIdentifier) {
-    throw new Error(`EVM network mismatch: ${chainIdentifier} / ${config.rpcChain}`);
+    throw new Error(
+      `EVM network mismatch: ${chainIdentifier} / ${config.rpcChain}`
+    );
   }
   if (config.networkId !== chainIdentifier) {
-    throw new Error(`EVM wallet network mismatch: ${chainIdentifier} / ${config.networkId}`);
+    throw new Error(
+      `EVM wallet network mismatch: ${chainIdentifier} / ${config.networkId}`
+    );
   }
   const chainEntry = getChainRegistryEntry(chainIdentifier);
   if (!chainEntry || chainEntry.family !== "evm") {
@@ -1036,10 +1066,7 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
   const nativeDecimals = chainEntry.nativeDecimals;
   const isTestnet = chainEntry.isTestnet;
   const requirePeerSyncDelivery = (): void => {
-    if (
-      chainEntry.kind !== "monad" &&
-      !config.emitWalletSync
-    )
+    if (chainEntry.kind !== "monad" && !config.emitWalletSync)
       throw new Error("Secondary EVM wallet sync delivery is unavailable");
   };
   // A configured network tag that names no registered network must not fall back to
@@ -1073,20 +1100,18 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
   ): Promise<T> => {
     requireOpenWallet(wallet);
     const internals = evmWalletInternals(wallet);
-    const run = (internals.sendQueue ?? Promise.resolve()).then(
-      async () => {
-        const owner = internals.privateTopicWallet?.walletState;
-        if (!owner) return task();
-        internals.enclosingTopicAdmission = true;
-        try {
-          return await (canonical
-            ? owner.runCanonicalOperation(task)
-            : owner.runOperation(task));
-        } finally {
-          internals.enclosingTopicAdmission = false;
-        }
+    const run = (internals.sendQueue ?? Promise.resolve()).then(async () => {
+      const owner = internals.privateTopicWallet?.walletState;
+      if (!owner) return task();
+      internals.enclosingTopicAdmission = true;
+      try {
+        return await (canonical
+          ? owner.runCanonicalOperation(task)
+          : owner.runOperation(task));
+      } finally {
+        internals.enclosingTopicAdmission = false;
       }
-    );
+    });
     internals.sendQueue = run.then(
       () => undefined,
       () => undefined
@@ -1217,7 +1242,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     const others = () =>
       addresses.filter((address) => {
         const claimant = pool.accountClaimedBy(address);
-        return (claimant !== undefined && claimant !== holder) || internals.coinList?.isAccountReserved(address) === true;
+        return (
+          (claimant !== undefined && claimant !== holder) ||
+          internals.coinList?.isAccountReserved(address) === true
+        );
       });
     const own = () =>
       options.waitForOwn === true
@@ -1292,7 +1320,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
         : new Promise((resolve) => (timer = setTimeout(resolve, 1_000)));
       // Coin-list reservations have no pool release signal. Racing an already-resolved
       // pool promise would spin in microtasks and starve the construction holding the coin.
-      const poolHeld = held.find(address => pool.accountClaimedBy(address) !== undefined);
+      const poolHeld = held.find(
+        (address) => pool.accountClaimedBy(address) !== undefined
+      );
       await Promise.race([
         ...(poolHeld !== undefined ? [pool.accountReleased(poolHeld)] : []),
         look,
@@ -1381,18 +1411,26 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     },
     recoveryFeeRequiredOf(params) {
       const wallet = asMonadWallet(params.wallet, config.networkId);
-      return canonicalMessagingFor(wallet)?.recoveryFeeRequiredOf(params) ?? false;
+      return (
+        canonicalMessagingFor(wallet)?.recoveryFeeRequiredOf(params) ?? false
+      );
     },
     recoveryFeeReview(params) {
       const wallet = asMonadWallet(params.wallet, config.networkId);
       const canonical = canonicalMessagingFor(wallet);
-      if (!canonical) throw new CanonicalMessagingPendingError("Canonical message recovery unavailable");
+      if (!canonical)
+        throw new CanonicalMessagingPendingError(
+          "Canonical message recovery unavailable"
+        );
       return canonical.recoveryFeeReview(params);
     },
     approveRecoveryFee(params) {
       const wallet = asMonadWallet(params.wallet, config.networkId);
       const canonical = canonicalMessagingFor(wallet);
-      if (!canonical) throw new CanonicalMessagingPendingError("Canonical message recovery unavailable");
+      if (!canonical)
+        throw new CanonicalMessagingPendingError(
+          "Canonical message recovery unavailable"
+        );
       return canonical.approveRecoveryFee(params);
     },
     async quoteStamp(params) {
@@ -1438,25 +1476,38 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
         // call claimed, signed, stored and sent nothing. Labelled so, because the same error
         // also comes out of a payment's submit or release after its set was signed.
         if (error instanceof UnsupportedContactPaymentRecordError)
-          Object.defineProperty(error, directMessageNotAttempted, { value: true });
+          Object.defineProperty(error, directMessageNotAttempted, {
+            value: true,
+          });
         throw error;
       }
       let result: DirectMessageSendResult;
       try {
         const contactIdentity = coinOwner.contactMessageIdentity?.(carried);
         const carriedOperation = contactIdentity?.operationId;
-        if (params.paymentOperationId && carriedOperation && params.paymentOperationId !== carriedOperation)
-          throw new Error("Message carries conflicting payment operation identities");
+        if (
+          params.paymentOperationId &&
+          carriedOperation &&
+          params.paymentOperationId !== carriedOperation
+        )
+          throw new Error(
+            "Message carries conflicting payment operation identities"
+          );
         result = await canonical.send({
           ...params,
           ...(carriedOperation ? { paymentOperationId: carriedOperation } : {}),
-          ...(contactIdentity ? {
-            messageId: params.messageId ?? contactIdentity.messageId,
-            onEnvelopeDurable: async (payloadDigest: string) => {
-              await coinOwner.contactMessageAttempted(carried, payloadDigest);
-              await params.onEnvelopeDurable?.(payloadDigest);
-            },
-          } : {}),
+          ...(contactIdentity
+            ? {
+                messageId: params.messageId ?? contactIdentity.messageId,
+                onEnvelopeDurable: async (payloadDigest: string) => {
+                  await coinOwner.contactMessageAttempted(
+                    carried,
+                    payloadDigest
+                  );
+                  await params.onEnvelopeDurable?.(payloadDigest);
+                },
+              }
+            : {}),
           onBeforeExposure: async (payloadDigest) => {
             await coinOwner.contactMessageAttempted(carried, payloadDigest);
             await params.onBeforeExposure?.(payloadDigest);
@@ -1544,7 +1595,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
       // A message the relay turns out to have stored: the contact payments it carries go out.
       const coinOwner = evmWalletInternals(wallet).receivedCoinOwner;
       for (const [digest, status] of Object.entries(statuses))
-        if (status === "delivered") void coinOwner?.contactMessageDelivered(digest);
+        if (status === "delivered")
+          void coinOwner?.contactMessageDelivered(digest);
       return statuses;
     },
 
@@ -1552,7 +1604,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
       try {
         const wallet = asMonadWallet(params.wallet, config.networkId);
         const canonical = canonicalMessagingFor(wallet);
-        if (canonical && typeof (canonical as any).discardAttempt === "function") {
+        if (
+          canonical &&
+          typeof (canonical as any).discardAttempt === "function"
+        ) {
           await (canonical as any).discardAttempt(params);
         }
       } catch {
@@ -1563,7 +1618,12 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     async defaultStampQuote(params): Promise<DefaultStampQuote> {
       const wallet = asMonadWallet(params.wallet, config.networkId);
       const canonical = canonicalMessagingFor(wallet);
-      if (!canonical) return { status: "unavailable", chainIdentifier: contractChainIdentifier(), reason: "unsupported" };
+      if (!canonical)
+        return {
+          status: "unavailable",
+          chainIdentifier: contractChainIdentifier(),
+          reason: "unsupported",
+        };
       return canonical.defaultStampQuote();
     },
 
@@ -1576,7 +1636,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
 
     chainHealth(params) {
       const wallet = asMonadWallet(params.wallet, config.networkId);
-      return canonicalMessagingFor(wallet)?.chainHealth() ?? { reachable: true };
+      return (
+        canonicalMessagingFor(wallet)?.chainHealth() ?? { reachable: true }
+      );
     },
 
     paymentsOf(params) {
@@ -1585,7 +1647,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     },
     paymentSummaryOf(params) {
       const wallet = asMonadWallet(params.wallet, config.networkId);
-      return canonicalMessagingFor(wallet)?.paymentSummaryOf(params.payloadDigest);
+      return canonicalMessagingFor(wallet)?.paymentSummaryOf(
+        params.payloadDigest
+      );
     },
 
     selfCopyOf(params) {
@@ -1596,14 +1660,19 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     async scanAuthenticatedMailbox(params) {
       const wallet = asMonadWallet(params.wallet, chainIdentifier);
       if (wallet.chainIdentifier !== chainIdentifier)
-        throw new Error("Authenticated mailbox requires canonical chain affinity");
+        throw new Error(
+          "Authenticated mailbox requires canonical chain affinity"
+        );
       const sinceMs = params.sinceMs;
       const canonical = canonicalMessagingFor(wallet);
       if (!canonical) throw new CanonicalMessagingPendingError();
       const directory = evmWalletInternals(wallet).canonicalDirectory;
       if (directory && directory.network !== chainIdentifier)
         throw new Error("Authenticated mailbox directory has a foreign chain");
-      const result = await canonical.scanAuthenticatedMailbox({ wallet, sinceMs });
+      const result = await canonical.scanAuthenticatedMailbox({
+        wallet,
+        sinceMs,
+      });
       asMonadWallet(wallet, chainIdentifier);
       if (
         wallet.chainIdentifier !== chainIdentifier ||
@@ -1693,7 +1762,11 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           } else {
             noteStarted = true;
           }
-          const taken = await consumeSelfNotes(wallet, msg, params.onForeignWalletSync);
+          const taken = await consumeSelfNotes(
+            wallet,
+            msg,
+            params.onForeignWalletSync
+          );
           if (taken.kind === "none") received.push(msg);
           else if (taken.kind === "retry")
             params.onIncompleteTimestamp?.(msg.receivedTime);
@@ -1742,16 +1815,17 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           onRecord: (record) => {
             // A stealth payment, or a note about a received coin, is recorded in the coin list
             // before the record is handed on.
-            void (record.items.some(
-              (item) =>
-                item.type === "stealth" ||
-                item.type === "stealth-asset" ||
-                item.type === "received-coin"
-            )
-              ? recordReceivedCoins(wallet, [record]).then(() =>
-                  consumeSelfNotes(wallet, record)
-                )
-              : consumeSelfNotes(wallet, record)
+            void (
+              record.items.some(
+                (item) =>
+                  item.type === "stealth" ||
+                  item.type === "stealth-asset" ||
+                  item.type === "received-coin"
+              )
+                ? recordReceivedCoins(wallet, [record]).then(() =>
+                    consumeSelfNotes(wallet, record)
+                  )
+                : consumeSelfNotes(wallet, record)
             ).then(
               (taken) => {
                 if (taken.kind === "none") params.onRecord(record);
@@ -1771,7 +1845,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
 
     subscribeMailboxWake(params) {
       const wallet = asMonadWallet(params.wallet, config.networkId);
-      return canonicalMessagingFor(wallet)?.subscribeMailboxWake?.(params) ?? (() => {});
+      return (
+        canonicalMessagingFor(wallet)?.subscribeMailboxWake?.(params) ??
+        (() => {})
+      );
     },
   };
 
@@ -1794,7 +1871,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
       const owned = asMonadWallet(wallet, config.networkId);
       requirePeerSyncDelivery();
       if (!owned.sendLegacy)
-        throw new Error("Native transfers require the wallet's transaction-set owner");
+        throw new Error(
+          "Native transfers require the wallet's transaction-set owner"
+        );
       const result = await owned.sendLegacy({
         recipient,
         value,
@@ -1846,13 +1925,17 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     async estimateLegacyFee({ wallet, recipient, value }) {
       const active = asMonadWallet(wallet, config.networkId);
       if (!active.estimateLegacyFee)
-        throw new Error("Legacy fee estimation requires a durable native-operation owner");
+        throw new Error(
+          "Legacy fee estimation requires a durable native-operation owner"
+        );
       return active.estimateLegacyFee({ recipient, value });
     },
     async estimateLegacyMax({ wallet, recipient }) {
       const active = asMonadWallet(wallet, config.networkId);
       if (!active.estimateLegacyMax)
-        throw new Error("Legacy fee estimation requires a durable native-operation owner");
+        throw new Error(
+          "Legacy fee estimation requires a durable native-operation owner"
+        );
       return active.estimateLegacyMax({ recipient });
     },
 
@@ -1869,7 +1952,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
   ): Promise<T> => {
     requireOpenWallet(wallet);
     const topicWallet = evmWalletInternals(wallet).privateTopicWallet ?? wallet;
-    if (!topicWallet.walletState) throw new Error("Topics require coherent wallet persistence");
+    if (!topicWallet.walletState)
+      throw new Error("Topics require coherent wallet persistence");
     return topicWallet.walletState.runLifetime(() => task(topicWallet));
   };
   const forumPolicy: ForumReadPolicy = {
@@ -1906,7 +1990,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     async post(params): Promise<{ payloadDigest: string }> {
       const wallet = asMonadWallet(params.wallet, config.networkId);
       return withTopicWallet(wallet, async (topicWallet) => {
-        const client = new TopicPostClient({ chainIdentifier: config.networkId, topicOperations: createEvmTopicOperations(topicWallet) });
+        const client = new TopicPostClient({
+          chainIdentifier: config.networkId,
+          topicOperations: createEvmTopicOperations(topicWallet),
+        });
         const policy = creatorForumPolicy(topicWallet);
         return topicWallet.walletState!.runLifetime(async () => {
           if (
@@ -1933,18 +2020,16 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             });
           }
           const result = await client
-            .submitTopicPost(
-              {
-                topic: params.topic,
-                entries: params.entries,
-                timestampMs,
-                parentPostHash: params.parentDigest
-                  ? getBytes(`0x${params.parentDigest}`)
-                  : undefined,
-                direction: params.direction,
-                amountAtomic: params.voteWeightWei,
-              }
-            )
+            .submitTopicPost({
+              topic: params.topic,
+              entries: params.entries,
+              timestampMs,
+              parentPostHash: params.parentDigest
+                ? getBytes(`0x${params.parentDigest}`)
+                : undefined,
+              direction: params.direction,
+              amountAtomic: params.voteWeightWei,
+            })
             // Leased (the row's own status holds it now) or never used: the claim is over.
             .catch((err: unknown) => {
               if (err instanceof TopicPostAbandonedError) {
@@ -1960,7 +2045,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
     async vote(params): Promise<void> {
       const wallet = asMonadWallet(params.wallet, config.networkId);
       await withTopicWallet(wallet, async (topicWallet) => {
-        const client = new TopicVoteClient({ chainIdentifier: config.networkId, topicOperations: createEvmTopicOperations(topicWallet) });
+        const client = new TopicVoteClient({
+          chainIdentifier: config.networkId,
+          topicOperations: createEvmTopicOperations(topicWallet),
+        });
         const policy = creatorForumPolicy(topicWallet);
         await topicWallet.walletState!.runLifetime(async () => {
           if (
@@ -1973,13 +2061,11 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           if (targetPayloadHash.length !== 32)
             throw new Error("Canonical vote requires a T1 digest");
           await client
-            .castVote(
-              {
-                targetPayloadHash,
-                direction: params.direction,
-                amountAtomic: params.voteWeightWei,
-              }
-            )
+            .castVote({
+              targetPayloadHash,
+              direction: params.direction,
+              amountAtomic: params.voteWeightWei,
+            })
             // Leased (the row's own status holds it now) or never used: the claim is over.
             .catch(asNothingSent);
         });
@@ -1995,7 +2081,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
         topic: params.topic,
         sinceMs: params.sinceMs,
         policy: wallet
-          ? creatorForumPolicy(evmWalletInternals(wallet).privateTopicWallet ?? wallet)
+          ? creatorForumPolicy(
+              evmWalletInternals(wallet).privateTopicWallet ?? wallet
+            )
           : forumPolicy,
       });
     },
@@ -2068,7 +2156,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
       options: WalletOpenOptions = {}
     ): Promise<EvmChainWalletHandle> {
       const material = createMonadWalletMaterial(seed);
-      if (config.requireBoundWalletState === true && material.canonicalRoles === undefined) {
+      if (
+        config.requireBoundWalletState === true &&
+        material.canonicalRoles === undefined
+      ) {
         material.dispose();
         throw new Error("Bound EVM wallet state requires typed domain roots");
       }
@@ -2120,7 +2211,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
         // State an earlier build wrote under another name is not read: found here (by name,
         // never opened) so the host can say so rather than present an empty wallet as whole.
         const earlierWalletState: EarlierWalletState | undefined =
-          config.walletStorageLocation === false || storageLocation === undefined
+          config.walletStorageLocation === false ||
+          storageLocation === undefined
             ? undefined
             : {
                 chainIdentifier,
@@ -2140,13 +2232,19 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
         const typedPoolBinding =
           material.canonicalRoles === undefined
             ? undefined
-            : evmWalletPoolBindingId(material, chainIdentifier, BigInt(config.chainId));
+            : evmWalletPoolBindingId(
+                material,
+                chainIdentifier,
+                BigInt(config.chainId)
+              );
         if (config.requireBoundWalletState === true) {
           if (storageLocation === undefined) {
-            throw new Error('Bound wallet state requires durable storage');
+            throw new Error("Bound wallet state requires durable storage");
           }
           if (config.walletStateExists === undefined) {
-            throw new Error('Bound wallet state requires a host-owned presence check');
+            throw new Error(
+              "Bound wallet state requires a host-owned presence check"
+            );
           }
         }
         const freshWalletState =
@@ -2233,7 +2331,7 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             return {
               path: descriptor.path,
               publicKey: hexlify(descriptor.publicKey),
-              chainCode: hexlify(descriptor.chainCode)
+              chainCode: hexlify(descriptor.chainCode),
             };
           };
           topicOwner = await openExistingPoolEvmWalletBundle({
@@ -2264,13 +2362,15 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               nativeChainId: String(config.chainId),
               publicTuple: JSON.stringify({
                 version: 1,
-                registry: material.canonicalRoles?.derivationRegistry ?? DERIVATION_REGISTRY_ID,
+                registry:
+                  material.canonicalRoles?.derivationRegistry ??
+                  DERIVATION_REGISTRY_ID,
                 chainIdentifier,
                 nativeChainId: String(config.chainId),
                 mainAddress: mainAccount.address.toLowerCase(),
                 spend: branchDescriptor(keyring),
-                change: branchDescriptor(changeKeyring)
-              })
+                change: branchDescriptor(changeKeyring),
+              }),
             },
             location: storageLocation,
             encloseFinancialOperation: (operation) => {
@@ -2283,7 +2383,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               });
             },
             canonicalBinding:
-              material.canonicalRoles === undefined || chainEntry.kind !== "monad"
+              material.canonicalRoles === undefined ||
+              chainEntry.kind !== "monad"
                 ? undefined
                 : canonicalWalletPublicBinding(
                     material,
@@ -2345,7 +2446,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               .filter((attempt) => !attempt.cleanupComplete)
               .flatMap((attempt) => attempt.reservations.map((r) => r.index)) ??
               []),
-            ...(topicOwner.topicOperationJournal.getRetainedLegacy?.().map(row => row.leaseIndex) ?? []),
+            ...(topicOwner.topicOperationJournal
+              .getRetainedLegacy?.()
+              .map((row) => row.leaseIndex) ?? []),
             ...stampAttemptJournal
               .getAll()
               .flatMap((attempt) => attempt.leaseIndices),
@@ -2405,41 +2508,49 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             depositStore = new MemoryRecordStore<EvmDepositRow>();
             heldPeerNoteStore = new MemoryRecordStore<HeldPeerNote>();
           } else {
-            [coins, preparations, contactPayments, coinListState, evmCoinListStore, notedSendStore, depositStore, heldPeerNoteStore] =
-              await Promise.all([
-                LevelRecordStore.open<EvmCoin>(
-                  storageLocation,
-                  EVM_COIN_NAMESPACE
-                ),
-                LevelRecordStore.open<EvmStealthPreparation>(
-                  storageLocation,
-                  EVM_STEALTH_PREPARATION_NAMESPACE
-                ),
-                LevelRecordStore.open<ContactPayment>(
-                  storageLocation,
-                  CONTACT_PAYMENT_NAMESPACE
-                ),
-                LevelRecordStore.open<{ complete: boolean; sinceMs: number }>(
-                  storageLocation,
-                  "received-coins-mailbox-scan"
-                ),
-                LevelRecordStore.open<StoredEvmListCoin>(
-                  storageLocation,
-                  EVM_COIN_LIST_NAMESPACE
-                ),
-                LevelRecordStore.open<NotedSend>(
-                  storageLocation,
-                  EVM_NOTED_SENDS_NAMESPACE
-                ),
-                LevelRecordStore.open<EvmDepositRow>(
-                  storageLocation,
-                  EVM_EXTERNAL_DEPOSITS_NAMESPACE
-                ),
-                LevelRecordStore.open<HeldPeerNote>(
-                  storageLocation,
-                  HELD_PEER_NOTES_NAMESPACE
-                ),
-              ]);
+            [
+              coins,
+              preparations,
+              contactPayments,
+              coinListState,
+              evmCoinListStore,
+              notedSendStore,
+              depositStore,
+              heldPeerNoteStore,
+            ] = await Promise.all([
+              LevelRecordStore.open<EvmCoin>(
+                storageLocation,
+                EVM_COIN_NAMESPACE
+              ),
+              LevelRecordStore.open<EvmStealthPreparation>(
+                storageLocation,
+                EVM_STEALTH_PREPARATION_NAMESPACE
+              ),
+              LevelRecordStore.open<ContactPayment>(
+                storageLocation,
+                CONTACT_PAYMENT_NAMESPACE
+              ),
+              LevelRecordStore.open<{ complete: boolean; sinceMs: number }>(
+                storageLocation,
+                "received-coins-mailbox-scan"
+              ),
+              LevelRecordStore.open<StoredEvmListCoin>(
+                storageLocation,
+                EVM_COIN_LIST_NAMESPACE
+              ),
+              LevelRecordStore.open<NotedSend>(
+                storageLocation,
+                EVM_NOTED_SENDS_NAMESPACE
+              ),
+              LevelRecordStore.open<EvmDepositRow>(
+                storageLocation,
+                EVM_EXTERNAL_DEPOSITS_NAMESPACE
+              ),
+              LevelRecordStore.open<HeldPeerNote>(
+                storageLocation,
+                HELD_PEER_NOTES_NAMESPACE
+              ),
+            ]);
           }
           const scanState = coinListState;
           const coinList = await EvmCoinList.open(evmCoinListStore);
@@ -2450,7 +2561,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             burnAddress: config.stampBurnAddress,
           });
           const coinStore = coins;
-          const mergeTargets = new EvmMergeTargets(config.networkId, changeKeyring);
+          const mergeTargets = new EvmMergeTargets(
+            config.networkId,
+            changeKeyring
+          );
           const transactionSetRuntime = installEvmTransactionSetRuntime({
             mergeTargets,
             coinList,
@@ -2463,18 +2577,30 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             changeKeyring,
             // Every full refresh walks the seed's branches for accounts in use on chain: a
             // restored device finds what the seed controls without the old device's store.
-            seedDiscovery: config.seedDiscovery === false ? undefined : {
-              keyring,
-              // A seed this device generated moments ago, on a brand-new store, has no chain
-              // history to walk for (`NEW_SEED_NO_WALK_MS`).
-              ...(options.seedGeneratedAtMs === undefined ? {} : { generatedAtMs: options.seedGeneratedAtMs }),
-            },
+            seedDiscovery:
+              config.seedDiscovery === false
+                ? undefined
+                : {
+                    keyring,
+                    // A seed this device generated moments ago, on a brand-new store, has no chain
+                    // history to walk for (`NEW_SEED_NO_WALK_MS`).
+                    ...(options.seedGeneratedAtMs === undefined
+                      ? {}
+                      : { generatedAtMs: options.seedGeneratedAtMs }),
+                  },
             journal: evmTransactionSetJournal(topicOwner),
             // The runtime's changePool allocator persisted every derivation claim before
             // signing; cancellation cleanup can retire its journal without reusing keys.
-            onCancellationCheckpoint: operation => topicOwner!.runLifetime(lifetime =>
-              nativeAdmissionJournal(topicOwner!.inputAdmission, lifetime).archiveCompleted(
-                operation.operationId, transactionSetCancellationReceipt(operation))),
+            onCancellationCheckpoint: (operation) =>
+              topicOwner!.runLifetime((lifetime) =>
+                nativeAdmissionJournal(
+                  topicOwner!.inputAdmission,
+                  lifetime
+                ).archiveCompleted(
+                  operation.operationId,
+                  transactionSetCancellationReceipt(operation)
+                )
+              ),
             kind: chainEntry.kind,
             knownNoCodeAddress: config.stampBurnAddress,
             spendSpacingBlocks: config.spendSpacingBlocks,
@@ -2498,8 +2624,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             )
               return true;
             const window =
-              Math.max(changePool.nextUnusedIndex(), coinList.nextChangeIndex()) +
-              SEED_DISCOVERY_GAP;
+              Math.max(
+                changePool.nextUnusedIndex(),
+                coinList.nextChangeIndex()
+              ) + SEED_DISCOVERY_GAP;
             while (ownChangeAccounts.length < window)
               ownChangeAccounts.push(
                 changeKeyring
@@ -2513,80 +2641,221 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           // wallet's settled inventory and successfully checkpointed self-sync work.
           const archiveCompletedFinancialOperations = async () => {
             for (const operation of transactionOwner.nativeJournal!.list()) {
-              const receipt = transactionSetFinancialCompletionReceipt(operation);
-              if (receipt) await transactionOwner.runLifetime(lifetime =>
-                nativeAdmissionJournal(transactionOwner.inputAdmission, lifetime)
-                  .archiveCompleted(operation.operationId, receipt));
+              const receipt =
+                transactionSetFinancialCompletionReceipt(operation);
+              if (receipt)
+                await transactionOwner.runLifetime((lifetime) =>
+                  nativeAdmissionJournal(
+                    transactionOwner.inputAdmission,
+                    lifetime
+                  ).archiveCompleted(operation.operationId, receipt)
+                );
             }
           };
-          const { transactionSetPreparer, transactionSetLifecycle } = transactionSetRuntime;
+          const { transactionSetPreparer, transactionSetLifecycle } =
+            transactionSetRuntime;
           let archivedRecoveryAfter: string | undefined;
           let archivedRecoveryPass: Promise<void> | undefined;
           const recoverArchivedOwnMoves = (): Promise<void> => {
             if (archivedRecoveryPass) return archivedRecoveryPass;
             archivedRecoveryPass = (async () => {
               const journal = transactionOwner.nativeJournal!;
-              const page = await journal.historyPage({ after: archivedRecoveryAfter, limit: 16, background: true, memberBudget: 32 });
+              const page = await journal.historyPage({
+                after: archivedRecoveryAfter,
+                limit: 16,
+                background: true,
+                memberBudget: 32,
+              });
               const blocked: string[] = [];
               for (const original of page.operations) {
-                if (original.cancelled || !original.members.some(nativeMemberNeedsOwnMoveRecovery)) continue;
-                const current = await journal.readOperation(original.operationId);
-                if (current && !current.members.some(nativeMemberNeedsOwnMoveRecovery) &&
-                    journal.archivedRecoveryAuthority(original.operationId) === undefined) continue;
+                if (
+                  original.cancelled ||
+                  !original.members.some(nativeMemberNeedsOwnMoveRecovery)
+                )
+                  continue;
+                const current = await journal.readOperation(
+                  original.operationId
+                );
+                if (
+                  current &&
+                  !current.members.some(nativeMemberNeedsOwnMoveRecovery) &&
+                  journal.archivedRecoveryAuthority(original.operationId) ===
+                    undefined
+                )
+                  continue;
                 try {
                   // Resolve canonical evidence outside journal/admission/account mutation locks.
-                  const canonical = await provider.getBlock(config.spendRuleHead ?? 'latest');
-                  if (!canonical?.hash) throw new Error('Archived recovery canonical head unavailable');
-                  const evidence: NonNullable<ArchivedOwnMoveRecoveryInput['terminalEvidence']>[number][] = [];
-                  for (const [memberIndex, member] of original.members.entries()) {
+                  const canonical = await provider.getBlock(
+                    config.spendRuleHead ?? "latest"
+                  );
+                  if (!canonical?.hash)
+                    throw new Error(
+                      "Archived recovery canonical head unavailable"
+                    );
+                  const evidence: NonNullable<
+                    ArchivedOwnMoveRecoveryInput["terminalEvidence"]
+                  >[number][] = [];
+                  for (const [
+                    memberIndex,
+                    member,
+                  ] of original.members.entries()) {
                     if (!nativeMemberNeedsOwnMoveRecovery(member)) continue;
-                    let found: { receipt: NonNullable<Awaited<ReturnType<typeof provider.getTransactionReceipt>>>; hash: string } | undefined;
+                    let found:
+                      | {
+                          receipt: NonNullable<
+                            Awaited<
+                              ReturnType<typeof provider.getTransactionReceipt>
+                            >
+                          >;
+                          hash: string;
+                        }
+                      | undefined;
                     for (const signing of memberSignings(member)) {
-                      const receipt = await provider.getTransactionReceipt(signing.transactionHash);
-                      if (receipt) { found = { receipt, hash: signing.transactionHash }; break; }
+                      const receipt = await provider.getTransactionReceipt(
+                        signing.transactionHash
+                      );
+                      if (receipt) {
+                        found = { receipt, hash: signing.transactionHash };
+                        break;
+                      }
                     }
-                    const block = found ? await provider.getBlock(found.receipt.blockNumber) : canonical;
-                    if (!block?.hash || block.number > canonical.number ||
-                        (found && (found.receipt.blockHash !== block.hash || found.receipt.hash.toLowerCase() !== found.hash.toLowerCase())))
-                      throw new Error('Archived recovery receipt is not canonical');
+                    const block = found
+                      ? await provider.getBlock(found.receipt.blockNumber)
+                      : canonical;
+                    if (
+                      !block?.hash ||
+                      block.number > canonical.number ||
+                      (found &&
+                        (found.receipt.blockHash !== block.hash ||
+                          found.receipt.hash.toLowerCase() !==
+                            found.hash.toLowerCase()))
+                    )
+                      throw new Error(
+                        "Archived recovery receipt is not canonical"
+                      );
                     const [nonce, balance] = await Promise.all([
-                      provider.getTransactionCount(member.source.address, block.number),
+                      provider.getTransactionCount(
+                        member.source.address,
+                        block.number
+                      ),
                       provider.getBalance(member.source.address, block.number),
                     ]);
-                    const account = { blockHash: block.hash, blockNumber: block.number, nonce, balanceWei: balance.toString() };
+                    const account = {
+                      blockHash: block.hash,
+                      blockNumber: block.number,
+                      nonce,
+                      balanceWei: balance.toString(),
+                    };
                     if (found) {
-                      if (found.receipt.status !== 0 && found.receipt.status !== 1) throw new Error('Archived recovery receipt status unavailable');
-                      if (found.receipt.status === 0 && canonical.number - block.number + 1 < EVM_FAILURE_CONFIRMATIONS) continue;
-                      evidence.push({ memberIndex, signedTransactionHash: member.signed!.transactionHash, account,
-                        observation: { state: found.receipt.status === 1 ? 'included-success' : 'included-revert',
-                          transactionHash: found.hash, blockHash: block.hash, blockNumber: block.number,
-                          transactionIndex: found.receipt.index, feeWei: found.receipt.fee.toString() } });
-                    } else if (nonce > Transaction.from(member.unsignedTransaction).nonce) {
-                      const consumer = await findNonceConsumer(provider, { account: member.source.address,
-                        nonce: Transaction.from(member.unsignedTransaction).nonce, transactionHash: member.signed!.transactionHash }, block.number);
-                      if (!consumer || consumer.by !== 'another' || canonical.number - consumer.blockNumber + 1 < EVM_FAILURE_CONFIRMATIONS)
-                        throw new Error('Archived recovery nonce consumption unresolved');
-                      evidence.push({memberIndex, signedTransactionHash: member.signed!.transactionHash, account, observation: {state: 'missing'}});
+                      if (
+                        found.receipt.status !== 0 &&
+                        found.receipt.status !== 1
+                      )
+                        throw new Error(
+                          "Archived recovery receipt status unavailable"
+                        );
+                      if (
+                        found.receipt.status === 0 &&
+                        canonical.number - block.number + 1 <
+                          EVM_FAILURE_CONFIRMATIONS
+                      )
+                        continue;
+                      evidence.push({
+                        memberIndex,
+                        signedTransactionHash: member.signed!.transactionHash,
+                        account,
+                        observation: {
+                          state:
+                            found.receipt.status === 1
+                              ? "included-success"
+                              : "included-revert",
+                          transactionHash: found.hash,
+                          blockHash: block.hash,
+                          blockNumber: block.number,
+                          transactionIndex: found.receipt.index,
+                          feeWei: found.receipt.fee.toString(),
+                        },
+                      });
+                    } else if (
+                      nonce > Transaction.from(member.unsignedTransaction).nonce
+                    ) {
+                      const consumer = await findNonceConsumer(
+                        provider,
+                        {
+                          account: member.source.address,
+                          nonce: Transaction.from(member.unsignedTransaction)
+                            .nonce,
+                          transactionHash: member.signed!.transactionHash,
+                        },
+                        block.number
+                      );
+                      if (
+                        !consumer ||
+                        consumer.by !== "another" ||
+                        canonical.number - consumer.blockNumber + 1 <
+                          EVM_FAILURE_CONFIRMATIONS
+                      )
+                        throw new Error(
+                          "Archived recovery nonce consumption unresolved"
+                        );
+                      evidence.push({
+                        memberIndex,
+                        signedTransactionHash: member.signed!.transactionHash,
+                        account,
+                        observation: { state: "missing" },
+                      });
                     }
                   }
-                  const eligible = original.members.filter(nativeMemberNeedsOwnMoveRecovery).length;
-                  const recovered = await transactionSetPreparer.recoverArchivedOwnMoves({ operationId: original.operationId,
-                    expectedOriginalOperationHash: evmNativeOperationDigest(original),
-                    ...(evidence.length === eligible ? {terminalEvidence: evidence} : {}) });
-                  if (recovered.status === 'blocked') { blocked.push(`${original.operationId}:${recovered.reason}`); continue; }
-                  if (recovered.status === 'complete') continue;
-                  const logicalId = original.preparationId!.slice('evm-transaction-set:'.length);
+                  const eligible = original.members.filter(
+                    nativeMemberNeedsOwnMoveRecovery
+                  ).length;
+                  const recovered =
+                    await transactionSetPreparer.recoverArchivedOwnMoves({
+                      operationId: original.operationId,
+                      expectedOriginalOperationHash:
+                        evmNativeOperationDigest(original),
+                      ...(evidence.length === eligible
+                        ? { terminalEvidence: evidence }
+                        : {}),
+                    });
+                  if (recovered.status === "blocked") {
+                    blocked.push(`${original.operationId}:${recovered.reason}`);
+                    continue;
+                  }
+                  if (recovered.status === "complete") continue;
+                  const logicalId = original.preparationId!.slice(
+                    "evm-transaction-set:".length
+                  );
                   await transactionSetLifecycle.observe(logicalId, provider);
-                  if (journal.archivedRecoveryAuthority(original.operationId) === 'claimed')
-                    await transactionSetLifecycle.replay(logicalId, {payments: false});
+                  if (
+                    journal.archivedRecoveryAuthority(original.operationId) ===
+                    "claimed"
+                  )
+                    await transactionSetLifecycle.replay(logicalId, {
+                      payments: false,
+                    });
                   await transactionSetLifecycle.observe(logicalId, provider);
                 } catch (error) {
-                  blocked.push(`${original.operationId}:${error instanceof EvmInputAdmissionError && error.reason === 'conflicting-authorization' ? 'reservation-conflict' : 'observation-unavailable'}`);
+                  blocked.push(
+                    `${original.operationId}:${
+                      error instanceof EvmInputAdmissionError &&
+                      error.reason === "conflicting-authorization"
+                        ? "reservation-conflict"
+                        : "observation-unavailable"
+                    }`
+                  );
                 }
               }
               archivedRecoveryAfter = page.next;
-              if (blocked.length) throw new Error(`Archived own-move recovery remains unresolved: ${blocked.join(', ')}`);
-            })().finally(() => { archivedRecoveryPass = undefined; });
+              if (blocked.length)
+                throw new Error(
+                  `Archived own-move recovery remains unresolved: ${blocked.join(
+                    ", "
+                  )}`
+                );
+            })().finally(() => {
+              archivedRecoveryPass = undefined;
+            });
             return archivedRecoveryPass;
           };
           const canonicalNetworkTag =
@@ -2600,37 +2869,67 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             topicOwner.canonicalJournal !== undefined &&
             canonicalNetworkTag !== undefined;
           const transactionSetSender = createEvmTransactionSetSubmission({
-            preparer: transactionSetPreparer, lifecycle: transactionSetLifecycle, provider,
+            preparer: transactionSetPreparer,
+            lifecycle: transactionSetLifecycle,
+            provider,
             refresh: transactionSetRuntime.refresh,
             operations: () => transactionOwner.nativeJournal!.list(),
-            canBroadcastPayments: operationId => {
+            canBroadcastPayments: (operationId) => {
               // The canonical outbox owns delivery, including for graphs authorized by an
               // earlier process before its relay request was answered. Authorization alone
               // never permits sending the contact payment carried inside that request.
               if (!canonicalMessagingInstalled) return true;
               if (!canonicalLinks) return false;
-              const messages = canonicalLinks.all().filter(message =>
-                message.transactionSetOperationId === operationId ||
-                message.originalCombinedOperationId === operationId ||
-                message.repayments?.some(repayment => repayment.operationId === operationId));
-              return messages.every(message => message.outcome === "delivered" &&
-                message.reason !== "stamp_recovery_fee_required");
+              const messages = canonicalLinks
+                .all()
+                .filter(
+                  (message) =>
+                    message.transactionSetOperationId === operationId ||
+                    message.originalCombinedOperationId === operationId ||
+                    message.repayments?.some(
+                      (repayment) => repayment.operationId === operationId
+                    )
+                );
+              return messages.every(
+                (message) =>
+                  message.outcome === "delivered" &&
+                  message.reason !== "stamp_recovery_fee_required"
+              );
             },
           });
           // Shared-set reconciliation must not flush legacy native operations: their
           // send/re-observation owners decide when those notes may be transported.
           const startTransactionSetSync = async (logicalId?: string) => {
             if (evmWalletInternals(wallet).closed) return;
-            const operations = transactionOwner.nativeJournal!.list().filter(operation =>
-              operation.kind === "transaction-set" && !operation.cancelled && operation.submissionAuthorized &&
-              (logicalId === undefined || operation.preparationId === `evm-transaction-set:${logicalId}`) &&
-              !operation.members.some(member => member.observation.state === "included-success" && !member.transactionSet?.inventoryApplied) &&
-              (operation.members.some(member => member.observation.state === "included-success" && !member.syncApplied) ||
-                transactionSetFinancialCompletionReceipt(operation) !== undefined));
+            const operations = transactionOwner
+              .nativeJournal!.list()
+              .filter(
+                (operation) =>
+                  operation.kind === "transaction-set" &&
+                  !operation.cancelled &&
+                  operation.submissionAuthorized &&
+                  (logicalId === undefined ||
+                    operation.preparationId ===
+                      `evm-transaction-set:${logicalId}`) &&
+                  !operation.members.some(
+                    (member) =>
+                      member.observation.state === "included-success" &&
+                      !member.transactionSet?.inventoryApplied
+                  ) &&
+                  (operation.members.some(
+                    (member) =>
+                      member.observation.state === "included-success" &&
+                      !member.syncApplied
+                  ) ||
+                    transactionSetFinancialCompletionReceipt(operation) !==
+                      undefined)
+              );
             for (const operation of operations) {
               if (evmWalletInternals(wallet).closed) return;
               try {
-                const started = await nativeOperationOwner(wallet).startSync(operation.operationId);
+                const started = await nativeOperationOwner(wallet).startSync(
+                  operation.operationId
+                );
                 void started.transported.catch(() => undefined);
               } catch (error) {
                 // A probe may finish after close. Do not acquire another wallet lifetime
@@ -2641,17 +2940,27 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             }
           };
           const transactionSetSubmission = {
-            sendTransaction: (prepared: Parameters<typeof transactionSetSender.sendTransaction>[0]) =>
-              transactionSetSender.sendTransaction(prepared).then(async result => {
-                await startTransactionSetSync(prepared.operationId);
-                return result;
-              }).finally(() => invalidateBalanceRead()),
+            sendTransaction: (
+              prepared: Parameters<
+                typeof transactionSetSender.sendTransaction
+              >[0]
+            ) =>
+              transactionSetSender
+                .sendTransaction(prepared)
+                .then(async (result) => {
+                  await startTransactionSetSync(prepared.operationId);
+                  return result;
+                })
+                .finally(() => invalidateBalanceRead()),
             reconcileAuthorized: () =>
-              transactionSetSender.reconcileAuthorized().then(async results => {
-                // Terminal sets with an owed sync checkpoint are absent from results.
-                await startTransactionSetSync();
-                return results;
-              }).finally(() => invalidateBalanceRead()),
+              transactionSetSender
+                .reconcileAuthorized()
+                .then(async (results) => {
+                  // Terminal sets with an owed sync checkpoint are absent from results.
+                  await startTransactionSetSync();
+                  return results;
+                })
+                .finally(() => invalidateBalanceRead()),
           };
           // Background coin consolidation: merges the small coins stamps and payouts leave once
           // the pool is above the coin distribution's band, through the same transaction sets
@@ -2663,32 +2972,48 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             operations: () => transactionOwner.nativeJournal!.list(),
             // A merge's account is derived from the coins it moves: the same on every device.
             targetFor: (anchor) => mergeTargets.targetFor(anchor),
-            submit: (prepared) => transactionSetSubmission.sendTransaction(prepared),
+            submit: (prepared) =>
+              transactionSetSubmission.sendTransaction(prepared),
             refresh: () => transactionSetRuntime.refresh(),
           });
           const publicTransactionSets = evmTransactionSetCapability(
             transactionSetPreparer,
-            prepared => transactionSetSubmission.sendTransaction(prepared),
+            (prepared) => transactionSetSubmission.sendTransaction(prepared),
             // The chain is read first: a member the node holds or mined is never released.
-            async operationId => {
+            async (operationId) => {
               await transactionSetLifecycle.observe(operationId, provider);
-              if (await transactionSetPreparer.releaseUnexposed(operationId)) return true;
+              if (await transactionSetPreparer.releaseUnexposed(operationId))
+                return true;
               // A set the wallet already gave up on chain evidence (another transaction took a
               // nonce it stands on: `abandonTakenMembers`) holds nothing and can never land, so
               // there is nothing left to give back. Only when it was never authorized and no
               // member left the wallet.
-              const row = await transactionSetPreparer.readOperation(operationId);
-              return row !== undefined && !row.submissionAuthorized &&
-                row.members.every(member => !member.exposed && nativeMemberEnded(member));
+              const row = await transactionSetPreparer.readOperation(
+                operationId
+              );
+              return (
+                row !== undefined &&
+                !row.submissionAuthorized &&
+                row.members.every(
+                  (member) => !member.exposed && nativeMemberEnded(member)
+                )
+              );
             },
-            async operationId => {
+            async (operationId) => {
               await transactionSetLifecycle.observe(operationId, provider);
-              const row = await transactionSetPreparer.readOperation(operationId);
+              const row = await transactionSetPreparer.readOperation(
+                operationId
+              );
               // Pending or included only: a member given up on chain evidence (`abandoned`) is
               // not on the chain.
-              return row?.members.some(member =>
-                ["pending", "included-success", "included-revert"].includes(member.observation.state)) ?? false;
-            },
+              return (
+                row?.members.some((member) =>
+                  ["pending", "included-success", "included-revert"].includes(
+                    member.observation.state
+                  )
+                ) ?? false
+              );
+            }
           );
           // Shared dApp persona slots are numbered from 0 as the user creates them; this many are
           // derived (once, and only when a transfer below the payment floor asks) to tell a
@@ -2698,10 +3023,14 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           let sharedPersonaAddresses: Set<string> | undefined;
           const isOwnRecipient = (address: string): boolean => {
             const key = address.toLowerCase();
-            if (isOwnAccount(key) || coinList.latestOf(key) !== undefined) return true;
+            if (isOwnAccount(key) || coinList.latestOf(key) !== undefined)
+              return true;
             sharedPersonaAddresses ??= new Set(
               Array.from({ length: SHARED_PERSONA_SLOTS }, (_, slot) =>
-                deriveDappPersona(keyring.masterNode, { kind: "shared", slot }).address.toLowerCase()
+                deriveDappPersona(keyring.masterNode, {
+                  kind: "shared",
+                  slot,
+                }).address.toLowerCase()
               )
             );
             return sharedPersonaAddresses.has(key);
@@ -2709,21 +3038,29 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           // Deposits from outside Frank to the wallet's own addresses, read from the chain's node
           // for History (`evm-deposit-scan.ts`). The chain's supported ERC20s are the tokens of
           // its enabled exchanges, the same list a token payment is checked against.
-          const depositTokens: EvmDepositToken[] = (chainEntry.dex ?? []).flatMap((venue) =>
-            venue.adapter === "uniswap-v4" && venue.enabled && "tokens" in venue
-              ? venue.tokens.flatMap((token) =>
+          const depositTokens: EvmDepositToken[] = (chainEntry.dex ?? [])
+            .flatMap((venue) =>
+              venue.adapter === "uniswap-v4" &&
+              venue.enabled &&
+              "tokens" in venue
+                ? venue.tokens.flatMap((token) =>
                     token.address === null
                       ? []
-                      : [{
-                          contract: token.address.toLowerCase(),
-                          symbol: token.symbol,
-                          decimals: token.decimals,
-                        }]
+                      : [
+                          {
+                            contract: token.address.toLowerCase(),
+                            symbol: token.symbol,
+                            decimals: token.decimals,
+                          },
+                        ]
                   )
-              : []
-          ).filter((token, index, all) =>
-            all.findIndex((other) => other.contract === token.contract) === index
-          );
+                : []
+            )
+            .filter(
+              (token, index, all) =>
+                all.findIndex((other) => other.contract === token.contract) ===
+                index
+            );
           const deposits = new EvmDepositScanner({
             chainIdentifier,
             rpc: provider,
@@ -2743,26 +3080,32 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             knownTransactions: () =>
               new Set(
                 coinStore.all().flatMap((coin) => [
-                  ...(coin.nativeStampRecovery?.receipts.map(receipt => receipt.txHash) ?? []),
+                  ...(coin.nativeStampRecovery?.receipts.map(
+                    (receipt) => receipt.txHash
+                  ) ?? []),
                   ...coin.transactions.flatMap((item) => {
                     const bare = item.replace(/^0x/, "").toLowerCase();
                     if (bare.length === 64) return [`0x${bare}`];
                     try {
-                      return [Transaction.from(`0x${bare}`).hash!.toLowerCase()];
+                      return [
+                        Transaction.from(`0x${bare}`).hash!.toLowerCase(),
+                      ];
                     } catch {
                       return [];
                     }
-                  })
+                  }),
                 ])
               ),
           });
           const legacyTransactions = createLegacyTransactionSetPayments({
             isOwnAccount: isOwnRecipient,
             preparer: transactionSetPreparer,
-            sendTransaction: prepared => transactionSetSubmission.sendTransaction(prepared),
+            sendTransaction: (prepared) =>
+              transactionSetSubmission.sendTransaction(prepared),
             refresh: transactionSetRuntime.refresh,
             operations: () => transactionOwner.nativeJournal!.list(),
-            readOperation: id => transactionOwner.nativeJournal!.readOperation(id),
+            readOperation: (id) =>
+              transactionOwner.nativeJournal!.readOperation(id),
           });
           // One transfer to one address through the coin list: Send, and funding the main
           // account. The move notes itself to the account's other devices.
@@ -2772,13 +3115,30 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             requirePeerSyncDelivery();
             const owner = nativeOperationOwner(wallet);
             try {
-              const result = await transactionOwner.runLifetime(() => legacyTransactions.sendLegacy(params));
+              const result = await transactionOwner.runLifetime(() =>
+                legacyTransactions.sendLegacy(params)
+              );
               if (!evmWalletInternals(wallet).closed) {
-                const operation = transactionOwner.nativeJournal!.list().find(row => row.members.some(member => memberSignings(member).some(signing => signing.transactionHash === result.txHash)));
-                if (operation) retryEarlierNotes(owner, operation.operationId, await owner.startSync(operation.operationId));
+                const operation = transactionOwner
+                  .nativeJournal!.list()
+                  .find((row) =>
+                    row.members.some((member) =>
+                      memberSignings(member).some(
+                        (signing) => signing.transactionHash === result.txHash
+                      )
+                    )
+                  );
+                if (operation)
+                  retryEarlierNotes(
+                    owner,
+                    operation.operationId,
+                    await owner.startSync(operation.operationId)
+                  );
               }
               return result;
-            } finally { invalidateBalanceRead(); }
+            } finally {
+              invalidateBalanceRead();
+            }
           };
           const paymentStore = contactPayments;
           const nativeSources = new EvmNativeSources({
@@ -2788,7 +3148,7 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             changeKeyring,
             pool,
             coinStore,
-            isAccountReserved: address => coinList.isAccountReserved(address),
+            isAccountReserved: (address) => coinList.isAccountReserved(address),
           });
           const resolveSource = (source: EvmNativeSource): Wallet =>
             nativeSources.resolveSource(source);
@@ -2805,7 +3165,12 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           ];
 
           let primaryBalanceCache:
-            | { parts: BalanceParts; key: string; ownedKey: string; cachedAtMs: number }
+            | {
+                parts: BalanceParts;
+                key: string;
+                ownedKey: string;
+                cachedAtMs: number;
+              }
             | undefined;
           const balanceHead = transactionSetRuntime.readSpendRuleHead;
           const PRIMARY_BALANCE_CACHE_TTL_MS = 4_000;
@@ -2848,20 +3213,25 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           // The re-observation steps in flight for this wallet (`reobserveNativeOperations`), by
           // name. Each entry is cleared when its own step settles, whether it resolved or threw.
           const reobservationSteps = new Map<string, Promise<void>>();
-          const reobservationStep = (name: string, run: () => Promise<void>): Promise<void> => {
+          const reobservationStep = (
+            name: string,
+            run: () => Promise<void>
+          ): Promise<void> => {
             const running = reobservationSteps.get(name);
             if (running) return running;
             const step: Promise<void> = Promise.resolve()
               .then(run)
               .finally(() => {
-                if (reobservationSteps.get(name) === step) reobservationSteps.delete(name);
+                if (reobservationSteps.get(name) === step)
+                  reobservationSteps.delete(name);
               });
             reobservationSteps.set(name, step);
             return step;
           };
           // Existing financial invalidations detach older display reads as well as cached totals.
           const invalidateBalanceRead = (affectedAddress?: string): void => {
-            if (affectedAddress !== undefined) transactionSetRuntime.coinListSync.markDirty(affectedAddress);
+            if (affectedAddress !== undefined)
+              transactionSetRuntime.coinListSync.markDirty(affectedAddress);
             balanceReadGeneration++;
             primaryBalanceCache = undefined;
             balancePartsRefresh = undefined;
@@ -2873,7 +3243,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           // floor no change output goes below. Zero while no gas price has been read.
           const receivedCoinFloorWei = (): bigint => {
             try {
-              return transactionSetRuntime.transactionSetPolicy.snapshot().dustWei;
+              return transactionSetRuntime.transactionSetPolicy.snapshot()
+                .dustWei;
             } catch {
               return 0n;
             }
@@ -2910,93 +3281,171 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             canonicalMessagingFor,
             directMessages,
             receivedCoinFloorWei,
-            currentReceivedBalances: addresses => receivedAccountBalanceSnapshot(
-              coinList, transactionSetRuntime.coinListSync, addresses,
-            ),
+            currentReceivedBalances: (addresses) =>
+              receivedAccountBalanceSnapshot(
+                coinList,
+                transactionSetRuntime.coinListSync,
+                addresses
+              ),
           });
 
           // This is a derived observation, not an inventory: the existing owners provide the
           // current address set; the chain provides each amount at one canonical block.
           const ownedBalanceAccounts = () => {
-            const accounts = new Map<string, 'main' | 'profile' | 'received' | 'sending'>();
-            const add = (address: string, kind: 'main' | 'profile' | 'received' | 'sending') => {
+            const accounts = new Map<
+              string,
+              "main" | "profile" | "received" | "sending"
+            >();
+            const add = (
+              address: string,
+              kind: "main" | "profile" | "received" | "sending"
+            ) => {
               const normalized = address.toLowerCase();
               if (!accounts.has(normalized)) accounts.set(normalized, kind);
             };
-            add(mainAccount.address, 'main');
-            add(identity.address.raw, 'profile');
+            add(mainAccount.address, "main");
+            add(identity.address.raw, "profile");
             for (const coin of coinStore.all()) {
-              if (coin.state === 'spent') continue;
-              if (computeAddress(coin.privateKey).toLowerCase() !== coin.address.toLowerCase())
-                throw new Error('Received balance address ownership mismatch');
-              add(coin.address, 'received');
+              if (coin.state === "spent") continue;
+              if (
+                computeAddress(coin.privateKey).toLowerCase() !==
+                coin.address.toLowerCase()
+              )
+                throw new Error("Received balance address ownership mismatch");
+              add(coin.address, "received");
             }
             for (const coin of coinList.all()) {
-              if (coin.state === 'spent') continue;
-              if (computeAddress(coin.privateKey).toLowerCase() !== coin.account)
-                throw new Error('Coin balance address ownership mismatch');
-              if (coin.origin === 'change' && coin.changeIndex !== undefined &&
-                  changeKeyring.deriveChangeAccount(coin.changeIndex).address.toLowerCase() !== coin.account)
-                throw new Error('Change balance address derivation mismatch');
-              add(coin.account, coin.origin === 'stealth' || coin.origin === 'stamp' ? 'received' : 'sending');
+              if (coin.state === "spent") continue;
+              if (
+                computeAddress(coin.privateKey).toLowerCase() !== coin.account
+              )
+                throw new Error("Coin balance address ownership mismatch");
+              if (
+                coin.origin === "change" &&
+                coin.changeIndex !== undefined &&
+                changeKeyring
+                  .deriveChangeAccount(coin.changeIndex)
+                  .address.toLowerCase() !== coin.account
+              )
+                throw new Error("Change balance address derivation mismatch");
+              add(
+                coin.account,
+                coin.origin === "stealth" || coin.origin === "stamp"
+                  ? "received"
+                  : "sending"
+              );
             }
             // getAll/records excludes compacted checkpoints. Never walk archived keys or the
             // sparse derivation high-water mark to make a display observation.
             for (const record of pool.records()) {
-              nativeSources.resolveSource({ kind: 'spend', index: record.index, address: record.address });
-              add(record.address, 'sending');
+              nativeSources.resolveSource({
+                kind: "spend",
+                index: record.index,
+                address: record.address,
+              });
+              add(record.address, "sending");
             }
-            for (const record of [...changePool.records(), ...changePool.recoveredAccounts()]) {
-              if (changeKeyring.deriveChangeAccount(record.index).address.toLowerCase() !== record.address.toLowerCase())
-                throw new Error('Recorded change balance ownership mismatch');
-              add(record.address, 'sending');
+            for (const record of [
+              ...changePool.records(),
+              ...changePool.recoveredAccounts(),
+            ]) {
+              if (
+                changeKeyring
+                  .deriveChangeAccount(record.index)
+                  .address.toLowerCase() !== record.address.toLowerCase()
+              )
+                throw new Error("Recorded change balance ownership mismatch");
+              add(record.address, "sending");
             }
             const graph = transactionSetPreparer.ownedBalanceProjection();
-            for (const address of graph.accounts) add(address, 'sending');
-            const entries = [...accounts].sort(([a], [b]) => a.localeCompare(b));
-            return { entries, graph, key: JSON.stringify([entries, graph.generation]) };
+            for (const address of graph.accounts) add(address, "sending");
+            const entries = [...accounts].sort(([a], [b]) =>
+              a.localeCompare(b)
+            );
+            return {
+              entries,
+              graph,
+              key: JSON.stringify([entries, graph.generation]),
+            };
           };
           const readBalanceParts = async (): Promise<BalanceParts> => {
             requireOpenWallet(wallet);
             const generation = balanceReadGeneration;
             try {
-              const seedWalk = transactionSetRuntime.coinListSync.seedDiscovered();
+              const seedWalk =
+                transactionSetRuntime.coinListSync.seedDiscovered();
               if (seedWalk) await seedWalk;
-              else transactionSetRuntime.coinListSync.rediscoverIfOlderThan(SEED_REWALK_MS);
+              else
+                transactionSetRuntime.coinListSync.rediscoverIfOlderThan(
+                  SEED_REWALK_MS
+                );
               const owned = ownedBalanceAccounts();
               // A recent complete observation of the same owned set answers without any request:
               // no head, block or fee read. Every financial change invalidates it (and bumps the
               // owned key), so it can only repeat what the chain said moments ago.
-              if (primaryBalanceCache?.ownedKey === owned.key &&
-                  Date.now() - primaryBalanceCache.cachedAtMs < PRIMARY_BALANCE_CACHE_TTL_MS)
+              if (
+                primaryBalanceCache?.ownedKey === owned.key &&
+                Date.now() - primaryBalanceCache.cachedAtMs <
+                  PRIMARY_BALANCE_CACHE_TTL_MS
+              )
                 return primaryBalanceCache.parts;
               // The fee quote only classifies small received coins: read once while none is known,
               // never on every balance read (the payment paths keep it current).
               if (receivedCoinFloorWei() === 0n)
-                await transactionSetRuntime.transactionSetPolicy.refreshIfOlderThan(SPENDABLE_POLICY_MAX_AGE_MS).catch(() => undefined);
+                await transactionSetRuntime.transactionSetPolicy
+                  .refreshIfOlderThan(SPENDABLE_POLICY_MAX_AGE_MS)
+                  .catch(() => undefined);
               const head = await balanceHead();
               const block = await provider.getBlock(head);
-              if (!block?.hash || block.number !== head) throw new Error('Owned balance canonical block unavailable');
+              if (!block?.hash || block.number !== head)
+                throw new Error("Owned balance canonical block unavailable");
               requireOpenWallet(wallet);
-              if (generation !== balanceReadGeneration || ownedBalanceAccounts().key !== owned.key)
-                throw new Error('Owned balance observation changed; refresh again');
+              if (
+                generation !== balanceReadGeneration ||
+                ownedBalanceAccounts().key !== owned.key
+              )
+                throw new Error(
+                  "Owned balance observation changed; refresh again"
+                );
               const key = JSON.stringify([owned.key, head, block.hash]);
               const amounts = new Map<string, bigint>();
               // Bounded concurrency, complete coverage: budget exhaustion rejects the whole
               // read. A failed address never becomes a successful zero or a partial cache.
               const concurrency = 6;
-              for (let offset = 0; offset < owned.entries.length; offset += concurrency) {
-                await Promise.all(owned.entries.slice(offset, offset + concurrency).map(async ([address]) => {
-                  amounts.set(address, await provider.getBalance(address, head));
-                }));
+              for (
+                let offset = 0;
+                offset < owned.entries.length;
+                offset += concurrency
+              ) {
+                await Promise.all(
+                  owned.entries
+                    .slice(offset, offset + concurrency)
+                    .map(async ([address]) => {
+                      amounts.set(
+                        address,
+                        await provider.getBalance(address, head)
+                      );
+                    })
+                );
               }
               const canonical = await provider.getBlock(head);
               requireOpenWallet(wallet);
-              if (canonical?.hash !== block.hash || generation !== balanceReadGeneration || ownedBalanceAccounts().key !== owned.key)
-                throw new Error('Owned balance observation changed; refresh again');
+              if (
+                canonical?.hash !== block.hash ||
+                generation !== balanceReadGeneration ||
+                ownedBalanceAccounts().key !== owned.key
+              )
+                throw new Error(
+                  "Owned balance observation changed; refresh again"
+                );
               const parts: BalanceParts = {
-                main: 0n, profile: 0n, received: 0n, receivedCount: 0, sending: 0n,
-                tooSmall: 0n, tooSmallCount: 0,
+                main: 0n,
+                profile: 0n,
+                received: 0n,
+                receivedCount: 0,
+                sending: 0n,
+                tooSmall: 0n,
+                tooSmallCount: 0,
                 pendingOwnOperations: owned.graph.pendingOperations,
                 observedBlock: head,
               };
@@ -3004,21 +3453,46 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               for (const [address, kind] of owned.entries) {
                 const amount = amounts.get(address)!;
                 parts[kind] += amount;
-                if (kind === 'received' && amount > 0n) {
+                if (kind === "received" && amount > 0n) {
                   parts.receivedCount++;
-                  if (floor > 0n && amount < floor) { parts.tooSmall += amount; parts.tooSmallCount++; }
+                  if (floor > 0n && amount < floor) {
+                    parts.tooSmall += amount;
+                    parts.tooSmallCount++;
+                  }
                 }
               }
-              const totalBalance = balanceOfParts(parts), observedAt = Date.now();
-              primaryBalanceCache = { key, ownedKey: owned.key, parts, cachedAtMs: observedAt };
-              lastBalanceObservation = { balance: totalBalance, observedAt, parts };
+              const totalBalance = balanceOfParts(parts),
+                observedAt = Date.now();
+              primaryBalanceCache = {
+                key,
+                ownedKey: owned.key,
+                parts,
+                cachedAtMs: observedAt,
+              };
+              lastBalanceObservation = {
+                balance: totalBalance,
+                observedAt,
+                parts,
+              };
               if (balanceObsStorageKey) {
-                try { globalThis.localStorage?.setItem(balanceObsStorageKey, JSON.stringify({ balance: totalBalance.toString(), observedAt })); }
-                catch { /* Display cache persistence is optional. */ }
+                try {
+                  globalThis.localStorage?.setItem(
+                    balanceObsStorageKey,
+                    JSON.stringify({
+                      balance: totalBalance.toString(),
+                      observedAt,
+                    })
+                  );
+                } catch {
+                  /* Display cache persistence is optional. */
+                }
               }
               return parts;
             } catch (error) {
-              if (isChainUnreachableError(error)) throw error instanceof ChainUnreachableError ? error : new ChainUnreachableError(error);
+              if (isChainUnreachableError(error))
+                throw error instanceof ChainUnreachableError
+                  ? error
+                  : new ChainUnreachableError(error);
               throw error;
             }
           };
@@ -3030,25 +3504,45 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             identity,
             nativeSources,
             transactionSetSubmission,
-            constructTransactionSet: request => {
-              const input = { ...request,
-                ...(request.calldata === undefined ? {} : { calldata: request.calldata.slice() }),
+            constructTransactionSet: (request) => {
+              const input = {
+                ...request,
+                ...(request.calldata === undefined
+                  ? {}
+                  : { calldata: request.calldata.slice() }),
               };
               return transactionOwner.runLifetime(async () => {
                 await transactionSetRuntime.refresh();
                 return publicTransactionSets.constructTransactionSet(input);
               });
             },
-            sendTransaction: prepared => transactionOwner.runLifetime(() => publicTransactionSets.sendTransaction(prepared)),
-            releaseTransactionSet: operationId => transactionOwner.runLifetime(() => publicTransactionSets.releaseTransactionSet(operationId)),
-            observeTransactionSet: operationId => transactionOwner.runLifetime(() => publicTransactionSets.observeTransactionSet(operationId)),
+            sendTransaction: (prepared) =>
+              transactionOwner.runLifetime(() =>
+                publicTransactionSets.sendTransaction(prepared)
+              ),
+            releaseTransactionSet: (operationId) =>
+              transactionOwner.runLifetime(() =>
+                publicTransactionSets.releaseTransactionSet(operationId)
+              ),
+            observeTransactionSet: (operationId) =>
+              transactionOwner.runLifetime(() =>
+                publicTransactionSets.observeTransactionSet(operationId)
+              ),
             transactionSetPreparer,
             transactionSetLifecycle,
-            refreshTransactionSetInventory: () => transactionSetRuntime.refresh(),
-            untilBlock: (block) => transactionSetRuntime.blockWatcher.until(block),
-            forumOperationMutation: (task) => runWalletExclusive(wallet, async () => task()),
+            refreshTransactionSetInventory: () =>
+              transactionSetRuntime.refresh(),
+            untilBlock: (block) =>
+              transactionSetRuntime.blockWatcher.until(block),
+            forumOperationMutation: (task) =>
+              runWalletExclusive(wallet, async () => task()),
             observeRetainedForumSpend: (rawTx) =>
-              observeRetainedForumSpend(wallet, coinList, rawTx, config.spendSpacingBlocks),
+              observeRetainedForumSpend(
+                wallet,
+                coinList,
+                rawTx,
+                config.spendSpacingBlocks
+              ),
             mainAccount,
             mainPrivateKey: mainAccount.privateKey,
             invalidateBalanceCache(networkTag?: string) {
@@ -3148,21 +3642,37 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             settleContactPayment: coinAndContactManager.settleContactPayment,
             retryContactPayment: coinAndContactManager.retryContactPayment,
             recordStealthPayment: (item, origin) =>
-              evmWalletInternals(wallet).receivedCoinOwner!.recordStealthItem(item, {
-                payloadDigest: origin?.payloadDigest,
-                timestampMs: origin?.timestampMs ?? Date.now(),
-              }),
+              evmWalletInternals(wallet).receivedCoinOwner!.recordStealthItem(
+                item,
+                {
+                  payloadDigest: origin?.payloadDigest,
+                  timestampMs: origin?.timestampMs ?? Date.now(),
+                }
+              ),
             readNativeOperation(operationId) {
               requireOpenWallet(wallet);
-              return transactionOwner.runLifetime(() => transactionOwner.nativeJournal!.readOperation(operationId));
+              return transactionOwner.runLifetime(() =>
+                transactionOwner.nativeJournal!.readOperation(operationId)
+              );
             },
             getNativeOperationHistory(options) {
               requireOpenWallet(wallet);
               return transactionOwner.runLifetime(async () => {
-                const page = await transactionOwner.nativeJournal!.historyPage(options);
-                return { ...page, operations: await Promise.all(page.operations.map(async row =>
-                  row.members.some(nativeMemberNeedsOwnMoveRecovery)
-                    ? (await transactionOwner.nativeJournal!.readOperation(row.operationId)) ?? row : row)) };
+                const page = await transactionOwner.nativeJournal!.historyPage(
+                  options
+                );
+                return {
+                  ...page,
+                  operations: await Promise.all(
+                    page.operations.map(async (row) =>
+                      row.members.some(nativeMemberNeedsOwnMoveRecovery)
+                        ? (await transactionOwner.nativeJournal!.readOperation(
+                            row.operationId
+                          )) ?? row
+                        : row
+                    )
+                  ),
+                };
               });
             },
             getNativeOperations() {
@@ -3190,9 +3700,19 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               await deposits.refresh();
             },
             getExternalDeposits() {
-              const recoveryHashes = new Set(coinStore.all().flatMap(coin =>
-                coin.nativeStampRecovery?.receipts.map(receipt => receipt.txHash) ?? []));
-              return deposits.deposits().filter(deposit => !recoveryHashes.has(deposit.txHash));
+              const recoveryHashes = new Set(
+                coinStore
+                  .all()
+                  .flatMap(
+                    (coin) =>
+                      coin.nativeStampRecovery?.receipts.map(
+                        (receipt) => receipt.txHash
+                      ) ?? []
+                  )
+              );
+              return deposits
+                .deposits()
+                .filter((deposit) => !recoveryHashes.has(deposit.txHash));
             },
             nativeOperationSyncFailed(operationId) {
               return nativeOperationOwner(wallet).syncTransportFailed(
@@ -3211,29 +3731,43 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 }
                 throw error;
               }
-              return owner.listOperations()
-                .filter((row) => !row.cancelled && row.members.some(
-                  (member) => (member.signed &&
-                    (member.observation.state === "included-success" ||
-                      // A reverted contract call's fee is told too (`applySync`).
-                      (row.kind === "contract" &&
-                        member.observation.state === "included-revert")) &&
-                    !member.syncApplied) ||
-                    // A given-up call's included cancellation is told to the other devices too,
-                    // on the same condition `applySync` sends it.
-                    (row.kind === "contract" &&
-                      member.cancellation?.included !== undefined &&
-                      member.cancellation.syncApplied !== true &&
-                      nativeMemberSuperseded(member))
-                ))
+              return owner
+                .listOperations()
+                .filter(
+                  (row) =>
+                    !row.cancelled &&
+                    row.members.some(
+                      (member) =>
+                        (member.signed &&
+                          (member.observation.state === "included-success" ||
+                            // A reverted contract call's fee is told too (`applySync`).
+                            (row.kind === "contract" &&
+                              member.observation.state ===
+                                "included-revert")) &&
+                          !member.syncApplied) ||
+                        // A given-up call's included cancellation is told to the other devices too,
+                        // on the same condition `applySync` sends it.
+                        (row.kind === "contract" &&
+                          member.cancellation?.included !== undefined &&
+                          member.cancellation.syncApplied !== true &&
+                          nativeMemberSuperseded(member))
+                    )
+                )
                 .map((row) => row.operationId);
             },
             async resumeNativeOperation(operationId) {
               invalidateBalanceRead();
               try {
-                const original = await transactionOwner.runLifetime(() => transactionOwner.nativeJournal!.readOperation(operationId));
+                const original = await transactionOwner.runLifetime(() =>
+                  transactionOwner.nativeJournal!.readOperation(operationId)
+                );
                 if (!original) throw new Error("Unknown native operation");
-                if (!transactionOwner.nativeJournal!.list().some(row => row.operationId === operationId)) return original;
+                if (
+                  !transactionOwner
+                    .nativeJournal!.list()
+                    .some((row) => row.operationId === operationId)
+                )
+                  return original;
                 // A payment to a contact is broadcast only once the relay has its message.
                 if (coinAndContactManager.heldForItsMessage(operationId))
                   throw new Error(
@@ -3243,25 +3777,46 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 let result: typeof original;
                 if (original.kind === "transaction-set") {
                   if (!original.submissionAuthorized)
-                    throw new Error("Submit the original transaction wrapper before resuming it");
-                  const logicalId = original.preparationId!.slice("evm-transaction-set:".length);
-                  await transactionOwner.runLifetime(async () => transactionSetSubmission.sendTransaction(
-                    await transactionSetPreparer.readTransactionSet(logicalId)
-                  ));
-                  const settled = await transactionOwner.nativeJournal!.readOperation(operationId);
-                  if (!settled) throw new Error("Missing durable native operation");
+                    throw new Error(
+                      "Submit the original transaction wrapper before resuming it"
+                    );
+                  const logicalId = original.preparationId!.slice(
+                    "evm-transaction-set:".length
+                  );
+                  await transactionOwner.runLifetime(async () =>
+                    transactionSetSubmission.sendTransaction(
+                      await transactionSetPreparer.readTransactionSet(logicalId)
+                    )
+                  );
+                  const settled =
+                    await transactionOwner.nativeJournal!.readOperation(
+                      operationId
+                    );
+                  if (!settled)
+                    throw new Error("Missing durable native operation");
                   result = settled;
                 } else {
                   result = await runWalletExclusive(wallet, (admission) =>
-                    runMainAccountExclusive(wallet, () => owner.resumeOperation(operationId, admission))
+                    runMainAccountExclusive(wallet, () =>
+                      owner.resumeOperation(operationId, admission)
+                    )
                   );
                 }
                 // The note to this account's other devices is started, not waited for: a native
                 // send or resume never waits on the relay or on a message being sent.
-                if (!evmWalletInternals(wallet).closed && transactionOwner.nativeJournal!.list().some(row => row.operationId === operationId)) {
+                if (
+                  !evmWalletInternals(wallet).closed &&
+                  transactionOwner
+                    .nativeJournal!.list()
+                    .some((row) => row.operationId === operationId)
+                ) {
                   {
                     const noteOf = operationId;
-                    retryEarlierNotes(owner, noteOf, await owner.startSync(noteOf));
+                    retryEarlierNotes(
+                      owner,
+                      noteOf,
+                      await owner.startSync(noteOf)
+                    );
                   }
                 }
                 return result;
@@ -3291,7 +3846,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 // From the coin list as the wallet's own reads keep it: an idle wallet's
                 // maintenance step makes no node request unless it may have a merge to make
                 // or finish.
-                return await transactionOwner.runLifetime(() => coinConsolidator.maintain(options));
+                return await transactionOwner.runLifetime(() =>
+                  coinConsolidator.maintain(options)
+                );
               } catch (error) {
                 if (isChainUnreachableError(error)) {
                   throw error instanceof ChainUnreachableError
@@ -3320,20 +3877,32 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               const steps: Promise<void>[] = [
                 // Pending members' bounded receipt lookups (already guarded in the consolidator;
                 // joined here as the others are).
-                reobservationStep("reobserve-pending", () => owner.reobservePending()),
+                reobservationStep("reobserve-pending", () =>
+                  owner.reobservePending()
+                ),
                 // A contract call the node was seen not to know is handed to it again (the same
                 // signed bytes), so a lost broadcast cannot hold the main account for good.
-                reobservationStep("resend-missing-contract-calls", () => owner.resendMissingContractCalls()),
+                reobservationStep("resend-missing-contract-calls", () =>
+                  owner.resendMissingContractCalls()
+                ),
                 // A contract call or cancellation in a recent block is read again until it is deep
                 // enough, so a reorganisation that moves it (another fee) is caught and told.
-                reobservationStep("recheck-recent-inclusions", () => owner.recheckRecentInclusions()),
+                reobservationStep("recheck-recent-inclusions", () =>
+                  owner.recheckRecentInclusions()
+                ),
                 // A blocked archived obligation remains observable without suppressing unrelated
                 // authorized recovery or funding. No network task owns a wallet-wide queue.
                 // Guarded by its own pass (`archivedRecoveryPass`).
-                Promise.resolve().then(() => transactionOwner.runLifetime(() => recoverArchivedOwnMoves())),
+                Promise.resolve().then(() =>
+                  transactionOwner.runLifetime(() => recoverArchivedOwnMoves())
+                ),
                 // Joined per transaction set, so a newly stranded set starts beside a slow one.
                 Promise.resolve()
-                  .then(() => transactionOwner.runLifetime(() => transactionSetSubmission.reconcileAuthorized()))
+                  .then(() =>
+                    transactionOwner.runLifetime(() =>
+                      transactionSetSubmission.reconcileAuthorized()
+                    )
+                  )
                   .then(() => undefined),
                 // Guarded by its own run (`recoverStampFunding`).
                 Promise.resolve().then(() => internals.recoverStampFunding?.()),
@@ -3343,7 +3912,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 step.finally(() => releaseSettledMainAccounts(wallet, false))
               );
               return Promise.allSettled(steps).then((results) => {
-                const failed = results.find((result) => result.status === "rejected");
+                const failed = results.find(
+                  (result) => result.status === "rejected"
+                );
                 if (failed?.status !== "rejected") return;
                 const error = failed.reason;
                 if (isChainUnreachableError(error)) {
@@ -3356,9 +3927,16 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             },
             async watchNativeOperation(operationId) {
               requireOpenWallet(wallet);
-              const original = await transactionOwner.runLifetime(() => transactionOwner.nativeJournal!.readOperation(operationId));
+              const original = await transactionOwner.runLifetime(() =>
+                transactionOwner.nativeJournal!.readOperation(operationId)
+              );
               if (!original) throw new Error("Unknown native operation");
-              if (!transactionOwner.nativeJournal!.list().some(row => row.operationId === operationId)) return;
+              if (
+                !transactionOwner
+                  .nativeJournal!.list()
+                  .some((row) => row.operationId === operationId)
+              )
+                return;
               const owner = nativeOperationOwner(wallet);
               const watcher = evmWalletInternals(wallet).blockWatcher;
               // The wallet's one block watcher paces the looks; a wallet without one waits a
@@ -3366,7 +3944,12 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               if (watcher) await watcher.next().catch(() => undefined);
               else await new Promise((resolve) => setTimeout(resolve, 1_000));
               requireOpenWallet(wallet);
-              if (!transactionOwner.nativeJournal!.list().some(row => row.operationId === operationId)) return;
+              if (
+                !transactionOwner
+                  .nativeJournal!.list()
+                  .some((row) => row.operationId === operationId)
+              )
+                return;
               await owner.lookAtOperation(operationId);
               invalidateBalanceRead();
               // What the look showed frees the main account for whoever waits for it.
@@ -3376,58 +3959,79 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             // address the wallet does not own (`ContactPaymentBelowFloorError`, before anything is
             // signed); a persona or other own account is topped up with any amount.
             sendLegacy: (params) =>
-              sendLegacyTransfer({ ...params, recipient: { ...params.recipient } }),
+              sendLegacyTransfer({
+                ...params,
+                recipient: { ...params.recipient },
+              }),
             async ensureLegacySubAccount(ref) {
               return transactionOwner.runLifetime(async () => {
-              requireOpenWallet(wallet);
-              const persona = deriveDappPersona(keyring.masterNode, ref);
-              const address = persona.address.toLowerCase();
-              const latest = coinList.latestOf(address);
-              if (!latest || latest.state === 'spent') {
-                const [nonce, balance] = await Promise.all([
-                  provider.getTransactionCount(address, 'latest'),
-                  provider.getBalance(address, 'latest'),
-                ]);
-                const current = coinList.latestOf(address);
-                if (!current || (current.state === 'spent' && nonce > current.nonce)) {
-                  await coinList.put({
-                    account: address,
-                    nonce,
-                    privateKey: persona.node.privateKey,
-                    valueWei: balance,
-                    origin: 'legacy-subaccount',
-                  });
+                requireOpenWallet(wallet);
+                const persona = deriveDappPersona(keyring.masterNode, ref);
+                const address = persona.address.toLowerCase();
+                const latest = coinList.latestOf(address);
+                if (!latest || latest.state === "spent") {
+                  const [nonce, balance] = await Promise.all([
+                    provider.getTransactionCount(address, "latest"),
+                    provider.getBalance(address, "latest"),
+                  ]);
+                  const current = coinList.latestOf(address);
+                  if (
+                    !current ||
+                    (current.state === "spent" && nonce > current.nonce)
+                  ) {
+                    await coinList.put({
+                      account: address,
+                      nonce,
+                      privateKey: persona.node.privateKey,
+                      valueWei: balance,
+                      origin: "legacy-subaccount",
+                    });
+                  }
+                } else if (latest.origin !== "legacy-subaccount") {
+                  throw new Error(
+                    "Persona address belongs to another wallet coin origin"
+                  );
                 }
-              } else if (latest.origin !== 'legacy-subaccount') {
-                throw new Error('Persona address belongs to another wallet coin origin');
-              }
-              return { raw: persona.address };
+                return { raw: persona.address };
               });
             },
             async reconcileLegacySubAccountAttempt(params) {
               requireOpenWallet(wallet);
-              const owned = deriveDappPersona(keyring.masterNode, params.source).address.toLowerCase();
+              const owned = deriveDappPersona(
+                keyring.masterNode,
+                params.source
+              ).address.toLowerCase();
               if (getAddress(params.account).toLowerCase() !== owned)
-                throw new Error('Legacy dApp attempt does not belong to this wallet');
+                throw new Error(
+                  "Legacy dApp attempt does not belong to this wallet"
+                );
               const tx = Transaction.from(params.signedTransaction);
-              if (!tx.signature || !tx.hash ||
-                  tx.from?.toLowerCase() !== owned ||
-                  tx.chainId !== BigInt(config.chainId) ||
-                  tx.nonce !== params.nonce ||
-                  tx.hash.toLowerCase() !== params.transactionHash.toLowerCase())
-                throw new Error('Legacy dApp attempt has invalid signed bytes');
+              if (
+                !tx.signature ||
+                !tx.hash ||
+                tx.from?.toLowerCase() !== owned ||
+                tx.chainId !== BigInt(config.chainId) ||
+                tx.nonce !== params.nonce ||
+                tx.hash.toLowerCase() !== params.transactionHash.toLowerCase()
+              )
+                throw new Error("Legacy dApp attempt has invalid signed bytes");
               await wallet.ensureLegacySubAccount!(params.source);
               let receipt = await provider.getTransactionReceipt(tx.hash);
               if (!receipt) {
                 const known = await provider.getTransaction(tx.hash);
                 if (!known) {
                   try {
-                    const sent = await provider.broadcastTransaction(params.signedTransaction);
+                    const sent = await provider.broadcastTransaction(
+                      params.signedTransaction
+                    );
                     if (sent.hash.toLowerCase() !== tx.hash.toLowerCase())
-                      throw new Error('Legacy dApp broadcast returned a different hash');
+                      throw new Error(
+                        "Legacy dApp broadcast returned a different hash"
+                      );
                   } catch (error) {
                     receipt = await provider.getTransactionReceipt(tx.hash);
-                    const observed = receipt ?? await provider.getTransaction(tx.hash);
+                    const observed =
+                      receipt ?? (await provider.getTransaction(tx.hash));
                     if (!observed) throw error;
                   }
                 }
@@ -3435,49 +4039,89 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               transactionSetRuntime.coinListSync.markDirty(owned);
               await transactionSetRuntime.coinListSync.refreshAccounts([owned]);
               invalidateBalanceRead();
-              return { status: receipt ? 'included' : 'pending', transactionHash: tx.hash };
+              return {
+                status: receipt ? "included" : "pending",
+                transactionHash: tx.hash,
+              };
             },
             async sendLegacyFromSubAccount(params) {
               requirePeerSyncDelivery();
-              if (getAddress(params.expectedSourceAddress).toLowerCase() !==
-                  deriveDappPersona(keyring.masterNode, params.source).address.toLowerCase())
-                throw new Error('Approved subaccount does not belong to this wallet');
-              const source = await wallet.ensureLegacySubAccount!(params.source);
-              const prior = await transactionSetPreparer.readOperation(params.operationId);
+              if (
+                getAddress(params.expectedSourceAddress).toLowerCase() !==
+                deriveDappPersona(
+                  keyring.masterNode,
+                  params.source
+                ).address.toLowerCase()
+              )
+                throw new Error(
+                  "Approved subaccount does not belong to this wallet"
+                );
+              const source = await wallet.ensureLegacySubAccount!(
+                params.source
+              );
+              const prior = await transactionSetPreparer.readOperation(
+                params.operationId
+              );
               if (!prior) {
                 transactionSetRuntime.coinListSync.markDirty(source.raw);
-                await transactionSetRuntime.coinListSync.refreshAccounts([source.raw]);
+                await transactionSetRuntime.coinListSync.refreshAccounts([
+                  source.raw,
+                ]);
                 await transactionSetRuntime.refresh();
               }
-              const gasLimit = params.gasLimit ??
-                (prior ? Transaction.from(prior.members[0]!.unsignedTransaction).gasLimit :
-                  ((await provider.estimateGas({
-                    from: source.raw,
-                    to: params.recipient.raw,
-                    value: params.value,
-                    data: params.data ?? '0x',
-                  })) * 115n / 100n));
+              const gasLimit =
+                params.gasLimit ??
+                (prior
+                  ? Transaction.from(prior.members[0]!.unsignedTransaction)
+                      .gasLimit
+                  : ((await provider.estimateGas({
+                      from: source.raw,
+                      to: params.recipient.raw,
+                      value: params.value,
+                      data: params.data ?? "0x",
+                    })) *
+                      115n) /
+                    100n);
               const prepared = await transactionOwner.runLifetime(() =>
                 transactionSetPreparer.constructLegacySubAccountTransaction({
                   operationId: params.operationId,
                   sourceAddress: source.raw,
                   destination: params.recipient.raw,
                   valueWei: params.value,
-                  ...(params.data === undefined ? {} : { calldata: params.data }),
-                  ...(params.nonce === undefined ? {} : { nonce: params.nonce }),
+                  ...(params.data === undefined
+                    ? {}
+                    : { calldata: params.data }),
+                  ...(params.nonce === undefined
+                    ? {}
+                    : { nonce: params.nonce }),
                   gasLimit,
                   ...(params.type === undefined ? {} : { type: params.type }),
-                  ...(params.gasPriceWei === undefined ? {} : { gasPriceWei: params.gasPriceWei }),
-                  ...(params.maxFeePerGasWei === undefined ? {} : { maxFeePerGasWei: params.maxFeePerGasWei }),
-                  ...(params.maxPriorityFeePerGasWei === undefined ? {} : { maxPriorityFeePerGasWei: params.maxPriorityFeePerGasWei }),
-                  ...(params.maxFeeWei === undefined ? {} : { maxFeeWei: params.maxFeeWei }),
+                  ...(params.gasPriceWei === undefined
+                    ? {}
+                    : { gasPriceWei: params.gasPriceWei }),
+                  ...(params.maxFeePerGasWei === undefined
+                    ? {}
+                    : { maxFeePerGasWei: params.maxFeePerGasWei }),
+                  ...(params.maxPriorityFeePerGasWei === undefined
+                    ? {}
+                    : {
+                        maxPriorityFeePerGasWei: params.maxPriorityFeePerGasWei,
+                      }),
+                  ...(params.maxFeeWei === undefined
+                    ? {}
+                    : { maxFeeWei: params.maxFeeWei }),
                 })
               );
               await transactionSetSubmission.sendTransaction(prepared);
               invalidateBalanceRead();
-              const row = await transactionSetPreparer.readOperation(params.operationId);
-              if (!row) throw new Error('Missing durable subaccount operation');
-              return { operationId: row.operationId, txHash: prepared.bundle[0]!.txHash };
+              const row = await transactionSetPreparer.readOperation(
+                params.operationId
+              );
+              if (!row) throw new Error("Missing durable subaccount operation");
+              return {
+                operationId: row.operationId,
+                txHash: prepared.bundle[0]!.txHash,
+              };
             },
             // Contract calls (a swap and its approvals). Same queues, journal and recovery as a
             // native send; see `EvmLegacyConsolidator.sendContractCall`.
@@ -3519,18 +4163,23 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               );
               const [mainBalance, other] = await Promise.all([
                 provider.getBalance(main),
-                transactionOwner.runLifetime(() =>
-                  legacyTransactions.estimateLegacyMax({
-                    recipient: { raw: main },
-                    excludedSourceAccounts: [main],
-                  })
-                ).then(
-                  (max) => max.value,
-                  (error) => {
-                    if (error instanceof EvmTransactionSetInsufficientFundsError) return 0n;
-                    throw error;
-                  }
-                ),
+                transactionOwner
+                  .runLifetime(() =>
+                    legacyTransactions.estimateLegacyMax({
+                      recipient: { raw: main },
+                      excludedSourceAccounts: [main],
+                    })
+                  )
+                  .then(
+                    (max) => max.value,
+                    (error) => {
+                      if (
+                        error instanceof EvmTransactionSetInsufficientFundsError
+                      )
+                        return 0n;
+                      throw error;
+                    }
+                  ),
               ]);
               const coin = coinList.latestOf(main);
               return {
@@ -3542,7 +4191,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 // one: money moved into it first (the consolidation) is what the call spends.
                 mainBusy:
                   coinList.isAccountReserved(main) ||
-                  (coin !== undefined && coin.state !== "unspent" && coin.state !== "spent") ||
+                  (coin !== undefined &&
+                    coin.state !== "unspent" &&
+                    coin.state !== "spent") ||
                   nativeOperationOwner(wallet).holdsSource(main),
               };
             },
@@ -3563,22 +4214,48 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 excludedSourceAccounts: [main],
               });
               // What the main account holds now is read from the chain into its coin.
-              await transactionSetRuntime.coinListSync.refreshAccounts([main]).catch(() => undefined);
+              await transactionSetRuntime.coinListSync
+                .refreshAccounts([main])
+                .catch(() => undefined);
               return result;
             },
-            estimateLegacyFee: params => transactionOwner.runLifetime(() =>
-              legacyTransactions.estimateLegacyFee({ recipient: params.recipient, value: params.value })),
-            estimateLegacyMax: params => transactionOwner.runLifetime(() =>
-              legacyTransactions.estimateLegacyMax({ recipient: params.recipient })),
-            getUnresolvedLegacySend: () => [...legacyTransactions.getUnresolvedLegacySend()],
+            estimateLegacyFee: (params) =>
+              transactionOwner.runLifetime(() =>
+                legacyTransactions.estimateLegacyFee({
+                  recipient: params.recipient,
+                  value: params.value,
+                })
+              ),
+            estimateLegacyMax: (params) =>
+              transactionOwner.runLifetime(() =>
+                legacyTransactions.estimateLegacyMax({
+                  recipient: params.recipient,
+                })
+              ),
+            getUnresolvedLegacySend: () => [
+              ...legacyTransactions.getUnresolvedLegacySend(),
+            ],
             async resumeLegacySend(operationId) {
               const owner = nativeOperationOwner(wallet);
               try {
-                const result = await transactionOwner.runLifetime(() => legacyTransactions.resumeLegacySend(operationId));
-                if (!evmWalletInternals(wallet).closed && transactionOwner.nativeJournal!.list().some(row => row.operationId === operationId))
-                  retryEarlierNotes(owner, operationId, await owner.startSync(operationId));
+                const result = await transactionOwner.runLifetime(() =>
+                  legacyTransactions.resumeLegacySend(operationId)
+                );
+                if (
+                  !evmWalletInternals(wallet).closed &&
+                  transactionOwner
+                    .nativeJournal!.list()
+                    .some((row) => row.operationId === operationId)
+                )
+                  retryEarlierNotes(
+                    owner,
+                    operationId,
+                    await owner.startSync(operationId)
+                  );
                 return result;
-              } finally { invalidateBalanceRead(); }
+              } finally {
+                invalidateBalanceRead();
+              }
             },
             pool,
             leaseManager,
@@ -3636,9 +4313,12 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             },
           });
           evmWalletInternals(wallet).coinList = coinList;
-          evmWalletInternals(wallet).transactionSetPreparer = transactionSetPreparer;
-          evmWalletInternals(wallet).transactionSetLifecycle = transactionSetLifecycle;
-          evmWalletInternals(wallet).coinListSync = transactionSetRuntime.coinListSync;
+          evmWalletInternals(wallet).transactionSetPreparer =
+            transactionSetPreparer;
+          evmWalletInternals(wallet).transactionSetLifecycle =
+            transactionSetLifecycle;
+          evmWalletInternals(wallet).coinListSync =
+            transactionSetRuntime.coinListSync;
           evmWalletInternals(wallet).earlierWalletState = earlierWalletState;
           // The user's own reconcile pass (`reconcileEvmWallet`): reads and records only.
           let reconciling: Promise<WalletReconcileSummary> | undefined;
@@ -3654,7 +4334,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 recordReceivedCoins: (messages) =>
                   recordReceivedCoins(wallet, messages),
                 receivedCoins: () => coinStore.all(),
-                coinListAccounts: () => coinList.all().map((coin) => coin.account),
+                coinListAccounts: () =>
+                  coinList.all().map((coin) => coin.account),
                 // Always a full walk of both branches, whatever the store recorded or the
                 // seed mark says: the documented way to find accounts a store lost.
                 walkSeed: async () => {
@@ -3666,7 +4347,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 observeOperation: async (operation) => {
                   const prefix = "evm-transaction-set:";
                   if (!operation.preparationId?.startsWith(prefix))
-                    throw new Error("Operation has no transaction-set identity");
+                    throw new Error(
+                      "Operation has no transaction-set identity"
+                    );
                   await transactionSetLifecycle.observe(
                     operation.preparationId.slice(prefix.length),
                     provider
@@ -3683,8 +4366,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           // retain those holds after persistence and across restart.
           pool.attachSpendReservation((index) => {
             const account = pool.getRecord(index)?.address;
-            return (account !== undefined && coinList.isAccountReserved(account)) ||
-              topicOwner!.nativeJournal!.referencesSpendIndex(index);
+            return (
+              (account !== undefined && coinList.isAccountReserved(account)) ||
+              topicOwner!.nativeJournal!.referencesSpendIndex(index)
+            );
           });
           // Caller B, the sync boundary: a wallet sync item's signed transaction reaches the one
           // writer only here, inside the wallet queue (whose guard refuses while a canonical
@@ -3719,7 +4404,10 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               transactionBuilder,
               // An `htlc` record's call must go to this network's GenericHTLC.
               htlcContract: htlcAddress,
-              mainSource: { kind: "main", address: mainAccount.address.toLowerCase() },
+              mainSource: {
+                kind: "main",
+                address: mainAccount.address.toLowerCase(),
+              },
               ownedSource: (address) => {
                 const key = address.toLowerCase();
                 return tokenSources().find((source) => source.address === key);
@@ -3738,7 +4426,13 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
               // call's nonce is spent, and the account's next nonce holds what the read of the
               // account made with the receipt shows (`observed`), money that arrived meanwhile
               // included. Nothing more is read from the chain here.
-              onOwnSpendIncluded: async ({ account, nonce, block, debitWei, observed }) => {
+              onOwnSpendIncluded: async ({
+                account,
+                nonce,
+                block,
+                debitWei,
+                observed,
+              }) => {
                 const sync = transactionSetRuntime.coinListSync;
                 const coin = coinList.get(account, nonce);
                 // Nothing listed at the nonce: a read already listed past it.
@@ -3764,7 +4458,9 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 if (observed.nonce !== nonce + 1) {
                   // The account sent again after the call: the coin is spent, and what it holds
                   // now is learned by reading it again.
-                  if (await coinList.recordMined(coin, { block, unheld: true })) {
+                  if (
+                    await coinList.recordMined(coin, { block, unheld: true })
+                  ) {
                     sync.markDirty(account);
                     void sync.refreshAccounts([account]).catch(() => undefined);
                   }
@@ -3835,19 +4531,21 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
           // row is retained, cancelled.
           await topicOwner
             .runLifetime((lifetime) =>
-              walletInternals.nativeOperationOwner!.cancelUnsignedOperations(lifetime)
+              walletInternals.nativeOperationOwner!.cancelUnsignedOperations(
+                lifetime
+              )
             )
             .catch(() => undefined);
           // A native send, contract call or consolidation that was handed to the network and
           // that the chain has not answered for holds its main or identity account again, in
           // the same claim a paid message takes, before the wallet is handed out. No request.
+          // Shared graphs restore their own nonce reservations. Giving an unexposed contact
+          // graph a second legacy claim would outlive its cancellation and block later sends.
+          // Genuine legacy operations still retain their claim independently of shared state.
           for (const address of new Set([
             material.mainAccount.address.toLowerCase(),
             identity.address.raw.toLowerCase(),
           ]))
-            // Shared graphs restore their own nonce reservations. Giving an unexposed contact
-            // graph a second legacy claim would outlive its cancellation and block later sends.
-            // Genuine legacy operations still retain their claim independently of shared state.
             if (
               (sourceIsHeld(wallet, address) &&
                 !transactionSetPreparer.isSourceReserved(address)) ||
@@ -3874,7 +4572,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             enumerable: true,
           });
           if (topicOwner.canonicalUnavailable !== undefined)
-            walletInternals.canonicalUnavailable = topicOwner.canonicalUnavailable;
+            walletInternals.canonicalUnavailable =
+              topicOwner.canonicalUnavailable;
           else if (
             material.canonicalRoles !== undefined &&
             (config.networkTag === "MONT" ||
@@ -3947,12 +4646,16 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                 lifecycle: transactionSetLifecycle,
                 provider,
                 refresh: () => transactionSetRuntime.refresh(),
-                untilBlock: block =>
+                untilBlock: (block) =>
                   transactionSetRuntime.blockWatcher.until(block),
-                sendTransaction: prepared => transactionSetSubmission.sendTransaction(prepared),
+                sendTransaction: (prepared) =>
+                  transactionSetSubmission.sendTransaction(prepared),
                 resolvePaymentOperation: async (id, amount) => {
                   const resolve = walletInternals.resolveMessagePayment;
-                  if (!resolve) throw new Error("Combined payment and stamp capability is unavailable");
+                  if (!resolve)
+                    throw new Error(
+                      "Combined payment and stamp capability is unavailable"
+                    );
                   return resolve(id, amount);
                 },
                 releasePaymentOperation: async (id, endedMessage) => {
@@ -3960,7 +4663,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
                   return release ? release(id, endedMessage) : false;
                 },
               },
-              lifetime: (operation) => topicOwner!.runLifetime(() => operation()),
+              lifetime: (operation) =>
+                topicOwner!.runLifetime(() => operation()),
               settleOtherHolder: (holder) =>
                 holder === mainAccountHolder(wallet)
                   ? releaseSettledMainAccounts(wallet, true)
@@ -3973,16 +4677,28 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             // Before the wallet is handed out: every stored message with a payment the chain
             // has not answered for holds its accounts again. No request is made.
             await restoreOutgoingClaims(messagingOwner);
-            walletInternals.canonicalMessaging =
-              canonicalDirectMessages(messagingOwner, async (minimumStamp) => {
-                const context = { chainIdentifier: contractChainIdentifier(), minimumStamp };
-                if (minimumStamp === undefined) return { status: "unavailable" as const, chainIdentifier: context.chainIdentifier, reason: "missing-fee" as const };
-                return config.resolveDefaultStamp?.(context) ?? {
-                  status: "unavailable" as const,
-                  chainIdentifier: context.chainIdentifier,
-                  reason: "missing-rate" as const,
+            walletInternals.canonicalMessaging = canonicalDirectMessages(
+              messagingOwner,
+              async (minimumStamp) => {
+                const context = {
+                  chainIdentifier: contractChainIdentifier(),
+                  minimumStamp,
                 };
-              });
+                if (minimumStamp === undefined)
+                  return {
+                    status: "unavailable" as const,
+                    chainIdentifier: context.chainIdentifier,
+                    reason: "missing-fee" as const,
+                  };
+                return (
+                  config.resolveDefaultStamp?.(context) ?? {
+                    status: "unavailable" as const,
+                    chainIdentifier: context.chainIdentifier,
+                    reason: "missing-rate" as const,
+                  }
+                );
+              }
+            );
           }
           walletInternals.material = material;
           walletInternals.notedSends = notedSends;

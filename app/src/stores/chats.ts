@@ -8,6 +8,36 @@ import {
   type OutgoingRecoveryPorts,
 } from '../messaging/outgoing-recovery'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
+import {
+  reduceReactions,
+  type ReactionPayload,
+  type ReactionTally,
+} from '@frank/wallet/message-item-plugins/reaction'
+import {
+  reducePins,
+  type MessagePinPayload,
+} from '@frank/wallet/message-item-plugins/message-pin'
+import {
+  reduceEdits,
+  type MessageEditPayload,
+  type MessageRevision,
+} from '@frank/wallet/message-item-plugins/message-edit'
+import {
+  reduceRecalls,
+  type MessageRecall,
+  type MessageRecallPayload,
+} from '@frank/wallet/message-item-plugins/message-recall'
+import {
+  isGroupSystemEventAuthorized,
+  type GroupSystemEventPayload,
+} from '@frank/wallet/message-item-plugins/group-system-event'
+import type {
+  ActionEvent,
+  ActionScope,
+  ActionTarget,
+  GroupAuthority,
+  GroupRole,
+} from '@frank/wallet/message-item-plugins/shared/action-order'
 import type { GroupEpochCertificate } from '@frank/cashweb/groups/types'
 import type {
   GroupWelcomeItem,
@@ -108,6 +138,8 @@ import type {
   OutboxMessageItem,
   MessageTombstoneItem,
   JournalCheckpointItem,
+  GroupSystemEventItem,
+  MessageRecallReason,
 } from '@frank/cashweb/types/messages'
 import {
   bytesToHex,
@@ -3192,6 +3224,228 @@ function groupRelayClients(owner: object): Map<string, GroupRelayClient> {
   return clients
 }
 
+export interface ConversationActionProjection {
+  reactions: Map<string, ReactionTally[]>
+  pinnedDigests: string[]
+  edits: Map<string, MessageRevision[]>
+  recalls: Map<string, MessageRecall>
+  authorizedSystemEvents: Set<string>
+  hiddenActionDigests: Set<string>
+}
+
+const EMPTY_CONVERSATION_ACTIONS: ConversationActionProjection = {
+  reactions: new Map(),
+  pinnedDigests: [],
+  edits: new Map(),
+  recalls: new Map(),
+  authorizedSystemEvents: new Set(),
+  hiddenActionDigests: new Set(),
+}
+
+const ACTION_ONLY_ITEM_TYPES = new Set<string>([
+  'reaction',
+  'message-pin',
+  'message-edit',
+  'message-recall',
+])
+
+export function isSilentActionOnlyMessage(
+  items: readonly MessageItem[] | undefined,
+): boolean {
+  if (!items || items.length === 0) return false
+  const meaningful = items.filter(item => !isWakeupCapabilitySidecar(item))
+  return (
+    meaningful.length > 0 &&
+    meaningful.every(item => ACTION_ONLY_ITEM_TYPES.has(item.type))
+  )
+}
+
+function normalizeActionSender(address: string | undefined): string {
+  if (!address) return ''
+  const canonical = safeChainDisplayAddress(address)
+  return (canonical || address).toLowerCase()
+}
+
+function buildGroupAuthority(conv: Conversation): GroupAuthority {
+  return {
+    roleAt(address: string, epoch: number): GroupRole | undefined {
+      const state = conv.groupState
+      if (!state) return undefined
+      const record = epoch === state.epoch ? state : state.epochHistory?.[epoch]
+      const roster = record?.roster
+      if (!roster) return undefined
+      const member = roster.find(m => sameCanonicalAddress(m.address, address))
+      return member?.role
+    },
+  }
+}
+
+export function projectConversationActions(
+  conv: Conversation | null | undefined,
+): ConversationActionProjection {
+  if (!conv || !Array.isArray(conv.messages) || conv.messages.length === 0) {
+    return EMPTY_CONVERSATION_ACTIONS
+  }
+  const isGroup = conv.kind === 'group'
+  const authority = isGroup ? buildGroupAuthority(conv) : undefined
+  const scope: ActionScope =
+    isGroup && authority ? { mode: 'group', authority } : { mode: 'direct' }
+
+  const targets = new Map<string, ActionTarget>()
+  const reactionEvents: ActionEvent<ReactionPayload>[] = []
+  const pinEvents: ActionEvent<MessagePinPayload>[] = []
+  const editEvents: ActionEvent<MessageEditPayload>[] = []
+  const recallEvents: ActionEvent<MessageRecallPayload>[] = []
+  const systemEventRows: Array<{
+    digest: string
+    event: ActionEvent<GroupSystemEventPayload>
+  }> = []
+  const hiddenActionDigests = new Set<string>()
+
+  for (const msg of conv.messages) {
+    const digest = (msg.payloadDigest || '').toLowerCase()
+    if (!digest) continue
+    const sender = normalizeActionSender(msg.senderAddress)
+    const epoch = isGroup
+      ? msg.groupEnvelope?.epoch ??
+        (msg.outbound ? conv.groupState?.epoch : undefined)
+      : undefined
+    const serverTime =
+      typeof msg.serverTime === 'number' && Number.isFinite(msg.serverTime)
+        ? msg.serverTime
+        : Number.MAX_SAFE_INTEGER
+
+    targets.set(digest, {
+      senderAddress: sender,
+      ...(epoch !== undefined ? { epoch } : {}),
+    })
+
+    if (isSilentActionOnlyMessage(msg.items)) {
+      hiddenActionDigests.add(msg.payloadDigest)
+    }
+    if (msg.status === 'error') continue
+
+    for (const item of msg.items ?? []) {
+      switch (item.type) {
+        case 'reaction':
+          reactionEvents.push({
+            serverTime,
+            payloadDigest: digest,
+            senderAddress: sender,
+            epoch,
+            item: {
+              targetDigest: item.targetDigest.toLowerCase(),
+              emoji: item.emoji,
+              action: item.action,
+            },
+          })
+          break
+        case 'message-pin':
+          pinEvents.push({
+            serverTime,
+            payloadDigest: digest,
+            senderAddress: sender,
+            epoch,
+            item: {
+              targetDigest: item.targetDigest.toLowerCase(),
+              action: item.action,
+            },
+          })
+          break
+        case 'message-edit':
+          editEvents.push({
+            serverTime,
+            payloadDigest: digest,
+            senderAddress: sender,
+            epoch,
+            item: {
+              targetDigest: item.targetDigest.toLowerCase(),
+              text: item.text,
+            },
+          })
+          break
+        case 'message-recall':
+          recallEvents.push({
+            serverTime,
+            payloadDigest: digest,
+            senderAddress: sender,
+            epoch,
+            item: {
+              targetDigest: item.targetDigest.toLowerCase(),
+              ...(item.reason ? { reason: item.reason } : {}),
+            },
+          })
+          break
+        case 'group-system-event':
+          systemEventRows.push({
+            digest: msg.payloadDigest,
+            event: {
+              serverTime,
+              payloadDigest: digest,
+              senderAddress: sender,
+              epoch,
+              item: {
+                kind: item.kind,
+                ...(item.targetAddress
+                  ? {
+                      targetAddress: normalizeActionSender(item.targetAddress),
+                    }
+                  : {}),
+                ...(item.summary ? { summary: item.summary } : {}),
+                ...(item.epoch !== undefined ? { epoch: item.epoch } : {}),
+              },
+            },
+          })
+          break
+      }
+    }
+  }
+
+  const lookupTarget = (d: string) => targets.get(d.toLowerCase())
+  const reactions =
+    reactionEvents.length > 0 ? reduceReactions(reactionEvents) : new Map()
+  const pinnedDigests =
+    pinEvents.length > 0 ? reducePins(pinEvents, lookupTarget, scope) : []
+  const edits =
+    editEvents.length > 0 ? reduceEdits(editEvents, lookupTarget) : new Map()
+  const recalls =
+    recallEvents.length > 0
+      ? reduceRecalls(recallEvents, lookupTarget, scope)
+      : new Map()
+
+  const authorizedSystemEvents = new Set<string>()
+  for (const row of systemEventRows) {
+    if (!isGroup) {
+      // Direct-message fallback notice (e.g. best-effort 0n leave notice to group admin)
+      if (
+        row.event.item.kind === 'member-left' &&
+        row.event.item.targetAddress === row.event.senderAddress
+      ) {
+        authorizedSystemEvents.add(row.digest)
+      }
+      continue
+    }
+    if (
+      authority &&
+      isGroupSystemEventAuthorized(row.event, {
+        authority,
+        targetEpoch: row.event.epoch,
+      })
+    ) {
+      authorizedSystemEvents.add(row.digest)
+    }
+  }
+
+  return {
+    reactions,
+    pinnedDigests,
+    edits,
+    recalls,
+    authorizedSystemEvents,
+    hiddenActionDigests,
+  }
+}
+
 export const useChatStore = defineStore('chats', {
   state: (): State => freshChatsState(),
   getters: {
@@ -3319,7 +3573,36 @@ export const useChatStore = defineStore('chats', {
         return null
       }
 
-      const lastMessage = chat.messages[chat.messages.length - 1]
+      const actions = projectConversationActions(chat)
+      let lastMessage: ChatMessage | undefined
+      for (let i = chat.messages.length - 1; i >= 0; i--) {
+        const candidate = chat.messages[i]
+        if (!actions.hiddenActionDigests.has(candidate.payloadDigest)) {
+          lastMessage = candidate
+          break
+        }
+      }
+      if (!lastMessage) {
+        return null
+      }
+      const digestLower = (lastMessage.payloadDigest || '').toLowerCase()
+      const recall = actions.recalls.get(digestLower)
+      if (recall) {
+        return {
+          outbound: lastMessage.outbound,
+          senderAddress: lastMessage.senderAddress,
+          photos: 0,
+          text:
+            recall.reason === 'admin-delete'
+              ? 'Removed by group admin'
+              : 'Message deleted',
+          systemLine: undefined,
+        }
+      }
+      const edits = actions.edits.get(digestLower)
+      const latestEdit =
+        edits && edits.length > 0 ? edits[edits.length - 1] : undefined
+
       // A long text travels as consecutive text items: it is previewed as one text.
       const items = joinConsecutiveTextItems(
         lastMessage.items.filter(item => !isWakeupCapabilitySidecar(item)),
@@ -3341,7 +3624,11 @@ export const useChatStore = defineStore('chats', {
         outbound: lastMessage.outbound,
         senderAddress: lastMessage.senderAddress,
         photos: pictures?.photos ?? 0,
-        text: pictures ? pictures.text : messageItems.previewText(previewItem),
+        text: latestEdit
+          ? latestEdit.text
+          : pictures
+          ? pictures.text
+          : messageItems.previewText(previewItem),
         // A record of a group invitation or membership change is previewed with the line the
         // chat shows for it, not the item's own protocol summary.
         systemLine: conversationSystemLine(
@@ -3351,11 +3638,166 @@ export const useChatStore = defineStore('chats', {
         ),
       }
     },
+    getConversationActions:
+      state =>
+      (conversationIdOrAddress: string): ConversationActionProjection => {
+        let chat: Conversation | undefined =
+          state.conversations?.[conversationIdOrAddress]
+        if (!chat) {
+          try {
+            chat = peerThread(
+              state.conversations,
+              toChainDisplayAddress(conversationIdOrAddress),
+            )
+          } catch {
+            chat = undefined
+          }
+        }
+        return projectConversationActions(chat)
+      },
+    isGroupAdmin:
+      state =>
+      (conversationId: string, address: string): boolean => {
+        const conv = state.conversations?.[conversationId]
+        if (!conv || conv.kind !== 'group' || !conv.groupState || !address) {
+          return false
+        }
+        return (
+          conv.groupState.roster?.some(
+            m => m.role === 'admin' && sameCanonicalAddress(m.address, address),
+          ) === true
+        )
+      },
     getLastReceived(state) {
       return state.lastReceived
     },
   },
   actions: {
+    async sendReactionAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      emoji,
+      action,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      emoji: string
+      action: 'add' | 'remove'
+    }): Promise<OutgoingOutcome> {
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items: [
+          {
+            type: 'reaction',
+            targetDigest: targetDigest.toLowerCase(),
+            emoji,
+            action,
+          },
+        ],
+        stampValue: 0n,
+      })
+    },
+    async sendPinAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      action,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      action: 'pin' | 'unpin'
+    }): Promise<OutgoingOutcome> {
+      const conv = conversationId
+        ? this.conversations[canonicalConversationId(conversationId)]
+        : undefined
+      const items: MessageItem[] = [
+        {
+          type: 'message-pin',
+          targetDigest: targetDigest.toLowerCase(),
+          action,
+        },
+      ]
+      if (conv?.kind === 'group' && action === 'pin') {
+        const eventItem: GroupSystemEventItem = {
+          type: 'group-system-event',
+          kind: 'message-pinned',
+          ...(conv.groupState?.epoch !== undefined
+            ? { epoch: conv.groupState.epoch }
+            : {}),
+        }
+        items.push(eventItem)
+      }
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items,
+        stampValue: 0n,
+      })
+    },
+    async sendEditAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      text,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      text: string
+    }): Promise<OutgoingOutcome> {
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items: [
+          {
+            type: 'message-edit',
+            targetDigest: targetDigest.toLowerCase(),
+            text,
+          },
+        ],
+        stampValue: 0n,
+      })
+    },
+    async sendRecallAction({
+      wallet,
+      address,
+      conversationId,
+      targetDigest,
+      reason,
+    }: {
+      wallet: WalletHandle
+      address: string
+      conversationId?: string
+      targetDigest: string
+      reason?: MessageRecallReason
+    }): Promise<OutgoingOutcome> {
+      return this.sendMessage({
+        wallet,
+        address,
+        conversationId,
+        items: [
+          {
+            type: 'message-recall',
+            targetDigest: targetDigest.toLowerCase(),
+            ...(reason ? { reason } : {}),
+          },
+        ],
+        stampValue: 0n,
+      })
+    },
     reverifyEmailGateways(gatewayAddress?: string): void {
       const trusted = (
         gatewayAddress || getTrustedEmailGatewayAddress()

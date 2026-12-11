@@ -205,7 +205,7 @@ export function composeChatItems(
       ),
     )
   }
-  for (const a of attachments) items.push(blobOfDataUrl(a.dataUrl))
+  for (const a of attachments) items.push(blobOfDataUrl(a.dataUrl, a.name))
   return items
 }
 

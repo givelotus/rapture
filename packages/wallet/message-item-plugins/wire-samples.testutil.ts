@@ -248,6 +248,41 @@ export const GENERIC_SAMPLES: MessageItem[] = [
     note: "Key fingerprint verified",
   },
   {
+    type: "reaction",
+    targetDigest: HASH,
+    emoji: "👍",
+    action: "add",
+  },
+  {
+    type: "message-pin",
+    targetDigest: HASH,
+    action: "pin",
+  },
+  {
+    type: "message-edit",
+    targetDigest: HASH,
+    text: "edited text",
+  },
+  {
+    type: "message-recall",
+    targetDigest: HASH,
+    reason: "author-delete",
+  },
+  {
+    type: "voice-note",
+    mimeType: "audio/ogg",
+    data: Uint8Array.of(1, 2, 3, 4),
+    durationMs: 12000,
+    waveform: Array.from({ length: 64 }, (_, i) => i * 3),
+    codec: "opus",
+  },
+  {
+    type: "group-system-event",
+    kind: "member-joined",
+    targetAddress: BOB,
+    epoch: 1,
+  },
+  {
     type: "group-welcome",
     epochFrame: GROUP_CERTIFICATE,
     groupId: HASH,
