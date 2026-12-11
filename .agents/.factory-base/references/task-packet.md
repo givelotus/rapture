@@ -10,15 +10,14 @@ This is the worker's literal prompt. Include, plainly, with no rationale attache
 
 - Item and accepted outcome: user-facing, refactoring, deletion, or downstream-enabling work.
 - Compact [solution contract](solution-contract.md) or equivalent accepted behavior, already authored — never ask a non-`strong` worker to write its own.
-- Repository, branch/worktree, starting commit, and exact allowed files. For a created worktree, include its local workspace record locator and responsible writer.
-- For a backlog wrapper, the portable ASCII recovery locator (`remote-name:refs/...`), checkpoint-push authority, and terminal ref-disposition owner, deletion authority, and removal trigger. If recovery or push authority is absent, state that work remains local-only and cannot survive loss of the machine; do not describe it as crash-recoverable. Push authority never implies delete authority.
+- Repository, branch/worktree, starting commit, and exact allowed files.
 - Dependencies, known risks, and work that must remain untouched.
 - Required regression and outcome-appropriate proof: user-visible, equivalence/integration/dependency, reference/reachability plus tests, or usable downstream seam.
 - For a staged replacement: current stage, integration switch, predecessor-deletion owner, immediate successor, temporary-coexistence removal trigger, and proof that closes the parent outcome.
 - When architecture is in scope: subsystem facade, private internals, dependency direction, co-located context/tests, boundary integration checks, and the [shape questions](engineering-judgment.md) the worker must not collapse.
 - When the repository has opted into [boundary-load evidence](boundary-load.md): the primary subsystem ID; `single_subsystem` or `cross_subsystem` scope; whether inspected paths are `not_observed`, `partial`, or `complete`; and the named collector to use. Never imply complete coverage merely because a harness produces some tool events.
 - Who owns implementation, review, integration, and unresolved decisions.
-- Explicit permission or prohibition for edits, prototypes, external messages, push, merge, item closure, claim termination, and cleanup.
+- Explicit permission or prohibition for edits, prototypes, external messages, merge, item closure, and claim termination.
 - Model lane (`cheap` / `default` / `strong`) — never a vendor model or agent type.
 - Execution boundary: repository fixtures, temporary local state, loopback services, and any specifically authorized integrations; `repository-only` when the checkout and its tests suffice.
 - Context boundary: start the worker without inherited conversation history (`fork_turns="none"` when available) unless a named dependency requires a small, explicit excerpt.

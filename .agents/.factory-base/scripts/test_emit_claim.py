@@ -30,7 +30,7 @@ def test_claim_schema() -> None:
             "--worker", "grok-implement-1",
             "--actor", "@schancel",
             "--branch", "issue-1",
-            "--worktree", "machine-1/95585f0f-b0b5-4ddd-b6b6-2fc861ce1994",
+            "--worktree", "/repo/.worktrees/issue-1",
             "--base", SHA,
             "--scope", "install.sh refuse without --force",
             "--claim-id", "95585f0f-b0b5-4ddd-b6b6-2fc861ce1994",
@@ -50,7 +50,7 @@ def test_legacy_claim_values_remain_valid() -> None:
     out = run(
         [
             "--event", "claim", "--issue", "1", "--worker", "codex/session-1",
-            "--actor", "@owner", "--branch", "topic@v1", "--worktree", "machine-1/workspace-1",
+            "--actor", "@owner", "--branch", "topic@v1", "--worktree", "remote-env-1",
             "--base", SHA, "--scope", "bounded", "--timestamp", "2026-09-16T19:52:38Z",
         ]
     )
