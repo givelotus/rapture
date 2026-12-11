@@ -19,8 +19,12 @@ import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 
 import { ChronikClient, type LotusOutputRecord } from '@givelotus/chronik-client'
+import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
 import {
-  keyhashPaymentSize,
+  keyhashPaymentFee,
+  requireLotusFeeRate,
+} from '@frank/wallet/lotus/fees'
+import {
   lotusAddressRoot,
   lotusKeyhashDestination,
   lotusXOnlyKey,
@@ -118,7 +122,12 @@ export async function faucetPay(
     records.push(...page.items.map(output => output.record))
     cursor = page.exhausted ? '' : page.nextCursor
   } while (cursor)
-  const fee = BigInt(keyhashPaymentSize(1, 2))
+  // The node's relay fee rate now; a node that reports none cannot be paid through.
+  const fee = keyhashPaymentFee(
+    1,
+    2,
+    await requireLotusFeeRate(chronikLotusIndexer({ url: node.chronikUrl })),
+  )
   const coin = records.find(
     record =>
       record.creation?.txIndex === 0 &&

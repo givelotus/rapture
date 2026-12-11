@@ -3187,6 +3187,8 @@ export const rawFrFR = {
     giftAmountLabel: 'Montant du cadeau',
     welcomeNoteLabel: 'Message de bienvenue',
     generateClaimLink: 'Générer le lien de réclamation',
+    networkFeeUnavailable:
+      'Le réseau n’a pas indiqué ses frais ; ce lien ne peut donc pas être financé pour le moment. Rien n’a été envoyé. Réessayez dans un instant.',
     copyClaimLink: 'Copier le lien de réclamation',
     startCameraBtn: 'Scanner le code QR avec la caméra',
     stopCameraBtn: 'Masquer la caméra',

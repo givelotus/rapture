@@ -12,6 +12,8 @@ import { utf8ToBytes } from '@noble/hashes/utils'
 import { SigningKey, Transaction, computeAddress } from 'ethers'
 
 import { getChainRegistryEntry } from '../chain/chains-registry'
+import { LotusBroadcastRefused } from '../lotus/chronik'
+import { keyhashPaymentFee, LotusFeeUnavailableError } from '../lotus/fees'
 import { fromHex, keyhashPaymentSize, toHex } from '../lotus/network'
 import { LOTUS_DUST_ATOMS } from '../lotus/wallet'
 import {
@@ -29,6 +31,7 @@ import {
   evaluateFamilyClaimBearerState,
   hasClaimLinkInHash,
   netSweepableAmountWei,
+  lotusClaimSweepFeeAtoms,
   netSweepableLotusAtoms,
   parseClaimLink,
   resolveClaimChain,
@@ -39,6 +42,8 @@ import {
 } from './index'
 
 const BRAND_ORIGIN = 'https://app.rapture.im'
+/** The Lotus fee rate the fake node reports: atoms per 1,000 cost units (a quiet chain). */
+const LOTUS_TEST_FEE_RATE = 8000n
 
 describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
   const fixedSeed16 = Uint8Array.from([
@@ -315,29 +320,54 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
 
   describe('Family-discriminated fee headroom & state evaluation', () => {
     it('computes Lotus and EVM funding breakdowns and validates sender headroom', () => {
-      // Lotus breakdown: gift + exact v7 1-in-1-out fee + 1 reply stamp
+      // Lotus breakdown: gift + the network fee of the exact v7 1-in-1-out sweep at the
+      // node's rate + 1 reply stamp
       const lotusBreakdown = calculateFamilyClaimFundingBreakdown({
         chainIdentifier: 'lotus-testnet',
         giftAmountAtomic: 5_000_000n,
         replyStampAtomic: 1_000_000n,
         replyCount: 1,
+        lotusFeeRateAtomsPerKcu: LOTUS_TEST_FEE_RATE,
       })
       expect(lotusBreakdown.family).toBe('bitcoin')
       const expectedTxSize = keyhashPaymentSize(1, 1)
+      // 1-in/1-out keyhash sweep: 242 bytes, 1,285 cost units, 8 atoms each.
+      const expectedSweepFee = keyhashPaymentFee(1, 1, LOTUS_TEST_FEE_RATE)
+      expect(expectedSweepFee).toBe(10_280n)
+      expect(lotusClaimSweepFeeAtoms(1, LOTUS_TEST_FEE_RATE)).toBe(
+        expectedSweepFee,
+      )
       if (lotusBreakdown.family === 'bitcoin') {
         expect(lotusBreakdown.sweepTxBytes).toBe(expectedTxSize)
-        expect(lotusBreakdown.sweepFeeReserveAtomic).toBe(
-          BigInt(expectedTxSize),
-        )
+        expect(lotusBreakdown.feeRateAtomsPerKcu).toBe(LOTUS_TEST_FEE_RATE)
+        expect(lotusBreakdown.sweepFeeReserveAtomic).toBe(expectedSweepFee)
         expect(lotusBreakdown.replyStampReserveAtomic).toBe(1_000_000n)
         expect(lotusBreakdown.totalFundingRequiredAtomic).toBe(
-          6_000_000n + BigInt(expectedTxSize),
+          6_000_000n + expectedSweepFee,
         )
       }
 
+      // The reserve follows the rate, and without a rate there is no Lotus breakdown.
+      const doubled = calculateFamilyClaimFundingBreakdown({
+        chainIdentifier: 'lotus-testnet',
+        giftAmountAtomic: 5_000_000n,
+        lotusFeeRateAtomsPerKcu: 2n * LOTUS_TEST_FEE_RATE,
+      })
+      expect(doubled.sweepFeeReserveAtomic).toBe(2n * expectedSweepFee)
+      expect(() =>
+        calculateFamilyClaimFundingBreakdown({
+          chainIdentifier: 'lotus-testnet',
+          giftAmountAtomic: 5_000_000n,
+        }),
+      ).toThrow(LotusFeeUnavailableError)
+
       // Sweeping totalFundingRequiredAtomic yields exact gift + replyStamp
       expect(
-        netSweepableLotusAtoms(lotusBreakdown.totalFundingRequiredAtomic, 1),
+        netSweepableLotusAtoms(
+          lotusBreakdown.totalFundingRequiredAtomic,
+          LOTUS_TEST_FEE_RATE,
+          1,
+        ),
       ).toBe(6_000_000n)
 
       // Headroom validation: zero gift, below dust, insufficient balance, and sufficient balance
@@ -346,6 +376,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
           breakdown: calculateFamilyClaimFundingBreakdown({
             chainIdentifier: 'lotus-testnet',
             giftAmountAtomic: 0n,
+            lotusFeeRateAtomsPerKcu: LOTUS_TEST_FEE_RATE,
           }),
           availableBalanceAtomic: 10_000_000n,
         }),
@@ -356,6 +387,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
           breakdown: calculateFamilyClaimFundingBreakdown({
             chainIdentifier: 'lotus-testnet',
             giftAmountAtomic: LOTUS_DUST_ATOMS - 1n,
+            lotusFeeRateAtomsPerKcu: LOTUS_TEST_FEE_RATE,
           }),
           availableBalanceAtomic: 10_000_000n,
         }),
@@ -431,6 +463,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
           chainIdentifier: 'lotus-testnet',
           observedBalanceAtomic: 5_000_000n,
           claimIdHex: account.claimIdHex,
+          lotusFeeRateAtomsPerKcu: LOTUS_TEST_FEE_RATE,
           nowMs: 2_000,
           expiresAtMs: 1_000,
         }),
@@ -502,6 +535,10 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         broadcast: jest.fn(async (rawHex: string) => {
           broadcastRawHexes.push(rawHex)
         }),
+        feeRate: jest.fn(async () => ({
+          atomsPerKcu: LOTUS_TEST_FEE_RATE,
+          height: 250,
+        })),
       }
 
       const result = await sweepClaimBearer({
@@ -517,7 +554,10 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         throw new Error('expected swept lotus result')
       }
 
-      const expectedFee = BigInt(keyhashPaymentSize(2, 1))
+      // Priced for this exact 2-in/1-out sweep at the rate the node reported.
+      const expectedFee = keyhashPaymentFee(2, 1, LOTUS_TEST_FEE_RATE)
+      expect(expectedFee).toBe(18_312n)
+      expect(mockIndexer.feeRate).toHaveBeenCalledTimes(1)
       expect(result.inputCount).toBe(2)
       expect(result.observedBalanceAtomic).toBe(5_000_000n)
       expect(result.feeAtomic).toBe(expectedFee)
@@ -592,16 +632,121 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
             {
               txid: '44'.repeat(32),
               outIdx: 0,
-              value: 600n, // after ~150-byte fee, < 546n dust
+              value: 600n, // less than the network fee of its own sweep
               height: 10,
               coinbase: false,
             },
           ],
           broadcast: broadcastSpy,
+          feeRate: async () => ({
+            atomsPerKcu: LOTUS_TEST_FEE_RATE,
+            height: 10,
+          }),
         },
       })
       expect(subDust.status).toBe('below_fee_or_dust')
       expect(broadcastSpy).not.toHaveBeenCalled()
+    })
+
+    describe('network fee rate', () => {
+      const recipient = deriveClaimBearerDestination(
+        recipientSeed16,
+        'lotus-testnet',
+      )
+      const coins = [
+        {
+          txid: '55'.repeat(32),
+          outIdx: 0,
+          value: 5_000_000n,
+          height: 10,
+          coinbase: false,
+        },
+      ]
+      const sweep = (indexer: {
+        broadcast: (raw: string) => Promise<void>
+        feeRate?: () => Promise<
+          { atomsPerKcu: bigint; height: number } | undefined
+        >
+      }) =>
+        sweepLotusClaimBearer({
+          seedBytes: fixedSeed16,
+          chainIdentifier: 'lotus-testnet',
+          recipientAddress: recipient.address,
+          indexer: {
+            blockHash: pinnedBlockHash,
+            listUnspent: async () => coins,
+            ...indexer,
+          },
+        })
+
+      it('is unavailable, signing nothing, when the node reports no rate', async () => {
+        const broadcast = jest.fn(async () => undefined)
+        await expect(
+          sweep({ broadcast, feeRate: async () => undefined }),
+        ).rejects.toThrow(LotusFeeUnavailableError)
+        await expect(sweep({ broadcast })).rejects.toThrow(
+          /did not report its fee/,
+        )
+        expect(broadcast).not.toHaveBeenCalled()
+      })
+
+      it('quotes again once when the node refuses the fee as too low, and pays the new fee', async () => {
+        const rates = [LOTUS_TEST_FEE_RATE, 2n * LOTUS_TEST_FEE_RATE]
+        const feeRate = jest.fn(async () => ({
+          atomsPerKcu: rates.shift() ?? 2n * LOTUS_TEST_FEE_RATE,
+          height: 11,
+        }))
+        const sent: string[] = []
+        const broadcast = jest.fn(async (raw: string) => {
+          sent.push(raw)
+          if (sent.length === 1) {
+            throw new LotusBroadcastRefused(
+              'Transaction rejected by mempool: indexed-fee-too-low, required=20560 paid=10280 rate=16000',
+            )
+          }
+        })
+        const result = await sweep({ broadcast, feeRate })
+        expect(result.status).toBe('swept')
+        expect(feeRate).toHaveBeenCalledTimes(2)
+        expect(broadcast).toHaveBeenCalledTimes(2)
+        expect(result.feeAtomic).toBe(20_560n)
+        expect(result.sweptAmountAtomic).toBe(5_000_000n - 20_560n)
+        if (result.status === 'swept') expect(result.rawTxHex).toBe(sent[1])
+      })
+
+      it('says a fee refusal plainly when a fresh quote asks for no more, and does not loop', async () => {
+        const feeRate = jest.fn(async () => ({
+          atomsPerKcu: LOTUS_TEST_FEE_RATE,
+          height: 11,
+        }))
+        const broadcast = jest.fn(async () => {
+          throw new LotusBroadcastRefused(
+            'indexed-fee-too-low, required=20560 paid=10280 rate=16000',
+          )
+        })
+        const failure = await sweep({ broadcast, feeRate }).catch(e => e)
+        expect(failure).toBeInstanceOf(LotusBroadcastRefused)
+        expect(failure.message).toMatch(/the network fee went up/)
+        expect(failure.message).toMatch(/0\.02056 tXPI/)
+        expect(failure.message).not.toMatch(/indexed-fee-too-low|rate=/)
+        expect(broadcast).toHaveBeenCalledTimes(1)
+
+        // Still refused after the one fresh quote: reported, never a third attempt.
+        const rising = [LOTUS_TEST_FEE_RATE, 2n * LOTUS_TEST_FEE_RATE]
+        const always = jest.fn(async () => {
+          throw new LotusBroadcastRefused('indexed-fee-too-low')
+        })
+        await expect(
+          sweep({
+            broadcast: always,
+            feeRate: async () => ({
+              atomsPerKcu: rising.shift() ?? 2n * LOTUS_TEST_FEE_RATE,
+              height: 12,
+            }),
+          }),
+        ).rejects.toThrow(/the network fee went up/)
+        expect(always).toHaveBeenCalledTimes(2)
+      })
     })
   })
 

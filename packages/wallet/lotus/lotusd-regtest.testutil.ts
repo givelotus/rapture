@@ -18,8 +18,9 @@ import { join } from "path";
 
 import { ChronikClient, type LotusOutputRecord } from "@givelotus/chronik-client";
 import type { NodeBinary } from "../node-binaries.testutil";
+import { chronikLotusIndexer } from "./chronik";
+import { keyhashPaymentFee, requireLotusFeeRate } from "./fees";
 import {
-  keyhashPaymentSize,
   lotusAddressRoot,
   lotusKeyhashDestination,
   lotusXOnlyKey,
@@ -60,6 +61,8 @@ export interface LotusRegtest {
   rpc<T = unknown>(method: string, params?: unknown[]): Promise<T>;
   /** Pays `atoms` to `address` from a matured coinbase, mines it, returns the wire txid. */
   fund(address: string, atoms: bigint): Promise<string>;
+  /** The node's relay fee rate now, atoms per 1,000 cost units. */
+  feeRate(): Promise<bigint>;
   /** Mines `blocks` blocks; their coinbases pay `address` (default the faucet). */
   mine(blocks?: number, address?: string): Promise<void>;
   stop(): Promise<void>;
@@ -157,6 +160,8 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
     };
     await mine(COINBASE_MATURITY + 40);
     const checkpointHash = await rpc<string>("getblockhash", [1]);
+    /** The node's relay fee rate now (atoms per 1,000 cost units); throws when it reports none. */
+    const feeRate = () => requireLotusFeeRate(chronikLotusIndexer({ url: chronikUrl }));
     const fund = async (address: string, atoms: bigint) => {
       const tip = await rpc<number>("getblockcount");
       const records: LotusOutputRecord[] = [];
@@ -179,7 +184,7 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
         );
       if (!coin) throw new Error("The faucet has no matured coinbase left");
       used.add(`${coin.txid}:${coin.outIdx}`);
-      const fee = BigInt(keyhashPaymentSize(1, 2));
+      const fee = keyhashPaymentFee(1, 2, await feeRate());
       const tx = signKeyhashPayment({
         network: "regtest",
         inputs: [{ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: faucetSecret }],
@@ -198,6 +203,7 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       checkpoint: { height: 1, hash: checkpointHash },
       rpc,
       fund,
+      feeRate,
       mine,
       stop,
     };

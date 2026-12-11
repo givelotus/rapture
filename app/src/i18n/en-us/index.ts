@@ -3079,6 +3079,8 @@ export const rawEnUS = {
     giftAmountLabel: 'Gift Amount',
     welcomeNoteLabel: 'Welcome Note',
     generateClaimLink: 'Generate Claim Link',
+    networkFeeUnavailable:
+      'The network did not report its fee, so this link cannot be funded right now. Nothing was sent. Try again in a moment.',
     copyClaimLink: 'Copy Claim Link',
     startCameraBtn: 'Scan QR Code with Camera',
     stopCameraBtn: 'Hide Camera',

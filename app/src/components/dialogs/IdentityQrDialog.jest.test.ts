@@ -309,6 +309,7 @@ describe('IdentityQrDialog', () => {
         claimFundingExecutor: {
           getBalance: async () => 1_500_000n, // below 5 XPI gift + 1 XPI reply stamp + sweep fee
           estimateFundingFee: async () => 200n,
+          sweepFeeRate: async () => 8000n,
           fundBearer,
         },
       })
@@ -362,6 +363,7 @@ describe('IdentityQrDialog', () => {
         claimFundingExecutor: {
           getBalance: async () => 25_000_000n,
           estimateFundingFee: async () => 200n,
+          sweepFeeRate: async () => 8000n,
           fundBearer,
         },
       })
@@ -383,7 +385,12 @@ describe('IdentityQrDialog', () => {
 
       expect(fundBearer).toHaveBeenCalledTimes(1)
       expect(fundedRecipient).toMatch(/^txpi1[a-z0-9]+$/)
-      expect(fundedAmount).toBeGreaterThan(6_000_000n) // 5 XPI gift + 1 XPI reply stamp + v7 sweep fee
+      // 5 XPI gift + 1 XPI reply stamp + the claim transaction's network fee at the rate read
+      // from the network (1,285 cost units at 8 atoms each).
+      expect(fundedAmount).toBe(6_000_000n + 10_280n)
+      expect(
+        wrapper.get('[data-test="claim-link-funding-summary"]').text(),
+      ).toContain('6.01028')
 
       const output = wrapper.get('[data-test="generated-claim-link-output"]')
       const url = output.text().trim()
@@ -404,5 +411,44 @@ describe('IdentityQrDialog', () => {
         process.env.APP_BRAND = prevBrand
       }
     }
+  })
+
+  it('funds no Lotus claim link, and says why plainly, when the network reports no fee', async () => {
+    const fundBearer = jest.fn(async () => ({ txHash: '33'.repeat(32) }))
+    const getBalance = jest.fn(async () => 25_000_000n)
+    const wrapper = mountDialog({
+      inline: true,
+      chainIdentifier: 'lotus-testnet',
+      claimFundingExecutor: {
+        getBalance,
+        sweepFeeRate: async () => undefined,
+        fundBearer,
+      },
+    })
+    await flushPromises()
+
+    await wrapper
+      .get('[data-test="toggle-claim-link-creator-btn"]')
+      .trigger('click')
+    await wrapper
+      .get('[data-test="claim-link-amount-input"] input')
+      .setValue('5')
+    await flushPromises()
+    // No total is shown that leaves the fee out.
+    expect(
+      wrapper.find('[data-test="claim-link-funding-summary"]').exists(),
+    ).toBe(false)
+    await wrapper.get('[data-test="generate-claim-link-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(getBalance).not.toHaveBeenCalled()
+    expect(fundBearer).not.toHaveBeenCalled()
+    expect(
+      wrapper.find('[data-test="generated-claim-link-output"]').exists(),
+    ).toBe(false)
+    const shown = wrapper.get('[data-test="claim-link-funding-error"]').text()
+    expect(shown).toBe(enUS.identityQr.networkFeeUnavailable)
+    expect(shown).not.toMatch(/Chronik|UTXO|atoms|\bcu\b|kcu/i)
+    wrapper.unmount()
   })
 })
