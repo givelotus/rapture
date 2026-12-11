@@ -650,8 +650,8 @@ export default defineComponent({
 })
 </script>
 
-<style lang="scss">
-.chat-message-text .chat-mention-chip {
+<style scoped lang="scss">
+.chat-message-text :deep(.chat-mention-chip) {
   display: inline-block;
   padding: 0 0.35em;
   border-radius: 0.375rem;
@@ -663,16 +663,16 @@ export default defineComponent({
   transition: background-color 0.15s ease;
 }
 
-.chat-message-text .chat-mention-chip:hover {
+.chat-message-text :deep(.chat-mention-chip:hover) {
   background: rgba(33, 150, 243, 0.26);
 }
 
-.chat-message-text .chat-mention-chip--self {
+.chat-message-text :deep(.chat-mention-chip--self) {
   background: rgba(245, 158, 11, 0.26);
   box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.6);
 }
 
-.chat-message-text .chat-mention-chip--self:hover {
+.chat-message-text :deep(.chat-mention-chip--self:hover) {
   background: rgba(245, 158, 11, 0.36);
 }
 </style>
