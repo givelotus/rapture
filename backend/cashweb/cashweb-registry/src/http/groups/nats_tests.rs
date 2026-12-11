@@ -74,6 +74,9 @@ async fn real_nats_group_replica_wakeup_and_durable_reconnect() {
         GroupEpochFrame {
             group_id: group_id.clone(),
             group_pubkey: hex::encode(root_pub),
+            admin_pubkeys: vec![hex::encode(root_pub)],
+            signer_pubkey: hex::encode(root_pub),
+            admin_recovery_boxes: vec![],
             epoch: 0,
             prev_epoch_hash: "00".repeat(32),
             write_pubkey: hex::encode(write_pub),

@@ -1,131 +1,139 @@
-import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { privateKeyFromBytes } from '@frank/nakamoto'
-import { tweakAddPrivateKey } from '@frank/nakamoto/curve'
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { privateKeyFromBytes } from "@frank/nakamoto";
+import { tweakAddPrivateKey } from "@frank/nakamoto/curve";
 import {
+  buildAdminRecoveryBoxes,
   bytesToHex,
   computeGroupIdFromPubKey,
   computeInnerMessageSigningHash,
   decryptGroupRoster,
   deriveEpochKeys,
+  deriveGroupInviteKeys,
   deriveIdentityMemberEpochPublicKey,
   deriveIdentityMemberEpochTweak,
   deriveGroupIdentity,
   deriveMemberEpochSigningKey,
   encryptGroupRoster,
+  epochAuthorityHeader,
   formatGroupIdentifier,
   groupConversationUuid,
+  groupInviteProofDigest,
+  groupJoinRequestDigest,
   isGroupConversationId,
   isGroupIdentifier,
+  openAdminRecoveryBox,
   openGroupMessage,
   parseGroupIdentifier,
   sealGroupMessage,
   signEpochFrame,
+  signGroupAdminRequest,
+  verifyEpochAuthorityChain,
   verifyEpochFrame,
-} from './group-crypto'
-import type { GroupRoster } from './group-crypto'
+} from "./group-crypto";
+import type { GroupRoster } from "./group-crypto";
 
 function seedOf(byte: number): Uint8Array {
-  const buf = new Uint8Array(32)
-  buf.fill(byte)
-  return buf
+  const buf = new Uint8Array(32);
+  buf.fill(byte);
+  return buf;
 }
 
-describe('packages/cashweb/groups/group-crypto', () => {
-  test('derives deterministic group identity and group:<hex(group_id)> address', () => {
-    const seed = seedOf(0x11)
-    const id1 = deriveGroupIdentity(seed)
-    const id2 = deriveGroupIdentity(seed)
+describe("packages/cashweb/groups/group-crypto", () => {
+  test("derives deterministic group identity and group:<hex(group_id)> address", () => {
+    const seed = seedOf(0x11);
+    const id1 = deriveGroupIdentity(seed);
+    const id2 = deriveGroupIdentity(seed);
 
-    expect(id1.groupPubKey.length).toBe(33)
-    expect(id1.groupIdHex).toHaveLength(64)
-    expect(id1.groupIdHex).toBe(id2.groupIdHex)
-    expect(id1.groupIdHex).toBe(computeGroupIdFromPubKey(id1.groupPubKeyHex))
-    expect(id1.groupIdentifier).toBe(`group:${id1.groupIdHex}`)
-    expect(isGroupIdentifier(id1.groupIdentifier)).toBe(true)
-    expect(parseGroupIdentifier(id1.groupIdentifier)).toBe(id1.groupIdHex)
-    expect(isGroupIdentifier('group:not-a-hex')).toBe(false)
-    expect(id1.conversationId).toBe(groupConversationUuid(id1.groupIdHex))
-    expect(isGroupConversationId(id1.conversationId)).toBe(true)
-    expect(isGroupConversationId('11111111-1111-4111-8111-111111111111')).toBe(
-      false,
-    )
+    expect(id1.groupPubKey.length).toBe(33);
+    expect(id1.groupIdHex).toHaveLength(64);
+    expect(id1.groupIdHex).toBe(id2.groupIdHex);
+    expect(id1.groupIdHex).toBe(computeGroupIdFromPubKey(id1.groupPubKeyHex));
+    expect(id1.groupIdentifier).toBe(`group:${id1.groupIdHex}`);
+    expect(isGroupIdentifier(id1.groupIdentifier)).toBe(true);
+    expect(parseGroupIdentifier(id1.groupIdentifier)).toBe(id1.groupIdHex);
+    expect(isGroupIdentifier("group:not-a-hex")).toBe(false);
+    expect(id1.conversationId).toBe(groupConversationUuid(id1.groupIdHex));
+    expect(isGroupConversationId(id1.conversationId)).toBe(true);
+    expect(isGroupConversationId("11111111-1111-4111-8111-111111111111")).toBe(
+      false
+    );
     expect(id1.conversationId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    )
-  })
+      /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    );
+  });
 
-  test('derives distinct epoch keys and rotates member ephemeral signing keys per epoch', () => {
-    const group = deriveGroupIdentity(seedOf(0x21))
-    const epoch0Secret = seedOf(0x30)
-    const epoch1Secret = seedOf(0x31)
+  test("derives distinct epoch keys and rotates member ephemeral signing keys per epoch", () => {
+    const group = deriveGroupIdentity(seedOf(0x21));
+    const epoch0Secret = seedOf(0x30);
+    const epoch1Secret = seedOf(0x31);
 
-    const keys0 = deriveEpochKeys(epoch0Secret, group.groupIdHex, 0)
-    const keys1 = deriveEpochKeys(epoch1Secret, group.groupIdHex, 1)
+    const keys0 = deriveEpochKeys(epoch0Secret, group.groupIdHex, 0);
+    const keys1 = deriveEpochKeys(epoch1Secret, group.groupIdHex, 1);
 
-    expect(keys0.encryptionKeyHex).not.toBe(keys1.encryptionKeyHex)
+    expect(keys0.encryptionKeyHex).not.toBe(keys1.encryptionKeyHex);
     expect(keys0.writeKeyPair.publicKeyHex).not.toBe(
-      keys1.writeKeyPair.publicKeyHex,
-    )
-    expect(keys0.readTokenHex).not.toBe(keys1.readTokenHex)
-    expect(keys0.readTokenHashHex).not.toBe(keys1.readTokenHashHex)
+      keys1.writeKeyPair.publicKeyHex
+    );
+    expect(keys0.readTokenHex).not.toBe(keys1.readTokenHex);
+    expect(keys0.readTokenHashHex).not.toBe(keys1.readTokenHashHex);
 
-    const aliceSeed = seedOf(0x41)
+    const aliceSeed = seedOf(0x41);
     const aliceEpoch0 = deriveMemberEpochSigningKey(
       aliceSeed,
       group.groupIdHex,
-      0,
-    )
+      0
+    );
     const aliceEpoch1 = deriveMemberEpochSigningKey(
       aliceSeed,
       group.groupIdHex,
-      1,
-    )
-    expect(aliceEpoch0.publicKeyHex).not.toBe(aliceEpoch1.publicKeyHex)
-  })
+      1
+    );
+    expect(aliceEpoch0.publicKeyHex).not.toBe(aliceEpoch1.publicKeyHex);
+  });
 
-  test('encrypts and decrypts group roster and signs/verifies epoch frames', () => {
-    const group = deriveGroupIdentity(seedOf(0x51))
-    const epochKeys0 = deriveEpochKeys(seedOf(0x52), group.groupIdHex, 0)
+  test("encrypts and decrypts group roster and signs/verifies epoch frames", () => {
+    const group = deriveGroupIdentity(seedOf(0x51));
+    const epochKeys0 = deriveEpochKeys(seedOf(0x52), group.groupIdHex, 0);
     const aliceSig0 = deriveMemberEpochSigningKey(
       seedOf(0x61),
       group.groupIdHex,
-      0,
-    )
+      0
+    );
     const bobSig0 = deriveMemberEpochSigningKey(
       seedOf(0x62),
       group.groupIdHex,
-      0,
-    )
+      0
+    );
 
     const roster: GroupRoster = {
       epoch: 0,
-      groupName: 'Protocol Architects',
-      homeRelay: 'https://relay-a.frank.example',
+      groupName: "Protocol Architects",
+      homeRelay: "https://relay-a.frank.example",
       members: [
         {
           index: 0,
-          address: 'eip155:10143:0x1111111111111111111111111111111111111111',
+          address: "eip155:10143:0x1111111111111111111111111111111111111111",
           identityPubKeyHex: deriveGroupIdentity(seedOf(0x45)).groupPubKeyHex,
           epochSigningPubKeyHex: aliceSig0.publicKeyHex,
-          role: 'admin',
+          role: "admin",
         },
         {
           index: 1,
-          address: 'eip155:10143:0x2222222222222222222222222222222222222222',
+          address: "eip155:10143:0x2222222222222222222222222222222222222222",
           identityPubKeyHex: deriveGroupIdentity(seedOf(0x45)).groupPubKeyHex,
           epochSigningPubKeyHex: bobSig0.publicKeyHex,
-          role: 'member',
+          role: "member",
         },
       ],
-    }
+    };
 
-    const encryptedRoster = encryptGroupRoster(roster, epochKeys0)
-    const decryptedRoster = decryptGroupRoster(encryptedRoster, epochKeys0)
-    expect(decryptedRoster).toEqual(roster)
+    const encryptedRoster = encryptGroupRoster(roster, epochKeys0);
+    const decryptedRoster = decryptGroupRoster(encryptedRoster, epochKeys0);
+    expect(decryptedRoster).toEqual(roster);
 
     // Wrong epoch keys cannot decrypt the roster
-    const wrongEpochKeys = deriveEpochKeys(seedOf(0x99), group.groupIdHex, 0)
-    expect(() => decryptGroupRoster(encryptedRoster, wrongEpochKeys)).toThrow()
+    const wrongEpochKeys = deriveEpochKeys(seedOf(0x99), group.groupIdHex, 0);
+    expect(() => decryptGroupRoster(encryptedRoster, wrongEpochKeys)).toThrow();
 
     // Sign and verify genesis epoch frame under k_G
     const frame0 = signEpochFrame({
@@ -135,122 +143,122 @@ describe('packages/cashweb/groups/group-crypto', () => {
       epochKeys: epochKeys0,
       encryptedRoster,
       authorityPrivateKey: group.groupSecretKey,
-    })
+    });
     expect(
-      verifyEpochFrame(frame0, group.groupIdHex, group.groupPubKeyHex),
-    ).toBe(true)
-    expect(
-      verifyEpochFrame(
-        { ...frame0, group_id: 'ff'.repeat(32) },
-        group.groupIdHex,
-        group.groupPubKeyHex,
-      ),
-    ).toBe(false)
+      verifyEpochFrame(frame0, group.groupIdHex, group.groupPubKeyHex)
+    ).toBe(true);
     expect(
       verifyEpochFrame(
-        { ...frame0, epoch_hash: 'ff'.repeat(32) },
+        { ...frame0, group_id: "ff".repeat(32) },
         group.groupIdHex,
-        group.groupPubKeyHex,
-      ),
-    ).toBe(false)
+        group.groupPubKeyHex
+      )
+    ).toBe(false);
+    expect(
+      verifyEpochFrame(
+        { ...frame0, epoch_hash: "ff".repeat(32) },
+        group.groupIdHex,
+        group.groupPubKeyHex
+      )
+    ).toBe(false);
     expect(
       verifyEpochFrame(
         { ...frame0, group_pubkey: wrongEpochKeys.writeKeyPair.publicKeyHex },
         group.groupIdHex,
-        group.groupPubKeyHex,
-      ),
-    ).toBe(false)
+        group.groupPubKeyHex
+      )
+    ).toBe(false);
     expect(
-      verifyEpochFrame(frame0, 'ff'.repeat(32), group.groupPubKeyHex),
-    ).toBe(false)
+      verifyEpochFrame(frame0, "ff".repeat(32), group.groupPubKeyHex)
+    ).toBe(false);
     const writeKeyForgery = signEpochFrame({
       groupIdHex: group.groupIdHex,
       epoch: 0,
       epochKeys: epochKeys0,
       encryptedRoster,
       authorityPrivateKey: epochKeys0.writeKeyPair.privateKey,
-    })
-    expect(verifyEpochFrame(writeKeyForgery, group.groupIdHex)).toBe(false)
+    });
+    expect(verifyEpochFrame(writeKeyForgery, group.groupIdHex)).toBe(false);
     expect(
       verifyEpochFrame(
         frame0,
         group.groupIdHex,
-        wrongEpochKeys.writeKeyPair.publicKeyHex,
-      ),
-    ).toBe(false)
-  })
+        wrongEpochKeys.writeKeyPair.publicKeyHex
+      )
+    ).toBe(false);
+  });
 
-  test('seals and opens group messages with outer W_{G,e} write_sig and inner S_{i,e} member attribution', () => {
-    const group = deriveGroupIdentity(seedOf(0x71))
-    const epochKeys = deriveEpochKeys(seedOf(0x72), group.groupIdHex, 3)
+  test("seals and opens group messages with outer W_{G,e} write_sig and inner S_{i,e} member attribution", () => {
+    const group = deriveGroupIdentity(seedOf(0x71));
+    const epochKeys = deriveEpochKeys(seedOf(0x72), group.groupIdHex, 3);
     const aliceSig = deriveMemberEpochSigningKey(
       seedOf(0x81),
       group.groupIdHex,
-      3,
-    )
+      3
+    );
     const bobSig = deriveMemberEpochSigningKey(
       seedOf(0x82),
       group.groupIdHex,
-      3,
-    )
+      3
+    );
     const mallorySig = deriveMemberEpochSigningKey(
       seedOf(0x83),
       group.groupIdHex,
-      3,
-    )
+      3
+    );
 
     const roster: GroupRoster = {
       epoch: 3,
-      groupName: 'Shared Mailbox Group',
-      homeRelay: 'https://relay-a.frank.example',
+      groupName: "Shared Mailbox Group",
+      homeRelay: "https://relay-a.frank.example",
       members: [
         {
           index: 0,
-          address: 'eip155:10143:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          address: "eip155:10143:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           identityPubKeyHex: deriveGroupIdentity(seedOf(0x45)).groupPubKeyHex,
           epochSigningPubKeyHex: aliceSig.publicKeyHex,
-          role: 'admin',
+          role: "admin",
         },
         {
           index: 1,
-          address: 'eip155:10143:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          address: "eip155:10143:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           identityPubKeyHex: deriveGroupIdentity(seedOf(0x45)).groupPubKeyHex,
           epochSigningPubKeyHex: bobSig.publicKeyHex,
-          role: 'member',
+          role: "member",
         },
       ],
-    }
+    };
 
     const envelope = sealGroupMessage({
       epochKeys,
       senderIndex: 1,
       senderEpochKeyPair: bobSig,
-      payload: 'Hello group from Bob!',
+      payload: "Hello group from Bob!",
       timestampMs: 1700000123456,
-    })
+    });
 
     // Outer envelope exposes only epoch, nonce, ciphertext, write_sig — zero user identity
     expect(Object.keys(envelope).sort()).toEqual([
-      'ciphertext',
-      'epoch',
-      'nonce',
-      'write_sig',
-    ])
+      "ciphertext",
+      "epoch",
+      "nonce",
+      "write_sig",
+    ]);
 
     const opened = openGroupMessage({
       envelope,
       epochKeys,
       roster,
-    })
-    expect(opened.groupId).toBe(group.groupIdHex)
-    expect(opened.epoch).toBe(3)
-    expect(opened.senderIndex).toBe(1)
-    expect(opened.senderEpochPubKeyHex).toBe(bobSig.publicKeyHex)
+    });
+    expect(opened.groupId).toBe(group.groupIdHex);
+    expect(opened.epoch).toBe(3);
+    expect(opened.senderIndex).toBe(1);
+    expect(opened.senderEpochPubKeyHex).toBe(bobSig.publicKeyHex);
     expect(opened.senderAddress).toBe(
-      'eip155:10143:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-    )
-    expect(opened.payloadText).toBe('Hello group from Bob!')
-    expect(opened.timestampMs).toBe(1700000123456)
+      "eip155:10143:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    );
+    expect(opened.payloadText).toBe("Hello group from Bob!");
+    expect(opened.timestampMs).toBe(1700000123456);
 
     // Impersonation attempt: Mallory knows epochKeys (e.g. compromised shared epoch key)
     // and tries to send claiming Bob's senderIndex (1) signed with Mallory's key
@@ -258,87 +266,87 @@ describe('packages/cashweb/groups/group-crypto', () => {
       epochKeys,
       senderIndex: 1,
       senderEpochKeyPair: mallorySig,
-      payload: 'Forged as Bob',
-    })
+      payload: "Forged as Bob",
+    });
     expect(() =>
       openGroupMessage({
         envelope: impersonatedEnvelope,
         epochKeys,
         roster,
-      }),
-    ).toThrow(/Sender epoch pubkey mismatch/)
+      })
+    ).toThrow(/Sender epoch pubkey mismatch/);
 
     // Tampered outer write_sig is rejected
     const badOuterEnvelope = {
       ...envelope,
       write_sig: bytesToHex(new Uint8Array(64).fill(0x42)),
-    }
+    };
     expect(() =>
       openGroupMessage({
         envelope: badOuterEnvelope,
         epochKeys,
         roster,
-      }),
-    ).toThrow()
-  })
-})
+      })
+    ).toThrow();
+  });
+});
 
-describe('identity-bound group signing', () => {
-  const groupId = 'ab'.repeat(32)
+describe("identity-bound group signing", () => {
+  const groupId = "ab".repeat(32);
   function member(byte: number, epoch = 0) {
-    const key = privateKeyFromBytes(seedOf(byte), true)
-    if (!key.ok) throw new Error('Invalid fixture key')
-    const accountPublicKey = secp256k1.getPublicKey(key.value.bytes, true)
+    const key = privateKeyFromBytes(seedOf(byte), true);
+    if (!key.ok) throw new Error("Invalid fixture key");
+    const accountPublicKey = secp256k1.getPublicKey(key.value.bytes, true);
     const derived = tweakAddPrivateKey(
       key.value,
-      deriveIdentityMemberEpochTweak(accountPublicKey, groupId, epoch),
-    )
-    if (!derived.ok) throw new Error(JSON.stringify(derived))
+      deriveIdentityMemberEpochTweak(accountPublicKey, groupId, epoch)
+    );
+    if (!derived.ok) throw new Error(JSON.stringify(derived));
     return {
       key: derived.value.bytes,
       accountPublicKey,
       publicKey: deriveIdentityMemberEpochPublicKey(
         accountPublicKey,
         groupId,
-        epoch,
+        epoch
       ),
-    }
+    };
   }
-  test('public/private derivations agree and bind identity, group and epoch', () => {
-    const alice = member(1)
-    const bob = member(2)
-    expect(alice.publicKey).toEqual(secp256k1.getPublicKey(alice.key, true))
-    expect(alice.publicKey).toEqual(member(1).publicKey)
-    expect(alice.publicKey).not.toEqual(bob.publicKey)
-    expect(alice.publicKey).not.toEqual(member(1, 1).publicKey)
+  test("public/private derivations agree and bind identity, group and epoch", () => {
+    const alice = member(1);
+    const bob = member(2);
+    expect(alice.publicKey).toEqual(secp256k1.getPublicKey(alice.key, true));
+    expect(alice.publicKey).toEqual(member(1).publicKey);
+    expect(alice.publicKey).not.toEqual(bob.publicKey);
+    expect(alice.publicKey).not.toEqual(member(1, 1).publicKey);
     expect(alice.publicKey).not.toEqual(
       deriveIdentityMemberEpochPublicKey(
         alice.accountPublicKey,
-        'cd'.repeat(32),
-        0,
-      ),
-    )
-    const digest = seedOf(9)
-    const signature = secp256k1.sign(digest, bob.key).toCompactRawBytes()
-    expect(secp256k1.verify(signature, digest, alice.publicKey)).toBe(false)
-  })
-  test('rejects invalid public points, group IDs and epochs', () => {
-    const pub = member(1).accountPublicKey
+        "cd".repeat(32),
+        0
+      )
+    );
+    const digest = seedOf(9);
+    const signature = secp256k1.sign(digest, bob.key).toCompactRawBytes();
+    expect(secp256k1.verify(signature, digest, alice.publicKey)).toBe(false);
+  });
+  test("rejects invalid public points, group IDs and epochs", () => {
+    const pub = member(1).accountPublicKey;
     expect(() =>
-      deriveIdentityMemberEpochPublicKey(new Uint8Array(33), groupId, 0),
-    ).toThrow()
-    expect(() => deriveIdentityMemberEpochPublicKey(pub, '00', 0)).toThrow()
+      deriveIdentityMemberEpochPublicKey(new Uint8Array(33), groupId, 0)
+    ).toThrow();
+    expect(() => deriveIdentityMemberEpochPublicKey(pub, "00", 0)).toThrow();
     for (const epoch of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
       expect(() =>
-        deriveIdentityMemberEpochPublicKey(pub, groupId, epoch),
-      ).toThrow()
+        deriveIdentityMemberEpochPublicKey(pub, groupId, epoch)
+      ).toThrow();
     }
-  })
-  test('seals with a scoped external signature and rejects impersonation', () => {
-    const epochKeys = deriveEpochKeys(seedOf(3), groupId, 0)
-    const alice = member(1)
-    const payload = new TextEncoder().encode('signed by custody')
-    const timestampMs = 42
+  });
+  test("seals with a scoped external signature and rejects impersonation", () => {
+    const epochKeys = deriveEpochKeys(seedOf(3), groupId, 0);
+    const alice = member(1);
+    const payload = new TextEncoder().encode("signed by custody");
+    const timestampMs = 42;
     const digest = computeInnerMessageSigningHash({
       groupIdHex: groupId,
       epoch: 0,
@@ -346,10 +354,10 @@ describe('identity-bound group signing', () => {
       senderEpochPubKey: alice.publicKey,
       payload,
       timestampMs,
-    })
+    });
     const senderSignature = secp256k1
       .sign(digest, alice.key)
-      .toCompactRawBytes()
+      .toCompactRawBytes();
     const params = {
       epochKeys,
       senderIndex: 0,
@@ -357,44 +365,251 @@ describe('identity-bound group signing', () => {
       senderSignature,
       payload,
       timestampMs,
-    }
+    };
     const roster = [
       {
         index: 0,
-        address: 'alice',
+        address: "alice",
         identityPubKeyHex: bytesToHex(alice.accountPublicKey),
         epochSigningPubKeyHex: bytesToHex(alice.publicKey),
       },
-    ]
+    ];
     const opened = openGroupMessage({
       envelope: sealGroupMessage(params),
       epochKeys,
       roster,
-    })
-    expect(opened.payloadText).toBe('signed by custody')
-    expect(opened.senderAddress).toBe('alice')
+    });
+    expect(opened.payloadText).toBe("signed by custody");
+    expect(opened.senderAddress).toBe("alice");
     // A member who can open the frame can re-encrypt it under a fresh nonce. The ciphertext
     // differs, but the signed digest that names the message does not.
     const replay = openGroupMessage({
       envelope: sealGroupMessage(params),
       epochKeys,
       roster,
-    })
-    expect(replay.innerDigestHex).toBe(opened.innerDigestHex)
-    expect(opened.innerDigestHex).toBe(bytesToHex(digest))
+    });
+    expect(replay.innerDigestHex).toBe(opened.innerDigestHex);
+    expect(opened.innerDigestHex).toBe(bytesToHex(digest));
     expect(() =>
       sealGroupMessage({
         ...params,
         senderSignature: secp256k1
           .sign(digest, member(2).key)
           .toCompactRawBytes(),
-      }),
-    ).toThrow()
+      })
+    ).toThrow();
     expect(() =>
       sealGroupMessage({
         ...params,
-        payload: new TextEncoder().encode('tampered'),
-      }),
-    ).toThrow()
-  })
-})
+        payload: new TextEncoder().encode("tampered"),
+      })
+    ).toThrow();
+  });
+
+  test("verifies v2 co-admin authority chains, founder-only admin changes, and outer admin_recovery_boxes", () => {
+    const founder = deriveGroupIdentity(seedOf(0x31));
+    const coAdminSk = seedOf(0x32);
+    const coAdminPk = bytesToHex(secp256k1.getPublicKey(coAdminSk, true));
+    const outsiderSk = seedOf(0x33);
+    const outsiderPk = bytesToHex(secp256k1.getPublicKey(outsiderSk, true));
+
+    const secret0 = seedOf(0x40);
+    const keys0 = deriveEpochKeys(secret0, founder.groupIdHex, 0);
+    const roster0 = encryptGroupRoster(
+      {
+        epoch: 0,
+        groupName: "V2 Admins",
+        homeRelay: "https://relay.example",
+        members: [],
+        description: "Encrypted description",
+        avatar: {
+          mimeType: "image/webp",
+          dataBase64: Buffer.from("fake-webp-bytes").toString("base64"),
+        },
+      },
+      keys0
+    );
+    const decrypted0 = decryptGroupRoster(roster0, keys0);
+    expect(decrypted0.description).toBe("Encrypted description");
+    expect(decrypted0.avatar?.mimeType).toBe("image/webp");
+
+    const admins0 = [founder.groupPubKeyHex, coAdminPk];
+    const boxes0 = buildAdminRecoveryBoxes({
+      groupIdHex: founder.groupIdHex,
+      epoch: 0,
+      prevEpochHashHex: "00".repeat(32),
+      epochSecret: secret0,
+      adminPubKeys: admins0,
+    });
+    const frame0 = signEpochFrame({
+      groupIdHex: founder.groupIdHex,
+      groupPubKeyHex: founder.groupPubKeyHex,
+      epoch: 0,
+      prevEpochHashHex: "00".repeat(32),
+      epochKeys: keys0,
+      encryptedRoster: roster0,
+      authorityPrivateKey: founder.groupSecretKey,
+      adminPubKeys: admins0,
+      adminRecoveryBoxes: boxes0,
+    });
+    expect(verifyEpochFrame(frame0, founder.groupIdHex)).toBe(true);
+    expect(
+      bytesToHex(
+        openAdminRecoveryBox({
+          groupIdHex: founder.groupIdHex,
+          epoch: 0,
+          prevEpochHashHex: "00".repeat(32),
+          boxes: frame0.admin_recovery_boxes,
+          adminPrivateKey: coAdminSk,
+        })
+      )
+    ).toBe(bytesToHex(secret0));
+    expect(() =>
+      openAdminRecoveryBox({
+        groupIdHex: founder.groupIdHex,
+        epoch: 0,
+        prevEpochHashHex: "ff".repeat(32),
+        boxes: frame0.admin_recovery_boxes,
+        adminPrivateKey: coAdminSk,
+      })
+    ).toThrow();
+    expect(() =>
+      openAdminRecoveryBox({
+        groupIdHex: founder.groupIdHex,
+        epoch: 0,
+        prevEpochHashHex: "00".repeat(32),
+        boxes: frame0.admin_recovery_boxes,
+        adminPrivateKey: outsiderSk,
+      })
+    ).toThrow();
+
+    // Co-admin rotates epoch 1 without changing admin_pubkeys.
+    const secret1 = seedOf(0x41);
+    const keys1 = deriveEpochKeys(secret1, founder.groupIdHex, 1);
+    const roster1 = encryptGroupRoster(
+      {
+        epoch: 1,
+        groupName: "V2 Admins",
+        homeRelay: "https://relay.example",
+        members: [],
+      },
+      keys1
+    );
+    const boxes1 = buildAdminRecoveryBoxes({
+      groupIdHex: founder.groupIdHex,
+      epoch: 1,
+      prevEpochHashHex: frame0.epoch_hash!,
+      epochSecret: secret1,
+      adminPubKeys: frame0.admin_pubkeys,
+    });
+    const frame1 = signEpochFrame({
+      groupIdHex: founder.groupIdHex,
+      groupPubKeyHex: founder.groupPubKeyHex,
+      epoch: 1,
+      prevEpochHashHex: frame0.epoch_hash!,
+      epochKeys: keys1,
+      encryptedRoster: roster1,
+      authorityPrivateKey: coAdminSk,
+      adminPubKeys: frame0.admin_pubkeys,
+      adminRecoveryBoxes: boxes1,
+    });
+    expect(
+      verifyEpochAuthorityChain({
+        groupIdHex: founder.groupIdHex,
+        groupPubKeyHex: founder.groupPubKeyHex,
+        chain: [epochAuthorityHeader(frame0), frame1],
+      })
+    ).toBe(true);
+
+    // Co-admin attempting to add outsider as admin is rejected by chain verification.
+    const illicitFrame2 = signEpochFrame({
+      groupIdHex: founder.groupIdHex,
+      groupPubKeyHex: founder.groupPubKeyHex,
+      epoch: 2,
+      prevEpochHashHex: frame1.epoch_hash!,
+      epochKeys: deriveEpochKeys(seedOf(0x42), founder.groupIdHex, 2),
+      encryptedRoster: roster1,
+      authorityPrivateKey: coAdminSk,
+      adminPubKeys: [...frame0.admin_pubkeys, outsiderPk],
+    });
+    expect(
+      verifyEpochAuthorityChain({
+        groupIdHex: founder.groupIdHex,
+        groupPubKeyHex: founder.groupPubKeyHex,
+        chain: [
+          epochAuthorityHeader(frame0),
+          epochAuthorityHeader(frame1),
+          illicitFrame2,
+        ],
+      })
+    ).toBe(false);
+  });
+
+  test("enforces roster description (<= 512 chars) and avatar (<= 24 KiB webp/png) bounds", () => {
+    const keys = deriveEpochKeys(seedOf(0x50), groupId, 0);
+    expect(() =>
+      encryptGroupRoster(
+        {
+          epoch: 0,
+          groupName: "Bounded",
+          homeRelay: "https://relay.example",
+          members: [],
+          description: "a".repeat(513),
+        },
+        keys
+      )
+    ).toThrow(/description/);
+    expect(() =>
+      encryptGroupRoster(
+        {
+          epoch: 0,
+          groupName: "Bounded",
+          homeRelay: "https://relay.example",
+          members: [],
+          avatar: {
+            mimeType: "image/png",
+            dataBase64: Buffer.alloc(24 * 1024 + 1, 1).toString("base64"),
+          },
+        },
+        keys
+      )
+    ).toThrow(/avatar/);
+  });
+
+  test("derives deterministic pk_invite, inviteId, join-request digests, and admin request auth", () => {
+    const token = seedOf(0x61);
+    const k1 = deriveGroupInviteKeys(token);
+    const k2 = deriveGroupInviteKeys(token);
+    expect(k1.pkInviteHex).toBe(k2.pkInviteHex);
+    expect(k1.inviteId).toBe(k2.inviteId);
+    expect(k1.pkInviteHex).toHaveLength(66);
+    expect(k1.inviteId).toHaveLength(64);
+
+    const proofDigest = groupInviteProofDigest({
+      groupIdHex: groupId,
+      pkInviteHex: k1.pkInviteHex,
+      identityPubKeyHex: k1.pkInviteHex,
+      requestNonceHex: "aa".repeat(16),
+    });
+    expect(proofDigest).toHaveLength(32);
+    const reqDigest = groupJoinRequestDigest({
+      groupIdHex: groupId,
+      inviteIdHex: k1.inviteId,
+      pkInviteHex: k1.pkInviteHex,
+      identityPubKeyHex: k1.pkInviteHex,
+      requestNonceHex: "aa".repeat(16),
+      inviteProofHex: "bb".repeat(64),
+    });
+    expect(reqDigest).toHaveLength(32);
+
+    const auth = signGroupAdminRequest({
+      groupIdHex: groupId,
+      method: "POST",
+      path: `/api/v1/groups/${groupId}/invites`,
+      adminPrivateKey: seedOf(0x62),
+      timestampMs: 1_700_000_000_000,
+    });
+    expect(auth.pubkey).toHaveLength(66);
+    expect(auth.signature).toHaveLength(128);
+  });
+});

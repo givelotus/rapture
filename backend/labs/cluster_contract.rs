@@ -204,6 +204,9 @@ impl Group {
         let mut frame = GroupEpochFrame {
             group_id: self.id.clone(),
             group_pubkey: hex::encode(self.root_pub),
+            admin_pubkeys: vec![hex::encode(self.root_pub)],
+            signer_pubkey: hex::encode(self.root_pub),
+            admin_recovery_boxes: vec![],
             epoch: number,
             prev_epoch_hash: prev,
             write_pubkey: hex::encode(write_pub),
