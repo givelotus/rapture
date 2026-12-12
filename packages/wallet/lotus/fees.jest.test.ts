@@ -41,6 +41,7 @@ const burn = (branches: number): LotusOutputSpec => ({
 const rates = (atomsPerKcu: bigint, height = 200): LotusFeeRate => ({
   atomsPerKcu, floorAtomsPerKcu: (atomsPerKcu + 3n) / 4n, dustLimitAtoms: 10_000n, height,
 });
+const sharedPath = process.env.LOTUS_SHARED_FEE_VECTORS;
 
 describe("the reset fee rule", () => {
   it("prices the standard payment and a consolidation at the published rates", () => {
@@ -56,7 +57,6 @@ describe("the reset fee rule", () => {
       .toBe(feeFor(keyhashTransactionShape(1, [plain, burn(1), plain]), rates(14_800n)));
   });
 
-  const sharedPath = process.env.LOTUS_SHARED_FEE_VECTORS;
   (sharedPath ? it : it.skip)("uses the shared schema 9 relay and transaction vectors", () => {
     const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
     expect(vectors.schema).toBe("lotus/fee-vectors/9");
@@ -188,6 +188,30 @@ describe("planning at the node's rate", () => {
     expect(two.fee).toBe(keyhashPaymentFee(2, 2, rates(8000n)));
     expect(two.fee).toBe(11_584n);
     expect(two.change).toBe(1_100_000n - 1_000_000n - 11_584n);
+  });
+
+  (sharedPath ? it : it.skip)("applies the wallet's output margin to every shared dust quote", () => {
+    const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
+    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+    expect(vectors.rate_vectors.length).toBeGreaterThan(0);
+    for (const row of vectors.rate_vectors) {
+      const quote: LotusFeeRate = {
+        atomsPerKcu: BigInt(row.rate_per_kcu),
+        floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+        dustLimitAtoms: BigInt(row.dust_limit_atoms),
+        height: 0,
+      };
+      const minimum = (101n * quote.dustLimitAtoms + 99n) / 100n;
+      const fee = keyhashPaymentFee(1, 2, quote);
+      const enough = coin(2n * minimum + fee);
+      expect(() => planLotusOutputs([enough], [{ ...plain, value: minimum - 1n }], quote)).toThrow(RangeError);
+
+      const atMinimum = [{ ...plain, value: minimum }];
+      expect(planLotusOutputs([enough], atMinimum, quote)).toMatchObject({ fee, change: minimum });
+      const belowChangeMinimum = planLotusOutputs([coin(enough.value - 1n)], atMinimum, quote);
+      expect(belowChangeMinimum.change).toBeUndefined();
+      expect(belowChangeMinimum.fee).toBe(fee + minimum - 1n);
+    }
   });
 
   it("says insufficient funds when the coins cover the amount but not its fee", () => {
