@@ -19,7 +19,13 @@ import {
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusChain } from "./chain";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
-import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
+import {
+  bindWalletToRegtestGenesis,
+  findLotusd,
+  lotusdBinary,
+  startLotusRegtest,
+  type LotusRegtest,
+} from "./lotusd-regtest.testutil";
 import { lotusPaymentOutputs } from "./commitment";
 import { keyhashPaymentFee, keyhashTransactionFee } from "./fees";
 import * as lotusNetwork from "./network";
@@ -58,20 +64,8 @@ suite("Lotus wallet on a real regtest node", () => {
 
   beforeAll(async () => {
     node = await startLotusRegtest(lotusd!);
-    const configuredChain = lotusNetwork.lotusChain;
-    const regtest = configuredChain("regtest");
-    const status = await new ChronikClient({ baseUrl: node.chronikUrl }).status();
-    expect(status.binding?.chainId).toBe(regtest.chainId);
+    await bindWalletToRegtestGenesis(node);
     expect((await node.feeRate()).dustLimitAtoms).toBe(10_000n);
-    const genesis = status.binding?.genesis;
-    if (!genesis) throw new Error("Regtest did not publish its genesis");
-    expect([genesis, lotusNetwork.rpcTxid(genesis)]).toContain(
-      await node.rpc("getblockhash", [0])
-    );
-    // Bind this disposable wallet to the regtest run started by the fixture.
-    jest.spyOn(lotusNetwork, "lotusChain").mockImplementation(network =>
-      network === "regtest" ? { ...regtest, genesisHash: genesis } : configuredChain(network)
-    );
     indexer = chronikLotusIndexer({ url: node.chronikUrl });
   }, 120_000);
   afterAll(async () => {

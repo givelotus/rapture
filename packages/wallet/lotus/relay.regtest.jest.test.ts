@@ -16,8 +16,16 @@ import { join } from "path";
 
 import { openRelayUtxoChain } from "../chain/utxo-family";
 import { nodeSuiteReady } from "../node-binaries.testutil";
-import { findLotusd, freePort, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
+import { chronikLotusIndexer } from "./chronik";
 import { keyhashPaymentFee } from "./fees";
+import {
+  bindWalletToRegtestGenesis,
+  findLotusd,
+  freePort,
+  lotusdBinary,
+  startLotusRegtest,
+  type LotusRegtest,
+} from "./lotusd-regtest.testutil";
 import { memoryLotusWalletStore } from "./wallet";
 
 const lotusd = findLotusd();
@@ -35,14 +43,17 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
   let node: LotusRegtest;
   let relay: ChildProcess | undefined;
   let relayUrl: string;
+  let chronikUrl: string;
   let dir: string;
   const log: string[] = [];
 
   beforeAll(async () => {
     node = await startLotusRegtest(lotusd!);
+    await bindWalletToRegtestGenesis(node);
     dir = mkdtempSync(join(tmpdir(), "frank-lotus-relay-"));
     const port = await freePort();
     relayUrl = `http://127.0.0.1:${port}`;
+    chronikUrl = `${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik`;
     const config = join(dir, "relay.toml");
     writeFileSync(
       config,
@@ -93,7 +104,7 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
     const deadline = Date.now() + 60_000;
     for (;;) {
       try {
-        const response = await fetch(`${relayUrl}/api/v1/chain-rpc/lotus-regtest/chronik/status`);
+        const response = await fetch(`${chronikUrl}/status`);
         if (response.ok) break;
       } catch {
         // not listening yet
@@ -104,6 +115,7 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
     }
   }, 180_000);
   afterAll(async () => {
+    jest.restoreAllMocks();
     if (relay && relay.exitCode === null) {
       const exited = new Promise((resolve) => relay!.once("exit", resolve));
       relay.kill("SIGTERM");
@@ -142,13 +154,17 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
     const transfers = alice.chain.nativeTransfers!;
     expect(await transfers.getBalance({ wallet: alice.wallet })).toBe(5n * XPI);
     const recipient = alice.chain.parseAddress((await bob.wallet.getReceiveAddress()).raw)!;
+    const directRate = await node.feeRate();
+    expect(await chronikLotusIndexer({ url: chronikUrl }).feeRate()).toEqual(directRate);
+    const expectedFee = keyhashPaymentFee(1, 2, directRate);
     const quote = await transfers.estimateLegacyFee!({ wallet: alice.wallet, recipient, value: 2n * XPI });
+    expect(quote.totalFee).toBe(expectedFee);
     const sent = await transfers.send({ wallet: alice.wallet, recipient, value: 2n * XPI, maxFee: quote.totalFee });
     expect(await transfers.getTransactionStatus({ wallet: alice.wallet, transaction: sent })).toBe("pending");
     await node.mine(1);
     expect(await transfers.getTransactionStatus({ wallet: alice.wallet, transaction: sent })).toBe("confirmed");
     expect(await bob.wallet.getBalance()).toBe(2n * XPI);
-    expect(await alice.wallet.getBalance()).toBe(3n * XPI - keyhashPaymentFee(1, 2, await node.feeRate()));
+    expect(await alice.wallet.getBalance()).toBe(3n * XPI - expectedFee);
     await alice.close();
     await bob.close();
   }, 120_000);

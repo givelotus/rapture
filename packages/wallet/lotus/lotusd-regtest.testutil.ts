@@ -21,14 +21,7 @@ import { decodeLotusAddress } from "@frank/nakamoto/lotus";
 import type { NodeBinary } from "../node-binaries.testutil";
 import { chronikLotusIndexer } from "./chronik";
 import { keyhashPaymentFee, requireLotusFeeRate } from "./fees";
-import {
-  lotusChain,
-  lotusKeyhashDestination,
-  lotusXOnlyKey,
-  rpcTxid,
-  signKeyhashPayment,
-  toHex,
-} from "./network";
+import * as lotusNetwork from "./network";
 
 type Env = Record<string, string | undefined>;
 
@@ -68,6 +61,23 @@ export interface LotusRegtest {
   /** Mines `blocks` blocks; their coinbases pay `address` (default the faucet). */
   mine(blocks?: number, address?: string): Promise<void>;
   stop(): Promise<void>;
+}
+
+export async function bindWalletToRegtestGenesis(node: LotusRegtest): Promise<void> {
+  const configuredChain = lotusNetwork.lotusChain;
+  const regtest = configuredChain("regtest");
+  const { binding } = await new ChronikClient({ baseUrl: node.chronikUrl }).status();
+  if (!binding?.genesis || binding.chainId !== regtest.chainId) {
+    throw new Error("The disposable regtest node did not publish the expected chain identity");
+  }
+  const { genesis } = binding;
+  const rpcGenesis = await node.rpc<string>("getblockhash", [0]);
+  if (genesis !== rpcGenesis && lotusNetwork.rpcTxid(genesis) !== rpcGenesis) {
+    throw new Error("Regtest RPC and Chronik disagree on genesis");
+  }
+  jest.spyOn(lotusNetwork, "lotusChain").mockImplementation(network =>
+    network === "regtest" ? { ...regtest, genesisHash: genesis } : configuredChain(network)
+  );
 }
 
 export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
@@ -119,9 +129,12 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
   const stop = async () => {
     if (!exited) {
       await rpc("stop").catch(() => undefined);
-      await Promise.race([exit, sleep(20_000)]);
-      if (!exited) child.kill("SIGKILL");
-      await exit;
+      const deadline = setTimeout(() => child.kill("SIGKILL"), 20_000);
+      try {
+        await exit;
+      } finally {
+        clearTimeout(deadline);
+      }
     }
     rmSync(dir, { recursive: true, force: true });
   };
@@ -142,9 +155,9 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
     // Faucet: public test scalar 7. Its coinbases are the only funds on this chain.
     const faucetSecret = new Uint8Array(32);
     faucetSecret[31] = 7;
-    const { address: faucetAddress, root: faucetRoot } = lotusKeyhashDestination(
+    const { address: faucetAddress, root: faucetRoot } = lotusNetwork.lotusKeyhashDestination(
       "regtest",
-      lotusXOnlyKey(faucetSecret)
+      lotusNetwork.lotusXOnlyKey(faucetSecret)
     );
     const used = new Set<string>();
     const waitIndexed = async () => {
@@ -191,20 +204,20 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       if (!coin) throw new Error("The faucet has no matured coinbase left");
       used.add(`${coin.txid}:${coin.outIdx}`);
       const fee = keyhashPaymentFee(1, 2, await feeRate());
-      const recipient = decodeLotusAddress(lotusChain("regtest"), address);
+      const recipient = decodeLotusAddress(lotusNetwork.lotusChain("regtest"), address);
       if (!recipient.ok || recipient.value.type === 2) {
         throw new Error("The faucet requires a spendable native address");
       }
-      const tx = signKeyhashPayment({
+      const tx = lotusNetwork.signKeyhashPayment({
         network: "regtest",
         inputs: [{ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: faucetSecret }],
         outputs: [
-          { value: atoms, root: toHex(recipient.value.root) },
+          { value: atoms, root: lotusNetwork.toHex(recipient.value.root) },
           { value: coin.value - atoms - fee, root: faucetRoot },
         ],
       });
       const accepted = await rpc<string>("sendrawtransaction", [tx.raw]);
-      if (accepted !== rpcTxid(tx.txid)) throw new Error("lotusd reported another txid");
+      if (accepted !== lotusNetwork.rpcTxid(tx.txid)) throw new Error("lotusd reported another txid");
       await mine(1);
       return tx.txid;
     };
