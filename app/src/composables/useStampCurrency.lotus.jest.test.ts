@@ -179,7 +179,6 @@ import {
   createLotusStampCurrencyDescriptor,
   LOTUS_DEFAULT_FORUM_OFFERING_ATOMS,
   LOTUS_DEFAULT_STAMP_ATOMS,
-  LOTUS_MINIMUM_STAMP_ATOMS,
   readLotusStampBalanceAtomic,
   resolveActiveLotusStampNetwork,
 } from '../accounts/lotus-payments'
@@ -261,8 +260,7 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
     expect(lotus.chainIdentifier).toBe('lotus-testnet')
     expect(lotus.unit).toBe('tXPI')
     expect(lotus.decimals).toBe(6)
-    expect(lotus.minimumStamp).toBe(LOTUS_MINIMUM_STAMP_ATOMS)
-    expect(lotus.minimumStamp).toBe(546n)
+    expect(lotus.minimumStamp).toBe(0n)
     expect(lotus.defaultStamp).toBe(LOTUS_DEFAULT_STAMP_ATOMS)
     expect(lotus.defaultStamp).toBe(1_000n)
     expect(lotus.defaultTopicVoteValue).toBe(LOTUS_DEFAULT_FORUM_OFFERING_ATOMS)
@@ -328,7 +326,7 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
     }
     await page.methods.refreshMinimumStamp.call(quoteCtx)
     expect(mockEvmDefaultStampQuote).not.toHaveBeenCalled()
-    expect(quoteCtx.minimumStampWei).toBe(546n)
+    expect(quoteCtx.minimumStampWei).toBe(lotusCurrency.minimumStamp)
     expect(quoteCtx.defaultStampWei).toBe(1_000n)
 
     // 2. stampAmount setter parses "0.01" -> 10_000n (6-decimal atoms, NOT 10^16 wei)

@@ -309,7 +309,7 @@ describe('IdentityQrDialog', () => {
         claimFundingExecutor: {
           getBalance: async () => 1_500_000n, // below 5 XPI gift + 1 XPI reply stamp + sweep fee
           estimateFundingFee: async () => 200n,
-          sweepFeeRate: async () => 8000n,
+          sweepFeeRate: async () => ({ atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 546n, height: 200 }),
           fundBearer,
         },
       })
@@ -363,7 +363,7 @@ describe('IdentityQrDialog', () => {
         claimFundingExecutor: {
           getBalance: async () => 25_000_000n,
           estimateFundingFee: async () => 200n,
-          sweepFeeRate: async () => 8000n,
+          sweepFeeRate: async () => ({ atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 546n, height: 200 }),
           fundBearer,
         },
       })
@@ -386,11 +386,11 @@ describe('IdentityQrDialog', () => {
       expect(fundBearer).toHaveBeenCalledTimes(1)
       expect(fundedRecipient).toMatch(/^txpi1[a-z0-9]+$/)
       // 5 XPI gift + 1 XPI reply stamp + the claim transaction's network fee at the rate read
-      // from the network (1,285 cost units at 8 atoms each).
-      expect(fundedAmount).toBe(6_000_000n + 10_280n)
+      // from the network (740 cost units at 8 atoms each).
+      expect(fundedAmount).toBe(6_000_000n + 5_920n)
       expect(
         wrapper.get('[data-test="claim-link-funding-summary"]').text(),
-      ).toContain('6.01028')
+      ).toContain('6.00592')
 
       const output = wrapper.get('[data-test="generated-claim-link-output"]')
       const url = output.text().trim()

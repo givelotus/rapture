@@ -180,7 +180,7 @@ it('installs setStampKeyDeriver on LotusWallet open so previously-claimed stamps
       tipHeight: async () => 200,
       // The lowest fee rate a node publishes (a fresh regtest chain): at it a payment's
       // network fee is its size in bytes, which these small stamps can pay.
-      feeRate: async () => ({ atomsPerKcu: 1n, height: 200 }),
+      feeRate: async () => ({ atomsPerKcu: 1n, floorAtomsPerKcu: (1n + 3n) / 4n, dustLimitAtoms: 546n, height: 200 }),
     }
   }
 

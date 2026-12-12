@@ -23,7 +23,6 @@ import type { LotusIndexer } from "@frank/wallet/lotus/chronik";
 import { fromHex } from "@frank/wallet/lotus/network";
 import { LotusStampPayer } from "@frank/wallet/lotus/stamp-payer";
 import {
-  LOTUS_DUST_ATOMS,
   LotusWallet,
   type LotusStampKeyDeriver,
   type LotusWalletStore,
@@ -507,7 +506,7 @@ export async function claimBotIncomingLotusStamps(params: {
     } =>
       payment.network === params.lotusWallet.chainIdentifier &&
       payment.childIndex !== undefined &&
-      payment.valueWei >= LOTUS_DUST_ATOMS
+      payment.valueWei > 0n
   );
   if (lotusPayments.length === 0 || !params.stampSharedPoint) return [];
 

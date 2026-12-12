@@ -22,6 +22,7 @@ import {
   createEvmStampCurrencyDescriptor,
   createLotusStampCurrencyDescriptor,
   readLotusStampBalanceAtomic,
+  readLotusStampMinimumAtomic,
   resolveActiveLotusStampNetwork,
   type StampCurrencyDescriptor,
 } from '../accounts/lotus-payments'
@@ -41,6 +42,7 @@ const activeLotusNetwork = ref<LotusPaymentNetwork | null>(
   defaultInitialLotusNetwork(),
 )
 const lotusBalanceAtomic = ref<bigint | null>(null)
+const lotusMinimumAtomic = ref<bigint>()
 const discoveryResolved = ref(false)
 const lotusOracleRate = ref<number | undefined>(undefined)
 
@@ -69,6 +71,7 @@ const stampCurrency = computed<StampCurrencyDescriptor>(() => {
   if (network) {
     return createLotusStampCurrencyDescriptor(network, {
       oracleRate: lotusOracleRate.value,
+      minimumPayment: lotusMinimumAtomic.value,
     })
   }
   return createEvmStampCurrencyDescriptor(activeChain)
@@ -111,6 +114,7 @@ async function refreshStampCurrency(options?: {
     ) {
       return stampCurrency.value
     }
+    if (activeLotusNetwork.value !== network) lotusMinimumAtomic.value = undefined
     activeLotusNetwork.value =
       network ??
       (relayAdvertisedNonLotusOnly ? null : defaultInitialLotusNetwork())
@@ -125,12 +129,13 @@ async function refreshStampCurrency(options?: {
       const balance = await readLotusStampBalanceAtomic(network, {
         openIfNeeded: options?.openWalletIfNeeded ?? true,
       })
+      const minimum = await readLotusStampMinimumAtomic(network)
       if (
         generation === refreshGeneration &&
-        revision === currentSessionRevision() &&
-        balance !== undefined
+        revision === currentSessionRevision()
       ) {
-        lotusBalanceAtomic.value = balance
+        if (balance !== undefined) lotusBalanceAtomic.value = balance
+        lotusMinimumAtomic.value = minimum
       }
     } else {
       lotusBalanceAtomic.value = null
@@ -156,6 +161,7 @@ function acquire() {
           refreshGeneration += 1
           inFlightRefresh = null
           lotusBalanceAtomic.value = null
+          lotusMinimumAtomic.value = undefined
           void refreshStampCurrency()
         }
       },
@@ -175,6 +181,7 @@ function release() {
   refreshGeneration += 1
   inFlightRefresh = null
   lotusBalanceAtomic.value = null
+  lotusMinimumAtomic.value = undefined
   discoveryResolved.value = false
 }
 
@@ -184,6 +191,7 @@ export function resetStampCurrencyStateForTest(): void {
   inFlightRefresh = null
   activeLotusNetwork.value = defaultInitialLotusNetwork()
   lotusBalanceAtomic.value = null
+  lotusMinimumAtomic.value = undefined
   discoveryResolved.value = false
   lotusOracleRate.value = undefined
 }

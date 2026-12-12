@@ -34,7 +34,6 @@ import {
   toHex,
 } from "./network";
 import {
-  LOTUS_DUST_ATOMS,
   lotusNetworkOf,
   type LotusWallet,
 } from "./wallet";
@@ -78,7 +77,7 @@ export interface PayLotusStampParams {
   readonly sharedPoint: Uint8Array;
   /** Child index (`0`, `1`, ...) matching position in the delivery's `payments` array. */
   readonly childIndex: number;
-  /** Amount in Lotus atoms (must be `>= LOTUS_DUST_ATOMS`). */
+  /** Amount in Lotus atoms (at least the current minimum payment). */
   readonly valueAtoms: bigint;
   /** Optional 32-byte T1 recipient payload digest for computing the T4 commitment. */
   readonly payloadDigest?: Uint8Array;
@@ -124,16 +123,17 @@ export class LotusStampPayer {
     this.chainIdentifier = wallet.chainIdentifier;
   }
 
+  minimumPaymentAtoms(): Promise<bigint> {
+    return this.wallet.minimumPaymentAtoms();
+  }
+
   /**
    * Build and sign a Lotus v7 transaction paying `valueAtoms` to the recipient's T3a-derived
    * 32-byte keyhash branch root. Records inputs as reserved and local self-change as spendable
    * before returning the signed bytes.
    */
   async payStamp(params: PayLotusStampParams): Promise<LotusStampPayment> {
-    if (params.valueAtoms < LOTUS_DUST_ATOMS)
-      throw new RangeError(
-        `Lotus DM stamp value ${params.valueAtoms} is below dust (${LOTUS_DUST_ATOMS} atoms)`
-      );
+    if (params.valueAtoms <= 0n) throw new RangeError("Enter a stamp amount greater than zero");
     if (!Number.isSafeInteger(params.childIndex) || params.childIndex < 0 || params.childIndex > 0x7fffffff)
       throw new RangeError("Invalid Lotus DM stamp childIndex");
     const { branchRoot, branchRootHex } = deriveLotusStampBranchRoot({

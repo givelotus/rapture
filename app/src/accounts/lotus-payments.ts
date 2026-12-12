@@ -29,7 +29,6 @@ import {
 import { LotusStampPayer } from '@frank/wallet/lotus/stamp-payer'
 import { createLotusTopicOperations } from '@frank/wallet/lotus/topic-operations'
 import {
-  LOTUS_DUST_ATOMS,
   LotusWallet,
   type ClaimedLotusStamp,
 } from '@frank/wallet/lotus/wallet'
@@ -54,8 +53,6 @@ import {
 import { accountSession } from './session'
 import { openUtxoWallet, peekOpenedUtxoWallets } from './utxo-wallets'
 
-/** Minimum Lotus DM stamp (node candidate dust limit in atoms = 0.000546 tXPI). */
-export const LOTUS_MINIMUM_STAMP_ATOMS = LOTUS_DUST_ATOMS
 /** Sensible fallback default Lotus DM stamp when no oracle rate is available (0.001 tXPI). */
 export const LOTUS_DEFAULT_STAMP_ATOMS = 1_000n
 /** Sensible default Lotus Forum post/vote offering (0.01 tXPI). */
@@ -82,12 +79,13 @@ export function createLotusStampCurrencyDescriptor(
   options?: {
     readonly oracleRate?: number
     readonly targetAvu?: string
+    readonly minimumPayment?: bigint
   },
 ): StampCurrencyDescriptor {
   const entry = getChainRegistryEntry(network)
   const decimals = entry?.nativeDecimals ?? 6
   const unit = entry?.unit ?? (network === 'lotus-testnet' ? 'tXPI' : 'rXPI')
-  const minimumStamp = LOTUS_MINIMUM_STAMP_ATOMS
+  const minimumStamp = options?.minimumPayment ?? 0n
   let defaultStamp = LOTUS_DEFAULT_STAMP_ATOMS
   if (
     options?.oracleRate !== undefined &&
@@ -113,7 +111,7 @@ export function createLotusStampCurrencyDescriptor(
     fromDisplayAmount: (amount: string) => parseBaseUnit(amount, decimals),
     toDisplayAmount: (raw: bigint) => formatBaseUnit(raw, decimals),
     minimumStamp,
-    defaultStamp,
+    defaultStamp: defaultStamp > minimumStamp ? defaultStamp : minimumStamp,
     defaultTopicVoteValue: LOTUS_DEFAULT_FORUM_OFFERING_ATOMS,
   }
 }
@@ -164,6 +162,12 @@ export async function resolveActiveLotusStampNetwork(options?: {
     return mainId
   }
   return accepted.find(isLotusPaymentNetwork)
+}
+
+export async function readLotusStampMinimumAtomic(
+  network: LotusPaymentNetwork,
+): Promise<bigint | undefined> {
+  return peekLotusWallet(network)?.minimumPaymentAtoms().catch(() => undefined)
 }
 
 /**

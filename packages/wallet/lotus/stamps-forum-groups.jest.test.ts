@@ -53,7 +53,6 @@ import {
 } from "./topic-operations";
 import {
   deriveLotusStampSecret,
-  LOTUS_DUST_ATOMS,
   LotusWallet,
   memoryLotusWalletStore,
   type LotusWalletStore,
@@ -117,7 +116,9 @@ function makeMockIndexer() {
       return 200;
     },
     async feeRate() {
-      return fee.rate === undefined ? undefined : { atomsPerKcu: fee.rate, height: 200 };
+      return fee.rate === undefined ? undefined : {
+        atomsPerKcu: fee.rate, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 1_000n, height: 200,
+      };
     },
   };
 
@@ -222,9 +223,9 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         stampKey,
         sharedPoint: proof.sharedPoint,
         childIndex: 1,
-        valueAtoms: LOTUS_DUST_ATOMS - 1n,
+        valueAtoms: 1_009n,
       })
-    ).rejects.toThrow(/dust/i);
+    ).rejects.toThrow(/current minimum payment/i);
   });
 
   it("chains 3 rapid consecutive DM stamps off local unconfirmed self-change and rolls back cleanly on conflict", async () => {
@@ -726,7 +727,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       epoch: 3,
       signingDigest,
       payeeBranchRoot: stampPayeeBranchRoot,
-      stampAtoms: 600n,
+      stampAtoms: 1_010n,
       skipSync: true,
     });
 
@@ -743,7 +744,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     const decodedStamp = decodeLotusTransaction(lotusChain("regtest"), stamp.rawBytes);
     // Output 0: spendable native output to stampPayeeBranchRoot
     expect(decodedStamp.outputs[0]!.burn).toBeFalsy();
-    expect(decodedStamp.outputs[0]!.value).toBe(600n);
+    expect(decodedStamp.outputs[0]!.value).toBe(1_010n);
     expect(decodedStamp.outputs[0]!.paths).toEqual([[0]]);
     expect(decodedStamp.outputs[0]!.branches.map(toHex)).toEqual([stampPayeeBranchRoot]);
     // Output 1: 0-value IS_BURN carrying [group_write_relay_stamp_commitment]

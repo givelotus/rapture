@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { decodeLotusTransaction, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
 
 import { NativeFeeExceededError, NativeTransactionRefusedError } from "../chain/chain-wallet";
@@ -12,15 +13,12 @@ import {
   keyhashPaymentShape,
   keyhashTransactionFee,
   keyhashTransactionShape,
-  linearCost,
   lotusFeeRefusal,
   lotusFeeRefusalText,
   LotusFeeUnavailableError,
-  minimumRelayFee,
-  networkFeeFor,
   requireLotusFeeRate,
+  relayFeeForCost,
   transactionCost,
-  type LotusCostShape,
   type LotusFeeRate,
 } from "./fees";
 import {
@@ -40,109 +38,42 @@ const burn = (branches: number): LotusOutputSpec => ({
   branches: Array.from({ length: branches }, (_, i) => (i + 1).toString(16).padStart(2, "0").repeat(32)),
 });
 
-describe("Lotus cost model", () => {
-  it("the standard 1-in/2-out keyhash payment is 287 bytes, L = 1,529, C_tx = 1,537", () => {
+const rates = (atomsPerKcu: bigint, height = 200): LotusFeeRate => ({
+  atomsPerKcu, floorAtomsPerKcu: (atomsPerKcu + 3n) / 4n, dustLimitAtoms: 10_000n, height,
+});
+
+describe("the reset fee rule", () => {
+  it("prices the standard payment and a consolidation at the published rates", () => {
     const shape = keyhashPaymentShape(1, 2);
     expect(shape.wireBytes).toBe(287);
     expect(shape.wireBytes).toBe(keyhashPaymentSize(1, 2));
-    expect(shape.inputs).toEqual([
-      {
-        coreBytes: 82,
-        fullBytes: 181,
-        coinOutputBytes: 45,
-        witnesses: [{ scriptBytes: 37, siblings: 0, vmCu: KEYHASH_INVOCATION_CU }],
-      },
-    ]);
     expect(KEYHASH_INVOCATION_CU).toBe(256n);
-    expect(linearCost(shape)).toBe(1529n);
-    expect(transactionCost(shape)).toBe(1537n);
-    expect(keyhashPaymentCost(1, 2)).toBe(1537n);
+    expect(transactionCost(shape)).toBe(830n);
+    expect(keyhashPaymentCost(1, 2)).toBe(830n);
+    expect(keyhashPaymentFee(1, 2, rates(14_800n))).toBe(12_284n);
+    expect(keyhashPaymentFee(100, 1, rates(14_800n))).toBe(229_112n);
+    expect(keyhashTransactionFee(1, [plain, burn(1), plain], rates(14_800n)))
+      .toBe(feeFor(keyhashTransactionShape(1, [plain, burn(1), plain]), rates(14_800n)));
   });
 
-  it("a bare-key payment is 251 bytes, L = 1,447, C_tx = 1,454", () => {
-    // `PUSH32(key) CHECKSIG` with one argument (the signature): 246 cost units of invocation.
-    const shape: LotusCostShape = {
-      wireBytes: 251,
-      inputs: [
-        {
-          coreBytes: 79,
-          fullBytes: 145,
-          coinOutputBytes: 45,
-          witnesses: [{ scriptBytes: 34, siblings: 0, vmCu: 246n }],
-        },
-      ],
-      outputs: [
-        { bytes: 45, burn: false },
-        { bytes: 45, burn: false },
-      ],
-    };
-    expect(linearCost(shape)).toBe(1447n);
-    expect(transactionCost(shape)).toBe(1454n);
-  });
-
-  // Values from the Lotus reference (tools/lotus-compiler/src/fees.ts `linearCost`,
-  // `transactionCost`) for the same shapes.
-  it.each([
-    ["sweep, 1 coin", 1, [plain], 242, 1279n, 1285n],
-    ["sweep, 2 coins", 2, [plain], 423, 2270n, 2289n],
-    ["payment, 2 coins", 2, [plain, plain], 468, 2520n, 2544n],
-    ["payment with a commitment and change", 1, [plain, burn(1), plain], 330, 1624n, 1634n],
-    ["payment-code payment with change", 1, [burn(3), plain, plain], 394, 1753n, 1764n],
-    ["a burn alone", 1, [burn(2)], 272, 1189n, 1194n],
-    ["a 16-branch burn", 2, [burn(16), plain], 946, 3333n, 3375n],
-  ] as const)("%s", (_name, inputs, outputs, bytes, linear, cost) => {
-    const shape = keyhashTransactionShape(inputs, outputs);
-    expect(shape.wireBytes).toBe(bytes);
-    expect(linearCost(shape)).toBe(linear);
-    expect(transactionCost(shape)).toBe(cost);
-  });
-
-  it("a burn output is charged no state key; the quadratic term grows with the transaction", () => {
-    const spendable = linearCost(keyhashTransactionShape(1, [plain, plain]));
-    const burned = linearCost(keyhashTransactionShape(1, [plain, lotusCommitmentOutput(new Uint8Array(32).fill(7))]));
-    expect(burned).toBeLessThan(spendable);
-    const big = keyhashPaymentShape(1, 30);
-    expect(transactionCost(big) - linearCost(big)).toBe((8529n * 8529n) >> 18n);
-  });
-
-  it("refuses a shape that is not a transaction", () => {
-    expect(() => keyhashTransactionShape(0, [plain])).toThrow(RangeError);
-    expect(() => keyhashTransactionShape(1, [])).toThrow(RangeError);
-    expect(() => keyhashPaymentShape(1, 0)).toThrow(RangeError);
-    expect(() => linearCost({ wireBytes: 10, inputs: [], outputs: [{ bytes: 45, burn: false }] })).toThrow(RangeError);
-  });
-});
-
-describe("feeFor", () => {
-  const standard = keyhashPaymentShape(1, 2);
-
-  it("is ceil(C_tx * rate / 1000), in whole atoms", () => {
-    expect(feeFor(standard, 8000n)).toBe(12_296n);
-    expect(feeFor(standard, 1000n)).toBe(1537n);
-    expect(feeFor(standard, 1n)).toBe(2n); // 1.537 rounds up
-    expect(feeFor(standard, 1500n)).toBe(2306n); // 2305.5 rounds up
-    expect(feeFor(standard, 123_456_789_012n)).toBe((1537n * 123_456_789_012n + 999n) / 1000n);
-  });
-
-  it("adds the token-output burn of 2 * 546 atoms per token output", () => {
-    expect(feeFor({ ...standard, tokenOutputs: 2 }, 8000n)).toBe(12_296n + 2n * 2n * 546n);
-  });
-
-  it("refuses a rate that is not a positive whole number", () => {
-    expect(() => feeFor(standard, 0n)).toThrow(RangeError);
-    expect(() => feeFor(standard, -1n)).toThrow(RangeError);
-    expect(() => feeFor(standard, 8000 as unknown as bigint)).toThrow(RangeError);
-  });
-
-  it("the wallet never pays below the byte-based minimum relay fee", () => {
-    expect(minimumRelayFee(287)).toBe(287n);
-    // A very low rate (a fresh regtest chain): the byte minimum is the larger.
-    expect(networkFeeFor(standard, 1n)).toBe(287n);
-    expect(keyhashPaymentFee(1, 2, 1n)).toBe(287n);
-    // At the quiet-chain rate the cost fee is the larger.
-    expect(networkFeeFor(standard, 8000n)).toBe(12_296n);
-    expect(keyhashPaymentFee(1, 2, 8000n)).toBe(12_296n);
-    expect(keyhashTransactionFee(1, [plain, burn(1), plain], 8000n)).toBe(13_072n);
+  const sharedPath = process.env.LOTUS_SHARED_FEE_VECTORS;
+  (sharedPath ? it : it.skip)("uses the shared schema 9 relay and transaction vectors", () => {
+    const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
+    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+    expect(vectors.fee_rule_vectors.length).toBeGreaterThan(0);
+    for (const row of vectors.fee_rule_vectors) {
+      expect(relayFeeForCost(BigInt(row.transaction_cost_cu), row.token_outputs, row.coins_spent, row.coins_created, {
+        atomsPerKcu: BigInt(row.rate_per_kcu), floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+        dustLimitAtoms: BigInt(row.dust_limit_atoms), height: 0,
+      })).toBe(BigInt(row.fee_atoms));
+    }
+    for (const row of vectors.vectors.filter((v: { template: string; token_outputs: number }) => v.template === "keyhash" && !v.token_outputs)) {
+      expect(keyhashPaymentCost(row.coins_spent, row.coins_created)).toBe(BigInt(row.cost.transaction_cost_cu));
+      expect(keyhashPaymentFee(row.coins_spent, row.coins_created, {
+        atomsPerKcu: BigInt(row.rate_per_kcu), floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+        dustLimitAtoms: BigInt(row.inputs.dust_limit_atoms), height: 0,
+      })).toBe(BigInt(row.relay_fee_atoms));
+    }
   });
 });
 
@@ -191,43 +122,16 @@ function statusBytes(...tail: number[]): Uint8Array {
 }
 
 describe("the fee rate in the node's status", () => {
-  it("decodes field 11 { atoms_per_kcu = 1, height = 2 }", () => {
-    // 0x5a = field 11, length-delimited; 8000 = c0 3e; 1234 = d2 09.
-    expect(decodeLotusStatusFeeRate(statusBytes(0x5a, 0x06, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09))).toEqual({
-      atomsPerKcu: 8000n,
-      height: 1234,
-    });
-    // A full 64-bit rate, and fields after it (a fixed64 and an unknown bytes field) are skipped.
-    expect(
-      decodeLotusStatusFeeRate(
-        statusBytes(
-          ...[0x5a, 0x0d, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x10, 0x07],
-          ...[0x61, 1, 2, 3, 4, 5, 6, 7, 8],
-          ...[0x7a, 0x02, 0xaa, 0xbb]
-        )
-      )
-    ).toEqual({ atomsPerKcu: (1n << 64n) - 1n, height: 7 });
+  const feeField = [0x5a, 9, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09, 0x18, 0xd0, 0x0f];
+  const dustField = [0x70, 0x90, 0x4e];
+  it("decodes both rates and the dust limit together", () => {
+    expect(decodeLotusStatusFeeRate(statusBytes(...feeField, ...dustField))).toEqual(rates(8000n, 1234));
+    expect(decodeLotusStatusFeeRate(statusBytes(...dustField, ...feeField))).toEqual(rates(8000n, 1234));
   });
-
-  it("is absent when the node cannot price: no field 11, or a rate of zero", () => {
-    expect(decodeLotusStatusFeeRate(statusBytes())).toBeUndefined();
-    expect(decodeLotusStatusFeeRate(statusBytes(0x5a, 0x00))).toBeUndefined();
-    expect(decodeLotusStatusFeeRate(statusBytes(0x5a, 0x02, 0x10, 0x09))).toBeUndefined();
-    // The status a node without the field sends today (captured from the public testnet).
-    // A complete status (fields 1-10) as a node without the field sends it today.
-    const today = fromHex(
-      "0801120572656164791a240a204256490bb814558c2a5ecea8aa9aeca3840ad9183cd524b400a4ee8b70350000100122240a" +
-      "204256490bb814558c2a5ecea8aa9aeca3840ad9183cd524b400a4ee8b7035000010012a103defa5542bdbd4a3246705d76d" +
-      "fc682730043a660a205f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b122014027b3cbe7691" +
-      "fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb000000001a201693d44e85f9945f581763315cdbe113ccba2ecd1643e3" +
-      "c1bf1737bde5f99e88421910011801221363616e6f6e6963616c5f636f6e6669726d65644a0e080110011801200128013001" +
-      "380152170880800210808010186420801028808002308008388020"
-    );
-    expect(decodeLotusStatusFeeRate(today)).toBeUndefined();
-    // The same status with the rate appended is read, whatever precedes it.
-    expect(
-      decodeLotusStatusFeeRate(Uint8Array.from([...today, 0x5a, 0x06, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09]))
-    ).toEqual({ atomsPerKcu: 8000n, height: 1234 });
+  it("cannot price from the relay's fee rate alone", () => {
+    expect(decodeLotusStatusFeeRate(statusBytes(...feeField))).toBeUndefined();
+    expect(decodeLotusStatusFeeRate(statusBytes(...dustField))).toBeUndefined();
+    expect(decodeLotusStatusFeeRate(statusBytes(0x5a, 0x06, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09, ...dustField))).toBeUndefined();
   });
 
   it("refuses bytes that are not a status", () => {
@@ -242,13 +146,13 @@ describe("the fee rate in the node's status", () => {
       new Response(Uint8Array.from(bytes), { status, headers: { "content-type": type } });
     const fetch = jest
       .fn()
-      .mockResolvedValueOnce(reply(statusBytes(0x5a, 0x06, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09)))
+      .mockResolvedValueOnce(reply(statusBytes(...feeField, ...dustField)))
       .mockResolvedValueOnce(reply(statusBytes()))
       .mockResolvedValueOnce(reply(new Uint8Array(), 502))
       .mockResolvedValueOnce(reply(new TextEncoder().encode("{}"), 200, "application/json"));
     const indexer = chronikLotusIndexer({ url: `${base}/`, fetch });
 
-    await expect(indexer.feeRate()).resolves.toEqual({ atomsPerKcu: 8000n, height: 1234 });
+    await expect(indexer.feeRate()).resolves.toEqual(rates(8000n, 1234));
     expect(fetch).toHaveBeenCalledWith(
       `${base}/status`,
       expect.objectContaining({ method: "GET", headers: { accept: "application/x-protobuf" } })
@@ -260,9 +164,7 @@ describe("the fee rate in the node's status", () => {
     await expect(requireLotusFeeRate({ feeRate: async () => undefined })).rejects.toBeInstanceOf(
       LotusFeeUnavailableError
     );
-    await expect(requireLotusFeeRate({ feeRate: async () => ({ atomsPerKcu: 8000n, height: 1 }) })).resolves.toBe(
-      8000n
-    );
+    await expect(requireLotusFeeRate({ feeRate: async () => rates(8000n, 1) })).resolves.toEqual(rates(8000n, 1));
   });
 });
 
@@ -278,20 +180,20 @@ describe("planning at the node's rate", () => {
   const outputs: LotusOutputSpec[] = [{ kind: "spendable", value: 1_000_000n, root: "11".repeat(32) }];
 
   it("prices each candidate set of coins for its own shape, and follows the rate", () => {
-    expect(planLotusOutputs([coin(5_000_000n)], outputs, 8000n).fee).toBe(12_296n);
-    expect(planLotusOutputs([coin(5_000_000n)], outputs, 16_000n).fee).toBe(24_592n);
+    expect(planLotusOutputs([coin(5_000_000n)], outputs, rates(8000n)).fee).toBe(6_640n);
+    expect(planLotusOutputs([coin(5_000_000n)], outputs, rates(16_000n)).fee).toBe(13_280n);
     // One coin is short, so a second is added and the fee is the two-input fee.
-    const two = planLotusOutputs([coin(600_000n, 1), coin(500_000n, 2)], outputs, 8000n);
+    const two = planLotusOutputs([coin(600_000n, 1), coin(500_000n, 2)], outputs, rates(8000n));
     expect(two.inputs).toHaveLength(2);
-    expect(two.fee).toBe(keyhashPaymentFee(2, 2, 8000n));
-    expect(two.fee).toBe(20_352n);
-    expect(two.change).toBe(1_100_000n - 1_000_000n - 20_352n);
+    expect(two.fee).toBe(keyhashPaymentFee(2, 2, rates(8000n)));
+    expect(two.fee).toBe(11_584n);
+    expect(two.change).toBe(1_100_000n - 1_000_000n - 11_584n);
   });
 
   it("says insufficient funds when the coins cover the amount but not its fee", () => {
     const error = (() => {
       try {
-        planLotusOutputs([coin(1_000_000n + 287n)], outputs, 8000n);
+        planLotusOutputs([coin(1_000_000n + 287n)], outputs, rates(8000n));
       } catch (thrown) {
         return thrown;
       }
@@ -313,7 +215,7 @@ describe("LotusWallet and the node's fee", () => {
       refuse: string | undefined;
       rateReads: number;
       broadcasts: string[];
-    } = { rate: { atomsPerKcu: 8000n, height: 200 }, refuse: undefined, rateReads: 0, broadcasts: [] };
+    } = { rate: rates(8000n, 200), refuse: undefined, rateReads: 0, broadcasts: [] };
     const indexer: LotusIndexer = {
       listUnspent: async (root) =>
         root === funded
@@ -348,23 +250,23 @@ describe("LotusWallet and the node's fee", () => {
 
   it("quotes and pays the fee for the transaction's cost at the rate read from the node", async () => {
     const { wallet, node } = await fundedWallet(10_000_000n);
-    expect(await wallet.estimateFee({ recipient, value })).toBe(12_296n);
-    const sent = await wallet.sendNative({ recipient, value, maxFee: 12_296n });
+    expect(await wallet.estimateFee({ recipient, value })).toBe(6_640n);
+    const sent = await wallet.sendNative({ recipient, value, maxFee: 6_640n });
     const tx = decodeLotusTransaction(LOTUS_REGTEST, fromHex(sent.rawTransactions[0]!));
     expect(tx.outputs).toHaveLength(2);
-    expect(10_000_000n - tx.outputs[0]!.value - tx.outputs[1]!.value).toBe(12_296n);
+    expect(10_000_000n - tx.outputs[0]!.value - tx.outputs[1]!.value).toBe(6_640n);
     // Read fresh for the quote and again for the send.
     expect(node.rateReads).toBe(2);
-    expect((await wallet.getNativeTransfers())[0]).toMatchObject({ direction: "sent", fee: 12_296n });
+    expect((await wallet.getNativeTransfers())[0]).toMatchObject({ direction: "sent", fee: 6_640n });
   });
 
   it("a rate that rose since the review stops the send unsigned, with the new fee", async () => {
     const { wallet, node } = await fundedWallet(10_000_000n);
     const reviewed = await wallet.estimateFee({ recipient, value });
-    node.rate = { atomsPerKcu: 16_000n, height: 201 };
+    node.rate = rates(16_000n, 201);
     const failure = await wallet.sendNative({ recipient, value, maxFee: reviewed }).catch((e) => e);
     expect(failure).toBeInstanceOf(NativeFeeExceededError);
-    expect(failure.fee).toBe(24_592n);
+    expect(failure.fee).toBe(13_280n);
     expect(node.broadcasts).toEqual([]);
     expect(wallet.pendingSends()).toEqual([]);
   });
@@ -390,18 +292,18 @@ describe("LotusWallet and the node's fee", () => {
   it("a fee refusal is quoted again once: a higher fee goes back for review, the coins are free", async () => {
     const { wallet, node } = await fundedWallet(10_000_000n);
     const reviewed = await wallet.estimateFee({ recipient, value });
-    node.refuse = "Transaction rejected by mempool: indexed-fee-too-low, required=24592 paid=12296 rate=16000";
+    node.refuse = "Transaction rejected by mempool: indexed-fee-too-low, required=13280 paid=6640 rate=16000";
     const reads = node.rateReads;
     // The node moved to a new tip between the quote and the broadcast.
     const broadcast = node.broadcasts;
     const original = wallet["indexer"].broadcast;
     wallet["indexer"].broadcast = async (raw) => {
-      node.rate = { atomsPerKcu: 16_000n, height: 201 };
+      node.rate = rates(16_000n, 201);
       return original(raw);
     };
     const failure = await wallet.sendNative({ recipient, value, maxFee: reviewed }).catch((e) => e);
     expect(failure).toBeInstanceOf(NativeFeeExceededError);
-    expect(failure.fee).toBe(24_592n);
+    expect(failure.fee).toBe(13_280n);
     expect(broadcast).toHaveLength(1);
     // One read for the send, one for the single fresh quote.
     expect(node.rateReads).toBe(reads + 2);
@@ -412,18 +314,18 @@ describe("LotusWallet and the node's fee", () => {
     node.refuse = undefined;
     const sent = await wallet.sendNative({ recipient, value, maxFee: failure.fee });
     const tx = decodeLotusTransaction(LOTUS_REGTEST, fromHex(sent.rawTransactions[0]!));
-    expect(10_000_000n - tx.outputs[0]!.value - tx.outputs[1]!.value).toBe(24_592n);
+    expect(10_000_000n - tx.outputs[0]!.value - tx.outputs[1]!.value).toBe(13_280n);
   });
 
   it("a fee refusal with no higher quote is said plainly and is not sent again", async () => {
     const { wallet, node } = await fundedWallet(10_000_000n);
-    node.refuse = "indexed-fee-too-low, required=24592 paid=12296 rate=16000";
+    node.refuse = "indexed-fee-too-low, required=13280 paid=6640 rate=16000";
     const failure = await wallet.sendNative({ recipient, value }).catch((e) => e);
     expect(failure).toBeInstanceOf(LotusFeeTooLowError);
     expect(failure).toBeInstanceOf(NativeTransactionRefusedError);
-    expect(failure.refusal).toEqual({ required: 24_592n, paid: 12_296n, rate: 16_000n });
+    expect(failure.refusal).toEqual({ required: 13_280n, paid: 6_640n, rate: 16_000n });
     expect(failure.reason).toBe(
-      "the network fee went up before this payment was sent (it now needs 0.024592 rXPI; this payment offered 0.012296 rXPI). Try again to pay the new fee"
+      "the network fee went up before this payment was sent (it now needs 0.01328 rXPI; this payment offered 0.00664 rXPI). Try again to pay the new fee"
     );
     expect(failure.message).not.toMatch(/indexed-fee-too-low|rate=/);
     expect(node.broadcasts).toHaveLength(1);

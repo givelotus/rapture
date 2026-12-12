@@ -68,7 +68,7 @@ describe("Lotus wallet payment-code support", () => {
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8000n, height: 200 }),
+      feeRate: async () => ({ atomsPerKcu: 8000n, floorAtomsPerKcu: (8000n + 3n) / 4n, dustLimitAtoms: 546n, height: 200 }),
     };
     const store = {
       load: () => stored || undefined,
@@ -262,7 +262,7 @@ describe("Lotus wallet payment-code support", () => {
       blockHash: async (height) =>
         height === checkpoint.height ? checkpoint.hash : tipHash,
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8000n, height: 200 }),
+      feeRate: async () => ({ atomsPerKcu: 8000n, floorAtomsPerKcu: (8000n + 3n) / 4n, dustLimitAtoms: 546n, height: 200 }),
     };
     let stored = "";
     const wallet = await LotusWallet.create({
@@ -436,7 +436,7 @@ describe("Lotus wallet payment-code support", () => {
       blockHash: async (height) =>
         height === checkpoint.height ? checkpoint.hash : "88".repeat(32),
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8000n, height: 200 }),
+      feeRate: async () => ({ atomsPerKcu: 8000n, floorAtomsPerKcu: (8000n + 3n) / 4n, dustLimitAtoms: 546n, height: 200 }),
     };
     const wallet = await LotusWallet.create({
       chainIdentifier: "lotus-regtest",

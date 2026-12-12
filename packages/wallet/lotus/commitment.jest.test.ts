@@ -30,7 +30,7 @@ import {
   toHex,
   toLotusOutput,
 } from "./network";
-import { LOTUS_DUST_ATOMS, type LotusCoin, LotusWallet, memoryLotusWalletStore, planLotusSend } from "./wallet";
+import { type LotusCoin, LotusWallet, memoryLotusWalletStore, planLotusSend } from "./wallet";
 
 /** x402-lotus SPEC C-15: `SHA-256("x402-lotus/v1/commit" || 0x00 || quote)`. */
 function x402QuoteCommitment(quote: string): Uint8Array {
@@ -111,7 +111,7 @@ describe("lotusCommitmentOutput", () => {
 });
 
 /** The network's fee rate the fake node reports: atoms per 1,000 cost units. */
-const RATE = 8000n;
+const RATE = { atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 546n, height: 200 };
 
 describe("planLotusSend with a commitment", () => {
   const coin = (value: bigint): LotusCoin => ({
@@ -148,7 +148,7 @@ describe("planLotusSend with a commitment", () => {
     expect(planLotusSend([coin(value + committedFee)], value, RATE, commitment)).toMatchObject({
       fee: committedFee,
     });
-    expect(() => planLotusSend([coin(10n * value)], LOTUS_DUST_ATOMS - 1n, RATE, commitment)).toThrow(RangeError);
+    expect(() => planLotusSend([coin(10n * value)], 552n - 1n, RATE, commitment)).toThrow(RangeError);
   });
 });
 
@@ -169,7 +169,7 @@ describe("LotusWallet.sendNative with a commitment", () => {
       broadcast: async (raw) => void broadcasts.push(raw),
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8000n, height: 200 }),
+      feeRate: async () => ({ atomsPerKcu: 8000n, floorAtomsPerKcu: (8000n + 3n) / 4n, dustLimitAtoms: 546n, height: 200 }),
     };
     const wallet = await LotusWallet.create({
       chainIdentifier: "lotus-regtest",

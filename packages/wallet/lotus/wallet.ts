@@ -67,6 +67,8 @@ import {
   keyhashTransactionFee,
   lotusFeeRefusal,
   lotusFeeRefusalText,
+  minimumPayment,
+  type LotusFeeRate,
   requireLotusFeeRate,
   type LotusFeeRefusal,
 } from "./fees";
@@ -87,8 +89,6 @@ import {
 
 /** BIP44 account under the Bitcoin-family domain root: SLIP-44 coin type 10605 (Lotus). */
 export const LOTUS_ACCOUNT_PATH = "m/44'/10605'/0'";
-/** No output below this is made (the node's candidate dust limit). */
-export const LOTUS_DUST_ATOMS = 546n;
 const ADDRESS_GAP = 20;
 /** A coinbase output may be spent by a block this many above its own (the node rule `nSpendHeight - height >= 100`). */
 export const LOTUS_COINBASE_MATURITY = 100;
@@ -622,15 +622,16 @@ export class LotusFeeTooLowError extends NativeTransactionRefusedError {
 export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
-  feeRate: bigint
+  feeRate: LotusFeeRate
 ): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
+  const minimumOutput = minimumPayment(feeRate);
   let totalOutputValue = 0n;
   for (const output of outputs) {
     if (output.kind === "burn") {
       if (output.value < 0n) throw new RangeError("Burn output value must be non-negative");
-    } else if (output.value < LOTUS_DUST_ATOMS) {
-      throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
+    } else if (output.value < minimumOutput) {
+      throw new RangeError(`Amount is below the current minimum payment`);
     }
     totalOutputValue += output.value;
   }
@@ -647,7 +648,7 @@ export function planLotusOutputs(
     inputs.push(coin);
     total += coin.value;
     const feeWithChange = keyhashTransactionFee(inputs.length, outputsWithChange, feeRate);
-    if (total >= totalOutputValue + feeWithChange + LOTUS_DUST_ATOMS)
+    if (total >= totalOutputValue + feeWithChange + minimumOutput)
       return {
         inputs,
         fee: feeWithChange,
@@ -670,11 +671,9 @@ export function planLotusOutputs(
 export function planLotusSend(
   coins: readonly LotusCoin[],
   value: bigint,
-  feeRate: bigint,
+  feeRate: LotusFeeRate,
   commitment?: Uint8Array
 ): LotusSendPlan {
-  if (value < LOTUS_DUST_ATOMS)
-    throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
   return planLotusOutputs(
     coins,
     lotusPaymentOutputs({ recipientRoot: ZERO_ROOT_HEX, value, commitment }),
@@ -932,7 +931,16 @@ export class LotusWallet implements NativeWalletHandle {
    * plain outputs would pay now, at the rate the node reports. Reads nothing but the rate.
    */
   async quotePaymentFee(inputs: number, outputs: number): Promise<bigint> {
-    return keyhashPaymentFee(inputs, outputs, await this.currentFeeRate());
+    return (await this.quotePayment(inputs, outputs)).fee;
+  }
+
+  async quotePayment(inputs: number, outputs: number) {
+    const rates = await this.currentFeeRate();
+    return { fee: keyhashPaymentFee(inputs, outputs, rates), minimumPayment: minimumPayment(rates) };
+  }
+
+  async minimumPaymentAtoms(): Promise<bigint> {
+    return minimumPayment(await this.currentFeeRate());
   }
 
   /**
@@ -940,7 +948,7 @@ export class LotusWallet implements NativeWalletHandle {
    * call it inside the critical section. Throws `LotusFeeUnavailableError` when the node
    * reports none, before anything is signed.
    */
-  private currentFeeRate(): Promise<bigint> {
+  private currentFeeRate(): Promise<LotusFeeRate> {
     return requireLotusFeeRate(this.indexer);
   }
 
@@ -1303,8 +1311,7 @@ export class LotusWallet implements NativeWalletHandle {
       );
     if (!Number.isInteger(params.vout) || params.vout < 0)
       throw new RangeError("Invalid Lotus stamp vout");
-    if (params.value < LOTUS_DUST_ATOMS)
-      throw new RangeError(`Lotus stamp value ${params.value} is below dust (${LOTUS_DUST_ATOMS})`);
+    if (params.value <= 0n) throw new RangeError("The received payment must be positive");
     const txidHex =
       typeof params.txid === "string"
         ? params.txid.toLowerCase()

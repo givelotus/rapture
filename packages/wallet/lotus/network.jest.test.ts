@@ -15,7 +15,6 @@ import {
   toHex,
 } from "./network";
 import {
-  LOTUS_DUST_ATOMS,
   type LotusCoin,
   LotusWallet,
   lotusNetworkOf,
@@ -244,19 +243,19 @@ describe("planLotusSend", () => {
     secret: scalar(1),
   });
   /** The network's fee rate: atoms per 1,000 cost units. */
-  const rate = 8000n;
+  const rate = { atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 546n, height: 200 };
   const fee = (inputs: number, outputs: number) => keyhashPaymentFee(inputs, outputs, rate);
   const value = 1_000_000n;
 
   it("prices the standard payment at the network's rate, not by its bytes", () => {
-    expect(fee(1, 2)).toBe(12_296n);
+    expect(fee(1, 2)).toBe(6_640n);
     expect(fee(1, 2)).not.toBe(BigInt(keyhashPaymentSize(1, 2)));
-    expect(keyhashPaymentFee(1, 2, 2n * rate)).toBe(24_592n);
+    expect(keyhashPaymentFee(1, 2, { ...rate, atomsPerKcu: 16000n, floorAtomsPerKcu: 4000n })).toBe(13_280n);
   });
 
   it("pays change when the remainder is at least dust", () => {
-    const plan = planLotusSend([coin(value + fee(1, 2) + LOTUS_DUST_ATOMS, 1)], value, rate);
-    expect(plan).toMatchObject({ fee: fee(1, 2), change: LOTUS_DUST_ATOMS });
+    const plan = planLotusSend([coin(value + fee(1, 2) + 552n, 1)], value, rate);
+    expect(plan).toMatchObject({ fee: fee(1, 2), change: 552n });
   });
 
   it("sends without change when the coin covers value and the one-output fee exactly", () => {
@@ -266,7 +265,7 @@ describe("planLotusSend", () => {
   });
 
   it("gives a remainder below dust to the fee instead of making a dust output", () => {
-    const total = value + fee(1, 2) + LOTUS_DUST_ATOMS - 1n;
+    const total = value + fee(1, 2) + 552n - 1n;
     const plan = planLotusSend([coin(total, 1)], value, rate);
     expect(plan.change).toBeUndefined();
     expect(plan.fee).toBe(total - value);
@@ -284,7 +283,7 @@ describe("planLotusSend", () => {
   });
 
   it("refuses a value below dust and an amount the coins cannot cover", () => {
-    expect(() => planLotusSend([coin(10n * value, 1)], LOTUS_DUST_ATOMS - 1n, rate)).toThrow(RangeError);
+    expect(() => planLotusSend([coin(10n * value, 1)], 552n - 1n, rate)).toThrow(RangeError);
     expect(() => planLotusSend([coin(value, 1)], value, rate)).toThrow(/Insufficient funds/);
     expect(() => planLotusSend([coin(10n * value, 1, "pending")], value, rate)).toThrow(/Insufficient funds/);
   });

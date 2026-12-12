@@ -62,7 +62,7 @@ export interface LotusRegtest {
   /** Pays `atoms` to `address` from a matured coinbase, mines it, returns the wire txid. */
   fund(address: string, atoms: bigint): Promise<string>;
   /** The node's relay fee rate now, atoms per 1,000 cost units. */
-  feeRate(): Promise<bigint>;
+  feeRate(): ReturnType<typeof requireLotusFeeRate>;
   /** Mines `blocks` blocks; their coinbases pay `address` (default the faucet). */
   mine(blocks?: number, address?: string): Promise<void>;
   stop(): Promise<void>;

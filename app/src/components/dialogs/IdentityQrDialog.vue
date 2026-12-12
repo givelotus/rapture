@@ -685,7 +685,7 @@ import {
   loadMonadChainConfigFromEnv,
   onActiveChainChange,
 } from '@frank/wallet/chain'
-import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
+import { chronikLotusIndexer, type LotusFeeRate } from '@frank/wallet/lotus/chronik'
 import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
 import {
@@ -708,7 +708,7 @@ export interface ClaimLinkFundingExecutor {
    * Lotus only: the network's fee rate now (atoms per 1,000 cost units), which prices the
    * later claim transaction's reserve. `undefined` when the network reports none.
    */
-  sweepFeeRate?(): Promise<bigint | undefined>
+  sweepFeeRate?(): Promise<LotusFeeRate | undefined>
   estimateFundingFee?(recipient: string, amountAtomic: bigint): Promise<bigint>
   fundBearer(
     recipient: string,
@@ -856,7 +856,7 @@ export default defineComponent({
     const fundingTxHash = ref('')
     // Lotus only: the network's fee rate (atoms per 1,000 cost units) the claim reserve is
     // priced at, with the chain it was read for. Null until read, or when none is reported.
-    const lotusSweepFeeRate = ref<{ chainId: string; rate: bigint } | null>(
+    const lotusSweepFeeRate = ref<{ chainId: string; rate: LotusFeeRate } | null>(
       null,
     )
 
@@ -866,9 +866,9 @@ export default defineComponent({
     /** Reads the fee rate from the network now. Never throws; null when there is none. */
     async function refreshLotusSweepFeeRate(
       chainId: string,
-    ): Promise<bigint | null> {
+    ): Promise<LotusFeeRate | null> {
       if (!isLotusChain(chainId)) return null
-      let rate: bigint | undefined
+      let rate: LotusFeeRate | undefined
       try {
         if (props.claimFundingExecutor?.sweepFeeRate) {
           rate = await props.claimFundingExecutor.sweepFeeRate()
@@ -883,13 +883,13 @@ export default defineComponent({
                   chainId,
                 )}/chronik`,
               }).feeRate()
-            )?.atomsPerKcu
+            )
           }
         }
       } catch {
         rate = undefined
       }
-      const next = rate !== undefined && rate > 0n ? rate : null
+      const next = rate ?? null
       if (!disposed && effectiveChainIdentifier.value === chainId) {
         lotusSweepFeeRate.value = next === null ? null : { chainId, rate: next }
       }
@@ -1208,7 +1208,7 @@ export default defineComponent({
             replyStampAtomic,
             replyCount: 1,
             ...(lotusSweepFeeRate.value?.chainId === chainId
-              ? { lotusFeeRateAtomsPerKcu: lotusSweepFeeRate.value.rate }
+              ? { lotusFeeRate: lotusSweepFeeRate.value.rate }
               : {}),
           }),
         }

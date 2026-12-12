@@ -1,29 +1,4 @@
-/**
- * The Lotus network fee for the transactions this wallet builds.
- *
- * TEMPORARY LOCAL COPY. The Lotus TypeScript SDK is gaining one fee entry point that exports
- * `transactionCost(shape)`, `feeFor(shape, rate)` and a keyhash-payment helper
- * (`keyhashPaymentCost(inputs, outputs)`). It is not on npm yet. Once a release carrying it is
- * published, delete the cost model below and re-export the SDK's functions from here; the names
- * and argument order are kept the same on purpose.
- *
- * The rule the node enforces when it admits a transaction to its mempool:
- *
- *     fee = token_burn + ceil(C_tx * rate / 1000)
- *
- * - `rate`: atoms per 1,000 cost units, published by the node (Chronik `GET /status`,
- *   `fee_rate.atoms_per_kcu`) for transactions entering the next block.
- * - `C_tx = L + ((L * L) >> 18)`, `L` the transaction's linear cost under the Lotus cost
- *   schedule (Lotus repository, docs/lotus/decisions/resources-and-parameters.md, "Unified Cost
- *   Units" and "Approved cost schedule"; reference tools/lotus-compiler/src/fees.ts
- *   `linearCost`). It depends on the coins spent as well as on the transaction.
- * - `token_burn = 2 * DUST_LIMIT * token_outputs`.
- *
- * The node's older byte-based minimum relay fee (1,000 atoms per 1,000 bytes) still applies
- * beside it, so the wallet pays the larger of the two ({@link networkFeeFor}).
- *
- * Only spend inputs are modelled: this wallet builds no mint input.
- */
+/** Fees for a Lotus transaction at the parameters published for one chain tip. */
 import {
   LOTUS_SEQUENCE_FINAL,
   encodeLotusInput,
@@ -69,114 +44,54 @@ export interface LotusCostShape {
 }
 
 /** Approved cost schedule (2026-11-18), in cost units. */
-const WIRE_BYTE_CU = 2n;
-const TX_KNEE_SHIFT = 18n;
-const INVOCATION_BASE_CU = 6n;
-const COIN_READ_CU = 64n;
-const COIN_BYTE_CU = 1n;
-const KEY_READ_CU = 64n;
-const KEY_LEVELS = 27n;
-const PATH_MATCH_CU = 2n;
-const ASSET_RECORD_CU = 1n;
 const U64_MAX = (1n << 64n) - 1n;
 
-/** The node's dust limit, which sizes the token-output burn. */
-const DUST_LIMIT_ATOMS = 546n;
-/** The node's byte-based minimum relay fee: atoms per 1,000 bytes. Applies beside the cost fee. */
-export const LOTUS_MIN_RELAY_FEE_PER_KB = 1000n;
-
-/** Bytes of a compact size prefix. */
-function compactSize(n: number): number {
-  return n < 253 ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9;
-}
-
-/** Hash of an `n`-byte message: 1 per 64-byte block, 64 bytes reserved for the tag. */
-function hashCu(n: number): bigint {
-  return BigInt(Math.ceil((n + 64) / 64));
-}
-
-/** Stored `Coin` record length for an output of `n` bytes. */
-function coinLength(n: number): number {
-  return 32 + 4 + compactSize(n) + n + 8 + 8 + 1 + 1 + 8 + 8;
-}
-
-/** One created or consumed state key of a coin `coin` bytes long. */
-function stateKeyCu(coin: number): bigint {
-  return hashCu(36) + hashCu(33 + compactSize(coin) + coin) + KEY_LEVELS * hashCu(67) + KEY_READ_CU;
-}
-
 function count(value: number, what: string): number {
-  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${what} must be a non-negative integer`);
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(what + " must be a nonnegative integer");
   return value;
 }
 
-/** `L(tx)`: the linear cost of an ordinary (spend-only) transaction, in cost units. */
-export function linearCost(shape: LotusCostShape): bigint {
-  if (shape.inputs.length === 0 || shape.outputs.length === 0)
-    throw new RangeError("A transaction needs an input and an output");
-  let total = WIRE_BYTE_CU * BigInt(count(shape.wireBytes, "wireBytes")) + 2n * hashCu(112);
-  for (const input of shape.inputs) {
-    total += hashCu(count(input.coreBytes, "coreBytes")) + hashCu(count(input.fullBytes, "fullBytes"));
-    for (const witness of input.witnesses) {
-      if (witness.vmCu < 0n) throw new RangeError("vmCu must be non-negative");
-      const script = count(witness.scriptBytes, "scriptBytes");
-      total +=
-        witness.vmCu +
-        INVOCATION_BASE_CU +
-        hashCu(1 + compactSize(script) + script) +
-        BigInt(count(witness.siblings, "siblings")) * hashCu(65);
-    }
-    const n = count(input.coinOutputBytes, "coinOutputBytes");
-    const coin = coinLength(n);
-    total += COIN_READ_CU + COIN_BYTE_CU * BigInt(coin);
-    total += hashCu(compactSize(n) + n) + hashCu(input.coreBytes + compactSize(n) + n);
-    total += PATH_MATCH_CU + stateKeyCu(coin);
-  }
-  total += (6n * BigInt(shape.inputs.length) + 2n * BigInt(shape.outputs.length)) * hashCu(66);
-  for (const output of shape.outputs) {
-    const bytes = count(output.bytes, "output bytes");
-    total += hashCu(compactSize(bytes) + bytes);
-    if (!output.burn) total += stateKeyCu(coinLength(bytes));
-  }
-  // One asset record per input, per output and per resolved coin.
-  total += ASSET_RECORD_CU * BigInt(2 * shape.inputs.length + shape.outputs.length);
-  if (total > U64_MAX) throw new RangeError("transaction linear cost exceeds u64");
-  return total;
-}
-
-/** `C_tx = L + ((L * L) >> 18)`, in cost units. */
 export function transactionCost(shape: LotusCostShape): bigint {
-  const linear = linearCost(shape);
-  const cost = linear + ((linear * linear) >> TX_KNEE_SHIFT);
-  if (cost > U64_MAX) throw new RangeError("transaction cost exceeds u64");
+  let cost = 2n * BigInt(count(shape.wireBytes, "wire bytes"));
+  for (const input of shape.inputs) {
+    for (const witness of input.witnesses) {
+      if (witness.vmCu < 0n) throw new RangeError("Negative script cost");
+      cost += witness.vmCu;
+    }
+  }
+  if (cost > U64_MAX) throw new RangeError("Lotus transaction cost exceeds u64");
   return cost;
 }
 
-function requireRate(rate: bigint): bigint {
-  if (typeof rate !== "bigint" || rate <= 0n)
-    throw new RangeError("The Lotus fee rate must be a positive number of atoms per 1,000 cost units");
-  return rate;
+export function relayFeeForCost(
+  cost: bigint, tokenOutputs: number, coinsSpent: number, coinsCreated: number, rates: LotusFeeRate
+): bigint {
+  if (cost < 0n || cost > U64_MAX) throw new RangeError("Lotus transaction cost exceeds u64");
+  if (!rates || [rates.atomsPerKcu, rates.floorAtomsPerKcu, rates.dustLimitAtoms]
+    .some(value => typeof value !== "bigint" || value <= 0n)) {
+    throw new RangeError("The Lotus fee rates and minimum output must be positive");
+  }
+  const dust = rates.dustLimitAtoms;
+  const burn = 2n * dust * BigInt(count(tokenOutputs, "token outputs"));
+  const relay = (cost * rates.atomsPerKcu + 999n) / 1000n;
+  const floor = (cost * rates.floorAtomsPerKcu + 999n) / 1000n;
+  const removed = Math.max(0, count(coinsSpent, "spent coins") - count(coinsCreated, "created coins"));
+  const discounted = relay - dust * BigInt(removed);
+  return burn + (discounted > floor ? discounted : floor);
 }
 
-/**
- * The fee the node requires for `shape` at `rate` (atoms per 1,000 cost units):
- * `token_burn + ceil(C_tx * rate / 1000)`.
- */
-export function feeFor(shape: LotusCostShape, rate: bigint): bigint {
-  const tokenBurn = 2n * DUST_LIMIT_ATOMS * BigInt(count(shape.tokenOutputs ?? 0, "tokenOutputs"));
-  return tokenBurn + (transactionCost(shape) * requireRate(rate) + 999n) / 1000n;
+/** Minimum for a new wallet output, with room for a one-percent rise. */
+export function minimumPayment(rates: LotusFeeRate): bigint {
+  return rates.dustLimitAtoms + (rates.dustLimitAtoms + 99n) / 100n;
 }
 
-/** The byte-based minimum relay fee for a transaction of `wireBytes`. */
-export function minimumRelayFee(wireBytes: number): bigint {
-  return (LOTUS_MIN_RELAY_FEE_PER_KB * BigInt(count(wireBytes, "wireBytes")) + 999n) / 1000n;
-}
-
-/** What the wallet pays: {@link feeFor}, never below the byte-based minimum relay fee. */
-export function networkFeeFor(shape: LotusCostShape, rate: bigint): bigint {
-  const indexed = feeFor(shape, rate);
-  const floor = minimumRelayFee(shape.wireBytes);
-  return indexed > floor ? indexed : floor;
+export function feeFor(shape: LotusCostShape, rates: LotusFeeRate): bigint {
+  const tokens = shape.tokenOutputs ?? 0;
+  const required = relayFeeForCost(
+    transactionCost(shape), tokens, shape.inputs.length,
+    shape.outputs.filter(output => !output.burn).length, rates,
+  );
+  return required + 2n * (minimumPayment(rates) - rates.dustLimitAtoms) * BigInt(tokens);
 }
 
 // ---------------------------------------------------------------------------
@@ -245,7 +160,7 @@ export function keyhashPaymentShape(inputs: number, outputs: number): LotusCostS
   return keyhashTransactionShape(inputs, Array.from({ length: outputs }, () => PLAIN_OUTPUT));
 }
 
-/** `C_tx` of the standard keyhash payment (1 input, 2 outputs: 287 bytes, 1,537 cost units). */
+/** `C_tx` of the standard keyhash payment (1 input, 2 outputs: 287 bytes, 830 cost units). */
 export function keyhashPaymentCost(inputs: number, outputs: number): bigint {
   return transactionCost(keyhashPaymentShape(inputs, outputs));
 }
@@ -254,14 +169,14 @@ export function keyhashPaymentCost(inputs: number, outputs: number): bigint {
 export function keyhashTransactionFee(
   inputCount: number,
   outputs: readonly LotusOutputSpec[],
-  rate: bigint
+  rate: LotusFeeRate
 ): bigint {
-  return networkFeeFor(keyhashTransactionShape(inputCount, outputs), rate);
+  return feeFor(keyhashTransactionShape(inputCount, outputs), rate);
 }
 
 /** The fee the wallet pays for the standard keyhash payment. */
-export function keyhashPaymentFee(inputs: number, outputs: number, rate: bigint): bigint {
-  return networkFeeFor(keyhashPaymentShape(inputs, outputs), rate);
+export function keyhashPaymentFee(inputs: number, outputs: number, rate: LotusFeeRate): bigint {
+  return feeFor(keyhashPaymentShape(inputs, outputs), rate);
 }
 
 // ---------------------------------------------------------------------------
@@ -271,6 +186,8 @@ export function keyhashPaymentFee(inputs: number, outputs: number, rate: bigint)
 export interface LotusFeeRate {
   /** Atoms per 1,000 cost units. */
   readonly atomsPerKcu: bigint;
+  readonly floorAtomsPerKcu: bigint;
+  readonly dustLimitAtoms: bigint;
   /** Height of the tip the rate was computed on. */
   readonly height: number;
 }
@@ -288,10 +205,10 @@ export class LotusFeeUnavailableError extends Error {
 /** The current rate from anything that can read it, or {@link LotusFeeUnavailableError}. */
 export async function requireLotusFeeRate(source: {
   feeRate(): Promise<LotusFeeRate | undefined>;
-}): Promise<bigint> {
+}): Promise<LotusFeeRate> {
   const rate = await source.feeRate();
-  if (!rate || rate.atomsPerKcu <= 0n) throw new LotusFeeUnavailableError();
-  return rate.atomsPerKcu;
+  if (!rate || !rate.atomsPerKcu || !rate.floorAtomsPerKcu || !rate.dustLimitAtoms) throw new LotusFeeUnavailableError();
+  return rate;
 }
 
 /** What the node said when it refused a transaction for paying less than the fee it requires. */
