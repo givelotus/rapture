@@ -236,6 +236,7 @@
       "network": "testnet",
       "caip2": "bip122:14027b3cbe7691fbfdc1630045e31ea2",
       "native_chain_id": null,
+      "lotus_signing_chain_id": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b",
       "allowed_proxy_capabilities": ["chronik"],
       "identity_probes": [
         {

@@ -72,6 +72,8 @@ describe("direct protocol registry projection", () => {
     "caip2",
     "nativeChainId",
     "native_chain_id",
+    "lotusSigningChainId",
+    "lotus_signing_chain_id",
     "allowedProxyCapabilities",
     "allowed_proxy_capabilities",
     "identityProbes",
@@ -140,6 +142,24 @@ describe("direct protocol registry projection", () => {
       "native ID",
       (doc: typeof source) => {
         row(doc).native_chain_id = "1.5";
+      },
+    ],
+    [
+      "missing Lotus testnet signing ID",
+      (doc: typeof source) => {
+        delete row(doc, "lotus-testnet").lotus_signing_chain_id;
+      },
+    ],
+    [
+      "zero Lotus testnet signing ID",
+      (doc: typeof source) => {
+        row(doc, "lotus-testnet").lotus_signing_chain_id = "0".repeat(64);
+      },
+    ],
+    [
+      "Lotus testnet signing ID on another row",
+      (doc: typeof source) => {
+        row(doc).lotus_signing_chain_id = row(doc, "lotus-testnet").lotus_signing_chain_id;
       },
     ],
     [

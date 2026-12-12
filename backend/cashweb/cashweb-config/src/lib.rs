@@ -50,6 +50,9 @@ pub struct ProtocolChainDescriptor {
     pub caip2: String,
     /// Optional native chain ID, represented as decimal text to avoid JSON integer limits.
     pub native_chain_id: Option<String>,
+    /// Lotus testnet signing chain ID in lowercase digest order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lotus_signing_chain_id: Option<String>,
     /// EVM only: the least gas price the network charges (its minimum base fee), in wei, as
     /// decimal text. With [`ProtocolChainRegistry::payment_floor_multiple`] it fixes the
     /// network's deterministic payment floor ([`protocol_payment_floor_wei`]). Absent: the
@@ -165,6 +168,21 @@ pub fn protocol_chain_registry() -> &'static ProtocolChainRegistry {
                 !chain.caip2.is_empty() && aliases.insert(chain.caip2.as_str()),
                 "empty or duplicate CAIP-2 alias"
             );
+            assert_eq!(
+                chain.lotus_signing_chain_id.is_some(),
+                chain.id == "lotus-testnet",
+                "only the Lotus testnet row must pin a Lotus signing chain ID"
+            );
+            if let Some(signing_chain_id) = &chain.lotus_signing_chain_id {
+                assert!(
+                    signing_chain_id.len() == 64
+                        && signing_chain_id
+                            .bytes()
+                            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+                        && signing_chain_id.bytes().any(|byte| byte != b'0'),
+                    "Lotus testnet requires a nonzero 32-byte signing chain ID in lowercase hex"
+                );
+            }
             assert!(!chain.allowed_proxy_capabilities.is_empty());
             assert_eq!(
                 chain

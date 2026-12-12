@@ -14,13 +14,17 @@ import {
   type LotusChainDescriptor,
 } from "@givelotus/lotus-wallet";
 import type { LotusIndexer } from "./chronik";
-import { parseLotusRecipient } from "./network";
+import { lotusChain, parseLotusRecipient } from "./network";
 import { LotusWallet, lotusNetworkOf, type LotusWalletStore } from "./wallet";
 
 /** Resolves the canonical `@givelotus/lotus-wallet` chain descriptor for a Lotus network. */
 export function lotusWalletChainDescriptor(chainIdentifier: string): LotusChainDescriptor {
   const network = lotusNetworkOf(chainIdentifier);
-  if (network === "testnet") return LOTUS_TESTNET;
+  if (network === "testnet") {
+    const { chainId, genesisHash } = lotusChain(network);
+    const { caip2 } = getChainRegistryEntry(chainIdentifier)!;
+    return Object.freeze({ ...LOTUS_TESTNET, chainId, genesisHash, caip2 });
+  }
   return network === "regtest" ? LOTUS_REGTEST : LOTUS_MAINNET;
 }
 
@@ -30,8 +34,7 @@ export function lotusWalletChainDescriptor(chainIdentifier: string): LotusChainD
  */
 export function asLotusWalletAdapter(wallet: LotusWallet): LotusWalletAdapter {
   const descriptor = lotusWalletChainDescriptor(wallet.chainIdentifier);
-  // CAIP-2 names the chain by its genesis block, which the protocol registry owns (a testnet
-  // reset changes it); the SDK descriptor supplies the unit and the signing identity.
+  // CAIP-2 follows the protocol registry, including for regtest.
   const caip2 = getChainRegistryEntry(wallet.chainIdentifier)?.caip2 ?? descriptor.caip2;
   return {
     family: "bitcoin",

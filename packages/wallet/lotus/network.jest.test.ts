@@ -38,6 +38,7 @@ function withPrefix(address: string, hrp: string): string {
 interface RegistryRow {
   readonly id: string;
   readonly caip2: string;
+  readonly lotus_signing_chain_id?: string;
   readonly identity_probes: ReadonlyArray<{
     readonly kind: string;
     readonly capability: string;
@@ -206,9 +207,8 @@ describe("Supported Lotus networks", () => {
     expect(storeFor).not.toHaveBeenCalled();
   });
 
-  it("takes the testnet's chain identity from the protocol registry, not from the SDK build", () => {
-    // The reset testnet (daemon lotus-v20.0.0-preview.1), as its node reports it: block one
-    // and the genesis block in the legacy block API's display order.
+  it("takes the pinned testnet identity from the protocol registry", () => {
+    // Block one and genesis are pinned in the legacy block API's display order.
     expect(registryTestnetBlock(1).hash).toBe(
       "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
     );
@@ -221,14 +221,53 @@ describe("Supported Lotus networks", () => {
     expect(lotusTestnetGenesis()).toBe(genesis);
     const chain = lotusChain("testnet");
     expect(chain.genesisHash).toBe(genesis);
+    expect(chain.identityProbes).toEqual(registryRow("lotus-testnet").identity_probes);
     expect(Object.isFrozen(chain)).toBe(true);
     expect(lotusChain("testnet")).toBe(chain);
     // CAIP-2 names the same genesis: its first 16 bytes in digest order.
     expect(registryRow("lotus-testnet").caip2).toBe(`bip122:${genesis.slice(0, 32)}`);
-    // A reset keeps the signing ChainID and the address parameters; those stay the SDK's.
-    expect(chain.chainId).toBe(LOTUS_TESTNET.chainId);
+    expect(chain.chainId).toBe(registryRow("lotus-testnet").lotus_signing_chain_id);
     expect(chain.address).toBe(LOTUS_TESTNET.address);
     expect(chain.protocolId).toBe("lotus-testnet");
+  });
+
+  it("uses a replacement registry genesis and signing ID together", () => {
+    const signingId = "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806";
+    const genesis = "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000";
+    const displayGenesis = "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150";
+    const caip2 = `bip122:${displayGenesis.slice(0, 32)}`;
+    // Use the staged genesis and signing ID to exercise the registry swap without admitting a chain.
+    const source = jest.requireActual<{ chains: RegistryRow[] }>("../../../docs/protocol/chains/v1.json");
+    jest.doMock("../../../docs/protocol/chains/v1.json", () => ({
+      ...source,
+      chains: source.chains.map((row) => {
+        if (row.id !== "lotus-testnet") return row;
+        return {
+          ...row,
+          caip2,
+          lotus_signing_chain_id: signingId,
+          identity_probes: row.identity_probes.map((probe) =>
+            probe.kind === "block-hash" && probe.height === 0
+              ? { ...probe, expected: displayGenesis }
+              : probe
+          ),
+        };
+      }),
+    }));
+    try {
+      jest.isolateModules(() => {
+        const network = jest.requireActual<typeof import("./network")>("./network");
+        const chain = jest.requireActual<typeof import("./chain")>("./chain");
+        expect(network.lotusChain("testnet")).toMatchObject({ chainId: signingId, genesisHash: genesis });
+        expect(chain.lotusWalletChainDescriptor("lotus-testnet")).toMatchObject({
+          chainId: signingId,
+          genesisHash: genesis,
+          caip2,
+        });
+      });
+    } finally {
+      jest.dontMock("../../../docs/protocol/chains/v1.json");
+    }
   });
 
 });

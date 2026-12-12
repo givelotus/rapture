@@ -257,24 +257,25 @@ blocks, both in the legacy block API's display order:
 - the genesis block (height 0): the relay requires it of the upstream too
   (`BitcoinChainAdapter::probe_chronik` checks every pinned block), a claim-link
   sweep checks it, and the wallet binds payment codes to it and requires the
-  node's Chronik status binding to report it (`lotusTestnetGenesis` in
+  node's Chronik status binding to report it (`configuredTestnetChain` in
   `packages/wallet/lotus/network.ts`, which converts it to digest order).
 
-`caip2` is `bip122:` followed by the first 16 bytes of the genesis block id in
-digest order. Native signing uses the testnet ChainID and address parameters
-from Nakamoto, which a reset of the chain keeps.
+For the currently pinned profile, `caip2` is `bip122:` followed by the first
+16 bytes of the genesis block id in digest order. The `lotus_signing_chain_id`
+is the 32-byte native signing ID in lowercase digest order. The wallet takes
+both the genesis and signing ID from this row. Nakamoto supplies the address
+and transaction encoding rules.
 
 Nothing else restates these blocks. A relay operator's
 `[[registry.bitcoin_proxy.chains]]` row for `lotus-testnet` names only
 `chronik_upstream_env`: `checkpoint_height` and `checkpoint_hash` are omitted
 for a row whose configured capabilities are all registry-pinned
 (`BitcoinProxyChainConf::checkpoint`), and a stated block that contradicts the
-registry is refused. The genesis and block-one probe compiled into the
-published `@givelotus/nakamoto` `LOTUS_TESTNET` descriptor are not read.
+registry is refused.
 
-When the testnet is reset onto a new genesis, change the two `expected` hashes
-and `caip2` in this row, regenerate the Solana WASM package (it embeds the
-whole file, see above), and rebuild and redeploy the relay, the web app and
+When admitting a reset, update the two `expected` hashes, `caip2`, and
+`lotus_signing_chain_id` together in this row. Regenerate the Solana WASM package
+(it embeds the whole file, see above), and rebuild and redeploy the relay, the web app and
 the bots from that revision. Read the hashes from the new node's Chronik
 (`GET /block/0`, `GET /block/1`; the block API prints them byte-reversed
 relative to the node's digest order). No relay configuration, client table or
