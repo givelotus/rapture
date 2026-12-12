@@ -16,6 +16,7 @@ import {
   NativeTransactionRefusedError,
   NativeTransactionSubmissionError,
 } from "../chain/chain-wallet";
+import { deriveClaimBearerDestination, sweepLotusClaimBearer } from "../claim-link";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusChain } from "./chain";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
@@ -114,6 +115,54 @@ suite("Lotus wallet on a real regtest node", () => {
     await alice.wallet.sendNative({ recipient: await bob.wallet.getReceiveAddress(), value: 2n * XPI });
     await node.mine(1);
     expect(await bob.wallet.getBalance()).toBe(5n * XPI);
+  }, 90_000);
+
+  it("sweeps only spendable claim coins from the configured chain and confirms the recipient amount", async () => {
+    const chainIdentifier = "lotus-regtest";
+    const seedBytes = Uint8Array.from(randomBytes(16));
+    const bearer = deriveClaimBearerDestination(seedBytes, chainIdentifier);
+    const recipient = await fresh();
+    const recipientAddress = (await recipient.wallet.getReceiveAddress()).raw;
+    const funded = 5n * XPI;
+    await node.fund(bearer.address, funded);
+    await node.mine(1, bearer.address);
+
+    let foreignGenesis = true;
+    const broadcast = jest.fn();
+    const claimIndexer = chronikLotusIndexer({
+      url: node.chronikUrl,
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path === "/broadcast-tx") broadcast();
+        const response = await fetch(input, init);
+        if (!foreignGenesis || !response.ok || !path.startsWith("/branches/")) return response;
+        const page = LotusProto.BranchQueryResponse.decode(new Uint8Array(await response.arrayBuffer()));
+        if (!page.snapshot) throw new Error("The disposable node returned no confirmed view");
+        page.snapshot.genesis = new Uint8Array(32).fill(0xff);
+        return new Response(Uint8Array.from(LotusProto.BranchQueryResponse.encode(page).finish()), {
+          headers: response.headers,
+        });
+      },
+    });
+    const sweep = () => sweepLotusClaimBearer({
+      seedBytes, chainIdentifier, recipientAddress, indexer: claimIndexer, checkpoint: node.checkpoint,
+    });
+
+    await expect(sweep()).rejects.toThrow(/confirmed index is on a different chain/);
+    expect(broadcast).not.toHaveBeenCalled();
+    foreignGenesis = false;
+    const fee = await paymentFee(1, 1);
+    const swept = await sweep();
+    expect(swept).toMatchObject({
+      status: "swept", inputCount: 1, observedBalanceAtomic: funded, feeAtomic: fee, sweptAmountAtomic: funded - fee,
+    });
+    if (swept.status !== "swept") throw new Error("The claim was not swept");
+    expect(await indexer.transactionState(swept.txid)).toBe("pending");
+    await node.mine(1);
+    expect(await indexer.transactionState(swept.txid)).toBe("confirmed");
+    expect(await recipient.wallet.getBalance()).toBe(funded - fee);
+    await expect(sweep()).resolves.toMatchObject({ status: "empty_or_swept" });
+    expect(broadcast).toHaveBeenCalledTimes(1);
   }, 90_000);
 
   it("restart mid-send: bytes recorded but never delivered are sent again unchanged; the payee is paid once", async () => {

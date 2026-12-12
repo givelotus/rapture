@@ -678,6 +678,33 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
           },
         })
 
+      it('stops before pricing or sending when the confirmed coin view is on another chain', async () => {
+        const chain = lotusChain('testnet')
+        const bearer = deriveClaimBearerDestination(fixedSeed16, 'lotus-testnet')
+        if (bearer.family !== 'bitcoin') throw new Error('expected a Lotus destination')
+        const wrongChain = new Error('Lotus Chronik confirmed index is on a different chain')
+        const indexer = {
+          blockHash: pinnedBlockHash,
+          readCoinSnapshot: jest.fn(async () => { throw wrongChain }),
+          listUnspent: jest.fn(async () => coins),
+          feeRate: jest.fn(async () => LOTUS_TEST_FEE_RATE),
+          broadcast: jest.fn(async () => undefined),
+        }
+
+        await expect(sweepLotusClaimBearer({
+          seedBytes: fixedSeed16,
+          chainIdentifier: 'lotus-testnet',
+          recipientAddress: recipient.address,
+          indexer,
+        })).rejects.toBe(wrongChain)
+        expect(indexer.readCoinSnapshot).toHaveBeenCalledWith(bearer.branchRoot, {
+          chainId: chain.chainId, genesis: chain.genesisHash,
+        })
+        expect(indexer.listUnspent).not.toHaveBeenCalled()
+        expect(indexer.feeRate).not.toHaveBeenCalled()
+        expect(indexer.broadcast).not.toHaveBeenCalled()
+      })
+
       it('is unavailable, signing nothing, when the node reports no rate', async () => {
         const broadcast = jest.fn(async () => undefined)
         await expect(

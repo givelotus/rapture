@@ -32,7 +32,12 @@ import {
   getChainRegistryEntry,
   type ChainRegistryEntry,
 } from '../chain/chains-registry'
-import { LotusBroadcastRefused, type LotusFeeRate, type LotusIndexer } from '../lotus/chronik'
+import {
+  LotusBroadcastRefused,
+  type LotusCoinReader,
+  type LotusFeeRate,
+  type LotusIndexer,
+} from '../lotus/chronik'
 import {
   keyhashPaymentFee,
   minimumPayment,
@@ -51,6 +56,7 @@ import {
   signKeyhashPayment,
   toHex,
   type KeyhashSpend,
+  type LotusChainBinding,
   type LotusNetwork,
 } from '../lotus/network'
 import {
@@ -324,6 +330,10 @@ export interface ClaimBlockCheckpoint {
 
 export interface LotusClaimSweepIndexer {
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>
+  readCoinSnapshot?(
+    root: string,
+    binding: LotusChainBinding,
+  ): Promise<Pick<LotusCoinReader, 'listUnspent' | 'tipHeight'>>
   broadcast(rawHex: string): Promise<void>
   blockHash?(height: number): Promise<string>
   tipHeight?(): Promise<number>
@@ -1469,23 +1479,26 @@ export async function sweepLotusClaimBearer(params: {
     throw new UnsupportedClaimChainError(params.chainIdentifier)
   }
 
-  const rawCoins = await params.indexer.listUnspent(bearerDest.branchRoot)
+  const reader = params.indexer.readCoinSnapshot
+    ? await params.indexer.readCoinSnapshot(bearerDest.branchRoot, binding)
+    : params.indexer
+  const rawCoins = await reader.listUnspent(bearerDest.branchRoot)
   const hasCoinbase = rawCoins.some(coin => coin.coinbase)
   let tipHeight: number | undefined
   if (hasCoinbase) {
-    if (typeof params.indexer.tipHeight !== 'function') {
+    if (typeof reader.tipHeight !== 'function') {
       throw new ClaimSweepVerificationError(
         'Lotus Chronik indexer must expose tipHeight() to validate coinbase maturity',
       )
     }
-    tipHeight = await params.indexer.tipHeight()
+    tipHeight = await reader.tipHeight()
   }
 
   const eligibleCoins = rawCoins.filter(coin => {
     if (coin.value <= 0n) return false
     const maybeSpent =
-      (coin as { readonly spent?: boolean }).spent === true ||
-      coin.spentBy !== undefined
+      ('spent' in coin && coin.spent === true) ||
+      ('spentBy' in coin && coin.spentBy !== undefined)
     if (maybeSpent) return false
     if (coin.coinbase) {
       if (
