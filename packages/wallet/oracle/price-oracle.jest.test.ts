@@ -72,9 +72,11 @@ describe('the rates computed once from the feed', () => {
     expect(unavailableOracleRates().rates).toEqual({})
   })
 
-  it('knows every wallet asset', () => {
-    expect(SUPPORTED_ASSETS).toContain('monad')
-    expect(SUPPORTED_ASSETS).toHaveLength(14)
+  it('recognizes Lotus amounts while the registry has only Lotus test networks', () => {
+    expect(SUPPORTED_ASSETS).toContain('lotus')
+    expect(priceAssetId('lotus')).toBeUndefined()
+    expect(computeOracleRates(inputs, T).rates.lotus).toBeUndefined()
+    expect(convertRawToAvu(1_500_000n, 'lotus', 2)).toBe(3)
   })
 })
 
