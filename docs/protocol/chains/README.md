@@ -274,7 +274,8 @@ for a row whose configured capabilities are all registry-pinned
 registry is refused.
 
 When admitting a reset, update the two `expected` hashes, `caip2`, and
-`lotus_signing_chain_id` together in this row. Regenerate the Solana WASM package
+`lotus_signing_chain_id` together in this row. Use the CAIP-2 identifier from
+the admitted Lotus profile. Regenerate the Solana WASM package
 (it embeds the whole file, see above), and rebuild and redeploy the relay, the web app and
 the bots from that revision. Read the hashes from the new node's Chronik
 (`GET /block/0`, `GET /block/1`; the block API prints them byte-reversed

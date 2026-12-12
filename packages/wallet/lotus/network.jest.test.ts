@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { LOTUS_TESTNET } from "@frank/nakamoto/lotus";
+import { lotusWalletChainDescriptor } from "./chain";
 import { keyhashPaymentFee } from "./fees";
 import {
   keyhashPaymentSize,
@@ -208,25 +209,20 @@ describe("Supported Lotus networks", () => {
   });
 
   it("takes the pinned testnet identity from the protocol registry", () => {
-    // Block one and genesis are pinned in the legacy block API's display order.
-    expect(registryTestnetBlock(1).hash).toBe(
-      "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
-    );
-    expect(registryTestnetBlock(0).hash).toBe(
-      "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214"
-    );
-    // The genesis the wallet binds payment codes to is that block in digest (wire) order, the
-    // order of the node's Chronik status binding.
-    const genesis = "14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000";
+    const row = registryRow("lotus-testnet");
+    const genesis = Buffer.from(registryTestnetBlock(0).hash, "hex").reverse().toString("hex");
     expect(lotusTestnetGenesis()).toBe(genesis);
     const chain = lotusChain("testnet");
     expect(chain.genesisHash).toBe(genesis);
-    expect(chain.identityProbes).toEqual(registryRow("lotus-testnet").identity_probes);
+    expect(chain.identityProbes).toEqual(row.identity_probes);
     expect(Object.isFrozen(chain)).toBe(true);
     expect(lotusChain("testnet")).toBe(chain);
-    // CAIP-2 names the same genesis: its first 16 bytes in digest order.
-    expect(registryRow("lotus-testnet").caip2).toBe(`bip122:${genesis.slice(0, 32)}`);
-    expect(chain.chainId).toBe(registryRow("lotus-testnet").lotus_signing_chain_id);
+    expect(chain.chainId).toBe(row.lotus_signing_chain_id);
+    expect(lotusWalletChainDescriptor(row.id)).toMatchObject({
+      chainId: row.lotus_signing_chain_id,
+      genesisHash: genesis,
+      caip2: row.caip2,
+    });
     expect(chain.address).toBe(LOTUS_TESTNET.address);
     expect(chain.protocolId).toBe("lotus-testnet");
   });

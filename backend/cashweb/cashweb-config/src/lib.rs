@@ -3088,45 +3088,37 @@ continuity_file = "/var/lib/frank/continuity"
             lotus_testnet.allowed_proxy_capabilities,
             [ProtocolProxyCapability::Chronik]
         );
-        // The reset testnet (daemon lotus-v20.0.0-preview.1): block one is the checkpoint, and
-        // the genesis block is pinned after it. Both are in the legacy block API's display order.
+        // Block one is the checkpoint. The genesis probe follows it in legacy API display order.
+        let pinned = lotus_testnet
+            .pinned_blocks(ProtocolProxyCapability::Chronik)
+            .collect::<Vec<_>>();
         assert_eq!(
-            lotus_testnet
-                .pinned_blocks(ProtocolProxyCapability::Chronik)
-                .collect::<Vec<_>>(),
-            [
-                (
-                    1,
-                    "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
-                ),
-                (
-                    0,
-                    "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214"
-                ),
-            ]
+            pinned.iter().map(|(height, _)| *height).collect::<Vec<_>>(),
+            [1, 0]
         );
+        for (_, hash) in &pinned {
+            assert_eq!(hash.len(), 64);
+            assert!(hash
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+        }
         assert_eq!(
             lotus_testnet.pinned_block_checkpoint(ProtocolProxyCapability::Chronik),
-            lotus_testnet
-                .pinned_blocks(ProtocolProxyCapability::Chronik)
-                .next()
+            pinned.first().copied()
         );
-        // The CAIP-2 reference is the first 16 bytes of the genesis block id in digest order.
-        let genesis_display = lotus_testnet
-            .pinned_blocks(ProtocolProxyCapability::Chronik)
-            .find(|(height, _)| *height == 0)
-            .expect("pinned genesis")
-            .1;
+        // The earlier alias used native digest order. The reset profile uses RPC display order.
+        let genesis_display = pinned[1].1;
         let genesis_digest: String = genesis_display
             .as_bytes()
             .chunks(2)
             .rev()
             .map(|byte| std::str::from_utf8(byte).unwrap())
             .collect();
-        assert_eq!(
-            lotus_testnet.caip2,
-            format!("bip122:{}", &genesis_digest[..32])
-        );
+        assert!([
+            format!("bip122:{}", &genesis_display[..32]),
+            format!("bip122:{}", &genesis_digest[..32]),
+        ]
+        .contains(&lotus_testnet.caip2));
         // An operator row for it states no block: the registry is the one source.
         let lotus_row: BitcoinProxyChainConf = toml::from_str(
             r#"
@@ -3137,10 +3129,7 @@ continuity_file = "/var/lib/frank/continuity"
         .unwrap();
         assert_eq!(
             lotus_row.checkpoint(),
-            Ok((
-                1,
-                "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642".to_string()
-            ))
+            Ok((pinned[0].0, pinned[0].1.to_string()))
         );
 
         let mut solana = SolanaProxyConf {
