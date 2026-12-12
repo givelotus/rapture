@@ -121,6 +121,24 @@ function statusBytes(...tail: number[]): Uint8Array {
   return Uint8Array.from([0x08, 0x01, 0x12, 0x05, 0x72, 0x65, 0x61, 0x64, 0x79, ...tail]);
 }
 
+function unsignedVarint(value: bigint): number[] {
+  const bytes = [];
+  while (value >= 0x80n) {
+    bytes.push(Number(value & 0x7fn) | 0x80);
+    value >>= 7n;
+  }
+  return [...bytes, Number(value)];
+}
+
+function encodeFeeStatus({ atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height }: LotusFeeRate): Uint8Array {
+  const rate = [
+    0x08, ...unsignedVarint(atomsPerKcu),
+    0x10, ...unsignedVarint(BigInt(height)),
+    0x18, ...unsignedVarint(floorAtomsPerKcu),
+  ];
+  return statusBytes(0x5a, ...unsignedVarint(BigInt(rate.length)), ...rate, 0x70, ...unsignedVarint(dustLimitAtoms));
+}
+
 describe("the fee rate in the node's status", () => {
   const feeField = [0x5a, 9, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09, 0x18, 0xd0, 0x0f];
   const dustField = [0x70, 0x90, 0x4e];
@@ -138,6 +156,30 @@ describe("the fee rate in the node's status", () => {
     expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x5a, 0x09, 0x08))).toThrow(/malformed/);
     expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x08))).toThrow(/malformed/);
     expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x0b))).toThrow(/malformed/);
+    expect(() => decodeLotusStatusFeeRate(statusBytes(...feeField, ...dustField, 0, 1))).toThrow(/malformed/);
+  });
+
+  it("preserves valid unsigned amounts and rejects overflow in every quote amount", () => {
+    const maximum = (1n << 64n) - 1n;
+    const quote = { atomsPerKcu: maximum, floorAtomsPerKcu: maximum, dustLimitAtoms: maximum, height: 1234 };
+    expect(decodeLotusStatusFeeRate(encodeFeeStatus(quote))).toEqual(quote);
+    const overflow = maximum + 2n;
+    for (const key of ["atomsPerKcu", "floorAtomsPerKcu", "dustLimitAtoms"] as const) {
+      expect(() => decodeLotusStatusFeeRate(encodeFeeStatus({ ...quote, [key]: overflow }))).toThrow(/malformed/);
+    }
+  });
+
+  (sharedPath ? it : it.skip)("reads every shared schema 9 quote from the wire", () => {
+    const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
+    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+    expect(vectors.rate_vectors.length).toBeGreaterThan(0);
+    for (const row of vectors.rate_vectors) {
+      const quote = {
+        atomsPerKcu: BigInt(row.rate_per_kcu), floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+        dustLimitAtoms: BigInt(row.dust_limit_atoms), height: 1234,
+      };
+      expect(decodeLotusStatusFeeRate(encodeFeeStatus(quote))).toEqual(quote);
+    }
   });
 
   it("is read from GET /status through the indexer", async () => {

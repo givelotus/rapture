@@ -96,9 +96,9 @@ export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | unde
     let value = 0n;
     for (let shift = 0n; shift < 70n; shift += 7n) {
       const byte = buffer[at++];
-      if (byte === undefined) throw malformed();
+      if (byte === undefined || (shift === 63n && byte > 1)) throw malformed();
       value |= BigInt(byte & 0x7f) << shift;
-      if ((byte & 0x80) === 0) return [BigInt.asUintN(64, value), at];
+      if ((byte & 0x80) === 0) return [value, at];
     }
     throw malformed();
   };
@@ -111,6 +111,7 @@ export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | unde
     while (at < buffer.length) {
       let tag: bigint;
       [tag, at] = varint(buffer, at);
+      if (tag < 8n || tag > 0xffff_ffffn) throw malformed();
       const field = Number(tag >> 3n);
       const wire = Number(tag & 7n);
       if (wire === 0) {
