@@ -207,7 +207,10 @@ export async function requireLotusFeeRate(source: {
   feeRate(): Promise<LotusFeeRate | undefined>;
 }): Promise<LotusFeeRate> {
   const rate = await source.feeRate();
-  if (!rate || !rate.atomsPerKcu || !rate.floorAtomsPerKcu || !rate.dustLimitAtoms) throw new LotusFeeUnavailableError();
+  if (!rate || !rate.atomsPerKcu || !rate.floorAtomsPerKcu || !rate.dustLimitAtoms ||
+      rate.floorAtomsPerKcu > rate.atomsPerKcu) {
+    throw new LotusFeeUnavailableError();
+  }
   return rate;
 }
 

@@ -164,7 +164,7 @@ export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | unde
     if (field === 2) height = value;
     if (field === 3) floorAtomsPerKcu = value;
   });
-  if (atomsPerKcu <= 0n || floorAtomsPerKcu <= 0n || dustLimitAtoms <= 0n) return undefined;
+  if (floorAtomsPerKcu <= 0n || floorAtomsPerKcu > atomsPerKcu || dustLimitAtoms <= 0n) return undefined;
   if (height > BigInt(Number.MAX_SAFE_INTEGER)) throw malformed();
   return { atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height: Number(height) };
 }

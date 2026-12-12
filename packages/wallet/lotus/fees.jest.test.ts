@@ -168,6 +168,12 @@ describe("the fee rate in the node's status", () => {
     expect(decodeLotusStatusFeeRate(statusBytes(0x5a, 0x06, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09, ...dustField))).toBeUndefined();
   });
 
+  it("refuses a fee floor above the published relay rate", async () => {
+    const quote = { ...rates(8000n, 1234), floorAtomsPerKcu: 8001n };
+    expect(decodeLotusStatusFeeRate(encodeFeeStatus(quote))).toBeUndefined();
+    await expect(requireLotusFeeRate({ feeRate: async () => quote })).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+  });
+
   it("refuses bytes that are not a status", () => {
     expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x5a, 0x09, 0x08))).toThrow(/malformed/);
     expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x08))).toThrow(/malformed/);
