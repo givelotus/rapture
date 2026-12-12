@@ -262,12 +262,17 @@ impl BitcoinChainAdapter {
         Ok(())
     }
 
-    /// Broadcast a raw transaction via the first verified Chronik upstream's `POST /broadcast-tx`.
+    /// Broadcast a validated transaction via a verified Chronik upstream's `POST /broadcast-tx`.
+    /// An accepted response must identify the expected transaction in wire byte order.
     ///
     /// Treats `txn-already-known`, `txn-already-in-mempool`, and `transaction already in block chain`
     /// idempotently as [`ChronikBroadcastOutcome::AlreadyKnown`], and flags `txn-mempool-conflict`
     /// as a definitive conflict refusal.
-    pub async fn chronik_broadcast_tx(&self, raw_tx: &[u8]) -> ChronikBroadcastOutcome {
+    pub async fn chronik_broadcast_tx(
+        &self,
+        raw_tx: &[u8],
+        expected_txid: [u8; 32],
+    ) -> ChronikBroadcastOutcome {
         let urls = self.chronik.verified_urls();
         if urls.is_empty() {
             return ChronikBroadcastOutcome::Unavailable(format!(
@@ -320,9 +325,14 @@ impl BitcoinChainAdapter {
             if status.is_success() {
                 match proto::BroadcastTxResponse::decode(bytes.as_ref()) {
                     Ok(decoded) if decoded.txid.len() == 32 => {
-                        let mut txid = [0u8; 32];
-                        txid.copy_from_slice(&decoded.txid);
-                        return ChronikBroadcastOutcome::Accepted { txid };
+                        if decoded.txid.as_slice() != expected_txid {
+                            return ChronikBroadcastOutcome::Unavailable(
+                                "Chronik returned a different transaction ID".to_owned(),
+                            );
+                        }
+                        return ChronikBroadcastOutcome::Accepted {
+                            txid: expected_txid,
+                        };
                     }
                     _ => {
                         last_err = "Chronik returned malformed BroadcastTxResponse".to_owned();
@@ -541,7 +551,7 @@ pub enum ChronikBroadcastOutcome {
         /// True when the refusal indicates a mempool conflict or missing/spent input.
         is_conflict: bool,
     },
-    /// Upstream unavailable or timed out (retryable).
+    /// Submission result could not be established (retryable).
     Unavailable(String),
 }
 

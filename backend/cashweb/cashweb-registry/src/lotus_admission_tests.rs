@@ -89,6 +89,7 @@ struct MockChronikState {
 #[derive(Clone)]
 enum MockBroadcastMode {
     Accept([u8; 32]),
+    AcceptSubmitted,
     AlreadyKnown(&'static str),
     Conflict(&'static str),
     Refused(&'static str),
@@ -119,13 +120,21 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
     let app = Router::new()
         .route(
             "/broadcast-tx",
-            post(move |_body: axum::body::Bytes| {
+            post(move |body: axum::body::Bytes| {
                 let state = broadcast_state.clone();
                 async move {
                     state.broadcast_calls.fetch_add(1, Ordering::SeqCst);
                     let mode = state.broadcast_mode.lock().unwrap().clone();
                     match mode {
-                        MockBroadcastMode::Accept(txid) => {
+                        MockBroadcastMode::Accept(_) | MockBroadcastMode::AcceptSubmitted => {
+                            let txid = if let MockBroadcastMode::Accept(txid) = mode {
+                                txid
+                            } else {
+                                let request = proto::BroadcastTxRequest::decode(body).unwrap();
+                                decode_lotus_tx(&request.raw_tx, LOTUS_TESTNET_CHAIN_ID)
+                                    .unwrap()
+                                    .txid
+                            };
                             let body = proto::BroadcastTxResponse {
                                 txid: txid.to_vec(),
                             }
@@ -301,25 +310,34 @@ async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utx
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
     let adapter = BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![url.clone()]);
+    let expected_txid = [0xab; 32];
 
     // 1. Accepted broadcast
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept([0xab; 32]);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(expected_txid);
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
-        ChronikBroadcastOutcome::Accepted { txid: [0xab; 32] }
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
+        ChronikBroadcastOutcome::Accepted {
+            txid: expected_txid
+        }
     );
 
     // 2. Idempotent txn-already-known and txn-already-in-mempool
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
         ChronikBroadcastOutcome::AlreadyKnown
     );
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-in-mempool");
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
         ChronikBroadcastOutcome::AlreadyKnown
     );
 
@@ -327,7 +345,9 @@ async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utx
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
         ChronikBroadcastOutcome::Refused {
             reason: "txn-mempool-conflict".into(),
             is_conflict: true,
@@ -1263,14 +1283,14 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     let url = spawn_mock_chronik(state.clone()).await;
     let adapter = BitcoinChainAdapter::assume_verified(network, vec![], vec![url.clone()]);
     let claim = Claim {
-        request: input.request,
-        policy: input.policy,
+        request: input.request.clone(),
+        policy: input.policy.clone(),
         delivered_at: 1_700_000_000_000,
     };
 
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     assert_eq!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Accepted
     );
     assert_eq!(
@@ -1281,7 +1301,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
     assert_eq!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Accepted
     );
     assert_eq!(
@@ -1292,7 +1312,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
     assert!(matches!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Refused {
             reason: "mempool_conflict",
             ..
@@ -1308,7 +1328,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Refused("400: broadcast failed: min relay fee not met");
     assert!(matches!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Refused {
             reason: "payment_refused",
             ..
@@ -1317,7 +1337,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
 
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Unavailable;
     assert!(matches!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Unavailable(_)
     ));
 
@@ -1495,7 +1515,35 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         .unwrap()
         .is_none());
 
-    // (d) Chronik Accepted -> Admitted & stored in `registry.canonical_dm()`.
+    // (d) A success reply naming a different transaction leaves admission open for retry.
+    let mut unrelated_txid = decoded.txid;
+    unrelated_txid[0] ^= 1;
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(unrelated_txid);
+    let mismatched = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &dm_server,
+        gated_req.clone(),
+        &recipient_current,
+        None,
+        &gated_principals,
+        network,
+        0,
+        546,
+        546,
+        Some(&adapter),
+        None,
+    )
+    .await;
+    assert!(matches!(
+        mismatched,
+        Err(crate::evm_mailbox::CanonicalError::Unavailable)
+    ));
+    assert!(dm_registry
+        .canonical_dm()
+        .find_request(&gated_req)
+        .unwrap()
+        .is_none());
+
+    // (e) The same request can be admitted and stored once Chronik returns its ID.
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
         &dm_server,
@@ -2729,8 +2777,7 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
             None,
         )
         .unwrap();
-    let decoded_burn = decode_lotus_tx(&burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_burn.txid);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
     runtime.check_funded(&verified).await.unwrap();
     assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 2);
 
@@ -2738,6 +2785,7 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
     let mirrored = runtime
         .verify_mirrored_lotus_burn(&group_id, &envelope, &burn_wire)
         .unwrap();
+    let decoded_burn = decode_lotus_tx(&burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
     assert_eq!(mirrored.txid.0, decoded_burn.txid);
     assert_eq!(mirrored.burn_atoms, 2_000);
 }
@@ -3046,8 +3094,7 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
             },
         ],
     );
-    let decoded_b = decode_lotus_tx(&burn_b, LOTUS_TESTNET_CHAIN_ID).unwrap();
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_b.txid);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
     let accepted = app_b
         .oneshot(
             Request::builder()

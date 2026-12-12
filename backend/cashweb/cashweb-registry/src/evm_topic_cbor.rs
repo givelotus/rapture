@@ -574,19 +574,27 @@ fn check_lotus_topic_burn_before_broadcast(
 pub(crate) async fn hand_lotus_forum_event_to_node(
     adapter: &crate::chains::BitcoinChainAdapter,
     event: &TopicEvent,
+    checked: &CheckedTopicBurn,
     wait: std::time::Duration,
 ) -> Vec<Handoff> {
     use crate::chains::bitcoin::ChronikBroadcastOutcome;
-    let sends = event.burn_txs().iter().map(|raw| async move {
-        match tokio::time::timeout(wait, adapter.chronik_broadcast_tx(raw)).await {
-            Ok(
-                ChronikBroadcastOutcome::Accepted { .. } | ChronikBroadcastOutcome::AlreadyKnown,
-            ) => Handoff::Accepted,
-            Ok(ChronikBroadcastOutcome::Refused { reason, .. }) => Handoff::Refused(reason),
-            Ok(ChronikBroadcastOutcome::Unavailable(reason)) => Handoff::Unknown(reason),
-            Err(_) => Handoff::Unknown("no answer from the Chronik node in time".to_owned()),
-        }
-    });
+    let sends = event
+        .burn_txs()
+        .iter()
+        .zip(&checked.members)
+        .map(|(raw, member)| async move {
+            match tokio::time::timeout(wait, adapter.chronik_broadcast_tx(raw, member.tx_hash.0))
+                .await
+            {
+                Ok(
+                    ChronikBroadcastOutcome::Accepted { .. }
+                    | ChronikBroadcastOutcome::AlreadyKnown,
+                ) => Handoff::Accepted,
+                Ok(ChronikBroadcastOutcome::Refused { reason, .. }) => Handoff::Refused(reason),
+                Ok(ChronikBroadcastOutcome::Unavailable(reason)) => Handoff::Unknown(reason),
+                Err(_) => Handoff::Unknown("no answer from the Chronik node in time".to_owned()),
+            }
+        });
     futures::future::join_all(sends).await
 }
 
