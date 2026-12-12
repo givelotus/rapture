@@ -10,7 +10,7 @@
  * The faucet is a public test key whose native coinbases the node mines; `fund` pays from a
  * matured coinbase with a native v7 transaction built through @frank/nakamoto and mines a block.
  */
-import { spawn, spawnSync, type ChildProcess } from "child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "child_process";
 import { existsSync, mkdtempSync, rmSync } from "fs";
 import { createServer } from "net";
 import { tmpdir } from "os";
@@ -81,6 +81,8 @@ export async function bindWalletToRegtestGenesis(node: LotusRegtest): Promise<vo
 }
 
 export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
+  const help = execFileSync(lotusd, ["-help-debug"], { encoding: "utf8", timeout: 10_000 });
+  const launchArgs = /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help) ? ["-regtestlaunchissuance=1"] : [];
   const dir = mkdtempSync(join(tmpdir(), "frank-lotus-regtest-"));
   const [rpcPort, chronikPort, p2pPort] = [await freePort(), await freePort(), await freePort()];
   const child: ChildProcess = spawn(
@@ -92,7 +94,7 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       "-listen=0",
       "-networkactive=0",
       "-gbtwithoutpeers=1",
-      "-regtestlaunchissuance=1",
+      ...launchArgs,
       "-acceptnonstdtxn=0",
       `-port=${p2pPort}`,
       "-rpcuser=frank",
@@ -177,10 +179,12 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       await rpc("generatetoaddress", [blocks, address]);
       await waitIndexed();
     };
-    await mine(COINBASE_MATURITY + 40);
-    const checkpointHash = await rpc<string>("getblockhash", [1]);
     /** The node's relay fee rate now (atoms per 1,000 cost units); throws when it reports none. */
     const feeRate = () => requireLotusFeeRate(chronikLotusIndexer({ url: chronikUrl }));
+    await waitIndexed();
+    await feeRate();
+    await mine(COINBASE_MATURITY + 40);
+    const checkpointHash = await rpc<string>("getblockhash", [1]);
     const fund = async (address: string, atoms: bigint) => {
       const tip = await rpc<number>("getblockcount");
       const records: LotusOutputRecord[] = [];
