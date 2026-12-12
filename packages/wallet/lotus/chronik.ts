@@ -19,6 +19,7 @@ import {
   ChronikBroadcastRefusedError,
   ChronikClient,
   ChronikHttpError,
+  LotusProto,
   type LotusOutputRecord,
 } from "@givelotus/chronik-client";
 
@@ -287,7 +288,19 @@ export function chronikLotusIndexer(params: {
       const contentType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim();
       if (contentType.toLowerCase() !== "application/x-protobuf")
         throw new Error("Lotus Chronik returned a status that is not Protobuf");
-      return decodeLotusStatusFeeRate(new Uint8Array(await response.arrayBuffer()));
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const quote = decodeLotusStatusFeeRate(bytes);
+      if (!quote) return undefined;
+      const { authoritativeAnchor } = LotusProto.LotusStatusResponse.decode(bytes);
+      // The node reads the rate and its authoritative tip separately. A block between
+      // those reads can leave the reply carrying a quote for the previous height.
+      if (
+        authoritativeAnchor?.blockId.length !== 32 ||
+        authoritativeAnchor.height !== BigInt(quote.height)
+      ) {
+        return undefined;
+      }
+      return quote;
     },
   };
 }

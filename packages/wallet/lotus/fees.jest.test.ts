@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { decodeLotusTransaction, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
+import { LotusProto } from "@givelotus/chronik-client";
 
 import { NativeFeeExceededError, NativeTransactionRefusedError } from "../chain/chain-wallet";
 import { describeWalletFailure } from "../wallet-failure";
@@ -142,6 +143,21 @@ function encodeFeeStatus({ atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height
 describe("the fee rate in the node's status", () => {
   const feeField = [0x5a, 9, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09, 0x18, 0xd0, 0x0f];
   const dustField = [0x70, 0x90, 0x4e];
+  const tip = (height: bigint): LotusProto.LotusAnchor => ({
+    height,
+    blockId: new Uint8Array(32).fill(1),
+  });
+  const statusAtTip = (authoritativeAnchor?: LotusProto.LotusAnchor, indexedAnchor = authoritativeAnchor) => {
+    const status = {
+      ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+      ready: authoritativeAnchor !== undefined && indexedAnchor?.height === authoritativeAnchor.height,
+      authoritativeAnchor,
+      indexedAnchor,
+    };
+    return Uint8Array.from([
+      ...LotusProto.LotusStatusResponse.encode(status).finish(), ...feeField, ...dustField,
+    ]);
+  };
   it("decodes both rates and the dust limit together", () => {
     expect(decodeLotusStatusFeeRate(statusBytes(...feeField, ...dustField))).toEqual(rates(8000n, 1234));
     expect(decodeLotusStatusFeeRate(statusBytes(...dustField, ...feeField))).toEqual(rates(8000n, 1234));
@@ -188,7 +204,7 @@ describe("the fee rate in the node's status", () => {
       new Response(Uint8Array.from(bytes), { status, headers: { "content-type": type } });
     const fetch = jest
       .fn()
-      .mockResolvedValueOnce(reply(statusBytes(...feeField, ...dustField)))
+      .mockResolvedValueOnce(reply(statusAtTip(tip(1234n))))
       .mockResolvedValueOnce(reply(statusBytes()))
       .mockResolvedValueOnce(reply(new Uint8Array(), 502))
       .mockResolvedValueOnce(reply(new TextEncoder().encode("{}"), 200, "application/json"));
@@ -207,6 +223,24 @@ describe("the fee rate in the node's status", () => {
       LotusFeeUnavailableError
     );
     await expect(requireLotusFeeRate({ feeRate: async () => rates(8000n, 1) })).resolves.toEqual(rates(8000n, 1));
+  });
+
+  it("only prices from a quote for the authoritative tip in the same reply", async () => {
+    const fetch = jest.fn();
+    const indexer = chronikLotusIndexer({ url: "https://relay.example/chronik", fetch });
+    const reply = (body: Uint8Array) => new Response(Uint8Array.from(body), {
+      headers: { "content-type": "application/x-protobuf" },
+    });
+    fetch.mockResolvedValueOnce(reply(statusAtTip(tip(1235n), tip(1234n))));
+    fetch.mockResolvedValueOnce(reply(statusAtTip()));
+    fetch.mockResolvedValueOnce(reply(statusAtTip({ height: 1234n, blockId: new Uint8Array() })));
+    fetch.mockResolvedValueOnce(reply(statusAtTip(tip(1234n), tip(1233n))));
+
+    await expect(requireLotusFeeRate(indexer)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    await expect(indexer.feeRate()).resolves.toBeUndefined();
+    await expect(indexer.feeRate()).resolves.toBeUndefined();
+    await expect(indexer.feeRate()).resolves.toEqual(rates(8000n, 1234));
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 });
 

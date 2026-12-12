@@ -8,7 +8,7 @@
 import { randomBytes } from "crypto";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { KEY_TYPE } from "@frank/codec";
-import { ChronikClient } from "@givelotus/chronik-client";
+import { ChronikClient, LotusProto } from "@givelotus/chronik-client";
 import { secp256k1 } from "@noble/curves/secp256k1";
 
 import {
@@ -27,7 +27,7 @@ import {
   type LotusRegtest,
 } from "./lotusd-regtest.testutil";
 import { lotusPaymentOutputs } from "./commitment";
-import { keyhashPaymentFee, keyhashTransactionFee } from "./fees";
+import { keyhashPaymentFee, keyhashTransactionFee, LotusFeeUnavailableError } from "./fees";
 import * as lotusNetwork from "./network";
 import { LotusStampPayer } from "./stamp-payer";
 import {
@@ -461,9 +461,42 @@ suite("Lotus wallet on a real regtest node", () => {
           }).secret,
       });
       await node.fund((await sender.wallet.getReceiveAddress()).raw, 3n * XPI);
-      const stamp = await new LotusStampPayer(sender.wallet).payStamp({
-        stampKey, sharedPoint, childIndex: 0, valueAtoms: 2n * XPI, broadcast: true,
+      const previousQuote = await node.feeRate();
+      await node.mine(1);
+      expect((await node.feeRate()).height).toBe(previousQuote.height + 1);
+
+      let usePreviousQuote = true;
+      const broadcast = jest.fn();
+      const indexWithQuoteRace = chronikLotusIndexer({
+        url: node.chronikUrl,
+        fetch: async (input, init) => {
+          const path = String(input);
+          if (path.endsWith("/broadcast-tx")) broadcast();
+          const response = await fetch(input, init);
+          if (!usePreviousQuote || !path.endsWith("/status") || !response.ok) return response;
+
+          // Model a block arriving between the node's fee read and tip observation.
+          const status = LotusProto.LotusStatusResponse.decode(new Uint8Array(await response.arrayBuffer()));
+          const writer = LotusProto.LotusStatusResponse.encode(status);
+          writer.uint32(90).fork()
+            .uint32(8).uint64(previousQuote.atomsPerKcu)
+            .uint32(16).uint64(BigInt(previousQuote.height))
+            .uint32(24).uint64(previousQuote.floorAtomsPerKcu)
+            .join();
+          writer.uint32(112).uint64(previousQuote.dustLimitAtoms);
+          return new Response(Uint8Array.from(writer.finish()), { headers: response.headers });
+        },
       });
+      const spendingWallet = await open(sender.seed, sender.store, indexWithQuoteRace);
+      const payer = new LotusStampPayer(spendingWallet);
+      const payment = { stampKey, sharedPoint, childIndex: 0, valueAtoms: 2n * XPI, broadcast: true };
+      await expect(payer.payStamp(payment)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+      expect(spendingWallet.pendingSends()).toEqual([]);
+      expect(broadcast).not.toHaveBeenCalled();
+
+      usePreviousQuote = false;
+      const stamp = await payer.payStamp(payment);
+      expect(broadcast).toHaveBeenCalledTimes(1);
       await node.mine(1);
       expect(await indexer.transactionState(stamp.txid)).toBe("confirmed");
       await recipient.claimReceivedStamp({
