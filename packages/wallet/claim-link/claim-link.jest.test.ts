@@ -501,7 +501,6 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         throw new Error('expected lotus destinations')
       }
 
-      const broadcastRawHexes: string[] = []
       const mockIndexer = {
         blockHash: jest.fn(pinnedBlockHash),
         tipHeight: jest.fn(async () => 250),
@@ -531,9 +530,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
             },
           ]
         }),
-        broadcast: jest.fn(async (rawHex: string) => {
-          broadcastRawHexes.push(rawHex)
-        }),
+        broadcast: jest.fn(async () => undefined),
         feeRate: jest.fn(async () => ({
           ...LOTUS_TEST_FEE_RATE,
           height: 250,
@@ -561,7 +558,8 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       expect(result.observedBalanceAtomic).toBe(5_000_000n)
       expect(result.feeAtomic).toBe(expectedFee)
       expect(result.sweptAmountAtomic).toBe(5_000_000n - expectedFee)
-      expect(broadcastRawHexes).toEqual([result.rawTxHex])
+      expect(mockIndexer.broadcast).toHaveBeenCalledTimes(1)
+      expect(mockIndexer.broadcast).toHaveBeenCalledWith(result.rawTxHex, result.txid)
 
       // Decode the raw Lotus v7 transaction via @frank/nakamoto/lotus and verify txid & recipient branch root
       const rawBytes = fromHex(result.rawTxHex)

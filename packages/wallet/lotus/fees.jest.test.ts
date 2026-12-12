@@ -441,9 +441,9 @@ describe("LotusWallet and the node's fee", () => {
     // The node moved to a new tip between the quote and the broadcast.
     const broadcast = node.broadcasts;
     const original = wallet["indexer"].broadcast;
-    wallet["indexer"].broadcast = async (raw) => {
+    wallet["indexer"].broadcast = async (raw, txid) => {
       node.rate = rates(16_000n, 201);
-      return original(raw);
+      return original(raw, txid);
     };
     const failure = await wallet.sendNative({ recipient, value, maxFee: reviewed }).catch((e) => e);
     expect(failure).toBeInstanceOf(NativeFeeExceededError);

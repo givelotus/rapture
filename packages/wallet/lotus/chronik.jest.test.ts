@@ -61,17 +61,22 @@ test("distinguishes a mempool transaction, confirmation, and a failed upstream",
   await expect(indexer.transactionState(txid)).rejects.toThrow("HTTP 502");
 });
 
-test("preserves broadcast refusal and keeps ambiguous replies separate", async () => {
+test("matches the broadcast response to the signed transaction and keeps uncertain replies separate from refusals", async () => {
   const fetch = jest
     .fn()
     .mockResolvedValueOnce(protobuf(BroadcastTxResponse.encode({ txid: fromHex(txid) }).finish()))
+    .mockResolvedValueOnce(
+      protobuf(BroadcastTxResponse.encode({ txid: fromHex(legacyChronikTxid(txid)) }).finish())
+    )
+    .mockResolvedValueOnce(
+      protobuf(BroadcastTxResponse.encode({ txid: new Uint8Array(31) }).finish())
+    )
     .mockResolvedValueOnce(
       protobuf(ChronikError.encode({ msg: "min relay fee not met" }).finish(), 400)
     )
     .mockResolvedValue(new Response(null, { status: 502 }));
   const indexer = chronikLotusIndexer({ url: base, fetch });
-
-  await expect(indexer.broadcast("0123")).resolves.toBeUndefined();
+  await expect(indexer.broadcast("0123", txid)).resolves.toBeUndefined();
   const [path, request] = fetch.mock.calls[0];
   expect(path).toBe(`${base}/broadcast-tx`);
   expect(request).toMatchObject({
@@ -79,8 +84,10 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
     headers: expect.objectContaining({ "content-type": "application/x-protobuf" }),
   });
   expect(BroadcastTxRequest.decode(request.body).rawTx).toEqual(fromHex("0123"));
-  await expect(indexer.broadcast("0123")).rejects.toBeInstanceOf(LotusBroadcastRefused);
-  await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("different broadcast transaction ID");
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("invalid broadcast response");
+  await expect(indexer.broadcast("0123", txid)).rejects.toBeInstanceOf(LotusBroadcastRefused);
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("HTTP 502");
 });
 
 test("keeps pages and different wallet branches on one confirmed view", async () => {

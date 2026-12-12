@@ -71,8 +71,8 @@ export interface LotusIndexer extends LotusCoinReader {
   readCoinSnapshot?(root: string, binding?: LotusChainBinding): Promise<LotusCoinSnapshot>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
-  /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
-  broadcast(rawHex: string): Promise<void>;
+  /** Submit the signed bytes and verify the reply against their wire-order transaction ID. */
+  broadcast(rawHex: string, expectedTxid: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
   /**
@@ -271,11 +271,15 @@ export function chronikLotusIndexer(params: {
         throw err;
       }
     },
-    async broadcast(rawHex) {
+    async broadcast(rawHex, expectedTxid) {
+      const displayTxid = legacyChronikTxid(expectedTxid);
       try {
         const result = await client.broadcastTx(rawHex);
         if (!/^[0-9a-f]{64}$/i.test(result.txid)) {
           throw new Error("Lotus Chronik returned an invalid broadcast response");
+        }
+        if (result.txid.toLowerCase() !== displayTxid) {
+          throw new Error("Lotus Chronik returned a different broadcast transaction ID");
         }
       } catch (err) {
         if (err instanceof ChronikBroadcastRefusedError) {

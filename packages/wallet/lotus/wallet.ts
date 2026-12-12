@@ -1080,7 +1080,7 @@ export class LotusWallet implements NativeWalletHandle {
     const transaction: ChainTransaction = { txHash: signed.txid, rawTransactions: [signed.raw] };
     try {
       await params.onSigned?.(transaction);
-      await this.indexer.broadcast(signed.raw);
+      await this.indexer.broadcast(signed.raw, signed.txid);
     } catch (reason) {
       if (!(reason instanceof LotusBroadcastRefused)) {
         this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
@@ -1231,7 +1231,7 @@ export class LotusWallet implements NativeWalletHandle {
       };
       try {
         await params.onSigned?.(transaction);
-        await this.indexer.broadcast(result.raw);
+        await this.indexer.broadcast(result.raw, result.txid);
       } catch (reason) {
         if (!(reason instanceof LotusBroadcastRefused)) {
           this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
@@ -1517,7 +1517,7 @@ export class LotusWallet implements NativeWalletHandle {
         // dropped by `finishPending()` while the relay flow owns exposure/refusal.
         if (send.relayManaged) continue;
         try {
-          await this.indexer.broadcast(send.raw);
+          await this.indexer.broadcast(send.raw, send.txid);
         } catch (reason) {
           if (!(reason instanceof LotusBroadcastRefused)) throw reason;
           // The node lacks it and refuses it: one of its coins was spent elsewhere (or it can

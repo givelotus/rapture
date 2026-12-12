@@ -334,7 +334,7 @@ export interface LotusClaimSweepIndexer {
     root: string,
     binding: LotusChainBinding,
   ): Promise<Pick<LotusCoinReader, 'listUnspent' | 'tipHeight'>>
-  broadcast(rawHex: string): Promise<void>
+  broadcast: LotusIndexer['broadcast']
   blockHash?(height: number): Promise<string>
   tipHeight?(): Promise<number>
   /** The node's current relay fee rate; `undefined` when it reports none. */
@@ -1581,7 +1581,7 @@ export async function sweepLotusClaimBearer(params: {
         outputs,
       })
       try {
-        await params.indexer.broadcast(signed.raw)
+        await params.indexer.broadcast(signed.raw, signed.txid)
       } catch (error) {
         const refusal =
           error instanceof LotusBroadcastRefused

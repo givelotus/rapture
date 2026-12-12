@@ -8,7 +8,7 @@
 import { randomBytes } from "crypto";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { KEY_TYPE } from "@frank/codec";
-import { ChronikClient, LotusProto } from "@givelotus/chronik-client";
+import { ChronikClient, CoreProto, LotusProto } from "@givelotus/chronik-client";
 import { secp256k1 } from "@noble/curves/secp256k1";
 
 import {
@@ -115,6 +115,41 @@ suite("Lotus wallet on a real regtest node", () => {
     await alice.wallet.sendNative({ recipient: await bob.wallet.getReceiveAddress(), value: 2n * XPI });
     await node.mine(1);
     expect(await bob.wallet.getBalance()).toBe(5n * XPI);
+  }, 90_000);
+
+  it("keeps an accepted payment pending when the broadcast reply reports a different ID", async () => {
+    const wrongReply = chronikLotusIndexer({
+      url: node.chronikUrl,
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        if (!response.ok || new URL(String(input)).pathname !== "/broadcast-tx") return response;
+        const { txid } = CoreProto.BroadcastTxResponse.decode(new Uint8Array(await response.arrayBuffer()));
+        txid[0] = txid[0]! ^ 1;
+        return new Response(Uint8Array.from(CoreProto.BroadcastTxResponse.encode({ txid }).finish()), {
+          headers: response.headers,
+        });
+      },
+    });
+    const sender = await open(Uint8Array.from(randomBytes(32)), memoryLotusWalletStore(), wrongReply);
+    const { wallet: receiver } = await fresh();
+    const recipient = await receiver.getReceiveAddress();
+    await node.fund((await sender.getReceiveAddress()).raw, 10n * XPI);
+    const value = 4_567_891n;
+    const fee = await paymentFee(1, 2);
+    const failure = await sender.sendNative({ recipient, value }).catch((error: unknown) => error);
+    if (!(failure instanceof NativeTransactionSubmissionError)) throw new Error("Expected submission uncertainty");
+    expect(failure.reason).toEqual(new Error("Lotus Chronik returned a different broadcast transaction ID"));
+    const { txHash, rawTransactions } = failure.transaction;
+    expect(sender.pendingSends()).toEqual([
+      expect.objectContaining({ txid: txHash, raw: rawTransactions![0] }),
+    ]);
+    expect(await indexer.transactionState(txHash)).toBe("pending");
+
+    await node.mine(1);
+    expect(await indexer.transactionState(txHash)).toBe("confirmed");
+    expect(await receiver.getBalance()).toBe(value);
+    expect(await sender.getBalance()).toBe(10n * XPI - value - fee);
+    expect(sender.pendingSends()).toEqual([]);
   }, 90_000);
 
   it("sweeps only spendable claim coins from the configured chain and confirms the recipient amount", async () => {
@@ -366,7 +401,7 @@ suite("Lotus wallet on a real regtest node", () => {
     expect(exposed).toBeDefined();
     expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
     // Rebroadcasting the same bytes is an idempotent acknowledgment of the known payment.
-    await expect(indexer.broadcast(exposed!)).resolves.toBeUndefined();
+    await expect(indexer.broadcast(exposed!, sent.txHash)).resolves.toBeUndefined();
     const fee = await paymentFee(1, 2);
     expect(await alice.wallet.getBalance()).toBe(4n * XPI - XPI - fee);
     // The confirmation clears the journal and permanently consumes its input.
