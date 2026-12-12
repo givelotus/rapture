@@ -2,9 +2,8 @@
  * A Lotus regtest network: one real `lotusd -regtest` (with
  * Chronik) on free local ports, with a faucet and a block driver.
  *
- * The node is LOTUSD_BIN (Lotus publishes no release; for example
- * `<lotus>/daemon/.build/lotusd`). It is only ever started with `-regtest`: Lotus
- * native transactions exist only there (docs/plans/lotus-base).
+ * LOTUSD_BIN points to a Chronik-enabled node executable. The demo starts
+ * it in isolated regtest with launch rules and standard transactions.
  *
  * The faucet is the public test key whose native coinbases the node mines (scalar 7, as in
  * packages/wallet/lotus/lotusd-regtest.testutil.ts). `fund` pays from a matured coinbase with
@@ -15,6 +14,7 @@
  * `faucetPay` (below) is the same payment from another process, given the node's RPC and Chronik
  * addresses: `yarn --cwd packages/bot regtest:lotus-fund` uses it against a running stack.
  */
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 
@@ -22,6 +22,7 @@ import { ChronikClient, type LotusOutputRecord } from '@givelotus/chronik-client
 import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
 import {
   keyhashPaymentFee,
+  minimumPayment,
   requireLotusFeeRate,
 } from '@frank/wallet/lotus/fees'
 import {
@@ -122,21 +123,18 @@ export async function faucetPay(
     records.push(...page.items.map(output => output.record))
     cursor = page.exhausted ? '' : page.nextCursor
   } while (cursor)
-  // The node's relay fee rate now; a node that reports none cannot be paid through.
-  const fee = keyhashPaymentFee(
-    1,
-    2,
-    await requireLotusFeeRate(chronikLotusIndexer({ url: node.chronikUrl })),
-  )
+  const quote = await requireLotusFeeRate(chronikLotusIndexer({ url: node.chronikUrl }))
+  const fee = keyhashPaymentFee(1, 2, quote)
+  const minimum = minimumPayment(quote)
+  if (atoms < minimum) throw new Error(`The faucet payment must be at least ${minimum} atoms`)
   const coin = records.find(
     record =>
       record.creation?.txIndex === 0 &&
-      Number(record.creation.height) <= tip - COINBASE_MATURITY &&
+      Number(record.creation.height) <= tip + 1 - COINBASE_MATURITY &&
       !skip.has(`${record.txid}:${record.outIdx}`) &&
-      record.value >= atoms + fee + 546n,
+      record.value >= atoms + fee + minimum,
   )
   if (!coin) throw new Error(`The faucet has no matured coinbase of at least ${atoms} atoms left`)
-  skip.add(`${coin.txid}:${coin.outIdx}`)
   const tx = signKeyhashPayment({
     network: 'regtest',
     inputs: [{ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret }],
@@ -145,6 +143,7 @@ export async function faucetPay(
       { value: coin.value - atoms - fee, root },
     ],
   })
+  skip.add(`${coin.txid}:${coin.outIdx}`)
   const accepted = await rpc<string>('sendrawtransaction', [tx.raw])
   if (accepted !== rpcTxid(tx.txid)) throw new Error('lotusd reported another txid')
   await lotusMine(node, 1)
@@ -160,8 +159,10 @@ export async function startLotusRegtest(options: {
   const lotusd = env.LOTUSD_BIN
   if (!lotusd || !existsSync(lotusd))
     throw new Error(
-      'lotus-regtest needs LOTUSD_BIN: a lotusd built from the Lotus repository v2 series, with Chronik (for example <lotus>/daemon/.build/v2-current/lotusd)',
+      'lotus-regtest needs LOTUSD_BIN set to a Chronik-enabled lotusd executable',
     )
+  const help = execFileSync(lotusd, ['-help-debug'], { encoding: 'utf8', timeout: 10_000 })
+  const launchArgs = /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help) ? ['-regtestlaunchissuance=1'] : []
   const dataDir = join(options.stateDir, LOTUS_REGTEST_CHAIN)
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   const logPath = join(options.stateDir, 'logs', `${LOTUS_REGTEST_CHAIN}.log`)
@@ -173,11 +174,14 @@ export async function startLotusRegtest(options: {
     name: LOTUS_REGTEST_CHAIN,
     command: lotusd,
     args: [
-      // Regtest only, always: Lotus native transactions exist nowhere else.
       '-regtest',
+      ...launchArgs,
       `-datadir=${dataDir}`,
       '-server',
       '-listen=0',
+      '-networkactive=0',
+      '-gbtwithoutpeers=1',
+      '-acceptnonstdtxn=0',
       `-port=${p2pPort}`,
       `-rpcuser=${RPC_USER}`,
       `-rpcpassword=${RPC_PASSWORD}`,
