@@ -487,7 +487,8 @@ suite("Lotus wallet on a real regtest node", () => {
     const paymentCode = receiver.wallet.getPaymentCodeAddress();
     expect(paymentCode.raw).toMatch(/^rxpi1/);
     expect(receiver.wallet.parseRecipient(paymentCode.raw)).toEqual(paymentCode);
-    expect(receiver.wallet.parseRecipient(`${paymentCode.raw.slice(0, -1)}q`)).toBeUndefined();
+    const badChecksum = paymentCode.raw.endsWith("q") ? "p" : "q";
+    expect(receiver.wallet.parseRecipient(paymentCode.raw.slice(0, -1) + badChecksum)).toBeUndefined();
     const amount = 2n * XPI;
     const review = await sender.wallet.planSend({ recipient: paymentCode, value: amount });
     const sent = await sender.wallet.sendNative({ recipient: paymentCode, value: amount, maxFee: review.fee });
