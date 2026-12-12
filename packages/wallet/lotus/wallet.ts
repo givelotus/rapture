@@ -60,7 +60,7 @@ import {
 } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import { recordWalletFailure } from "../wallet-failure";
-import { LotusBroadcastRefused, type LotusIndexer } from "./chronik";
+import { LotusBroadcastRefused, type LotusCoinReader, type LotusCoinSnapshot, type LotusIndexer } from "./chronik";
 import { lotusCommitmentOutput, lotusPaymentOutputs } from "./commitment";
 import {
   keyhashPaymentFee,
@@ -74,6 +74,7 @@ import {
 } from "./fees";
 import {
   fromHex,
+  legacyChronikTxid,
   lotusAddressRoot,
   requireLotusNetwork,
   lotusKeyhashDestination,
@@ -823,19 +824,21 @@ export class LotusWallet implements NativeWalletHandle {
   async getNativeTransfers(): Promise<readonly NativeTransferRecord[]> {
     // Settle what the node has mined first, so a mined send is not shown as pending.
     await this.finishPending().catch(() => undefined);
-    await this.ensureDiscovered();
-    await this.recoverPaymentCodeOutputs();
+    const snapshot = await this.indexer.readCoinSnapshot?.(this.paymentCodeBinding());
+    const reader = snapshot ?? this.indexer;
+    await this.ensureDiscovered(reader);
+    await this.recoverPaymentCodeOutputs(snapshot);
     const { sends, pending, receiveIndex, changeIndex } = await this.exclusive(async () => this.state);
     const unmined = new Set(pending.map((send) => send.txid));
     const own = new Set(sends.map((send) => send.txid));
     // A mined send's block, from its change output (a send without change has none to read).
     const sentHeight = new Map<string, number>();
     for (let index = 0; index < changeIndex; index++)
-      for (const output of await this.indexer.listOutputs(this.rootAt(1, index)))
+      for (const output of await reader.listOutputs(this.rootAt(1, index)))
         if (own.has(output.txid)) sentHeight.set(output.txid, output.height);
     const received = new Map<string, { value: bigint; height: number }>();
     for (let index = 0; index <= receiveIndex; index++)
-      for (const output of await this.indexer.listOutputs(this.rootAt(0, index))) {
+      for (const output of await reader.listOutputs(this.rootAt(0, index))) {
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
         received.set(output.txid, {
@@ -844,7 +847,7 @@ export class LotusWallet implements NativeWalletHandle {
         });
       }
     for (const root of new Set((this.state.paymentCodeTargets ?? []).map((target) => target.destinationRoot)))
-      for (const output of await this.indexer.listOutputs(root)) {
+      for (const output of await reader.listOutputs(root)) {
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
         received.set(output.txid, {
@@ -1721,28 +1724,26 @@ export class LotusWallet implements NativeWalletHandle {
     return { chainId: chain.chainId, genesis: chain.genesisHash };
   }
 
-  private async recoverPaymentCodeOutputs(): Promise<void> {
+  private async recoverPaymentCodeOutputs(snapshot?: LotusCoinSnapshot): Promise<void> {
     const api = this.indexer.paymentCodeApi;
     if (!api) return;
-    const tip = await this.indexer.tipHeight();
-    const hash = await this.indexer.blockHash(tip);
+    const tip = await (snapshot ?? this.indexer).tipHeight();
+    const hash = snapshot ? legacyChronikTxid(snapshot.tipBlockId) : await this.indexer.blockHash(tip);
     const scanKey = `${tip}:${hash}`;
     if (this.paymentCodeScanKey === scanKey) return;
     const chain = lotusChain(this.network);
     const binding = this.paymentCodeBinding();
-    const client = new ChronikClient({ baseUrl: api.base, fetch: api.fetcher });
-    const status = await client.status();
-    if (
-      !status.ready ||
-      !status.capabilities?.branches ||
-      !status.capabilities?.outputs ||
-      status.binding?.chainId !== binding.chainId ||
-      status.binding?.genesis !== binding.genesis
-    ) {
-      throw new Error("Chronik payment-code recovery binding or capabilities mismatch");
+    let session = snapshot?.session;
+    if (!session) {
+      const client = new ChronikClient({ baseUrl: api.base, fetch: api.fetcher });
+      const status = await client.status();
+      if (!status.ready || !status.capabilities?.branches || !status.capabilities.outputs ||
+          status.binding?.chainId !== binding.chainId || status.binding.genesis !== binding.genesis) {
+        throw new Error("Chronik payment-code recovery binding or capabilities mismatch");
+      }
+      session = client.openSnapshot({ nodeUrl: status.nodeUrl });
     }
     const marker = toHex(lotusPaymentCodeNotificationTag(chain, binding));
-    const session = client.openSnapshot();
     const notifications: LotusOutputRecord[] = [];
     let cursor = "";
     const seenCursors = new Set<string>();
@@ -1753,6 +1754,7 @@ export class LotusWallet implements NativeWalletHandle {
         includeBurn: true,
         ...(cursor ? { cursor } : {}),
       });
+      snapshot?.assertView(page.snapshot);
       for (const item of page.items) notifications.push(item.record);
       cursor = page.exhausted ? "" : page.nextCursor;
       if (!page.exhausted && !cursor) {
@@ -1867,6 +1869,7 @@ export class LotusWallet implements NativeWalletHandle {
           includeBurn: false,
           ...(outCursor ? { cursor: outCursor } : {}),
         });
+        snapshot?.assertView(page.snapshot);
         for (const { record } of page.items) {
           const isSingleKeyhashPath =
             record.paths.length === 1 &&
@@ -1929,12 +1932,13 @@ export class LotusWallet implements NativeWalletHandle {
     this.paymentCodeScanKey = scanKey;
   }
 
-  private async ensureDiscovered(): Promise<void> {
+  private async ensureDiscovered(view?: LotusCoinReader): Promise<void> {
     if (this.discovered) return;
+    const reader = view ?? await this.indexer.readCoinSnapshot?.(this.paymentCodeBinding()) ?? this.indexer;
     const next = async (chain: 0 | 1, from: number) => {
       let used = from - 1;
       for (let index = from; index <= used + ADDRESS_GAP; index++)
-        if (await this.indexer.hasHistory(this.rootAt(chain, index))) used = index;
+        if (await reader.hasHistory(this.rootAt(chain, index))) used = index;
       return used + 1;
     };
     const receiveIndex = await next(0, this.state.receiveIndex);
@@ -1952,14 +1956,16 @@ export class LotusWallet implements NativeWalletHandle {
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
   private async sync(): Promise<void> {
-    await this.ensureDiscovered();
-    const tip = await this.indexer.tipHeight();
+    const snapshot = await this.indexer.readCoinSnapshot?.(this.paymentCodeBinding());
+    const reader = snapshot ?? this.indexer;
+    await this.ensureDiscovered(reader);
+    const tip = await reader.tipHeight();
     const coins: LotusCoin[] = [];
     let receiveIndex = this.state.receiveIndex;
     const changeIndex = this.state.changeIndex;
     const claimedStamps = this.state.claimedStamps ?? [];
     const read = async (chain: 0 | 1, index: number) => {
-      const found = await this.indexer.listUnspent(this.rootAt(chain, index));
+      const found = await reader.listUnspent(this.rootAt(chain, index));
       if (found.length === 0) return false;
       const secret = this.secretAt(chain, index);
       for (const coin of found) {
@@ -1981,7 +1987,7 @@ export class LotusWallet implements NativeWalletHandle {
     for (let index = 0; index <= receiveIndex; index++)
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
-    await this.recoverPaymentCodeOutputs();
+    await this.recoverPaymentCodeOutputs(snapshot);
     coins.push(...this.recoveredPaymentCodeCoins);
     // Reconcile claimed incoming stamps against Chronik confirmed index:
     // - Add confirmed unspent stamps to `coins` (with public derivation metadata only).
@@ -1997,7 +2003,7 @@ export class LotusWallet implements NativeWalletHandle {
         spentStampKeys.add(stampKey);
         continue;
       }
-      const found = await this.indexer.listUnspent(stamp.branchRoot);
+      const found = await reader.listUnspent(stamp.branchRoot);
       const match = found.find(
         (coin) => coin.txid === stamp.txid && coin.outIdx === stamp.outIdx
       );
@@ -2016,7 +2022,8 @@ export class LotusWallet implements NativeWalletHandle {
           },
         });
       } else {
-        const outputs = await this.indexer.listOutputs(stamp.branchRoot).catch(() => []);
+        const history = reader.listOutputs(stamp.branchRoot);
+        const outputs = await (snapshot ? history : history.catch(() => []));
         const indexed = outputs.find(
           (coin) => coin.txid === stamp.txid && coin.outIdx === stamp.outIdx
         );

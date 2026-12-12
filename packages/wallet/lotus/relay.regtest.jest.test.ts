@@ -26,7 +26,7 @@ import {
   startLotusRegtest,
   type LotusRegtest,
 } from "./lotusd-regtest.testutil";
-import { memoryLotusWalletStore } from "./wallet";
+import { LotusWallet, memoryLotusWalletStore } from "./wallet";
 
 const lotusd = findLotusd();
 const cashwebd = process.env.CASHWEBD_BIN && existsSync(process.env.CASHWEBD_BIN) ? process.env.CASHWEBD_BIN : undefined;
@@ -179,4 +179,41 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
     await expect(opened.createWallet(Uint8Array.from(randomBytes(32)))).rejects.toThrow(/not on the checkpoint chain/);
     await opened.close();
   }, 60_000);
+
+  it("keeps a paginated balance on one relay snapshot and rejects it when a block arrives", async () => {
+    const tokens: Array<string | null> = [];
+    let interrupt = false;
+    const indexer = chronikLotusIndexer({
+      url: chronikUrl,
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/branches/utxos")) {
+          const token = url.searchParams.get("snapshot_token");
+          tokens.push(token);
+          if (token && interrupt) {
+            interrupt = false;
+            await node.mine(1);
+          }
+        }
+        return fetch(input, init);
+      },
+    });
+    const wallet = await LotusWallet.create({
+      chainIdentifier: "lotus-regtest",
+      seed: Uint8Array.from(randomBytes(32)),
+      indexer,
+      checkpoint: await checkpointFromRelay(),
+      storeFor: () => memoryLotusWalletStore(),
+    });
+    await node.mine(110, (await wallet.getReceiveAddress()).raw);
+    expect(await wallet.getBalance()).toBeGreaterThan(0n);
+    expect(tokens.length).toBeGreaterThan(2);
+    expect(tokens.filter(token => token === null)).toHaveLength(1);
+    expect(new Set(tokens)).toHaveProperty("size", 2);
+
+    interrupt = true;
+    await expect(wallet.getBalance()).rejects.toMatchObject({ status: 409 });
+    expect(interrupt).toBe(false);
+    expect(await wallet.getBalance()).toBeGreaterThan(0n);
+  }, 120_000);
 });

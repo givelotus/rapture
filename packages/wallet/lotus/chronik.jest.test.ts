@@ -1,4 +1,4 @@
-import { CoreProto } from "@givelotus/chronik-client";
+import { CoreProto, LotusProto } from "@givelotus/chronik-client";
 const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
 import { getChainRegistryEntry } from "../chain/chains-registry";
@@ -83,6 +83,56 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
   await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
 });
 
+test("keeps pages and different wallet branches on one confirmed view", async () => {
+  const binding = { chainId: fromHex("11".repeat(32)), genesis: fromHex("22".repeat(32)), profileId: fromHex("33".repeat(32)) };
+  const tip = fromHex("44".repeat(32));
+  const snapshot = { ...binding, tip, height: 200n, serviceEpoch: fromHex("55".repeat(16)), generation: 1n };
+  const coverage = { fromHeight: 0n, throughHeight: 200n, complete: true, scope: "canonical_confirmed" };
+  const anchor = { blockId: tip, height: 200n };
+  const root = "11".repeat(32);
+  const root2 = "12".repeat(32);
+  const requests: Array<{ query: string | null; cursor: string }> = [];
+  let branchView = snapshot;
+  const empty = new Uint8Array();
+  const fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/status")) {
+      return protobuf(LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(empty),
+        ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor,
+        serviceEpoch: snapshot.serviceEpoch, generation: snapshot.generation, coverage,
+        capabilities: { ...LotusProto.LotusCapabilities.decode(empty), branches: true, outputs: true },
+      }).finish());
+    }
+    const req = LotusProto.BranchQueryRequest.decode(init!.body as Uint8Array);
+    requests.push({ query: url.searchParams.get("snapshot_token"), cursor: req.cursor });
+    const more = req.anyBranch[0]?.[0] === 0x11 && !req.cursor;
+    const observedBranch = req.anyBranch[0]!;
+    return protobuf(LotusProto.BranchQueryResponse.encode({
+      ...LotusProto.BranchQueryResponse.decode(empty),
+      snapshotToken: "one-view", snapshot: branchView, coverage,
+      exhausted: !more, nextCursor: more ? "next" : "", items: [{ matchingPositions: [0], record: {
+        ...LotusProto.LotusOutputRecord.decode(empty),
+        txid: fromHex(txid), outIdx: req.cursor ? 1 : 0, value: 10_000n,
+        branches: [observedBranch], paths: [{ indices: [0] }],
+        creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 100n, txIndex: 1 },
+      } }],
+    }).finish());
+  });
+  const indexer = chronikLotusIndexer({ url: base, fetch });
+  const reader = await indexer.readCoinSnapshot!({ chainId: "11".repeat(32), genesis: "22".repeat(32) });
+  expect(await reader.tipHeight()).toBe(200);
+  expect((await reader.listUnspent(root)).map(coin => coin.outIdx)).toEqual([0, 1]);
+  expect(await reader.hasHistory(root2)).toBe(true);
+  expect(requests).toEqual([
+    { query: null, cursor: "" }, { query: "one-view", cursor: "next" }, { query: "one-view", cursor: "" },
+  ]);
+  branchView = { ...snapshot, generation: 2n };
+  await expect(reader.listUnspent(root2)).rejects.toThrow("confirmed view changed");
+  await expect(indexer.readCoinSnapshot!({ chainId: "ff".repeat(32), genesis: "22".repeat(32) }))
+    .rejects.toThrow("different chain");
+});
+
 test("reads work with a browser's fetch, which refuses to be called as another object's method", async () => {
   // A browser's `fetch` throws before sending anything unless its receiver is its own window
   // (or none). Node's ignores the receiver, so only a receiver-checking double shows the fault.
@@ -157,6 +207,7 @@ test("a restart keeps the original input claimed when the node already knows the
     indexer: {
       ...chronikLotusIndexer({ url: base, fetch }),
       blockHash: async () => checkpoint.hash,
+      readCoinSnapshot: undefined,
       hasHistory: async () => false,
     },
     storeFor: () => ({
