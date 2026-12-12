@@ -6,6 +6,10 @@
  * reports itself as NOT RUN, or fails under FRANK_REQUIRE_NODES=1.
  */
 import { randomBytes } from "crypto";
+import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
+import { KEY_TYPE } from "@frank/codec";
+import { ChronikClient } from "@givelotus/chronik-client";
+import { secp256k1 } from "@noble/curves/secp256k1";
 
 import {
   NativeFeeExceededError,
@@ -14,14 +18,15 @@ import {
 } from "../chain/chain-wallet";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { createLotusChain } from "./chain";
-import { ChronikClient } from "@givelotus/chronik-client";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { lotusPaymentOutputs } from "./commitment";
 import { keyhashPaymentFee, keyhashTransactionFee } from "./fees";
-import { lotusAddressRoot, toHex } from "./network";
+import * as lotusNetwork from "./network";
+import { LotusStampPayer } from "./stamp-payer";
 import {
   browserLotusWalletStore,
+  deriveLotusStampSecret,
   LotusWallet,
   memoryLotusWalletStore,
   type LotusWalletStore,
@@ -53,9 +58,24 @@ suite("Lotus wallet on a real regtest node", () => {
 
   beforeAll(async () => {
     node = await startLotusRegtest(lotusd!);
+    const configuredChain = lotusNetwork.lotusChain;
+    const regtest = configuredChain("regtest");
+    const status = await new ChronikClient({ baseUrl: node.chronikUrl }).status();
+    expect(status.binding?.chainId).toBe(regtest.chainId);
+    expect((await node.feeRate()).dustLimitAtoms).toBe(10_000n);
+    const genesis = status.binding?.genesis;
+    if (!genesis) throw new Error("Regtest did not publish its genesis");
+    expect([genesis, lotusNetwork.rpcTxid(genesis)]).toContain(
+      await node.rpc("getblockhash", [0])
+    );
+    // Bind this disposable wallet to the regtest run started by the fixture.
+    jest.spyOn(lotusNetwork, "lotusChain").mockImplementation(network =>
+      network === "regtest" ? { ...regtest, genesisHash: genesis } : configuredChain(network)
+    );
     indexer = chronikLotusIndexer({ url: node.chronikUrl });
   }, 120_000);
   afterAll(async () => {
+    jest.restoreAllMocks();
     await node?.stop();
   }, 60_000);
 
@@ -81,7 +101,7 @@ suite("Lotus wallet on a real regtest node", () => {
     expect((await wallet.getReceiveAddress()).raw).not.toBe(first.raw);
   }, 60_000);
 
-  it("sends with change: the payee gets the exact value, the fee is the signed size, change is spendable", async () => {
+  it("sends with change: the payee gets the exact value, the fee uses the node quote, and change is spendable", async () => {
     const alice = await fresh();
     const bob = await fresh();
     await node.fund((await alice.wallet.getReceiveAddress()).raw, 10n * XPI);
@@ -121,7 +141,10 @@ suite("Lotus wallet on a real regtest node", () => {
     expect(await indexer.transactionState(txid)).toBe("unknown");
     // Its coin stays claimed: the same wallet cannot spend it again meanwhile.
     expect(before.pendingSends().map((send) => send.txid)).toEqual([txid]);
-    await expect(before.sendNative({ recipient, value: 4n * XPI })).rejects.toThrow(/Insufficient funds/);
+    // The remaining local change cannot cover this amount. It could be paid
+    // only by selecting the original coin again, which must stay reserved.
+    await expect(before.sendNative({ recipient, value: 7n * XPI })).rejects.toThrow(/Insufficient funds/i);
+    expect(before.pendingSends().map((send) => send.txid)).toEqual([txid]);
     // Reopened on the same store (a restart): the recorded bytes go out, under the same id.
     const after = await open(alice.seed, alice.store);
     expect(await indexer.transactionState(txid)).toBe("pending");
@@ -382,7 +405,7 @@ suite("Lotus wallet on a real regtest node", () => {
         recipient: { raw: "xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx" },
         value: XPI,
       })
-    ).rejects.toThrow(/supported only on regtest/);
+    ).rejects.toBeInstanceOf(lotusNetwork.LotusUnsupportedNetworkError);
     expect(alice.wallet.pendingSends()).toEqual([]);
     expect(await alice.wallet.getBalance()).toBe(2n * XPI);
   }, 60_000);
@@ -392,7 +415,8 @@ suite("Lotus wallet on a real regtest node", () => {
     await node.fund((await alice.wallet.getReceiveAddress()).raw, 2n * XPI);
     const recipient = await bob.wallet.getReceiveAddress();
     const commitment = Uint8Array.from(randomBytes(32));
-    const value = 1_500n;
+    const rates = await node.feeRate();
+    const value = rates.dustLimitAtoms + 1_500n;
     const fee = await alice.wallet.estimateFee({ recipient, value, commitment });
     expect(fee).toBe(
       keyhashTransactionFee(
@@ -401,7 +425,7 @@ suite("Lotus wallet on a real regtest node", () => {
           ...lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value, commitment }),
           { kind: "spendable", value: 0n, root: "00".repeat(32) },
         ],
-        await node.feeRate()
+        rates
       )
     );
     const sent = await alice.wallet.sendNative({ recipient, value, commitment, maxFee: fee });
@@ -415,11 +439,51 @@ suite("Lotus wallet on a real regtest node", () => {
     const txOutputs = await chronik.explorerTxOutputs(sent.txHash, { pageSize: 100 });
     const burns = txOutputs.items.filter((item) => item.isBurn);
     expect(burns).toEqual([
-      expect.objectContaining({ outIdx: 1, flags: 2, value: 0n, branches: [toHex(commitment)], paths: [] }),
+      expect.objectContaining({ outIdx: 1, flags: 2, value: 0n, branches: [lotusNetwork.toHex(commitment)], paths: [] }),
     ]);
     const paid = txOutputs.items.find((item) => item.outIdx === 0)!;
     expect(paid).toMatchObject({ flags: 0, isBurn: false, value, paths: [[0]] });
-    expect(paid.branches).toEqual([lotusAddressRoot("regtest", recipient.raw)]);
+    expect(paid.branches).toEqual([lotusNetwork.lotusAddressRoot("regtest", recipient.raw)]);
+  }, 90_000);
+
+  it("pays, claims and spends a mined direct-message stamp at the node fee", async () => {
+    const sender = await fresh();
+    const payee = await fresh();
+    const network = "lotus-regtest";
+    const stampSecret = Uint8Array.from(randomBytes(32));
+    try {
+      const stampKey = { keyType: KEY_TYPE.secp256k1, keyBytes: secp256k1.getPublicKey(stampSecret, true) };
+      const { sharedPoint } = createCanonicalStampProof({ network, stampKey });
+      const recipient = await LotusWallet.create({
+        chainIdentifier: network,
+        seed: Uint8Array.from(randomBytes(32)),
+        indexer,
+        checkpoint: node.checkpoint,
+        storeFor: () => memoryLotusWalletStore(),
+        deriveStampKey: ({ network, sharedPoint, childIndex, branchRoot }) =>
+          deriveLotusStampSecret({
+            network, lotusNetwork: "regtest", stampSecret, sharedPoint, childIndex,
+            expectedBranchRoot: branchRoot,
+          }).secret,
+      });
+      await node.fund((await sender.wallet.getReceiveAddress()).raw, 3n * XPI);
+      const stamp = await new LotusStampPayer(sender.wallet).payStamp({
+        stampKey, sharedPoint, childIndex: 0, valueAtoms: 2n * XPI, broadcast: true,
+      });
+      await node.mine(1);
+      expect(await indexer.transactionState(stamp.txid)).toBe("confirmed");
+      await recipient.claimReceivedStamp({
+        network, sharedPoint, childIndex: stamp.childIndex, txid: stamp.txid,
+        vout: stamp.vout, value: stamp.valueAtoms, expectedBranchRoot: stamp.branchRootHex,
+      });
+      expect(await recipient.getBalance()).toBe(2n * XPI);
+      const sent = await recipient.sendNative({ recipient: await payee.wallet.getReceiveAddress(), value: XPI });
+      await node.mine(1);
+      expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
+      expect(await payee.wallet.getBalance()).toBe(XPI);
+    } finally {
+      stampSecret.fill(0);
+    }
   }, 90_000);
 
   it("payment-code send atomically notifies, pays the one-time root, then seed recovery restores it", async () => {

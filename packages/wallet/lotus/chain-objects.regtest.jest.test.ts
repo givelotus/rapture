@@ -27,6 +27,7 @@ import {
 
 import { ChronikClient } from "@givelotus/chronik-client";
 import { nodeSuiteReady } from "../node-binaries.testutil";
+import { keyhashPaymentFee, relayFeeForCost } from "./fees";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, rpcTxid, toHex } from "./network";
 
@@ -92,7 +93,7 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
       lotusKeyhashDestination("regtest", lotusXOnlyKey(secret(100 + i)))
     );
     const total = coins.reduce((sum, c) => sum + BigInt(c.value), 0n);
-    const fee = BigInt(lotusTemplatePaymentSize(owner.template, 5, 37));
+    const fee = keyhashPaymentFee(5, 37, await node.feeRate());
     const each = (total - fee) / 37n;
     const outputs = payees.map((p, i) =>
       oneBranch(i === 36 ? total - fee - each * 36n : each, fromHex(p.root, 32))
@@ -108,7 +109,7 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
       })),
       outputs,
     });
-    expect(signed.raw.length).toBe(Number(fee));
+    expect(signed.raw.length).toBe(lotusTemplatePaymentSize(owner.template, 5, 37));
     await broadcast(signed.raw, signed.txid);
     for (const [i, payee] of payees.entries()) {
       const found = await utxosOf(payee.root);
@@ -134,8 +135,7 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
       [coins[0]!, left, rightLeaf, 21, 1],
       [coins[1]!, right, leftLeaf, 22, 2],
     ];
-    const fee = 1_000n;
-    const signed = signLotusTransaction({
+    const sign = (fee: bigint) => signLotusTransaction({
       chain,
       inputs: spends.map(([coin, template, sibling, key, mode]) => ({
         prevTxid: fromHex(coin.txid, 32),
@@ -149,7 +149,17 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
       // Mode 02 pairs input 1 with output 1.
       outputs: [oneBranch(3n * XPI - fee, fromHex(payee.root, 32)), oneBranch(4n * XPI, fromHex(payee.root, 32))],
     });
-    expect(signed.raw.length).toBeLessThan(Number(fee));
+    const preview = sign(0n);
+    const execution = await node.rpc<{ valid: boolean; invocations: { accounting_cost: number }[] }>(
+      "testv2transaction", [toHex(preview.raw)]
+    );
+    expect(execution.valid).toBe(true);
+    const cost = execution.invocations.reduce(
+      (sum, invocation) => sum + BigInt(invocation.accounting_cost),
+      2n * BigInt(preview.raw.length)
+    );
+    const signed = sign(relayFeeForCost(cost, 0, spends.length, 2, await node.feeRate()));
+    expect(signed.raw.length).toBe(preview.raw.length);
     await broadcast(signed.raw, signed.txid);
     expect((await utxosOf(payee.root)).map((c) => c.txid)).toEqual([toHex(signed.txid), toHex(signed.txid)]);
     expect(await utxosOf(toHex(root))).toEqual([]);

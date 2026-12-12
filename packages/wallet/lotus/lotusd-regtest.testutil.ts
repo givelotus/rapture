@@ -17,15 +17,17 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { ChronikClient, type LotusOutputRecord } from "@givelotus/chronik-client";
+import { decodeLotusAddress } from "@frank/nakamoto/lotus";
 import type { NodeBinary } from "../node-binaries.testutil";
 import { chronikLotusIndexer } from "./chronik";
 import { keyhashPaymentFee, requireLotusFeeRate } from "./fees";
 import {
-  lotusAddressRoot,
+  lotusChain,
   lotusKeyhashDestination,
   lotusXOnlyKey,
   rpcTxid,
   signKeyhashPayment,
+  toHex,
 } from "./network";
 
 type Env = Record<string, string | undefined>;
@@ -78,6 +80,10 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       `-datadir=${dir}`,
       "-server",
       "-listen=0",
+      "-networkactive=0",
+      "-gbtwithoutpeers=1",
+      "-regtestlaunchissuance=1",
+      "-acceptnonstdtxn=0",
       `-port=${p2pPort}`,
       "-rpcuser=frank",
       "-rpcpassword=frank",
@@ -185,11 +191,15 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
       if (!coin) throw new Error("The faucet has no matured coinbase left");
       used.add(`${coin.txid}:${coin.outIdx}`);
       const fee = keyhashPaymentFee(1, 2, await feeRate());
+      const recipient = decodeLotusAddress(lotusChain("regtest"), address);
+      if (!recipient.ok || recipient.value.type === 2) {
+        throw new Error("The faucet requires a spendable native address");
+      }
       const tx = signKeyhashPayment({
         network: "regtest",
         inputs: [{ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: faucetSecret }],
         outputs: [
-          { value: atoms, root: lotusAddressRoot("regtest", address) },
+          { value: atoms, root: toHex(recipient.value.root) },
           { value: coin.value - atoms - fee, root: faucetRoot },
         ],
       });
