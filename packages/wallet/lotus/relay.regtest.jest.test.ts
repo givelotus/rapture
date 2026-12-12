@@ -206,6 +206,7 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
       storeFor: () => memoryLotusWalletStore(),
     });
     await node.mine(110, (await wallet.getReceiveAddress()).raw);
+    tokens.length = 0;
     expect(await wallet.getBalance()).toBeGreaterThan(0n);
     expect(tokens.length).toBeGreaterThan(2);
     expect(tokens.filter(token => token === null)).toHaveLength(1);

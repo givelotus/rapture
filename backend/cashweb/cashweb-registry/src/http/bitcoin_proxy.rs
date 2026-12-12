@@ -927,7 +927,8 @@ fn validate_history_query(path: &str, query: Option<&str>) -> Result<(), RpcReje
     Ok(())
 }
 
-const MAX_EXPLORER_SNAPSHOT_TOKEN_LEN: usize = 256;
+// Chronik encodes a 161-byte confirmed view as lowercase hexadecimal.
+const MAX_EXPLORER_SNAPSHOT_TOKEN_LEN: usize = 322;
 const MAX_EXPLORER_RAW_QUERY_LEN: usize = 512;
 
 fn is_valid_snapshot_token(value: &str) -> bool {
@@ -1939,6 +1940,10 @@ mod tests {
         assert!(
             validate_explorer_query("outputs/aa/0", Some("snapshot_token=snapshot-5555")).is_ok()
         );
+        let node_token = format!("snapshot_token=01{}", "ab".repeat(160));
+        for route in ["branches/utxos", "branches/outputs", "outputs/aa/0"] {
+            assert!(validate_explorer_query(route, Some(&node_token)).is_ok());
+        }
         assert!(validate_explorer_query(
             "branches/outputs",
             Some(&format!(
