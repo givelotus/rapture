@@ -1377,6 +1377,7 @@ async fn proxy_chronik_inner(
         None
     };
     validate_explorer_query(&path, uri.query())?;
+    let pinned_snapshot = lotus_index && uri.query().is_some_and(|query| !query.is_empty());
     require_verified(chain.chronik_upstreams())
         .map_err(|error| preflight_broadcast_error(error, broadcast))?;
     if body.len() > runtime.max_request_bytes {
@@ -1464,16 +1465,18 @@ async fn proxy_chronik_inner(
     }
     let mut last_error = None;
     let mut upstream_res = None;
+    let mut stale_snapshot = None;
 
     for (attempt, base) in ordered_upstreams.iter().enumerate() {
         let remaining_time = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining_time.is_zero() {
-            return Err(broadcast_error(
+            last_error = Some(broadcast_error(
                 StatusCode::GATEWAY_TIMEOUT,
                 "rpc_upstream_timeout",
                 broadcast,
                 true,
             ));
+            break;
         }
 
         let url = match chronik_endpoint_url(base, &path, uri.query()) {
@@ -1537,6 +1540,12 @@ async fn proxy_chronik_inner(
         };
 
         match tokio::time::timeout_at(deadline, send_attempt).await {
+            Ok(Ok(upstream))
+                if pinned_snapshot && upstream.status == reqwest::StatusCode::CONFLICT =>
+            {
+                // The token is scoped to its issuing indexer. Keep it intact on retries.
+                stale_snapshot = Some(upstream);
+            }
             Ok(Ok(upstream)) => {
                 upstream_res = Some(upstream);
                 break;
@@ -1556,7 +1565,7 @@ async fn proxy_chronik_inner(
         }
     }
 
-    let upstream = match upstream_res {
+    let upstream = match upstream_res.or(stale_snapshot) {
         Some(u) => u,
         None => {
             return Err(last_error.unwrap_or_else(|| {
@@ -2970,6 +2979,94 @@ mod tests {
             json_resp["result"],
             "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
         );
+    }
+
+    #[tokio::test]
+    async fn a_pinned_lotus_query_can_reach_the_upstream_that_issued_its_token() {
+        fn wire(status: StatusCode) -> impl IntoResponse {
+            (
+                status,
+                [(axum::http::header::CONTENT_TYPE, "application/x-protobuf")],
+                Vec::<u8>::new(),
+            )
+        }
+        let token = format!("snapshot_token=01{}", "ab".repeat(160));
+        let issued_token = token.clone();
+        let issuer = Router::new().route(
+            "/branches/utxos",
+            routing::post(move |OriginalUri(uri): OriginalUri| {
+                let token = issued_token.clone();
+                async move {
+                    if uri.query() == Some(token.as_str()) {
+                        wire(StatusCode::OK)
+                    } else {
+                        wire(StatusCode::CONFLICT)
+                    }
+                }
+            }),
+        );
+        let other = Router::new().route(
+            "/branches/utxos",
+            routing::post(|| async { wire(StatusCode::CONFLICT) }),
+        );
+        let upstream = |router| -> Url {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            serve(listener, router);
+            format!("http://{addr}").parse().unwrap()
+        };
+        let issuer = upstream(issuer);
+        let other = upstream(other);
+        let runtime = Arc::new(BitcoinProxyRuntime {
+            chains: Arc::new(RelayChains::for_test("monad-testnet").with_bitcoin(
+                BitcoinChainAdapter::assume_verified(
+                    "lotus-testnet",
+                    vec![],
+                    vec![other, issuer.clone()],
+                ),
+            )),
+            client: reqwest::Client::new(),
+            auth: RpcAuthState::new(),
+            network_tag: vec![],
+            permits: Arc::new(Semaphore::new(4)),
+            ingress_permits: Arc::new(Semaphore::new(4)),
+            max_request_bytes: 1024,
+            max_response_bytes: 4096,
+            timeout: Duration::from_secs(2),
+            chronik_quota: FixedHourQuota::new(100),
+            capability_ttl: Duration::from_secs(60 * 60),
+            cooldowns: UpstreamCooldownTracker::default(),
+            customer_quota: Arc::new(FixedHourQuota::new(10_000)),
+        });
+        // Try the other healthy index first, independent of the order used for healthy peers.
+        runtime.cooldowns.mark_failure(&issuer);
+        let (router, _keep) = relay_with(runtime);
+        let ip: IpAddr = "192.0.2.10".parse().unwrap();
+        let query = crate::lotus_index_proto::BranchQueryRequest {
+            any_branch: vec![vec![0xaa; 32]],
+            page_size: Some(10),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        for (token, expected) in [
+            (token, StatusCode::OK),
+            ("snapshot_token=other".into(), StatusCode::CONFLICT),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::post(format!(
+                        "/api/v1/chain-rpc/lotus-testnet/chronik/branches/utxos?{token}"
+                    ))
+                    .extension(ConnectInfo(SocketAddr::from((ip, 12345))))
+                    .header(axum::http::header::CONTENT_TYPE, "application/x-protobuf")
+                    .body(Body::from(query.clone()))
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+        }
     }
 
     #[tokio::test]

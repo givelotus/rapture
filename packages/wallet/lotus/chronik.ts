@@ -70,7 +70,7 @@ export interface LotusCoinSnapshot extends LotusCoinReader {
 }
 
 export interface LotusIndexer extends LotusCoinReader {
-  readCoinSnapshot?(binding?: ChainBinding): Promise<LotusCoinSnapshot>;
+  readCoinSnapshot?(root: string, binding?: ChainBinding): Promise<LotusCoinSnapshot>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
   /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
@@ -187,26 +187,23 @@ export function chronikLotusIndexer(params: {
     fetch: doFetch,
   });
 
-  const readCoinSnapshot = async (expected?: ChainBinding): Promise<LotusCoinSnapshot> => {
-    const status = await client.status();
-    const { indexedAnchor: tip, authoritativeAnchor, binding, serviceEpoch, generation, coverage } = status;
+  const readCoinSnapshot = async (root: string, expected?: ChainBinding): Promise<LotusCoinSnapshot> => {
+    const session = client.openSnapshot();
+    const { snapshot: tip, coverage } = await session.branchOutputs({ anyBranch: [root], pageSize: 1 });
     const height = Number(tip?.height);
-    if (!status.ready || !tip || !HASH32.test(tip.blockId) || !Number.isSafeInteger(height) || height < 0 ||
-        authoritativeAnchor?.blockId !== tip.blockId || authoritativeAnchor.height !== tip.height ||
-        !binding || !HASH32.test(binding.chainId) || !HASH32.test(binding.genesis) || !HASH32.test(binding.profileId) ||
-        !/^[0-9a-f]{32}$/.test(serviceEpoch) || generation === undefined ||
-        !coverage?.complete || coverage.fromHeight !== 0n || coverage.throughHeight !== tip.height ||
-        !status.capabilities?.branches || !status.capabilities.outputs) {
+    if (!tip || !HASH32.test(tip.tip) || !Number.isSafeInteger(height) || height < 0 ||
+        !HASH32.test(tip.chainId) || !HASH32.test(tip.genesis) || !HASH32.test(tip.profileId) ||
+        !/^[0-9a-f]{32}$/.test(tip.serviceEpoch) ||
+        !coverage?.complete || coverage.fromHeight !== 0n || coverage.throughHeight !== tip.height) {
       throw new Error("Lotus Chronik confirmed index is not ready");
     }
-    if (expected && (binding.chainId !== expected.chainId || binding.genesis !== expected.genesis)) {
+    if (expected && (tip.chainId !== expected.chainId || tip.genesis !== expected.genesis)) {
       throw new Error("Lotus Chronik confirmed index is on a different chain");
     }
 
-    const session = client.openSnapshot({ nodeUrl: status.nodeUrl });
     const assertView = (view: LotusSnapshot | undefined) => {
-      if (!view || view.chainId !== binding.chainId || view.genesis !== binding.genesis || view.profileId !== binding.profileId ||
-          view.tip !== tip.blockId || view.height !== tip.height || view.serviceEpoch !== serviceEpoch || view.generation !== generation) {
+      if (!view || view.chainId !== tip.chainId || view.genesis !== tip.genesis || view.profileId !== tip.profileId ||
+          view.tip !== tip.tip || view.height !== tip.height || view.serviceEpoch !== tip.serviceEpoch || view.generation !== tip.generation) {
         throw new Error("Lotus Chronik confirmed view changed during the wallet read");
       }
     };
@@ -233,7 +230,7 @@ export function chronikLotusIndexer(params: {
       return coins;
     };
     return {
-      session, assertView, tipBlockId: tip.blockId,
+      session, assertView, tipBlockId: tip.tip,
       listUnspent: (root) => list(true, root),
       listOutputs: (root) => list(false, root),
       async hasHistory(root) {
@@ -253,9 +250,9 @@ export function chronikLotusIndexer(params: {
   return {
     paymentCodeApi: { base, fetcher: doFetch },
     readCoinSnapshot,
-    listUnspent: async (root) => (await readCoinSnapshot()).listUnspent(root),
-    listOutputs: async (root) => (await readCoinSnapshot()).listOutputs(root),
-    hasHistory: async (root) => (await readCoinSnapshot()).hasHistory(root),
+    listUnspent: async (root) => (await readCoinSnapshot(root)).listUnspent(root),
+    listOutputs: async (root) => (await readCoinSnapshot(root)).listOutputs(root),
+    hasHistory: async (root) => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {
       const legacyId = legacyChronikTxid(txid);
       try {

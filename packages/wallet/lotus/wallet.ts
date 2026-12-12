@@ -824,7 +824,7 @@ export class LotusWallet implements NativeWalletHandle {
   async getNativeTransfers(): Promise<readonly NativeTransferRecord[]> {
     // Settle what the node has mined first, so a mined send is not shown as pending.
     await this.finishPending().catch(() => undefined);
-    const snapshot = await this.indexer.readCoinSnapshot?.(this.paymentCodeBinding());
+    const snapshot = await this.readCoinSnapshot();
     const reader = snapshot ?? this.indexer;
     await this.ensureDiscovered(reader);
     await this.recoverPaymentCodeOutputs(snapshot);
@@ -1724,6 +1724,10 @@ export class LotusWallet implements NativeWalletHandle {
     return { chainId: chain.chainId, genesis: chain.genesisHash };
   }
 
+  private readCoinSnapshot() {
+    return this.indexer.readCoinSnapshot?.(this.rootAt(0, this.state.receiveIndex), this.paymentCodeBinding());
+  }
+
   private async recoverPaymentCodeOutputs(snapshot?: LotusCoinSnapshot): Promise<void> {
     const api = this.indexer.paymentCodeApi;
     if (!api) return;
@@ -1934,7 +1938,7 @@ export class LotusWallet implements NativeWalletHandle {
 
   private async ensureDiscovered(view?: LotusCoinReader): Promise<void> {
     if (this.discovered) return;
-    const reader = view ?? await this.indexer.readCoinSnapshot?.(this.paymentCodeBinding()) ?? this.indexer;
+    const reader = view ?? await this.readCoinSnapshot() ?? this.indexer;
     const next = async (chain: 0 | 1, from: number) => {
       let used = from - 1;
       for (let index = from; index <= used + ADDRESS_GAP; index++)
@@ -1956,7 +1960,7 @@ export class LotusWallet implements NativeWalletHandle {
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
   private async sync(): Promise<void> {
-    const snapshot = await this.indexer.readCoinSnapshot?.(this.paymentCodeBinding());
+    const snapshot = await this.readCoinSnapshot();
     const reader = snapshot ?? this.indexer;
     await this.ensureDiscovered(reader);
     const tip = await reader.tipHeight();

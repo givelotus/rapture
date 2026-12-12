@@ -13,6 +13,7 @@ import { randomBytes } from "crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { LotusProto } from "@givelotus/chronik-client";
 
 import { openRelayUtxoChain } from "../chain/utxo-family";
 import { nodeSuiteReady } from "../node-binaries.testutil";
@@ -187,10 +188,11 @@ suite("Lotus wallet through the real relay on a real regtest node", () => {
       url: chronikUrl,
       fetch: async (input, init) => {
         const url = new URL(String(input));
-        if (url.pathname.endsWith("/branches/utxos")) {
+        if (/\/branches\/(utxos|outputs)$/.test(url.pathname)) {
           const token = url.searchParams.get("snapshot_token");
           tokens.push(token);
-          if (token && interrupt) {
+          if (token && interrupt && url.pathname.endsWith("/branches/utxos") &&
+              LotusProto.BranchQueryRequest.decode(init!.body as Uint8Array).cursor) {
             interrupt = false;
             await node.mine(1);
           }
