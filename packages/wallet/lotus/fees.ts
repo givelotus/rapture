@@ -7,7 +7,7 @@ import {
   lotusSignatureOperand,
 } from "@frank/nakamoto/lotus";
 
-import { keyhashTransactionSize, toLotusOutput, type LotusOutputSpec } from "./network";
+import { keyhashTransactionSize, toLotusOutput, type LotusChainBinding, type LotusOutputSpec } from "./network";
 
 /** One spend invocation: its script, its membership siblings and its static VM charge. */
 export interface LotusCostWitness {
@@ -204,9 +204,9 @@ export class LotusFeeUnavailableError extends Error {
 
 /** The current rate from anything that can read it, or {@link LotusFeeUnavailableError}. */
 export async function requireLotusFeeRate(source: {
-  feeRate(): Promise<LotusFeeRate | undefined>;
-}): Promise<LotusFeeRate> {
-  const rate = await source.feeRate();
+  feeRate(expected?: LotusChainBinding): Promise<LotusFeeRate | undefined>;
+}, expected?: LotusChainBinding): Promise<LotusFeeRate> {
+  const rate = await source.feeRate(expected);
   if (!rate || !rate.atomsPerKcu || !rate.floorAtomsPerKcu || !rate.dustLimitAtoms ||
       rate.floorAtomsPerKcu > rate.atomsPerKcu) {
     throw new LotusFeeUnavailableError();

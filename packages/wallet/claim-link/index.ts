@@ -32,7 +32,7 @@ import {
   getChainRegistryEntry,
   type ChainRegistryEntry,
 } from '../chain/chains-registry'
-import { LotusBroadcastRefused, type LotusFeeRate } from '../lotus/chronik'
+import { LotusBroadcastRefused, type LotusFeeRate, type LotusIndexer } from '../lotus/chronik'
 import {
   keyhashPaymentFee,
   minimumPayment,
@@ -44,6 +44,8 @@ import {
   fromHex,
   keyhashPaymentSize,
   lotusAddressRoot,
+  lotusChain,
+  lotusChainBinding,
   lotusKeyhashDestination,
   lotusXOnlyKey,
   signKeyhashPayment,
@@ -326,7 +328,7 @@ export interface LotusClaimSweepIndexer {
   blockHash?(height: number): Promise<string>
   tipHeight?(): Promise<number>
   /** The node's current relay fee rate; `undefined` when it reports none. */
-  feeRate?(): Promise<LotusFeeRate | undefined>
+  feeRate?: LotusIndexer['feeRate']
 }
 
 export interface EvmClaimSweepTransport {
@@ -1427,7 +1429,7 @@ async function verifyLotusChronikCheckpoint(
  * and `@frank/nakamoto/lotus` v7 BIP-340 Schnorr transaction signing.
  *
  * The fee is priced for the exact sweep transaction at the node's relay fee rate, read from
- * `indexer.feeRate()` unless the fee parameters are given. With
+ * the indexer for the claim's chain unless the fee parameters are given. With
  * no rate the sweep is refused before anything is signed. If the node refuses the sweep for
  * paying less than it requires now, the sweep is priced again once at the rate it reports and
  * sent again; the two transactions spend the same coins, so at most one can ever be mined.
@@ -1445,8 +1447,9 @@ export async function sweepLotusClaimBearer(params: {
     throw new UnsupportedClaimChainError(params.chainIdentifier)
   }
 
+  const binding = lotusChainBinding(lotusChain(resolved.network))
   const nodeFeeRate = async (): Promise<LotusFeeRate | undefined> =>
-    params.indexer.feeRate?.()
+    params.indexer.feeRate?.(binding)
 
   const trimmedRecipient = params.recipientAddress.trim().toLowerCase()
   const recipientRoot = lotusAddressRoot(resolved.network, trimmedRecipient)

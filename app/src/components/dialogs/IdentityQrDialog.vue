@@ -686,11 +686,13 @@ import {
   onActiveChainChange,
 } from '@frank/wallet/chain'
 import { chronikLotusIndexer, type LotusFeeRate } from '@frank/wallet/lotus/chronik'
+import { lotusChain, lotusChainBinding } from '@frank/wallet/lotus/network'
 import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
 import {
   calculateFamilyClaimFundingBreakdown,
   createClaimLink,
+  resolveClaimChain,
   validateClaimFundingHeadroom,
 } from '../../../../packages/wallet/claim-link'
 import {
@@ -873,16 +875,17 @@ export default defineComponent({
         if (props.claimFundingExecutor?.sweepFeeRate) {
           rate = await props.claimFundingExecutor.sweepFeeRate()
         } else if (!props.claimFundingExecutor) {
+          const chain = resolveClaimChain(chainId)
           const relayBaseUrl = loadMonadChainConfigFromEnv()
             .relayBaseUrl.trim()
             .replace(/\/+$/, '')
-          if (relayBaseUrl) {
+          if (relayBaseUrl && chain.family === 'bitcoin') {
             rate = (
               await chronikLotusIndexer({
                 url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
                   chainId,
                 )}/chronik`,
-              }).feeRate()
+              }).feeRate(lotusChainBinding(lotusChain(chain.network)))
             )
           }
         }

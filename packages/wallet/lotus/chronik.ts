@@ -26,7 +26,7 @@ import {
 } from "@givelotus/chronik-client";
 
 import type { LotusFeeRate } from "./fees";
-import { legacyChronikTxid } from "./network";
+import { legacyChronikTxid, toHex, type LotusChainBinding } from "./network";
 
 export type { LotusFeeRate } from "./fees";
 
@@ -61,8 +61,6 @@ export interface LotusCoinReader {
   tipHeight(): Promise<number>;
 }
 
-type ChainBinding = { readonly chainId: string; readonly genesis: string };
-
 export interface LotusCoinSnapshot extends LotusCoinReader {
   readonly tipBlockId: string;
   readonly session: LotusSnapshotSession;
@@ -70,7 +68,7 @@ export interface LotusCoinSnapshot extends LotusCoinReader {
 }
 
 export interface LotusIndexer extends LotusCoinReader {
-  readCoinSnapshot?(root: string, binding?: ChainBinding): Promise<LotusCoinSnapshot>;
+  readCoinSnapshot?(root: string, binding?: LotusChainBinding): Promise<LotusCoinSnapshot>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
   /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
@@ -78,10 +76,10 @@ export interface LotusIndexer extends LotusCoinReader {
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
   /**
-   * The node's relay fee rate for a transaction entering the next block, read now. `undefined`
-   * when the node reports none: it cannot price a transaction, so none can be sent.
+   * The node's relay fee rate for the next block. A caller pricing a transaction supplies
+   * its chain binding. Returns `undefined` if the quote or its expected binding is unavailable.
    */
-  feeRate(): Promise<LotusFeeRate | undefined>;
+  feeRate(expected?: LotusChainBinding): Promise<LotusFeeRate | undefined>;
   /** Snapshot-pinned Lotus Chronik endpoint used only for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
@@ -187,7 +185,7 @@ export function chronikLotusIndexer(params: {
     fetch: doFetch,
   });
 
-  const readCoinSnapshot = async (root: string, expected?: ChainBinding): Promise<LotusCoinSnapshot> => {
+  const readCoinSnapshot = async (root: string, expected?: LotusChainBinding): Promise<LotusCoinSnapshot> => {
     const session = client.openSnapshot();
     const { snapshot: tip, coverage } = await session.branchOutputs({ anyBranch: [root], pageSize: 1 });
     const height = Number(tip?.height);
@@ -320,7 +318,7 @@ export function chronikLotusIndexer(params: {
       }
       return height;
     },
-    async feeRate() {
+    async feeRate(expected) {
       const response = await doFetch(`${base}/status`, {
         method: "GET",
         headers: { accept: "application/x-protobuf" },
@@ -333,7 +331,11 @@ export function chronikLotusIndexer(params: {
       const bytes = new Uint8Array(await response.arrayBuffer());
       const quote = decodeLotusStatusFeeRate(bytes);
       if (!quote) return undefined;
-      const { authoritativeAnchor } = LotusProto.LotusStatusResponse.decode(bytes);
+      const { authoritativeAnchor, binding } = LotusProto.LotusStatusResponse.decode(bytes);
+      if (expected && (!binding ||
+          toHex(binding.chainId) !== expected.chainId || toHex(binding.genesis) !== expected.genesis)) {
+        return undefined;
+      }
       // The node reads the rate and its authoritative tip separately. A block between
       // those reads can leave the reply carrying a quote for the previous height.
       if (

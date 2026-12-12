@@ -14,7 +14,7 @@ import { SigningKey, Transaction, computeAddress } from 'ethers'
 import { getChainRegistryEntry } from '../chain/chains-registry'
 import { LotusBroadcastRefused } from '../lotus/chronik'
 import { keyhashPaymentFee, LotusFeeUnavailableError } from '../lotus/fees'
-import { fromHex, keyhashPaymentSize, toHex } from '../lotus/network'
+import { fromHex, keyhashPaymentSize, lotusChain, toHex } from '../lotus/network'
 import {
   CLAIM_HASH_PARAM,
   CLAIM_LINK_VERSION,
@@ -707,7 +707,9 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         })
         const result = await sweep({ broadcast, feeRate })
         expect(result.status).toBe('swept')
-        expect(feeRate).toHaveBeenCalledTimes(2)
+        const chain = lotusChain('testnet')
+        const binding = { chainId: chain.chainId, genesis: chain.genesisHash }
+        expect(feeRate.mock.calls).toEqual([[binding], [binding]])
         expect(broadcast).toHaveBeenCalledTimes(2)
         expect(result.feeAtomic).toBe(11_840n)
         expect(result.sweptAmountAtomic).toBe(5_000_000n - 11_840n)

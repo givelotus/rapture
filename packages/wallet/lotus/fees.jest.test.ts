@@ -26,6 +26,7 @@ import {
   fromHex,
   keyhashPaymentSize,
   lotusAddressRoot,
+  lotusChain,
   lotusKeyhashDestination,
   lotusXOnlyKey,
   type LotusOutputSpec,
@@ -131,13 +132,17 @@ function unsignedVarint(value: bigint): number[] {
   return [...bytes, Number(value)];
 }
 
-function encodeFeeStatus({ atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height }: LotusFeeRate): Uint8Array {
+function encodeFeeFields({ atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height }: LotusFeeRate): number[] {
   const rate = [
     0x08, ...unsignedVarint(atomsPerKcu),
     0x10, ...unsignedVarint(BigInt(height)),
     0x18, ...unsignedVarint(floorAtomsPerKcu),
   ];
-  return statusBytes(0x5a, ...unsignedVarint(BigInt(rate.length)), ...rate, 0x70, ...unsignedVarint(dustLimitAtoms));
+  return [0x5a, ...unsignedVarint(BigInt(rate.length)), ...rate, 0x70, ...unsignedVarint(dustLimitAtoms)];
+}
+
+function encodeFeeStatus(quote: LotusFeeRate): Uint8Array {
+  return statusBytes(...encodeFeeFields(quote));
 }
 
 describe("the fee rate in the node's status", () => {
@@ -314,7 +319,7 @@ describe("LotusWallet and the node's fee", () => {
   const checkpoint = { height: 1, hash: "cd".repeat(32) };
   const payee = lotusKeyhashDestination("regtest", lotusXOnlyKey(new Uint8Array(32).fill(9)));
 
-  async function fundedWallet(funding: bigint) {
+  async function fundedWallet(funding: bigint, readFee?: LotusIndexer["feeRate"]) {
     let funded: string | undefined;
     const node: {
       rate: LotusFeeRate | undefined;
@@ -336,10 +341,10 @@ describe("LotusWallet and the node's fee", () => {
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
-      feeRate: async () => {
+      feeRate: readFee ?? (async () => {
         node.rateReads += 1;
         return node.rate;
-      },
+      }),
     };
     const wallet = await LotusWallet.create({
       chainIdentifier: "lotus-regtest",
@@ -353,6 +358,39 @@ describe("LotusWallet and the node's fee", () => {
   }
   const recipient = { raw: payee.address };
   const value = 1_000_000n;
+
+  it("only accepts a fee quote for the wallet's chain before sending", async () => {
+    const chain = lotusChain("regtest");
+    const binding: LotusProto.LotusBinding = {
+      chainId: fromHex(chain.chainId),
+      genesis: fromHex(chain.genesisHash),
+      profileId: new Uint8Array(32).fill(1),
+    };
+    const quote = rates(8000n, 200);
+    function reply(quotedBinding?: LotusProto.LotusBinding) {
+      const envelope = LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        authoritativeAnchor: { height: 200n, blockId: new Uint8Array(32).fill(2) },
+        binding: quotedBinding,
+      }).finish();
+      return new Response(Uint8Array.from([...envelope, ...encodeFeeFields(quote)]), {
+        headers: { "content-type": "application/x-protobuf" },
+      });
+    }
+    const fetch = jest.fn()
+      .mockResolvedValueOnce(reply())
+      .mockResolvedValueOnce(reply({ ...binding, genesis: new Uint8Array(32).fill(3) }))
+      .mockResolvedValueOnce(reply({ ...binding, chainId: new Uint8Array(32).fill(3) }))
+      .mockResolvedValueOnce(reply(binding));
+    const { feeRate } = chronikLotusIndexer({ url: "https://relay.example/chronik", fetch });
+    const { wallet, node } = await fundedWallet(10_000_000n, feeRate);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await expect(wallet.sendNative({ recipient, value })).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    }
+    expect(node.broadcasts).toEqual([]);
+    expect(wallet.pendingSends()).toEqual([]);
+    await expect(wallet.estimateFee({ recipient, value })).resolves.toBe(keyhashPaymentFee(1, 2, quote));
+  });
 
   it("quotes and pays the fee for the transaction's cost at the rate read from the node", async () => {
     const { wallet, node } = await fundedWallet(10_000_000n);

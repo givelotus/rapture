@@ -463,38 +463,43 @@ suite("Lotus wallet on a real regtest node", () => {
       await node.fund((await sender.wallet.getReceiveAddress()).raw, 3n * XPI);
       const previousQuote = await node.feeRate();
       await node.mine(1);
-      expect((await node.feeRate()).height).toBe(previousQuote.height + 1);
+      const currentQuote = await node.feeRate();
+      expect(currentQuote.height).toBe(previousQuote.height + 1);
 
-      let usePreviousQuote = true;
+      let quoteFault: "stale" | "genesis" | undefined = "stale";
       const broadcast = jest.fn();
-      const indexWithQuoteRace = chronikLotusIndexer({
+      const indexWithInjectedQuote = chronikLotusIndexer({
         url: node.chronikUrl,
         fetch: async (input, init) => {
           const path = String(input);
           if (path.endsWith("/broadcast-tx")) broadcast();
           const response = await fetch(input, init);
-          if (!usePreviousQuote || !path.endsWith("/status") || !response.ok) return response;
+          if (!quoteFault || !path.endsWith("/status") || !response.ok) return response;
 
-          // Model a block arriving between the node's fee read and tip observation.
+          // Simulate a block arriving during the quote or a reply from another genesis.
           const status = LotusProto.LotusStatusResponse.decode(new Uint8Array(await response.arrayBuffer()));
+          const quote = quoteFault === "stale" ? previousQuote : currentQuote;
+          if (quoteFault === "genesis") status.binding!.genesis = new Uint8Array(32).fill(0xff);
           const writer = LotusProto.LotusStatusResponse.encode(status);
           writer.uint32(90).fork()
-            .uint32(8).uint64(previousQuote.atomsPerKcu)
-            .uint32(16).uint64(BigInt(previousQuote.height))
-            .uint32(24).uint64(previousQuote.floorAtomsPerKcu)
+            .uint32(8).uint64(quote.atomsPerKcu)
+            .uint32(16).uint64(BigInt(quote.height))
+            .uint32(24).uint64(quote.floorAtomsPerKcu)
             .join();
-          writer.uint32(112).uint64(previousQuote.dustLimitAtoms);
+          writer.uint32(112).uint64(quote.dustLimitAtoms);
           return new Response(Uint8Array.from(writer.finish()), { headers: response.headers });
         },
       });
-      const spendingWallet = await open(sender.seed, sender.store, indexWithQuoteRace);
+      const spendingWallet = await open(sender.seed, sender.store, indexWithInjectedQuote);
       const payer = new LotusStampPayer(spendingWallet);
       const payment = { stampKey, sharedPoint, childIndex: 0, valueAtoms: 2n * XPI, broadcast: true };
+      await expect(payer.payStamp(payment)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+      quoteFault = "genesis";
       await expect(payer.payStamp(payment)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
       expect(spendingWallet.pendingSends()).toEqual([]);
       expect(broadcast).not.toHaveBeenCalled();
 
-      usePreviousQuote = false;
+      quoteFault = undefined;
       const stamp = await payer.payStamp(payment);
       expect(broadcast).toHaveBeenCalledTimes(1);
       await node.mine(1);

@@ -79,6 +79,7 @@ import {
   requireLotusNetwork,
   lotusKeyhashDestination,
   lotusChain,
+  lotusChainBinding,
   parseLotusRecipient,
   LotusUnsupportedNetworkError,
   type LotusNetwork,
@@ -952,7 +953,7 @@ export class LotusWallet implements NativeWalletHandle {
    * reports none, before anything is signed.
    */
   private currentFeeRate(): Promise<LotusFeeRate> {
-    return requireLotusFeeRate(this.indexer);
+    return requireLotusFeeRate(this.indexer, this.chainBinding());
   }
 
   /**
@@ -1432,7 +1433,7 @@ export class LotusWallet implements NativeWalletHandle {
             throw new Error("Payment-code coin is missing public derivation metadata");
           const recovered = recoverLotusPaymentCodeSpendKey(
             lotusChain(this.network),
-            this.paymentCodeBinding(),
+            this.chainBinding(),
             this.paymentCode,
             this.paymentCodeScanSecret,
             this.paymentCodeSpendSecret,
@@ -1698,7 +1699,7 @@ export class LotusWallet implements NativeWalletHandle {
     if (ephemeralSecret) {
       const outputs = createLotusPaymentCodeOutputs(
         lotusChain(this.network),
-        this.paymentCodeBinding(),
+        this.chainBinding(),
         code,
         ephemeralSecret,
         value
@@ -1719,13 +1720,12 @@ export class LotusWallet implements NativeWalletHandle {
     ];
   }
 
-  private paymentCodeBinding() {
-    const chain = lotusChain(this.network);
-    return { chainId: chain.chainId, genesis: chain.genesisHash };
+  private chainBinding() {
+    return lotusChainBinding(lotusChain(this.network));
   }
 
   private readCoinSnapshot() {
-    return this.indexer.readCoinSnapshot?.(this.rootAt(0, this.state.receiveIndex), this.paymentCodeBinding());
+    return this.indexer.readCoinSnapshot?.(this.rootAt(0, this.state.receiveIndex), this.chainBinding());
   }
 
   private async recoverPaymentCodeOutputs(snapshot?: LotusCoinSnapshot): Promise<void> {
@@ -1736,7 +1736,7 @@ export class LotusWallet implements NativeWalletHandle {
     const scanKey = `${tip}:${hash}`;
     if (this.paymentCodeScanKey === scanKey) return;
     const chain = lotusChain(this.network);
-    const binding = this.paymentCodeBinding();
+    const binding = this.chainBinding();
     let session = snapshot?.session;
     if (!session) {
       const client = new ChronikClient({ baseUrl: api.base, fetch: api.fetcher });
