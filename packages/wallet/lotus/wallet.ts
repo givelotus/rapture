@@ -36,6 +36,8 @@ import {
   createLotusPaymentCodeOutputs,
   deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
+  LOTUS_MAX_MONEY,
+  lotusMoneyRange,
   lotusPaymentCodeNotificationTag,
   recoverLotusPaymentCodeSpendKey,
   recoverLotusPaymentCodeTarget,
@@ -88,6 +90,7 @@ import {
   type LotusOutputSpec,
   lotusXOnlyKey,
   signKeyhashTransaction,
+  sumLotusNativeAmounts,
   toHex,
 } from "./network";
 
@@ -630,15 +633,14 @@ export function planLotusOutputs(
 ): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
   const minimumOutput = minimumPayment(feeRate);
-  let totalOutputValue = 0n;
   for (const output of outputs) {
     if (output.kind === "burn") {
       if (output.value < 0n) throw new RangeError("Burn output value must be non-negative");
     } else if (output.value < minimumOutput) {
       throw new RangeError(`Amount is below the current minimum payment`);
     }
-    totalOutputValue += output.value;
   }
+  const totalOutputValue = sumLotusNativeAmounts(outputs, "output");
   const candidates = coins
     .filter((coin) => coin.state === "unspent")
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
@@ -649,6 +651,7 @@ export function planLotusOutputs(
     { kind: "spendable", value: 0n, root: ZERO_ROOT_HEX },
   ];
   for (const coin of candidates) {
+    if (!lotusMoneyRange(coin.value) || coin.value > LOTUS_MAX_MONEY - total) continue;
     inputs.push(coin);
     total += coin.value;
     const feeWithChange = keyhashTransactionFee(inputs.length, outputsWithChange, feeRate);
@@ -713,6 +716,7 @@ function planLotusTopUp(
   let total = 0n;
   let best: LotusNativePaymentPlan | undefined;
   for (const coin of candidates) {
+    if (!lotusMoneyRange(coin.value) || coin.value > LOTUS_MAX_MONEY - total) continue;
     inputs.push(coin);
     total += coin.value;
     const changeFee = keyhashPaymentFee(inputs.length, 2, rates);
@@ -1401,6 +1405,7 @@ export class LotusWallet implements NativeWalletHandle {
     if (!Number.isInteger(params.vout) || params.vout < 0)
       throw new RangeError("Invalid Lotus stamp vout");
     if (params.value <= 0n) throw new RangeError("The received payment must be positive");
+    if (!lotusMoneyRange(params.value)) throw new RangeError("The received payment exceeds the allowed amount");
     const txidHex =
       typeof params.txid === "string"
         ? params.txid.toLowerCase()
@@ -1737,7 +1742,7 @@ export class LotusWallet implements NativeWalletHandle {
         },
       });
     }
-    this.coinList = [...byKey.values()];
+    this.coinList = [...byKey.values()].filter((coin) => lotusMoneyRange(coin.value));
   }
 
   private nodeAt(chain: 0 | 1, index: number): HdPrivateNode {

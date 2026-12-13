@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { KEY_TYPE } from "@frank/codec";
-import { decodeLotusTransaction, lotusTransactionIdentities, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
+import { decodeLotusTransaction, lotusTransactionIdentities, LOTUS_MAX_MONEY, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
 import { CoreProto, LotusProto } from "@givelotus/chronik-client";
 import { secp256k1 } from "@noble/curves/secp256k1";
 
@@ -287,6 +287,12 @@ describe("planning at the node's rate", () => {
     expect(two.change).toBe(1_100_000n - 1_000_000n - 11_584n);
   });
 
+  it("counts burns toward the native transaction output limit", () => {
+    expect(() => planLotusOutputs([coin(LOTUS_MAX_MONEY)], [
+      { ...plain, value: LOTUS_MAX_MONEY }, { ...burn(1), value: 1n },
+    ], rates(8000n))).toThrow(RangeError);
+  });
+
   (sharedPath ? it : it.skip)("applies the wallet's output margin to every shared dust quote", () => {
     const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
     expect(vectors.schema).toBe("lotus/fee-vectors/9");
@@ -329,8 +335,9 @@ describe("LotusWallet and the node's fee", () => {
   const checkpoint = { height: 1, hash: "cd".repeat(32) };
   const payee = lotusKeyhashDestination("regtest", lotusXOnlyKey(new Uint8Array(32).fill(9)));
 
-  async function fundedWallet(funding: bigint, readFee?: LotusIndexer["feeRate"]) {
+  async function fundedWallet(funding: bigint | readonly bigint[], readFee?: LotusIndexer["feeRate"]) {
     let funded: string | undefined;
+    const values = typeof funding === "bigint" ? [funding] : funding;
     const node: {
       rate: LotusFeeRate | undefined;
       refuse: string | undefined;
@@ -340,7 +347,7 @@ describe("LotusWallet and the node's fee", () => {
     const indexer: LotusIndexer = {
       listUnspent: async (root) =>
         root === funded
-          ? [{ txid: "ef".repeat(32), outIdx: 0, value: funding, height: 1, coinbase: false }]
+          ? values.map((value, outIdx) => ({ txid: "ef".repeat(32), outIdx, value, height: 1, coinbase: false }))
           : [],
       hasHistory: async (root) => root === funded,
       listOutputs: async () => [],
@@ -368,6 +375,66 @@ describe("LotusWallet and the node's fee", () => {
   }
   const recipient = { raw: payee.address };
   const value = 1_000_000n;
+
+  const nearLimitFunding = [LOTUS_MAX_MONEY - 20_000n, 20_001n];
+  const nearLimitPayment = LOTUS_MAX_MONEY - keyhashPaymentFee(2, 1, rates(8000n));
+
+  it("refuses to review or sign an ordinary send requiring too much input value", async () => {
+    const { wallet, node } = await fundedWallet(nearLimitFunding);
+    const onSigned = jest.fn();
+    await expect(wallet.planSend({ recipient, value: nearLimitPayment })).rejects.toThrow(/Insufficient funds/);
+    await expect(wallet.sendNative({ recipient, value: nearLimitPayment, onSigned })).rejects.toThrow(/Insufficient funds/);
+    expect(onSigned).not.toHaveBeenCalled();
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(node.broadcasts).toEqual([]);
+  });
+
+  it("keeps a treasury top-up within the limit while maintaining its reserve", async () => {
+    const { wallet, node } = await fundedWallet(nearLimitFunding);
+    const reserve = 10_000n;
+    const paid = await wallet.sendNativeUpTo({ recipient, value: nearLimitPayment, minimumRemainingBalance: reserve });
+    const signed = decodeLotusTransaction(LOTUS_REGTEST, fromHex(node.broadcasts[0]!));
+    const fee = keyhashPaymentFee(1, 1, rates(8000n));
+    expect(paid.value).toBe(nearLimitFunding[0]! - fee);
+    expect(signed.inputs).toHaveLength(1);
+    expect(signed.outputs.map(output => output.value)).toEqual([paid.value]);
+    expect(await wallet.getBalance()).toBe(20_001n);
+  });
+
+  it("refuses to sign a paid stamp when the required coins exceed the limit", async () => {
+    const { wallet, node } = await fundedWallet(nearLimitFunding);
+    const stampSecret = new Uint8Array(32).fill(9);
+    const stampKey = { keyType: KEY_TYPE.secp256k1, keyBytes: secp256k1.getPublicKey(stampSecret, true) };
+    const { sharedPoint } = createCanonicalStampProof({ network: wallet.chainIdentifier, stampKey });
+    const payer = new LotusStampPayer(wallet);
+
+    await expect(payer.payStamp({ stampKey, sharedPoint, childIndex: 0, valueAtoms: nearLimitPayment, broadcast: true }))
+      .rejects.toThrow(/Insufficient funds/);
+    expect(wallet.coins()).toHaveLength(2);
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(node.broadcasts).toEqual([]);
+  });
+
+  it("admits a claimed stamp exactly at the cap and refuses one atom more", async () => {
+    const { wallet } = await fundedWallet(1n);
+    const stampSecret = new Uint8Array(32).fill(9);
+    const stampKey = { keyType: KEY_TYPE.secp256k1, keyBytes: secp256k1.getPublicKey(stampSecret, true) };
+    const { sharedPoint } = createCanonicalStampProof({ network: wallet.chainIdentifier, stampKey });
+    const claim = { network: wallet.chainIdentifier, stampSecret, sharedPoint, childIndex: 0, txid: "ab".repeat(32), vout: 0 };
+
+    await expect(wallet.claimReceivedStamp({ ...claim, value: LOTUS_MAX_MONEY + 1n })).rejects.toThrow(RangeError);
+    await expect(wallet.claimReceivedStamp({ ...claim, value: LOTUS_MAX_MONEY })).resolves.toMatchObject({ value: LOTUS_MAX_MONEY });
+    expect(await wallet.getBalance()).toBe(LOTUS_MAX_MONEY + 1n);
+  });
+
+  it("does not count an out-of-range coin toward the treasury reserve", async () => {
+    const { wallet, node } = await fundedWallet([LOTUS_MAX_MONEY + 1n, 50_000n]);
+    expect(await wallet.getBalance()).toBe(50_000n);
+    await expect(wallet.sendNativeUpTo({ recipient, value: 40_000n, minimumRemainingBalance: 50_000n }))
+      .rejects.toBeInstanceOf(NativeReserveExceededError);
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(node.broadcasts).toEqual([]);
+  });
 
   it("only accepts a fee quote for the wallet's chain before sending", async () => {
     const chain = lotusChain("regtest");

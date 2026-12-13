@@ -1,4 +1,5 @@
 import {
+  LOTUS_MAX_MONEY,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   decodeLotusAddress,
@@ -484,6 +485,42 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         throw new Error(`lotus-testnet pins no block at height ${height}`)
       return pinned.expected
     }
+
+    it('quotes and sweeps an input total at the inclusive cap and refuses one atom more', async () => {
+      const recipient = deriveClaimBearerDestination(recipientSeed16, 'lotus-testnet')
+      const oneSweepFee = lotusClaimSweepFeeAtoms(2, LOTUS_TEST_FEE_RATE)
+      const nearCap = LOTUS_MAX_MONEY - 5n
+      const coins = [
+        { txid: '11'.repeat(32), outIdx: 0, value: nearCap, height: 100, coinbase: false },
+        { txid: '22'.repeat(32), outIdx: 0, value: 6n, height: 100, coinbase: false },
+      ]
+      const indexer = {
+        blockHash: jest.fn(pinnedBlockHash),
+        listUnspent: jest.fn(async () => coins),
+        broadcast: jest.fn(async () => undefined),
+        feeRate: jest.fn(async () => LOTUS_TEST_FEE_RATE),
+      }
+      const params = {
+        seedBytes: fixedSeed16,
+        chainIdentifier: 'lotus-testnet',
+        recipientAddress: recipient.address,
+        indexer,
+      }
+
+      expect(netSweepableLotusAtoms(LOTUS_MAX_MONEY, LOTUS_TEST_FEE_RATE, 2)).toBe(LOTUS_MAX_MONEY - oneSweepFee)
+      expect(() => netSweepableLotusAtoms(LOTUS_MAX_MONEY + 1n, LOTUS_TEST_FEE_RATE, 2)).toThrow(RangeError)
+      await expect(sweepLotusClaimBearer(params)).rejects.toThrow(RangeError)
+      expect(indexer.feeRate).not.toHaveBeenCalled()
+      expect(indexer.broadcast).not.toHaveBeenCalled()
+
+      coins[1]!.value = 5n
+      await expect(sweepLotusClaimBearer(params)).resolves.toMatchObject({
+        status: 'swept',
+        observedBalanceAtomic: LOTUS_MAX_MONEY,
+        sweptAmountAtomic: LOTUS_MAX_MONEY - oneSweepFee,
+      })
+      expect(indexer.broadcast).toHaveBeenCalledTimes(1)
+    })
 
     it('verifies Chronik checkpoint, filters immature coinbase, and signs/broadcasts a valid Lotus v7 transaction', async () => {
       const bearerDest = deriveClaimBearerDestination(

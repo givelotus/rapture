@@ -15,6 +15,7 @@
  *   `@frank/nakamoto/lotus` + EVM Type-2 EIP-1559 sweep with registry checkpoint verification).
  */
 
+import { LOTUS_MAX_MONEY } from '@frank/nakamoto/lotus'
 import {
   lotusPaymentOutputs,
   type LotusIndexedCoin,
@@ -54,6 +55,7 @@ import {
   lotusKeyhashDestination,
   lotusXOnlyKey,
   signKeyhashPayment,
+  sumLotusNativeAmounts,
   toHex,
   type KeyhashSpend,
   type LotusChainBinding,
@@ -1037,7 +1039,7 @@ export function lotusClaimSweepFeeAtoms(
 
 /**
  * Computes the net sweepable Lotus atoms for `inputCount` keyhash UTXOs swept into 1 output
- * Returns zero if the remaining value after fees is below the current minimum payment.
+ * Returns zero below the current minimum payment and refuses a balance too large for one sweep.
  */
 export function netSweepableLotusAtoms(
   observedBalanceAtoms: bigint,
@@ -1046,6 +1048,9 @@ export function netSweepableLotusAtoms(
 ): bigint {
   if (observedBalanceAtoms <= 0n || !Number.isInteger(inputCount) || inputCount <= 0) {
     return 0n
+  }
+  if (observedBalanceAtoms > LOTUS_MAX_MONEY) {
+    throw new RangeError('This balance exceeds the maximum amount for one claim')
   }
   const feeAtoms = lotusClaimSweepFeeAtoms(inputCount, feeRate)
   if (observedBalanceAtoms <= feeAtoms) {
@@ -1470,7 +1475,6 @@ export async function sweepLotusClaimBearer(params: {
     params.checkpoint,
   )
 
-  const bearerAccount = deriveClaimBearerAccount(params.seedBytes)
   const bearerDest = deriveClaimBearerDestination(
     params.seedBytes,
     resolved.chainIdentifier,
@@ -1526,16 +1530,13 @@ export async function sweepLotusClaimBearer(params: {
     }
   }
 
-  const observedBalanceAtomic = eligibleCoins.reduce(
-    (sum, coin) => sum + coin.value,
-    0n,
-  )
+  const observedBalanceAtomic = sumLotusNativeAmounts(eligibleCoins, 'input')
   let feeRate = params.feeRate ?? (await nodeFeeRate())
   if (feeRate === undefined) {
     throw new LotusFeeUnavailableError()
   }
 
-  const secret = fromHex(bearerAccount.privateKeyHex, 32)
+  const secret = fromHex(deriveClaimBearerAccount(params.seedBytes).privateKeyHex, 32)
   try {
     const inputs: KeyhashSpend[] = eligibleCoins.map(coin => ({
       txid: coin.txid,

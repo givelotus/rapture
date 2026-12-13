@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LOTUS_TESTNET } from "@frank/nakamoto/lotus";
+import { LOTUS_MAX_MONEY, LOTUS_TESTNET } from "@frank/nakamoto/lotus";
 import { lotusWalletChainDescriptor } from "./chain";
 import { keyhashPaymentFee } from "./fees";
 import {
@@ -74,6 +74,21 @@ const scalar = (n: number) => {
 };
 
 describe("Lotus wallet boundary over @frank/nakamoto", () => {
+  it("signs each native side at the inclusive cap and refuses a side one atom over", () => {
+    const secret = scalar(1);
+    const root = lotusKeyhashDestination("regtest", lotusXOnlyKey(secret)).root;
+    const inputs = [
+      { txid: "aa".repeat(32), outIdx: 0, value: LOTUS_MAX_MONEY - 5n, secret },
+      { txid: "bb".repeat(32), outIdx: 0, value: 5n, secret },
+    ];
+    const outputs = [{ value: LOTUS_MAX_MONEY - 5n, root }, { value: 5n, root }];
+    const sign = (spends = inputs, payments = outputs) =>
+      signKeyhashPayment({ network: "regtest", inputs: spends, outputs: payments });
+    expect(sign().size).toBe(keyhashPaymentSize(2, 2));
+    expect(() => sign([inputs[0]!, { ...inputs[1]!, value: 6n }])).toThrow(RangeError);
+    expect(() => sign(inputs, [outputs[0]!, { ...outputs[1]!, value: 6n }])).toThrow(RangeError);
+  });
+
   it("reproduces the type-1 address vector of docs/lotus/addresses.md (public scalar 1)", () => {
     const xOnly = lotusXOnlyKey(scalar(1));
     expect(toHex(xOnly)).toBe("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
@@ -315,6 +330,17 @@ describe("planLotusSend", () => {
     expect(plan.inputs.map((c) => c.value)).toEqual([700_000n, 400_000n]);
     expect(plan.fee).toBe(fee(2, 2));
     expect(plan.change).toBe(1_100_000n - value - fee(2, 2));
+  });
+
+  it("skips a coin that crosses the native limit and selects a smaller coin at the boundary", () => {
+    const amountWithFee = LOTUS_MAX_MONEY - fee(2, 1);
+    const large = coin(LOTUS_MAX_MONEY - 20_000n, 1);
+    const over = coin(20_001n, 2);
+    const fits = coin(20_000n, 3);
+    expect(() => planLotusSend([large, over], amountWithFee, rate)).toThrow(/Insufficient funds/);
+    expect(planLotusSend([large, over, fits], amountWithFee, rate)).toEqual({
+      inputs: [large, fits], fee: fee(2, 1),
+    });
   });
 
   it("refuses a value below dust and an amount the coins cannot cover", () => {

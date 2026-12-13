@@ -19,11 +19,13 @@ import {
   decodeLotusPaymentCodeAddress,
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
+  LOTUS_MAX_MONEY,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusBranchLeaf,
   lotusKeyhash,
   lotusKeyhashTemplate,
+  lotusMoneyRange,
   lotusTemplatePaymentSize,
   signLotusTransaction,
   type LotusChainDescriptor,
@@ -243,6 +245,23 @@ export type LotusOutputSpec =
   | ({ readonly kind?: "spendable" } & NativeOutput)
   | NativeBurnOutput;
 
+/** C16a applies independently to the native amounts on each side of a transaction. */
+export function sumLotusNativeAmounts(
+  amounts: readonly { readonly value: bigint }[],
+  side: "input" | "output",
+): bigint {
+  let total = 0n;
+  for (const { value } of amounts) {
+    if (!lotusMoneyRange(value) || value > LOTUS_MAX_MONEY - total) {
+      throw new RangeError(side === "input"
+        ? "The selected coins exceed the allowed amount for one payment"
+        : "The requested amount exceeds the allowed range for one payment");
+    }
+    total += value;
+  }
+  return total;
+}
+
 export interface SignedNativeTransaction {
   readonly txid: string;
   readonly txhash: string;
@@ -312,8 +331,8 @@ export function signKeyhashTransaction(params: {
   const chain = lotusChain(params.network);
   if (params.inputs.length === 0 || params.outputs.length === 0)
     throw new Error("A transaction needs an input and an output");
-  const totalIn = params.inputs.reduce((sum, input) => sum + input.value, 0n);
-  const totalOut = params.outputs.reduce((sum, output) => sum + output.value, 0n);
+  const totalIn = sumLotusNativeAmounts(params.inputs, "input");
+  const totalOut = sumLotusNativeAmounts(params.outputs, "output");
   if (totalOut > totalIn) throw new Error("Outputs exceed inputs");
   const encodedOutputs = params.outputs.map(toLotusOutput);
   // Fresh BIP340 auxiliary randomness per transaction.
