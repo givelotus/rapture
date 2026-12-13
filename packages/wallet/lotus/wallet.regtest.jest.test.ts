@@ -299,7 +299,7 @@ suite("Lotus wallet on a real regtest node", () => {
     await node.fund((await alice.wallet.getReceiveAddress()).raw, 3n * XPI);
     await alice.wallet.sendNative({ recipient: await (await fresh()).wallet.getReceiveAddress(), value: XPI });
     // Another run: another checkpoint block. The same record must not carry over.
-    const otherRun = { height: 2, hash: await node.rpc<string>("getblockhash", [2]) };
+    const otherRun = await node.checkpointAt(2);
     await expect(
       LotusWallet.create({
         chainIdentifier: "lotus-regtest",

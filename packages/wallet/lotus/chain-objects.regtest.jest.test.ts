@@ -29,7 +29,7 @@ import { ChronikClient } from "@givelotus/chronik-client";
 import { nodeSuiteReady } from "../node-binaries.testutil";
 import { keyhashPaymentFee, relayFeeForCost } from "./fees";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
-import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, rpcTxid, toHex } from "./network";
+import { fromHex, lotusKeyhashDestination, lotusXOnlyKey, toHex } from "./network";
 
 const lotusd = findLotusd();
 const suite = nodeSuiteReady("lotus chain-objects.regtest", [lotusdBinary(lotusd)]) ? describe : describe.skip;
@@ -73,7 +73,7 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
   /** Broadcast, check the node names the TxID nakamoto computed, and mine it. */
   const broadcast = async (raw: Uint8Array, txid: Uint8Array) => {
     expect(await node.rpc<string>("testmempoolaccept", [[toHex(raw)]])).toMatchObject([{ allowed: true }]);
-    expect(await node.rpc<string>("sendrawtransaction", [toHex(raw)])).toBe(rpcTxid(toHex(txid)));
+    expect(await node.rpc<string>("sendrawtransaction", [toHex(raw)])).toBe(node.rpcTxid(toHex(txid)));
     await node.mine(1);
   };
 
@@ -176,13 +176,13 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
       const raw = fromHex(await node.rpc<string>("getrawtransaction", [id, false]));
       const tx = decodeLotusTransaction(chain, raw);
       expect(encodeLotusTransaction(chain, tx)).toEqual(raw);
-      expect(rpcTxid(toHex(lotusTransactionIdentities(chain, tx).txid))).toBe(id);
+      expect(node.rpcTxid(toHex(lotusTransactionIdentities(chain, tx).txid))).toBe(id);
     }
     const coinbase = decodeLotusTransaction(
       chain,
       fromHex(await node.rpc<string>("getrawtransaction", [ids[0], false]))
     );
     expect(coinbase.inputs[0]!.kind).toBe("coinbase");
-    expect(ids).toContain(rpcTxid(funding));
+    expect(ids).toContain(node.rpcTxid(funding));
   }, 60_000);
 });

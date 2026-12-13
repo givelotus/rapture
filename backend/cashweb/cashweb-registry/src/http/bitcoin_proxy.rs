@@ -2220,6 +2220,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn lotus_rpc_admits_the_pinned_block_in_either_display_order() {
+        let wire: [u8; 32] = std::array::from_fn(|index| index as u8);
+        let mut reversed = wire;
+        reversed.reverse();
+        let historical = hex::encode(reversed);
+        let native = hex::encode(wire);
+        for (chain, result, verified) in [
+            ("lotus-regtest", historical.clone(), true),
+            ("lotus-regtest", native.clone(), true),
+            ("lotus-regtest", "ff".repeat(32), false),
+            ("xec-regtest", historical.clone(), true),
+            ("xec-regtest", native, false),
+        ] {
+            let upstream = Router::new().route(
+                "/",
+                routing::post(move |Json(request): Json<serde_json::Value>| {
+                    assert_eq!(request["method"], "getblockhash");
+                    assert_eq!(request["params"], json!([42]));
+                    let result = result.clone();
+                    async move { Json(json!({"result": result, "error": null, "id": "startup"})) }
+                }),
+            );
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            serve(listener, upstream);
+            let conf = BitcoinProxyConf {
+                enabled: true,
+                chains: vec![BitcoinProxyChainConf {
+                    rpc_upstream_env: Some("RPC_URL".to_string()),
+                    chronik_upstream_env: None,
+                    ..chronik_chain(chain, "UNUSED_CHRONIK_URL", reversed)
+                }],
+                ..BitcoinProxyConf::default()
+            };
+            let runtime = BitcoinProxyRuntime::from_conf_with_env(&conf, |_| Some(url.clone()))
+                .await
+                .unwrap()
+                .unwrap();
+            let adapter = runtime.chains.bitcoin(chain).unwrap();
+            assert_eq!(adapter.rpc_upstreams().all_verified(), verified, "{chain}");
+            assert_eq!(adapter.checkpoint(), (42, historical.as_str()));
+        }
+    }
+
+    #[tokio::test]
     async fn the_lotus_testnet_row_states_no_block_and_its_upstream_must_have_every_pinned_one() {
         // The registry is the one source of the Lotus testnet's identity: the operator row
         // names only the upstream.

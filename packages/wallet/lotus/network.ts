@@ -125,9 +125,9 @@ export function legacyChronikTxid(txid: string): string {
 }
 
 /** Node JSON-RPC order <-> wire (digest) order; its own inverse. */
-export function rpcTxid(txid: string): string {
+export function rpcTxid(txid: string, reversesHashes = LOTUS_RPC_REVERSES_HASHES): string {
   const bytes = fromHex(txid, 32);
-  return toHex(LOTUS_RPC_REVERSES_HASHES ? bytes.reverse() : bytes);
+  return toHex(reversesHashes ? bytes.reverse() : bytes);
 }
 
 /** Check before case folding can turn a non-ASCII character into an address character. */

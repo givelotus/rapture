@@ -25,7 +25,7 @@ pub struct BitcoinChainAdapter {
     chronik: UpstreamSet,
     electrum_urls: Vec<Url>,
     checkpoint_height: u64,
-    /// Lowercase conventional (big-endian) block hash.
+    /// Lowercase reversed digest hex, as stored in the registry and operator checkpoint.
     checkpoint_hash: String,
     /// Blocks the registry pins for Chronik besides the checkpoint (the Lotus testnet's genesis
     /// block), as `(height, lowercase conventional hash)`. A Chronik upstream must have them too.
@@ -217,7 +217,12 @@ impl BitcoinChainAdapter {
         )
         .and_then(|value| value.as_str().map(str::to_owned))
         .ok_or_else(unavailable)?;
-        if !actual.eq_ignore_ascii_case(&self.checkpoint_hash) {
+        // Lotus now reports digest order through RPC. The configured checkpoint still uses
+        // the same reversed projection that wallet and operator pins have always used.
+        let lotus_digest_matches = crate::lotus::is_lotus_network(self.id())
+            && checkpoint_digest(&self.checkpoint_hash)
+                .is_some_and(|digest| actual.eq_ignore_ascii_case(&hex::encode(digest)));
+        if !actual.eq_ignore_ascii_case(&self.checkpoint_hash) && !lotus_digest_matches {
             return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
         }
         Ok(())
@@ -250,13 +255,13 @@ impl BitcoinChainAdapter {
         let bytes = get_startup_bytes(&self.client, url, self.timeout)
             .await
             .ok_or_else(unavailable)?;
-        let mut hash = proto::Block::decode(bytes.as_ref())
+        let hash = proto::Block::decode(bytes.as_ref())
             .ok()
             .and_then(|block| block.block_info)
             .ok_or_else(unavailable)?
             .hash;
-        hash.reverse();
-        if hex::encode(hash) != expected {
+        let digest = checkpoint_digest(expected).ok_or_else(unavailable)?;
+        if hash.as_slice() != digest.as_slice() {
             return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
         }
         Ok(())
@@ -588,6 +593,14 @@ pub struct ChronikV2BranchOutput {
     pub paths: Vec<Vec<u8>>,
     /// Creation block height.
     pub height: u64,
+}
+
+/// Recover the exact wire digest from a configured checkpoint, independently of RPC display.
+fn checkpoint_digest(hash: &str) -> Option<[u8; 32]> {
+    let mut digest = [0; 32];
+    hex::decode_to_slice(hash, &mut digest).ok()?;
+    digest.reverse();
+    Some(digest)
 }
 
 fn normalize_chronik_broadcast_reason(raw: &str) -> String {

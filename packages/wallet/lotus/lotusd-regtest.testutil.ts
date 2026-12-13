@@ -53,7 +53,10 @@ const COINBASE_MATURITY = 100;
 export interface LotusRegtest {
   readonly chronikUrl: string;
   readonly checkpoint: { readonly height: number; readonly hash: string };
+  checkpointAt(height: number): Promise<LotusRegtest["checkpoint"]>;
   rpc<T = unknown>(method: string, params?: unknown[]): Promise<T>;
+  /** Render a wire-order digest for this qualified RPC endpoint. */
+  rpcTxid(txid: string): string;
   /** Pays `atoms` to `address` from a matured coinbase, mines it, returns the wire txid. */
   fund(address: string, atoms: bigint): Promise<string>;
   /** The node's relay fee rate now, atoms per 1,000 cost units. */
@@ -61,6 +64,32 @@ export interface LotusRegtest {
   /** Mines `blocks` blocks; their coinbases pay `address` (default the faucet). */
   mine(blocks?: number, address?: string): Promise<void>;
   stop(): Promise<void>;
+}
+
+async function readRegtestCheckpoint(
+  chronik: Pick<ChronikClient, "block">,
+  height: number,
+): Promise<LotusRegtest["checkpoint"]> {
+  const { blockInfo } = await chronik.block(height);
+  if (blockInfo.height !== height || !/^[0-9a-f]{64}$/i.test(blockInfo.hash)) {
+    throw new Error("Regtest Chronik returned an invalid checkpoint block");
+  }
+  // The stock Chronik SDK renders wire block digests as reversed hex, even when RPC uses
+  // digest order. Wallet pins and the relay operator checkpoint use that SDK projection.
+  return { height, hash: blockInfo.hash.toLowerCase() };
+}
+
+export async function qualifyRegtestCheckpoint(
+  rpc: LotusRegtest["rpc"],
+  chronik: Pick<ChronikClient, "block">,
+): Promise<Pick<LotusRegtest, "checkpoint" | "rpcTxid">> {
+  const checkpoint = await readRegtestCheckpoint(chronik, 1);
+  const reported = (await rpc<string>("getblockhash", [checkpoint.height])).toLowerCase();
+  const digest = lotusNetwork.legacyChronikTxid(checkpoint.hash);
+  const historical = reported === checkpoint.hash;
+  const native = reported === digest;
+  if (native === historical) throw new Error("Regtest RPC checkpoint hash order could not be verified");
+  return { checkpoint, rpcTxid: txid => lotusNetwork.rpcTxid(txid, historical) };
 }
 
 export async function bindWalletToRegtestGenesis(node: LotusRegtest): Promise<void> {
@@ -72,7 +101,7 @@ export async function bindWalletToRegtestGenesis(node: LotusRegtest): Promise<vo
   }
   const { genesis } = binding;
   const rpcGenesis = await node.rpc<string>("getblockhash", [0]);
-  if (genesis !== rpcGenesis && lotusNetwork.rpcTxid(genesis) !== rpcGenesis) {
+  if (node.rpcTxid(genesis) !== rpcGenesis.toLowerCase()) {
     throw new Error("Regtest RPC and Chronik disagree on genesis");
   }
   jest.spyOn(lotusNetwork, "lotusChain").mockImplementation(network =>
@@ -184,7 +213,7 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
     await waitIndexed();
     await feeRate();
     await mine(COINBASE_MATURITY + 40);
-    const checkpointHash = await rpc<string>("getblockhash", [1]);
+    const { checkpoint, rpcTxid } = await qualifyRegtestCheckpoint(rpc, chronik);
     const fund = async (address: string, atoms: bigint) => {
       const tip = await rpc<number>("getblockcount");
       const records: LotusOutputRecord[] = [];
@@ -221,14 +250,16 @@ export async function startLotusRegtest(lotusd: string): Promise<LotusRegtest> {
         ],
       });
       const accepted = await rpc<string>("sendrawtransaction", [tx.raw]);
-      if (accepted !== lotusNetwork.rpcTxid(tx.txid)) throw new Error("lotusd reported another txid");
+      if (rpcTxid(tx.txid) !== accepted.toLowerCase()) throw new Error("lotusd reported another txid");
       await mine(1);
       return tx.txid;
     };
     return {
       chronikUrl,
-      checkpoint: { height: 1, hash: checkpointHash },
+      checkpoint,
+      checkpointAt: height => readRegtestCheckpoint(chronik, height),
       rpc,
+      rpcTxid,
       fund,
       feeRate,
       mine,
