@@ -7,6 +7,7 @@ import { secp256k1 } from "@noble/curves/secp256k1";
 
 import { NativeFeeExceededError, NativeReserveExceededError, NativeTransactionRefusedError } from "../chain/chain-wallet";
 import { describeWalletFailure } from "../wallet-failure";
+import { createLotusChain } from "./chain";
 import { chronikLotusIndexer, decodeLotusStatusFeeRate, LotusBroadcastRefused, type LotusIndexer } from "./chronik";
 import { lotusCommitmentOutput } from "./commitment";
 import {
@@ -413,7 +414,7 @@ describe("LotusWallet and the node's fee", () => {
     expect((await wallet.getNativeTransfers())[0]).toMatchObject({ direction: "sent", fee: 6_640n });
   });
 
-  it("signs a paid stamp only when its quote matches the installed confirmed coin tip", async () => {
+  async function walletWithFeeAndCoinTips(funding = 2_000_000n) {
     const chain = lotusChain("regtest");
     const binding = {
       chainId: fromHex(chain.chainId), genesis: fromHex(chain.genesisHash), profileId: fromHex("36".repeat(32)),
@@ -453,24 +454,52 @@ describe("LotusWallet and the node's fee", () => {
       const branch = anyBranch[0]!;
       return reply(LotusProto.BranchQueryResponse.encode({
         ...LotusProto.BranchQueryResponse.decode(empty),
-        snapshotToken: "paid-stamp-tip",
+        snapshotToken: "wallet-coin-tip",
         snapshot: { ...binding, tip: coinTip, height, serviceEpoch: fromHex("45".repeat(16)), generation: 1n },
         coverage, exhausted: true, items: toHex(branch) === fundedRoot ? [{
           matchingPositions: [0],
           record: {
             ...LotusProto.LotusOutputRecord.decode(empty), txid: fromHex("78".repeat(32)),
-            value: 2_000_000n, branches: [branch], paths: [{ indices: [0] }],
+            value: funding, branches: [branch], paths: [{ indices: [0] }],
             creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 101n, txIndex: 1 },
           },
         }] : [],
       }).finish());
     } });
-    const wallet = await LotusWallet.create({
-      chainIdentifier: "lotus-regtest", seed: new Uint8Array(32).fill(6), checkpoint,
+    const adapter = createLotusChain({
+      chainIdentifier: "lotus-regtest", checkpoint,
       indexer: { ...indexer, blockHash: async () => checkpoint.hash, paymentCodeApi: undefined },
       storeFor: () => memoryLotusWalletStore(),
     });
+    const wallet = await adapter.createWallet(new Uint8Array(32).fill(6));
     fundedRoot = lotusAddressRoot("regtest", wallet.localReceiveAddress().raw);
+    return {
+      wallet, transfers: adapter.nativeTransfers, broadcasts, firstTip, otherTip,
+      setCoinTip(tip: typeof firstTip) { coinTip = tip; },
+      setStatusTip(tip: typeof firstTip) { statusTip = tip; },
+      holdFeeReply() {
+        let entered!: () => void;
+        let release!: () => void;
+        const quoteStarted = new Promise<void>(resolve => { entered = resolve; });
+        const hold = new Promise<void>(resolve => { release = resolve; });
+        beforeFeeReply = () => {
+          entered();
+          return hold;
+        };
+        return {
+          quoteStarted,
+          release() {
+            beforeFeeReply = undefined;
+            release();
+          },
+        };
+      },
+    };
+  }
+
+  it("signs a paid stamp only when its quote matches the installed confirmed coin tip", async () => {
+    const fixture = await walletWithFeeAndCoinTips();
+    const { wallet, broadcasts } = fixture;
     const stampKey = { keyType: KEY_TYPE.secp256k1, keyBytes: secp256k1.getPublicKey(new Uint8Array(32).fill(9), true) };
     const { sharedPoint } = createCanonicalStampProof({ network: wallet.chainIdentifier, stampKey });
     const payer = new LotusStampPayer(wallet);
@@ -480,30 +509,22 @@ describe("LotusWallet and the node's fee", () => {
     expect(wallet.pendingSends()).toEqual([]);
     expect(broadcasts).toHaveLength(0);
 
-    statusTip = firstTip;
-    let entered!: () => void;
-    let release!: () => void;
-    const quoteStarted = new Promise<void>(resolve => { entered = resolve; });
-    const holdQuote = new Promise<void>(resolve => { release = resolve; });
-    beforeFeeReply = () => {
-      entered();
-      return holdQuote;
-    };
+    fixture.setStatusTip(fixture.firstTip);
+    const held = fixture.holdFeeReply();
     const paying = payer.payStamp(payment);
     const rejectsStaleQuote = expect(paying).rejects.toBeInstanceOf(LotusFeeUnavailableError);
-    await quoteStarted;
+    await held.quoteStarted;
     try {
-      coinTip = otherTip;
+      fixture.setCoinTip(fixture.otherTip);
       expect(await wallet.getBalance()).toBe(2_000_000n);
     } finally {
-      beforeFeeReply = undefined;
-      release();
+      held.release();
     }
     await rejectsStaleQuote;
     expect(wallet.pendingSends()).toEqual([]);
     expect(broadcasts).toHaveLength(0);
 
-    statusTip = otherTip;
+    fixture.setStatusTip(fixture.otherTip);
     const paid = await payer.payStamp(payment);
     expect(paid.feeAtoms).toBe(12_284n);
     expect(paid.rawBytes).toHaveLength(287);
@@ -511,11 +532,64 @@ describe("LotusWallet and the node's fee", () => {
     const reserved = wallet.pendingSends();
     expect(reserved).toHaveLength(1);
 
-    statusTip = firstTip;
+    fixture.setStatusTip(fixture.firstTip);
     await expect(payer.payStamp({ ...payment, childIndex: 1, skipSync: true }))
       .rejects.toBeInstanceOf(LotusFeeUnavailableError);
     expect(wallet.pendingSends()).toEqual(reserved);
     expect(broadcasts).toEqual([paid.rawBytes]);
+  });
+
+  it("reviews and signs a native transfer only with a quote for the installed coin tip", async () => {
+    const fixture = await walletWithFeeAndCoinTips();
+    const { wallet, transfers, broadcasts } = fixture;
+    const params = { wallet, recipient, value: 40_000n };
+    const onSigned = jest.fn(async () => undefined);
+    await expect(transfers.estimateLegacyFee!(params)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+
+    fixture.setStatusTip(fixture.firstTip);
+    const review = await transfers.estimateLegacyFee!(params);
+    expect(review.totalFee).toBe(12_284n);
+    const held = fixture.holdFeeReply();
+    const sending = transfers.send({ ...params, maxFee: review.totalFee, onSigned });
+    const rejectsStaleQuote = expect(sending).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    await held.quoteStarted;
+    try {
+      fixture.setCoinTip(fixture.otherTip);
+      expect(await wallet.getBalance()).toBe(2_000_000n);
+    } finally {
+      held.release();
+    }
+    await rejectsStaleQuote;
+    expect(onSigned).not.toHaveBeenCalled();
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(broadcasts).toHaveLength(0);
+
+    fixture.setStatusTip(fixture.otherTip);
+    const sent = await transfers.send({ ...params, maxFee: review.totalFee, onSigned });
+    const signed = fromHex(sent.rawTransactions![0]!);
+    const decoded = decodeLotusTransaction(LOTUS_REGTEST, signed);
+    expect(signed).toHaveLength(287);
+    expect(decoded.outputs.map(output => output.value)).toEqual([40_000n, 1_947_716n]);
+    expect(onSigned).toHaveBeenCalledTimes(1);
+    expect(broadcasts).toEqual([signed]);
+  });
+
+  it("keeps a treasury top-up unsigned on another tip and preserves the reserve on retry", async () => {
+    const fixture = await walletWithFeeAndCoinTips(540_000n);
+    const { wallet, broadcasts } = fixture;
+    const params = { recipient, value: 40_000n, minimumRemainingBalance: 500_000n };
+    await expect(wallet.sendNativeUpTo(params)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(broadcasts).toHaveLength(0);
+
+    fixture.setStatusTip(fixture.firstTip);
+    const topUp = await wallet.sendNativeUpTo(params);
+    const signed = fromHex(topUp.transaction.rawTransactions![0]!);
+    const decoded = decodeLotusTransaction(LOTUS_REGTEST, signed);
+    expect(topUp.value).toBe(27_716n);
+    expect(signed).toHaveLength(287);
+    expect(decoded.outputs.map(output => output.value)).toEqual([27_716n, 500_000n]);
+    expect(broadcasts).toEqual([signed]);
   });
 
   it("rechecks the minimum balance as concurrent top-ups claim the treasury coins", async () => {

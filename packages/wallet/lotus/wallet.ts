@@ -973,19 +973,17 @@ export class LotusWallet implements NativeWalletHandle {
     commitment?: Uint8Array;
   }): Promise<LotusSendPlan> {
     const parsed = parseLotusRecipient(this.network, params.recipient.raw);
-    if (parsed.paymentCode) {
-      if (params.commitment !== undefined)
-        throw new Error("Commitment output is not supported for payment-code recipients");
-      await this.sync();
-      return planLotusOutputs(
-        this.coinList,
-        this.paymentCodeOutputSpecs(parsed.paymentCode, params.value),
-        await this.currentFeeRate()
-      );
-    }
-    if (params.commitment !== undefined) lotusCommitmentOutput(params.commitment);
+    if (parsed.paymentCode && params.commitment !== undefined)
+      throw new Error("Commitment output is not supported for payment-code recipients");
+    const outputs = parsed.paymentCode
+      ? this.paymentCodeOutputSpecs(parsed.paymentCode, params.value)
+      : lotusPaymentOutputs({ recipientRoot: ZERO_ROOT_HEX, value: params.value, commitment: params.commitment });
     await this.sync();
-    return planLotusSend(this.coinList, params.value, await this.currentFeeRate(), params.commitment);
+    const feeRate = await this.currentFeeRate();
+    return this.exclusive(async () => {
+      this.assertFeeRateMatchesCoinTip(feeRate);
+      return planLotusOutputs(this.coinList, outputs, feeRate);
+    });
   }
 
   /**
@@ -1014,6 +1012,14 @@ export class LotusWallet implements NativeWalletHandle {
     return requireLotusFeeRate(this.indexer, this.chainBinding());
   }
 
+  private assertFeeRateMatchesCoinTip(feeRate: LotusFeeRate): void {
+    // Check inside the lock because another sync may install a newer coin view during the fee read.
+    const tip = this.confirmedCoinTip;
+    if (tip && (feeRate.height !== tip.height || feeRate.tipBlockId !== tip.blockId)) {
+      throw new LotusFeeUnavailableError();
+    }
+  }
+
   /**
    * What to throw after the node refused a send whose record and claim are already released.
    * For the node's fee refusal the send is quoted again, once, at the rate the node reports
@@ -1029,10 +1035,12 @@ export class LotusWallet implements NativeWalletHandle {
     const refusal = lotusFeeRefusal(reason);
     if (!refusal) return new NativeTransactionRefusedError(reason);
     try {
+      await this.sync();
       const feeRate = await this.currentFeeRate();
-      const requote = await this.exclusive(async () =>
-        planLotusOutputs(this.coinList, outputs, feeRate)
-      );
+      const requote = await this.exclusive(async () => {
+        this.assertFeeRateMatchesCoinTip(feeRate);
+        return planLotusOutputs(this.coinList, outputs, feeRate);
+      });
       if (requote.fee > paidFee) return new NativeFeeExceededError(requote.fee);
     } catch {
       // No fresh quote (no rate, or the higher fee is no longer covered): say the refusal.
@@ -1099,6 +1107,7 @@ export class LotusWallet implements NativeWalletHandle {
     await this.sync();
     const feeRate = await this.currentFeeRate();
     const { signed, value, paidFee, paymentOutputs } = await this.exclusive(async () => {
+      this.assertFeeRateMatchesCoinTip(feeRate);
       const budget = reserve === undefined ? undefined : { reserve, spendable: this.unreservedBalance() };
       const plan = budget
         ? planLotusTopUp(this.coinList, target, budget.spendable, budget.reserve, feeRate)
@@ -1236,11 +1245,7 @@ export class LotusWallet implements NativeWalletHandle {
     }
     const feeRate = await this.currentFeeRate();
     const result = await this.exclusive(async () => {
-      // Another sync can install a new view while the fee request is in flight.
-      const tip = this.confirmedCoinTip;
-      if (tip && (feeRate.height !== tip.height || feeRate.tipBlockId !== tip.blockId)) {
-        throw new LotusFeeUnavailableError();
-      }
+      this.assertFeeRateMatchesCoinTip(feeRate);
       const plan = planLotusOutputs(this.coinList, params.outputs, feeRate);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
