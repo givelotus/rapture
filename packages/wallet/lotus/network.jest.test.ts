@@ -74,11 +74,11 @@ const scalar = (n: number) => {
 };
 
 describe("Lotus wallet boundary over @frank/nakamoto", () => {
-  it("reproduces the type-1 address vector of docs/lotus/addresses.md (public scalar 1)", () => {
+  it("matches the rename preview branch for the type-1 address of public scalar 1", () => {
     const xOnly = lotusXOnlyKey(scalar(1));
     expect(toHex(xOnly)).toBe("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
     const destination = lotusKeyhashDestination("regtest", xOnly);
-    expect(destination.root).toBe("84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb");
+    expect(destination.root).toBe("ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48");
     expect(destination.address).toBe("rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u");
     expect(lotusAddressRoot("regtest", destination.address)).toBe(destination.root);
     expect(lotusAddressRoot("regtest", destination.address.toUpperCase())).toBe(destination.root);

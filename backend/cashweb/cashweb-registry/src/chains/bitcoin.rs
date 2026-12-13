@@ -10,8 +10,8 @@ use serde_json::json;
 use url::Url;
 
 use super::{
-    get_startup_bytes, post_startup_json,
-    upstreams::{resolve_urls, UpstreamSet},
+    get_startup_bytes, post_startup_json, startup_response,
+    upstreams::{resolve_urls, ChronikHashOrder, UpstreamSet},
     ChainsStartError, IdentityError,
 };
 use crate::http::json_rpc::JsonRpcVersion;
@@ -116,7 +116,9 @@ impl BitcoinChainAdapter {
             timeout: Duration::from_secs(10),
         };
         adapter.rpc.assume_verified();
-        adapter.chronik.assume_verified();
+        for upstream in adapter.chronik.pending() {
+            upstream.mark_chronik_verified(ChronikHashOrder::Reversed);
+        }
         adapter
     }
 
@@ -170,13 +172,13 @@ impl BitcoinChainAdapter {
     /// whether all are now verified.
     pub(crate) async fn verify_pending(&self) -> bool {
         let rpc = self.rpc.pending().map(|upstream| async move {
-            self.record(self.probe_rpc(upstream.url()).await, || {
+            self.record(self.probe_rpc(upstream.url()).await, |()| {
                 upstream.mark_verified()
             });
         });
         let chronik = self.chronik.pending().map(|upstream| async move {
-            self.record(self.probe_chronik(upstream.url()).await, || {
-                upstream.mark_verified()
+            self.record(self.probe_chronik(upstream.url()).await, |order| {
+                upstream.mark_chronik_verified(order)
             });
         });
         tokio::join!(
@@ -186,9 +188,9 @@ impl BitcoinChainAdapter {
         self.rpc.all_verified() && self.chronik.all_verified()
     }
 
-    fn record(&self, outcome: Result<(), IdentityError>, verified: impl FnOnce()) {
+    fn record<T>(&self, outcome: Result<T, IdentityError>, verified: impl FnOnce(T)) {
         match outcome {
-            Ok(()) => verified(),
+            Ok(value) => verified(value),
             Err(error) => tracing::error!(
                 chain = %self.id(),
                 error = %error,
@@ -223,15 +225,32 @@ impl BitcoinChainAdapter {
         Ok(())
     }
 
-    /// Check that the Chronik indexer at `base` has the checkpoint block and every other block
-    /// the registry pins for it.
-    pub(crate) async fn probe_chronik(&self, base: &Url) -> Result<(), IdentityError> {
-        self.probe_chronik_block(base, self.checkpoint_height, &self.checkpoint_hash)
-            .await?;
-        for (height, hash) in &self.chronik_pinned_blocks {
-            self.probe_chronik_block(base, *height, hash).await?;
+    /// Verify every admitted block by height before determining the Lotus URL selector order.
+    async fn probe_chronik(&self, base: &Url) -> Result<ChronikHashOrder, IdentityError> {
+        let lotus = crate::lotus::is_lotus_network(self.id());
+        let mut selector_checkpoint = None;
+        let pins = std::iter::once((self.checkpoint_height, self.checkpoint_hash.as_str())).chain(
+            self.chronik_pinned_blocks
+                .iter()
+                .map(|(height, hash)| (*height, hash.as_str())),
+        );
+        for (height, hash) in pins {
+            let (actual_height, digest) = self.probe_chronik_block(base, height, hash).await?;
+            if lotus {
+                if u64::try_from(actual_height) != Ok(height) {
+                    return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
+                }
+                if selector_checkpoint.is_none() && digest.iter().ne(digest.iter().rev()) {
+                    selector_checkpoint = Some((height, digest));
+                }
+            }
         }
-        Ok(())
+        if !lotus {
+            return Ok(ChronikHashOrder::Reversed);
+        }
+        let (height, digest) = selector_checkpoint
+            .ok_or_else(|| IdentityError::ChronikSelectorUnproven(self.id().to_string()))?;
+        self.probe_chronik_hash_order(base, height, digest).await
     }
 
     async fn probe_chronik_block(
@@ -239,7 +258,7 @@ impl BitcoinChainAdapter {
         base: &Url,
         height: u64,
         expected: &str,
-    ) -> Result<(), IdentityError> {
+    ) -> Result<(i32, [u8; 32]), IdentityError> {
         let unavailable = || IdentityError::Unavailable(self.id().to_string());
         let url = crate::http::bitcoin_proxy::chronik_endpoint_url(
             base,
@@ -250,16 +269,76 @@ impl BitcoinChainAdapter {
         let bytes = get_startup_bytes(&self.client, url, self.timeout)
             .await
             .ok_or_else(unavailable)?;
-        let mut hash = proto::Block::decode(bytes.as_ref())
+        let block = proto::Block::decode(bytes.as_ref())
             .ok()
             .and_then(|block| block.block_info)
-            .ok_or_else(unavailable)?
-            .hash;
-        hash.reverse();
-        if hex::encode(hash) != expected {
+            .ok_or_else(unavailable)?;
+        let digest = block.hash.try_into().map_err(|_| unavailable())?;
+        if ChronikHashOrder::Reversed.selector(digest) != expected {
             return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
         }
-        Ok(())
+        Ok((block.height, digest))
+    }
+
+    async fn probe_chronik_hash_order(
+        &self,
+        base: &Url,
+        height: u64,
+        digest: [u8; 32],
+    ) -> Result<ChronikHashOrder, IdentityError> {
+        let native = ChronikHashOrder::Digest.selector(digest);
+        let reversed = ChronikHashOrder::Reversed.selector(digest);
+        // The native Chronik core uses the same hash parser for /block and /tx.
+        let (native, reversed) = tokio::join!(
+            self.probe_chronik_selector(base, height, &digest, &native),
+            self.probe_chronik_selector(base, height, &digest, &reversed),
+        );
+        match (native?, reversed?) {
+            (true, false) => Ok(ChronikHashOrder::Digest),
+            (false, true) => Ok(ChronikHashOrder::Reversed),
+            _ => Err(IdentityError::ChronikSelectorUnproven(
+                self.id().to_string(),
+            )),
+        }
+    }
+
+    /// A successful exact block or a Chronik miss for this selector are the only useful answers.
+    async fn probe_chronik_selector(
+        &self,
+        base: &Url,
+        height: u64,
+        digest: &[u8; 32],
+        selector: &str,
+    ) -> Result<bool, IdentityError> {
+        let unavailable = || IdentityError::Unavailable(self.id().to_string());
+        let url = crate::http::bitcoin_proxy::chronik_endpoint_url(
+            base,
+            &format!("block/{selector}"),
+            None,
+        )
+        .map_err(|_| unavailable())?;
+        let (status, bytes) = startup_response(self.client.get(url), self.timeout, |response| {
+            (response.status().is_success() || response.status() == reqwest::StatusCode::NOT_FOUND)
+                && is_chronik_protobuf(response)
+        })
+        .await
+        .ok_or_else(unavailable)?;
+        if status == reqwest::StatusCode::NOT_FOUND {
+            let error = proto::Error::decode(bytes).map_err(|_| unavailable())?;
+            return if error.msg == format!("404: Block not found: {selector}") {
+                Ok(false)
+            } else {
+                Err(unavailable())
+            };
+        }
+        let block = proto::Block::decode(bytes)
+            .ok()
+            .and_then(|block| block.block_info)
+            .ok_or_else(unavailable)?;
+        if u64::try_from(block.height) != Ok(height) || block.hash.as_slice() != digest {
+            return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
+        }
+        Ok(true)
     }
 
     /// Broadcast a validated transaction via a verified Chronik upstream's `POST /broadcast-tx`.
@@ -363,18 +442,16 @@ impl BitcoinChainAdapter {
 
     /// Query a transaction's mempool/confirmed state via verified Chronik `GET /tx/:id`.
     ///
-    /// `txid` is in wire (digest) order; legacy Chronik's `/tx/:id` URL uses byte-reversed
-    /// Bitcoin display hex, while the returned `proto::Tx.txid` is wire order.
+    /// `txid` and the returned `proto::Tx.txid` stay in wire order. Only the URL uses the
+    /// selector order admitted for the upstream.
     pub async fn chronik_tx_status(&self, txid: &[u8; 32]) -> Result<ChronikTxStatus, String> {
-        let urls = self.chronik.verified_urls();
-        if urls.is_empty() {
+        let mut upstreams = self.chronik.verified_chronik().peekable();
+        if upstreams.peek().is_none() {
             return Err(format!("chain {}: no verified Chronik upstream", self.id()));
         }
-        let mut reversed = *txid;
-        reversed.reverse();
-        let path = format!("tx/{}", hex::encode(reversed));
         let mut last_err = String::from("no verified Chronik upstream answered");
-        for base in &urls {
+        for (base, order) in upstreams {
+            let path = format!("tx/{}", order.selector(*txid));
             let Ok(url) = crate::http::bitcoin_proxy::chronik_endpoint_url(base, &path, None)
             else {
                 last_err = "invalid Chronik tx URL".to_owned();
@@ -388,16 +465,7 @@ impl BitcoinChainAdapter {
                 }
             };
             let status = response.status();
-            let is_protobuf = response
-                .headers()
-                .get(reqwest::header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|ct| {
-                    ct.split(';')
-                        .next()
-                        .is_some_and(|mt| mt.trim().eq_ignore_ascii_case("application/x-protobuf"))
-                });
-            if status == reqwest::StatusCode::NOT_FOUND && is_protobuf {
+            if status == reqwest::StatusCode::NOT_FOUND && is_chronik_protobuf(&response) {
                 return Ok(ChronikTxStatus::Unknown);
             }
             if !status.is_success() {
@@ -532,6 +600,15 @@ impl BitcoinChainAdapter {
         }
         Err(last_err)
     }
+}
+
+fn is_chronik_protobuf(response: &reqwest::Response) -> bool {
+    response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/x-protobuf"))
 }
 
 /// Outcome of broadcasting a transaction through Chronik `POST /broadcast-tx`.

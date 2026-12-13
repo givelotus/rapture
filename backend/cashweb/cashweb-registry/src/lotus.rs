@@ -5,7 +5,7 @@
 //! (`commitments-and-state.md`) byte-for-byte:
 //!
 //! - `Tx = version:u32(7) || lock:u64 || input_count:u16 || output_count:u16 || Input[n] || Output[m]`
-//! - Domain-tagged BLAKE3: `H_name(x) = BLAKE3("Lotus/v2/" || name || 0x00 || x)`
+//! - Domain-tagged BLAKE3: `H_name(x) = BLAKE3("Lotus/" || name || 0x00 || x)`
 //! - `TxID = H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot)`
 //! - `TxHash = H_txhash(ChainID || TxHeaderCore || FullInputsRoot || OutputsRoot)`
 //! - Keyhash branch root from 32-byte x-only pubkey:
@@ -83,13 +83,16 @@ pub const OUTPUT_FLAG_IS_BURN: u8 = 0x02;
 /// Output flag bit 2: output carries a 32-byte nonzero `state_root`.
 pub const OUTPUT_FLAG_HAS_STATE: u8 = 0x04;
 
-/// Canonical chain ID for `lotus-regtest` (32 zero bytes).
-pub const LOTUS_REGTEST_CHAIN_ID: [u8; 32] = [0u8; 32];
+/// Chain ID for `lotus-regtest` in the rename preview.
+pub const LOTUS_REGTEST_CHAIN_ID: [u8; 32] = [
+    0x24, 0x48, 0x98, 0x17, 0x8e, 0xa0, 0x6f, 0x05, 0x73, 0x85, 0x2d, 0xf8, 0x9b, 0xc0, 0x1a, 0xd8,
+    0x0a, 0x65, 0x95, 0x3a, 0xbe, 0x64, 0x50, 0xd9, 0xbd, 0xf8, 0x60, 0xec, 0x5b, 0x2a, 0x5d, 0x7a,
+];
 
-/// Canonical chain ID for `lotus-testnet` (commissioned testnet digest v1).
+/// Chain ID for `lotus-testnet` in the rename preview.
 pub const LOTUS_TESTNET_CHAIN_ID: [u8; 32] = [
-    0x5f, 0x5e, 0x90, 0x4c, 0xc5, 0xdf, 0xab, 0x62, 0xa8, 0xb6, 0x2e, 0xe2, 0x25, 0x51, 0xbc, 0xa0,
-    0x2e, 0x47, 0xa6, 0xd9, 0x2d, 0x0d, 0xe1, 0xf7, 0x3c, 0x15, 0x0e, 0x90, 0x6b, 0xc3, 0x85, 0x1b,
+    0x35, 0x1f, 0x97, 0x7d, 0xc0, 0x36, 0x29, 0x8e, 0xcd, 0x5e, 0x3f, 0xd9, 0x85, 0x69, 0x5a, 0x29,
+    0xec, 0xf5, 0xe0, 0xf8, 0xdd, 0xf8, 0xa8, 0xb4, 0x10, 0x07, 0xf4, 0xb5, 0x13, 0x67, 0xf8, 0x06,
 ];
 
 /// Domain-tagged 32-byte marker placed as `branches[1]` on a Lotus v7 Forum `IS_BURN` output
@@ -162,10 +165,10 @@ pub enum LotusError {
     InvalidPublicKey,
 }
 
-/// Compute P02 domain-tagged BLAKE3: `BLAKE3("Lotus/v2/" || name || 0x00 || payload)`.
+/// Compute P02 domain-tagged BLAKE3: `BLAKE3("Lotus/" || name || 0x00 || payload)`.
 pub fn tagged_hash(name: &str, payload: &[u8]) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"Lotus/v2/");
+    hasher.update(b"Lotus/");
     hasher.update(name.as_bytes());
     hasher.update(&[0x00]);
     hasher.update(payload);
@@ -1020,6 +1023,12 @@ mod tests {
     use hex_literal::hex;
 
     #[test]
+    fn signing_chain_ids_match_preview_network_names() {
+        assert_eq!(LOTUS_REGTEST_CHAIN_ID, tagged_hash("chain", b"Lotus regtest"));
+        assert_eq!(LOTUS_TESTNET_CHAIN_ID, tagged_hash("chain", b"Lotus testnet"));
+    }
+
+    #[test]
     fn keyhash_and_branch_root_match_nakamoto_reference_vectors() {
         let x_only = hex!("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
         assert_eq!(
@@ -1032,7 +1041,7 @@ mod tests {
         );
         assert_eq!(
             keyhash_branch_root(&x_only),
-            hex!("84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb")
+            hex!("ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48")
         );
 
         let mut compressed = [0u8; 33];
@@ -1040,7 +1049,7 @@ mod tests {
         compressed[1..].copy_from_slice(&x_only);
         assert_eq!(
             keyhash_branch_root_from_compressed(&compressed).unwrap(),
-            hex!("84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb")
+            hex!("ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48")
         );
         compressed[0] = 0x04;
         assert_eq!(
@@ -1050,25 +1059,25 @@ mod tests {
     }
 
     #[test]
-    fn txid_and_txhash_match_nakamoto_reference_vectors_testnet_and_regtest() {
+    fn txid_and_txhash_match_preview_reference_vectors_testnet_and_regtest() {
         let raw = hex::decode(concat!(
             "07000000000000000000000001000200",
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff01000125",
             "7aba20f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f792bb0002",
             "4042424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242",
             "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
-            "0010270000000000000184f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb010100",
+            "00102700000000000001ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48010100",
             "02881300000000000001111111111111111111111111111111111111111111111111111111111111111100",
         ))
         .unwrap();
         let testnet = decode_lotus_tx_for_network(&raw, "lotus-testnet").unwrap();
         assert_eq!(
             testnet.txid,
-            hex!("fd4dc3315f0e2aa7b172d9fd91ba4f1df1d62e5998c41a285c37defca3aa8470")
+            hex!("f94ed89e8852ba369cf656c69e97327d842c68f5c3727ed91ab7a4ab04db69a2")
         );
         assert_eq!(
             testnet.txhash,
-            hex!("77e72ad570542afb80aa02cb72b46e7ce68b465221db776e30de74af172d1e94")
+            hex!("c7b730e2853808df6ce81bbaaca76ff49764c23c788557bbc46069c749c7b17d")
         );
         assert_eq!(testnet.outputs.len(), 2);
         let spend = testnet.spendable_native_outputs().collect::<Vec<_>>();
@@ -1077,7 +1086,7 @@ mod tests {
         assert_eq!(spend[0].value_atoms, 10_000);
         assert_eq!(
             spend[0].branch_root,
-            hex!("84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb")
+            hex!("ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48")
         );
         let burns = testnet.native_burn_outputs().collect::<Vec<_>>();
         assert_eq!(burns.len(), 1);
@@ -1088,17 +1097,17 @@ mod tests {
         let regtest = decode_lotus_tx_for_network(&raw, "lotus-regtest").unwrap();
         assert_eq!(
             regtest.txid,
-            hex!("757c77de129af760292465c1ecfd5ae08ce68f3f3f1900c48cdd29eb6c41efa2")
+            hex!("ae1b0a453bcea07aad803d5485b67665185f632703c5db73d2e465e87d5afb0f")
         );
         assert_eq!(
             regtest.txhash,
-            hex!("f8da77df3de416d2a6b3fb970631233687cec8efc920ec7c9c295ce925e2a84f")
+            hex!("c10ffa05bd0b6efdf0ea889e6438c8dbedb3f17edf5e21401ca966b7cbb7d34f")
         );
         assert_ne!(testnet.txid, regtest.txid);
     }
 
     #[test]
-    fn multi_input_odd_indexed_merkle_tree_matches_nakamoto_vector() {
+    fn multi_input_odd_indexed_merkle_tree_matches_preview_reference_vector() {
         let raw3 = hex::decode(concat!(
             "07000000012a00000000000003000300",
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb00000000ffffffff01000125",
@@ -1116,7 +1125,7 @@ mod tests {
             "01cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
             "024003030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303",
             "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
-            "00e8030000000000000184f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb010100",
+            "00e80300000000000001ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48010100",
             "00d007000000000000012222222222222222222222222222222222222222222222222222222222222222010100",
             "02b80b00000000000001333333333333333333333333333333333333333333333333333333333333333300",
         ))
@@ -1126,17 +1135,17 @@ mod tests {
         assert_eq!(decoded.lock_value, 42);
         assert_eq!(
             decoded.txid,
-            hex!("2560d8f05eab2208d4ef9702249dc90d184ab6a19da1a79f6707812d4682badf")
+            hex!("721cf0e29bc165af104e119333ed47aeb6f5853281018e0f1f5ae66e8cd0d8de")
         );
         assert_eq!(
             decoded.txhash,
-            hex!("92409d58bf364bd13ee0e87dad5349b8182f0f5f1d3fee44f3435abce407ac8b")
+            hex!("8fe4cc06cdb40e7f7df9a664bf0e57beba5ceeacf9b95887f5258af0e827cdc2")
         );
     }
 
     #[test]
-    fn p01_worked_example_txid_matches_spec() {
-        // From Lotus P01 encoding-and-signatures.md "Worked example" (ChainID = 0).
+    fn p01_worked_example_wire_uses_the_new_txid_domain() {
+        // Preserve the original worked example wire bytes and its explicit zero chain ID.
         let mut raw = Vec::new();
         raw.extend_from_slice(
             &hex::decode(concat!(
@@ -1154,10 +1163,10 @@ mod tests {
             ))
             .unwrap(),
         );
-        let decoded = decode_lotus_tx(&raw, LOTUS_REGTEST_CHAIN_ID).unwrap();
+        let decoded = decode_lotus_tx(&raw, [0u8; 32]).unwrap();
         assert_eq!(
             decoded.txid,
-            hex!("3aa542c01ec4dc328791cf2dd5155108ccbac14650ef0b2b5f88acda62aeb657")
+            hex!("207f3d5365973d3ae4366c6af8c74a9d3e5a4eb97e2a0755ed04cb0bdf2e2d6f")
         );
     }
 
