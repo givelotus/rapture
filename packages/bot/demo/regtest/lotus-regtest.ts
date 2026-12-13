@@ -26,10 +26,10 @@ import {
   requireLotusFeeRate,
 } from '@frank/wallet/lotus/fees'
 import {
+  legacyChronikTxid,
   lotusAddressRoot,
   lotusKeyhashDestination,
   lotusXOnlyKey,
-  rpcTxid,
   signKeyhashPayment,
 } from '@frank/wallet/lotus/network'
 
@@ -80,12 +80,7 @@ export function lotusRpc(rpcUrl: string) {
   }
 }
 
-/** Mines `blocks` to the faucet and waits until Chronik's confirmed index has them. */
-export async function lotusMine(node: LotusNodeEndpoints, blocks: number): Promise<void> {
-  const rpc = lotusRpc(node.rpcUrl)
-  const chronik = new ChronikClient({ baseUrl: node.chronikUrl })
-  await rpc('generatetoaddress', [blocks, faucet().address])
-  const height = await rpc<number>('getblockcount')
+async function waitForChronikHeight(chronik: ChronikClient, height: number): Promise<void> {
   for (let i = 0; i < 300; i++) {
     const status = await chronik.status()
     const indexedHeight =
@@ -96,6 +91,38 @@ export async function lotusMine(node: LotusNodeEndpoints, blocks: number): Promi
     await sleep(100)
   }
   throw new Error('lotus-regtest: Chronik did not index the tip in time')
+}
+
+/** Establish the relay pin and the node's RPC spelling from the same indexed block. */
+export async function readLotusRegtestCheckpoint(
+  chronik: ChronikClient,
+  rpc: ReturnType<typeof lotusRpc>,
+) {
+  await waitForChronikHeight(chronik, CHECKPOINT_HEIGHT)
+  const [{ blockInfo }, rpcHash] = await Promise.all([
+    chronik.block(CHECKPOINT_HEIGHT),
+    rpc<string>('getblockhash', [CHECKPOINT_HEIGHT]),
+  ])
+  if (blockInfo?.height !== CHECKPOINT_HEIGHT || !/^[0-9a-f]{64}$/i.test(blockInfo.hash)) {
+    throw new Error('lotus-regtest: Chronik did not return the checkpoint block')
+  }
+  // The installed Chronik SDK projects the block's protobuf digest as conventional hex.
+  const hash = blockInfo.hash.toLowerCase()
+  const digest = legacyChronikTxid(hash)
+  const checkpoint = { height: CHECKPOINT_HEIGHT, hash }
+  if (hash === digest) throw new Error('lotus-regtest: checkpoint cannot distinguish RPC hash order')
+  const normalizedRpcHash = typeof rpcHash === 'string' ? rpcHash.toLowerCase() : undefined
+  if (normalizedRpcHash === hash) return { checkpoint, formatRpcHash: legacyChronikTxid }
+  if (normalizedRpcHash === digest) return { checkpoint, formatRpcHash: (id: string) => id }
+  throw new Error('lotus-regtest: RPC and Chronik disagree on the checkpoint block')
+}
+
+/** Mines `blocks` to the faucet and waits until Chronik's confirmed index has them. */
+export async function lotusMine(node: LotusNodeEndpoints, blocks: number): Promise<void> {
+  const rpc = lotusRpc(node.rpcUrl)
+  const chronik = new ChronikClient({ baseUrl: node.chronikUrl })
+  await rpc('generatetoaddress', [blocks, faucet().address])
+  await waitForChronikHeight(chronik, await rpc<number>('getblockcount'))
 }
 
 /**
@@ -110,6 +137,7 @@ export async function faucetPay(
 ): Promise<string> {
   const rpc = lotusRpc(node.rpcUrl)
   const chronik = new ChronikClient({ baseUrl: node.chronikUrl })
+  const { formatRpcHash } = await readLotusRegtestCheckpoint(chronik, rpc)
   const { secret, root } = faucet()
   const tip = await rpc<number>('getblockcount')
   const records: LotusOutputRecord[] = []
@@ -145,7 +173,7 @@ export async function faucetPay(
   })
   skip.add(`${coin.txid}:${coin.outIdx}`)
   const accepted = await rpc<string>('sendrawtransaction', [tx.raw])
-  if (accepted !== rpcTxid(tx.txid)) throw new Error('lotusd reported another txid')
+  if (accepted !== formatRpcHash(tx.txid)) throw new Error('lotusd reported another txid')
   await lotusMine(node, 1)
   return tx.txid
 }
@@ -238,7 +266,10 @@ export async function startLotusRegtest(options: {
       }
     }
     await lotusMine(endpoints, START_BLOCKS)
-    const checkpointHash = await rpc<string>('getblockhash', [CHECKPOINT_HEIGHT])
+    const { checkpoint } = await readLotusRegtestCheckpoint(
+      new ChronikClient({ baseUrl: endpoints.chronikUrl }),
+      rpc,
+    )
     const spent = new Set<string>()
     timer = setInterval(() => {
       void exclusive(() => lotusMine(endpoints, 1)).catch(() => undefined)
@@ -246,15 +277,15 @@ export async function startLotusRegtest(options: {
     timer.unref()
     return {
       chainIdentifier: LOTUS_REGTEST_CHAIN,
-      checkpoint: { height: CHECKPOINT_HEIGHT, hash: checkpointHash },
+      checkpoint,
       relay: {
         section: 'bitcoin_proxy',
         row: [
           '[[registry.bitcoin_proxy.chains]]',
           `id = "${LOTUS_REGTEST_CHAIN}"`,
           `chronik_upstream_env = "${CHRONIK_ENV}"`,
-          `checkpoint_height = ${CHECKPOINT_HEIGHT}`,
-          `checkpoint_hash = "${checkpointHash}"`,
+          `checkpoint_height = ${checkpoint.height}`,
+          `checkpoint_hash = "${checkpoint.hash}"`,
         ].join('\n'),
         env: { [CHRONIK_ENV]: endpoints.chronikUrl },
       },
