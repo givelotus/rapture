@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { decodeLotusTransaction, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
 import { LotusProto } from "@givelotus/chronik-client";
 
-import { NativeFeeExceededError, NativeTransactionRefusedError } from "../chain/chain-wallet";
+import { NativeFeeExceededError, NativeReserveExceededError, NativeTransactionRefusedError } from "../chain/chain-wallet";
 import { describeWalletFailure } from "../wallet-failure";
 import { chronikLotusIndexer, decodeLotusStatusFeeRate, LotusBroadcastRefused, type LotusIndexer } from "./chronik";
 import { lotusCommitmentOutput } from "./commitment";
@@ -402,6 +402,30 @@ describe("LotusWallet and the node's fee", () => {
     // Read fresh for the quote and again for the send.
     expect(node.rateReads).toBe(2);
     expect((await wallet.getNativeTransfers())[0]).toMatchObject({ direction: "sent", fee: 6_640n });
+  });
+
+  it("rechecks the minimum balance as concurrent top-ups claim the treasury coins", async () => {
+    const { wallet, node } = await fundedWallet(552_284n);
+    node.rate = rates(14_800n);
+    const params = { recipient, value: 40_000n, minimumRemainingBalance: 500_000n };
+    const results = await Promise.allSettled([wallet.sendNativeUpTo(params), wallet.sendNativeUpTo(params)]);
+    expect(results).toEqual(expect.arrayContaining([
+      { status: "fulfilled", value: expect.objectContaining({ value: 40_000n }) },
+      { status: "rejected", reason: expect.any(NativeReserveExceededError) },
+    ]));
+    expect(node.broadcasts).toHaveLength(1);
+    expect(wallet.pendingSends()).toHaveLength(1);
+  });
+
+  it("prices an affordable partial payment without change when the reserve is zero", async () => {
+    const funding = 25_000n;
+    const { wallet, node } = await fundedWallet(funding);
+    const quote = rates(14_800n);
+    node.rate = quote;
+    const paid = await wallet.sendNativeUpTo({ recipient, value: 40_000n, minimumRemainingBalance: 0n });
+    expect(paid.value).toBe(funding - keyhashPaymentFee(1, 1, quote));
+    const signed = decodeLotusTransaction(LOTUS_REGTEST, fromHex(node.broadcasts[0]!));
+    expect(signed.outputs.map(output => output.value)).toEqual([paid.value]);
   });
 
   it("a rate that rose since the review stops the send unsigned, with the new fee", async () => {

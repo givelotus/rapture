@@ -1748,7 +1748,7 @@ export class FrankBotHost {
 
   /**
    * Rebalance one bot's Lotus wallet against the shared Lotus treasury (MUST run inside
-   * `enqueueLotusTreasury` so all treasury `sendNative` calls chain sequentially on local
+   * `enqueueLotusTreasury` so all treasury top-ups chain sequentially on local
    * unconfirmed change without mempool conflicts).
    */
   private async rebalanceLotusBotSerialized(
@@ -1763,23 +1763,14 @@ export class FrankBotHost {
       const { belowAtoms, toAtoms } = this.lotusThresholdsFor(id);
 
       if (botBal < belowAtoms) {
-        const treasuryBal = await treasury.wallet.getBalance();
-        const wanted = toAtoms - botBal;
-        const spare = treasuryBal - this.options.lotusTreasuryReserveAtoms;
-        const fundAmount = wanted < spare ? wanted : spare;
-        if (fundAmount < await treasury.wallet.minimumPaymentAtoms()) {
-          console.error(
-            `[bot-host] LOTUS TREASURY EXHAUSTED: ${treasury.address} holds ${treasuryBal} atoms (reserve ${this.options.lotusTreasuryReserveAtoms} atoms). Bot "${id}" was not topped up`
-          );
-          return "failed";
-        }
         const recipient = botLotus.wallet.localReceiveAddress();
-        const tx = await treasury.wallet.sendNative({
+        const { transaction, value } = await treasury.wallet.sendNativeUpTo({
           recipient,
-          value: fundAmount,
+          value: toAtoms - botBal,
+          minimumRemainingBalance: this.options.lotusTreasuryReserveAtoms,
         });
         console.log(
-          `[bot-host] Topped up Lotus wallet of bot "${id}" (${recipient.raw}) with ${fundAmount} atoms (tx ${tx.txHash})`
+          `[bot-host] Topped up Lotus wallet of bot "${id}" (${recipient.raw}) with ${value} atoms (tx ${transaction.txHash})`
         );
         return "sent";
       }

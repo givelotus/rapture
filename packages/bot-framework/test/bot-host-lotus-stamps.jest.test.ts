@@ -15,10 +15,11 @@ import { join } from "path";
 import { Wallet } from "ethers";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { privateKeyFromBytes, publicFromPrivate } from "@frank/nakamoto";
+import { decodeLotusTransaction } from "@frank/nakamoto/lotus";
 import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
 import type { MonadRootBundle } from "@frank/wallet/evm-wallet-material";
 import type { LotusIndexer } from "@frank/wallet/lotus/chronik";
-import { lotusAddressRoot, toHex } from "@frank/wallet/lotus/network";
+import { fromHex, lotusAddressRoot, lotusChain, toHex } from "@frank/wallet/lotus/network";
 import { LotusStampPayer } from "@frank/wallet/lotus/stamp-payer";
 import {
   deriveLotusStampSecret,
@@ -797,6 +798,73 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     const remaining = await treasuryWallet.getBalance();
     expect(remaining).toBeLessThan(70_000_000n);
     expect(remaining).toBeGreaterThan(69_990_000n);
+  });
+
+  it.each([
+    { label: "funds the target", initial: 552_284n, sentValue: 40_000n },
+    { label: "partially funds the target", initial: 540_000n, sentValue: 27_716n },
+    { label: "declines an unaffordable minimum", initial: 520_000n, sentValue: 0n },
+  ])("$label without spending the Lotus treasury reserve", async ({ initial, sentValue }) => {
+    const reserve = 500_000n;
+    const funderKeyHex = "0x" + "52".repeat(32);
+    const treasurySeed = deriveLotusTreasuryRoot({ fundingPrivateKeyHex: funderKeyHex })!;
+    const probeWallet = await LotusWallet.create({
+      chainIdentifier: "lotus-regtest",
+      seed: treasurySeed,
+      indexer: createMockIndexer(),
+      checkpoint: { height: 1, hash: CHECKPOINT_HASH },
+      storeFor: () => memoryLotusWalletStore(),
+    });
+    const treasuryRoot = lotusAddressRoot("regtest", probeWallet.identity.displayAddress);
+    treasurySeed.fill(0);
+    const broadcast = jest.fn(async (_raw: string) => undefined);
+    const indexer: LotusIndexer = {
+      ...createMockIndexer(),
+      listUnspent: async root => root === treasuryRoot
+        ? [{ txid: "ab".repeat(32), outIdx: 0, value: initial, height: 10, coinbase: false }]
+        : [],
+      // Shared Lotus fee vectors schema 9, keyhash-payment-1in-2out at I=1.
+      feeRate: async () => ({ atomsPerKcu: 14_800n, floorAtomsPerKcu: 3_700n, dustLimitAtoms: 10_000n, height: 200 }),
+      broadcast,
+    };
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      fundingPrivateKeyHex: funderKeyHex,
+      lotusFetch: mockChainsFetch(["lotus-regtest"]),
+      lotusIndexer: indexer,
+      lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(new Uint8Array(32).fill(0x55)),
+      lotusTopUpBelowAtoms: 20_000n,
+      lotusTopUpToAtoms: 40_000n,
+      lotusTreasuryReserveAtoms: reserve,
+    });
+    hosts.push(host);
+    for (const id of ["first", "second"]) {
+      await host.register({
+        id,
+        getProfile: () => ({ name: id }),
+        onMessage: async () => undefined,
+      });
+    }
+    await host.start();
+    await Promise.all([host.rebalanceLotusTreasury(), host.rebalanceLotusTreasury()]);
+
+    const treasury = host.lotusTreasuryWallet!;
+    const transfers = (await treasury.getNativeTransfers()).filter(row => row.direction === "sent");
+    if (sentValue > 0n) {
+      expect(broadcast).toHaveBeenCalledTimes(1);
+      const signed = decodeLotusTransaction(lotusChain("regtest"), fromHex(broadcast.mock.calls[0]![0]));
+      expect(signed.outputs.map(output => output.value)).toEqual([sentValue, reserve]);
+      expect(initial - sentValue - reserve).toBe(12_284n);
+      expect(transfers).toEqual([expect.objectContaining({ value: sentValue, fee: 12_284n })]);
+      expect(await treasury.getBalance()).toBe(reserve);
+    } else {
+      expect(broadcast).not.toHaveBeenCalled();
+      expect(transfers).toEqual([]);
+      expect(await treasury.getBalance()).toBe(initial);
+    }
   });
 
   it("auto-sweeps excess Lotus balance from non-faucet bots back to the shared treasury while leaving faucet unswept", async () => {
