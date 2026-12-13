@@ -23,6 +23,8 @@ import {
 } from './pinia-chain-adapter'
 import { useChatStore } from '../stores/chats'
 import { useContactStore } from '../stores/contacts'
+import { useProfileStore } from '../stores/my-profile'
+import { desktopNotify } from '../utils/notifications'
 import { store as messageStorePromise } from './level-message-store'
 import { activeChain } from '@frank/wallet/chain'
 import type { DirectMessageReceived, WalletHandle } from '@frank/wallet/chain'
@@ -142,6 +144,38 @@ describe('adapters/pinia-chain-adapter.ts (ticket #42)', () => {
   })
 
   describe('toReceivedMessageWrapper', () => {
+    it('uses the exact received amount for the desktop notification minimum', async () => {
+      jest.spyOn(document, 'hasFocus').mockReturnValue(false)
+      jest.mocked(desktopNotify).mockClear()
+      useProfileStore().inbox.acceptancePrice = 9007199254740996
+      useContactStore().addContact({
+        address: SENDER_ADDRESS,
+        contact: {
+          notify: true,
+          profile: { name: 'Sender', bio: '', avatar: '', pubKey: null },
+        },
+      })
+      const chats = useChatStore()
+      const below = (await toReceivedMessageWrapper(
+        makeRecord({
+          senderPublicKey: PUB_KEY_BYTES,
+          stampValueWei: 9007199254740995n,
+        }),
+      ))!
+      const exact = (await toReceivedMessageWrapper(
+        makeRecord({
+          senderPublicKey: PUB_KEY_BYTES,
+          payloadDigest: 'exact-stamp',
+          stampValueWei: 9007199254740996n,
+        }),
+      ))!
+
+      await chats.receiveMessages([below])
+      expect(desktopNotify).not.toHaveBeenCalled()
+      await chats.receiveMessages([exact])
+      expect(desktopNotify).toHaveBeenCalledTimes(1)
+    })
+
     it.each([undefined, 'ab'.repeat(32)])(
       'preserves authenticated content digest %s independently of receipt and message IDs',
       async contentDigest => {

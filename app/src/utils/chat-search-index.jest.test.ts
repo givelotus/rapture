@@ -250,6 +250,101 @@ describe('chat-search-index', () => {
       expect(highStamp.map(r => r.conversationId)).toEqual(['email-thread-1'])
     })
 
+    it('filters exact large stamp amounts before and after a JSON snapshot round trip', () => {
+      const index = new ChatSearchIndex()
+      index.indexConversations([
+        createMockConversation({
+          id: 'below',
+          messages: [
+            createMockMessage({
+              payloadDigest: 'below-stamp',
+              stampValueWei: 9007199254740992n,
+            }),
+          ],
+        }),
+        createMockConversation({
+          id: 'exact',
+          messages: [
+            createMockMessage({
+              payloadDigest: 'exact-stamp',
+              stampValueWei: 9007199254740993n,
+            }),
+          ],
+        }),
+        createMockConversation({
+          id: 'ordinary',
+          messages: [
+            createMockMessage({
+              payloadDigest: 'ordinary-stamp',
+              stampValueWei: 250n,
+            }),
+          ],
+        }),
+      ])
+      const query = 'min-stamp:9007199254740993'
+      expect(index.search(query).map(result => result.conversationId)).toEqual([
+        'exact',
+      ])
+      expect(
+        index
+          .search('min-stamp:9.007199254740993e15')
+          .map(result => result.conversationId),
+      ).toEqual(['exact'])
+      const snapshot = JSON.parse(JSON.stringify(index.serialize()))
+      expect(snapshot.version).toBe(1)
+      expect(snapshot.documents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            payloadDigest: 'exact-stamp',
+            stampValue: '9007199254740993',
+          }),
+          expect.objectContaining({
+            payloadDigest: 'ordinary-stamp',
+            stampValue: 250,
+          }),
+        ]),
+      )
+      const restored = ChatSearchIndex.fromSnapshot(snapshot)
+      expect(
+        restored.search(query).map(result => result.conversationId),
+      ).toEqual(['exact'])
+      expect(
+        restored
+          .search('min-stamp:250.5')
+          .map(result => result.conversationId)
+          .sort(),
+      ).toEqual(['below', 'exact'])
+    })
+
+    it('uses the exact conversation total when chat accounting rounded it', () => {
+      const index = new ChatSearchIndex()
+      index.indexConversations([
+        createMockConversation({
+          id: 'rounded-up',
+          totalValue: 9007199254740996,
+          messages: [
+            createMockMessage({ id: 'paid', stampValueWei: 9007199254740995n }),
+            createMockMessage({ id: 'free', stampValueWei: 0n }),
+          ],
+        }),
+        createMockConversation({
+          id: 'rounded-down',
+          totalValue: 9007199254740994,
+          messages: [
+            createMockMessage({
+              id: 'first',
+              stampValueWei: 9007199254740993n,
+            }),
+            createMockMessage({ id: 'second', stampValueWei: 1n }),
+            createMockMessage({ id: 'third', stampValueWei: 2n }),
+          ],
+        }),
+      ])
+      expect(
+        index.search('min-stamp:9007199254740996').map(result => result.id),
+      ).toEqual(['conv:rounded-down'])
+    })
+
     it('supports incremental updates, removals, and snapshot serialization', () => {
       const index = new ChatSearchIndex()
       const conv = createMockConversation({

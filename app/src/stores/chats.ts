@@ -9961,7 +9961,7 @@ export const useChatStore = defineStore('chats', {
           continue
         }
         if (
-          stampValue < acceptancePrice ||
+          (stored.stampValueWei ?? stampValue) < acceptancePrice ||
           this.lastRead(stored.conversationId!) > newMsg.serverTime ||
           notifiableInboundCount !== 1
         ) {

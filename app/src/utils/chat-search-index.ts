@@ -1,6 +1,7 @@
 import type { ChatMessage, Conversation } from '../stores/chats'
 import type { ContactState } from '../stores/contacts'
 import type { EmailItem, MessageItem } from '@frank/cashweb/types/messages'
+import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
 import { cleanEmailSnippet, decodeHtmlEntities } from './markdown-plain-text'
 
@@ -23,7 +24,7 @@ export interface ParsedSearchQuery {
   isUnread?: boolean
   isEmail?: boolean
   isScreened?: boolean
-  minStamp?: number
+  minStamp?: number | bigint
 }
 
 export interface SearchHighlightSpan {
@@ -61,7 +62,11 @@ export interface IndexedDocument {
   isGroup: boolean
   hasAttachment: boolean
   hasCalendar: boolean
-  stampValue: number
+  stampValue: number | string
+}
+
+type SearchDocument = Omit<IndexedDocument, 'stampValue'> & {
+  stampValue: number | bigint
 }
 
 export interface SearchResult {
@@ -200,6 +205,26 @@ export function tokenizeSearchText(
   return Array.from(result)
 }
 
+function parseMinimumStamp(value: string): number | bigint | undefined {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric) || numeric < 0) return undefined
+  if (numeric < Number.MAX_SAFE_INTEGER) return numeric
+
+  // Keep large integers exact in every notation that Number accepts.
+  try {
+    return BigInt(value)
+  } catch {
+    const decimal = /^\+?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/.exec(value)
+    if (!decimal) return undefined
+    const [, whole, fraction = '', exponent = '0'] = decimal
+    const digits = whole + fraction
+    const integerEnd = whole.length + Number(exponent)
+    const integer = BigInt(digits.slice(0, integerEnd).padEnd(integerEnd, '0'))
+    // A fraction above the safe integer range can only match the next whole unit.
+    return /[1-9]/.test(digits.slice(integerEnd)) ? integer + 1n : integer
+  }
+}
+
 /**
  * Parses a raw user search query into structured field filters (`from:`, `subject:`,
  * `has:attachment`, `is:unread`, `is:email`, `is:screened`, `min-stamp:`) and prefix terms.
@@ -280,10 +305,8 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
           }
           break
         case 'min-stamp': {
-          const num = Number(val)
-          if (Number.isFinite(num) && num >= 0) {
-            parsed.minStamp = num
-          }
+          const threshold = parseMinimumStamp(val)
+          if (threshold !== undefined) parsed.minStamp = threshold
           break
         }
       }
@@ -534,6 +557,26 @@ function getConversationUnreadCount(
   return conversation.totalUnreadMessages ?? anyConv.unreadCount ?? 0
 }
 
+function conversationStampAmount(
+  conversation: Partial<Conversation>,
+): number | bigint {
+  const amount = conversation.totalValue ?? 0
+  if (Number.isSafeInteger(amount) || !Array.isArray(conversation.messages))
+    return amount
+
+  let exact = 0n
+  let rounded = 0
+  for (const message of conversation.messages) {
+    if (message.status !== 'confirmed') continue
+    const value = message.stampValueWei ?? stampPrice(message.outpoints ?? [])
+    if (typeof value === 'number' && !Number.isSafeInteger(value)) return amount
+    exact += BigInt(value)
+    rounded += Number(value)
+  }
+  // A partial conversation may carry a total from messages absent from the index.
+  return rounded === amount ? exact : amount
+}
+
 function extractMessageFields(
   conversation: Partial<Conversation>,
   message: Partial<ChatMessage>,
@@ -550,7 +593,7 @@ function extractMessageFields(
   isEmail: boolean
   hasAttachment: boolean
   hasCalendar: boolean
-  stampValue: number
+  stampValue: number | bigint
 } {
   // A long text travels as consecutive text items: it is indexed as one text.
   const items: MessageItem[] = Array.isArray(message.items)
@@ -687,9 +730,9 @@ function extractMessageFields(
     .filter(Boolean)
     .join(' ')
 
-  let stampValue = 0
+  let stampValue: number | bigint = 0
   if (typeof message.stampValueWei === 'bigint') {
-    stampValue = Number(message.stampValueWei)
+    stampValue = message.stampValueWei
   } else if (typeof (message as any).stampValue === 'number') {
     stampValue = (message as any).stampValue
   } else if (typeof (message as any).totalValue === 'number') {
@@ -730,7 +773,7 @@ interface FieldTokenPostings {
  * over decrypted E2EE conversations, messages, subjects, contacts, and attachments.
  */
 export class ChatSearchIndex {
-  private documents = new Map<string, IndexedDocument>()
+  private documents = new Map<string, SearchDocument>()
   private conversationDocs = new Map<string, Set<string>>()
   private invertedIndex = new Map<string, Set<string>>()
   private docFieldTokens = new Map<string, FieldTokenPostings>()
@@ -754,7 +797,7 @@ export class ChatSearchIndex {
     this.docFieldTokens.clear()
   }
 
-  private addDocumentInternal(doc: IndexedDocument): void {
+  private addDocumentInternal(doc: SearchDocument): void {
     if (this.documents.has(doc.id)) {
       this.removeDocumentById(doc.id)
     }
@@ -852,6 +895,20 @@ export class ChatSearchIndex {
     message: Partial<ChatMessage>,
     options?: IndexContactOptions,
   ): void {
+    this.indexMessageWithStamp(
+      conversation,
+      message,
+      conversationStampAmount(conversation),
+      options,
+    )
+  }
+
+  private indexMessageWithStamp(
+    conversation: Partial<Conversation>,
+    message: Partial<ChatMessage>,
+    conversationStamp: number | bigint,
+    options?: IndexContactOptions,
+  ): void {
     const conversationId =
       conversation.id || conversation.address || message.conversationId || ''
     if (!conversationId) return
@@ -888,7 +945,7 @@ export class ChatSearchIndex {
       ? options.isScreened(conversation)
       : conversation.screenerStatus === 'pending'
 
-    const doc: IndexedDocument = {
+    const doc: SearchDocument = {
       id: docId,
       kind: 'message',
       conversationId,
@@ -911,7 +968,7 @@ export class ChatSearchIndex {
         (conversation.participants?.length ?? 0) > 2,
       hasAttachment: extracted.hasAttachment,
       hasCalendar: extracted.hasCalendar,
-      stampValue: extracted.stampValue || (conversation.totalValue ?? 0),
+      stampValue: extracted.stampValue || conversationStamp,
     }
 
     this.addDocumentInternal(doc)
@@ -964,15 +1021,16 @@ export class ChatSearchIndex {
     const messages = Array.isArray(conversation.messages)
       ? conversation.messages
       : []
+    const conversationStamp = conversationStampAmount(conversation)
 
     const allAttachmentNames: string[] = []
     let hasCalendar = false
     let isEmail = conversation.kind === 'email'
     const bodySnippets: string[] = []
-    let maxMsgStamp = 0
+    let maxMsgStamp: number | bigint = 0
 
     for (const msg of messages) {
-      this.indexMessage(conversation, msg, options)
+      this.indexMessageWithStamp(conversation, msg, conversationStamp, options)
       const extracted = extractMessageFields(conversation, msg, options)
       if (extracted.isEmail) isEmail = true
       if (extracted.hasCalendar) hasCalendar = true
@@ -1002,7 +1060,7 @@ export class ChatSearchIndex {
       .join(' ')
 
     const anyConv = conversation as Record<string, any>
-    const convDoc: IndexedDocument = {
+    const convDoc: SearchDocument = {
       id: `conv:${conversationId}`,
       kind: 'conversation',
       conversationId,
@@ -1044,7 +1102,8 @@ export class ChatSearchIndex {
         (conversation.participants?.length ?? 0) > 2,
       hasAttachment: allAttachmentNames.length > 0,
       hasCalendar,
-      stampValue: Math.max(conversation.totalValue ?? 0, maxMsgStamp),
+      stampValue:
+        maxMsgStamp > conversationStamp ? maxMsgStamp : conversationStamp,
     }
 
     this.addDocumentInternal(convDoc)
@@ -1131,7 +1190,16 @@ export class ChatSearchIndex {
   serialize(): SearchIndexSnapshot {
     return {
       version: 1,
-      documents: Array.from(this.documents.values()),
+      documents: Array.from(this.documents.values(), doc => {
+        const amount = Number(doc.stampValue)
+        return {
+          ...doc,
+          stampValue:
+            typeof doc.stampValue === 'bigint' && !Number.isSafeInteger(amount)
+              ? doc.stampValue.toString()
+              : amount,
+        }
+      }),
     }
   }
 
@@ -1147,7 +1215,12 @@ export class ChatSearchIndex {
     )
       return
     for (const doc of snapshot.documents) {
-      this.addDocumentInternal(doc)
+      const amount = doc.stampValue
+      if (typeof amount === 'string' && !/^-?\d+$/.test(amount)) continue
+      this.addDocumentInternal({
+        ...doc,
+        stampValue: typeof amount === 'string' ? BigInt(amount) : amount,
+      })
     }
   }
 
