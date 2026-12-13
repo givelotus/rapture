@@ -927,8 +927,9 @@ fn validate_history_query(path: &str, query: Option<&str>) -> Result<(), RpcReje
     Ok(())
 }
 
-// Chronik encodes a 161-byte confirmed view as lowercase hexadecimal.
-const MAX_EXPLORER_SNAPSHOT_TOKEN_LEN: usize = 322;
+// Chronik encodes the 170-byte v2 confirmed view as lowercase hexadecimal.
+// The earlier v1 token was 161 bytes, before it included finality.
+const MAX_EXPLORER_SNAPSHOT_TOKEN_LEN: usize = 340;
 const MAX_EXPLORER_RAW_QUERY_LEN: usize = 512;
 
 fn is_valid_snapshot_token(value: &str) -> bool {
@@ -3035,14 +3036,18 @@ mod tests {
                 Vec::<u8>::new(),
             )
         }
-        let token = format!("snapshot_token=01{}", "ab".repeat(160));
-        let issued_token = token.clone();
+        let legacy_token = format!("snapshot_token=01{}", "ab".repeat(160));
+        let finality_token = format!("snapshot_token=02{}{}", "ab".repeat(160), "00".repeat(9));
+        let issued_tokens = [legacy_token.clone(), finality_token.clone()];
         let issuer = Router::new().route(
             "/branches/utxos",
             routing::post(move |OriginalUri(uri): OriginalUri| {
-                let token = issued_token.clone();
+                let tokens = issued_tokens.clone();
                 async move {
-                    if uri.query() == Some(token.as_str()) {
+                    if tokens
+                        .iter()
+                        .any(|token| uri.query() == Some(token.as_str()))
+                    {
                         wire(StatusCode::OK)
                     } else {
                         wire(StatusCode::CONFLICT)
@@ -3094,7 +3099,14 @@ mod tests {
         }
         .encode_to_vec();
         for (token, expected) in [
-            (token, StatusCode::OK),
+            (legacy_token, StatusCode::OK),
+            (finality_token.clone(), StatusCode::OK),
+            (format!("{finality_token}0"), StatusCode::BAD_REQUEST),
+            ("snapshot_token=bad%20value".into(), StatusCode::BAD_REQUEST),
+            (
+                "snapshot_token=one&snapshot_token=two".into(),
+                StatusCode::BAD_REQUEST,
+            ),
             ("snapshot_token=other".into(), StatusCode::CONFLICT),
         ] {
             let response = router
@@ -3110,7 +3122,12 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            assert_eq!(response.status(), expected);
+            assert_eq!(
+                response.status(),
+                expected,
+                "snapshot query length {}",
+                token.len()
+            );
         }
     }
 
