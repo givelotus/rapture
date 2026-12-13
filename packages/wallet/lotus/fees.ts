@@ -190,6 +190,8 @@ export interface LotusFeeRate {
   readonly dustLimitAtoms: bigint;
   /** Height of the tip the rate was computed on. */
   readonly height: number;
+  /** Wire-order block digest from the authoritative anchor in the same status reply. */
+  readonly tipBlockId?: string;
 }
 
 /** The node published no fee rate, so no Lotus payment can be priced. Nothing was signed. */

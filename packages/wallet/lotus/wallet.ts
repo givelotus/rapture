@@ -68,6 +68,7 @@ import {
   keyhashTransactionFee,
   lotusFeeRefusal,
   lotusFeeRefusalText,
+  LotusFeeUnavailableError,
   minimumPayment,
   type LotusFeeRate,
   requireLotusFeeRate,
@@ -740,6 +741,7 @@ export class LotusWallet implements NativeWalletHandle {
   readonly chainIdentifier: string;
   readonly networkId: string;
   private confirmedCoins: LotusCoin[] = [];
+  private confirmedCoinTip?: { readonly height: number; readonly blockId: LotusCoinSnapshot["tipBlockId"] };
   private coinList: LotusCoin[] = [];
   private unresolved: NativeTransactionSubmissionError | undefined;
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
@@ -1234,6 +1236,11 @@ export class LotusWallet implements NativeWalletHandle {
     }
     const feeRate = await this.currentFeeRate();
     const result = await this.exclusive(async () => {
+      // Another sync can install a new view while the fee request is in flight.
+      const tip = this.confirmedCoinTip;
+      if (tip && (feeRate.height !== tip.height || feeRate.tipBlockId !== tip.blockId)) {
+        throw new LotusFeeUnavailableError();
+      }
       const plan = planLotusOutputs(this.coinList, params.outputs, feeRate);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
@@ -2128,6 +2135,7 @@ export class LotusWallet implements NativeWalletHandle {
         });
       }
       this.confirmedCoins = coins;
+      this.confirmedCoinTip = snapshot && { height: tip, blockId: snapshot.tipBlockId };
       this.rebuildCoinList();
     });
   }

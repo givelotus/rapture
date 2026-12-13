@@ -348,7 +348,7 @@ export function chronikLotusIndexer(params: {
       ) {
         return undefined;
       }
-      return quote;
+      return { ...quote, tipBlockId: toHex(authoritativeAnchor.blockId) };
     },
   };
 }

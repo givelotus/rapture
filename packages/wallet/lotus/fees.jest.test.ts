@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
-import { decodeLotusTransaction, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
-import { LotusProto } from "@givelotus/chronik-client";
+import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
+import { KEY_TYPE } from "@frank/codec";
+import { decodeLotusTransaction, lotusTransactionIdentities, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
+import { CoreProto, LotusProto } from "@givelotus/chronik-client";
+import { secp256k1 } from "@noble/curves/secp256k1";
 
 import { NativeFeeExceededError, NativeReserveExceededError, NativeTransactionRefusedError } from "../chain/chain-wallet";
 import { describeWalletFailure } from "../wallet-failure";
@@ -29,8 +32,10 @@ import {
   lotusChain,
   lotusKeyhashDestination,
   lotusXOnlyKey,
+  toHex,
   type LotusOutputSpec,
 } from "./network";
+import { LotusStampPayer } from "./stamp-payer";
 import { LotusFeeTooLowError, LotusWallet, memoryLotusWalletStore, planLotusOutputs, type LotusCoin } from "./wallet";
 
 const plain: LotusOutputSpec = { kind: "spendable", value: 0n, root: "00".repeat(32) };
@@ -221,7 +226,9 @@ describe("the fee rate in the node's status", () => {
       .mockResolvedValueOnce(reply(new TextEncoder().encode("{}"), 200, "application/json"));
     const indexer = chronikLotusIndexer({ url: `${base}/`, fetch });
 
-    await expect(indexer.feeRate()).resolves.toEqual(rates(8000n, 1234));
+    await expect(indexer.feeRate()).resolves.toEqual({
+      ...rates(8000n, 1234), tipBlockId: toHex(tip(1234n).blockId),
+    });
     expect(fetch).toHaveBeenCalledWith(
       `${base}/status`,
       expect.objectContaining({ method: "GET", headers: { accept: "application/x-protobuf" } })
@@ -250,7 +257,9 @@ describe("the fee rate in the node's status", () => {
     await expect(requireLotusFeeRate(indexer)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
     await expect(indexer.feeRate()).resolves.toBeUndefined();
     await expect(indexer.feeRate()).resolves.toBeUndefined();
-    await expect(indexer.feeRate()).resolves.toEqual(rates(8000n, 1234));
+    await expect(indexer.feeRate()).resolves.toEqual({
+      ...rates(8000n, 1234), tipBlockId: toHex(tip(1234n).blockId),
+    });
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 });
@@ -402,6 +411,111 @@ describe("LotusWallet and the node's fee", () => {
     // Read fresh for the quote and again for the send.
     expect(node.rateReads).toBe(2);
     expect((await wallet.getNativeTransfers())[0]).toMatchObject({ direction: "sent", fee: 6_640n });
+  });
+
+  it("signs a paid stamp only when its quote matches the installed confirmed coin tip", async () => {
+    const chain = lotusChain("regtest");
+    const binding = {
+      chainId: fromHex(chain.chainId), genesis: fromHex(chain.genesisHash), profileId: fromHex("36".repeat(32)),
+    };
+    const firstTip = fromHex("01" + "aa".repeat(30) + "02");
+    const otherTip = fromHex("03" + "bb".repeat(30) + "04");
+    const height = 200n;
+    const quote = rates(14_800n, Number(height));
+    const coverage = { fromHeight: 0n, throughHeight: height, complete: true, scope: "canonical_confirmed" };
+    const empty = new Uint8Array();
+    const reply = (bytes: Uint8Array) => new Response(Uint8Array.from(bytes), {
+      headers: { "content-type": "application/x-protobuf" },
+    });
+    let coinTip = firstTip;
+    let statusTip = otherTip;
+    let fundedRoot = "";
+    let beforeFeeReply: (() => Promise<void>) | undefined;
+    const broadcasts: Uint8Array[] = [];
+    const indexer = chronikLotusIndexer({ url: "https://fixture.invalid/chronik", fetch: async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/status")) {
+        const status = LotusProto.LotusStatusResponse.encode({
+          ...LotusProto.LotusStatusResponse.decode(empty), ready: true, binding,
+          authoritativeAnchor: { height, blockId: statusTip },
+        }).finish();
+        await beforeFeeReply?.();
+        return reply(Uint8Array.from([...status, ...encodeFeeFields(quote)]));
+      }
+      if (path.endsWith("/broadcast-tx")) {
+        const { rawTx } = CoreProto.BroadcastTxRequest.decode(init!.body as Uint8Array);
+        broadcasts.push(rawTx);
+        const txid = lotusTransactionIdentities(chain, decodeLotusTransaction(chain, rawTx)).txid;
+        return reply(CoreProto.BroadcastTxResponse.encode({ txid }).finish());
+      }
+      if (!path.includes("/branches/")) throw new Error("Unexpected fixture request " + path);
+      const { anyBranch } = LotusProto.BranchQueryRequest.decode(init!.body as Uint8Array);
+      const branch = anyBranch[0]!;
+      return reply(LotusProto.BranchQueryResponse.encode({
+        ...LotusProto.BranchQueryResponse.decode(empty),
+        snapshotToken: "paid-stamp-tip",
+        snapshot: { ...binding, tip: coinTip, height, serviceEpoch: fromHex("45".repeat(16)), generation: 1n },
+        coverage, exhausted: true, items: toHex(branch) === fundedRoot ? [{
+          matchingPositions: [0],
+          record: {
+            ...LotusProto.LotusOutputRecord.decode(empty), txid: fromHex("78".repeat(32)),
+            value: 2_000_000n, branches: [branch], paths: [{ indices: [0] }],
+            creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 101n, txIndex: 1 },
+          },
+        }] : [],
+      }).finish());
+    } });
+    const wallet = await LotusWallet.create({
+      chainIdentifier: "lotus-regtest", seed: new Uint8Array(32).fill(6), checkpoint,
+      indexer: { ...indexer, blockHash: async () => checkpoint.hash, paymentCodeApi: undefined },
+      storeFor: () => memoryLotusWalletStore(),
+    });
+    fundedRoot = lotusAddressRoot("regtest", wallet.localReceiveAddress().raw);
+    const stampKey = { keyType: KEY_TYPE.secp256k1, keyBytes: secp256k1.getPublicKey(new Uint8Array(32).fill(9), true) };
+    const { sharedPoint } = createCanonicalStampProof({ network: wallet.chainIdentifier, stampKey });
+    const payer = new LotusStampPayer(wallet);
+    const payment = { stampKey, sharedPoint, childIndex: 0, valueAtoms: 30_000n, maxFeeAtoms: 12_284n, broadcast: true };
+
+    await expect(payer.payStamp(payment)).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(broadcasts).toHaveLength(0);
+
+    statusTip = firstTip;
+    let entered!: () => void;
+    let release!: () => void;
+    const quoteStarted = new Promise<void>(resolve => { entered = resolve; });
+    const holdQuote = new Promise<void>(resolve => { release = resolve; });
+    beforeFeeReply = () => {
+      entered();
+      return holdQuote;
+    };
+    const paying = payer.payStamp(payment);
+    const rejectsStaleQuote = expect(paying).rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    await quoteStarted;
+    try {
+      coinTip = otherTip;
+      expect(await wallet.getBalance()).toBe(2_000_000n);
+    } finally {
+      beforeFeeReply = undefined;
+      release();
+    }
+    await rejectsStaleQuote;
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(broadcasts).toHaveLength(0);
+
+    statusTip = otherTip;
+    const paid = await payer.payStamp(payment);
+    expect(paid.feeAtoms).toBe(12_284n);
+    expect(paid.rawBytes).toHaveLength(287);
+    expect(broadcasts).toEqual([paid.rawBytes]);
+    const reserved = wallet.pendingSends();
+    expect(reserved).toHaveLength(1);
+
+    statusTip = firstTip;
+    await expect(payer.payStamp({ ...payment, childIndex: 1, skipSync: true }))
+      .rejects.toBeInstanceOf(LotusFeeUnavailableError);
+    expect(wallet.pendingSends()).toEqual(reserved);
+    expect(broadcasts).toEqual([paid.rawBytes]);
   });
 
   it("rechecks the minimum balance as concurrent top-ups claim the treasury coins", async () => {
