@@ -88,9 +88,6 @@ pub enum IdentityError {
     /// The upstream does not have the chain's checkpoint block.
     #[error("chain {0}: the upstream does not have the checkpoint block")]
     CheckpointMismatch(String),
-    /// The Lotus Chronik checkpoint did not identify a unique hash selector order.
-    #[error("chain {0}: the Chronik checkpoint did not prove a unique hash selector order")]
-    ChronikSelectorUnproven(String),
     /// A Solana upstream reported another genesis hash.
     #[error("chain {0}: the upstream reported another genesis hash")]
     GenesisHashMismatch(String),
@@ -478,31 +475,20 @@ async fn post_startup_json(
         .post(url.clone())
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(serde_json::to_vec(body).expect("JSON value serializes"));
-    startup_response(request, timeout, |response| response.status().is_success())
-        .await
-        .map(|(_, bytes)| bytes)
+    startup_response(request, timeout).await
 }
 
 /// GET `url` and return the bounded response body of a 2xx answer.
 async fn get_startup_bytes(client: &reqwest::Client, url: Url, timeout: Duration) -> Option<Bytes> {
-    startup_response(client.get(url), timeout, |response| {
-        response.status().is_success()
-    })
-    .await
-    .map(|(_, bytes)| bytes)
+    startup_response(client.get(url), timeout).await
 }
 
-async fn startup_response(
-    request: reqwest::RequestBuilder,
-    timeout: Duration,
-    accepts: impl FnOnce(&reqwest::Response) -> bool,
-) -> Option<(reqwest::StatusCode, Bytes)> {
+async fn startup_response(request: reqwest::RequestBuilder, timeout: Duration) -> Option<Bytes> {
     tokio::time::timeout(timeout, async {
         let mut response = request.send().await.ok()?;
-        if !accepts(&response) {
+        if !response.status().is_success() {
             return None;
         }
-        let status = response.status();
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.ok()? {
             if bytes.len().saturating_add(chunk.len()) > MAX_STARTUP_RESPONSE_BYTES {
@@ -510,7 +496,7 @@ async fn startup_response(
             }
             bytes.extend_from_slice(&chunk);
         }
-        Some((status, Bytes::from(bytes)))
+        Some(Bytes::from(bytes))
     })
     .await
     .ok()

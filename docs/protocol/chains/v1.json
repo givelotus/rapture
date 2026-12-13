@@ -222,7 +222,7 @@
       "id": "lotus-regtest",
       "family": "bitcoin",
       "network": "regtest",
-      "caip2": "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
+      "caip2": "bip122:lotus-regtest",
       "native_chain_id": null,
       "allowed_proxy_capabilities": ["json-rpc", "chronik"],
       "identity_probes": [

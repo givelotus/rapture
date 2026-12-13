@@ -1452,18 +1452,6 @@ async fn proxy_chronik_inner(
             .await
             .map_err(|denial| quota_error("rpc_hourly_quota", false, denial))?;
     }
-    // The relay's Lotus wallet route takes reverse-order hex. Decode it once so each
-    // admitted upstream receives the same digest in its own selector order.
-    let lotus_txid = if method == Method::GET && crate::lotus::is_lotus_network(chain.id()) {
-        path.strip_prefix("tx/").and_then(|selector| {
-            let mut digest = [0; 32];
-            hex::decode_to_slice(selector, &mut digest).ok()?;
-            digest.reverse();
-            Some(digest)
-        })
-    } else {
-        None
-    };
     let deadline = tokio::time::Instant::now() + runtime.timeout;
     let verified_upstreams = chain.chronik_upstreams().verified_urls();
     let ordered_upstreams = runtime.cooldowns.splay_order(&verified_upstreams);
@@ -1491,25 +1479,7 @@ async fn proxy_chronik_inner(
             break;
         }
 
-        let translated_path;
-        let upstream_path = if let Some(digest) = lotus_txid {
-            let Some((_, order)) = chain
-                .chronik_upstreams()
-                .verified_chronik()
-                .find(|(upstream, _)| *upstream == *base)
-            else {
-                last_error = Some(rpc_error(
-                    StatusCode::BAD_GATEWAY,
-                    "rpc_upstream_unavailable",
-                ));
-                continue;
-            };
-            translated_path = format!("tx/{}", order.selector(digest));
-            &translated_path
-        } else {
-            &path
-        };
-        let url = match chronik_endpoint_url(base, upstream_path, uri.query()) {
+        let url = match chronik_endpoint_url(base, &path, uri.query()) {
             Ok(url) => url,
             Err(_) => {
                 return Err(broadcast_error(
@@ -1752,26 +1722,16 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Mutex;
 
-    use axum::{
-        body::Body,
-        http::{header, Request},
-        routing, Router,
-    };
+    use axum::{body::Body, http::Request, routing, Router};
     use bitcoinsuite_core::Net;
     use cashweb_config::BitcoinProxyChainConf;
     use tempdir::TempDir;
     use tower::ServiceExt;
 
     use crate::{
-        chains::{bitcoin::ChronikTxStatus, BitcoinChainAdapter},
-        disabled_chain_adapter::DisabledChainAdapter,
-        http::pop_protection::PopGate,
-        p2p::peers::Peers,
-        registry::Registry,
-        store::db::Db,
-        test_instance::placeholder_pop_conf,
+        disabled_chain_adapter::DisabledChainAdapter, http::pop_protection::PopGate,
+        p2p::peers::Peers, registry::Registry, store::db::Db, test_instance::placeholder_pop_conf,
     };
 
     #[test]
@@ -2283,20 +2243,26 @@ mod tests {
             [1, 0],
             "block one is the checkpoint and the genesis block is pinned with it"
         );
-        // An indexer with these blocks, using conventional hash selectors.
+        // An indexer that has `blocks` (height, conventional hash); any other height is absent.
         let upstream_with = |blocks: Vec<(u64, String)>| {
             let router = Router::new().route(
-                "/block/:id",
-                routing::get(move |Path(id): Path<String>| {
+                "/block/:height",
+                routing::get(move |Path(height): Path<u64>| {
                     let found = blocks
                         .iter()
-                        .find(|(height, hash)| id == height.to_string() || &id == hash)
-                        .map(|(height, hash)| {
+                        .find(|(at, _)| *at == height)
+                        .map(|(_, hash)| {
                             let mut wire = hex::decode(hash).unwrap();
                             wire.reverse();
-                            mock_selector_block(*height as i32, wire)
+                            proto::Block {
+                                block_info: Some(proto::BlockInfo {
+                                    hash: wire,
+                                    ..Default::default()
+                                }),
+                            }
+                            .encode_to_vec()
                         });
-                    async move { found.unwrap_or_else(|| mock_selector_miss(&id)) }
+                    async move { found.ok_or(StatusCode::NOT_FOUND) }
                 }),
             );
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2330,364 +2296,6 @@ mod tests {
         // The checkpoint alone is not enough: the pinned genesis block must be there too.
         assert!(!verified(upstream_with(vec![pinned[0].clone()])).await);
         assert!(!verified(upstream_with(vec![pinned[0].clone(), (0, "11".repeat(32))])).await);
-    }
-
-    fn mock_selector_block(height: i32, hash: Vec<u8>) -> Response {
-        let block = proto::Block {
-            block_info: Some(proto::BlockInfo {
-                height,
-                hash,
-                ..Default::default()
-            }),
-        };
-        mock_chronik_protobuf(StatusCode::OK, block)
-    }
-
-    fn mock_selector_miss(selector: &str) -> Response {
-        mock_chronik_protobuf(
-            StatusCode::NOT_FOUND,
-            proto::Error {
-                msg: format!("404: Block not found: {selector}"),
-            },
-        )
-    }
-
-    fn mock_chronik_protobuf(status: StatusCode, message: impl Message) -> Response {
-        (
-            status,
-            [(header::CONTENT_TYPE, "application/x-protobuf")],
-            message.encode_to_vec(),
-        )
-            .into_response()
-    }
-
-    #[derive(Clone, Copy, Debug)]
-    enum SelectorReply {
-        Match,
-        Missing,
-        WrongDigest,
-        WrongHeight,
-        Gateway404,
-        Unrelated404,
-        Malformed,
-        Unavailable,
-    }
-
-    struct MockSelectorUpstream {
-        url: String,
-        requests: Arc<Mutex<Vec<String>>>,
-        tx_status: Arc<Mutex<StatusCode>>,
-    }
-
-    fn mock_selector_upstream(
-        digest: [u8; 32],
-        txid: [u8; 32],
-        native: SelectorReply,
-        reversed: SelectorReply,
-    ) -> MockSelectorUpstream {
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let tx_status = Arc::new(Mutex::new(StatusCode::OK));
-        let block_requests = Arc::clone(&requests);
-        let tx_requests = Arc::clone(&requests);
-        let status = Arc::clone(&tx_status);
-        let native_selector = hex::encode(digest);
-        let reversed_selector = hex::encode(digest.into_iter().rev().collect::<Vec<_>>());
-        let tx_selector = if matches!(
-            (native, reversed),
-            (SelectorReply::Match, SelectorReply::Missing)
-        ) {
-            hex::encode(txid)
-        } else {
-            hex::encode(txid.into_iter().rev().collect::<Vec<_>>())
-        };
-        let router = Router::new()
-            .route(
-                "/block/:id",
-                routing::get(move |Path(id): Path<String>| {
-                    block_requests.lock().unwrap().push(format!("block/{id}"));
-                    let reply = match id.as_str() {
-                        "42" => Some(SelectorReply::Match),
-                        id if id == native_selector => Some(native),
-                        id if id == reversed_selector => Some(reversed),
-                        _ => None,
-                    };
-                    async move {
-                        let Some(reply) = reply else {
-                            return StatusCode::BAD_REQUEST.into_response();
-                        };
-                        match reply {
-                            SelectorReply::Match => mock_selector_block(42, digest.to_vec()),
-                            SelectorReply::Missing => mock_selector_miss(&id),
-                            SelectorReply::WrongDigest => {
-                                mock_selector_block(42, digest.into_iter().rev().collect())
-                            }
-                            SelectorReply::WrongHeight => mock_selector_block(43, digest.to_vec()),
-                            SelectorReply::Gateway404 => {
-                                (StatusCode::NOT_FOUND, "gateway missing").into_response()
-                            }
-                            SelectorReply::Unrelated404 => mock_selector_miss("another block"),
-                            SelectorReply::Malformed => (
-                                StatusCode::OK,
-                                [(header::CONTENT_TYPE, "application/x-protobuf")],
-                                vec![0xff],
-                            )
-                                .into_response(),
-                            SelectorReply::Unavailable => StatusCode::BAD_GATEWAY.into_response(),
-                        }
-                    }
-                }),
-            )
-            .route(
-                "/tx/:id",
-                routing::get(move |Path(id): Path<String>| {
-                    tx_requests.lock().unwrap().push(format!("tx/{id}"));
-                    let status = if id == tx_selector {
-                        *status.lock().unwrap()
-                    } else {
-                        StatusCode::NOT_FOUND
-                    };
-                    async move {
-                        if status == StatusCode::OK {
-                            mock_chronik_protobuf(
-                                status,
-                                proto::Tx {
-                                    txid: txid.to_vec(),
-                                    block: Some(proto::BlockMetadata {
-                                        height: 42,
-                                        hash: digest.to_vec(),
-                                        ..Default::default()
-                                    }),
-                                    ..Default::default()
-                                },
-                            )
-                        } else {
-                            mock_chronik_protobuf(
-                                status,
-                                proto::Error {
-                                    msg: format!("{status}: Transaction not found: {id}"),
-                                },
-                            )
-                        }
-                    }
-                }),
-            );
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        serve(listener, router);
-        MockSelectorUpstream {
-            url,
-            requests,
-            tx_status,
-        }
-    }
-
-    fn chronik_selector_adapter(
-        id: &str,
-        digest: [u8; 32],
-        upstreams: &[&MockSelectorUpstream],
-    ) -> BitcoinChainAdapter {
-        let mut conventional = digest;
-        conventional.reverse();
-        let row = chronik_chain(id, "CHRONIK_URLS", conventional);
-        let urls = upstreams
-            .iter()
-            .map(|upstream| upstream.url.as_str())
-            .collect::<Vec<_>>();
-        BitcoinChainAdapter::from_row(&row, Duration::from_secs(1), &|_| Some(urls.join(",")))
-            .unwrap()
-    }
-
-    #[tokio::test]
-    async fn chronik_selector_requires_one_exact_hit_and_one_chronik_miss() {
-        use SelectorReply::*;
-        let digest = std::array::from_fn(|index| index as u8);
-        for (native, reversed) in [
-            (Match, Match),
-            (Missing, Missing),
-            (WrongDigest, Missing),
-            (WrongHeight, Missing),
-            (Match, WrongDigest),
-            (Match, WrongHeight),
-            (Match, Gateway404),
-            (Match, Unrelated404),
-            (Match, Malformed),
-            (Match, Unavailable),
-        ] {
-            let upstream = mock_selector_upstream(digest, [0; 32], native, reversed);
-            let adapter = chronik_selector_adapter("lotus-regtest", digest, &[&upstream]);
-            assert!(!adapter.verify_pending().await, "{native:?}, {reversed:?}");
-            assert!(adapter.chronik_upstreams().verified_urls().is_empty());
-        }
-
-        let symmetric = [0x42; 32];
-        let upstream = mock_selector_upstream(symmetric, [0; 32], Match, Missing);
-        let adapter = chronik_selector_adapter("lotus-regtest", symmetric, &[&upstream]);
-        assert!(!adapter.verify_pending().await);
-        assert_eq!(*upstream.requests.lock().unwrap(), ["block/42"]);
-    }
-
-    #[tokio::test]
-    async fn chronik_selector_is_bound_to_each_upstream_with_no_transaction_order_retry() {
-        use SelectorReply::{Match, Missing};
-        let digest = std::array::from_fn(|index| index as u8);
-        let txid = std::array::from_fn(|index| (index + 32) as u8);
-        let reversed = mock_selector_upstream(digest, txid, Missing, Match);
-        let native = mock_selector_upstream(digest, txid, Match, Missing);
-        let adapter = chronik_selector_adapter("lotus-regtest", digest, &[&reversed, &native]);
-        assert!(adapter.verify_pending().await);
-
-        let mut reversed_txid = txid;
-        reversed_txid.reverse();
-        let reversed_path = format!("tx/{}", hex::encode(reversed_txid));
-        let native_path = format!("tx/{}", hex::encode(txid));
-        reversed.requests.lock().unwrap().clear();
-        native.requests.lock().unwrap().clear();
-        *reversed.tx_status.lock().unwrap() = StatusCode::BAD_GATEWAY;
-        assert_eq!(
-            adapter.chronik_tx_status(&txid).await.unwrap(),
-            ChronikTxStatus::Confirmed {
-                block_height: 42,
-                block_hash: digest
-            },
-        );
-        assert_eq!(*reversed.requests.lock().unwrap(), [reversed_path.clone()]);
-        assert_eq!(*native.requests.lock().unwrap(), [native_path]);
-
-        reversed.requests.lock().unwrap().clear();
-        native.requests.lock().unwrap().clear();
-        *reversed.tx_status.lock().unwrap() = StatusCode::NOT_FOUND;
-        assert_eq!(
-            adapter.chronik_tx_status(&txid).await.unwrap(),
-            ChronikTxStatus::Unknown
-        );
-        assert_eq!(*reversed.requests.lock().unwrap(), [reversed_path]);
-        assert!(native.requests.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn chronik_lotus_wallet_proxy_translates_selectors_across_failover() {
-        use SelectorReply::{Match, Missing};
-        let digest = std::array::from_fn(|index| index as u8);
-        let txid = std::array::from_fn(|index| (index + 32) as u8);
-        let reversed = mock_selector_upstream(digest, txid, Missing, Match);
-        let native = mock_selector_upstream(digest, txid, Match, Missing);
-        let chain = "lotus-regtest";
-        let mut checkpoint = digest;
-        checkpoint.reverse();
-        let conf = BitcoinProxyConf {
-            enabled: true,
-            chains: vec![chronik_chain(chain, "CHRONIK_URLS", checkpoint)],
-            ..Default::default()
-        };
-        let runtime = BitcoinProxyRuntime::from_conf_with_env(&conf, |_| {
-            Some(format!("{},{}", reversed.url, native.url))
-        })
-        .await
-        .unwrap()
-        .unwrap();
-        assert!(runtime.chain(chain).unwrap().verify_pending().await);
-        let (router, _keep) = relay_with(Arc::clone(&runtime));
-        let reversed_path = format!(
-            "tx/{}",
-            hex::encode(txid.into_iter().rev().collect::<Vec<_>>())
-        );
-        let native_path = format!("tx/{}", hex::encode(txid));
-        let request = |path: &str| {
-            Request::get(format!("/api/v1/chain-rpc/{chain}/chronik/{path}"))
-                .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 10], 12345))))
-                .body(Body::empty())
-                .unwrap()
-        };
-        reversed.requests.lock().unwrap().clear();
-        native.requests.lock().unwrap().clear();
-        runtime.cooldowns.mark_failure(&native.url.parse().unwrap());
-
-        let legacy = router
-            .clone()
-            .oneshot(request(&reversed_path))
-            .await
-            .unwrap();
-        assert_eq!(legacy.status(), StatusCode::OK);
-        let legacy_bytes = hyper::body::to_bytes(legacy.into_body()).await.unwrap();
-        assert_eq!(*reversed.requests.lock().unwrap(), [reversed_path.clone()]);
-        assert!(native.requests.lock().unwrap().is_empty());
-
-        reversed.requests.lock().unwrap().clear();
-        *reversed.tx_status.lock().unwrap() = StatusCode::BAD_GATEWAY;
-
-        let confirmed = router
-            .clone()
-            .oneshot(request(&reversed_path))
-            .await
-            .unwrap();
-        assert_eq!(confirmed.status(), StatusCode::OK);
-        assert_eq!(
-            confirmed.headers()[header::CONTENT_TYPE],
-            "application/x-protobuf"
-        );
-        let bytes = hyper::body::to_bytes(confirmed.into_body()).await.unwrap();
-        assert_eq!(bytes, legacy_bytes);
-        let tx = proto::Tx::decode(bytes).unwrap();
-        assert_eq!(tx.txid, txid);
-        assert_eq!(tx.block.unwrap().hash, digest);
-        assert_eq!(*reversed.requests.lock().unwrap(), [reversed_path.clone()]);
-        assert_eq!(*native.requests.lock().unwrap(), [native_path.clone()]);
-
-        reversed.requests.lock().unwrap().clear();
-        native.requests.lock().unwrap().clear();
-        *native.tx_status.lock().unwrap() = StatusCode::NOT_FOUND;
-        let missing = router
-            .clone()
-            .oneshot(request(&reversed_path))
-            .await
-            .unwrap();
-        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-        let bytes = hyper::body::to_bytes(missing.into_body()).await.unwrap();
-        assert_eq!(
-            proto::Error::decode(bytes).unwrap().msg,
-            "upstream Chronik error"
-        );
-        assert!(reversed.requests.lock().unwrap().is_empty());
-        assert_eq!(*native.requests.lock().unwrap(), [native_path]);
-
-        let block = router.oneshot(request("block/42")).await.unwrap();
-        assert_eq!(block.status(), StatusCode::OK);
-        assert_eq!(native.requests.lock().unwrap().last().unwrap(), "block/42");
-        let bytes = hyper::body::to_bytes(block.into_body()).await.unwrap();
-        assert_eq!(
-            proto::Block::decode(bytes)
-                .unwrap()
-                .block_info
-                .unwrap()
-                .hash,
-            digest
-        );
-    }
-
-    #[tokio::test]
-    async fn chronik_selector_keeps_non_lotus_height_admission_and_reversed_transactions() {
-        use SelectorReply::Malformed;
-        let digest = std::array::from_fn(|index| index as u8);
-        let txid = std::array::from_fn(|index| (index + 32) as u8);
-        let upstream = mock_selector_upstream(digest, txid, Malformed, Malformed);
-        let adapter = chronik_selector_adapter("xec-regtest", digest, &[&upstream]);
-        assert!(adapter.verify_pending().await);
-        assert_eq!(
-            adapter.chronik_tx_status(&txid).await.unwrap(),
-            ChronikTxStatus::Confirmed {
-                block_height: 42,
-                block_hash: digest
-            },
-        );
-        let mut reversed_txid = txid;
-        reversed_txid.reverse();
-        assert_eq!(
-            *upstream.requests.lock().unwrap(),
-            [
-                "block/42".to_string(),
-                format!("tx/{}", hex::encode(reversed_txid))
-            ],
-        );
     }
 
     /// An indexer upstream answering as the chain whose checkpoint block hash is `hash`.

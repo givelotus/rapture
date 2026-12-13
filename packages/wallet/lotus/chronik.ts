@@ -6,9 +6,9 @@
  *   `@givelotus/chronik-client`. They are **confirmed-only**: a mempool output or spend is not there.
  * - Whether the node knows a transaction (mempool or block) and broadcasting use core Chronik
  *   `GET /tx/:id` and `POST /broadcast-tx`, which the Lotus node serves for native v7 transactions
- *   too. The node's selector takes the order declared by its admitted profile. The stock Chronik
- *   SDK projects the digest bytes in protobuf replies as reversed hex.
- * - The checkpoint check uses core Chronik `GET /block/:height` and the SDK's reversed projection.
+ *   too. Those routes print ids byte-reversed; this file converts, so everything above it uses
+ *   wire-order ids.
+ * - The checkpoint check uses core Chronik `GET /block/:height`.
  * - The fee inputs come from status fields 11 and 14. The installed client library
  *   omits them, so the wallet reads those fields directly from the same response.
  *
@@ -73,7 +73,7 @@ export interface LotusIndexer extends LotusCoinReader {
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
   /** Submit the signed bytes and verify the reply against their wire-order transaction ID. */
   broadcast(rawHex: string, expectedTxid: string): Promise<void>;
-  /** Hash of the block at `height`, in the SDK's reversed order used for wallet pins. */
+  /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
   /**
    * The node's relay fee rate for the next block. A caller pricing a transaction supplies
@@ -167,21 +167,12 @@ export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | unde
   return { atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height: Number(height) };
 }
 
-/** Hash order of a core Chronik URL selector. Matches the Lotus Chronik configuration. */
-export type ChronikCoreHashOrder = "native" | "reverse-native";
-
 export function chronikLotusIndexer(params: {
   /** Chronik base URL, without a trailing slash. */
   readonly url: string;
   readonly fetch?: typeof fetch;
-  /** Selector order of an independently admitted endpoint. Defaults to reverse-native. */
-  readonly coreHashOrder?: ChronikCoreHashOrder;
 }): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
-  const { coreHashOrder = "reverse-native" } = params;
-  if (coreHashOrder !== "native" && coreHashOrder !== "reverse-native") {
-    throw new Error("Unsupported Lotus Chronik selector order");
-  }
   // The Chronik client keeps the function it is given on an object and calls it as that
   // object's method. A browser's `fetch` refuses any receiver but its own window ("Illegal
   // invocation") before it sends anything, so the bare global must never be handed over: every
@@ -261,11 +252,10 @@ export function chronikLotusIndexer(params: {
     listOutputs: async (root) => (await readCoinSnapshot(root)).listOutputs(root),
     hasHistory: async (root) => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {
-      if (!HASH32.test(txid)) throw new Error("Expected lowercase hex of 32 bytes");
-      const selector = coreHashOrder === "native" ? txid : legacyChronikTxid(txid);
+      const legacyId = legacyChronikTxid(txid);
       try {
-        const tx = await client.tx(selector);
-        if (!HASH32.test(tx.txid) || legacyChronikTxid(tx.txid) !== txid) {
+        const tx = await client.tx(legacyId);
+        if (tx.txid !== legacyId) {
           throw new Error("Lotus Chronik returned a different transaction");
         }
         return tx.block === undefined ? "pending" : "confirmed";
@@ -282,13 +272,13 @@ export function chronikLotusIndexer(params: {
       }
     },
     async broadcast(rawHex, expectedTxid) {
-      if (!HASH32.test(expectedTxid)) throw new Error("Expected lowercase hex of 32 bytes");
+      const displayTxid = legacyChronikTxid(expectedTxid);
       try {
         const result = await client.broadcastTx(rawHex);
         if (!/^[0-9a-f]{64}$/i.test(result.txid)) {
           throw new Error("Lotus Chronik returned an invalid broadcast response");
         }
-        if (legacyChronikTxid(result.txid.toLowerCase()) !== expectedTxid) {
+        if (result.txid.toLowerCase() !== displayTxid) {
           throw new Error("Lotus Chronik returned a different broadcast transaction ID");
         }
       } catch (err) {

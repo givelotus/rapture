@@ -1,30 +1,17 @@
 //! Configured upstream endpoints of one chain capability, each with its own identity verdict.
 
-use std::{fmt, sync::OnceLock};
+use std::{
+    fmt,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use url::Url;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ChronikHashOrder {
-    Digest,
-    Reversed,
-}
-
-impl ChronikHashOrder {
-    pub(crate) fn selector(self, mut digest: [u8; 32]) -> String {
-        if self == Self::Reversed {
-            digest.reverse();
-        }
-        hex::encode(digest)
-    }
-}
 
 /// One configured upstream endpoint. It carries traffic only once it has answered the chain's
 /// identity probes; until then it is probed again in the background.
 pub(crate) struct Upstream {
     url: Url,
-    /// Set when identity is verified, atomically publishing selector order for Chronik.
-    verified: OnceLock<Option<ChronikHashOrder>>,
+    verified: AtomicBool,
 }
 
 impl Upstream {
@@ -34,15 +21,11 @@ impl Upstream {
     }
 
     pub(crate) fn is_verified(&self) -> bool {
-        self.verified.get().is_some()
+        self.verified.load(Ordering::Acquire)
     }
 
     pub(crate) fn mark_verified(&self) {
-        let _ = self.verified.set(None);
-    }
-
-    pub(crate) fn mark_chronik_verified(&self, order: ChronikHashOrder) {
-        let _ = self.verified.set(Some(order));
+        self.verified.store(true, Ordering::Release);
     }
 }
 
@@ -60,7 +43,7 @@ impl UpstreamSet {
                 .into_iter()
                 .map(|url| Upstream {
                     url,
-                    verified: OnceLock::new(),
+                    verified: AtomicBool::new(false),
                 })
                 .collect(),
         }
@@ -88,14 +71,6 @@ impl UpstreamSet {
             .filter(|upstream| upstream.is_verified())
             .map(|upstream| upstream.url.clone())
             .collect()
-    }
-
-    /// Chronik upstreams together with the URL selector order admitted for each endpoint.
-    pub(crate) fn verified_chronik(&self) -> impl Iterator<Item = (&Url, ChronikHashOrder)> {
-        self.upstreams.iter().filter_map(|upstream| {
-            let order = upstream.verified.get().copied().flatten()?;
-            Some((upstream.url(), order))
-        })
     }
 
     /// The upstreams still to be probed.

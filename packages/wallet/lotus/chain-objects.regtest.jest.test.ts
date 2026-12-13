@@ -151,7 +151,7 @@ suite("Lotus nakamoto chain objects on a real regtest node", () => {
     });
     const preview = sign(0n);
     const execution = await node.rpc<{ valid: boolean; invocations: { accounting_cost: number }[] }>(
-      "testvmtransaction", [toHex(preview.raw)]
+      "testv2transaction", [toHex(preview.raw)]
     );
     expect(execution.valid).toBe(true);
     const cost = execution.invocations.reduce(

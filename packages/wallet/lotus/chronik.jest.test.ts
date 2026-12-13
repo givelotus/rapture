@@ -7,8 +7,6 @@ import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
 import { LotusWallet } from "./wallet";
 
 const txid = "0123456789abcdef".repeat(4);
-const reversedTxid = "efcdab8967452301".repeat(4);
-const coreHashOrders = ["reverse-native", "native"] as const;
 const base = "https://relay.example/api/v1/chain-rpc/lotus-testnet/chronik";
 const protobuf = (bytes: Uint8Array, status = 200) =>
   new Response(Uint8Array.from(bytes), {
@@ -29,7 +27,7 @@ test("looks up the legacy txid and recognizes the relay's redacted 404", async (
   );
 });
 
-test.each(coreHashOrders)("matches pending and confirmed transactions by digest with the %s selector", async (coreHashOrder) => {
+test("distinguishes a mempool transaction, confirmation, and a failed upstream", async () => {
   const tx = {
     txid: fromHex(txid),
     version: 7,
@@ -53,38 +51,22 @@ test.each(coreHashOrders)("matches pending and confirmed transactions by digest 
     .fn()
     .mockResolvedValueOnce(protobuf(Tx.encode(tx).finish()))
     .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).finish()))
-    .mockResolvedValueOnce(protobuf(Tx.encode({ ...tx, txid: fromHex(reversedTxid) }).finish()))
-    .mockResolvedValueOnce(protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValue(new Response(null, { status: 502 }));
-  const options = { url: base, fetch, coreHashOrder };
-  const indexer = chronikLotusIndexer(options);
+  const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.transactionState(txid)).resolves.toBe("pending");
   await expect(indexer.transactionState(txid)).resolves.toBe("confirmed");
-  await expect(indexer.transactionState(txid)).rejects.toThrow("different transaction");
-  await expect(indexer.transactionState(txid)).resolves.toBe("unknown");
-  const expectedSelector = coreHashOrder === "native" ? txid : reversedTxid;
-  const expectedUrl = `${base}/tx/${expectedSelector}`;
-  expect(fetch.mock.calls.map(([path]) => path)).toEqual(Array(4).fill(expectedUrl));
   await expect(indexer.transactionState(txid)).rejects.toThrow("HTTP 404");
   await expect(indexer.transactionState(txid)).rejects.toThrow("HTTP 502");
-  expect(new Set(fetch.mock.calls.map(([path]) => path))).toEqual(new Set([expectedUrl]));
 });
 
-test.each(coreHashOrders)("validates the signed broadcast TxID independently of the %s selector", async (coreHashOrder) => {
-  const secret = new Uint8Array(32);
-  secret[31] = 1;
-  const signed = signKeyhashPayment({
-    network: "testnet",
-    inputs: [{ txid, outIdx: 0, value: 1000n, secret }],
-    outputs: [{ value: 700n, root: "cd".repeat(32) }],
-  });
+test("matches the broadcast response to the signed transaction and keeps uncertain replies separate from refusals", async () => {
   const fetch = jest
     .fn()
-    .mockResolvedValueOnce(protobuf(BroadcastTxResponse.encode({ txid: fromHex(signed.txid) }).finish()))
+    .mockResolvedValueOnce(protobuf(BroadcastTxResponse.encode({ txid: fromHex(txid) }).finish()))
     .mockResolvedValueOnce(
-      protobuf(BroadcastTxResponse.encode({ txid: fromHex(signed.txid).reverse() }).finish())
+      protobuf(BroadcastTxResponse.encode({ txid: fromHex(legacyChronikTxid(txid)) }).finish())
     )
     .mockResolvedValueOnce(
       protobuf(BroadcastTxResponse.encode({ txid: new Uint8Array(31) }).finish())
@@ -93,20 +75,19 @@ test.each(coreHashOrders)("validates the signed broadcast TxID independently of 
       protobuf(ChronikError.encode({ msg: "min relay fee not met" }).finish(), 400)
     )
     .mockResolvedValue(new Response(null, { status: 502 }));
-  const options = { url: base, fetch, coreHashOrder };
-  const indexer = chronikLotusIndexer(options);
-  await expect(indexer.broadcast(signed.raw, signed.txid)).resolves.toBeUndefined();
+  const indexer = chronikLotusIndexer({ url: base, fetch });
+  await expect(indexer.broadcast("0123", txid)).resolves.toBeUndefined();
   const [path, request] = fetch.mock.calls[0];
   expect(path).toBe(`${base}/broadcast-tx`);
   expect(request).toMatchObject({
     method: "POST",
     headers: expect.objectContaining({ "content-type": "application/x-protobuf" }),
   });
-  expect(BroadcastTxRequest.decode(request.body).rawTx).toEqual(fromHex(signed.raw));
-  await expect(indexer.broadcast(signed.raw, signed.txid)).rejects.toThrow("different broadcast transaction ID");
-  await expect(indexer.broadcast(signed.raw, signed.txid)).rejects.toThrow("invalid broadcast response");
-  await expect(indexer.broadcast(signed.raw, signed.txid)).rejects.toBeInstanceOf(LotusBroadcastRefused);
-  await expect(indexer.broadcast(signed.raw, signed.txid)).rejects.toThrow("HTTP 502");
+  expect(BroadcastTxRequest.decode(request.body).rawTx).toEqual(fromHex("0123"));
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("different broadcast transaction ID");
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("invalid broadcast response");
+  await expect(indexer.broadcast("0123", txid)).rejects.toBeInstanceOf(LotusBroadcastRefused);
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("HTTP 502");
 });
 
 test("keeps pages and different wallet branches on one confirmed view", async () => {
