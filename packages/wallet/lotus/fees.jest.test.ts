@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createCanonicalStampProof } from "@frank/cashweb/relay/canonical-dm-stamp";
 import { KEY_TYPE } from "@frank/codec";
 import { decodeLotusTransaction, lotusTransactionIdentities, LOTUS_MAX_MONEY, LOTUS_REGTEST } from "@frank/nakamoto/lotus";
@@ -37,6 +36,7 @@ import {
   type LotusOutputSpec,
 } from "./network";
 import { LotusStampPayer } from "./stamp-payer";
+import { readSharedLotusFeeVectors } from "./shared-fee-vectors.testutil";
 import { LotusFeeTooLowError, LotusWallet, memoryLotusWalletStore, planLotusOutputs, type LotusCoin } from "./wallet";
 
 const plain: LotusOutputSpec = { kind: "spendable", value: 0n, root: "00".repeat(32) };
@@ -52,6 +52,11 @@ const rates = (atomsPerKcu: bigint, height = 200): LotusFeeRate => ({
 const sharedPath = process.env.LOTUS_SHARED_FEE_VECTORS;
 
 describe("the reset fee rule", () => {
+  it("rejects a commitment with more than four branches before signing", () => {
+    expect(keyhashTransactionShape(1, [burn(4)]).wireBytes).toBeGreaterThan(0);
+    expect(() => keyhashTransactionShape(1, [burn(5)])).toThrow(RangeError);
+  });
+
   it("prices the standard payment and a consolidation at the published rates", () => {
     const shape = keyhashPaymentShape(1, 2);
     expect(shape.wireBytes).toBe(287);
@@ -65,9 +70,8 @@ describe("the reset fee rule", () => {
       .toBe(feeFor(keyhashTransactionShape(1, [plain, burn(1), plain]), rates(14_800n)));
   });
 
-  (sharedPath ? it : it.skip)("uses the shared schema 9 relay and transaction vectors", () => {
-    const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
-    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+  (sharedPath ? it : it.skip)("uses the shared schema 11 relay and transaction vectors", () => {
+    const vectors = readSharedLotusFeeVectors(sharedPath!);
     expect(vectors.fee_rule_vectors.length).toBeGreaterThan(0);
     for (const row of vectors.fee_rule_vectors) {
       expect(relayFeeForCost(BigInt(row.transaction_cost_cu), row.token_outputs, row.coins_spent, row.coins_created, {
@@ -75,7 +79,7 @@ describe("the reset fee rule", () => {
         dustLimitAtoms: BigInt(row.dust_limit_atoms), height: 0,
       })).toBe(BigInt(row.fee_atoms));
     }
-    for (const row of vectors.vectors.filter((v: { template: string; token_outputs: number }) => v.template === "keyhash" && !v.token_outputs)) {
+    for (const row of vectors.vectors.filter(v => v.template === "keyhash" && !v.token_outputs)) {
       expect(keyhashPaymentCost(row.coins_spent, row.coins_created)).toBe(BigInt(row.cost.transaction_cost_cu));
       expect(keyhashPaymentFee(row.coins_spent, row.coins_created, {
         atomsPerKcu: BigInt(row.rate_per_kcu), floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
@@ -138,11 +142,12 @@ function unsignedVarint(value: bigint): number[] {
   return [...bytes, Number(value)];
 }
 
-function encodeFeeFields({ atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height }: LotusFeeRate): number[] {
+function encodeFeeFields({ atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height, tipBlockId }: LotusFeeRate): number[] {
   const rate = [
     0x08, ...unsignedVarint(atomsPerKcu),
     0x10, ...unsignedVarint(BigInt(height)),
     0x18, ...unsignedVarint(floorAtomsPerKcu),
+    ...(tipBlockId ? [0x22, 32, ...fromHex(tipBlockId, 32)] : []),
   ];
   return [0x5a, ...unsignedVarint(BigInt(rate.length)), ...rate, 0x70, ...unsignedVarint(dustLimitAtoms)];
 }
@@ -202,9 +207,8 @@ describe("the fee rate in the node's status", () => {
     }
   });
 
-  (sharedPath ? it : it.skip)("reads every shared schema 9 quote from the wire", () => {
-    const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
-    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+  (sharedPath ? it : it.skip)("reads every shared schema 11 quote from the wire", () => {
+    const vectors = readSharedLotusFeeVectors(sharedPath!);
     expect(vectors.rate_vectors.length).toBeGreaterThan(0);
     for (const row of vectors.rate_vectors) {
       const quote = {
@@ -263,6 +267,25 @@ describe("the fee rate in the node's status", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(4);
   });
+
+  it("checks the quoted block digest even across different tips at the same height", async () => {
+    const fetch = jest.fn();
+    const indexer = chronikLotusIndexer({ url: "https://relay.example/chronik", fetch });
+    const anchor = tip(1234n);
+    const base = LotusProto.LotusStatusResponse.encode({
+      ...LotusProto.LotusStatusResponse.decode(new Uint8Array()), authoritativeAnchor: anchor,
+    }).finish();
+    const bytes = (blockId: Uint8Array) => new Response(Uint8Array.from([
+      ...base, ...encodeFeeFields({ ...rates(8000n, 1234), tipBlockId: toHex(blockId) }),
+    ]), { headers: { "content-type": "application/x-protobuf" } });
+    fetch
+      .mockResolvedValueOnce(bytes(new Uint8Array(32).fill(2)))
+      .mockResolvedValueOnce(bytes(anchor.blockId));
+    await expect(indexer.feeRate()).resolves.toBeUndefined();
+    await expect(indexer.feeRate()).resolves.toEqual({
+      ...rates(8000n, 1234), tipBlockId: toHex(anchor.blockId),
+    });
+  });
 });
 
 describe("planning at the node's rate", () => {
@@ -294,8 +317,7 @@ describe("planning at the node's rate", () => {
   });
 
   (sharedPath ? it : it.skip)("applies the wallet's output margin to every shared dust quote", () => {
-    const vectors = JSON.parse(readFileSync(sharedPath!, "utf8"));
-    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+    const vectors = readSharedLotusFeeVectors(sharedPath!);
     expect(vectors.rate_vectors.length).toBeGreaterThan(0);
     for (const row of vectors.rate_vectors) {
       const quote: LotusFeeRate = {

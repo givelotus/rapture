@@ -3,7 +3,7 @@
  *
  * - Unspent coins, address history, and status come from the unified bare-root Lotus confirmed-index
  *   routes (`/status`, `/branches/utxos`, `/branches/outputs`) over binary Protobuf via
- *   `@givelotus/chronik-client`. They are **confirmed-only**: a mempool output or spend is not there.
+ *   `@givelotus/chronik-client`. Spend selection consumes only the confirmed snapshot items.
  * - Whether the node knows a transaction (mempool or block) and broadcasting use core Chronik
  *   `GET /tx/:id` and `POST /broadcast-tx`, which the Lotus node serves for native v7 transactions
  *   too. Those routes print ids byte-reversed; this file converts, so everything above it uses
@@ -104,7 +104,7 @@ function matchesSingleKeyhash(root: string, record: LotusOutputRecord): boolean 
   );
 }
 
-/** Read the relay rate, floor rate, and dust limit for one tip. */
+/** Read the relay rate, floor rate, dust limit, and quoted tip identity. */
 export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | undefined {
   const malformed = () => new Error("Lotus Chronik returned a malformed status");
   const varint = (buffer: Uint8Array, at: number): [bigint, number] => {
@@ -156,7 +156,12 @@ export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | unde
   let atomsPerKcu = 0n;
   let floorAtomsPerKcu = 0n;
   let height = 0n;
+  let tipBlockId: string | undefined;
   fields(message, (field, value) => {
+    if (field === 4) {
+      if (!(value instanceof Uint8Array) || value.length !== 32) throw malformed();
+      tipBlockId = toHex(value);
+    }
     if (typeof value !== "bigint") return;
     if (field === 1) atomsPerKcu = value;
     if (field === 2) height = value;
@@ -164,7 +169,13 @@ export function decodeLotusStatusFeeRate(bytes: Uint8Array): LotusFeeRate | unde
   });
   if (floorAtomsPerKcu <= 0n || floorAtomsPerKcu > atomsPerKcu || dustLimitAtoms <= 0n) return undefined;
   if (height > BigInt(Number.MAX_SAFE_INTEGER)) throw malformed();
-  return { atomsPerKcu, floorAtomsPerKcu, dustLimitAtoms, height: Number(height) };
+  return {
+    atomsPerKcu,
+    floorAtomsPerKcu,
+    dustLimitAtoms,
+    height: Number(height),
+    ...(tipBlockId === undefined ? {} : { tipBlockId }),
+  };
 }
 
 export function chronikLotusIndexer(params: {
@@ -340,15 +351,18 @@ export function chronikLotusIndexer(params: {
           toHex(binding.chainId) !== expected.chainId || toHex(binding.genesis) !== expected.genesis)) {
         return undefined;
       }
-      // The node reads the rate and its authoritative tip separately. A block between
-      // those reads can leave the reply carrying a quote for the previous height.
+      // The authoritative tip and the quote can represent different chain views.
       if (
         authoritativeAnchor?.blockId.length !== 32 ||
         authoritativeAnchor.height !== BigInt(quote.height)
       ) {
         return undefined;
       }
-      return { ...quote, tipBlockId: toHex(authoritativeAnchor.blockId) };
+      const tipBlockId = toHex(authoritativeAnchor.blockId);
+      // Older nodes supply only the quote height. Use the independent digest when present
+      // even when both heights are equal, since a replacement block may have the same height.
+      if (quote.tipBlockId !== undefined && quote.tipBlockId !== tipBlockId) return undefined;
+      return { ...quote, tipBlockId };
     },
   };
 }

@@ -823,7 +823,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       listUnspent: async root => root === treasuryRoot
         ? [{ txid: "ab".repeat(32), outIdx: 0, value: initial, height: 10, coinbase: false }]
         : [],
-      // Shared Lotus fee vectors schema 9, keyhash-payment-1in-2out at I=1.
+      // Rates from the shared Lotus keyhash-payment-1in-2out vector at I=1.
       feeRate: async () => ({ atomsPerKcu: 14_800n, floorAtomsPerKcu: 3_700n, dustLimitAtoms: 10_000n, height: 200 }),
       broadcast,
     };

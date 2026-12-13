@@ -1,23 +1,11 @@
-import { readFileSync } from "node:fs";
 import { LOTUS_TESTNET, decodeLotusTransaction, lotusTransactionIdentities } from "@frank/nakamoto/lotus";
 import { CoreProto, LotusProto } from "@givelotus/chronik-client";
 
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import { chronikLotusIndexer } from "../lotus/chronik";
 import { fromHex, lotusChain, toHex } from "../lotus/network";
+import { readSharedLotusFeeVectors } from "../lotus/shared-fee-vectors.testutil";
 import { deriveClaimBearerDestination, sweepClaimBearer } from "./index";
-
-interface ConsolidationVector {
-  name: string;
-  size_bytes: number;
-  rate_per_kcu: string;
-  floor_rate_per_kcu: string;
-  inputs: { dust_limit_atoms: string };
-  coins_spent: number;
-  coins_created: number;
-  relay_fee_atoms: string;
-  spent_coins: Array<{ outpoint_txid: string; outpoint_index: number; value: string }>;
-}
 
 const vectorFile = process.env.LOTUS_SHARED_FEE_VECTORS;
 const protobuf = (bytes: Uint8Array) =>
@@ -37,9 +25,7 @@ function varint(value: bigint): number[] {
 (vectorFile ? test : test.skip)(
   "prices a signed claim sweep from the shared consolidation vector through the Chronik adapter",
   async () => {
-    const vectors: { schema: string; vectors: ConsolidationVector[] } =
-      JSON.parse(readFileSync(vectorFile!, "utf8"));
-    expect(vectors.schema).toBe("lotus/fee-vectors/9");
+    const vectors = readSharedLotusFeeVectors(vectorFile!);
     const vector = vectors.vectors.find(row => row.name === "keyhash-consolidation-10in-1out");
     if (!vector) throw new Error("The shared consolidation vector is missing");
 
@@ -70,6 +56,7 @@ function varint(value: bigint): number[] {
       0x08, ...varint(BigInt(vector.rate_per_kcu)),
       0x10, ...varint(height),
       0x18, ...varint(BigInt(vector.floor_rate_per_kcu)),
+      0x22, 0x20, ...tip,
     ];
     const statusFee = [
       0x5a, ...varint(BigInt(fee.length)), ...fee,

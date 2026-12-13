@@ -1905,6 +1905,36 @@ mod tests {
     }
 
     #[test]
+    fn lotus_native_script_routes_use_the_existing_read_policy_and_batch_budget() {
+        let payload = [0xab; 32];
+        let hex_payload = hex::encode(payload);
+        let types = ["branch", "taproot", "asset"];
+        for script_type in types {
+            for endpoint in ["history", "confirmed-txs", "unconfirmed-txs", "utxos"] {
+                let path = format!("script/{script_type}/{hex_payload}/{endpoint}");
+                assert_eq!(chronik_policy(&Method::GET, &path), Some((true, false)));
+                assert_eq!(chronik_policy(&Method::POST, &path), None);
+            }
+        }
+        let body = ScriptBatchRequestWire {
+            params: Some(ScriptBatchParamsWire {
+                scripts: types
+                    .into_iter()
+                    .map(|script_type| ScriptRefWire {
+                        script_type: script_type.into(),
+                        payload: payload.to_vec(),
+                    })
+                    .collect(),
+            }),
+        }
+        .encode_to_vec();
+        for route in ["script/batch/utxos", "script/batch/summary"] {
+            assert_eq!(chronik_policy(&Method::POST, route), Some((true, false)));
+            assert_eq!(anonymous_chronik_units(&Method::POST, route, None, &body).unwrap(), 3);
+        }
+    }
+
+    #[test]
     fn synced_lotus_index_proto_matches_pinned_sha256() {
         use sha2::{Digest, Sha256};
         let proto_bytes = include_bytes!("../../proto/lotus_index.proto");

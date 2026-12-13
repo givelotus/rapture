@@ -240,7 +240,7 @@ export interface NativeOutput {
   readonly root: string;
 }
 
-/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` distinct 32-byte branches. */
+/** A native `IS_BURN` commitment output with an empty path list and up to four distinct roots. */
 export interface NativeBurnOutput {
   readonly kind: "burn";
   readonly value: bigint;
@@ -298,8 +298,8 @@ const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusOutput({
 /** Convert a wallet-level output spec into nakamoto's `LotusOutput`. */
 export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
   if (spec.kind === "burn") {
-    if (spec.branches.length === 0 || spec.branches.length > 16)
-      throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
+    if (spec.branches.length === 0 || spec.branches.length > 4)
+      throw new RangeError("Lotus commitment outputs require one to four branch roots");
     return {
       value: spec.value,
       burn: true,

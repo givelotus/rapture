@@ -18,7 +18,7 @@
 //! In Lotus P01/P02 (`C05`, `C09`, `C14`, `C17`), a native burn / commitment output has:
 //! - `flags = 0x02` (`IS_BURN` only; no `HAS_TOKEN`, no `HAS_STATE`)
 //! - `paths = []` (`path_count == 0`, pruned from `UtxoRoot` forever)
-//! - `branches = Vec<[u8; 32]>` (`1..=16` pairwise distinct 32-byte words)
+//! - `branches = Vec<[u8; 32]>` (one to four distinct 32-byte words)
 //! - `value: u64` (100% permanently burned; `0` is valid for pure data commitments)
 //!
 //! Relay protocols use native `IS_BURN` outputs with the following frozen branch layouts:
@@ -54,9 +54,9 @@ pub const LOTUS_MAX_INPUTS: usize = 256;
 /// C06 hard cap on outputs per transaction.
 pub const LOTUS_MAX_OUTPUTS: usize = 256;
 /// C09 hard cap on branch roots per output.
-pub const LOTUS_MAX_OUTPUT_BRANCHES: usize = 16;
+pub const LOTUS_MAX_OUTPUT_BRANCHES: usize = 4;
 /// C09 hard cap on authorization paths per output.
-pub const LOTUS_MAX_OUTPUT_PATHS: usize = 16;
+pub const LOTUS_MAX_OUTPUT_PATHS: usize = 6;
 /// C06 hard cap on coinbase data bytes.
 pub const LOTUS_MAX_COINBASE_DATA: usize = 8_192;
 /// `lotusd DefaultTxProfile` framing cap on witness script bytes.
@@ -277,9 +277,9 @@ pub fn keyhash_branch_root_from_compressed(
 pub enum LotusInputKind {
     /// Consuming spend input (`flags = 0x01`).
     Spend {
-        /// Selected path index in `0..16`.
+        /// Selected path index in `0..LOTUS_MAX_OUTPUT_PATHS`.
         path_index: u8,
-        /// Number of positional branch witnesses (`1..=16`).
+        /// Between one and four positional branch witnesses.
         witness_count: usize,
     },
     /// Coinbase input (`flags = 0x02`).
@@ -317,9 +317,9 @@ pub struct LotusOutput {
     pub token_id: Option<[u8; 32]>,
     /// Nonzero 32-byte contract state root when `HAS_STATE` is set.
     pub state_root: Option<[u8; 32]>,
-    /// Pairwise distinct 32-byte branch roots (`1..=16`).
+    /// One to four distinct 32-byte branch roots.
     pub branches: Vec<[u8; 32]>,
-    /// Strictly ordered authorization paths (`0` iff `IS_BURN`, else `1..=16`).
+    /// Strictly ordered authorization paths, empty for a burn and one to six otherwise.
     pub paths: Vec<Vec<u8>>,
 }
 
@@ -379,7 +379,7 @@ pub struct BurnCommitmentOutput<'a> {
     pub vout: u32,
     /// Permanently burned value in Lotus atoms.
     pub value_atoms: u64,
-    /// Committed 32-byte words (`1..=16`).
+    /// One to four committed 32-byte words.
     pub branches: &'a [[u8; 32]],
 }
 
@@ -1018,6 +1018,35 @@ pub(crate) mod test_builder {
 mod tests {
     use super::*;
     use hex_literal::hex;
+
+    #[test]
+    fn enforces_the_output_branch_and_path_bounds() {
+        let paths: [&[u8]; 7] = [
+            &[0], &[0, 1], &[0, 1, 2], &[0, 1, 2, 3], &[0, 1, 3], &[0, 2], &[0, 3],
+        ];
+        let output = |branches: u8, path_count: usize| {
+            let mut wire = vec![0; 9]; // flag and amount
+            wire.push(branches);
+            for branch in 1..=branches {
+                wire.extend([branch; 32]);
+            }
+            wire.push(path_count as u8);
+            for path in &paths[..path_count] {
+                wire.push(path.len() as u8);
+                wire.extend_from_slice(path);
+            }
+            wire
+        };
+        assert!(read_output(&mut Reader::new(&output(4, 6)), 0).is_ok());
+        assert!(matches!(
+            read_output(&mut Reader::new(&output(5, 6)), 0),
+            Err(LotusError::InvalidCount)
+        ));
+        assert!(matches!(
+            read_output(&mut Reader::new(&output(4, 7)), 0),
+            Err(LotusError::InvalidCount)
+        ));
+    }
 
     #[test]
     fn keyhash_and_branch_root_match_nakamoto_reference_vectors() {

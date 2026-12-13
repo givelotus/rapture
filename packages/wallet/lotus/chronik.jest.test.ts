@@ -28,11 +28,20 @@ test("looks up the legacy txid and recognizes the relay's redacted 404", async (
 });
 
 test("distinguishes a mempool transaction, confirmation, and a failed upstream", async () => {
+  const tokenId = "bc".repeat(32);
+  const mint = CoreProto.TxInput.encode({
+    ...CoreProto.TxInput.decode(new Uint8Array()),
+    prevOut: { txid: fromHex(tokenId), outIdx: 0 },
+  }).uint32(96).bool(true).finish(); // TxInput.is_mint, field 12 of the new core wire.
   const tx = {
     txid: fromHex(txid),
     version: 7,
     inputs: [],
-    outputs: [],
+    outputs: [{
+      ...CoreProto.TxOutput.decode(new Uint8Array()),
+      sats: 0n,
+      token: { tokenId, atoms: 45n, tokenType: undefined, entryIdx: -1, isMintBaton: false },
+    }],
     lockTime: 0,
     block: undefined,
     timeFirstSeen: 0n,
@@ -49,8 +58,8 @@ test("distinguishes a mempool transaction, confirmation, and a failed upstream",
   };
   const fetch = jest
     .fn()
-    .mockResolvedValueOnce(protobuf(Tx.encode(tx).finish()))
-    .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).finish()))
+    .mockResolvedValueOnce(protobuf(Tx.encode(tx).uint32(26).bytes(mint).finish()))
+    .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).uint32(26).bytes(mint).finish()))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValue(new Response(null, { status: 502 }));
   const indexer = chronikLotusIndexer({ url: base, fetch });
@@ -113,13 +122,21 @@ test("keeps pages and different wallet branches on one confirmed view", async ()
         txid: fromHex(txid), outIdx: req.cursor ? 1 : 0, value: 10_000n,
         branches: [observedBranch], paths: [{ indices: [0] }],
         creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 100n, txIndex: 1 },
+      } }, { matchingPositions: [0], record: {
+        ...LotusProto.LotusOutputRecord.decode(empty),
+        txid: fromHex(txid), outIdx: 10, flags: 1, hasToken: true,
+        tokenId: fromHex("bc".repeat(32)), value: 900_000n,
+        branches: [observedBranch], paths: [{ indices: [0] }],
+        creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 100n, txIndex: 1 },
       } }],
     }).finish());
   });
   const indexer = chronikLotusIndexer({ url: base, fetch });
   const reader = await indexer.readCoinSnapshot!(root, { chainId: "11".repeat(32), genesis: "22".repeat(32) });
   expect(await reader.tipHeight()).toBe(200);
-  expect((await reader.listUnspent(root)).map(coin => coin.outIdx)).toEqual([0, 1]);
+  expect((await reader.listUnspent(root)).map(coin => [coin.outIdx, coin.value])).toEqual([
+    [0, 10_000n], [1, 10_000n],
+  ]);
   expect(await reader.hasHistory(root2)).toBe(true);
   expect(requests).toEqual([
     { query: null, cursor: "" }, { query: "one-view", cursor: "" },
