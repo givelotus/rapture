@@ -1798,15 +1798,17 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
 }
 
 #[tokio::test]
-async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
+async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
+    use crate::directory_runtime::{AdmittedSnapshot, SnapshotOperation};
+    use crate::http::evm_direct_messages::tests::NativeDirectoryFixture;
+
     let state = MockChronikState::default();
     let chronik_url = spawn_mock_chronik(state.clone()).await;
     let adapter =
         BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![chronik_url.clone()]);
-    let evm_url: url::Url = "http://127.0.0.1:48214".parse().unwrap();
     let monad_adapter = Arc::new(crate::chains::EvmChainAdapter::assume_verified(
         "monad-testnet",
-        vec![evm_url.clone()],
+        vec![chronik_url.clone()],
     ));
     let session = crate::evm_mailbox::SessionSecret::random();
     let vapid = crate::store::notification_policy::VapidKeyPair::generate();
@@ -1830,7 +1832,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         RelayChains::for_test("monad-testnet")
             .with_evm(crate::chains::EvmChainAdapter::assume_verified(
                 "monad-testnet",
-                vec![evm_url],
+                vec![chronik_url.clone()],
             ))
             .with_bitcoin(BitcoinChainAdapter::assume_verified(
                 "lotus-testnet",
@@ -1875,11 +1877,13 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     let stamp_pk = PublicKey::from_secret_key(&secp, &stamp_sk).serialize();
     let eph_sk = SecretKey::from_slice(&[0x34; 32]).unwrap();
     let eph_pk = PublicKey::from_secret_key(&secp, &eph_sk).serialize();
-    let mut shared_pk_obj = PublicKey::from_slice(&stamp_pk).unwrap();
-    shared_pk_obj.mul_assign(&secp, &eph_sk[..]).unwrap();
-    let shared_pk = shared_pk_obj.serialize();
+    let stamp_shared_point = |stamp_pk: &[u8]| {
+        let mut shared = PublicKey::from_slice(stamp_pk).unwrap();
+        shared.mul_assign(&secp, &eph_sk[..]).unwrap();
+        shared.serialize()
+    };
 
-    let make_proof = |target_network: &str| -> Vec<u8> {
+    let make_proof = |target_network: &str, stamp_pk: [u8; 33], shared_pk: [u8; 33]| {
         let nonce_sk = SecretKey::from_slice(&[0x35; 32]).unwrap();
         let r1 = PublicKey::from_secret_key(&secp, &nonce_sk);
         let mut r2 = PublicKey::from_slice(&stamp_pk).unwrap();
@@ -2047,12 +2051,16 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     };
 
     let build_dm_for_network = |target_network: &str,
+                                recipient_pk: &[u8; 33],
+                                current: &Current,
                                 raw_tx: Vec<u8>,
                                 txid: [u8; 32],
                                 addr_bytes: Vec<u8>,
                                 value_atoms: u64|
      -> (ExactRequest, Vec<u8>, String) {
-        let proof = make_proof(target_network);
+        let stamp_pk: [u8; 33] = current.stamp_key.key_bytes.as_slice().try_into().unwrap();
+        let shared_pk = stamp_shared_point(&stamp_pk);
+        let proof = make_proof(target_network, stamp_pk, shared_pk);
         let recip_payload = cbor_map(vec![
             (
                 mf::recipient_encrypted_payload_v2::NETWORK,
@@ -2060,7 +2068,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
             ),
             (
                 mf::recipient_encrypted_payload_v2::RECIPIENT,
-                acct(&recip_pk),
+                acct(recipient_pk),
             ),
             (mf::recipient_encrypted_payload_v2::SUITE, CborValue::Int(1)),
             (
@@ -2126,12 +2134,12 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         let context = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
             network: target_network,
             sender: None,
-            recipient: &acct_ref(&recip_pk),
+            recipient: &acct_ref(recipient_pk),
             sender_directory_hash: None,
-            recipient_directory_hash: &stmt_hash,
+            recipient_directory_hash: &current.evidence.hash,
             sender_message_key: None,
-            recipient_message_key: &acct_ref(&msg_pk),
-            stamp_key: &acct_ref(&stamp_pk),
+            recipient_message_key: &current.message_key,
+            stamp_key: &current.stamp_key,
             ephemeral_point: &eph_pk,
             shared_point: &shared_pk,
             dleq_proof: &proof,
@@ -2169,6 +2177,8 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     // 1. EVM ("monad-testnet") DM submitted over HTTP PUT /message is rejected explicitly.
     let (evm_req, evm_body, evm_ct) = build_dm_for_network(
         "monad-testnet",
+        &recip_pk,
+        &recipient_current,
         vec![0x02, 0xc0],
         [0xaa; 32],
         vec![0x11; 20],
@@ -2226,40 +2236,94 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         }
     ));
 
-    // 3. Valid Lotus ("lotus-testnet") DM succeeds in exclusive mode.
-    let expected_root = canonical_stamp_lotus_branch_root(
-        "lotus-testnet",
-        &AccountRef {
-            key_type: 1,
-            key_bytes: stamp_pk.to_vec(),
-        },
-        &shared_pk,
-        0,
+    let lotus_delivery = |recipient_pk: &[u8; 33], current: &Current| {
+        let shared_pk = stamp_shared_point(&current.stamp_key.key_bytes);
+        let expected_root =
+            canonical_stamp_lotus_branch_root("lotus-testnet", &current.stamp_key, &shared_pk, 0)
+                .unwrap();
+        let valid_lotus_tx = build_v7_tx(
+            [0x88; 32],
+            0,
+            &[TestOutput::SpendableNative {
+                value: 1_000,
+                branch_root: expected_root,
+            }],
+        );
+        let txid = decode_lotus_tx(&valid_lotus_tx, LOTUS_TESTNET_CHAIN_ID)
+            .unwrap()
+            .txid;
+        build_dm_for_network(
+            "lotus-testnet",
+            recipient_pk,
+            current,
+            valid_lotus_tx,
+            txid,
+            expected_root.to_vec(),
+            1_000,
+        )
+    };
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
+
+    // A recipient enrolled on the relay's Monad directory is undeliverable on Lotus.
+    let fixture = NativeDirectoryFixture::new().await;
+    let account = &fixture.accounts[1];
+    assert_eq!(account.network, "monad-testnet");
+    let snapshot = fixture
+        .directory
+        .submit_snapshot(
+            fixture
+                .directory
+                .reserve(&account.network, &account.subject)
+                .unwrap(),
+            SnapshotOperation::Current,
+        )
+        .wait()
+        .await
+        .unwrap();
+    let AdmittedSnapshot::Current(monad_current) = snapshot else {
+        panic!("expected current Monad recipient evidence");
+    };
+    assert!(fixture.directory.info().is_local(&monad_current.relay));
+    let monad_recipient_pk = hex::decode(&account.subject).unwrap().try_into().unwrap();
+    let (undeliverable, body, content_type) = lotus_delivery(&monad_recipient_pk, &monad_current);
+    let response = RegistryServer {
+        registry: fixture.registry.clone(),
+        event_bus: fixture.registry.event_bus().clone(),
+        ..server.clone()
+    }
+    .into_router_with_directory(Some(fixture.directory.clone()))
+    .oneshot(
+        Request::put("/api/v1/message")
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body))
+            .unwrap(),
     )
+    .await
     .unwrap();
-    let valid_lotus_tx = build_v7_tx(
-        [0x88; 32],
-        0,
-        &[TestOutput::SpendableNative {
-            value: 1_000,
-            branch_root: expected_root,
-        }],
-    );
-    let decoded_lotus = decode_lotus_tx(&valid_lotus_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
-    let (lotus_req, _, _) = build_dm_for_network(
-        "lotus-testnet",
-        valid_lotus_tx,
-        decoded_lotus.txid,
-        expected_root.to_vec(),
-        1_000,
-    );
+    assert_eq!(response.status(), StatusCode::OK);
+    let response: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(response.into_body()).await.unwrap())
+            .unwrap();
+    assert_eq!(response["phase"], "dead");
+    assert_eq!(response["reason"], "undeliverable");
+    assert_eq!(response["identity"]["network"], "lotus-testnet");
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 0);
+    assert!(fixture
+        .registry
+        .canonical_dm()
+        .find_request(&undeliverable)
+        .unwrap()
+        .is_none());
+    fixture.stop().await;
+
+    // Control: the payment admission helper accepts matching Lotus recipient evidence.
+    let (lotus_req, _, _) = lotus_delivery(&recip_pk, &recipient_current);
     let lotus_principals = crate::http::evm_direct_messages::Principals {
         recipient: recip_pk.to_vec(),
         sender_t1: None,
         recipient_t1: None,
         payload_hash: lotus_req.submission_identity(),
     };
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_lotus.txid);
     let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
         &server,
         lotus_req.clone(),
@@ -2284,6 +2348,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         .find_request(&lotus_req)
         .unwrap()
         .is_some());
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
