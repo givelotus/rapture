@@ -130,12 +130,18 @@ export function rpcTxid(txid: string): string {
   return toHex(LOTUS_RPC_REVERSES_HASHES ? bytes.reverse() : bytes);
 }
 
+/** Check before case folding can turn a non-ASCII character into an address character. */
+export function assertAsciiLotusAddress(address: string): void {
+  if (/[\u0080-\uffff]/.test(address)) throw new Error("Invalid character in Lotus address");
+}
+
 /**
  * The 32-byte branch root an address locks coins to, hex. Throws the spec's rejection reason
  * (`mixed case`, `bad checksum`, …) for a malformed address, and
  * {@link LotusUnsupportedNetworkError} for a well-formed address of another network.
  */
 export function lotusAddressRoot(network: LotusNetwork, address: string): string {
+  assertAsciiLotusAddress(address);
   const decoded = decodeLotusAddress(lotusChain(network), address);
   if (decoded.ok) {
     if (decoded.value.type === 1) return toHex(decoded.value.root);
@@ -154,6 +160,7 @@ export function parseLotusRecipient(network: LotusNetwork, address: string): {
   readonly paymentCode?: LotusPaymentCode;
 } {
   const input = address.trim();
+  assertAsciiLotusAddress(input);
   try {
     return { raw: input.toLowerCase(), root: lotusAddressRoot(network, input) };
   } catch (addressError) {

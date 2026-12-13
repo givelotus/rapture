@@ -486,6 +486,30 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       return pinned.expected
     }
 
+    it('refuses a Kelvin-sign claim recipient before reading the index', async () => {
+      // Testnet public-scalar-1 vector from the shared xpiaddr_type1_vectors.json oracle.
+      const address = 'txpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlms9cnlnqw2'
+      const uppercase = address.toUpperCase()
+      const unicode = uppercase.replace('K', '\u212a')
+      const indexer = {
+        blockHash: jest.fn(pinnedBlockHash),
+        listUnspent: jest.fn(async () => []),
+        broadcast: jest.fn(),
+      }
+      const params = { seedBytes: fixedSeed16, chainIdentifier: 'lotus-testnet', indexer }
+
+      expect(unicode).not.toBe(uppercase)
+      await expect(sweepLotusClaimBearer({ ...params, recipientAddress: ` \t${unicode}\n` }))
+        .rejects.toThrow(/Invalid character/)
+      expect(indexer.blockHash).not.toHaveBeenCalled()
+      expect(indexer.listUnspent).not.toHaveBeenCalled()
+      expect(indexer.broadcast).not.toHaveBeenCalled()
+
+      await expect(sweepLotusClaimBearer({ ...params, recipientAddress: ` \t${uppercase}\n` }))
+        .resolves.toMatchObject({ status: 'empty_or_swept', toAddress: address })
+      expect(indexer.listUnspent).toHaveBeenCalledTimes(1)
+    })
+
     it('quotes and sweeps an input total at the inclusive cap and refuses one atom more', async () => {
       const recipient = deriveClaimBearerDestination(recipientSeed16, 'lotus-testnet')
       const oneSweepFee = lotusClaimSweepFeeAtoms(2, LOTUS_TEST_FEE_RATE)

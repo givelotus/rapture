@@ -22,6 +22,18 @@ import type { LotusIndexer } from "./chronik";
 const bytes = (fill: number) => new Uint8Array(32).fill(fill);
 
 describe("Lotus wallet payment-code support", () => {
+  it("accepts a trimmed ASCII uppercase payment code and refuses a Kelvin-sign substitution", () => {
+    const keys = deriveLotusPaymentCodeKeys(bytes(41));
+    const address = encodeLotusPaymentCodeAddress(lotusChain("testnet"), keys.code);
+    keys.scanSecret.fill(0);
+    keys.spendSecret.fill(0);
+    const uppercase = address.toUpperCase();
+    const unicode = uppercase.replace("K", "\u212a");
+    expect(unicode).not.toBe(uppercase);
+    expect(parseLotusRecipient("testnet", ` \t${uppercase}\n`)).toEqual({ raw: address, paymentCode: keys.code });
+    expect(() => parseLotusRecipient("testnet", ` \t${unicode}\n`)).toThrow(/Invalid character/);
+  });
+
   it("accepts a checksummed current-network type-2 address but never treats it as a spend root", () => {
     const keys = deriveLotusPaymentCodeKeys(bytes(41));
     const address = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, keys.code);

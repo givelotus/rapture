@@ -47,6 +47,7 @@ import {
   lotusFeeRefusalText,
 } from '../lotus/fees'
 import {
+  assertAsciiLotusAddress,
   fromHex,
   keyhashPaymentSize,
   lotusAddressRoot,
@@ -1466,7 +1467,9 @@ export async function sweepLotusClaimBearer(params: {
   const nodeFeeRate = async (): Promise<LotusFeeRate | undefined> =>
     params.indexer.feeRate?.(binding)
 
-  const trimmedRecipient = params.recipientAddress.trim().toLowerCase()
+  const suppliedRecipient = params.recipientAddress.trim()
+  assertAsciiLotusAddress(suppliedRecipient)
+  const trimmedRecipient = suppliedRecipient.toLowerCase()
   const recipientRoot = lotusAddressRoot(resolved.network, trimmedRecipient)
 
   await verifyLotusChronikCheckpoint(

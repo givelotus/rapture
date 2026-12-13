@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { LOTUS_MAX_MONEY, LOTUS_TESTNET } from "@frank/nakamoto/lotus";
-import { lotusWalletChainDescriptor } from "./chain";
+import { createLotusChain, lotusWalletChainDescriptor } from "./chain";
 import { keyhashPaymentFee } from "./fees";
 import {
   keyhashPaymentSize,
@@ -127,6 +127,27 @@ describe("Lotus wallet boundary over @frank/nakamoto", () => {
 });
 
 describe("Supported Lotus networks", () => {
+  it("accepts a trimmed ASCII uppercase Lotus recipient and refuses a Kelvin-sign substitution", () => {
+    // Testnet public-scalar-1 vector from the shared xpiaddr_type1_vectors.json oracle.
+    const address = "txpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlms9cnlnqw2";
+    const uppercase = address.toUpperCase();
+    const unicode = uppercase.replace("K", "\u212a");
+    const chain = createLotusChain({
+      chainIdentifier: "lotus-testnet",
+      checkpoint: registryTestnetBlock(1),
+      storeFor: () => memoryLotusWalletStore(),
+      indexer: {
+        listUnspent: jest.fn(), hasHistory: jest.fn(), transactionState: jest.fn(),
+        broadcast: jest.fn(), blockHash: jest.fn(),
+      },
+    });
+    expect(unicode).not.toBe(uppercase);
+    expect(chain.parseAddress(` \t${uppercase}\n`)).toEqual({ raw: address });
+    expect(chain.parseAddress(` \t${unicode}\n`)).toBeUndefined();
+    expect(() => lotusAddressRoot("testnet", unicode)).toThrow(/Invalid character/);
+    expect(() => lotusAddressRoot("regtest", uppercase)).toThrow(LotusUnsupportedNetworkError);
+  });
+
   it("the codec refuses any other network explicitly", () => {
     for (const network of ["mainnet", "devnet", ""]) {
       expect(() => requireLotusNetwork(network)).toThrow(LotusUnsupportedNetworkError);
