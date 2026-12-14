@@ -151,11 +151,23 @@ export async function stageForumQuery<T>(
 
 let resending: Promise<void> | undefined
 
+type ForumRoute = Awaited<ReturnType<typeof resolveForumRoute>>
+
+async function reconcileKeptOperations(wallet: WalletHandle, forum: ForumRoute): Promise<void> {
+  if (forum.lotus) {
+    await tryReconcileLotusForum({
+      relayBaseUrl: forum.relayBaseUrl,
+      resolveNetwork: async () => forum.network,
+    })
+  } else {
+    await activeChain.topics.reconcileOperations({ wallet })
+  }
+}
+
 /** Resends the wallet's kept Forum operations, one pass at a time, without blocking the caller. */
-function resendKeptOperations(wallet: WalletHandle): void {
+function resendKeptOperations(wallet: WalletHandle, forum: ForumRoute): void {
   if (resending) return
-  resending = Promise.resolve()
-    .then(() => activeChain.topics.reconcileOperations({ wallet }))
+  resending = reconcileKeptOperations(wallet, forum)
     .catch((error: unknown) => {
       console.warn('Kept Forum operations are still pending', error)
     })
@@ -429,9 +441,6 @@ export const useForumStore = defineStore('forum', {
         duration: this.duration,
       }
       refreshContexts.set(toRaw(this.$state), token)
-      // A vote or post that did not go through is kept by the wallet; each refresh sends the
-      // kept ones again (their original signed bytes, never a new payment).
-      if (wallet) resendKeptOperations(wallet)
       const current = () =>
         refreshContexts.get(toRaw(this.$state)) === token &&
         activeChain === token.chain &&
@@ -444,9 +453,12 @@ export const useForumStore = defineStore('forum', {
         // Bucket the since timestamp to 1 minute so fast topic switching or reloads
         // reuse the relay's cached query snapshot rather than exhausting its 16-slot capacity.
         const from = Math.floor((Date.now() - this.duration) / 60000) * 60000
-        const { topics, historical } = await resolveForumRoute()
+        const forum = await resolveForumRoute()
         if (!current()) return false
-        this.setHistoricalForum(historical)
+        this.setHistoricalForum(forum.historical)
+        // Keep existing signed operations while the relay serves the previous testnet.
+        if (wallet && !forum.historical) resendKeptOperations(wallet, forum)
+        const { topics } = forum
         const names = await this.topicsToFetch(topic, current, topics)
         if (!current()) return false
         // Sequential query staging bounds aggregate memory instead of allocating one full
@@ -511,10 +523,8 @@ export const useForumStore = defineStore('forum', {
       }
     },
     async refreshOperationStatus({ wallet }: { wallet: WalletHandle }) {
-      const lotusHandled = await tryReconcileLotusForum().catch(() => false)
-      if (!lotusHandled) {
-        await activeChain.topics.reconcileOperations({ wallet })
-      }
+      const forum = await resolveForumRoute()
+      if (!forum.historical) await reconcileKeptOperations(wallet, forum)
     },
     async putMessage({
       wallet,
