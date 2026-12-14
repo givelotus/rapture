@@ -9,11 +9,20 @@ import {
   defaultContext,
   topicVoteCommitment,
   topicBurnCalldata,
+  toHex,
   TYPE_FORUM_VIEW,
 } from '@frank/codec'
 import type { Encodable } from '@frank/codec'
+import {
+  decodeLotusTransaction,
+  encodeLotusTransaction,
+  LOTUS_NO_LOCK,
+  LOTUS_SEQUENCE_FINAL,
+  lotusTransactionIdentities,
+} from '@frank/nakamoto/lotus'
 import { projectForumView, ForumReadPolicy } from './forum-model'
 import { MonadIdentity } from './evm-identity'
+import { lotusForumReadChain, lotusOutpointDedupSender } from './lotus/topic-operations'
 const time = (seconds: bigint) =>
   new Map<number, Encodable>([
     [0, seconds],
@@ -24,6 +33,69 @@ export const policy: ForumReadPolicy = {
   chainId: 10143n,
   burnAddress: '0x000000000000000000000000000000000000dEaD',
 }
+
+it('uses the hash domain of the exact preview.5 shared node vectors', () => {
+  // fee_vectors.json, schema 11, keyhash-payment-1in-2out and its profile.chain_id.
+  const raw = getBytes('0x' + [
+    '0700000000000000000000000100020006fac525c6c07ea27ad1757ce97da08702b1ed54cb838aa7638dc1bf7783f63f00000000ffffffff010001257aba20f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f792bb0002406699',
+    '4ed98700075c8bb91d740de3dfd2b7f78172a9beba9429e21e96a295cec994194d74e76df56d7f29f5ed7efeb601fd117f48c645a0c0e1c6781bd6fddd0b2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+    '00c0c62d0000000000011ab73900ea2d2d1fd0299add2cf4efb02728b16a678a8946ec3621e84dbe471401010000c49f6a000000000001ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48010100',
+  ].join(''))
+  const chain = {
+    ...lotusForumReadChain('testnet'),
+    chainId: 'a7bd277d9688ca15fc3f9f699a1c73b16c871bfe920ef0651b2a81052f28ef28',
+  }
+  const tx = decodeLotusTransaction(chain, raw)
+  expect(toHex(lotusTransactionIdentities(chain, tx).txid)).toBe(
+    '6328757718f6058bc4a2ecc3cca91b6dff2d337d1f25b0c163aa6eada5d38cb5',
+  )
+})
+
+it('admits a native Lotus post burn and refuses mismatched network, commitment or payer', () => {
+  const network = 'lotus-testnet'
+  const chain = lotusForumReadChain('testnet')
+  const lotusPolicy = { network, lotusChain: chain }
+  const post = encodeForumPost({
+    network,
+    topic: 'general',
+    authored: { seconds: 1n, nanoseconds: 0 },
+    entries: [{ title: 'Lotus forum', message: 'Content for the configured forum' }],
+  })
+  const parsedPost = validateFrame(post, defaultContext())
+  if (parsedPost.kind !== 'parsed') throw Error('post fixture')
+  const payloadHash = contentHash(parsedPost)
+  const commitment = topicVoteCommitment(network, payloadHash)
+  const prevTxid = new Uint8Array(32).fill(1)
+  const prevIndex = 3
+  const payer = lotusOutpointDedupSender(toHex(prevTxid), prevIndex)
+  const normalize = (burn: Uint8Array, sender = payer) => {
+    const tx = {
+      lock: LOTUS_NO_LOCK,
+      inputs: [{
+        kind: 'spend' as const, prevTxid, prevIndex, sequence: LOTUS_SEQUENCE_FINAL,
+        pathIndex: 0,
+        witnesses: [{ script: Uint8Array.of(0x51), siblings: [], arguments: [] }],
+      }],
+      outputs: [{ burn: true, value: 100n, branches: [burn], paths: [] }],
+    }
+    const view = encodeForumReadFrame(TYPE_FORUM_VIEW, new Map<number, Encodable>([
+      [0, network], [1, post], [2, sender],
+      [3, encodeLotusTransaction(chain, tx)], [4, lotusTransactionIdentities(chain, tx).txid],
+      [5, time(1n)], [8, new Map<number, Encodable>([[0, false], [1, getBytes('0x' + '64'.padStart(64, '0'))]])],
+      [9, 3n], [10, new Uint8Array(16).fill(1)],
+    ]))
+    const result = validateFrame(view, defaultContext())
+    if (result.kind !== 'parsed') throw Error('view fixture')
+    return result
+  }
+  const view = normalize(commitment)
+  expect(projectForumView(view, lotusPolicy)).toMatchObject({
+    poster: '', topic: 'general', voteWeightWei: '100', payloadDigest: toHex(payloadHash),
+  })
+  expect(() => projectForumView(view, policy)).toThrow('network mismatch')
+  expect(() => projectForumView(normalize(new Uint8Array(32).fill(2)), lotusPolicy)).toThrow()
+  expect(() => projectForumView(normalize(commitment, new Uint8Array(20).fill(1)), lotusPolicy)).toThrow()
+})
 export async function viewFixture(
   index = 1,
   magnitude = (1n << 255n) + 1n,

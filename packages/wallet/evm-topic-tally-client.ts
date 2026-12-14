@@ -19,7 +19,7 @@ import {
 } from '@frank/codec'
 import {
   projectForumView,
-  type ForumReadPolicy,
+  type ForumViewReadPolicy,
   type ForumMessage,
   type DiscoveredTopic,
 } from './forum-model'
@@ -277,7 +277,7 @@ function racedCursorEcho(
 async function traverse(
   params: {
     relayBaseUrl: string
-    policy: ForumReadPolicy
+    policy: ForumViewReadPolicy
     topic?: string
     sinceMs?: number
     signal?: AbortSignal
@@ -308,11 +308,15 @@ async function traverse(
               (family === TYPE_FORUM_DISCOVERY_PAGE ? '/discover' : ''),
             family === TYPE_FORUM_TOPIC_PAGE
               ? {
+                  network: params.policy.network,
                   topic: params.topic,
                   since: params.sinceMs ?? 0,
                   cursor: cursor && forumCursorToTransport(cursor.bytes),
                 }
-              : { cursor: cursor && forumCursorToTransport(cursor.bytes) },
+              : {
+                  network: params.policy.network,
+                  cursor: cursor && forumCursorToTransport(cursor.bytes),
+                },
             params.signal,
             LIFETIME - (clock() - started),
           )
@@ -476,14 +480,14 @@ export async function fetchMonadTopicPostsSince(params: {
   relayBaseUrl: string
   topic: string
   sinceMs?: number
-  policy: ForumReadPolicy
+  policy: ForumViewReadPolicy
   signal?: AbortSignal
 }): Promise<ForumMessage[]> {
   return (await traverse(params, TYPE_FORUM_TOPIC_PAGE)) as ForumMessage[]
 }
 export async function fetchDiscoveredTopics(params: {
   relayBaseUrl: string
-  policy: ForumReadPolicy
+  policy: ForumViewReadPolicy
   signal?: AbortSignal
 }): Promise<DiscoveredTopic[]> {
   return (await traverse(
@@ -494,7 +498,7 @@ export async function fetchDiscoveredTopics(params: {
 export async function fetchMonadTopicPostView(params: {
   relayBaseUrl: string
   payloadHashHex: string
-  policy: ForumReadPolicy
+  policy: ForumViewReadPolicy
   signal?: AbortSignal
 }): Promise<ForumMessage | undefined> {
   return exclusive(async () => {

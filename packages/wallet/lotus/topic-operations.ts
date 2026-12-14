@@ -7,6 +7,7 @@
  *   `branches = [t7_commitment, BLAKE3("frank/lotus-topic-vote/v1\0down")]`, `value > 0`
  */
 import {
+  compareBytes,
   encodeTopicPostSubmission,
   encodeTopicVote,
   matchForumOperation,
@@ -15,7 +16,13 @@ import {
   type ForumOperationStatus,
   type ParsedFrame,
 } from "@frank/codec";
-import { blake3Hash, LOTUS_MAX_MONEY } from "@frank/nakamoto/lotus";
+import {
+  blake3Hash,
+  decodeLotusTransaction,
+  LOTUS_MAX_MONEY,
+  lotusTransactionIdentities,
+  type LotusChainDescriptor,
+} from "@frank/nakamoto/lotus";
 
 import {
   assertTopicAmount,
@@ -30,6 +37,8 @@ import {
 import {
   fromHex,
   LOTUS_TOPIC_VOTE_DOWN_TAG_HEX,
+  lotusChain,
+  type LotusNetwork,
   type NativeBurnOutput,
   toHex,
 } from "./network";
@@ -49,6 +58,46 @@ export function lotusOutpointDedupSender(prevTxidHex: string, prevIndex: number)
   const view = new DataView(preimage.buffer, preimage.byteOffset + OUTPOINT_DEDUP_PREFIX.length + 32, 4);
   view.setUint32(0, prevIndex, true);
   return blake3Hash(preimage).subarray(0, 20);
+}
+
+export function lotusForumReadChain(network: LotusNetwork): LotusChainDescriptor {
+  const chain = lotusChain(network);
+  if (network === "regtest") return chain;
+  return {
+    ...chain,
+    hash: {
+      ...chain.hash,
+      // The installed SDK reads the prefix from its descriptor. Its declaration predates the reset.
+      tagPrefix: "Lotus/" as unknown as LotusChainDescriptor["hash"]["tagPrefix"],
+    },
+  };
+}
+
+/** Verify the committed native burn and recover the relay's transaction and payer fields. */
+export function verifyLotusForumAuthorBurn(
+  chain: LotusChainDescriptor,
+  rawTransaction: Uint8Array,
+  commitment: Uint8Array,
+): { transactionHash: Uint8Array; sender: Uint8Array } {
+  const transaction = decodeLotusTransaction(chain, rawTransaction);
+  const first = transaction.inputs[0];
+  if (!first || first.kind === "coinbase") throw new Error("Author burn policy mismatch");
+  let burned = 0n;
+  for (const output of transaction.outputs) {
+    const [target, direction] = output.branches;
+    if (!output.burn || output.tokenId || output.stateRoot || !target || compareBytes(target, commitment))
+      continue;
+    if (output.branches.length === 1) burned += output.value;
+    if (output.branches.length === 2 && direction && toHex(direction) === LOTUS_TOPIC_VOTE_DOWN_TAG_HEX)
+      throw new Error("Author burn policy mismatch");
+  }
+  assertTopicAmount(burned);
+  return {
+    transactionHash: lotusTransactionIdentities(chain, transaction).txid,
+    sender: first.kind === "mint"
+      ? lotusOutpointDedupSender(toHex(first.tokenId), 0)
+      : lotusOutpointDedupSender(toHex(first.prevTxid), first.prevIndex),
+  };
 }
 
 /**

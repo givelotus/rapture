@@ -112,8 +112,11 @@ export async function relayAcceptedPaymentNetworks(
  */
 export async function resolveRelayLotusPaymentNetwork(
   relayBaseUrl: string,
+  options?: { requireDiscovery?: boolean },
 ): Promise<LotusPaymentNetwork | undefined> {
-  const accepted = await relayAcceptedPaymentNetworks(relayBaseUrl)
+  const accepted = options?.requireDiscovery
+    ? (await fetchDiscovery(relayBaseUrl.replace(/\/+$/, ''))).acceptedPaymentNetworks
+    : await relayAcceptedPaymentNetworks(relayBaseUrl)
   return accepted.find(isLotusPaymentNetwork)
 }
 

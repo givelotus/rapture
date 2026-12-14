@@ -9,6 +9,7 @@ import type { ForumMessage, ForumMessageEntry } from '@frank/wallet/forum-model'
 import { refreshAfterBurn } from 'src/utils/burn-refresh-error'
 import { DEFAULT_TOPIC_NAMES } from 'src/stores/default-topics'
 import { accountStatus } from 'src/accounts/session'
+import { resolveForumRoute } from 'src/accounts/forum-route'
 import {
   tryReconcileLotusForum,
   trySubmitLotusForumPost,
@@ -384,9 +385,10 @@ export const useForumStore = defineStore('forum', {
     async topicsToFetch(
       selected: string,
       isCurrent: () => boolean = () => true,
+      reads?: Pick<typeof activeChain.topics, 'discoverTopics'>,
     ): Promise<string[]> {
       const discovered = await stageForumQuery(
-        () => activeChain.topics.discoverTopics(),
+        async () => (reads ?? (await resolveForumRoute()).topics).discoverTopics(),
         isCurrent,
       )
       if (!discovered) return []
@@ -435,7 +437,9 @@ export const useForumStore = defineStore('forum', {
         // Bucket the since timestamp to 1 minute so fast topic switching or reloads
         // reuse the relay's cached query snapshot rather than exhausting its 16-slot capacity.
         const from = Math.floor((Date.now() - this.duration) / 60000) * 60000
-        const names = await this.topicsToFetch(topic, current)
+        const { topics } = await resolveForumRoute()
+        if (!current()) return false
+        const names = await this.topicsToFetch(topic, current, topics)
         if (!current()) return false
         // Sequential query staging bounds aggregate memory instead of allocating one full
         // 64 MiB client snapshot per discovered topic. Accumulate across topics and publish
@@ -448,7 +452,7 @@ export const useForumStore = defineStore('forum', {
           try {
             const entries = await stageForumQuery(
               () =>
-                activeChain.topics.fetchByTopic({
+                topics.fetchByTopic({
                   wallet,
                   topic: name,
                   sinceMs: from,
@@ -519,25 +523,32 @@ export const useForumStore = defineStore('forum', {
     }) {
       if (satoshis <= 0n || satoshis > 9223372036854775807n)
         throw new Error('Invalid Forum post amount')
-      const lotusResult = await trySubmitLotusForumPost({
-        wallet,
-        topic,
-        entries: [entry],
-        amountAtomic: satoshis,
-        parentDigest,
-      })
-      const payloadDigest = lotusResult.handled
-        ? lotusResult.payloadDigest
-        : (
-            await activeChain.topics.post({
-              wallet,
-              topic,
-              entries: [entry],
-              direction: satoshis >= 0n ? 'up' : 'down',
-              voteWeightWei: satoshis < 0n ? -satoshis : satoshis,
-              parentDigest,
-            })
-          ).payloadDigest
+      const forum = await resolveForumRoute()
+      let payloadDigest: string
+      if (forum.lotus) {
+        const lotusResult = await trySubmitLotusForumPost({
+          relayBaseUrl: forum.relayBaseUrl,
+          resolveNetwork: async () => forum.network,
+          wallet,
+          topic,
+          entries: [entry],
+          amountAtomic: satoshis,
+          parentDigest,
+        })
+        if (!lotusResult.handled)
+          throw new Error('Open your Lotus wallet to post in this forum')
+        payloadDigest = lotusResult.payloadDigest
+      } else {
+        const result = await activeChain.topics.post({
+          wallet,
+          topic,
+          entries: [entry],
+          direction: 'up',
+          voteWeightWei: satoshis,
+          parentDigest,
+        })
+        payloadDigest = result.payloadDigest
+      }
       this.recordOwnPost(payloadDigest)
       notifyOwnAddressesChanged()
       await refreshAfterBurn('post', () => this.fetchMessage({ payloadDigest }))
@@ -571,7 +582,7 @@ export const useForumStore = defineStore('forum', {
         activeChain === chain &&
         this.selectedTopic === selected
       const message = await stageForumQuery(
-        () => activeChain.topics.fetchOne(payloadDigest),
+        async () => (await resolveForumRoute()).topics.fetchOne(payloadDigest),
         current,
       )
       if (!message) {
@@ -635,12 +646,18 @@ export const useForumStore = defineStore('forum', {
       console.log('voting towards message', payloadDigest, satoshis)
       const direction = satoshis >= 0n ? 'up' : 'down'
       const amountAtomic = satoshis < 0n ? -satoshis : satoshis
-      const lotusResult = await trySubmitLotusForumVote({
-        payloadDigest,
-        direction,
-        amountAtomic,
-      })
-      if (!lotusResult.handled) {
+      const forum = await resolveForumRoute()
+      if (forum.lotus) {
+        const lotusResult = await trySubmitLotusForumVote({
+          relayBaseUrl: forum.relayBaseUrl,
+          resolveNetwork: async () => forum.network,
+          payloadDigest,
+          direction,
+          amountAtomic,
+        })
+        if (!lotusResult.handled)
+          throw new Error('Open your Lotus wallet to vote in this forum')
+      } else {
         await activeChain.topics.vote({
           wallet,
           payloadDigest,
