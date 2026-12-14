@@ -7,6 +7,7 @@
  *   `branches = [t7_commitment, BLAKE3("frank/lotus-topic-vote/v1\0down")]`, `value > 0`
  */
 import {
+  compareBytes,
   encodeTopicPostSubmission,
   encodeTopicVote,
   matchForumOperation,
@@ -15,7 +16,15 @@ import {
   type ForumOperationStatus,
   type ParsedFrame,
 } from "@frank/codec";
-import { blake3Hash, LOTUS_MAX_MONEY } from "@frank/nakamoto/lotus";
+import {
+  blake3Hash,
+  decodeLotusTransaction,
+  LOTUS_MAX_MONEY,
+  LOTUS_TESTNET,
+  lotusTransactionIdentities,
+  type LotusChainDescriptor,
+} from "@frank/nakamoto/lotus";
+import { ChronikClient } from "@givelotus/chronik-client";
 
 import {
   assertTopicAmount,
@@ -30,6 +39,8 @@ import {
 import {
   fromHex,
   LOTUS_TOPIC_VOTE_DOWN_TAG_HEX,
+  lotusChain,
+  type LotusNetwork,
   type NativeBurnOutput,
   toHex,
 } from "./network";
@@ -49,6 +60,81 @@ export function lotusOutpointDedupSender(prevTxidHex: string, prevIndex: number)
   const view = new DataView(preimage.buffer, preimage.byteOffset + OUTPOINT_DEDUP_PREFIX.length + 32, 4);
   view.setUint32(0, prevIndex, true);
   return blake3Hash(preimage).subarray(0, 20);
+}
+
+export function lotusForumReadChain(network: LotusNetwork): LotusChainDescriptor {
+  const chain = lotusChain(network);
+  if (network === "regtest") return chain;
+  return {
+    ...chain,
+    hash: {
+      ...chain.hash,
+      // The installed SDK reads the prefix from its descriptor. Its declaration predates the reset.
+      tagPrefix: "Lotus/" as unknown as LotusChainDescriptor["hash"]["tagPrefix"],
+    },
+  };
+}
+
+// The previous public relay checkpoint from the approved registry at 7e9f28b373ff.
+const historicalForumChain = Object.freeze({
+  ...LOTUS_TESTNET,
+  genesisHash: "14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000",
+});
+
+export async function readLotusForumIndexBinding(chronikBaseUrl: string) {
+  const signal = AbortSignal.timeout(10000);
+  const client = new ChronikClient({
+    baseUrl: chronikBaseUrl,
+    fetch: (input, init) => fetch(input, { ...init, signal, redirect: "error" }),
+  });
+  const [status, genesis] = await Promise.all([client.status(), client.block(0)]);
+  return { binding: status.binding, genesisBlock: genesis.blockInfo.hash };
+}
+
+export function lotusForumTestnetBinding(params: {
+  advertisedAlias: string;
+  genesisBlock: string;
+  binding: { chainId: string; genesis: string } | undefined;
+}): { chain: LotusChainDescriptor; historical: boolean } {
+  const active = lotusForumReadChain("testnet");
+  const chain = [active, historicalForumChain].find(
+    candidate => params.binding?.chainId === candidate.chainId &&
+      params.binding.genesis === candidate.genesisHash,
+  );
+  if (
+    !chain || toHex(fromHex(params.genesisBlock, 32).reverse()) !== chain.genesisHash ||
+    params.advertisedAlias !== `bip122:${chain.genesisHash.slice(0, 32)}`
+  ) {
+    throw new Error("The server did not confirm the Lotus testnet for this forum");
+  }
+  return { chain, historical: chain === historicalForumChain };
+}
+
+/** Verify the committed native burn and recover the relay's transaction and payer fields. */
+export function verifyLotusForumAuthorBurn(
+  chain: LotusChainDescriptor,
+  rawTransaction: Uint8Array,
+  commitment: Uint8Array,
+): { transactionHash: Uint8Array; sender: Uint8Array } {
+  const transaction = decodeLotusTransaction(chain, rawTransaction);
+  const first = transaction.inputs[0];
+  if (!first || first.kind === "coinbase") throw new Error("Author burn policy mismatch");
+  let burned = 0n;
+  for (const output of transaction.outputs) {
+    const [target, direction] = output.branches;
+    if (!output.burn || output.tokenId || output.stateRoot || !target || compareBytes(target, commitment))
+      continue;
+    if (output.branches.length === 1) burned += output.value;
+    if (output.branches.length === 2 && direction && toHex(direction) === LOTUS_TOPIC_VOTE_DOWN_TAG_HEX)
+      throw new Error("Author burn policy mismatch");
+  }
+  assertTopicAmount(burned);
+  return {
+    transactionHash: lotusTransactionIdentities(chain, transaction).txid,
+    sender: first.kind === "mint"
+      ? lotusOutpointDedupSender(toHex(first.tokenId), 0)
+      : lotusOutpointDedupSender(toHex(first.prevTxid), first.prevIndex),
+  };
 }
 
 /**

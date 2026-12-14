@@ -6,6 +6,7 @@ import { readStoreJson } from 'src/boot/pinia'
 import { DEFAULT_TOPIC_NAMES } from 'src/stores/default-topics'
 
 import { activeChain } from '@frank/wallet/chain'
+import { resolveForumRoute } from 'src/accounts/forum-route'
 
 import type { DiscoveredTopic } from '@frank/wallet/forum-model'
 
@@ -65,7 +66,7 @@ export const useTopicStore = defineStore('topics', {
       let discovered
       try {
         discovered = await stageForumQuery(
-          () => activeChain.topics.discoverTopics(),
+          async () => (await resolveForumRoute()).topics.discoverTopics(),
           () =>
             discoveryRequests.get(toRaw(this.$state)) === token &&
             revision === accountStatus.revision &&

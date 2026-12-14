@@ -144,6 +144,8 @@ export const rawEnUS = {
 
     postsLabel: 'posts',
     noPosts: 'No posts yet.',
+    previousTestnet:
+      'You’re viewing the previous Lotus testnet forum. Posting and voting are paused here.',
     outageTitle: 'Forum unavailable',
     outageDescription:
       'Could not connect to the forum relay. Please check your connection or try again.',

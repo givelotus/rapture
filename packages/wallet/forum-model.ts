@@ -10,6 +10,8 @@ import {
   TYPE_TOPIC_POST,
 } from '@frank/codec'
 import type { ParsedFrame } from '@frank/codec'
+import type { LotusChainDescriptor } from '@frank/nakamoto/lotus'
+import { verifyLotusForumAuthorBurn } from './lotus/topic-operations'
 
 export interface ForumGameMessageEntry {
   kind: 'game'
@@ -65,20 +67,17 @@ export interface ForumReadPolicy {
   burnAddress: string
 }
 
-/** Compares the observed author with the signed transaction; this is no finality proof. */
-export function projectForumView(
-  frame: ParsedFrame,
+export type ForumViewReadPolicy = ForumReadPolicy | {
+  network: string
+  lotusChain: LotusChainDescriptor
+}
+
+function verifyEvmForumAuthorBurn(
+  rawTransaction: Uint8Array,
   policy: ForumReadPolicy,
-): ForumMessage {
-  const view = frame.typed
-  if (view?.type !== TYPE_FORUM_VIEW) throw new Error('Expected Forum view')
-  const post = view.postFrame.typed
-  if (post?.type !== TYPE_TOPIC_POST || post.schemaVersion !== 2) {
-    throw new Error('Expected canonical Forum content')
-  }
-  const tx = Transaction.from('0x' + toHex(view.authorBurnTx))
-  const hash = contentHash(view.postFrame)
-  const commitment = topicVoteCommitment(policy.network, hash)
+  commitment: Uint8Array,
+) {
+  const tx = Transaction.from('0x' + toHex(rawTransaction))
   if (
     !tx.signature ||
     !tx.from ||
@@ -91,13 +90,43 @@ export function projectForumView(
   ) {
     throw new Error('Author burn policy mismatch')
   }
+  return {
+    rawTransaction: getBytes(tx.serialized),
+    transactionHash: getBytes(tx.hash),
+    sender: getBytes(tx.from),
+    fallbackPoster: getAddress(tx.from),
+  }
+}
+
+/** Compares the observed author with the signed transaction; this is no finality proof. */
+export function projectForumView(
+  frame: ParsedFrame,
+  policy: ForumViewReadPolicy,
+): ForumMessage {
+  const view = frame.typed
+  if (view?.type !== TYPE_FORUM_VIEW) throw new Error('Expected Forum view')
+  if (view.network !== policy.network) throw new Error('Forum view network mismatch')
+  const post = view.postFrame.typed
+  if (post?.type !== TYPE_TOPIC_POST || post.schemaVersion !== 2) {
+    throw new Error('Expected canonical Forum content')
+  }
+  const hash = contentHash(view.postFrame)
+  const commitment = topicVoteCommitment(policy.network, hash)
+  const burn = 'lotusChain' in policy
+    ? {
+        ...verifyLotusForumAuthorBurn(policy.lotusChain, view.authorBurnTx, commitment),
+        rawTransaction: view.authorBurnTx,
+        // The relay's native payer field is derived from an outpoint, not a contact address.
+        fallbackPoster: '',
+      }
+    : verifyEvmForumAuthorBurn(view.authorBurnTx, policy, commitment)
   matchForumView(frame.frame, {
     network: policy.network,
     topic: post.topic,
     targetHash: hash,
-    rawTransaction: getBytes(tx.serialized),
-    transactionHash: getBytes(tx.hash),
-    sender: getBytes(tx.from),
+    rawTransaction: burn.rawTransaction,
+    transactionHash: burn.transactionHash,
+    sender: burn.sender,
     direction: 1,
     commitment,
   })
@@ -110,7 +139,7 @@ export function projectForumView(
   const verifiedAuthor = verifyTopicPostAuthor(post)
   const poster = verifiedAuthor
     ? getAddress('0x' + toHex(verifiedAuthor))
-    : getAddress(tx.from)
+    : burn.fallbackPoster
   return {
     poster,
     topic: post.topic,

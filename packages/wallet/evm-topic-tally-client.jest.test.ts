@@ -164,7 +164,7 @@ it('traverses 129 canonical topic rows and publishes only complete output', asyn
   expect(await fetchMonadTopicPostsSince(params)).toHaveLength(129)
   expect(http.mock.calls[0][0]).toMatchObject({
     headers: { Accept: 'application/cbor' },
-    params: { topic: 'general', since: 0 },
+    params: { network: policy.network, topic: 'general', since: 0 },
   })
   expect(http.mock.calls[1][0]).toMatchObject({
     params: { cursor: expect.any(String) },

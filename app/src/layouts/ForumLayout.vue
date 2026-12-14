@@ -95,7 +95,7 @@
           @click="refreshContent"
         />
         <UiButton
-          v-if="!isNewPostRoute"
+          v-if="!isNewPostRoute && !historicalForum"
           flat
           icon="post_add"
           class="q-mx-none q-pa-sm no-shrink"
@@ -136,6 +136,9 @@
             @touchend.capture="onTouchEnd"
             @touchcancel.capture="onTouchCancel"
           >
+            <div v-if="historicalForum" class="q-pa-sm q-mb-sm" role="status">
+              {{ $t('forum.previousTestnet') }}
+            </div>
             <router-view @set-topic="setTopic" />
           </div>
         </UiScrollArea>
@@ -290,7 +293,7 @@ export default defineComponent({
 
     const forumStore = useForumStore()
     const topicStore = useTopicStore()
-    const { topics, selectedTopic, duration, outageStatus, isRefreshing } =
+    const { topics, selectedTopic, duration, outageStatus, isRefreshing, historicalForum } =
       storeToRefs(forumStore)
     const breakpoints = useBreakpoints()
 
@@ -316,6 +319,7 @@ export default defineComponent({
       duration,
       outageStatus,
       isRefreshing,
+      historicalForum,
     }
   },
   components: {

@@ -9,6 +9,8 @@ import { MessageWithReplies, useForumStore } from './forum'
 import { ForumMessage } from '@frank/wallet/forum-model'
 import { WalletHandle } from '@frank/wallet/chain'
 import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
+import * as forumRouting from 'src/accounts/forum-route'
+import * as lotusPayments from 'src/accounts/lotus-payments'
 import { sortPostsByMode } from 'src/utils/sorting'
 import {
   clearAuthorDisplayProfileCache,
@@ -1027,5 +1029,41 @@ describe('useForumStore: kept votes and posts are sent again', () => {
     await store.refreshMessages({ topic: 'stamp' })
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(mockedReconcile).not.toHaveBeenCalled()
+  })
+
+  it('keeps saved operations paused in historical mode and resumes on the reset forum', async () => {
+    const historical = {
+      lotus: true,
+      historical: true,
+      network: 'lotus-testnet',
+      relayBaseUrl: 'https://relay.example',
+      topics: activeChain.topics,
+    } as const
+    const route = jest.spyOn(forumRouting, 'resolveForumRoute')
+      .mockResolvedValueOnce(historical)
+      .mockResolvedValueOnce(historical)
+      .mockResolvedValueOnce({ ...historical, historical: false })
+    const reconcile = jest.spyOn(lotusPayments, 'tryReconcileLotusForum').mockResolvedValue(true)
+    try {
+      const store = useForumStore()
+      mockedFetchByTopic.mockResolvedValue([])
+      await store.refreshMessages({ wallet: testWallet, topic: 'stamp' })
+      await store.refreshOperationStatus({ wallet: testWallet })
+      expect(store.historicalForum).toBe(true)
+      expect(reconcile).not.toHaveBeenCalled()
+      expect(mockedReconcile).not.toHaveBeenCalled()
+
+      await store.refreshMessages({ wallet: testWallet, topic: 'stamp' })
+      await flushPromises()
+      expect(store.historicalForum).toBe(false)
+      expect(reconcile).toHaveBeenCalledTimes(1)
+      const [options] = reconcile.mock.calls[0]
+      expect(options?.relayBaseUrl).toBe(historical.relayBaseUrl)
+      await expect(options?.resolveNetwork?.(historical.relayBaseUrl)).resolves.toBe('lotus-testnet')
+      expect(mockedReconcile).not.toHaveBeenCalled()
+    } finally {
+      route.mockRestore()
+      reconcile.mockRestore()
+    }
   })
 })
