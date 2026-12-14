@@ -130,6 +130,13 @@ function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
   return pub.value.compressed;
 }
 
+/**
+ * The fee rate the fake nodes report (atoms per 1,000 cost units): the lowest a node publishes,
+ * as on a fresh regtest chain. At it the byte-based minimum relay fee is the larger, so a
+ * payment's network fee equals its size in bytes and these small-amount scenarios stay payable.
+ */
+const LOW_FEE_RATE = 1n;
+
 function createMockIndexer(initialUnspent: {
   txid: string;
   outIdx: number;
@@ -155,6 +162,7 @@ function createMockIndexer(initialUnspent: {
     broadcast: async () => undefined,
     blockHash: async () => CHECKPOINT_HASH,
     tipHeight: async () => 200,
+    feeRate: async () => ({ atomsPerKcu: LOW_FEE_RATE, height: 200 }),
   };
 }
 
@@ -401,9 +409,10 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     expect(mockReobserveNativeOperations).not.toHaveBeenCalled();
     expect(mockReconcileTopics).not.toHaveBeenCalled();
     // 2. Reply was sent via LotusStampPayer and actually spent the claimed stamp UTXO
-    //    (with 500 atoms fee headroom reserved out of the 3,500-atom incoming stamp)!
+    //    (with the reply payment's own network fee, 287 atoms at this rate, reserved out of
+    //    the 3,500-atom incoming stamp)!
     expect(sentCalls[0]!.lotusStampPayer).toBeInstanceOf(LotusStampPayer);
-    expect(sentCalls[0]!.stampValue).toBe(3_000n);
+    expect(sentCalls[0]!.stampValue).toBe(3_500n - 287n);
     expect(signedReplyTxid).toMatch(/^[0-9a-f]{64}$/);
 
     // 3. Verify persisted Lotus wallet file on disk NEVER contains raw private key hex.
@@ -633,6 +642,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       broadcast: async () => undefined,
       blockHash: async () => testnetHash,
       tipHeight: async () => 500,
+      feeRate: async () => ({ atomsPerKcu: LOW_FEE_RATE, height: 500 }),
     };
 
     const logSpy = jest.spyOn(console, "log").mockImplementation(() => undefined);
@@ -741,6 +751,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       },
       blockHash: async () => CHECKPOINT_HASH,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: LOW_FEE_RATE, height: 200 }),
     };
 
     const host = new FrankBotHost({
@@ -815,6 +826,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       },
       blockHash: async () => CHECKPOINT_HASH,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: LOW_FEE_RATE, height: 200 }),
     };
 
     const host = new FrankBotHost({

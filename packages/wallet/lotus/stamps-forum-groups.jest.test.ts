@@ -74,12 +74,17 @@ function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
   return Uint8Array.from(pub.value.compressed);
 }
 
+/** The fee rate of a quiet chain: 8 atoms per cost unit. */
+const TEST_FEE_RATE = 8000n;
+
 function makeMockIndexer() {
   const utxosByRoot = new Map<string, LotusIndexedCoin[]>();
   const outputsByRoot = new Map<string, LotusIndexedCoin[]>();
   const txStates = new Map<string, "confirmed" | "pending" | "unknown">();
   const broadcastRefusals = new Map<string, string>();
   const broadcasted: string[] = [];
+  /** What the fake node publishes as its fee rate (atoms per 1,000 cost units); `undefined`: none. */
+  const fee: { rate: bigint | undefined } = { rate: TEST_FEE_RATE };
 
   const indexer: LotusIndexer = {
     async listUnspent(root) {
@@ -111,9 +116,12 @@ function makeMockIndexer() {
     async tipHeight() {
       return 200;
     },
+    async feeRate() {
+      return fee.rate === undefined ? undefined : { atomsPerKcu: fee.rate, height: 200 };
+    },
   };
 
-  return { indexer, utxosByRoot, outputsByRoot, txStates, broadcastRefusals, broadcasted };
+  return { indexer, utxosByRoot, outputsByRoot, txStates, broadcastRefusals, broadcasted, fee };
 }
 
 async function createFundedWallet(params: {
@@ -337,7 +345,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
   });
 
   it("claims incoming stealth DM stamps for BOTH even-Y (0x02) and odd-Y (0x03) child keys, stores ZERO private keys in localStorage, and spends both with valid BIP340 Schnorr signatures", async () => {
-    const sender = await createFundedWallet({ seedFill: 0x31, initialAtoms: 100_000n });
+    const sender = await createFundedWallet({ seedFill: 0x31, initialAtoms: 1_000_000n });
     const recipient = await createFundedWallet({ seedFill: 0x32, initialAtoms: 0n });
 
     const recipientStampSecret = new Uint8Array(32).fill(0x55);
@@ -388,7 +396,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         stampKey: recipientStampKey,
         sharedPoint: proof.sharedPoint,
         childIndex,
-        valueAtoms: 10_000n,
+        valueAtoms: 100_000n,
       });
 
       // Wrong expectedBranchRoot is rejected.
@@ -400,7 +408,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
           childIndex,
           txid: stampPayment.txid,
           vout: 0,
-          value: 10_000n,
+          value: 100_000n,
           expectedBranchRoot: "ff".repeat(32),
         })
       ).rejects.toThrow(/does not match expected/i);
@@ -413,11 +421,11 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         childIndex,
         txid: stampPayment.txid,
         vout: 0,
-        value: 10_000n,
+        value: 100_000n,
         expectedBranchRoot: stampPayment.branchRootHex,
       });
       expect(claimed.branchRoot).toBe(stampPayment.branchRootHex);
-      expect(claimed.value).toBe(10_000n);
+      expect(claimed.value).toBe(100_000n);
 
       // Idempotent duplicate claim succeeds without duplicating the coin.
       await recipient.wallet.claimReceivedStamp({
@@ -427,7 +435,7 @@ describe("Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         childIndex,
         txid: stampPayment.txid,
         vout: 0,
-        value: 10_000n,
+        value: 100_000n,
         expectedBranchRoot: stampPayment.branchRootHex,
       });
 

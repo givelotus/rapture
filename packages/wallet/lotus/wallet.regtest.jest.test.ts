@@ -18,7 +18,8 @@ import { ChronikClient } from "@givelotus/chronik-client";
 import { chronikLotusIndexer, type LotusIndexer } from "./chronik";
 import { findLotusd, lotusdBinary, startLotusRegtest, type LotusRegtest } from "./lotusd-regtest.testutil";
 import { lotusPaymentOutputs } from "./commitment";
-import { keyhashPaymentSize, keyhashTransactionSize, lotusAddressRoot, toHex } from "./network";
+import { keyhashPaymentFee, keyhashTransactionFee } from "./fees";
+import { lotusAddressRoot, toHex } from "./network";
 import {
   browserLotusWalletStore,
   LotusWallet,
@@ -41,6 +42,9 @@ suite("Lotus wallet on a real regtest node", () => {
       storeFor: () => store,
       checkpoint: node.checkpoint,
     });
+  /** The network fee of a keyhash payment at the rate the node reports now. */
+  const paymentFee = async (inputs: number, outputs: number) =>
+    keyhashPaymentFee(inputs, outputs, await node.feeRate());
   const fresh = async () => {
     const seed = Uint8Array.from(randomBytes(32));
     const store = memoryLotusWalletStore();
@@ -88,7 +92,7 @@ suite("Lotus wallet on a real regtest node", () => {
     expect(await indexer.transactionState(sent.txHash)).toBe("pending");
     await node.mine(1);
     expect(await bob.wallet.getBalance()).toBe(3n * XPI);
-    const fee = BigInt(keyhashPaymentSize(1, 2));
+    const fee = await paymentFee(1, 2);
     expect(await alice.wallet.getBalance()).toBe(10n * XPI - 3n * XPI - fee);
     expect(alice.wallet.coins().map((coin) => coin.origin)).toEqual(["change"]);
     expect(alice.wallet.pendingSends()).toEqual([]);
@@ -124,7 +128,7 @@ suite("Lotus wallet on a real regtest node", () => {
     await node.mine(1);
     expect(await indexer.transactionState(txid)).toBe("confirmed");
     expect(await bob.wallet.getBalance()).toBe(4n * XPI);
-    expect(await after.getBalance()).toBe(10n * XPI - 4n * XPI - BigInt(keyhashPaymentSize(1, 2)));
+    expect(await after.getBalance()).toBe(10n * XPI - 4n * XPI - (await paymentFee(1, 2)));
     expect(after.pendingSends()).toEqual([]);
     // Reopening again sends nothing more.
     await open(alice.seed, alice.store);
@@ -181,7 +185,7 @@ suite("Lotus wallet on a real regtest node", () => {
     expect(deviceTwo.pendingSends()).toEqual([]);
     await node.mine(1);
     expect(await bob.wallet.getBalance()).toBe(XPI);
-    const remaining = 2n * XPI - XPI - BigInt(keyhashPaymentSize(1, 2));
+    const remaining = 2n * XPI - XPI - (await paymentFee(1, 2));
     expect(await deviceOne.getBalance()).toBe(remaining);
     expect(await deviceTwo.getBalance()).toBe(remaining);
     // History: device one shows its send; device two's refused one paid nothing and is absent.
@@ -243,7 +247,7 @@ suite("Lotus wallet on a real regtest node", () => {
     const fundTxid = await node.fund((await alice.wallet.getReceiveAddress()).raw, 6n * XPI);
     const recipient = await bob.wallet.getReceiveAddress();
     const sent = await alice.wallet.sendNative({ recipient, value: 2n * XPI });
-    const fee = BigInt(keyhashPaymentSize(1, 2));
+    const fee = await paymentFee(1, 2);
     const before = await alice.wallet.getNativeTransfers();
     expect(before).toEqual(
       expect.arrayContaining([
@@ -297,7 +301,7 @@ suite("Lotus wallet on a real regtest node", () => {
     expect(await indexer.transactionState(sent.txHash)).toBe("confirmed");
     // Rebroadcasting the same bytes is an idempotent acknowledgment of the known payment.
     await expect(indexer.broadcast(exposed!)).resolves.toBeUndefined();
-    const fee = BigInt(keyhashPaymentSize(1, 2));
+    const fee = await paymentFee(1, 2);
     expect(await alice.wallet.getBalance()).toBe(4n * XPI - XPI - fee);
     // The confirmation clears the journal and permanently consumes its input.
     expect(alice.wallet.pendingSends()).toEqual([]);
@@ -322,7 +326,7 @@ suite("Lotus wallet on a real regtest node", () => {
     // Once mature the node accepts the spend.
     await miner.wallet.sendNative({ recipient, value: XPI });
     await node.mine(1);
-    expect(await miner.wallet.getBalance()).toBe(matured - XPI - BigInt(keyhashPaymentSize(1, 2)));
+    expect(await miner.wallet.getBalance()).toBe(matured - XPI - (await paymentFee(1, 2)));
   }, 120_000);
 
   it("gathers several coins into one send, and refuses a send whose fee is above the reviewed maximum", async () => {
@@ -336,7 +340,7 @@ suite("Lotus wallet on a real regtest node", () => {
       checkpoint: node.checkpoint,
       storeFor: () => memoryLotusWalletStore(),
     }).nativeTransfers.estimateLegacyFee!({ wallet: alice.wallet, recipient, value: (5n * XPI) / 2n });
-    const fee = BigInt(keyhashPaymentSize(3, 2));
+    const fee = await paymentFee(3, 2);
     expect(quote).toEqual({ totalFee: fee, inputCount: 3, deliveryFee: fee });
     await expect(
       alice.wallet.sendNative({ recipient, value: (5n * XPI) / 2n, maxFee: fee - 1n })
@@ -391,10 +395,14 @@ suite("Lotus wallet on a real regtest node", () => {
     const value = 1_500n;
     const fee = await alice.wallet.estimateFee({ recipient, value, commitment });
     expect(fee).toBe(
-      BigInt(keyhashTransactionSize(1, [
-        ...lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value, commitment }),
-        { kind: "spendable", value: 0n, root: "00".repeat(32) },
-      ]))
+      keyhashTransactionFee(
+        1,
+        [
+          ...lotusPaymentOutputs({ recipientRoot: "00".repeat(32), value, commitment }),
+          { kind: "spendable", value: 0n, root: "00".repeat(32) },
+        ],
+        await node.feeRate()
+      )
     );
     const sent = await alice.wallet.sendNative({ recipient, value, commitment, maxFee: fee });
     expect(await indexer.transactionState(sent.txHash)).toBe("pending");

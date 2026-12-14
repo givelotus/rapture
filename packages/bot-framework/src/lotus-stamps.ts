@@ -34,13 +34,6 @@ export type BotLotusPaymentNetwork = "lotus-testnet" | "lotus-regtest";
 /** Default reply stamp ceiling in Lotus atoms (0.01 XPI) when Lotus stamps are active. */
 export const LOTUS_DEFAULT_REPLY_STAMP_ATOMS = 10_000n;
 
-/**
- * Network fee headroom reserved out of an incoming Lotus stamp when sizing a reply stamp,
- * so a bot can spend an incoming stamp UTXO to pay its own reply stamp without running short
- * on the ~250-300 byte v7 transaction fee.
- */
-export const LOTUS_REPLY_FEE_HEADROOM_ATOMS = 500n;
-
 export function isBotLotusPaymentNetwork(
   value: string
 ): value is BotLotusPaymentNetwork {

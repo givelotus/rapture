@@ -88,7 +88,6 @@ import { LevelSubscriptionManager } from "./subscription-manager";
 import { BotScheduler } from "./scheduler";
 import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
-  LOTUS_REPLY_FEE_HEADROOM_ATOMS,
   claimBotIncomingLotusStamps,
   deriveLotusTreasuryRoot,
   discoverRelayLotusPaymentStatus,
@@ -2622,10 +2621,18 @@ export class FrankBotHost {
 
   private async replyStampWei(instance: ActiveBotInstance, paidWei: bigint): Promise<bigint> {
     if (instance.lotus) {
-      // Reserve network fee headroom so the bot can spend the incoming stamp UTXO directly
-      // without paying out more than came in; a small receipt that cannot cover a dust reply
-      // plus fee gets a free reply.
-      const netAvailable = paidWei - LOTUS_REPLY_FEE_HEADROOM_ATOMS;
+      // Reserve the network fee of the reply's own payment (the incoming stamp coin spent into
+      // a stamp and change), at the rate the node reports now, so the bot can spend the incoming
+      // stamp directly without paying out more than came in. A small receipt that cannot cover
+      // a dust reply plus that fee gets a free reply, and so does any reply while the fee
+      // cannot be read.
+      let feeHeadroom: bigint;
+      try {
+        feeHeadroom = await instance.lotus.wallet.quotePaymentFee(1, 2);
+      } catch {
+        return 0n;
+      }
+      const netAvailable = paidWei - feeHeadroom;
       if (netAvailable < LOTUS_DUST_ATOMS) return 0n;
       const ceiling =
         this.options.lotusStampValueAtoms ?? LOTUS_DEFAULT_REPLY_STAMP_ATOMS;
