@@ -144,8 +144,8 @@
     </template>
     <!-- Ticket #61: hasFetchedOnce distinguishes "still loading" from "loaded, really no posts" -->
     <template v-else-if="!hasFetchedOnce">
-      <div>
-        <UiSpinner class="absolute-center" color="primary" size="4rem" />
+      <div class="absolute-center">
+        <UiSpinner color="primary" size="4rem" />
       </div>
     </template>
     <!-- Ticket #533: when initial refresh experiences an outage, exit loading and render clear alert with retry -->
