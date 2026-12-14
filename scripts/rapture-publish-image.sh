@@ -81,6 +81,7 @@ case "$component" in
       --build-arg "FDB_CLIENT_IMAGE=$fdb_client_image")
     ;;
   gateway) build=(--file packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000) ;;
+  bots) build=(--file packages/bot/Dockerfile) ;;
   *)
     printf 'Unknown Rapture release component.\n' >&2
     exit 64
