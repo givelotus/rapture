@@ -20,9 +20,11 @@ import {
   blake3Hash,
   decodeLotusTransaction,
   LOTUS_MAX_MONEY,
+  LOTUS_TESTNET,
   lotusTransactionIdentities,
   type LotusChainDescriptor,
 } from "@frank/nakamoto/lotus";
+import { ChronikClient } from "@givelotus/chronik-client";
 
 import {
   assertTopicAmount,
@@ -71,6 +73,41 @@ export function lotusForumReadChain(network: LotusNetwork): LotusChainDescriptor
       tagPrefix: "Lotus/" as unknown as LotusChainDescriptor["hash"]["tagPrefix"],
     },
   };
+}
+
+// The previous public relay checkpoint from the approved registry at 7e9f28b373ff.
+const historicalForumChain = Object.freeze({
+  ...LOTUS_TESTNET,
+  genesisHash: "14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000",
+});
+
+export async function readLotusForumIndexBinding(chronikBaseUrl: string) {
+  const signal = AbortSignal.timeout(10000);
+  const client = new ChronikClient({
+    baseUrl: chronikBaseUrl,
+    fetch: (input, init) => fetch(input, { ...init, signal, redirect: "error" }),
+  });
+  const [status, genesis] = await Promise.all([client.status(), client.block(0)]);
+  return { binding: status.binding, genesisBlock: genesis.blockInfo.hash };
+}
+
+export function lotusForumTestnetBinding(params: {
+  advertisedAlias: string;
+  genesisBlock: string;
+  binding: { chainId: string; genesis: string } | undefined;
+}): { chain: LotusChainDescriptor; historical: boolean } {
+  const active = lotusForumReadChain("testnet");
+  const chain = [active, historicalForumChain].find(
+    candidate => params.binding?.chainId === candidate.chainId &&
+      params.binding.genesis === candidate.genesisHash,
+  );
+  if (
+    !chain || toHex(fromHex(params.genesisBlock, 32).reverse()) !== chain.genesisHash ||
+    params.advertisedAlias !== `bip122:${chain.genesisHash.slice(0, 32)}`
+  ) {
+    throw new Error("The server did not confirm the Lotus testnet for this forum");
+  }
+  return { chain, historical: chain === historicalForumChain };
 }
 
 /** Verify the committed native burn and recover the relay's transaction and payer fields. */

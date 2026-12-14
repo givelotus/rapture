@@ -413,7 +413,7 @@ export default defineComponent({
         walletRevision.value += 1
       },
     )
-    const { topics, getMessage, selectedTopic } = storeToRefs(forum)
+    const { topics, getMessage, selectedTopic, historicalForum } = storeToRefs(forum)
     const { stampCurrency } = useStampCurrency()
     return {
       topicStore: useTopicStore(),
@@ -421,6 +421,7 @@ export default defineComponent({
       getMessage: getMessage,
       availableTopics: topics,
       selectedTopic,
+      historicalForum,
       walletRevision,
       pushNewTopic: forum.pushNewTopic,
       postMessage: forum.putMessage,
@@ -557,6 +558,7 @@ export default defineComponent({
       })
     },
     canSubmitPost(): boolean {
+      if (this.historicalForum) return false
       if (this.validateOffering(this.offering) !== true) return false
       if (validateTopic(this.topic) !== true) return false
       if (this.url && !this.validateUrl(this.url)) return false

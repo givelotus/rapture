@@ -79,6 +79,8 @@ export const rawFrFR = {
 
     postsLabel: 'messages',
     noPosts: 'Aucun message pour le moment.',
+    previousTestnet:
+      'Vous consultez le forum de l’ancien réseau de test Lotus. Les publications et les votes y sont suspendus.',
     outageTitle: 'Forum indisponible',
     outageDescription:
       'Impossible de se connecter au relais du forum. Veuillez vérifier votre connexion ou réessayer.',

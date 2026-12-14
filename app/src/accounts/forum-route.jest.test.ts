@@ -4,8 +4,15 @@ import {
   fetchMonadTopicPostsSince,
   fetchMonadTopicPostView,
 } from '@frank/wallet/evm-topic-tally-client'
+import {
+  lotusForumReadChain,
+  readLotusForumIndexBinding,
+} from '@frank/wallet/lotus/topic-operations'
 import { resolveForumRoute } from './forum-route'
-import { resolveRelayLotusPaymentNetwork } from './relay-wallet-route'
+import {
+  requireRelayForumAlias,
+  resolveRelayLotusPaymentNetwork,
+} from './relay-wallet-route'
 
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
@@ -14,12 +21,27 @@ jest.mock('@frank/wallet/chain', () => ({
   loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: 'https://relay.example' }),
 }))
 jest.mock('@frank/wallet/evm-topic-tally-client')
+jest.mock('@frank/wallet/lotus/topic-operations', () => ({
+  ...jest.requireActual('@frank/wallet/lotus/topic-operations'),
+  readLotusForumIndexBinding: jest.fn(),
+}))
 jest.mock('./relay-wallet-route')
+
+function setIndexBinding(chainId: string, genesis: string) {
+  jest.mocked(requireRelayForumAlias).mockResolvedValue(`bip122:${genesis.slice(0, 32)}`)
+  jest.mocked(readLotusForumIndexBinding).mockResolvedValue({
+    binding: { chainId, genesis, profileId: '00'.repeat(32) },
+    genesisBlock: Buffer.from(genesis, 'hex').reverse().toString('hex'),
+  })
+}
 
 it('uses the relay-advertised Lotus network for all three public reads without opening a wallet', async () => {
   jest.mocked(resolveRelayLotusPaymentNetwork).mockResolvedValue('lotus-testnet')
+  const chain = lotusForumReadChain('testnet')
+  setIndexBinding(chain.chainId, chain.genesisHash)
   const forum = await resolveForumRoute()
   expect(forum.lotus).toBe(true)
+  expect(forum.historical).toBe(false)
   const params = {
     relayBaseUrl: 'https://relay.example',
     policy: {
@@ -41,7 +63,18 @@ it('uses the relay-advertised Lotus network for all three public reads without o
 
 it('keeps the messaging-chain forum on a relay that offers no Lotus route', async () => {
   jest.mocked(resolveRelayLotusPaymentNetwork).mockResolvedValue(undefined)
-  expect(await resolveForumRoute()).toEqual({ lotus: false, topics: activeChain.topics })
+  expect(await resolveForumRoute()).toEqual({ lotus: false, historical: false, topics: activeChain.topics })
+})
+
+it('puts the verified previous testnet in read-only mode and rejects any other relay identity', async () => {
+  jest.mocked(resolveRelayLotusPaymentNetwork).mockResolvedValue('lotus-testnet')
+  setIndexBinding(
+    '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+    '14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000',
+  )
+  expect(await resolveForumRoute()).toMatchObject({ lotus: true, historical: true })
+  setIndexBinding('52'.repeat(32), '12'.repeat(32))
+  await expect(resolveForumRoute()).rejects.toThrow('did not confirm the Lotus testnet')
 })
 
 it('fails on interrupted discovery without selecting a different forum', async () => {

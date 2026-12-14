@@ -1,4 +1,6 @@
 import { Wallet, getBytes } from 'ethers'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   encodeForumPost,
   encodeForumPostContent,
@@ -22,7 +24,11 @@ import {
 } from '@frank/nakamoto/lotus'
 import { projectForumView, ForumReadPolicy } from './forum-model'
 import { MonadIdentity } from './evm-identity'
-import { lotusForumReadChain, lotusOutpointDedupSender } from './lotus/topic-operations'
+import {
+  lotusForumReadChain,
+  lotusForumTestnetBinding,
+  lotusOutpointDedupSender,
+} from './lotus/topic-operations'
 const time = (seconds: bigint) =>
   new Map<number, Encodable>([
     [0, seconds],
@@ -95,6 +101,35 @@ it('admits a native Lotus post burn and refuses mismatched network, commitment o
   expect(() => projectForumView(view, policy)).toThrow('network mismatch')
   expect(() => projectForumView(normalize(new Uint8Array(32).fill(2)), lotusPolicy)).toThrow()
   expect(() => projectForumView(normalize(commitment, new Uint8Array(20).fill(1)), lotusPolicy)).toThrow()
+})
+
+it('reads an actual native view emitted by the historical relay after verifying its chain binding', () => {
+  const network = 'lotus-testnet'
+  const binding = {
+    chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+    genesis: '14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000',
+  }
+  const verification = {
+    binding,
+    advertisedAlias: `bip122:${binding.genesis.slice(0, 32)}`,
+    genesisBlock: getBytes('0x' + binding.genesis).reverse().reduce(
+      (hex, byte) => hex + byte.toString(16).padStart(2, '0'), '',
+    ),
+  }
+  const { chain, historical } = lotusForumTestnetBinding(verification)
+  expect(historical).toBe(true)
+  // The relay at 7e9f28b373ff emitted this view through Owner::view after its mock node accepted the burn.
+  const fixture = readFileSync(resolve(__dirname, 'fixtures/historical-lotus-forum-view.hex'), 'utf8')
+  const view = validateFrame(getBytes('0x' + fixture.trim()), defaultContext())
+  if (view.kind !== 'parsed') throw Error('historical relay view fixture')
+  expect(projectForumView(view, { network, lotusChain: chain })).toMatchObject({
+    poster: '', topic: 'lotus', voteWeightWei: '5000',
+    entries: [{ kind: 'post', title: 'hello v7', message: 'lotus v7 burn test' }],
+  })
+  expect(() => projectForumView(view, { network, lotusChain: lotusForumReadChain('testnet') })).toThrow()
+  expect(() => lotusForumTestnetBinding({ ...verification, advertisedAlias: 'bip122:' + '00'.repeat(16) })).toThrow()
+  expect(() => lotusForumTestnetBinding({ ...verification, genesisBlock: '01'.repeat(32) })).toThrow()
+  expect(() => lotusForumTestnetBinding({ ...verification, binding: { ...binding, genesis: '02'.repeat(32) } })).toThrow()
 })
 export async function viewFixture(
   index = 1,

@@ -7,8 +7,24 @@ import {
   fetchMonadTopicPostsSince as fetchForumPostsSince,
   fetchMonadTopicPostView as fetchForumPostView,
 } from '@frank/wallet/evm-topic-tally-client'
-import { lotusForumReadChain } from '@frank/wallet/lotus/topic-operations'
-import { resolveRelayLotusPaymentNetwork } from './relay-wallet-route'
+import {
+  lotusForumReadChain,
+  lotusForumTestnetBinding,
+  readLotusForumIndexBinding,
+} from '@frank/wallet/lotus/topic-operations'
+import {
+  requireRelayForumAlias,
+  resolveRelayLotusPaymentNetwork,
+} from './relay-wallet-route'
+
+async function readTestnetProfile(relayBaseUrl: string) {
+  const origin = relayBaseUrl.replace(/\/+$/, '')
+  const [advertisedAlias, indexBinding] = await Promise.all([
+    requireRelayForumAlias(relayBaseUrl),
+    readLotusForumIndexBinding(`${origin}/api/v1/chain-rpc/lotus-testnet/chronik`),
+  ])
+  return lotusForumTestnetBinding({ advertisedAlias, ...indexBinding })
+}
 
 /** The relay's payment discovery selects the same forum network for reading and posting. */
 export async function resolveForumRoute() {
@@ -19,10 +35,12 @@ export async function resolveForumRoute() {
     requireDiscovery: true,
   })
   if (!relayBaseUrl || !network) {
-    return { lotus: false, topics: activeChain.topics } as const
+    return { lotus: false, historical: false, topics: activeChain.topics } as const
   }
 
-  const chain = lotusForumReadChain(network === 'lotus-testnet' ? 'testnet' : 'regtest')
+  const { chain, historical } = network === 'lotus-testnet'
+    ? await readTestnetProfile(relayBaseUrl)
+    : { chain: lotusForumReadChain('regtest'), historical: false }
   const options = { relayBaseUrl, policy: { network, lotusChain: chain } }
   const topics: Pick<typeof activeChain.topics, 'discoverTopics' | 'fetchByTopic' | 'fetchOne'> = {
     discoverTopics: () => fetchDiscoveredTopics(options),
@@ -30,5 +48,5 @@ export async function resolveForumRoute() {
       fetchForumPostsSince({ ...options, topic, sinceMs }),
     fetchOne: payloadHashHex => fetchForumPostView({ ...options, payloadHashHex }),
   }
-  return { lotus: true, network, relayBaseUrl, topics } as const
+  return { lotus: true, historical, network, relayBaseUrl, topics } as const
 }

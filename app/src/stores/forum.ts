@@ -40,6 +40,7 @@ export interface State {
    * own perpetual loading spinner (found live) couldn't tell the two apart before this existed. */
   hasFetchedOnce: boolean
   outageStatus: ForumOutageStatus
+  historicalForum: boolean
   isRefreshing: boolean
   stampPreparationStatus: string | null
   ownPostDigests: string[]
@@ -177,6 +178,7 @@ export const useForumStore = defineStore('forum', {
     voteAmountDisplay: '',
     hasFetchedOnce: false,
     outageStatus: 'ok',
+    historicalForum: false,
     isRefreshing: false,
     stampPreparationStatus: null,
     ownPostDigests: [],
@@ -364,6 +366,11 @@ export const useForumStore = defineStore('forum', {
         message,
       ])
     },
+    setHistoricalForum(historical: boolean) {
+      if (this.historicalForum === historical) return
+      this.setEntries([])
+      this.historicalForum = historical
+    },
     invalidateRefresh() {
       refreshContexts.delete(toRaw(this.$state))
       viewRequests.delete(toRaw(this.$state))
@@ -437,8 +444,9 @@ export const useForumStore = defineStore('forum', {
         // Bucket the since timestamp to 1 minute so fast topic switching or reloads
         // reuse the relay's cached query snapshot rather than exhausting its 16-slot capacity.
         const from = Math.floor((Date.now() - this.duration) / 60000) * 60000
-        const { topics } = await resolveForumRoute()
+        const { topics, historical } = await resolveForumRoute()
         if (!current()) return false
+        this.setHistoricalForum(historical)
         const names = await this.topicsToFetch(topic, current, topics)
         if (!current()) return false
         // Sequential query staging bounds aggregate memory instead of allocating one full
@@ -524,6 +532,8 @@ export const useForumStore = defineStore('forum', {
       if (satoshis <= 0n || satoshis > 9223372036854775807n)
         throw new Error('Invalid Forum post amount')
       const forum = await resolveForumRoute()
+      if (forum.historical)
+        throw new Error('Posting is paused while the forum shows the previous Lotus testnet')
       let payloadDigest: string
       if (forum.lotus) {
         const lotusResult = await trySubmitLotusForumPost({
@@ -582,7 +592,12 @@ export const useForumStore = defineStore('forum', {
         activeChain === chain &&
         this.selectedTopic === selected
       const message = await stageForumQuery(
-        async () => (await resolveForumRoute()).topics.fetchOne(payloadDigest),
+        async () => {
+          const forum = await resolveForumRoute()
+          if (!current()) return
+          this.setHistoricalForum(forum.historical)
+          return forum.topics.fetchOne(payloadDigest)
+        },
         current,
       )
       if (!message) {
@@ -647,6 +662,8 @@ export const useForumStore = defineStore('forum', {
       const direction = satoshis >= 0n ? 'up' : 'down'
       const amountAtomic = satoshis < 0n ? -satoshis : satoshis
       const forum = await resolveForumRoute()
+      if (forum.historical)
+        throw new Error('Voting is paused while the forum shows the previous Lotus testnet')
       if (forum.lotus) {
         const lotusResult = await trySubmitLotusForumVote({
           relayBaseUrl: forum.relayBaseUrl,
@@ -720,6 +737,7 @@ export const useForumStore = defineStore('forum', {
             : '',
         hasFetchedOnce: snapshot.messages.length > 0,
         outageStatus: 'ok',
+        historicalForum: deserializedForum.historicalForum === true,
         isRefreshing: false,
         stampPreparationStatus: null,
         ownPostDigests: Array.isArray(deserializedForum.ownPostDigests)

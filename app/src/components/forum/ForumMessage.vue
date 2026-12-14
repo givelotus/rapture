@@ -156,7 +156,7 @@
             size="sm"
             icon="arrow_upward"
             :aria-label="$t('a11y.voteUp')"
-            :disable="isVoting"
+            :disable="isVoting || historicalForum"
             @click="addVotes(1)"
             data-test="forum-vote-up"
             class="vote-btn upvote-btn"
@@ -174,7 +174,7 @@
             size="sm"
             icon="arrow_downward"
             :aria-label="$t('a11y.voteDown')"
-            :disable="isVoting"
+            :disable="isVoting || historicalForum"
             @click="addVotes(-1)"
             data-test="forum-vote-down"
             class="vote-btn downvote-btn"
@@ -197,6 +197,7 @@
         </UiTooltip>
 
         <UiButton
+          v-if="!historicalForum"
           unelevated
           rounded
           dense
@@ -301,7 +302,7 @@ export default defineComponent({
     } catch {
       profileStore = { profile: {} }
     }
-    const { messages, topics, selectedTopic } = storeToRefs(forumStore)
+    const { messages, topics, selectedTopic, historicalForum } = storeToRefs(forumStore)
 
     return {
       storeMessages: messages,
@@ -315,6 +316,7 @@ export default defineComponent({
       getContactProfile: contactStore.getContactProfile,
       haveContact: contactStore.haveContact,
       selectedTopic,
+      historicalForum,
       addOffering: forumStore.addOffering,
       applyOptimisticVote: forumStore.applyOptimisticVote,
       rollbackOptimisticVote: forumStore.rollbackOptimisticVote,
@@ -634,6 +636,7 @@ export default defineComponent({
       return activeChain.defaultTopicVoteValue
     },
     addVotes(direction: number) {
+      if (this.historicalForum) return
       if (
         this.voteTarget !== this.message.payloadDigest ||
         this.voteOwnerRevision !== accountStatus.revision ||

@@ -120,6 +120,21 @@ export async function resolveRelayLotusPaymentNetwork(
   return accepted.find(isLotusPaymentNetwork)
 }
 
+/** Discovery for read-only forum history, which may be on the previous verified testnet. */
+export async function requireRelayForumAlias(relayBaseUrl: string): Promise<string> {
+  const advertised = await routes(relayBaseUrl.replace(/\/+$/, ''))
+  const matches = advertised.filter(isDiscoveryRoute).filter(route => route.id === 'lotus-testnet')
+  const route = matches[0]
+  if (
+    matches.length !== 1 || route.family !== 'bitcoin' || route.network !== 'testnet' ||
+    !Array.isArray(route.capabilities) || !route.capabilities.includes('chronik') ||
+    typeof route.caip2 !== 'string'
+  ) {
+    throw new Error('The server did not confirm the Lotus testnet for this forum')
+  }
+  return route.caip2
+}
+
 export class RelayOperatorCheckpointUnavailableError extends Error {
   constructor(readonly chainIdentifier: string) {
     super(
