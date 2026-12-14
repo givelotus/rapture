@@ -147,12 +147,13 @@ describe('Forum.vue outage and degraded states (#533)', () => {
     })
   }
 
-  it('renders a loading spinner puff before the initial fetch completes', () => {
+  it('centers the loading spinner with a wrapper before the initial fetch completes', () => {
     const store = useForumStore()
     expect(store.hasFetchedOnce).toBe(false)
     const wrapper = mountForum()
 
-    expect(wrapper.find('.ui-spinner-stub').exists()).toBe(true)
+    const spinner = wrapper.get('.absolute-center > .ui-spinner-stub')
+    expect(spinner.classes()).not.toContain('absolute-center')
     expect(wrapper.find('[data-test="forum-outage-state"]').exists()).toBe(
       false,
     )

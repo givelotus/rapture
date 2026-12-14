@@ -1331,29 +1331,22 @@ export default defineComponent({
       await openExtensionTab()
     }
 
-    const openAccountSync = () => {
-      stopScanner()
-      emit('update:modelValue', false)
+    const openAccountTool = (path: string) => {
       const router = (
         instance?.proxy as
           | { $router?: { push: (path: string) => unknown } }
           | undefined
       )?.$router
-      if (router) void router.push('/account-sync/send')
+      if (!router) return
+      stopScanner()
+      // Closing the inline QR page triggers a Back navigation.
+      if (!props.inline) emit('update:modelValue', false)
+      void router.push(path)
     }
 
-    const openDappBridge = () => {
-      stopScanner()
-      emit('update:modelValue', false)
-      const router = (
-        instance?.proxy as
-          | { $router?: { push: (path: string) => void } }
-          | undefined
-      )?.$router
-      if (router) {
-        void router.push('/dapp-bridge')
-      }
-    }
+    const openAccountSync = () => openAccountTool('/account-sync/send')
+
+    const openDappBridge = () => openAccountTool('/dapp-bridge')
 
     const openEditProfile = () => {
       stopScanner()

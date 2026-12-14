@@ -118,19 +118,31 @@ describe('IdentityQrDialog', () => {
     },
   )
 
-  it('routes QR sync actions to the sender without exporting or showing a PIN', async () => {
-    const push = jest.fn()
-    const wrapper = mountDialog(
-      { inline: true },
-      { mocks: { $t: translator(enUS), $router: { push } } },
+  describe.each([
+    ['sync-account-bridge-btn', '/account-sync/send'],
+    ['open-dapp-bridge-btn', '/dapp-bridge'],
+  ])('QR action %s', (button, destination) => {
+    it.each([true, false])(
+      'navigates once and only closes the dialog (inline=%s)',
+      async inline => {
+        const push = jest.fn()
+        const wrapper = mountDialog(
+          { inline },
+          { mocks: { $t: translator(enUS), $router: { push } } },
+        )
+        await wrapper.get(`[data-test="${button}"]`).trigger('click')
+        expect(push).toHaveBeenCalledTimes(1)
+        expect(push).toHaveBeenCalledWith(destination)
+        expect(wrapper.emitted('update:modelValue')).toEqual(
+          inline ? undefined : [[false]],
+        )
+        expect(mockBackupCodex32).not.toHaveBeenCalled()
+        expect(
+          wrapper.find('[data-test="identity-qr-sync-pin"]').exists(),
+        ).toBe(false)
+        wrapper.unmount()
+      },
     )
-    await wrapper.get('[data-test="sync-account-bridge-btn"]').trigger('click')
-    expect(push).toHaveBeenCalledWith('/account-sync/send')
-    expect(mockBackupCodex32).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-test="identity-qr-sync-pin"]').exists()).toBe(
-      false,
-    )
-    wrapper.unmount()
   })
 
   it('shows no username when the relay has not confirmed one, whatever the profile has saved', async () => {
