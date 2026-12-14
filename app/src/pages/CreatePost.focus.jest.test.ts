@@ -208,6 +208,8 @@ describe('CreatePost generation-scoped parent publication', () => {
     const retry = page().get('[data-test="retry-parent"]').element
     retry.focus()
     await page().get('[data-test="retry-parent"]').trigger('click')
+    await flushPromises()
+    expect(pending[1]?.digest).toBe('parentA')
     pending[1]?.resolve(validMessage('parentA'))
     await flushPromises()
     expect(forum().getMessage('parentA')?.topic).toBe('news')
@@ -222,6 +224,7 @@ describe('CreatePost generation-scoped parent publication', () => {
     await flushPromises()
     page().get('[data-test="retry-parent"]').element.focus()
     await page().get('[data-test="retry-parent"]').trigger('click')
+    await flushPromises()
     const stop = watch(
       () => useForumStore(pinia).getMessage('parentA'),
       () => {
@@ -235,6 +238,7 @@ describe('CreatePost generation-scoped parent publication', () => {
       },
       { flush: 'post' },
     )
+    expect(pending[1]?.digest).toBe('parentA')
     pending[1]?.resolve(validMessage('parentA'))
     await flushPromises()
     stop()
