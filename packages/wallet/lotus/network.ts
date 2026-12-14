@@ -50,21 +50,31 @@ export function requireLotusNetwork(network: string): LotusNetwork {
   return network;
 }
 
-/**
- * The testnet's genesis block id in digest (wire) order, as the node's Chronik status binding
- * reports it. Its one source is the protocol registry (`docs/protocol/chains/v1.json`), whose
- * `lotus-testnet` row pins the genesis block (height 0) in the legacy block API's display
- * order. The testnet is temporary and is reset onto a new genesis without an SDK release, so
- * the genesis and block-one probe compiled into `@frank/nakamoto`'s `LOTUS_TESTNET` are not
- * used; the signing ChainID and the address parameters, which a reset keeps, still are.
- */
+/** The pinned genesis in digest (wire) order for the Chronik status binding and payment codes. */
 export function lotusTestnetGenesis(): string {
-  const pinned = getChainRegistryEntry(LOTUS_TESTNET.protocolId)?.identityProbes.find(
-    (probe) => probe.kind === "block-hash" && probe.capability === "chronik" && probe.height === 0
+  return lotusChain("testnet").genesisHash;
+}
+
+function configuredTestnetChain(): LotusChainDescriptor {
+  const entry = getChainRegistryEntry(LOTUS_TESTNET.protocolId);
+  if (!entry?.lotusSigningChainId)
+    throw new Error("The chain registry does not pin the Lotus testnet signing chain ID");
+  const identityProbes = Object.freeze(
+    entry.identityProbes.filter((probe) => probe.kind === "block-hash")
   );
-  if (pinned?.kind !== "block-hash")
+  const genesis = identityProbes.find(
+    (probe) => probe.capability === "chronik" && probe.height === 0
+  );
+  if (!genesis)
     throw new Error("The chain registry does not pin the Lotus testnet genesis block");
-  return toHex(fromHex(pinned.expected.toLowerCase(), 32).reverse());
+  // The registry's legacy block probe uses display order. Signing uses the native digest order.
+  return Object.freeze({
+    ...LOTUS_TESTNET,
+    chainId: entry.lotusSigningChainId,
+    genesisHash: toHex(fromHex(genesis.expected.toLowerCase(), 32).reverse()),
+    allowedProxyCapabilities: entry.allowedProxyCapabilities,
+    identityProbes,
+  });
 }
 
 let testnetChain: LotusChainDescriptor | undefined;
@@ -73,7 +83,7 @@ let testnetChain: LotusChainDescriptor | undefined;
 export function lotusChain(network: LotusNetwork): LotusChainDescriptor {
   requireLotusNetwork(network);
   if (network === "regtest") return LOTUS_REGTEST;
-  testnetChain ??= Object.freeze({ ...LOTUS_TESTNET, genesisHash: lotusTestnetGenesis() });
+  testnetChain ??= configuredTestnetChain();
   return testnetChain;
 }
 

@@ -35,13 +35,13 @@ test("the registry, not the SDK build, pins the Lotus testnet's blocks", () => {
       kind: "block-hash",
       capability: "chronik",
       height: 1,
-      expected: "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642",
+      expected: "00000002ea7ce0549f5ad5546268730e42049f582f1e16dd68e5fe8c9086689b",
     },
     {
       kind: "block-hash",
       capability: "chronik",
       height: 0,
-      expected: "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214",
+      expected: "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150",
     },
   ]);
 });
