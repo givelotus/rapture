@@ -38,6 +38,7 @@ function withPrefix(address: string, hrp: string): string {
 interface RegistryRow {
   readonly id: string;
   readonly caip2: string;
+  readonly lotus_signing_chain_id?: string;
   readonly identity_probes: ReadonlyArray<{
     readonly kind: string;
     readonly capability: string;
@@ -206,29 +207,67 @@ describe("Supported Lotus networks", () => {
     expect(storeFor).not.toHaveBeenCalled();
   });
 
-  it("takes the testnet's chain identity from the protocol registry, not from the SDK build", () => {
-    // The reset testnet (daemon lotus-v20.0.0-preview.1), as its node reports it: block one
-    // and the genesis block in the legacy block API's display order.
+  it("takes the pinned testnet identity from the protocol registry", () => {
+    // Block one and genesis are pinned in the legacy block API's display order.
     expect(registryTestnetBlock(1).hash).toBe(
-      "000035708beea400b424d53c18d90a84a3ec9aaaa8ce5e2a8c5514b80b495642"
+      "00000002ea7ce0549f5ad5546268730e42049f582f1e16dd68e5fe8c9086689b"
     );
     expect(registryTestnetBlock(0).hash).toBe(
-      "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214"
+      "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150"
     );
     // The genesis the wallet binds payment codes to is that block in digest (wire) order, the
     // order of the node's Chronik status binding.
-    const genesis = "14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000";
+    const genesis = "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000";
     expect(lotusTestnetGenesis()).toBe(genesis);
     const chain = lotusChain("testnet");
     expect(chain.genesisHash).toBe(genesis);
+    expect(chain.identityProbes).toEqual(registryRow("lotus-testnet").identity_probes);
     expect(Object.isFrozen(chain)).toBe(true);
     expect(lotusChain("testnet")).toBe(chain);
     // CAIP-2 names the same genesis: its first 16 bytes in digest order.
     expect(registryRow("lotus-testnet").caip2).toBe(`bip122:${genesis.slice(0, 32)}`);
-    // A reset keeps the signing ChainID and the address parameters; those stay the SDK's.
-    expect(chain.chainId).toBe(LOTUS_TESTNET.chainId);
+    expect(chain.chainId).toBe(registryRow("lotus-testnet").lotus_signing_chain_id);
     expect(chain.address).toBe(LOTUS_TESTNET.address);
     expect(chain.protocolId).toBe("lotus-testnet");
+  });
+
+  it("uses a replacement registry genesis and signing ID together", () => {
+    const signingId = "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b";
+    const genesis = "14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000";
+    const displayGenesis = "00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214";
+    const caip2 = `bip122:${genesis.slice(0, 32)}`;
+    // Use the previous genesis and signing ID to exercise the registry swap without admitting a chain.
+    const source = jest.requireActual<{ chains: RegistryRow[] }>("../../../docs/protocol/chains/v1.json");
+    jest.doMock("../../../docs/protocol/chains/v1.json", () => ({
+      ...source,
+      chains: source.chains.map((row) => {
+        if (row.id !== "lotus-testnet") return row;
+        return {
+          ...row,
+          caip2,
+          lotus_signing_chain_id: signingId,
+          identity_probes: row.identity_probes.map((probe) =>
+            probe.kind === "block-hash" && probe.height === 0
+              ? { ...probe, expected: displayGenesis }
+              : probe
+          ),
+        };
+      }),
+    }));
+    try {
+      jest.isolateModules(() => {
+        const network = jest.requireActual<typeof import("./network")>("./network");
+        const chain = jest.requireActual<typeof import("./chain")>("./chain");
+        expect(network.lotusChain("testnet")).toMatchObject({ chainId: signingId, genesisHash: genesis });
+        expect(chain.lotusWalletChainDescriptor("lotus-testnet")).toMatchObject({
+          chainId: signingId,
+          genesisHash: genesis,
+          caip2,
+        });
+      });
+    } finally {
+      jest.dontMock("../../../docs/protocol/chains/v1.json");
+    }
   });
 
 });

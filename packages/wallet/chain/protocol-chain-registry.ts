@@ -25,6 +25,7 @@ export interface ProtocolChainFacts {
   readonly isTestnet: boolean;
   readonly caip2: string;
   readonly nativeChainId?: string | number;
+  readonly lotusSigningChainId?: string;
   readonly allowedProxyCapabilities: readonly ProxyCapability[];
   readonly identityProbes: readonly ChainIdentityProbe[];
 }
@@ -128,6 +129,17 @@ function protocolFacts(value: unknown): ProtocolChainFacts {
   const caip2 = text(row.caip2);
   const native =
     row.native_chain_id === null ? undefined : decimal(row.native_chain_id);
+  const lotusSigningChainId = row.lotus_signing_chain_id;
+  if (id === "lotus-testnet") {
+    if (
+      typeof lotusSigningChainId !== "string" ||
+      !/^[0-9a-f]{64}$/.test(lotusSigningChainId) ||
+      /^0+$/.test(lotusSigningChainId)
+    )
+      invalid("Lotus testnet requires a nonzero 32-byte signing chain ID in lowercase hex");
+  } else if (lotusSigningChainId !== undefined && lotusSigningChainId !== null) {
+    invalid("Lotus signing chain ID is only supported on the Lotus testnet row");
+  }
   if (
     !Array.isArray(row.allowed_proxy_capabilities) ||
     !row.allowed_proxy_capabilities.length
@@ -162,6 +174,7 @@ function protocolFacts(value: unknown): ProtocolChainFacts {
               ? Number(native)
               : native,
         }),
+    ...(typeof lotusSigningChainId === "string" ? { lotusSigningChainId } : {}),
     allowedProxyCapabilities: allowed,
     identityProbes: probes,
   };

@@ -58,7 +58,7 @@ use crate::{
     lotus::{
         decode_lotus_tx, lotus_topic_vote_down_tag,
         test_builder::{build_v7_tx, TestOutput},
-        LOTUS_REGTEST_CHAIN_ID, LOTUS_TESTNET_CHAIN_ID,
+        testnet_chain_id, LOTUS_REGTEST_CHAIN_ID,
     },
     store::{
         evm_direct_messages::Claim,
@@ -406,7 +406,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
 
     let policy = LotusGroupWritePolicy {
         network: "lotus-testnet".into(),
-        chain_id: LOTUS_TESTNET_CHAIN_ID,
+        chain_id: testnet_chain_id(),
         min_burn_atoms: 2_000,
         relay_stamp: None,
     };
@@ -420,7 +420,7 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
             branches: vec![burn_commitment],
         }],
     );
-    let decoded = decode_lotus_tx(&valid_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded = decode_lotus_tx(&valid_raw, testnet_chain_id()).unwrap();
     let verified =
         verify_lotus_group_write_burn(&policy, 2_000, &target, "lotus-testnet", &valid_raw)
             .unwrap();
@@ -659,7 +659,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
             branches: vec![commitment],
         }],
     );
-    let up_decoded = decode_lotus_tx(&up_burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let up_decoded = decode_lotus_tx(&up_burn_raw, testnet_chain_id()).unwrap();
     let post_frame = encode_topic_post_submission(
         "lotus-testnet",
         "lotus",
@@ -1176,7 +1176,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             branch_root: expected_root,
         }],
     );
-    let decoded = decode_lotus_tx(&valid_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded = decode_lotus_tx(&valid_tx, testnet_chain_id()).unwrap();
     let req = build_dm_request(valid_tx.clone(), decoded.txid, expected_root, 1_000);
     crate::evm_dm_verify::verify_canonical_stamp(crate::evm_dm_verify::CanonicalStampCheckInput {
         delivery: req.delivery(),
@@ -1222,7 +1222,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             branch_root: [0xde; 32],
         }],
     );
-    let wrong_dest_decoded = decode_lotus_tx(&wrong_dest_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let wrong_dest_decoded = decode_lotus_tx(&wrong_dest_tx, testnet_chain_id()).unwrap();
     let bad_dest_req =
         build_dm_request(wrong_dest_tx, wrong_dest_decoded.txid, expected_root, 1_000);
     assert!(validate_canonical_payment_set(
@@ -1245,7 +1245,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             branch_root: expected_root,
         }],
     );
-    let low_decoded = decode_lotus_tx(&low_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let low_decoded = decode_lotus_tx(&low_tx, testnet_chain_id()).unwrap();
     let low_req = build_dm_request(low_tx, low_decoded.txid, expected_root, 500);
     assert!(validate_canonical_payment_set(
         low_req,
@@ -1337,7 +1337,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
             },
         ],
     );
-    let with_change_decoded = decode_lotus_tx(&with_change_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let with_change_decoded = decode_lotus_tx(&with_change_tx, testnet_chain_id()).unwrap();
     let with_change_req =
         build_dm_request(with_change_tx, with_change_decoded.txid, expected_root, 546);
     let with_change_input = validate_canonical_payment_set(
@@ -2197,7 +2197,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
             branch_root: expected_root,
         }],
     );
-    let decoded_lotus = decode_lotus_tx(&valid_lotus_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded_lotus = decode_lotus_tx(&valid_lotus_tx, testnet_chain_id()).unwrap();
     let (lotus_req, _, _) = build_dm_for_network(
         "lotus-testnet",
         valid_lotus_tx,
@@ -2372,7 +2372,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
             branches: vec![commitment],
         }],
     );
-    let up_decoded = decode_lotus_tx(&up_burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let up_decoded = decode_lotus_tx(&up_burn_raw, testnet_chain_id()).unwrap();
     let lotus_post = encode_topic_post_submission(
         "lotus-testnet",
         "lotus-only",
@@ -2499,7 +2499,7 @@ async fn exclusive_mode_group_writes_reject_evm_and_accept_lotus() {
             branches: vec![burn_commitment],
         }],
     );
-    let decoded = decode_lotus_tx(&valid_lotus_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded = decode_lotus_tx(&valid_lotus_raw, testnet_chain_id()).unwrap();
 
     let conf = cashweb_config::GroupWritesConf {
         min_price_wei: "1000".into(),
@@ -2729,7 +2729,7 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
             None,
         )
         .unwrap();
-    let decoded_burn = decode_lotus_tx(&burn_raw, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded_burn = decode_lotus_tx(&burn_raw, testnet_chain_id()).unwrap();
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_burn.txid);
     runtime.check_funded(&verified).await.unwrap();
     assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 2);
@@ -2884,7 +2884,7 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
             branches: vec![group_write_burn_commitment("lotus-testnet", &target_a)],
         }],
     );
-    let decoded_a = decode_lotus_tx(&burn_a, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded_a = decode_lotus_tx(&burn_a, testnet_chain_id()).unwrap();
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_a.txid);
 
     let put_a = app_a
@@ -3046,7 +3046,7 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
             },
         ],
     );
-    let decoded_b = decode_lotus_tx(&burn_b, LOTUS_TESTNET_CHAIN_ID).unwrap();
+    let decoded_b = decode_lotus_tx(&burn_b, testnet_chain_id()).unwrap();
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_b.txid);
     let accepted = app_b
         .oneshot(

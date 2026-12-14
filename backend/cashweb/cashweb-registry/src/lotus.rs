@@ -42,6 +42,7 @@
 //!      `IS_BURN` output committing to `group_write_relay_stamp_commitment(network, host_origin, target)`.
 
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 use thiserror::Error;
 
@@ -86,11 +87,17 @@ pub const OUTPUT_FLAG_HAS_STATE: u8 = 0x04;
 /// Canonical chain ID for `lotus-regtest` (32 zero bytes).
 pub const LOTUS_REGTEST_CHAIN_ID: [u8; 32] = [0u8; 32];
 
-/// Canonical chain ID for `lotus-testnet` (commissioned testnet digest v1).
-pub const LOTUS_TESTNET_CHAIN_ID: [u8; 32] = [
-    0x5f, 0x5e, 0x90, 0x4c, 0xc5, 0xdf, 0xab, 0x62, 0xa8, 0xb6, 0x2e, 0xe2, 0x25, 0x51, 0xbc, 0xa0,
-    0x2e, 0x47, 0xa6, 0xd9, 0x2d, 0x0d, 0xe1, 0xf7, 0x3c, 0x15, 0x0e, 0x90, 0x6b, 0xc3, 0x85, 0x1b,
-];
+pub(crate) fn testnet_chain_id() -> [u8; 32] {
+    static CHAIN_ID: OnceLock<[u8; 32]> = OnceLock::new();
+    *CHAIN_ID.get_or_init(|| {
+        let expected = cashweb_config::protocol_chain("lotus-testnet")
+            .and_then(|chain| chain.lotus_signing_chain_id.as_deref())
+            .expect("the protocol registry pins the Lotus testnet signing chain ID");
+        let mut chain_id = [0; 32];
+        hex::decode_to_slice(expected, &mut chain_id).expect("validated signing chain ID");
+        chain_id
+    })
+}
 
 /// Domain-tagged 32-byte marker placed as `branches[1]` on a Lotus v7 Forum `IS_BURN` output
 /// to mark a Down-vote (`BLAKE3("frank/lotus-topic-vote/v1\0down")`).
@@ -103,7 +110,7 @@ pub fn lotus_topic_vote_down_tag() -> [u8; 32] {
 pub fn chain_id_for_network(network: &str) -> Option<[u8; 32]> {
     match network {
         "lotus-regtest" => Some(LOTUS_REGTEST_CHAIN_ID),
-        "lotus-testnet" => Some(LOTUS_TESTNET_CHAIN_ID),
+        "lotus-testnet" => Some(testnet_chain_id()),
         _ => None,
     }
 }
@@ -1019,6 +1026,15 @@ mod tests {
     use super::*;
     use hex_literal::hex;
 
+    const NAKAMOTO_VECTOR_SIGNING_ID: [u8; 32] =
+        hex!("5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b");
+
+    #[test]
+    fn lotus_testnet_signing_id_matches_the_reset_network_name() {
+        let expected = *blake3::hash(b"Lotus/chain\0Lotus testnet").as_bytes();
+        assert_eq!(chain_id_for_network("lotus-testnet"), Some(expected));
+    }
+
     #[test]
     fn keyhash_and_branch_root_match_nakamoto_reference_vectors() {
         let x_only = hex!("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
@@ -1061,7 +1077,7 @@ mod tests {
             "02881300000000000001111111111111111111111111111111111111111111111111111111111111111100",
         ))
         .unwrap();
-        let testnet = decode_lotus_tx_for_network(&raw, "lotus-testnet").unwrap();
+        let testnet = decode_lotus_tx(&raw, NAKAMOTO_VECTOR_SIGNING_ID).unwrap();
         assert_eq!(
             testnet.txid,
             hex!("fd4dc3315f0e2aa7b172d9fd91ba4f1df1d62e5998c41a285c37defca3aa8470")
@@ -1121,7 +1137,7 @@ mod tests {
             "02b80b00000000000001333333333333333333333333333333333333333333333333333333333333333300",
         ))
         .unwrap();
-        let decoded = decode_lotus_tx_for_network(&raw3, "lotus-testnet").unwrap();
+        let decoded = decode_lotus_tx(&raw3, NAKAMOTO_VECTOR_SIGNING_ID).unwrap();
         assert_eq!(decoded.lock_kind, 1);
         assert_eq!(decoded.lock_value, 42);
         assert_eq!(
@@ -1171,13 +1187,13 @@ mod tests {
                 branch_root: [0x11; 32],
             }],
         );
-        assert!(decode_lotus_tx(&valid, LOTUS_TESTNET_CHAIN_ID).is_ok());
+        assert!(decode_lotus_tx(&valid, testnet_chain_id()).is_ok());
 
         // Trailing byte rejected.
         let mut trailing = valid.clone();
         trailing.push(0x00);
         assert_eq!(
-            decode_lotus_tx(&trailing, LOTUS_TESTNET_CHAIN_ID),
+            decode_lotus_tx(&trailing, testnet_chain_id()),
             Err(LotusError::TrailingBytes(1))
         );
 
@@ -1185,13 +1201,13 @@ mod tests {
         let mut wrong_ver = valid.clone();
         wrong_ver[0] = 2;
         assert_eq!(
-            decode_lotus_tx(&wrong_ver, LOTUS_TESTNET_CHAIN_ID),
+            decode_lotus_tx(&wrong_ver, testnet_chain_id()),
             Err(LotusError::UnsupportedVersion(2))
         );
 
         // Oversized rejected.
         assert_eq!(
-            decode_lotus_tx_with_limit(&valid, LOTUS_TESTNET_CHAIN_ID, valid.len() - 1),
+            decode_lotus_tx_with_limit(&valid, testnet_chain_id(), valid.len() - 1),
             Err(LotusError::Oversized {
                 actual: valid.len(),
                 max: valid.len() - 1,
@@ -1202,7 +1218,7 @@ mod tests {
         // Offset 16 (header) + 32 (prev_txid) + 4 (prev_index) + 4 (seq) + 1 (flags) = 57.
         valid.splice(57..58, [0xfd, 0x00, 0x00]);
         assert_eq!(
-            decode_lotus_tx(&valid, LOTUS_TESTNET_CHAIN_ID),
+            decode_lotus_tx(&valid, testnet_chain_id()),
             Err(LotusError::NonCanonicalVarint)
         );
     }
@@ -1220,7 +1236,7 @@ mod tests {
                 branches: vec![commitment],
             }],
         );
-        let decoded_up = decode_lotus_tx(&up_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+        let decoded_up = decode_lotus_tx(&up_tx, testnet_chain_id()).unwrap();
         assert_eq!(
             decoded_up.extract_forum_burn(&commitment).unwrap(),
             Some((VoteDirection::Up, 12_345))
@@ -1235,7 +1251,7 @@ mod tests {
                 branches: vec![commitment, down_tag],
             }],
         );
-        let decoded_down = decode_lotus_tx(&down_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+        let decoded_down = decode_lotus_tx(&down_tx, testnet_chain_id()).unwrap();
         assert_eq!(
             decoded_down.extract_forum_burn(&commitment).unwrap(),
             Some((VoteDirection::Down, 6_789))
@@ -1262,7 +1278,7 @@ mod tests {
                 },
             ],
         );
-        let decoded_multi = decode_lotus_tx(&multi_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+        let decoded_multi = decode_lotus_tx(&multi_tx, testnet_chain_id()).unwrap();
         assert_eq!(
             decoded_multi.burn_commitment_value(&commitment),
             Ok(Some(2_000))
@@ -1294,7 +1310,7 @@ mod tests {
                 },
             ],
         );
-        let decoded_bypass = decode_lotus_tx(&bypass_tx, LOTUS_TESTNET_CHAIN_ID).unwrap();
+        let decoded_bypass = decode_lotus_tx(&bypass_tx, testnet_chain_id()).unwrap();
         assert_eq!(
             decoded_bypass.burn_commitment_value(&commitment),
             Ok(Some(0))
@@ -1322,7 +1338,7 @@ mod tests {
         assert_eq!(raw_state_burn[out_flags_idx], OUTPUT_FLAG_IS_BURN);
         raw_state_burn[out_flags_idx] = OUTPUT_FLAG_IS_BURN | OUTPUT_FLAG_HAS_STATE;
         assert_eq!(
-            decode_lotus_tx(&raw_state_burn, LOTUS_TESTNET_CHAIN_ID),
+            decode_lotus_tx(&raw_state_burn, testnet_chain_id()),
             Err(LotusError::MalformedOutput("invalid output flags"))
         );
     }
