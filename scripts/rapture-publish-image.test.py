@@ -135,6 +135,7 @@ print("build log line")
                 "gateway",
                 ["--file", "packages/mail-gateway/Dockerfile", "--build-arg", "GATEWAY_UID=1000"],
             ),
+            ("bots", ["--file", "packages/bot/Dockerfile"]),
         ):
             with self.subTest(component=component):
                 self.assert_build(component, flags)
