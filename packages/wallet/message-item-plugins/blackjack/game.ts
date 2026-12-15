@@ -969,16 +969,7 @@ export {
   type HandRole,
 }
 
-export type HandItem =
-  | BlackjackHandV3Item
-  | {
-      type: 'blackjack-hand'
-      gameId: string
-      seq: number
-      action: 'split'
-      link: string
-      prev: string
-    }
+export type HandItem = BlackjackHandV3Item & { paymentNetwork?: string }
 export type HandAction = HandItem['action']
 
 export interface HandEvent {
@@ -1277,6 +1268,10 @@ export function applyHandEvent(
         }
       : rejectHand(prev, error)
 
+  if (stampWei > 0n && event.stampNetwork && prev.paymentNetwork &&
+      event.stampNetwork !== prev.paymentNetwork)
+    return rejectHand(prev, 'bad-amount')
+
   if (item.action === 'refund') {
     if (!fromDealer) return rejectHand(prev, 'wrong-sender')
     if (prev.phase === 'awaiting_deal' && item.ref === prev.betDigest)
@@ -1295,10 +1290,6 @@ export function applyHandEvent(
       },
     }
   }
-
-  if (stampWei > 0n && event.stampNetwork && prev.paymentNetwork &&
-      event.stampNetwork !== prev.paymentNetwork)
-    return rejectHand(prev, 'bad-amount')
 
   const moneyFromPlayer =
     fromPlayer &&

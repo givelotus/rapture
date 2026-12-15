@@ -10,7 +10,8 @@ import type {
 } from "@frank/bot-framework";
 import { GAME_MAX_REPLIES_PER_PEER } from "@frank/bot-framework";
 import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
-import type { MessageItem } from "@frank/cashweb/types/messages";
+import { blackjackItems } from "@frank/wallet/message-item-plugins/blackjack/payment-network";
+import { soleHandItem } from "@frank/wallet/message-item-plugins/blackjack/hand";
 import {
   BLACKJACK_DEFAULT_MIN_WAGER_WEI,
   BLACKJACK_DEFAULT_MAX_WAGER_WEI,
@@ -33,6 +34,7 @@ import {
   refuse,
   tableMinimumWei,
   type Received,
+  type OwedEntry,
   readSpendableWei,
 } from "./money";
 
@@ -67,6 +69,7 @@ interface PendingStep {
   id: string;
   item: HandItem;
   payWei?: string;
+  stampNetwork?: string;
 }
 
 /**
@@ -170,6 +173,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
       from: ctx.address,
       to: hand.peer,
       stampWei: step.payWei ? BigInt(step.payWei) : delivered.stampWei,
+      stampNetwork: step.stampNetwork,
       digest: delivered.digest,
     });
     await ctx.state.batch([
@@ -215,7 +219,10 @@ export class BlackjackDealerBot implements FrankBotDefinition {
     const step: PendingStep = {
       id,
       item,
-      ...(payWei !== undefined ? { payWei: payWei.toString() } : {}),
+      ...(payWei !== undefined ? {
+        payWei: payWei.toString(),
+        stampNetwork: ctx.paymentChainIdentifier,
+      } : {}),
     };
     // One write: the step, the message owed for it, and the hand on the list to continue.
     await this.outbox.owe(
@@ -225,7 +232,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
         to: hand.peer,
         conversationId: hand.conversationId,
         // No stamp: only a payout or a refund carries value.
-        items: [item as MessageItem, { type: "text", text }],
+        items: [...blackjackItems(item), { type: "text", text }],
         valueWei: payWei,
       },
       {
@@ -306,27 +313,69 @@ export class BlackjackDealerBot implements FrankBotDefinition {
   }
 
   /** A message cut off by a crash: what it paid is accounted for (see `Outbox.interrupted`). */
-  onInterrupted(message: InterruptedMessage, ctx: BotContext): Promise<void> {
-    return this.outbox.interrupted(ctx, message);
+  async onInterrupted(message: InterruptedMessage, ctx: BotContext): Promise<void> {
+    if (await this.deferForeignPayments(message, ctx)) return;
+    await this.outbox.interrupted(ctx, message);
+  }
+
+  private async deferForeignPayments(
+    message: InterruptedMessage,
+    ctx: BotContext,
+  ): Promise<boolean> {
+    const payments = message.stampPayments;
+    if (!ctx.paymentChainIdentifier || !payments.some(payment =>
+      payment.network && payment.network !== ctx.paymentChainIdentifier
+    )) return false;
+
+    const grouped = new Map<string, NonNullable<OwedEntry["awaits"]>>();
+    const entries: [string, OwedEntry][] = [[
+      `wrong-network:${message.payloadDigest}`,
+      {
+        to: message.peerAddress,
+        conversationId: message.conversationId,
+        items: [{ type: "text", text: "The bet was not played. Any confirmed payment is only returned on the network you paid with." }],
+      },
+    ]];
+    for (const payment of payments) {
+      const network = payment.network ?? ctx.paymentChainIdentifier;
+      const awaits = grouped.get(network) ?? [];
+      awaits.push({
+        txHash: payment.txHash,
+        destinationAddress: payment.destinationAddress,
+        valueWei: payment.valueWei.toString(),
+      });
+      grouped.set(network, awaits);
+    }
+    for (const [paymentNetwork, awaits] of grouped) {
+      entries.push([
+        `refund:${message.payloadDigest}:${paymentNetwork}`,
+        {
+          to: message.peerAddress,
+          conversationId: message.conversationId,
+          items: [{ type: "text", text: "Here is the payment returned for the bet that was not played." }],
+          paymentNetwork,
+          awaits,
+          awaitsFor: message.payloadDigest,
+          onlyWithValue: true,
+        },
+      ]);
+    }
+    await this.outbox.oweAll(ctx, entries, { digest: message.payloadDigest });
+    await this.outbox.settle(ctx);
+    return true;
   }
 
   async onMessage(msgCtx: BotMessageContext, ctx: BotContext): Promise<void> {
-    const handItem = msgCtx.items.find(
-      (item) => item.type === "blackjack-hand"
-    ) as HandItem | undefined;
-    // Anything but a hand message: a fresh challenge. The dealer has no other bet path.
-    if (!handItem)
+    const handItem = soleHandItem(msgCtx.items);
+    if (await this.deferForeignPayments(msgCtx, ctx)) return;
+    if (!handItem) {
+      if (msgCtx.items.some(item => item.type === "blackjack-hand"))
+        return this.outbox.handle(msgCtx, ctx, received =>
+          refuse(this.outbox, msgCtx, ctx, received,
+            "The dealer could not read this hand. Ask for a new challenge."));
       return this.serial(() =>
         this.challenge(ctx, msgCtx.peerAddress, msgCtx.conversationId)
       );
-    if (ctx.paymentChainIdentifier && msgCtx.stampPayments.some(payment =>
-      payment.network && payment.network !== ctx.paymentChainIdentifier
-    )) {
-      await msgCtx.reply([{
-        type: "text",
-        text: "This payment is on a different network. The bet was not played.",
-      }], { stampValueWei: 0n });
-      return;
     }
     // Written down, then what it paid is looked up on chain, before the turn is taken.
     await this.outbox.handle(msgCtx, ctx, (received) =>
@@ -363,16 +412,6 @@ export class BlackjackDealerBot implements FrankBotDefinition {
       peer: player,
       conversationId: msgCtx.conversationId,
     };
-    const proposedNetwork =
-      "paymentNetwork" in handItem ? handItem.paymentNetwork : undefined;
-    const savedNetwork = first && "paymentNetwork" in first.item
-      ? first.item.paymentNetwork
-      : undefined;
-    if ((proposedNetwork && proposedNetwork !== ctx.paymentChainIdentifier) ||
-        (savedNetwork && savedNetwork !== ctx.paymentChainIdentifier)) {
-      return refuse(this.outbox, msgCtx, ctx, received,
-        "This hand is on a different network. Ask for a new challenge.");
-    }
     // Money that is not on chain yet is not a bet and is not lost either: the message is not
     // played, and what it paid goes back once it lands.
     if (received.unconfirmed.length > 0)
@@ -384,7 +423,14 @@ export class BlackjackDealerBot implements FrankBotDefinition {
         "Your payment was not confirmed on chain in time, so this message was not played. Send it again."
       );
     const { events } = await this.events(ctx, hand);
-    if (!foldHand(events).state && handItem.action !== "challenge") {
+    const saved = foldHand(events).state;
+    const proposedNetwork = handItem.paymentNetwork;
+    if ((proposedNetwork && proposedNetwork !== ctx.paymentChainIdentifier) ||
+        (saved?.paymentNetwork && saved.paymentNetwork !== ctx.paymentChainIdentifier)) {
+      return refuse(this.outbox, msgCtx, ctx, received,
+        "This hand is on a different network. Ask for a new challenge.");
+    }
+    if (!saved && handItem.action !== "challenge") {
       // Not a message of any hand this dealer holds: whatever it paid goes back.
       if (received.confirmedWei > 0n)
         await refuse(

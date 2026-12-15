@@ -8,7 +8,12 @@ import {
   BLACKJACK_HAND_V3_ITEMS,
   blackjackHandV3Corpus,
 } from '../../../frank-codec/fixtures/blackjack-hand-v3'
-import { handPreviewText } from '../blackjack/hand'
+import { handPreviewText, soleHandItem } from '../blackjack/hand'
+import {
+  blackjackItems,
+  BLACKJACK_PAYMENT_NETWORK,
+  initBlackjackPaymentNetworkPlugin,
+} from '../blackjack/payment-network'
 import { MessageItemDecodeError } from '@frank/cashweb/message-items/registry'
 import {
   standaloneDecodeContext,
@@ -41,6 +46,31 @@ describePluginContract({
 
 describe('blackjack-hand wire bytes', () => {
   const registry = registryWith('blackjack-hand', initBlackjackHandPlugin)
+
+  it('carries the offer currency without changing the existing offer bytes', () => {
+    const metadata = registryWith(
+      BLACKJACK_PAYMENT_NETWORK,
+      initBlackjackPaymentNetworkPlugin,
+    )
+    const original = BLACKJACK_HAND_V3_ITEMS[0].item
+    const [offer, currency] = blackjackItems({
+      ...original,
+      paymentNetwork: 'lotus-testnet',
+    })
+    expect(registry.encodeItem(offer).bytes).toEqual(
+      encodeBlackjackHandV3Item(original),
+    )
+    const decoded = metadata.decodeItem(
+      BLACKJACK_PAYMENT_NETWORK,
+      metadata.encodeItem(currency).bytes,
+      standaloneDecodeContext(),
+    )
+    if (decoded.kind !== 'item') throw new Error('Payment network was not decoded')
+    expect(soleHandItem([offer, decoded.item])).toMatchObject({
+      paymentNetwork: 'lotus-testnet',
+    })
+    expect(soleHandItem([offer, decoded.item, decoded.item])).toBeUndefined()
+  })
 
   it('covers every hand action', () => {
     expect(

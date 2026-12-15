@@ -1096,8 +1096,6 @@ pub struct BlackjackHandV3Fields<H, Q> {
     pub game_id: String,
     /// Number of messages of this hand before this one: 0 for a challenge, otherwise 1..=255.
     pub seq: u32,
-    /// Canonical payment network when a challenge or accept names its currency.
-    pub payment_network: Option<String>,
     /// The complete selected action shape.
     pub action: BlackjackHandV3Action<H, Q>,
 }

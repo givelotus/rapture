@@ -132,19 +132,10 @@ fn item(v: &Value) -> Option<BlackjackHandV3Item> {
         _ if extra > 0 => return None,
         _ => 0,
     };
-    let payment_network = if object.contains_key("paymentNetwork") {
-        if !matches!(&action, ChallengeDealer { .. } | ChallengePlayer { .. } | Accept { .. }) {
-            return None;
-        }
-        Some(text("paymentNetwork")?)
-    } else {
-        None
-    };
-    if object.len() != names.len() + 4 + extra + usize::from(payment_network.is_some()) {
+    if object.len() != names.len() + 4 + extra {
         return None;
     }
     Some(BlackjackHandV3Fields {
-        payment_network,
         game_id: text("gameId")?,
         seq: u32::try_from(v["seq"].as_u64()?).ok()?,
         action,
@@ -153,9 +144,6 @@ fn item(v: &Value) -> Option<BlackjackHandV3Item> {
 fn application(item: &BlackjackHandV3Item) -> Value {
     use BlackjackHandV3Action::*;
     let mut v = json!({"type":"blackjack-hand","gameId":item.game_id,"seq":item.seq});
-    if let Some(network) = &item.payment_network {
-        v["paymentNetwork"] = json!(network);
-    }
     let action = match &item.action {
         ChallengeDealer {
             max_bet_wei,
@@ -268,7 +256,7 @@ fn shared_corpus_reader_projection_and_writer() {
             other => panic!("{id}: result {other}"),
         }
     }
-    assert_eq!((accepted, rejected), (15, 39));
+    assert_eq!((accepted, rejected), (14, 39));
     assert_eq!(actions.len(), 11, "every closed shape is exercised");
 }
 
@@ -313,7 +301,6 @@ fn schema2_hand_frames_and_v3_frames_are_distinct() {
     assert_eq!(project_blackjack_hand_item(&v2).unwrap().item, hit);
 
     let hit3 = BlackjackHandV3Fields {
-        payment_network: None,
         game_id: GAME.into(),
         seq: 4,
         action: BlackjackHandV3Action::Move {
@@ -526,7 +513,6 @@ fn writer_refuses_malformed_items() {
     // raw-cbor-key-block-end
     for (seq, action) in refused {
         let item = BlackjackHandV3Fields {
-            payment_network: None,
             game_id: GAME.into(),
             seq,
             action,
@@ -547,7 +533,6 @@ fn writer_refuses_malformed_items() {
         format!("{}g", &GAME[..31]),
     ] {
         let item = BlackjackHandV3Fields {
-            payment_network: None,
             game_id,
             seq: 1,
             action: mv(&ok, &ok),
@@ -577,7 +562,6 @@ fn writer_refuses_malformed_items() {
     ] {
         // raw-cbor-key-block-end
         let item = BlackjackHandV3Fields {
-            payment_network: None,
             game_id: GAME.into(),
             seq,
             action,

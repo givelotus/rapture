@@ -217,6 +217,7 @@ interface Pending {
   peer: string;
   conversationId?: string;
   payments: Payment[];
+  paymentNetwork?: string;
   sinceMs: number;
 }
 
@@ -252,6 +253,7 @@ export interface OwedEntry {
   conversationId?: string;
   items: MessageItem[];
   valueWei?: bigint;
+  paymentNetwork?: string;
   /** Needs `awaitsFor`: the digest of the message these transfers came with. */
   awaits?: Payment[];
   awaitsFor?: string;
@@ -322,6 +324,7 @@ export class Outbox {
             peer: message.peerAddress,
             conversationId: message.conversationId,
             payments,
+            paymentNetwork: ctx.paymentChainIdentifier,
             sinceMs: Date.now(),
           };
           await ctx.state.batch([
@@ -365,6 +368,7 @@ export class Outbox {
         peer: message.peerAddress,
         conversationId: message.conversationId,
         payments,
+        paymentNetwork: ctx.paymentChainIdentifier,
         sinceMs: Date.now(),
       };
       await ctx.state.batch([
@@ -428,13 +432,14 @@ export class Outbox {
       ];
       for (const [id, entry] of entries) {
         if (index.owed.includes(id) || (await this.known(ctx, id))) continue;
+        const paymentNetwork = entry.paymentNetwork ?? ctx.paymentChainIdentifier;
         const owed: Owed = {
           to: entry.to,
           conversationId: entry.conversationId,
           items: entry.items,
           valueWei: (entry.valueWei ?? 0n).toString(),
-          ...(((entry.valueWei ?? 0n) > 0n || entry.awaits?.length) && ctx.paymentChainIdentifier
-            ? { paymentNetwork: ctx.paymentChainIdentifier }
+          ...(((entry.valueWei ?? 0n) > 0n || entry.awaits?.length) && paymentNetwork
+            ? { paymentNetwork }
             : {}),
           ...(entry.awaits?.length && entry.awaitsFor
             ? { awaits: entry.awaits, awaitsFor: entry.awaitsFor }
@@ -614,6 +619,8 @@ export class Outbox {
         continue;
       }
       const pending = JSON.parse(raw) as Pending;
+      if (pending.paymentNetwork && pending.paymentNetwork !== ctx.paymentChainIdentifier)
+        continue;
       const received = await confirm(digest, pending.payments, ctx, 0);
       if (received.confirmedWei === 0n && received.unconfirmed.length === 0) {
         await this.keep(ctx, digest);

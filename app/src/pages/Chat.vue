@@ -651,6 +651,7 @@ import {
 } from '../utils/chat-attribution'
 import { shortAddress } from '../utils/short-address'
 import { PAYMENT_FLOOR_INJECTION } from '../utils/game-stakes'
+import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 
@@ -2507,6 +2508,7 @@ export default defineComponent({
             (await handItemStillNext({
               item: handItem,
               stampWei: stampValue,
+              stampNetwork,
               own,
               peer,
               memory,
@@ -2660,7 +2662,7 @@ export default defineComponent({
         this.blackjackPreparing = false
         this.blackjackDialog = false
         // A challenge carries no money: the bet is the player's own later message.
-        await this.sendFollowUpItems({ items: [built.item], stampValueWei: 0n })
+        await this.sendFollowUpItems({ items: blackjackItems(built.item), stampValueWei: 0n })
       } catch (err) {
         if (current())
           errorNotify(err instanceof Error ? err : new Error(String(err)))

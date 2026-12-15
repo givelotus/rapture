@@ -516,11 +516,6 @@ export function encodeBlackjackHandV3Item(
     default:
       fields.push([K.prev, 'prev'], [K.link, 'link'])
   }
-  if (
-    (input.action === 'challenge' || input.action === 'accept') &&
-    own(input, 'paymentNetwork')
-  )
-    fields.push([K.paymentNetwork, 'paymentNetwork'])
   const names = ['type', 'action', ...fields.map(([, name]) => name)]
   if (
     input.type !== 'blackjack-hand' ||
@@ -544,8 +539,7 @@ export function encodeBlackjackHandV3Item(
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
         throw bad('seq must be a non-negative integer')
       payload.set(key, value)
-    } else if (key === K.gameId || key === K.paymentNetwork)
-      payload.set(key, value as Encodable)
+    } else if (key === K.gameId) payload.set(key, value as Encodable)
     else payload.set(key, hash(value, false))
   }
   const frame = encodeFrame(
@@ -593,7 +587,6 @@ export function projectBlackjackHandV3Item(parsed: ParsedFrame): {
               action: 'challenge',
               role: 'dealer',
               maxBetWei: decimal(wire.maxBetWei),
-              ...(wire.paymentNetwork ? { paymentNetwork: wire.paymentNetwork } : {}),
               ...(wire.minBetWei !== undefined
                 ? { minBetWei: decimal(wire.minBetWei) }
                 : {}),
@@ -604,7 +597,6 @@ export function projectBlackjackHandV3Item(parsed: ParsedFrame): {
               action: 'challenge',
               role: 'player',
               maxBetWei: decimal(wire.maxBetWei),
-              ...(wire.paymentNetwork ? { paymentNetwork: wire.paymentNetwork } : {}),
             }
       break
     case 'accept':
@@ -612,7 +604,6 @@ export function projectBlackjackHandV3Item(parsed: ParsedFrame): {
         ...base,
         action: 'accept',
         maxBetWei: decimal(wire.maxBetWei),
-        ...(wire.paymentNetwork ? { paymentNetwork: wire.paymentNetwork } : {}),
         ...(wire.minBetWei !== undefined
           ? { minBetWei: decimal(wire.minBetWei) }
           : {}),

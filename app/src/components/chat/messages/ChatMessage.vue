@@ -268,8 +268,8 @@
                         :sender-address="message.senderAddress"
                       />
                       <chat-message-blackjack
-                        v-else-if="item.type == 'blackjack-hand'"
-                        :item="item"
+                        v-else-if="item.type == 'blackjack-hand' && blackjackItem"
+                        :item="blackjackItem"
                         :address="address"
                         :stamp-network="messageStampNetwork"
                         :payload-digest="payloadDigest"
@@ -476,6 +476,8 @@
 </template>
 
 <script lang="ts">
+import { soleHandItem } from '@frank/wallet/message-item-plugins/blackjack/hand'
+import { isBlackjackPaymentNetwork } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
 import { computed, defineComponent, PropType } from 'vue'
 import {
@@ -1068,10 +1070,15 @@ export default defineComponent({
       const color = this.attribution?.sender.color
       return color ? { color: readableKeyColor(color, isDarkTheme.value) } : {}
     },
+    blackjackItem() {
+      return soleHandItem(this.message.items)
+    },
     /** The items as shown, each with its index in `message.items`: consecutive text items are
      * one text. */
     displayedItems(): { item: MessageItem; index: number }[] {
-      return joinConsecutiveTextItemsIndexed(this.message.items)
+      return joinConsecutiveTextItemsIndexed(this.message.items).filter(
+        ({ item }) => !isBlackjackPaymentNetwork(item),
+      )
     },
     // This message's pictures that passed vetting, by position among its image items.
     shownAttachments(): ChatImageAttachment[] {

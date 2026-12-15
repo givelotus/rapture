@@ -483,6 +483,7 @@ export async function handItemStillNext(params: {
   item: BlackjackHandItem
   /** The stamp the message would carry. */
   stampWei: bigint
+  stampNetwork?: string
   own: string
   peer: string
   memory: readonly HandChatMessage[]
@@ -517,6 +518,7 @@ export async function handItemStillNext(params: {
     from: params.own,
     to: params.peer,
     stampWei: params.stampWei,
+    stampNetwork: params.stampNetwork,
     digest: '(not sent yet)',
   })
   return result.error === undefined
@@ -539,6 +541,8 @@ export async function storedOutgoingMessages(
       outbound: true,
       items: wrapper.message.items,
       stampValueWei: wrapper.message.stampValueWei,
+      stampNetwork: wrapper.message.stampNetwork,
+      stampPayments: wrapper.message.stampPayments,
       payloadDigest: wrapper.index,
       attemptDigest: wrapper.message.delivery?.attemptDigest,
     })

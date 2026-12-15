@@ -660,6 +660,19 @@ export function createOutgoingExecution<M extends ExecutionMessage>(
         if (minimum !== undefined && minimum > message.stampValueWei)
           message.stampValueWei = minimum
       }
+      // A pre-upgrade row with no network cannot authorize a new wager.
+      // Reconciliation of a saved attempt above still uses the original wallet.
+      if (
+        (message.stampValueWei ?? 0n) > 0n &&
+        !message.stampNetwork &&
+        message.items.some(item => item.type === 'blackjack-hand')
+      ) {
+        await setFirstSendState('error', {
+          failureReason: 'error',
+          detail: 'Ask for a new challenge to play on your current network.',
+        })
+        return { state: 'failed', reason: 'error' }
+      }
       // Keep an already queued message queued while it retries: toggling through pending
       // would reset the background backoff and make restart mistake it for a cut-off send.
       await setFirstSendState(

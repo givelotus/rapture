@@ -77,6 +77,25 @@ describe("BlackjackDealerBot", () => {
     expect(JSON.stringify(h.sent.map((m) => m.items))).not.toContain(seed);
   });
 
+  test("journals a foreign wager for return on its own network", async () => {
+    const h = harness();
+    const bot = new BlackjackDealerBot();
+    const t = table(h, bot);
+    await t.open();
+    const bet = buildBet(t.state(), SEED)!;
+    const payment = { ...h.pay(50_000n), network: "lotus-testnet" };
+    const message = h.message([bet], [payment]);
+    await bot.onMessage(message, h.ctx);
+    const refund = h.data.get(`outbox:owed:refund:${message.payloadDigest}:lotus-testnet`);
+    expect(JSON.parse(refund!)).toMatchObject({
+      paymentNetwork: "lotus-testnet",
+      awaitsFor: message.payloadDigest,
+      awaits: [{ txHash: payment.txHash, valueWei: "50000" }],
+    });
+    expect(h.paidOut()).toBe(0n);
+    expect(t.state()?.phase).toBe("open");
+  });
+
   test("a full hand: the bet is what was paid, every card follows from the opened links, and the payout is paid once", async () => {
     const h = harness();
     const bot = new BlackjackDealerBot();

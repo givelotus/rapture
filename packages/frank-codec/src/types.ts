@@ -741,7 +741,6 @@ export type BlackjackHandV3Fields<H, Q> = { gameId: string; seq: number } & (
       action: 'challenge'
       role: 'dealer'
       maxBetWei: Q
-      paymentNetwork?: string
       minBetWei?: Q
       commitment: H
       prev?: never
@@ -750,14 +749,12 @@ export type BlackjackHandV3Fields<H, Q> = { gameId: string; seq: number } & (
       action: 'challenge'
       role: 'player'
       maxBetWei: Q
-      paymentNetwork?: string
       commitment?: never
       prev?: never
     }
   | {
       action: 'accept'
       maxBetWei: Q
-      paymentNetwork?: string
       minBetWei?: Q
       commitment: H
       prev: H

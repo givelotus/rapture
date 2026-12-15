@@ -412,14 +412,6 @@ function blackjackHandV3Payload(
       },
     }
   }
-  const paymentNetwork = (m: MapView) => {
-    if (!m.has(K.paymentNetwork)) return {}
-    const path = at(P, K.paymentNetwork)
-    const network = tstr(m.get(K.paymentNetwork), path, 1, 64)
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(network))
-      throw bad(path, 'expected a canonical payment network identifier')
-    return { paymentNetwork: network }
-  }
   const hash = (m: MapView, key: number) => bstr(m.get(key), at(P, key), 32, 32)
   /** The dealer's minimum bet, when its offer names one. */
   const minBet = (m: MapView) =>
@@ -444,7 +436,6 @@ function blackjackHandV3Payload(
             action: 'challenge',
             role: 'dealer',
             maxBetWei: hash(m, K.maxBetWei),
-            ...paymentNetwork(m),
             ...minBet(m),
             commitment: hash(m, K.commitment),
           }
@@ -453,7 +444,6 @@ function blackjackHandV3Payload(
             action: 'challenge',
             role: 'player',
             maxBetWei: hash(m, K.maxBetWei),
-            ...paymentNetwork(m),
           }
     }
     case A.accept: {
@@ -462,7 +452,6 @@ function blackjackHandV3Payload(
         ...base,
         action: 'accept',
         maxBetWei: hash(m, K.maxBetWei),
-        ...paymentNetwork(m),
         ...minBet(m),
         commitment: hash(m, K.commitment),
         prev: hash(m, K.prev),

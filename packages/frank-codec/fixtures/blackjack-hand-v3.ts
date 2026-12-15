@@ -81,19 +81,6 @@ export const BLACKJACK_HAND_V3_ITEMS: readonly { id: string; item: BlackjackHand
     id: 'challenge-as-dealer-min-equals-max',
     item: { ...base, action: 'challenge', seq: 0, role: 'dealer', maxBetWei: '5', minBetWei: '5', commitment: COMMITMENT },
   },
-  {
-    id: 'lotus-challenge',
-    item: {
-      ...base,
-      action: 'challenge',
-      seq: 0,
-      role: 'dealer',
-      maxBetWei: '1000000',
-      minBetWei: '50000',
-      commitment: COMMITMENT,
-      paymentNetwork: 'lotus-testnet',
-    },
-  },
 ]
 
 const bytes32 = (hex: string) => Uint8Array.from(Buffer.from(hex, 'hex'))

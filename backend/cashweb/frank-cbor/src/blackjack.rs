@@ -527,9 +527,6 @@ pub fn encode_blackjack_hand_v3_item(item: &BlackjackHandV3Item) -> Result<Vec<u
             A::REFUND
         }
     };
-    if let Some(network) = &item.payment_network {
-        fields.push((K::PAYMENT_NETWORK, CborValue::Text(network.clone())));
-    }
     fields.push((K::ACTION, int(action)));
     let payload = cbor_map(fields);
     let bytes = encode_frame(
@@ -604,7 +601,6 @@ pub fn project_blackjack_hand_v3_item(
         item: BlackjackHandV3Fields {
             game_id: wire.game_id.clone(),
             seq: wire.seq,
-            payment_network: wire.payment_network.clone(),
             action,
         },
     })

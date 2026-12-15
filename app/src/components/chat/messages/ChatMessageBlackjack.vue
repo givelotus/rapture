@@ -499,6 +499,7 @@ import {
   type HandState,
 } from '@frank/wallet/message-item-plugins/blackjack/game'
 
+import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import BlackjackCards from './BlackjackCards.vue'
 import { UiButton, UiIcon, UiInput } from '../../ui'
 import { outgoingFailureReasonText } from '../../../utils/outgoing-failure'
@@ -537,7 +538,7 @@ export default defineComponent({
   components: { BlackjackCards, UiButton, UiIcon, UiInput },
   props: {
     item: {
-      type: Object as PropType<BlackjackHandItem>,
+      type: Object as PropType<BlackjackHandItem & { paymentNetwork?: string }>,
       required: true,
     },
     address: {
@@ -576,8 +577,7 @@ export default defineComponent({
       )
     },
     handNetwork(): string | undefined {
-      const itemNetwork =
-        'paymentNetwork' in this.item ? this.item.paymentNetwork : undefined
+      const itemNetwork = this.item.paymentNetwork
       return this.state?.paymentNetwork ?? itemNetwork ?? this.stampNetwork
     },
     handCurrency() {
@@ -1091,7 +1091,9 @@ export default defineComponent({
       if (this.busy || !this.matchesStampWallet) return
       this.sending = true
       this.$emit('sendFollowUp', {
-        items: [item as BlackjackHandItem],
+        items: blackjackItems(
+          item as BlackjackHandItem & { paymentNetwork?: string },
+        ),
         stampValueWei,
         ...(stampValueWei > 0n ? { stampNetwork: this.handNetwork } : {}),
         settled: () => {

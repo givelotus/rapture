@@ -47,7 +47,7 @@ const outcome = (run: () => unknown) => {
 describe('blackjack hand items with entropy from both sides (type 26, schema 3)', () => {
   it('keeps the shared corpus equal to what the public writer and reader produce', () => {
     expect(corpus).toEqual(JSON.parse(JSON.stringify(blackjackHandV3Corpus())))
-    expect(corpus.frames.filter(f => f.expected.result === 'accept')).toHaveLength(15)
+    expect(corpus.frames.filter(f => f.expected.result === 'accept')).toHaveLength(14)
     // Every malformed frame is in fact rejected.
     expect(
       corpus.frames.filter(f => !('application' in f) && f.expected.result !== 'reject'),
@@ -95,18 +95,6 @@ describe('blackjack hand items with entropy from both sides (type 26, schema 3)'
 
   const base = { type: 'blackjack-hand', gameId: '0'.repeat(32) }
   const h = 'a'.repeat(64)
-  it('preserves the payment network of a free challenge and rejects malformed identifiers', () => {
-    const challenge: BlackjackHandV3Item = {
-      type: 'blackjack-hand', gameId: '0123456789abcdef0123456789abcdef',
-      action: 'challenge', seq: 0, role: 'player', maxBetWei: '50000',
-      paymentNetwork: 'lotus-testnet',
-    }
-    expect(projectBlackjackHandV3Item(parsed(encodeBlackjackHandV3Item(challenge))).item)
-      .toEqual(challenge)
-    expect(() => encodeBlackjackHandV3Item({ ...challenge, paymentNetwork: 'wrong network' }))
-      .toThrow(FrankCodecError)
-  })
-
   it.each([
     // raw-cbor-key: card list, not a map entry
     ['a card on a deal', { ...base, action: 'deal', seq: 3, prev: h, link: h, playerCards: [1, 2] }],
