@@ -37,8 +37,6 @@ const optionalWei = (name: string): bigint | undefined =>
 
 /** Sensible 6-decimal Lotus (`tXPI` / `rXPI`) atom defaults for hosted Rapture bots. */
 export const LOTUS_BOT_DEFAULTS = {
-  blackjackMinWagerAtoms: 10_000n, // 0.01 tXPI
-  blackjackMaxWagerAtoms: 10_000_000n, // 10 tXPI
   raffleEntryPriceAtoms: 100_000n, // 0.1 tXPI
   rpsMinWagerAtoms: 10_000n, // 0.01 tXPI
   rpsMaxWagerAtoms: 10_000_000n, // 10 tXPI
@@ -72,12 +70,8 @@ export function createBotFactories(
   return {
     blackjack: () =>
       new BlackjackDealerBot({
-        minWagerWei:
-          optionalWei("BLACKJACK_BOT_MIN_WAGER_WEI") ??
-          (lotus ? LOTUS_BOT_DEFAULTS.blackjackMinWagerAtoms : undefined),
-        maxWagerWei:
-          optionalWei("BLACKJACK_BOT_MAX_WAGER_WEI") ??
-          (lotus ? LOTUS_BOT_DEFAULTS.blackjackMaxWagerAtoms : undefined),
+        minWagerWei: optionalWei("BLACKJACK_BOT_MIN_WAGER_WEI"),
+        maxWagerWei: optionalWei("BLACKJACK_BOT_MAX_WAGER_WEI"),
       }),
     raffle: () =>
       new RaffleBot({

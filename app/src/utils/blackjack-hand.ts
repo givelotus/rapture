@@ -35,11 +35,21 @@ import { messagingWallet } from './identity-session'
 /** What a wallet keeps back for the fees of the messages a hand still needs. */
 export const HAND_FEE_RESERVE_WEI = BET_MESSAGE_FEE_RESERVE_WEI
 
+/** Reserve in the same unit as the active hand. Lotus uses its current stamp floor. */
+export function blackjackFeeReserve(
+  kind: 'lotus' | 'evm',
+  paymentFloor: bigint,
+): bigint {
+  return kind === 'lotus' ? 2n * paymentFloor : HAND_FEE_RESERVE_WEI
+}
+
 /** The fields of a stored chat message this file reads. */
 export interface HandChatMessage {
   outbound: boolean
   items: MessageItem[]
   stampValueWei?: bigint
+  stampNetwork?: string
+  stampPayments?: readonly { network?: string }[]
   payloadDigest: string
   /** The digest this message will have once delivered, when it is still under a local id. */
   attemptDigest?: string
@@ -273,6 +283,9 @@ export function chatHandEvents(
         from: message.outbound ? own : peer,
         to: message.outbound ? peer : own,
         stampWei: message.stampValueWei ?? 0n,
+        stampNetwork:
+          message.stampNetwork ??
+          message.stampPayments?.find(payment => payment.network)?.network,
         digest: message.payloadDigest,
       })
   }
@@ -470,6 +483,7 @@ export async function handItemStillNext(params: {
   item: BlackjackHandItem
   /** The stamp the message would carry. */
   stampWei: bigint
+  stampNetwork?: string
   own: string
   peer: string
   memory: readonly HandChatMessage[]
@@ -504,6 +518,7 @@ export async function handItemStillNext(params: {
     from: params.own,
     to: params.peer,
     stampWei: params.stampWei,
+    stampNetwork: params.stampNetwork,
     digest: '(not sent yet)',
   })
   return result.error === undefined
@@ -526,6 +541,8 @@ export async function storedOutgoingMessages(
       outbound: true,
       items: wrapper.message.items,
       stampValueWei: wrapper.message.stampValueWei,
+      stampNetwork: wrapper.message.stampNetwork,
+      stampPayments: wrapper.message.stampPayments,
       payloadDigest: wrapper.index,
       attemptDigest: wrapper.message.delivery?.attemptDigest,
     })

@@ -1,5 +1,5 @@
 <template>
-  <div class="blackjack-hand q-pa-sm">
+  <div class="blackjack-hand">
     <!-- What this message was. -->
     <div class="text-caption text-weight-bold" data-testid="blackjack-line">
       {{ itemLine }}
@@ -469,8 +469,10 @@
 import { defineComponent, PropType } from 'vue'
 
 import type { BlackjackHandItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
-import { formatDisplayAmount } from '../../../utils/chain-amount'
+import {
+  formatDisplayAmount,
+  registryAmountAdapter,
+} from '../../../utils/chain-amount'
 import {
   cardLabel,
   handValue,
@@ -497,15 +499,17 @@ import {
   type HandState,
 } from '@frank/wallet/message-item-plugins/blackjack/game'
 
+import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import BlackjackCards from './BlackjackCards.vue'
 import { UiButton, UiIcon, UiInput } from '../../ui'
 import { outgoingFailureReasonText } from '../../../utils/outgoing-failure'
 import { useChatStore } from '../../../stores/chats'
 import { useBalance } from '../../../composables/useBalance'
+import { useStampCurrency } from '../../../composables/useStampCurrency'
 import { getOwnCanonicalAddress } from '../../../utils/own-address'
 import {
   chatHandEvents,
-  HAND_FEE_RESERVE_WEI,
+  blackjackFeeReserve,
   latestOfferGameId,
   loadSeed,
   newSeed,
@@ -534,13 +538,14 @@ export default defineComponent({
   components: { BlackjackCards, UiButton, UiIcon, UiInput },
   props: {
     item: {
-      type: Object as PropType<BlackjackHandItem>,
+      type: Object as PropType<BlackjackHandItem & { paymentNetwork?: string }>,
       required: true,
     },
     address: {
       type: String,
       required: true,
     },
+    stampNetwork: { type: String, default: undefined },
     /** The digest of the message this item came in. */
     payloadDigest: {
       type: String,
@@ -556,8 +561,9 @@ export default defineComponent({
     },
   },
   setup() {
-    const { balance } = useBalance()
-    return { balance }
+    const { balance: evmBalance } = useBalance()
+    const { stampCurrency, lotusBalanceAtomic } = useStampCurrency()
+    return { evmBalance, stampCurrency, lotusBalanceAtomic }
   },
   data() {
     return { own: '', sending: false, amount: '', editingBet: false }
@@ -570,8 +576,34 @@ export default defineComponent({
         (this.paymentFloorWei as unknown as () => bigint)(),
       )
     },
+    handNetwork(): string | undefined {
+      const itemNetwork = this.item.paymentNetwork
+      return this.state?.paymentNetwork ?? itemNetwork ?? this.stampNetwork
+    },
+    handCurrency() {
+      return this.handNetwork === this.stampCurrency.chainIdentifier
+        ? this.stampCurrency
+        : this.handNetwork
+        ? registryAmountAdapter(this.handNetwork)
+        : undefined
+    },
+    matchesStampWallet(): boolean {
+      return this.handNetwork === this.stampCurrency.chainIdentifier
+    },
+    balance(): bigint | null {
+      if (!this.matchesStampWallet) return null
+      return this.stampCurrency.kind === 'lotus'
+        ? this.lotusBalanceAtomic
+        : this.evmBalance
+    },
+    feeReserve(): bigint {
+      return blackjackFeeReserve(
+        this.stampCurrency.kind,
+        (this.paymentFloorWei as unknown as () => bigint)(),
+      )
+    },
     unit(): string {
-      return activeChain.unit
+      return this.handCurrency?.unit ?? ''
     },
     folded(): {
       state: HandState | undefined
@@ -608,7 +640,11 @@ export default defineComponent({
     // Buttons are visibly disabled while any message of this chat is still being sent.
     busy(): boolean {
       const messages = useChatStore().activeConversation?.messages ?? []
-      return this.sending || messages.some(m => m.status === 'pending')
+      return (
+        !this.matchesStampWallet ||
+        this.sending ||
+        messages.some(m => m.status === 'pending')
+      )
     },
     seed(): string | undefined {
       return this.state
@@ -762,7 +798,7 @@ export default defineComponent({
           this.state,
           this.state.wagerWei,
           this.balance,
-          HAND_FEE_RESERVE_WEI,
+          this.feeReserve,
         ) === undefined
       )
     },
@@ -787,7 +823,7 @@ export default defineComponent({
     },
     amountWei(): bigint | null {
       try {
-        return activeChain.fromDisplayAmount(this.amount)
+        return this.handCurrency?.fromDisplayAmount(this.amount) ?? null
       } catch {
         return null
       }
@@ -800,6 +836,8 @@ export default defineComponent({
           min: this.display(this.betMinimum),
           max: this.display(state.maxBetWei),
         })
+      if (!this.handNetwork) return this.$t('blackjackP2p.offerNetworkUnknown')
+      if (!this.matchesStampWallet) return this.$t('chat.sendContextChanged')
       if (this.balance === null) return this.$t('blackjackP2p.balanceUnknown')
       if (this.amount.trim() === '' || this.amountWei === null)
         return this.$t('blackjackP2p.enterAmount')
@@ -823,19 +861,14 @@ export default defineComponent({
         const built = buildAccept({
           state,
           spendableWei: this.balance,
-          reserveWei: HAND_FEE_RESERVE_WEI,
+          reserveWei: this.feeReserve,
           seed: '0'.repeat(64),
           wantedMaxBetWei: this.amountWei,
           minBetWei: this.offeredMinimum,
         })
         error = 'error' in built ? built.error : undefined
       } else {
-        error = checkWager(
-          state,
-          this.amountWei,
-          this.balance,
-          HAND_FEE_RESERVE_WEI,
-        )
+        error = checkWager(state, this.amountWei, this.balance, this.feeReserve)
       }
       if (error === 'above-max-bet')
         return this.$t('blackjackP2p.aboveMaxBet', {
@@ -845,9 +878,9 @@ export default defineComponent({
         return this.$t('blackjackP2p.aboveOwnLimit', {
           amount: this.display(
             this.canAccept
-              ? maxDealerBetWei(this.balance, HAND_FEE_RESERVE_WEI)
-              : this.balance > HAND_FEE_RESERVE_WEI
-              ? this.balance - HAND_FEE_RESERVE_WEI
+              ? maxDealerBetWei(this.balance, this.feeReserve)
+              : this.balance > this.feeReserve
+              ? this.balance - this.feeReserve
               : 0n,
           ),
         })
@@ -907,7 +940,7 @@ export default defineComponent({
           delivery?.failureReason,
           delivery?.detail,
           (key, params) => this.$t(key, params ?? {}),
-          activeChain,
+          this.handCurrency ?? this.stampCurrency,
         ) ?? this.$t('outgoing.reasonError')
       )
     },
@@ -998,11 +1031,15 @@ export default defineComponent({
   watch: {
     // Suggest an amount once, when the form appears: a dealer's largest max bet, a player's
     // smallest bet.
-    canAccept: { immediate: true, handler: 'suggestAmount' },
-    canBet: { immediate: true, handler: 'suggestAmount' },
-    balance: 'suggestAmount',
-    minimumStake: 'suggestAmount',
-    betMinimum: 'suggestAmount',
+    'canAccept': { immediate: true, handler: 'suggestAmount' },
+    'canBet': { immediate: true, handler: 'suggestAmount' },
+    'balance': 'suggestAmount',
+    'stampCurrency.chainIdentifier'() {
+      this.amount = ''
+      this.suggestAmount()
+    },
+    'minimumStake': 'suggestAmount',
+    'betMinimum': 'suggestAmount',
   },
   async created() {
     this.own = (await getOwnCanonicalAddress()) ?? ''
@@ -1013,7 +1050,9 @@ export default defineComponent({
       return cards.map(cardLabel).join(' ')
     },
     display(wei: bigint): string {
-      return formatDisplayAmount(activeChain, wei)
+      return this.handCurrency
+        ? formatDisplayAmount(this.handCurrency, wei)
+        : '?'
     },
     displayText(wei: string): string {
       return /^[0-9]{1,40}$/.test(wei) ? this.display(BigInt(wei)) : '?'
@@ -1026,16 +1065,17 @@ export default defineComponent({
         // A bet starts at the table's smallest, never at the most the player could lose. Not
         // known until the payment floor is: nothing is suggested before then.
         if (this.minimumStake > 0n)
-          this.amount = activeChain.toDisplayAmount(this.betMinimum)
+          this.amount = this.stampCurrency.toDisplayAmount(this.betMinimum)
         return
       }
       const own = this.canAccept
-        ? maxDealerBetWei(this.balance, HAND_FEE_RESERVE_WEI)
-        : this.balance > HAND_FEE_RESERVE_WEI
-        ? this.balance - HAND_FEE_RESERVE_WEI
+        ? maxDealerBetWei(this.balance, this.feeReserve)
+        : this.balance > this.feeReserve
+        ? this.balance - this.feeReserve
         : 0n
       const suggested = own < state.maxBetWei ? own : state.maxBetWei
-      if (suggested > 0n) this.amount = activeChain.toDisplayAmount(suggested)
+      if (suggested > 0n)
+        this.amount = this.stampCurrency.toDisplayAmount(suggested)
     },
     moveLabel(move: Move): string {
       return (move === 'double' || move === 'split') && this.state
@@ -1048,11 +1088,14 @@ export default defineComponent({
      * double or split's second bet, a payout or a refund; every other message pays nothing.
      * Never the conversation's stamp: a hand's messages are moves, not mail. */
     send(item: unknown, stampValueWei: bigint) {
-      if (this.busy) return
+      if (this.busy || !this.matchesStampWallet) return
       this.sending = true
       this.$emit('sendFollowUp', {
-        items: [item as BlackjackHandItem],
+        items: blackjackItems(
+          item as BlackjackHandItem & { paymentNetwork?: string },
+        ),
         stampValueWei,
+        ...(stampValueWei > 0n ? { stampNetwork: this.handNetwork } : {}),
         settled: () => {
           this.sending = false
         },
@@ -1065,10 +1108,11 @@ export default defineComponent({
       const built = buildAccept({
         state,
         spendableWei: this.balance,
-        reserveWei: HAND_FEE_RESERVE_WEI,
+        reserveWei: this.feeReserve,
         seed,
         wantedMaxBetWei: this.amountWei ?? undefined,
         minBetWei: this.offeredMinimum,
+        paymentNetwork: this.handNetwork,
       })
       if ('error' in built) return
       // The seed is kept before its commitment leaves this device.
@@ -1115,6 +1159,7 @@ export default defineComponent({
 <style scoped>
 .blackjack-hand {
   min-width: min(220px, 100%);
+  margin-bottom: 8px;
 }
 
 /* The outcome and what was paid: the two lines a player looks for. */

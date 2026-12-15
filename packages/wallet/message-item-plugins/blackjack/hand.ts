@@ -21,6 +21,10 @@
  * follows what it can cover), so the app bets only on a chat's newest offer, and a dealer may
  * still return a bet outside its limits as they stand when it deals (`refundBetStep`).
  */
+import {
+  blackjackPaymentNetwork,
+  isBlackjackPaymentNetwork,
+} from './payment-network'
 import type { BlackjackHandV3Item } from '@frank/codec'
 
 import { Card, handValue } from './deck'
@@ -235,6 +239,7 @@ export function buildChallenge(input: {
   maxBetWei: bigint
   /** The smallest bet a dealer takes; a dealer's offer names it. Ignored for a player. */
   minBetWei?: bigint
+  paymentNetwork?: string
   spendableWei: bigint
   reserveWei: bigint
   /** Required when `role` is dealer. */
@@ -256,6 +261,7 @@ export function buildChallenge(input: {
     action: 'challenge' as const,
     seq: 0,
     maxBetWei: input.maxBetWei.toString(),
+    ...(input.paymentNetwork ? { paymentNetwork: input.paymentNetwork } : {}),
   }
   if (input.role === 'player') return { item: { ...base, role: 'player' } }
   if (!input.seed) throw new Error('a dealer challenge needs a seed')
@@ -281,6 +287,7 @@ export function buildAccept(input: {
   seed: string
   wantedMaxBetWei?: bigint
   minBetWei?: bigint
+  paymentNetwork?: string
 }): { item: HandItem } | { error: HandMoneyError } {
   const own = maxDealerBetWei(input.spendableWei, input.reserveWei)
   let max = input.state.maxBetWei < own ? input.state.maxBetWei : own
@@ -301,6 +308,7 @@ export function buildAccept(input: {
       ...chained(input.state),
       action: 'accept',
       maxBetWei: max.toString(),
+      ...(input.paymentNetwork ? { paymentNetwork: input.paymentNetwork } : {}),
       ...(input.minBetWei !== undefined
         ? { minBetWei: input.minBetWei.toString() }
         : {}),
@@ -352,7 +360,17 @@ export function soleHandItem(
     (item): item is HandItem => item.type === 'blackjack-hand',
   )
   // The codec only produces well-formed game ids; anything else is not a hand item at all.
-  return hand.length === 1 && isGameId(hand[0].gameId) ? hand[0] : undefined
+  if (hand.length !== 1 || !isGameId(hand[0].gameId)) return undefined
+  const item = hand[0]
+  if (item.action !== 'challenge' && item.action !== 'accept') return item
+  const networks = items.filter(isBlackjackPaymentNetwork)
+  if (networks.length === 0) return item
+  if (networks.length !== 1) return undefined
+  try {
+    return { ...item, paymentNetwork: blackjackPaymentNetwork(networks[0].value) }
+  } catch {
+    return undefined
+  }
 }
 
 /** The hand event a message carries: none, or exactly one. */

@@ -6,6 +6,7 @@
  * Only this file imports the plugins. Wallet send, receive and custody code takes a
  * `MessageItemRegistry` (`@frank/cashweb/message-items/registry`) and never imports from here or from a plugin directory.
  */
+import { BLACKJACK_PAYMENT_NETWORK, initBlackjackPaymentNetworkPlugin } from "./blackjack/payment-network";
 import { initBlackjackHandPlugin } from "./blackjack-hand/plugin";
 import { initBlackjackMovePlugin } from "./blackjack-move/plugin";
 import { initCalendarInvitePlugin } from "./calendar-invite/plugin";
@@ -95,6 +96,7 @@ export const DEFAULT_MESSAGE_ITEM_PLUGINS: ReadonlyArray<
   ["raffle", initRafflePlugin],
   ["blackjack-move", initBlackjackMovePlugin],
   ["blackjack-hand", initBlackjackHandPlugin],
+  [BLACKJACK_PAYMENT_NETWORK, initBlackjackPaymentNetworkPlugin],
   ["rps", initRpsPlugin],
   ["dice", initDicePlugin],
   ["liars-dice", initLiarsDicePlugin],

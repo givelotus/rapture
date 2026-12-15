@@ -540,6 +540,8 @@ export interface DirectMessageClient {
     paymentOperationId?: string;
     /** Raw native-chain value attached as the mandatory stamp payment. */
     stampValue?: bigint;
+    /** When supplied, sign a new paid message only on this exact payment network. */
+    expectedStampNetwork?: string;
     onPreparationProgress?: (
       progress: DirectMessagePreparationProgress
     ) => void;

@@ -25,6 +25,7 @@ import {
   entropyChain,
 } from '@frank/wallet/message-item-plugins/blackjack/entropy'
 import enUS from '../../../i18n/en-us'
+import { registryAmountAdapter } from '../../../utils/chain-amount'
 import {
   HAND_FEE_RESERVE_WEI,
   loadSeed,
@@ -49,12 +50,20 @@ const mockFloor = ref(5n)
 jest.mock('../../../composables/useBalance', () => ({
   useBalance: () => ({ balance: mockBalance }),
 }))
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MON',
-    toDisplayAmount: (n: bigint) => n.toString(),
-    fromDisplayAmount: (s: string) => BigInt(s),
-  },
+const mockEvmCurrency = {
+  kind: 'evm',
+  chainIdentifier: 'monad-testnet',
+  unit: 'MON',
+  toDisplayAmount: (n: bigint) => n.toString(),
+  fromDisplayAmount: (s: string) => BigInt(s),
+}
+const mockStampCurrency = ref(mockEvmCurrency)
+const mockLotusBalance = ref<bigint | null>(null)
+jest.mock('../../../composables/useStampCurrency', () => ({
+  useStampCurrency: () => ({
+    stampCurrency: mockStampCurrency,
+    lotusBalanceAtomic: mockLotusBalance,
+  }),
 }))
 
 const stubs: Record<string, any> = Object.fromEntries(
@@ -112,12 +121,14 @@ type Row = {
   stamp?: bigint
   digest?: string
   status?: string
+  stampNetwork?: string
 }
 const toMessage = (row: Row) => ({
   outbound: row.outbound,
   status: row.status ?? 'confirmed',
   items: [{ type: 'blackjack-hand', gameId: GAME, ...row.item }],
   stampValueWei: row.stamp ?? 10n,
+  stampNetwork: row.stampNetwork,
   payloadDigest: row.digest ?? `m${++n}`,
 })
 /** The fold of a list of stored messages, as the component computes it. */
@@ -248,7 +259,14 @@ const HIT_SEED = seedForMoves(['hit', 'stand'])
 async function mountLast(
   messages: ReturnType<typeof toMessage>[],
   index = messages.length - 1,
+  bindOffer = true,
 ) {
+  if (bindOffer && messages[0].items[0].action === 'challenge') {
+    messages[0].items[0] = {
+      ...messages[0].items[0],
+      paymentNetwork: mockStampCurrency.value.chainIdentifier,
+    }
+  }
   store.activeConversation = { messages }
   const wrapper = mount(ChatMessageBlackjack as never, {
     props: {
@@ -271,12 +289,58 @@ const button = (wrapper: Awaited<ReturnType<typeof mountLast>>, id: string) =>
   wrapper.find(`[data-testid="blackjack-${id}"]`)
 
 beforeEach(() => {
+  mockStampCurrency.value = mockEvmCurrency
+  mockLotusBalance.value = null
   store.activeConversation = { messages: [] }
   mockBalance.value = RESERVE + 100_000n
   mockFloor.value = 5n
 })
 
 describe('the player', () => {
+  it('prices a Lotus dealer offer and submits the bet using Lotus atoms', async () => {
+    const lotus = registryAmountAdapter('lotus-testnet')!
+    mockStampCurrency.value = {
+      ...lotus,
+      kind: 'lotus',
+      chainIdentifier: 'lotus-testnet',
+    }
+    mockBalance.value = 0n
+    mockLotusBalance.value = 1_000_000n
+    const wrapper = await mountLast(hand(false, WIN, 0n, []))
+    expect(button(wrapper, 'bet').text()).toContain('0.00001 tXPI')
+    await button(wrapper, 'change-bet').trigger('click')
+    await wrapper
+      .find('[data-testid="blackjack-bet-amount"] input')
+      .setValue('0.0004')
+    await button(wrapper, 'bet').trigger('click')
+    expect(followUp(wrapper)[0]?.stampValueWei).toBe(400n)
+  })
+
+  it('does not reinterpret a Lotus challenge after switching to Monad', async () => {
+    const lotus = registryAmountAdapter('lotus-testnet')!
+    mockStampCurrency.value = {
+      ...lotus,
+      kind: 'lotus',
+      chainIdentifier: 'lotus-testnet',
+    }
+    mockLotusBalance.value = 1_000_000n
+    const wrapper = await mountLast(hand(false, WIN, 0n, []))
+    mockStampCurrency.value = mockEvmCurrency
+    await flushPromises()
+    expect(wrapper.get('[data-testid="blackjack-line"]').text()).toContain(
+      'tXPI',
+    )
+    expect(button(wrapper, 'bet').attributes('disabled')).toBeDefined()
+    await button(wrapper, 'bet').trigger('click')
+    expect(followUp(wrapper)).toEqual([])
+  })
+
+  it('requires a fresh offer if a legacy challenge never named its network', async () => {
+    const wrapper = await mountLast(hand(false, WIN, 0n, []), 0, false)
+    expect(wrapper.text()).toContain('Ask for a new challenge')
+    expect(button(wrapper, 'bet').attributes('disabled')).toBeDefined()
+  })
+
   it('bets from the challenge bubble: the amount is the stamp of the bet message', async () => {
     const wrapper = await mountLast(hand(false, WIN, 0n, []))
     expect(wrapper.find('[data-testid="blackjack-line"]').text()).toContain(
@@ -313,6 +377,7 @@ describe('the player', () => {
           },
         ],
         stampValueWei: 400n,
+        stampNetwork: 'monad-testnet',
         settled: expect.any(Function),
       },
     ])

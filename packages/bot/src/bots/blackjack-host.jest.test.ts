@@ -284,6 +284,7 @@ describe("blackjack dealer behind the bot host", () => {
     await deliver(inbound([bet], BET, BET));
 
     expect(mockReconcileAttempts).toHaveBeenCalledWith({
+      lotusStampPayerForNetwork: expect.any(Function),
       wallet: expect.objectContaining({ identity: expect.anything() }),
       payloadDigests: [],
     });

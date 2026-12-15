@@ -858,6 +858,20 @@ describe('amounts', () => {
     expect(awaitedRole(table.state)).toBeUndefined()
   })
 
+  it('accepts a refund only on the bound hand network', () => {
+    const table = open('dealer', seeds.win)
+    const state = { ...table.state!, paymentNetwork: 'lotus-testnet' }
+    const item = refundBetStep(state)!.item
+    const event: HandEvent = {
+      item, from: table.dealer, to: table.player, stampWei: WAGER, digest: digest(),
+    }
+    const foreign = applyHandEvent(state, { ...event, stampNetwork: 'lotus-regtest' })
+    expect(foreign.error).toBe('bad-amount')
+    expect(foreign.state).toBe(state)
+    const matching = applyHandEvent(state, { ...event, stampNetwork: 'lotus-testnet' })
+    expect(matching.state).toMatchObject({ phase: 'refunded', refundedWei: WAGER })
+  })
+
   it('rejects a refund that names nothing owed, and one from the player', () => {
     const table = open('dealer', seeds.win)
     expect(table.send(table.dealer, table.next({ action: 'refund', ref: 'c'.repeat(64) }), WAGER).error).toBe('bad-ref')

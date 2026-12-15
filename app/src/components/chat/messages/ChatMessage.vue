@@ -268,9 +268,10 @@
                         :sender-address="message.senderAddress"
                       />
                       <chat-message-blackjack
-                        v-else-if="item.type == 'blackjack-hand'"
-                        :item="item"
+                        v-else-if="item.type == 'blackjack-hand' && blackjackItem"
+                        :item="blackjackItem"
                         :address="address"
+                        :stamp-network="messageStampNetwork"
                         :payload-digest="payloadDigest"
                         @sendFollowUp="handleSendFollowUp"
                         @retry="resend()"
@@ -475,6 +476,8 @@
 </template>
 
 <script lang="ts">
+import { soleHandItem } from '@frank/wallet/message-item-plugins/blackjack/hand'
+import { isBlackjackPaymentNetwork } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
 import { computed, defineComponent, PropType } from 'vue'
 import {
@@ -794,6 +797,7 @@ export default defineComponent({
     handleSendFollowUp(payload: {
       items: MessageItem[]
       stampValueWei?: bigint
+      stampNetwork?: string
       settled?: (sent: boolean) => void
     }) {
       this.$emit('sendFollowUp', payload)
@@ -1066,10 +1070,15 @@ export default defineComponent({
       const color = this.attribution?.sender.color
       return color ? { color: readableKeyColor(color, isDarkTheme.value) } : {}
     },
+    blackjackItem() {
+      return soleHandItem(this.message.items)
+    },
     /** The items as shown, each with its index in `message.items`: consecutive text items are
      * one text. */
     displayedItems(): { item: MessageItem; index: number }[] {
-      return joinConsecutiveTextItemsIndexed(this.message.items)
+      return joinConsecutiveTextItemsIndexed(this.message.items).filter(
+        ({ item }) => !isBlackjackPaymentNetwork(item),
+      )
     },
     // This message's pictures that passed vetting, by position among its image items.
     shownAttachments(): ChatImageAttachment[] {
@@ -1248,12 +1257,17 @@ export default defineComponent({
       const parsed = new Date(timestamp)
       return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString()
     },
-    stampAmountAdapter() {
-      const network = this.message.stampNetwork ??
+    messageStampNetwork(): string | undefined {
+      return this.message.stampNetwork ??
         this.message.stampPayments?.find(payment => payment.network)?.network
-      return network ? registryAmountAdapter(network) : activeChain
+    },
+    stampAmountAdapter() {
+      return this.messageStampNetwork
+        ? registryAmountAdapter(this.messageStampNetwork)
+        : activeChain
     },
     stampAmount() {
+      if (this.message.stampValueWei === 0n && !this.messageStampNetwork) return ''
       if (this.message.stampValueWei !== undefined) {
         if (!this.stampAmountAdapter) return ''
         const amount = formatDisplayAmount(
@@ -1292,6 +1306,7 @@ export default defineComponent({
     },
     /** Every digit of the stamp, shown on hover; the bubble shows the shortened amount. */
     stampAmountExact(): string {
+      if (this.message.stampValueWei === 0n && !this.messageStampNetwork) return ''
       if (this.message.stampValueWei !== undefined)
         return this.stampAmountAdapter
           ? formatRawAmount(this.stampAmountAdapter, this.message.stampValueWei)

@@ -183,6 +183,8 @@ export interface Owed {
   awaitsFor?: string;
   /** True: there is nothing to say unless there is money to return (a late refund). */
   onlyWithValue?: boolean;
+  /** A foreign receipt may require its original wallet to recover the proof. */
+  retainUnverified?: true;
   /** How many times an operator has sent this again after an attempt failed: each is a new
    * message to the wallet. */
   tries?: number;
@@ -200,7 +202,8 @@ function isOwedRoot(value: unknown): boolean {
     optionalString("paymentNetwork") &&
     (row.awaits === undefined || Array.isArray(row.awaits)) &&
     (row.tries === undefined || (typeof row.tries === "number" && Number.isSafeInteger(row.tries) && row.tries >= 0)) &&
-    (row.onlyWithValue === undefined || typeof row.onlyWithValue === "boolean");
+    (row.onlyWithValue === undefined || typeof row.onlyWithValue === "boolean") &&
+    (row.retainUnverified === undefined || row.retainUnverified === true);
 }
 function parseOwed(value: string): Owed {
   return parseMessageRecord(value, isOwedRoot, path => path.startsWith("items.")) as Owed;
@@ -217,6 +220,7 @@ interface Pending {
   peer: string;
   conversationId?: string;
   payments: Payment[];
+  paymentNetwork?: string;
   sinceMs: number;
 }
 
@@ -252,10 +256,12 @@ export interface OwedEntry {
   conversationId?: string;
   items: MessageItem[];
   valueWei?: bigint;
+  paymentNetwork?: string;
   /** Needs `awaitsFor`: the digest of the message these transfers came with. */
   awaits?: Payment[];
   awaitsFor?: string;
   onlyWithValue?: boolean;
+  retainUnverified?: true;
 }
 
 export class Outbox {
@@ -322,6 +328,7 @@ export class Outbox {
             peer: message.peerAddress,
             conversationId: message.conversationId,
             payments,
+            paymentNetwork: ctx.paymentChainIdentifier,
             sinceMs: Date.now(),
           };
           await ctx.state.batch([
@@ -365,6 +372,7 @@ export class Outbox {
         peer: message.peerAddress,
         conversationId: message.conversationId,
         payments,
+        paymentNetwork: ctx.paymentChainIdentifier,
         sinceMs: Date.now(),
       };
       await ctx.state.batch([
@@ -428,18 +436,20 @@ export class Outbox {
       ];
       for (const [id, entry] of entries) {
         if (index.owed.includes(id) || (await this.known(ctx, id))) continue;
+        const paymentNetwork = entry.paymentNetwork ?? ctx.paymentChainIdentifier;
         const owed: Owed = {
           to: entry.to,
           conversationId: entry.conversationId,
           items: entry.items,
           valueWei: (entry.valueWei ?? 0n).toString(),
-          ...(((entry.valueWei ?? 0n) > 0n || entry.awaits?.length) && ctx.paymentChainIdentifier
-            ? { paymentNetwork: ctx.paymentChainIdentifier }
+          ...(((entry.valueWei ?? 0n) > 0n || entry.awaits?.length) && paymentNetwork
+            ? { paymentNetwork }
             : {}),
           ...(entry.awaits?.length && entry.awaitsFor
             ? { awaits: entry.awaits, awaitsFor: entry.awaitsFor }
             : {}),
           ...(entry.onlyWithValue ? { onlyWithValue: true } : {}),
+          ...(entry.retainUnverified ? { retainUnverified: true } : {}),
           sinceMs: Date.now(),
         };
         index.owed.push(id);
@@ -614,6 +624,8 @@ export class Outbox {
         continue;
       }
       const pending = JSON.parse(raw) as Pending;
+      if (pending.paymentNetwork && pending.paymentNetwork !== ctx.paymentChainIdentifier)
+        continue;
       const received = await confirm(digest, pending.payments, ctx, 0);
       if (received.confirmedWei === 0n && received.unconfirmed.length === 0) {
         await this.keep(ctx, digest);
@@ -691,7 +703,8 @@ export class Outbox {
           ctx,
           0
         );
-        if (received.unconfirmed.length && !expired) return;
+        if (received.unconfirmed.length && (!expired || owed.retainUnverified))
+          return;
         // Fixed before the first send: the value never changes between attempts.
         value += received.confirmedWei;
         owed.valueWei = value.toString();

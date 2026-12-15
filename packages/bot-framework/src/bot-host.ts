@@ -2384,6 +2384,7 @@ export class FrankBotHost {
                   txHash: payment.txHash,
                   destinationAddress: payment.destinationAddress,
                   valueWei: payment.valueWei.toString(),
+                  ...(payment.network === undefined ? {} : { network: payment.network }),
                 }))
               ))
             )
@@ -2957,6 +2958,7 @@ export class FrankBotHost {
             txHash: payment.txHash,
             destinationAddress: payment.destinationAddress,
             valueWei: BigInt(payment.valueWei),
+            ...(payment.network === undefined ? {} : { network: payment.network }),
           })),
         },
         instance.context

@@ -978,7 +978,7 @@ describe('Chat.vue blackjack challenge', () => {
       role: 'player',
       maxBetWei: 1_000n,
     })
-    const [item] = self.sendFollowUpItems.mock.calls[0][0].items
+    const [item, network] = self.sendFollowUpItems.mock.calls[0][0].items
     expect(item).toEqual({
       type: 'blackjack-hand',
       gameId: item.gameId,
@@ -986,6 +986,11 @@ describe('Chat.vue blackjack challenge', () => {
       seq: 0,
       role: 'player',
       maxBetWei: '1000',
+    })
+    expect(network).toMatchObject({
+      type: 'application',
+      itemType: 'blackjack-payment-network',
+      value: 'monad-testnet',
     })
     expect(loadSeed('0xMe', '0xDealer', item.gameId)).toBeUndefined()
   })
