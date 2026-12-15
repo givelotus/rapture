@@ -38,11 +38,7 @@ export function buildSafariApp(argv = process.argv.slice(2)) {
 
   runOrExit(
     process.execPath,
-    [
-      path.join(__dirname, 'build-extension.mjs'),
-      '--target=safari',
-      ...argv,
-    ],
+    [path.join(__dirname, 'build-extension.mjs'), '--target=safari', ...argv],
     process.env,
   )
 

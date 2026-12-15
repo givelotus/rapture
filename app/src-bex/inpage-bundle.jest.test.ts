@@ -221,7 +221,9 @@ it('resolves Safari app name and bundle identifier from the active brand', () =>
     [
       '--input-type=module',
       '-e',
-      `import { resolveSafariAppConfig } from ${JSON.stringify(safariScriptUrl)};
+      `import { resolveSafariAppConfig } from ${JSON.stringify(
+        safariScriptUrl,
+      )};
        const frank = resolveSafariAppConfig({});
        const rapture = resolveSafariAppConfig({ APP_BRAND: 'rapture' });
        process.stdout.write(JSON.stringify({
