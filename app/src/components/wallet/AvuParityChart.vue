@@ -7,7 +7,11 @@
       >
         {{ t('walletPanel.priceHistoryTitle', { symbol: quoteUnit }) }}
       </h2>
-      <div class="text-h5 text-weight-bold" data-test="metric-value-token-rate">
+      <div
+        v-if="tokenPriceSeries"
+        class="text-h5 text-weight-bold"
+        data-test="metric-value-token-rate"
+      >
         {{ currentRate || t('walletPanel.avuUnavailable') }}
       </div>
       <div
@@ -19,7 +23,7 @@
       </div>
     </header>
 
-    <div class="denomination-controls q-mb-sm">
+    <div v-if="tokenPriceSeries" class="denomination-controls q-mb-sm">
       <div
         class="denomination-btn-toggle row items-center"
         role="group"
@@ -40,7 +44,7 @@
         />
       </div>
     </div>
-    <div class="timeframe-controls-section q-mb-md">
+    <div v-if="tokenPriceSeries" class="timeframe-controls-section q-mb-md">
       <div class="row items-center q-gutter-x-xs">
         <div class="timeframe-pill-track">
           <div
@@ -81,6 +85,7 @@
     </div>
 
     <UiCard
+      v-if="columns.length"
       bordered
       flat
       class="chart-canvas-card q-pa-sm"
@@ -290,6 +295,14 @@
         {{ dataNote }}
       </div>
     </UiCard>
+    <p
+      v-else
+      class="text-body2 chart-muted q-ma-none"
+      role="status"
+      data-test="chart-data-note"
+    >
+      {{ dataNote }}
+    </p>
     <div
       v-if="priceSource && denomination !== 'gold'"
       class="text-caption chart-muted q-mt-sm"
@@ -302,6 +315,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
+import { getChainRegistryEntry } from '@frank/wallet/chain'
 import { UiButton, UiCard } from 'src/components/ui'
 import { isDarkTheme } from 'src/utils/theme'
 import {
@@ -324,9 +338,10 @@ import {
   type SupportedAsset,
 } from '@frank/wallet/oracle'
 
-const props = withDefaults(defineProps<{ selectedWallet?: string }>(), {
-  selectedWallet: 'monad',
-})
+const props = withDefaults(
+  defineProps<{ selectedWallet?: string; chainIdentifier?: string }>(),
+  { selectedWallet: 'monad' },
+)
 
 const oracle = useSafeOracleStore()
 const t = useTranslate()
@@ -431,20 +446,33 @@ watch(
 
 // ---- The coin whose wallet is open ---------------------------------------------------
 
+const selectedChain = computed(() =>
+  getChainRegistryEntry(props.chainIdentifier ?? props.selectedWallet),
+)
 const asset = computed(
-  () => (props.selectedWallet || 'monad').toLowerCase() as SupportedAsset,
-)
-const unit = computed(
   () =>
-    UNIT_RATE_ASSET_METRICS[asset.value] ?? {
-      symbol: `1 ${asset.value.toUpperCase()}`,
-      multiplier: 1,
-    },
+    (selectedChain.value?.kind ??
+      props.selectedWallet.toLowerCase()) as SupportedAsset,
 )
-const tokenPriceSeries = computed(() => {
-  const id = priceAssetId(asset.value)
-  return id ? seriesName('price', id) : ''
+const unit = computed(() => {
+  const chain = selectedChain.value
+  const displayUnit = chain?.unit ?? asset.value.toUpperCase()
+  return (
+    (!chain?.isTestnet && UNIT_RATE_ASSET_METRICS[asset.value]) || {
+      symbol: `1 ${displayUnit}`,
+      multiplier: 1,
+    }
+  )
 })
+const tokenPriceSeries = computed(() => {
+  // The market series belongs to one network. A test wallet cannot borrow another network's price.
+  const id = priceAssetId(asset.value)
+  const networkId = selectedChain.value?.id ?? props.chainIdentifier
+  return id && (!networkId || id === networkId) ? seriesName('price', id) : ''
+})
+const valuesAreTestnet = computed(
+  () => selectedChain.value?.isTestnet ?? oracle.valuesAreTestnet,
+)
 
 const quoteUnit = computed(() =>
   unit.value.multiplier === 1
@@ -489,6 +517,7 @@ function formatGold(value: number): string {
   })} oz`
 }
 const currentRate = computed(() => {
+  if (!tokenPriceSeries.value) return ''
   if (denomination.value === 'gold') {
     const now = Math.floor(Date.now() / 1000)
     const price = valueAt(
@@ -500,12 +529,12 @@ const currentRate = computed(() => {
     const value = (price[1] / gold[1]) * unit.value.multiplier
     if (!Number.isFinite(value) || value <= 0) return ''
     const rate = `${unit.value.symbol} ≈ ${formatGold(value)}`
-    return oracle.valuesAreTestnet
+    return valuesAreTestnet.value
       ? t('walletPanel.avuTestnetValue', { rate })
       : rate
   }
   if (denomination.value === 'hash')
-    return oracle.formatUnitRate?.(asset.value) ?? ''
+    return oracle.formatUnitRate?.(asset.value, valuesAreTestnet.value) ?? ''
   const price = valueAt(
     inputs.value?.series[tokenPriceSeries.value]?.points,
     Math.floor(Date.now() / 1000),
@@ -516,11 +545,12 @@ const currentRate = computed(() => {
       : undefined
   if (value === undefined || !Number.isFinite(value) || value <= 0) return ''
   const rate = `${unit.value.symbol} ≈ ${formatAvu(value)}`
-  return oracle.valuesAreTestnet
+  return valuesAreTestnet.value
     ? t('walletPanel.avuTestnetValue', { rate })
     : rate
 })
 const currentNote = computed(() => {
+  if (!tokenPriceSeries.value) return ''
   if (denomination.value === 'gold') {
     const gold = goldAt(inputs.value, Math.floor(Date.now() / 1000))
     const age = Math.max(
@@ -836,7 +866,7 @@ const columns = computed<Column[]>(() => {
 const hovered = ref<Column | null>(null)
 const dragFrom = ref<{ pointerId: number; x: number; at: number } | null>(null)
 const pointerX = ref<number | null>(null)
-watch([selectedRange, asset, denomination], () => {
+watch([selectedRange, selectedChain, asset, denomination], () => {
   hovered.value = null
   cancelDrag()
   zoom.value = null
@@ -932,6 +962,8 @@ const inspectedCells = computed(() => {
 
 /** Missing or single observations never become a substitute series or a fabricated line. */
 const dataNote = computed(() => {
+  if (!tokenPriceSeries.value)
+    return t('walletPanel.priceHistoryUnavailable', { symbol: quoteUnit.value })
   if (denomination.value === 'gold' && columns.value.length === 0)
     return t('walletPanel.priceHistoryGoldUnavailable')
   if (!inputs.value) return t('walletPanel.chartNoteNoFeed')
@@ -967,7 +999,7 @@ const dataNote = computed(() => {
     parts.push(t('walletPanel.avuHashEstimated'))
   if (series.value.some(line => line.points.some(point => point.feesExcluded)))
     parts.push(t('walletPanel.avuFeesExcluded'))
-  if (oracle.valuesAreTestnet) parts.push(t('walletPanel.chartNoteTestnet'))
+  if (valuesAreTestnet.value) parts.push(t('walletPanel.chartNoteTestnet'))
   return parts.join(' ')
 })
 
@@ -976,6 +1008,7 @@ const dataNote = computed(() => {
 // data is there.
 useOracleHistory(
   () => {
+    if (!tokenPriceSeries.value) return null
     const range = timeRange.value
     const window = zoom.value
     if (!window) return { since: rangeStart.value, step: range.step }
@@ -994,7 +1027,7 @@ useOracleHistory(
 // full-range request above and also ask for recent observations at hourly resolution.
 // 30 days is at most 720 steps, within the feed's range bound. No timestamp is invented.
 useOracleHistory(() =>
-  timeRange.value.step > 3600 && !zoom.value
+  tokenPriceSeries.value && timeRange.value.step > 3600 && !zoom.value
     ? {
         since: Math.max(
           rangeStart.value,

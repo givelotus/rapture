@@ -178,6 +178,9 @@ test('updates the reserved native balance line without adding rows or hiding a w
   await flushPromises()
   expect(row.get('[data-test="wallet-balance"]').element).toBe(balance)
   expect(row.get('[data-test="wallet-balance"]').text()).toBe('1.2345 MONT')
+  const balanceText = row.get('.wallet-row-balance-text').element
+  const statusSlot = row.get('.wallet-row-balance-status').element
+  expect(balanceText.nextElementSibling).toBe(statusSlot)
   expect(row.find('[data-test="monad-balance-stale-indicator"]').exists()).toBe(
     false,
   )
@@ -188,6 +191,8 @@ test('updates the reserved native balance line without adding rows or hiding a w
   }
   await flushPromises()
   expect(row.get('[data-test="wallet-balance"]').element).toBe(balance)
+  expect(row.get('.wallet-row-balance-status').element).toBe(statusSlot)
+  expect(row.get('.wallet-row-balance-text').element).toBe(balanceText)
   expect(row.get('[data-test="wallet-balance"]').text()).toBe('1.2345 MONT')
   expect(row.get('[data-test="wallet-balance"]').attributes('title')).toContain(
     'Last known balance — refresh failed.',

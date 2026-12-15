@@ -59,15 +59,17 @@
                   :title="nativeBalanceTitle(wallet.id)"
                   :aria-label="nativeBalanceTitle(wallet.id)"
                 >
-                  <span class="wallet-row-balance-text ellipsis">
+                  <span class="wallet-row-balance-text ellipsis">{{
+                    nativeBalance(wallet.id)
+                  }}</span>
+                  <span class="wallet-row-balance-status" aria-hidden="true">
                     <UiIcon
                       v-if="isBalanceStale(wallet.id)"
                       name="history"
                       size="14px"
-                      class="q-mr-xs"
                       aria-hidden="true"
                       :data-test="`${wallet.id}-balance-stale-indicator`"
-                    />{{ nativeBalance(wallet.id) }}
+                    />
                   </span>
                 </span>
               </span>
@@ -147,15 +149,20 @@
                       :title="nativeBalanceTitle(wallet.id)"
                       :aria-label="nativeBalanceTitle(wallet.id)"
                     >
-                      <span class="wallet-row-balance-text ellipsis">
+                      <span class="wallet-row-balance-text ellipsis">{{
+                        nativeBalance(wallet.id)
+                      }}</span>
+                      <span
+                        class="wallet-row-balance-status"
+                        aria-hidden="true"
+                      >
                         <UiIcon
                           v-if="isBalanceStale(wallet.id)"
                           name="history"
                           size="14px"
-                          class="q-mr-xs"
                           aria-hidden="true"
                           :data-test="`${wallet.id}-balance-stale-indicator`"
-                        />{{ nativeBalance(wallet.id) }}
+                        />
                       </span>
                     </span>
                   </span>
@@ -421,6 +428,11 @@ function openBackup() {
 .wallet-row-balance-text {
   min-width: 0;
   flex: 0 1 auto;
+}
+.wallet-row-balance-status {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 14px;
 }
 .wallet-row-status-indicator {
   flex-shrink: 0;

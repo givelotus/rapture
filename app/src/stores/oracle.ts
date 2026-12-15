@@ -287,9 +287,13 @@ export const useOracleStore = defineStore('oracle', {
 
     /** Adds the testnet marker and, once stale, the age to a figure. */
     marked() {
-      return (asset: SupportedAsset, figure: string): string => {
+      return (
+        asset: SupportedAsset,
+        figure: string,
+        valuesAreTestnet?: boolean,
+      ): string => {
         let line = figure
-        if (this.valuesAreTestnet) {
+        if (valuesAreTestnet ?? this.valuesAreTestnet) {
           line = translate('walletPanel.avuTestnetValue', { rate: line })
         }
         const age = this.valueStaleAgeMs(asset)
@@ -305,7 +309,7 @@ export const useOracleStore = defineStore('oracle', {
 
     /** "1 SOL ≈ 1.31 kAVU", marked like any other figure. Empty with no rate. */
     formatUnitRate(state) {
-      return (asset: SupportedAsset): string => {
+      return (asset: SupportedAsset, valuesAreTestnet?: boolean): string => {
         const rate = state.current.rates[asset]
         if (!isPositive(rate)) return ''
         const metric = UNIT_RATE_ASSET_METRICS[asset] ?? {
@@ -315,6 +319,7 @@ export const useOracleStore = defineStore('oracle', {
         return this.marked(
           asset,
           `${metric.symbol} ≈ ${formatAvu(rate * metric.multiplier)}`,
+          valuesAreTestnet,
         )
       }
     },
