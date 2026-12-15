@@ -1,26 +1,10 @@
 /** @jest-environment node */
-// Where the chat composer sits on a wide screen. Since #1714 the composer (`UiFooter
-// .chat-footer`) is in the chat column's flow rather than fixed, so the iOS keyboard
-// lifts it with the column; the composer must still start where the conversation pane
-// starts via `--frank-drawer-offset`, never widened under the conversation list.
-//
-// jsdom cannot lay out, so this pins the two halves of the placement: MainLayout publishes the
-// open drawer's width as `--frank-drawer-offset` on wide screens (0 on phones, where the drawer
-// overlays), and the composer's own box is moved past it by a margin, never widened under it.
+// The layout shell already reserves space for the open drawer. The in-flow footer
+// shares the conversation's horizontal bounds and moves with the mobile keyboard.
 import fs from 'fs'
 import path from 'path'
 import * as sass from 'sass'
 import { parse } from '@vue/compiler-sfc'
-
-// Only MainLayout's computed is exercised; nothing is mounted.
-let mockMobile = false
-jest.mock('vue-router', () => ({ useRoute: jest.fn(), useRouter: jest.fn() }))
-jest.mock('../components/panels/LeftDrawer.vue', () => ({}))
-jest.mock('../utils/platform', () => ({
-  getPlatformInfo: () => ({ mobile: mockMobile }),
-}))
-
-import MainLayout from '../layouts/MainLayout.vue'
 
 const SRC = path.join(__dirname, '..')
 
@@ -53,52 +37,13 @@ function composerFooterDecls(css: string): Record<string, string> {
   return decls
 }
 
-const layoutVars = (MainLayout as any).computed.layoutVarsStyle as (
-  this: Record<string, unknown>,
-) => Record<string, string>
-
-it('wide screens publish the open drawer width as the composer offset; phones publish none', () => {
-  mockMobile = false
-  expect(
-    layoutVars.call({
-      myDrawerOpen: true,
-      screenWidth: 1280,
-      drawerWidth: 325,
-    }),
-  ).toEqual({
-    '--frank-drawer-offset': '325px',
-    '--frank-bottom-nav-inset': '0px',
-  })
-  expect(
-    layoutVars.call({
-      myDrawerOpen: false,
-      screenWidth: 1280,
-      drawerWidth: 325,
-    }),
-  ).toEqual({
-    '--frank-drawer-offset': '0px',
-    '--frank-bottom-nav-inset': '0px',
-  })
-  mockMobile = true
-  expect(
-    layoutVars.call({
-      myDrawerOpen: true,
-      screenWidth: 375,
-      drawerWidth: 325,
-    }),
-  ).toEqual({
-    '--frank-drawer-offset': '0px',
-    '--frank-bottom-nav-inset': 'max(8px, env(safe-area-inset-bottom, 0px))',
-  })
-  mockMobile = false
-})
-
-it('the composer box starts after the drawer (margin), not under it (full width + padding)', () => {
+it('keeps the composer in the conversation column without a second drawer offset', () => {
   const decls = composerFooterDecls(scopedCss(path.join(SRC, 'pages/Chat.vue')))
   expect(decls.position).toMatch(/^relative/)
-  expect(decls['margin-left']).toBe('var(--frank-drawer-offset, 0px)')
-  expect(decls.width).not.toMatch(/100%|100vw/)
-  expect(decls['padding-left'] ?? '').not.toMatch(/frank-drawer-offset/)
+  expect(decls.left).toMatch(/^auto/)
+  expect(decls.width).toMatch(/^auto/)
+  expect(decls['margin-left']).toBeUndefined()
+  expect(decls['padding-left']).toBeUndefined()
 })
 
 it('no global stylesheet re-places the composer footer', () => {

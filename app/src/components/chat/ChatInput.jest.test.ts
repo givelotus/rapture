@@ -872,6 +872,41 @@ describe('WebRTC call actions live in the menu and do not crowd the mobile input
   })
 })
 
+it('opens attachment submenus on mouse hover and lets the pointer cross into them', async () => {
+  const wrapper = mount(ChatInput, { global: globalOptions })
+  try {
+    const games = wrapper.get('[data-testid="games-submenu-item"]')
+    const docs = wrapper.get('[data-testid="more-actions-submenu-item"]')
+    const gameMenu = games.element.parentElement!
+    const docsMenu = docs.element.parentElement!
+    const items = wrapper.get('[data-testid="blackjack-menu-item"]').element
+      .parentElement!
+    const enter = (element: Element, type = 'mouse') =>
+      element.dispatchEvent(
+        Object.assign(new Event('pointerenter'), { pointerType: type }),
+      )
+    enter(games.element, 'touch')
+    await wrapper.vm.$nextTick()
+    expect(gameMenu.getAttribute('open')).toBe('false')
+    enter(games.element)
+    await wrapper.vm.$nextTick()
+    expect(gameMenu.getAttribute('open')).toBe('true')
+    games.element.dispatchEvent(
+      Object.assign(new Event('pointerleave'), { pointerType: 'mouse' }),
+    )
+    enter(items)
+    await new Promise(resolve => setTimeout(resolve, 220))
+    await wrapper.vm.$nextTick()
+    expect(gameMenu.getAttribute('open')).toBe('true')
+    enter(docs.element)
+    await wrapper.vm.$nextTick()
+    expect(gameMenu.getAttribute('open')).toBe('false')
+    expect(docsMenu.getAttribute('open')).toBe('true')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 describe('the group composer exposes conversation content capabilities', () => {
   it('keeps attachments and send while hiding direct payment and game controls', () => {
     const wrapper = mount(ChatInput, {

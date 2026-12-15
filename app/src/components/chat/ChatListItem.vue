@@ -40,47 +40,63 @@
         <div v-show="!compact" class="chat-list-text">
           <!-- Give the name its own line so account badges cannot consume it. -->
           <div class="chat-list-title" data-testid="chat-list-title">
-            <div class="chat-list-name-line">
-              <UiIcon
-                v-if="isEmail && isVerifiedGateway"
-                name="mail"
-                size="15px"
-                color="primary"
-                class="q-mr-xs"
-                data-testid="verified-email-icon"
-              />
-              <UiIcon
-                v-else-if="isEmail && !isVerifiedGateway"
-                name="warning"
-                size="15px"
-                color="warning"
-                class="q-mr-xs"
-                data-testid="unverified-email-icon"
-              />
-              <UiBadge
-                v-if="isEmail && !isVerifiedGateway"
-                color="warning"
-                text-color="dark"
-                outline
-                class="q-mr-xs text-caption"
-                data-testid="unverified-email-badge"
-              >
-                P2P
-              </UiBadge>
-              <div
-                class="chat-list-name text-weight-medium text-body2 ellipsis"
-                :title="titleName"
-              >
-                {{ titleName }}
+            <div class="chat-list-heading">
+              <div class="chat-list-name-line">
+                <UiIcon
+                  v-if="isEmail && isVerifiedGateway"
+                  name="mail"
+                  size="15px"
+                  color="primary"
+                  class="q-mr-xs"
+                  data-testid="verified-email-icon"
+                />
+                <UiIcon
+                  v-else-if="isEmail && !isVerifiedGateway"
+                  name="warning"
+                  size="15px"
+                  color="warning"
+                  class="q-mr-xs"
+                  data-testid="unverified-email-icon"
+                />
+                <UiBadge
+                  v-if="isEmail && !isVerifiedGateway"
+                  color="warning"
+                  text-color="dark"
+                  outline
+                  class="q-mr-xs text-caption"
+                  data-testid="unverified-email-badge"
+                >
+                  P2P
+                </UiBadge>
+                <div
+                  class="chat-list-name text-weight-medium text-body2 ellipsis"
+                  :title="titleName"
+                >
+                  {{ titleName }}
+                </div>
+                <UiIcon
+                  v-if="isMuted"
+                  name="notifications_off"
+                  size="xs"
+                  class="q-ml-xs text-muted"
+                  :title="$t('chatListMenu.mutedLabel')"
+                  data-testid="chat-muted-icon"
+                />
               </div>
-              <UiIcon
-                v-if="isMuted"
-                name="notifications_off"
-                size="xs"
-                class="q-ml-xs text-muted"
-                :title="$t('chatListMenu.mutedLabel')"
-                data-testid="chat-muted-icon"
-              />
+              <div
+                v-if="timestampParts.date"
+                class="chat-list-timestamp text-caption text-no-wrap"
+                :title="`${timestampParts.date} ${timestampParts.time}`"
+                data-testid="chat-timestamp"
+              >
+                <span data-testid="chat-timestamp-date">{{
+                  timestampParts.date
+                }}</span
+                >{{ ' '
+                }}<span data-testid="chat-timestamp-time">{{
+                  timestampParts.time
+                }}</span>
+              </div>
             </div>
             <account-badge
               v-if="effectiveAddress && !conversation?.topic && !isGroup"
@@ -100,33 +116,9 @@
           >
             {{ subject }}
           </div>
-          <div class="text-caption chat-list-preview">
-            {{ latestMessageBody }}
-          </div>
-        </div>
-        <template #side>
-          <div
-            v-show="!compact"
-            class="chat-list-metadata column items-end justify-start"
-            :class="{
-              'chat-list-metadata-unread':
-                !!effectiveNumUnread ||
-                !!effectiveScreenerStamp ||
-                hasUnreadMention,
-            }"
-          >
-            <div
-              v-if="timestampParts.date"
-              class="chat-list-timestamp text-caption text-no-wrap"
-              data-testid="chat-timestamp"
-            >
-              <span data-testid="chat-timestamp-date">{{
-                timestampParts.date
-              }}</span
-              >{{ ' '
-              }}<span data-testid="chat-timestamp-time">{{
-                timestampParts.time
-              }}</span>
+          <div class="chat-list-summary">
+            <div class="text-caption chat-list-preview">
+              {{ latestMessageBody }}
             </div>
             <div
               v-if="
@@ -134,7 +126,7 @@
                 !!effectiveScreenerStamp ||
                 hasUnreadMention
               "
-              class="chat-list-unread-chips"
+              class="chat-list-unread-chips chat-list-metadata"
             >
               <div
                 v-if="hasUnreadMention || !!effectiveNumUnread"
@@ -178,7 +170,7 @@
               />
             </div>
           </div>
-        </template>
+        </div>
       </UiListItem>
     </template>
 
@@ -734,6 +726,8 @@ export default defineComponent({
 <style scoped>
 /* Quasar's caption colour is a fixed dark grey, unreadable on the dark sidebar: follow the row. */
 .chat-list-preview {
+  flex: 1;
+  min-width: 0;
   color: inherit;
   opacity: 0.7;
   display: -webkit-box;
@@ -772,11 +766,19 @@ export default defineComponent({
   max-width: 100%;
 }
 
+.chat-list-heading,
+.chat-list-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
 .chat-list-name-line {
   display: flex;
   align-items: center;
   gap: 4px;
-  width: 100%;
+  flex: 1;
   min-width: 0;
 }
 
@@ -799,18 +801,6 @@ export default defineComponent({
   margin: 0;
 }
 
-.chat-list-metadata {
-  display: none;
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 0;
-  padding-left: 8px;
-}
-
-.chat-list-metadata-unread {
-  display: flex;
-}
-
 @container (max-width: 280px) {
   .chat-list-avatar {
     min-width: 40px;
@@ -821,9 +811,6 @@ export default defineComponent({
     height: 32px !important;
     font-size: 32px;
   }
-  .chat-list-metadata {
-    padding-left: 4px;
-  }
 }
 
 .chat-list-unread-chips {
@@ -831,7 +818,7 @@ export default defineComponent({
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  max-width: 100%;
+  max-width: 72px;
 }
 
 .chat-list-unread-row {
@@ -860,17 +847,11 @@ export default defineComponent({
 }
 
 @container (min-width: 240px) {
-  .chat-list-metadata {
-    display: flex;
-    flex-shrink: 0;
-  }
   .chat-list-timestamp {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-    flex-shrink: 0;
+    display: block;
+    max-width: 48%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 </style>

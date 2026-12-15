@@ -88,3 +88,39 @@
     display: block !important;
   }
 }
+
+/* Let search take the available space between the title and navigation. */
+@media (min-width: 768px) {
+  .VPNavBar .VPNavBarSearch {
+    min-width: 0;
+    padding-right: 16px;
+  }
+
+  .VPNavBar .VPNavBarSearch > :is(#local-search, #docsearch) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .VPNavBar .VPNavBarSearch .DocSearch-Button {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    justify-content: space-between;
+  }
+
+  .VPNavBar .DocSearch-Button-Container {
+    min-width: 0;
+  }
+
+  .VPNavBar .DocSearch-Button-Placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .VPNavBar .VPNavBarSearch {
+    margin-inline-start: auto;
+  }
+}

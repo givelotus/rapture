@@ -195,6 +195,7 @@
           dense
           borderless
           autogrow
+          :rows="1"
           :placeholder="$t('chatInput.placeHolder')"
           @focus="isInputFocused = true"
           @blur="isInputFocused = false"
@@ -323,11 +324,19 @@
                 <div class="chat-menu-divider q-my-xs" role="separator" />
 
                 <!-- Submenu: Payments & Docs (Invoices, Articles) -->
-                <UiMenu side="right" align="start">
+                <UiMenu
+                  :open="attachSubmenu === 'documents'"
+                  side="right"
+                  align="start"
+                  :side-offset="0"
+                  @update:open="setAttachSubmenu('documents', $event)"
+                >
                   <template #trigger>
                     <UiListItem
                       clickable
                       data-testid="more-actions-submenu-item"
+                      @pointerenter="hoverAttachSubmenu('documents', $event)"
+                      @pointerleave="leaveAttachSubmenu('documents', $event)"
                     >
                       <template #avatar>
                         <UiIcon name="apps" />
@@ -338,7 +347,13 @@
                       </template>
                     </UiListItem>
                   </template>
-                  <UiList dense style="min-width: 210px" class="q-py-xs">
+                  <UiList
+                    dense
+                    style="min-width: 210px"
+                    class="q-py-xs"
+                    @pointerenter="hoverAttachSubmenu('documents', $event)"
+                    @pointerleave="leaveAttachSubmenu('documents', $event)"
+                  >
                     <UiListItem
                       v-if="!groupMode"
                       clickable
@@ -365,9 +380,21 @@
                 </UiMenu>
 
                 <!-- Submenu: Games (Blackjack, Satoshi Dice, Rock-Paper-Scissors, Heads-Up Poker) -->
-                <UiMenu v-if="!groupMode" side="right" align="start">
+                <UiMenu
+                  v-if="!groupMode"
+                  :open="attachSubmenu === 'games'"
+                  side="right"
+                  align="start"
+                  :side-offset="0"
+                  @update:open="setAttachSubmenu('games', $event)"
+                >
                   <template #trigger>
-                    <UiListItem clickable data-testid="games-submenu-item">
+                    <UiListItem
+                      clickable
+                      data-testid="games-submenu-item"
+                      @pointerenter="hoverAttachSubmenu('games', $event)"
+                      @pointerleave="leaveAttachSubmenu('games', $event)"
+                    >
                       <template #avatar>
                         <UiIcon name="sports_esports" />
                       </template>
@@ -377,7 +404,13 @@
                       </template>
                     </UiListItem>
                   </template>
-                  <UiList dense style="min-width: 220px" class="q-py-xs">
+                  <UiList
+                    dense
+                    style="min-width: 220px"
+                    class="q-py-xs"
+                    @pointerenter="hoverAttachSubmenu('games', $event)"
+                    @pointerleave="leaveAttachSubmenu('games', $event)"
+                  >
                     <UiListItem
                       clickable
                       data-testid="blackjack-menu-item"
@@ -860,6 +893,8 @@ export const STAMP_MULTIPLIER_TENTHS = [
   50000, 100000,
 ]
 
+type AttachSubmenu = 'documents' | 'games'
+
 export default defineComponent({
   components: {
     UiAvatar,
@@ -968,6 +1003,8 @@ export default defineComponent({
       multiplierSteps: STAMP_MULTIPLIER_TENTHS,
       isInputFocused: false,
       attachMenuOpen: false,
+      attachSubmenu: null as AttachSubmenu | null,
+      attachHoverTimer: undefined as ReturnType<typeof setTimeout> | undefined,
       stampMenuOpen: false,
       // A lone surrogate (a broken emoji paste) was replaced with "�": said under the text.
       replacedCharacter: false,
@@ -977,6 +1014,12 @@ export default defineComponent({
     }
   },
   watch: {
+    attachMenuOpen(open: boolean) {
+      if (!open) {
+        clearTimeout(this.attachHoverTimer)
+        this.attachSubmenu = null
+      }
+    },
     // Text the wallet cannot send is fixed here, before Send, the way messaging apps show broken
     // text: each half of a broken character becomes "�", and the composer says so. Before, the
     // wallet refused it only after Send (`lone surrogate in text`), leaving a failed message.
@@ -1012,6 +1055,7 @@ export default defineComponent({
     },
   },
   beforeUnmount() {
+    clearTimeout(this.attachHoverTimer)
     this.teardownVoiceSession()
   },
   emits: [
@@ -1041,6 +1085,21 @@ export default defineComponent({
         return
       }
       this.isInputFocused = false
+    },
+    setAttachSubmenu(menu: AttachSubmenu, open: boolean) {
+      clearTimeout(this.attachHoverTimer)
+      if (open) this.attachSubmenu = menu
+      else if (this.attachSubmenu === menu) this.attachSubmenu = null
+    },
+    hoverAttachSubmenu(menu: AttachSubmenu, event: PointerEvent) {
+      if (event.pointerType === 'mouse') this.setAttachSubmenu(menu, true)
+    },
+    leaveAttachSubmenu(menu: AttachSubmenu, event: PointerEvent) {
+      if (event.pointerType !== 'mouse' || this.attachSubmenu !== menu) return
+      clearTimeout(this.attachHoverTimer)
+      this.attachHoverTimer = setTimeout(() => {
+        this.setAttachSubmenu(menu, false)
+      }, 180)
     },
     closeAttachMenu() {
       this.attachMenuOpen = false
@@ -2094,7 +2153,9 @@ html.frank-keyboard-open .chat-input-toolbar {
   :deep(.ui-input__native) {
     font-size: 16px;
     padding: 6px 0;
+    min-height: 36px;
     max-height: 140px;
+    overflow-y: auto !important;
   }
 }
 
