@@ -281,6 +281,28 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
     expect(mockRouterPush).not.toHaveBeenCalled()
   })
 
+  it('the Contacts rail leaves Forum when the contacts route commits', async () => {
+    mockRouterPush.mockReset()
+    mockRouterReplace.mockReset()
+    mockRoute.path = '/forum'
+    const wrapper = mountDrawer()
+    const drawer = wrapper.vm as unknown as { tab: string }
+    try {
+      await wrapper.get('#rail-tab-contacts').trigger('click')
+      await flushPromises()
+      expect(mockRouterReplace).toHaveBeenCalledWith('/contacts')
+      expect(mockRouterPush).not.toHaveBeenCalled()
+      expect(drawer.tab).toBe('forum')
+
+      mockRoute.path = '/contacts'
+      await nextTick()
+      expect(drawer.tab).toBe('contacts')
+      expect(wrapper.get('contacts-panel-stub').isVisible()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('the Settings rail tab opens Settings above Messages', async () => {
     mockRouterPush.mockReset()
     mockRouterReplace.mockReset()

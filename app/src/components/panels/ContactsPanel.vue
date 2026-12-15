@@ -69,20 +69,18 @@
             v-for="item in filteredContacts"
             :key="item.address"
             clickable
-            class="q-py-sm full-width"
+            class="contacts-result-row q-py-sm full-width"
             data-test="contact-list-row"
             @click="openProfile(item.address)"
           >
             <template #avatar>
-              <div style="min-width: 44px; padding-right: 8px">
-                <UiAvatar rounded size="40px">
-                  <img
-                    :src="
-                      profileAvatar(item.contact?.profile?.avatar, item.address)
-                    "
-                  />
-                </UiAvatar>
-              </div>
+              <UiAvatar rounded size="40px">
+                <img
+                  :src="
+                    profileAvatar(item.contact?.profile?.avatar, item.address)
+                  "
+                />
+              </UiAvatar>
             </template>
             <div class="col" style="min-width: 0">
               <div class="name-with-badge">
@@ -185,16 +183,14 @@
             v-for="res in networkResults"
             :key="res.address"
             clickable
-            class="q-py-sm full-width"
+            class="contacts-result-row q-py-sm full-width"
             data-test="directory-search-result"
             @click="addAndOpenProfile(res)"
           >
             <template #avatar>
-              <div style="min-width: 44px; padding-right: 8px">
-                <UiAvatar rounded size="40px">
-                  <img :src="profileAvatar(res.avatar, res.address)" />
-                </UiAvatar>
-              </div>
+              <UiAvatar rounded size="40px">
+                <img :src="profileAvatar(res.avatar, res.address)" />
+              </UiAvatar>
             </template>
             <div class="col" style="min-width: 0">
               <div class="name-with-badge">
@@ -746,6 +742,11 @@ export default defineComponent({
 :deep(.ui-scroll-area__content) {
   width: 100% !important;
   min-width: 100% !important;
+}
+
+.contacts-result-row {
+  gap: 8px;
+  padding-inline: 8px;
 }
 
 .contacts-muted {
