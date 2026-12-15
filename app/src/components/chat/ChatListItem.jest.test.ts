@@ -419,6 +419,9 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
         minute: '2-digit',
       }),
     )
+    expect(
+      wrapper.get('[data-testid="chat-timestamp"] .q-sr-only').text(),
+    ).toBe(vm.timestampParts.full)
   })
 
   it('does not highlight an independent thread merely because it shares the active peer', () => {

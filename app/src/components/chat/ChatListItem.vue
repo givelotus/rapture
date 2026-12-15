@@ -87,16 +87,18 @@
                 v-if="timestampParts.date"
                 class="chat-list-timestamp text-caption text-no-wrap"
                 :title="timestampParts.full"
-                :aria-label="timestampParts.full"
                 data-testid="chat-timestamp"
               >
-                <span data-testid="chat-timestamp-date">{{
-                  timestampParts.date
-                }}</span
-                >{{ ' '
-                }}<span data-testid="chat-timestamp-time">{{
-                  timestampParts.time
-                }}</span>
+                <span aria-hidden="true">
+                  <span data-testid="chat-timestamp-date">{{
+                    timestampParts.date
+                  }}</span
+                  >{{ ' '
+                  }}<span data-testid="chat-timestamp-time">{{
+                    timestampParts.time
+                  }}</span>
+                </span>
+                <span class="q-sr-only">{{ timestampParts.full }}</span>
               </div>
             </div>
             <account-badge
