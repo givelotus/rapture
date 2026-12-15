@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LOTUS_TESTNET } from "@frank/nakamoto/lotus";
+import { keyhashPaymentFee } from "./fees";
+import { LOTUS_MAX_MONEY, LOTUS_TESTNET } from "@frank/nakamoto/lotus";
 import {
   keyhashPaymentSize,
   lotusAddressRoot,
@@ -14,7 +15,6 @@ import {
   toHex,
 } from "./network";
 import {
-  LOTUS_DUST_ATOMS,
   type LotusCoin,
   LotusWallet,
   lotusNetworkOf,
@@ -77,10 +77,15 @@ describe("Lotus wallet boundary over @frank/nakamoto", () => {
     const xOnly = lotusXOnlyKey(scalar(1));
     expect(toHex(xOnly)).toBe("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
     const destination = lotusKeyhashDestination("regtest", xOnly);
-    expect(destination.root).toBe("84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb");
+    expect(destination.root).toBe("ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48");
     expect(destination.address).toBe("rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u");
     expect(lotusAddressRoot("regtest", destination.address)).toBe(destination.root);
     expect(lotusAddressRoot("regtest", destination.address.toUpperCase())).toBe(destination.root);
+
+    const testnet = lotusKeyhashDestination("testnet", xOnly);
+    expect(testnet.address).toBe(withPrefix(destination.address, "txpi"));
+    expect(testnet.root).toBe(destination.root);
+    expect(lotusAddressRoot("testnet", testnet.address)).toBe(destination.root);
   });
 
   it("rejects malformed addresses with the reference reasons", () => {
@@ -281,23 +286,31 @@ describe("planLotusSend", () => {
     state,
     secret: scalar(1),
   });
-  const fee = (inputs: number, outputs: number) => BigInt(keyhashPaymentSize(inputs, outputs));
+  /** The network's fee rate: atoms per 1,000 cost units. */
+  const rate = { atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 546n, height: 200 };
+  const fee = (inputs: number, outputs: number) => keyhashPaymentFee(inputs, outputs, rate);
   const value = 1_000_000n;
 
+  it("prices the standard payment at the network's rate, not by its bytes", () => {
+    expect(fee(1, 2)).toBe(6_640n);
+    expect(fee(1, 2)).not.toBe(BigInt(keyhashPaymentSize(1, 2)));
+    expect(keyhashPaymentFee(1, 2, { ...rate, atomsPerKcu: 16000n, floorAtomsPerKcu: 4000n })).toBe(13_280n);
+  });
+
   it("pays change when the remainder is at least dust", () => {
-    const plan = planLotusSend([coin(value + fee(1, 2) + LOTUS_DUST_ATOMS, 1)], value);
-    expect(plan).toMatchObject({ fee: fee(1, 2), change: LOTUS_DUST_ATOMS });
+    const plan = planLotusSend([coin(value + fee(1, 2) + 552n, 1)], value, rate);
+    expect(plan).toMatchObject({ fee: fee(1, 2), change: 552n });
   });
 
   it("sends without change when the coin covers value and the one-output fee exactly", () => {
-    const plan = planLotusSend([coin(value + fee(1, 1), 1)], value);
+    const plan = planLotusSend([coin(value + fee(1, 1), 1)], value, rate);
     expect(plan.change).toBeUndefined();
     expect(plan.fee).toBe(fee(1, 1));
   });
 
   it("gives a remainder below dust to the fee instead of making a dust output", () => {
-    const total = value + fee(1, 2) + LOTUS_DUST_ATOMS - 1n;
-    const plan = planLotusSend([coin(total, 1)], value);
+    const total = value + fee(1, 2) + 552n - 1n;
+    const plan = planLotusSend([coin(total, 1)], value, rate);
     expect(plan.change).toBeUndefined();
     expect(plan.fee).toBe(total - value);
   });
@@ -305,16 +318,28 @@ describe("planLotusSend", () => {
   it("gathers several coins, largest first, and never a claimed one", () => {
     const plan = planLotusSend(
       [coin(400_000n, 1), coin(900_000n, 2, "pending"), coin(700_000n, 3), coin(300_000n, 4)],
-      value
+      value,
+      rate
     );
     expect(plan.inputs.map((c) => c.value)).toEqual([700_000n, 400_000n]);
     expect(plan.fee).toBe(fee(2, 2));
     expect(plan.change).toBe(1_100_000n - value - fee(2, 2));
   });
 
+  it("skips a coin that crosses the native limit and selects a smaller coin at the boundary", () => {
+    const amountWithFee = LOTUS_MAX_MONEY - fee(2, 1);
+    const large = coin(LOTUS_MAX_MONEY - 20_000n, 1);
+    const over = coin(20_001n, 2);
+    const fits = coin(20_000n, 3);
+    expect(() => planLotusSend([large, over], amountWithFee, rate)).toThrow(/Insufficient funds/);
+    expect(planLotusSend([large, over, fits], amountWithFee, rate)).toEqual({
+      inputs: [large, fits], fee: fee(2, 1),
+    });
+  });
+
   it("refuses a value below dust and an amount the coins cannot cover", () => {
-    expect(() => planLotusSend([coin(10n * value, 1)], LOTUS_DUST_ATOMS - 1n)).toThrow(RangeError);
-    expect(() => planLotusSend([coin(value, 1)], value)).toThrow(/Insufficient funds/);
-    expect(() => planLotusSend([coin(10n * value, 1, "pending")], value)).toThrow(/Insufficient funds/);
+    expect(() => planLotusSend([coin(10n * value, 1)], 552n - 1n, rate)).toThrow(RangeError);
+    expect(() => planLotusSend([coin(value, 1)], value, rate)).toThrow(/Insufficient funds/);
+    expect(() => planLotusSend([coin(10n * value, 1, "pending")], value, rate)).toThrow(/Insufficient funds/);
   });
 });

@@ -14,7 +14,7 @@
     "@frank/cashweb": "*",
     "@frank/codec": "*",
     "@frank/contracts": "*",
-    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.2.0",
+    "@frank/nakamoto": "npm:@givelotus/nakamoto@0.3.0",
     "@frank/price-feeds": "*",
     "@givelotus/chronik-client": "^0.1.0",
     "@givelotus/lotus-wallet": "^0.2.0",

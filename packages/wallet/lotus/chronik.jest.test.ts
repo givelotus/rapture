@@ -1,4 +1,4 @@
-import { CoreProto } from "@givelotus/chronik-client";
+import { CoreProto, LotusProto } from "@givelotus/chronik-client";
 const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
 import { getChainRegistryEntry } from "../chain/chains-registry";
@@ -14,25 +14,34 @@ const protobuf = (bytes: Uint8Array, status = 200) =>
     headers: { "content-type": "application/x-protobuf" },
   });
 
-test("looks up the legacy txid and recognizes the relay's redacted 404", async () => {
-  const fetch = jest.fn().mockResolvedValue(
+test("looks up the native txid and recognizes the relay's redacted 404", async () => {
+  const fetch = jest.fn(() => Promise.resolve(
     protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
-  );
+  ));
   const indexer = chronikLotusIndexer({ url: base, fetch });
 
   await expect(indexer.transactionState(txid)).resolves.toBe("unknown");
   expect(fetch).toHaveBeenCalledWith(
-    `${base}/tx/${legacyChronikTxid(txid)}`,
+    `${base}/tx/${txid}`,
     expect.objectContaining({ method: "GET" })
   );
 });
 
 test("distinguishes a mempool transaction, confirmation, and a failed upstream", async () => {
+  const tokenId = "bc".repeat(32);
+  const mint = CoreProto.TxInput.encode({
+    ...CoreProto.TxInput.decode(new Uint8Array()),
+    prevOut: { txid: fromHex(tokenId), outIdx: 0 },
+  }).uint32(96).bool(true).finish(); // TxInput.is_mint, field 12 of the new core wire.
   const tx = {
     txid: fromHex(txid),
     version: 7,
     inputs: [],
-    outputs: [],
+    outputs: [{
+      ...CoreProto.TxOutput.decode(new Uint8Array()),
+      sats: 0n,
+      token: { tokenId, atoms: 45n, tokenType: undefined, entryIdx: -1, isMintBaton: false },
+    }],
     lockTime: 0,
     block: undefined,
     timeFirstSeen: 0n,
@@ -49,8 +58,8 @@ test("distinguishes a mempool transaction, confirmation, and a failed upstream",
   };
   const fetch = jest
     .fn()
-    .mockResolvedValueOnce(protobuf(Tx.encode(tx).finish()))
-    .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).finish()))
+    .mockResolvedValueOnce(protobuf(Tx.encode(tx).uint32(26).bytes(mint).finish()))
+    .mockResolvedValueOnce(protobuf(Tx.encode(confirmed).uint32(26).bytes(mint).finish()))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValue(new Response(null, { status: 502 }));
   const indexer = chronikLotusIndexer({ url: base, fetch });
@@ -61,17 +70,22 @@ test("distinguishes a mempool transaction, confirmation, and a failed upstream",
   await expect(indexer.transactionState(txid)).rejects.toThrow("HTTP 502");
 });
 
-test("preserves broadcast refusal and keeps ambiguous replies separate", async () => {
+test("matches the broadcast response to the signed transaction and keeps uncertain replies separate from refusals", async () => {
   const fetch = jest
     .fn()
     .mockResolvedValueOnce(protobuf(BroadcastTxResponse.encode({ txid: fromHex(txid) }).finish()))
+    .mockResolvedValueOnce(
+      protobuf(BroadcastTxResponse.encode({ txid: fromHex(legacyChronikTxid(txid)) }).finish())
+    )
+    .mockResolvedValueOnce(
+      protobuf(BroadcastTxResponse.encode({ txid: new Uint8Array(31) }).finish())
+    )
     .mockResolvedValueOnce(
       protobuf(ChronikError.encode({ msg: "min relay fee not met" }).finish(), 400)
     )
     .mockResolvedValue(new Response(null, { status: 502 }));
   const indexer = chronikLotusIndexer({ url: base, fetch });
-
-  await expect(indexer.broadcast("0123")).resolves.toBeUndefined();
+  await expect(indexer.broadcast("0123", txid)).resolves.toBeUndefined();
   const [path, request] = fetch.mock.calls[0];
   expect(path).toBe(`${base}/broadcast-tx`);
   expect(request).toMatchObject({
@@ -79,8 +93,59 @@ test("preserves broadcast refusal and keeps ambiguous replies separate", async (
     headers: expect.objectContaining({ "content-type": "application/x-protobuf" }),
   });
   expect(BroadcastTxRequest.decode(request.body).rawTx).toEqual(fromHex("0123"));
-  await expect(indexer.broadcast("0123")).rejects.toBeInstanceOf(LotusBroadcastRefused);
-  await expect(indexer.broadcast("0123")).rejects.toThrow("HTTP 502");
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("different broadcast transaction ID");
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("invalid broadcast response");
+  await expect(indexer.broadcast("0123", txid)).rejects.toBeInstanceOf(LotusBroadcastRefused);
+  await expect(indexer.broadcast("0123", txid)).rejects.toThrow("HTTP 502");
+});
+
+test("keeps pages and different wallet branches on one confirmed view", async () => {
+  const binding = { chainId: fromHex("11".repeat(32)), genesis: fromHex("22".repeat(32)), profileId: fromHex("33".repeat(32)) };
+  const snapshot = { ...binding, tip: fromHex("44".repeat(32)), height: 200n, serviceEpoch: fromHex("55".repeat(16)), generation: 1n };
+  const coverage = { fromHeight: 0n, throughHeight: 200n, complete: true, scope: "canonical_confirmed" };
+  const root = "11".repeat(32);
+  const root2 = "12".repeat(32);
+  const requests: Array<{ query: string | null; cursor: string }> = [];
+  let branchView = snapshot;
+  const empty = new Uint8Array();
+  const fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const req = LotusProto.BranchQueryRequest.decode(init!.body as Uint8Array);
+    requests.push({ query: url.searchParams.get("snapshot_token"), cursor: req.cursor });
+    const more = req.anyBranch[0]?.[0] === 0x11 && !req.cursor;
+    const observedBranch = req.anyBranch[0]!;
+    return protobuf(LotusProto.BranchQueryResponse.encode({
+      ...LotusProto.BranchQueryResponse.decode(empty),
+      snapshotToken: "one-view", snapshot: branchView, coverage,
+      exhausted: !more, nextCursor: more ? "next" : "", items: [{ matchingPositions: [0], record: {
+        ...LotusProto.LotusOutputRecord.decode(empty),
+        txid: fromHex(txid), outIdx: req.cursor ? 1 : 0, value: 10_000n,
+        branches: [observedBranch], paths: [{ indices: [0] }],
+        creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 100n, txIndex: 1 },
+      } }, { matchingPositions: [0], record: {
+        ...LotusProto.LotusOutputRecord.decode(empty),
+        txid: fromHex(txid), outIdx: 10, flags: 1, hasToken: true,
+        tokenId: fromHex("bc".repeat(32)), value: 900_000n,
+        branches: [observedBranch], paths: [{ indices: [0] }],
+        creation: { ...LotusProto.LotusTxLocation.decode(empty), height: 100n, txIndex: 1 },
+      } }],
+    }).finish());
+  });
+  const indexer = chronikLotusIndexer({ url: base, fetch });
+  const reader = await indexer.readCoinSnapshot!(root, { chainId: "11".repeat(32), genesis: "22".repeat(32) });
+  expect(await reader.tipHeight()).toBe(200);
+  expect((await reader.listUnspent(root)).map(coin => [coin.outIdx, coin.value])).toEqual([
+    [0, 10_000n], [1, 10_000n],
+  ]);
+  expect(await reader.hasHistory(root2)).toBe(true);
+  expect(requests).toEqual([
+    { query: null, cursor: "" }, { query: "one-view", cursor: "" },
+    { query: "one-view", cursor: "next" }, { query: "one-view", cursor: "" },
+  ]);
+  branchView = { ...snapshot, generation: 2n };
+  await expect(reader.listUnspent(root2)).rejects.toThrow("confirmed view changed");
+  await expect(indexer.readCoinSnapshot!(root, { chainId: "ff".repeat(32), genesis: "22".repeat(32) }))
+    .rejects.toThrow("different chain");
 });
 
 test("reads work with a browser's fetch, which refuses to be called as another object's method", async () => {
@@ -95,7 +160,8 @@ test("reads work with a browser's fetch, which refuses to be called as another o
       protobuf(ChronikError.encode({ msg: "upstream Chronik error" }).finish(), 404)
     );
   }
-  const lookup = `${base}/tx/${legacyChronikTxid(txid)}`;
+  const lookup = `${base}/tx/${txid}`;
+  const legacyLookup = `${base}/tx/${legacyChronikTxid(txid)}`;
   const original = globalThis.fetch;
   globalThis.fetch = browserFetch as typeof fetch;
   try {
@@ -111,7 +177,7 @@ test("reads work with a browser's fetch, which refuses to be called as another o
   } finally {
     globalThis.fetch = original;
   }
-  expect(calls).toEqual([lookup, lookup, `${base}/status`]);
+  expect(calls).toEqual([lookup, legacyLookup, lookup, legacyLookup, `${base}/status`]);
 });
 
 test("a restart keeps the original input claimed when the node already knows the payment", async () => {
@@ -157,6 +223,7 @@ test("a restart keeps the original input claimed when the node already knows the
     indexer: {
       ...chronikLotusIndexer({ url: base, fetch }),
       blockHash: async () => checkpoint.hash,
+      readCoinSnapshot: undefined,
       hasHistory: async () => false,
     },
     storeFor: () => ({
@@ -168,10 +235,11 @@ test("a restart keeps the original input claimed when the node already knows the
   expect(wallet.pendingSends()).toEqual([pending]);
   expect(JSON.parse(record)).toEqual(initial);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    `${base}/tx/${signed.txid}`,
     `${base}/tx/${legacyChronikTxid(signed.txid)}`,
     `${base}/broadcast-tx`,
   ]);
-  expect(BroadcastTxRequest.decode(fetch.mock.calls[1]![1]!.body as Uint8Array).rawTx).toEqual(
+  expect(BroadcastTxRequest.decode(fetch.mock.calls.at(-1)![1]!.body as Uint8Array).rawTx).toEqual(
     fromHex(signed.raw)
   );
 });

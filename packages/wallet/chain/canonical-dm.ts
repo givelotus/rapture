@@ -155,7 +155,6 @@ import {
   freezeLotusPaidDirectMessage,
   type LotusStampPayer,
 } from '../lotus/stamp-payer'
-import { LOTUS_DUST_ATOMS } from '../lotus/wallet'
 import type { EvmStampPayer, StampClaim, StampPayment } from '../evm-stamp-payer'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
 import { ChainUnreachableError } from '../evm-block-watcher'
@@ -3232,9 +3231,10 @@ async function send(
     if (params.lotusStampPayer) {
       const lotusPayer = params.lotusStampPayer
       const lotusNetwork = lotusPayer.chainIdentifier
-      const lotusStampAtoms = stampValueWei ?? LOTUS_DUST_ATOMS
-      if (lotusStampAtoms < LOTUS_DUST_ATOMS)
-        throw new DirectMessageStampBelowFeeError(lotusStampAtoms, LOTUS_DUST_ATOMS)
+      const minimumStamp = await lotusPayer.minimumPaymentAtoms()
+      const lotusStampAtoms = stampValueWei ?? minimumStamp
+      if (lotusStampAtoms < minimumStamp)
+        throw new DirectMessageStampBelowFeeError(lotusStampAtoms, minimumStamp)
       attempted = true
       const senderCurrent = await directory.selfCurrent()
       const recipient = await directory.peerCurrent({ subject: peer.subject })

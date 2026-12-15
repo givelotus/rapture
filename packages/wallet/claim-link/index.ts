@@ -15,6 +15,7 @@
  *   `@frank/nakamoto/lotus` + EVM Type-2 EIP-1559 sweep with registry checkpoint verification).
  */
 
+import { LOTUS_MAX_MONEY } from '@frank/nakamoto/lotus'
 import {
   lotusPaymentOutputs,
   type LotusIndexedCoin,
@@ -33,20 +34,36 @@ import {
   type ChainRegistryEntry,
 } from '../chain/chains-registry'
 import {
+  LotusBroadcastRefused,
+  type LotusCoinReader,
+  type LotusFeeRate,
+  type LotusIndexer,
+} from '../lotus/chronik'
+import {
+  keyhashPaymentFee,
+  minimumPayment,
+  LotusFeeUnavailableError,
+  lotusFeeRefusal,
+  lotusFeeRefusalText,
+} from '../lotus/fees'
+import {
+  assertAsciiLotusAddress,
   fromHex,
   keyhashPaymentSize,
   lotusAddressRoot,
+  lotusChain,
+  lotusChainBinding,
   lotusKeyhashDestination,
   lotusXOnlyKey,
   signKeyhashPayment,
+  sumLotusNativeAmounts,
   toHex,
   type KeyhashSpend,
+  type LotusChainBinding,
   type LotusNetwork,
 } from '../lotus/network'
 import {
   LOTUS_COINBASE_MATURITY,
-  LOTUS_DUST_ATOMS,
-  LOTUS_FEE_PER_BYTE,
   lotusNetworkOf,
 } from '../lotus/wallet'
 
@@ -256,7 +273,8 @@ export interface LotusFamilyClaimFundingBreakdown {
   readonly chainIdentifier: string
   readonly network: LotusNetwork
   readonly giftAmountAtomic: bigint
-  readonly feePerByteAtoms: bigint
+  /** The network's fee rate the reserve was priced at: atoms per 1,000 cost units. */
+  readonly feeRate: LotusFeeRate
   readonly expectedInputCount: number
   readonly sweepTxBytes: number
   readonly sweepFeeReserveAtomic: bigint
@@ -315,9 +333,15 @@ export interface ClaimBlockCheckpoint {
 
 export interface LotusClaimSweepIndexer {
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>
-  broadcast(rawHex: string): Promise<void>
+  readCoinSnapshot?(
+    root: string,
+    binding: LotusChainBinding,
+  ): Promise<Pick<LotusCoinReader, 'listUnspent' | 'tipHeight'>>
+  broadcast: LotusIndexer['broadcast']
   blockHash?(height: number): Promise<string>
   tipHeight?(): Promise<number>
+  /** The node's current relay fee rate; `undefined` when it reports none. */
+  feeRate?: LotusIndexer['feeRate']
 }
 
 export interface EvmClaimSweepTransport {
@@ -1004,25 +1028,37 @@ export function netSweepableAmountWei(
 }
 
 /**
- * Computes the net sweepable Lotus atoms for `inputCount` keyhash UTXOs swept into 1 output.
- * Returns `0n` if the remaining value after fees is below `LOTUS_DUST_ATOMS` (`546n`).
+ * The network fee of the claim sweep: `inputCount` keyhash coins swept into 1 output, priced
+ * using the current fee parameters.
+ */
+export function lotusClaimSweepFeeAtoms(
+  inputCount: number,
+  feeRate: LotusFeeRate,
+): bigint {
+  return keyhashPaymentFee(inputCount, 1, feeRate)
+}
+
+/**
+ * Computes the net sweepable Lotus atoms for `inputCount` keyhash UTXOs swept into 1 output
+ * Returns zero below the current minimum payment and refuses a balance too large for one sweep.
  */
 export function netSweepableLotusAtoms(
   observedBalanceAtoms: bigint,
+  feeRate: LotusFeeRate,
   inputCount = 1,
-  feePerByteAtoms: bigint = LOTUS_FEE_PER_BYTE,
 ): bigint {
   if (observedBalanceAtoms <= 0n || !Number.isInteger(inputCount) || inputCount <= 0) {
     return 0n
   }
-  const rate = feePerByteAtoms < 0n ? 0n : feePerByteAtoms
-  const txSize = keyhashPaymentSize(inputCount, 1)
-  const feeAtoms = BigInt(txSize) * rate
+  if (observedBalanceAtoms > LOTUS_MAX_MONEY) {
+    throw new RangeError('This balance exceeds the maximum amount for one claim')
+  }
+  const feeAtoms = lotusClaimSweepFeeAtoms(inputCount, feeRate)
   if (observedBalanceAtoms <= feeAtoms) {
     return 0n
   }
   const net = observedBalanceAtoms - feeAtoms
-  return net >= LOTUS_DUST_ATOMS ? net : 0n
+  return net >= minimumPayment(feeRate) ? net : 0n
 }
 
 /**
@@ -1090,7 +1126,9 @@ export function calculateFamilyClaimFundingBreakdown(
         readonly giftAmountAtomic: bigint
         readonly gasPriceWei?: bigint
         readonly sweepGasLimit?: bigint
-        readonly feePerByteAtoms?: bigint
+        /** Lotus only, and required there: the node's relay fee rate, atoms per 1,000 cost
+         * units, read now. Without it the reserve cannot be priced. */
+        readonly lotusFeeRate?: LotusFeeRate
         readonly expectedInputCount?: number
         readonly replyStampAtomic?: bigint
         readonly replyCount?: number
@@ -1139,23 +1177,26 @@ export function calculateFamilyClaimFundingBreakdown(
     }
   }
 
-  const feePerByteAtoms = params.feePerByteAtoms ?? LOTUS_FEE_PER_BYTE
-  if (feePerByteAtoms <= 0n) {
-    throw new Error('feePerByteAtoms must be > 0n')
+  const feeRate = params.lotusFeeRate
+  if (feeRate === undefined) {
+    throw new LotusFeeUnavailableError()
   }
   const expectedInputCount = params.expectedInputCount ?? 1
   if (!Number.isInteger(expectedInputCount) || expectedInputCount <= 0) {
     throw new Error('expectedInputCount must be a positive integer')
   }
   const sweepTxBytes = keyhashPaymentSize(expectedInputCount, 1)
-  const sweepFeeReserveAtomic = BigInt(sweepTxBytes) * feePerByteAtoms
+  const sweepFeeReserveAtomic = lotusClaimSweepFeeAtoms(
+    expectedInputCount,
+    feeRate,
+  )
   return {
     family: 'bitcoin',
     kind: 'lotus',
     chainIdentifier: resolved.chainIdentifier,
     network: resolved.network,
     giftAmountAtomic: params.giftAmountAtomic,
-    feePerByteAtoms,
+    feeRate,
     expectedInputCount,
     sweepTxBytes,
     sweepFeeReserveAtomic,
@@ -1164,7 +1205,7 @@ export function calculateFamilyClaimFundingBreakdown(
       params.giftAmountAtomic +
       sweepFeeReserveAtomic +
       replyStampReserveAtomic,
-    minimumDeliverableAtomic: LOTUS_DUST_ATOMS,
+    minimumDeliverableAtomic: minimumPayment(feeRate),
   }
 }
 
@@ -1297,12 +1338,16 @@ export function evaluateFamilyClaimBearerState(params: {
   readonly currentGasPriceWei?: bigint
   readonly sweepGasLimit?: bigint
   readonly lotusInputCount?: number
-  readonly lotusFeePerByteAtoms?: bigint
+  /** Lotus only, and required there: the node's relay fee rate, atoms per 1,000 cost units. */
+  readonly lotusFeeRate?: LotusFeeRate
   readonly nowMs?: number
   readonly expiresAtMs?: number
   readonly alreadyClaimedIds?: ReadonlySet<string>
 }): FamilyClaimBearerStateEvaluation {
   const resolved = resolveClaimChain(params.chainIdentifier)
+  if (resolved.family !== 'evm' && params.lotusFeeRate === undefined) {
+    throw new LotusFeeUnavailableError()
+  }
   const netSweepableAtomic =
     resolved.family === 'evm'
       ? netSweepableAmountWei(
@@ -1315,8 +1360,8 @@ export function evaluateFamilyClaimBearerState(params: {
         )
       : netSweepableLotusAtoms(
           params.observedBalanceAtomic,
+          params.lotusFeeRate!,
           params.lotusInputCount ?? 1,
-          params.lotusFeePerByteAtoms ?? LOTUS_FEE_PER_BYTE,
         )
 
   if (params.alreadyClaimedIds?.has(params.claimIdHex)) {
@@ -1398,6 +1443,12 @@ async function verifyLotusChronikCheckpoint(
  * Sweeps all confirmed, spendable UTXOs from a Lotus bearer claim account (`lotus-testnet` /
  * `lotus-regtest`) into `recipientAddress` using `@givelotus/lotus-wallet` output builders
  * and `@frank/nakamoto/lotus` v7 BIP-340 Schnorr transaction signing.
+ *
+ * The fee is priced for the exact sweep transaction at the node's relay fee rate, read from
+ * the indexer for the claim's chain unless the fee parameters are given. With
+ * no rate the sweep is refused before anything is signed. If the node refuses the sweep for
+ * paying less than it requires now, the sweep is priced again once at the rate it reports and
+ * sent again; the two transactions spend the same coins, so at most one can ever be mined.
  */
 export async function sweepLotusClaimBearer(params: {
   readonly seedBytes: Uint8Array
@@ -1405,19 +1456,20 @@ export async function sweepLotusClaimBearer(params: {
   readonly recipientAddress: string
   readonly indexer: LotusClaimSweepIndexer
   readonly checkpoint?: ClaimBlockCheckpoint
-  readonly feePerByteAtoms?: bigint
+  readonly feeRate?: LotusFeeRate
 }): Promise<LotusClaimSweepResult> {
   const resolved = resolveClaimChain(params.chainIdentifier)
   if (resolved.family !== 'bitcoin') {
     throw new UnsupportedClaimChainError(params.chainIdentifier)
   }
 
-  const feePerByteAtoms = params.feePerByteAtoms ?? LOTUS_FEE_PER_BYTE
-  if (feePerByteAtoms <= 0n) {
-    throw new Error('feePerByteAtoms must be > 0n')
-  }
+  const binding = lotusChainBinding(lotusChain(resolved.network))
+  const nodeFeeRate = async (): Promise<LotusFeeRate | undefined> =>
+    params.indexer.feeRate?.(binding)
 
-  const trimmedRecipient = params.recipientAddress.trim().toLowerCase()
+  const suppliedRecipient = params.recipientAddress.trim()
+  assertAsciiLotusAddress(suppliedRecipient)
+  const trimmedRecipient = suppliedRecipient.toLowerCase()
   const recipientRoot = lotusAddressRoot(resolved.network, trimmedRecipient)
 
   await verifyLotusChronikCheckpoint(
@@ -1426,7 +1478,6 @@ export async function sweepLotusClaimBearer(params: {
     params.checkpoint,
   )
 
-  const bearerAccount = deriveClaimBearerAccount(params.seedBytes)
   const bearerDest = deriveClaimBearerDestination(
     params.seedBytes,
     resolved.chainIdentifier,
@@ -1435,23 +1486,26 @@ export async function sweepLotusClaimBearer(params: {
     throw new UnsupportedClaimChainError(params.chainIdentifier)
   }
 
-  const rawCoins = await params.indexer.listUnspent(bearerDest.branchRoot)
+  const reader = params.indexer.readCoinSnapshot
+    ? await params.indexer.readCoinSnapshot(bearerDest.branchRoot, binding)
+    : params.indexer
+  const rawCoins = await reader.listUnspent(bearerDest.branchRoot)
   const hasCoinbase = rawCoins.some(coin => coin.coinbase)
   let tipHeight: number | undefined
   if (hasCoinbase) {
-    if (typeof params.indexer.tipHeight !== 'function') {
+    if (typeof reader.tipHeight !== 'function') {
       throw new ClaimSweepVerificationError(
         'Lotus Chronik indexer must expose tipHeight() to validate coinbase maturity',
       )
     }
-    tipHeight = await params.indexer.tipHeight()
+    tipHeight = await reader.tipHeight()
   }
 
   const eligibleCoins = rawCoins.filter(coin => {
     if (coin.value <= 0n) return false
     const maybeSpent =
-      (coin as { readonly spent?: boolean }).spent === true ||
-      coin.spentBy !== undefined
+      ('spent' in coin && coin.spent === true) ||
+      ('spentBy' in coin && coin.spentBy !== undefined)
     if (maybeSpent) return false
     if (coin.coinbase) {
       if (
@@ -1479,43 +1533,13 @@ export async function sweepLotusClaimBearer(params: {
     }
   }
 
-  const observedBalanceAtomic = eligibleCoins.reduce(
-    (sum, coin) => sum + coin.value,
-    0n,
-  )
-  const txSizeBytes = keyhashPaymentSize(eligibleCoins.length, 1)
-  const feeAtomic = BigInt(txSizeBytes) * feePerByteAtoms
-
-  if (
-    observedBalanceAtomic <= feeAtomic ||
-    observedBalanceAtomic - feeAtomic < LOTUS_DUST_ATOMS
-  ) {
-    return {
-      status: 'below_fee_or_dust',
-      family: 'bitcoin',
-      kind: 'lotus',
-      chainIdentifier: resolved.chainIdentifier,
-      fromAddress: bearerDest.address,
-      toAddress: trimmedRecipient,
-      observedBalanceAtomic,
-      feeAtomic,
-      sweptAmountAtomic: 0n,
-      inputCount: eligibleCoins.length,
-    }
+  const observedBalanceAtomic = sumLotusNativeAmounts(eligibleCoins, 'input')
+  let feeRate = params.feeRate ?? (await nodeFeeRate())
+  if (feeRate === undefined) {
+    throw new LotusFeeUnavailableError()
   }
 
-  const sweptAmountAtomic = observedBalanceAtomic - feeAtomic
-  const outputs = lotusPaymentOutputs({
-    recipientRoot,
-    value: sweptAmountAtomic,
-  }).map(output => {
-    if (output.kind === 'burn') {
-      throw new Error('Unexpected burn output in Lotus claim sweep')
-    }
-    return { value: output.value, root: output.root }
-  })
-
-  const secret = fromHex(bearerAccount.privateKeyHex, 32)
+  const secret = fromHex(deriveClaimBearerAccount(params.seedBytes).privateKeyHex, 32)
   try {
     const inputs: KeyhashSpend[] = eligibleCoins.map(coin => ({
       txid: coin.txid,
@@ -1523,25 +1547,80 @@ export async function sweepLotusClaimBearer(params: {
       value: coin.value,
       secret,
     }))
-    const signed = signKeyhashPayment({
-      network: resolved.network,
-      inputs,
-      outputs,
-    })
-    await params.indexer.broadcast(signed.raw)
-    return {
-      status: 'swept',
-      family: 'bitcoin',
-      kind: 'lotus',
-      chainIdentifier: resolved.chainIdentifier,
-      txid: signed.txid,
-      rawTxHex: signed.raw,
-      fromAddress: bearerDest.address,
-      toAddress: trimmedRecipient,
-      observedBalanceAtomic,
-      feeAtomic,
-      sweptAmountAtomic,
-      inputCount: eligibleCoins.length,
+    for (let attempt = 0; ; attempt++) {
+      const feeAtomic = lotusClaimSweepFeeAtoms(eligibleCoins.length, feeRate)
+
+      if (
+        observedBalanceAtomic <= feeAtomic ||
+        observedBalanceAtomic - feeAtomic < minimumPayment(feeRate)
+      ) {
+        return {
+          status: 'below_fee_or_dust',
+          family: 'bitcoin',
+          kind: 'lotus',
+          chainIdentifier: resolved.chainIdentifier,
+          fromAddress: bearerDest.address,
+          toAddress: trimmedRecipient,
+          observedBalanceAtomic,
+          feeAtomic,
+          sweptAmountAtomic: 0n,
+          inputCount: eligibleCoins.length,
+        }
+      }
+
+      const sweptAmountAtomic = observedBalanceAtomic - feeAtomic
+      const outputs = lotusPaymentOutputs({
+        recipientRoot,
+        value: sweptAmountAtomic,
+      }).map(output => {
+        if (output.kind === 'burn') {
+          throw new Error('Unexpected burn output in Lotus claim sweep')
+        }
+        return { value: output.value, root: output.root }
+      })
+
+      const signed = signKeyhashPayment({
+        network: resolved.network,
+        inputs,
+        outputs,
+      })
+      try {
+        await params.indexer.broadcast(signed.raw, signed.txid)
+      } catch (error) {
+        const refusal =
+          error instanceof LotusBroadcastRefused
+            ? lotusFeeRefusal(error.reason)
+            : undefined
+        if (!refusal) throw error
+        // The fee rose between the quote and the send: quote again, once.
+        if (attempt === 0) {
+          const requoted = await nodeFeeRate().catch(() => undefined)
+          if (
+            requoted !== undefined &&
+            lotusClaimSweepFeeAtoms(eligibleCoins.length, requoted) > feeAtomic
+          ) {
+            feeRate = requoted
+            continue
+          }
+        }
+        throw new LotusBroadcastRefused(
+          lotusFeeRefusalText(refusal, resolved.entry.unit),
+        )
+      }
+      return {
+        status: 'swept',
+        family: 'bitcoin',
+        kind: 'lotus',
+        chainIdentifier: resolved.chainIdentifier,
+        txid: signed.txid,
+        rawTxHex: signed.raw,
+        fromAddress: bearerDest.address,
+        toAddress: trimmedRecipient,
+        observedBalanceAtomic,
+        feeAtomic,
+        sweptAmountAtomic,
+        inputCount: eligibleCoins.length,
+      }
     }
   } finally {
     secret.fill(0)
@@ -1848,7 +1927,7 @@ export async function sweepClaimBearer(
         readonly recipientAddress: string
         readonly indexer: LotusClaimSweepIndexer
         readonly checkpoint?: ClaimBlockCheckpoint
-        readonly feePerByteAtoms?: bigint
+        readonly feeRate?: LotusFeeRate
       }
     | {
         readonly family: 'evm'

@@ -72,6 +72,9 @@ async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
     async tipHeight() {
       return 200
     },
+    async feeRate() {
+      return { atomsPerKcu: 8000n, floorAtomsPerKcu: (8000n + 3n) / 4n, dustLimitAtoms: 546n, height: 200 }
+    },
   }
   const store = memoryLotusWalletStore()
   const wallet = await LotusWallet.create({
