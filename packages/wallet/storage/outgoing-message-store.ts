@@ -141,6 +141,12 @@ export interface StoredMessage {
 export interface LotusStampRoute {
   readonly network: string
   readonly digest?: string
+  readonly pending?: boolean
+}
+
+export interface LotusStampRequest {
+  readonly body: string
+  readonly contentType: string
 }
 
 /** The wallet's sent messages. Per wallet: never shared with another wallet on the same coins. */
@@ -151,6 +157,8 @@ export interface OutgoingMessageStore {
   close(): Promise<void>
   lotusStampRoutes(): ReadonlyMap<string, LotusStampRoute>
   bindLotusStamp(messageId: string, route: LotusStampRoute): Promise<void>
+  lotusStampRequest(messageId: string): Promise<LotusStampRequest | undefined>
+  setLotusStampRequest(messageId: string, request?: LotusStampRequest): Promise<void>
   /** The sealed envelope of an unpaid message that was handed to the relay and is not known to
    * have been delivered, by message ID. Host-bound envelopes also retain terminal receipts.
    * Kept so that sending the same message again sends the
@@ -216,6 +224,14 @@ export class MemoryOutgoingMessageStore implements OutgoingMessageStore {
     validateLotusStampRoute(messageId, route, this.lotusRoutes.get(messageId))
     this.lotusRoutes.set(messageId, { ...route })
   }
+  private readonly lotusRequests = new Map<string, LotusStampRequest>()
+  async lotusStampRequest(messageId: string) {
+    return this.lotusRequests.get(messageId)
+  }
+  async setLotusStampRequest(messageId: string, request?: LotusStampRequest) {
+    if (request) this.lotusRequests.set(messageId, request)
+    else this.lotusRequests.delete(messageId)
+  }
   private readonly rows = new Map<string, StoredMessage>()
   all(): StoredMessage[] {
     return [...this.rows.values()]
@@ -255,6 +271,7 @@ export class MemoryOutgoingMessageStore implements OutgoingMessageStore {
 }
 const UNPAID_PREFIX = 'unpaid-envelope:'
 const LOTUS_STAMP_PREFIX = 'lotus-stamp-route:'
+const LOTUS_REQUEST_PREFIX = 'lotus-stamp-request:'
 /** Development reset: this directory holds only sent-message records, never a key. Deleting it
  * (with the wallet closed) forgets unfinished sends; funded accounts stay derivable from the
  * seed. The earlier `canonical-dm-workflow-links` directory is no longer read; a wallet that
@@ -401,6 +418,19 @@ export class LevelOutgoingMessageStore implements OutgoingMessageStore {
     await durablePut(this.db, LOTUS_STAMP_PREFIX + messageId, JSON.stringify(route))
     this.lotusRoutes.set(messageId, { ...route })
   }
+  async lotusStampRequest(messageId: string): Promise<LotusStampRequest | undefined> {
+    try {
+      return JSON.parse(await this.db.get(LOTUS_REQUEST_PREFIX + messageId)) as LotusStampRequest
+    } catch (error) {
+      if ((error as { notFound?: boolean }).notFound) return undefined
+      throw error
+    }
+  }
+  async setLotusStampRequest(messageId: string, request?: LotusStampRequest): Promise<void> {
+    const key = LOTUS_REQUEST_PREFIX + messageId
+    if (request) await durablePut(this.db, key, JSON.stringify(request))
+    else await durableDelete(this.db, key)
+  }
   private readonly rows = new Map<string, StoredMessage>()
   private constructor(private readonly db: LevelDB) {}
   static async open(location: string): Promise<LevelOutgoingMessageStore> {
@@ -410,6 +440,7 @@ export class LevelOutgoingMessageStore implements OutgoingMessageStore {
       const store = new LevelOutgoingMessageStore(database)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for await (const [key, value] of store.db.iterator({}) as any) {
+        if (String(key).startsWith(LOTUS_REQUEST_PREFIX)) continue
         if (String(key).startsWith(LOTUS_STAMP_PREFIX)) {
           const id = String(key).slice(LOTUS_STAMP_PREFIX.length)
           const route = JSON.parse(value) as LotusStampRoute

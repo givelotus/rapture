@@ -357,7 +357,7 @@ export async function selectOutgoingDmStampRoute(options?: {
  */
 export function wrapDirectMessagesWithLotusPayer<
   T extends Pick<DirectMessageClient, 'send'> &
-    Partial<Pick<DirectMessageClient, 'attemptOf' | 'endOf' | 'reconcileAttempts'>>,
+    Partial<Pick<DirectMessageClient, 'attemptOf' | 'deliveryOf' | 'endOf' | 'reconcileAttempts'>>,
 >(
   directMessages: T,
   options?: {
@@ -380,12 +380,16 @@ export function wrapDirectMessagesWithLotusPayer<
     return active ? new LotusStampPayer(active.wallet) : undefined
   }
 
-  const { attemptOf, endOf, reconcileAttempts } = directMessages
+  const { attemptOf, deliveryOf, endOf, reconcileAttempts } = directMessages
   return {
     ...directMessages,
     ...(attemptOf && {
       attemptOf: (params: Parameters<typeof attemptOf>[0]) =>
         attemptOf({ ...params, lotusStampPayerForNetwork }),
+    }),
+    ...(deliveryOf && {
+      deliveryOf: (params: Parameters<typeof deliveryOf>[0]) =>
+        deliveryOf({ ...params, lotusStampPayerForNetwork }),
     }),
     ...(endOf && {
       endOf: (params: Parameters<typeof endOf>[0]) =>

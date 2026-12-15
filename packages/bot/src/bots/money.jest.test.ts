@@ -490,6 +490,29 @@ describe("Outbox: an attempt the wallet holds is not a delivery", () => {
     expect(h.paidOut()).toBe(9n);
   });
 
+  test("switching currency settles the original receipt without paying the debt again", async () => {
+    const h = harness();
+    const outbox = new Outbox("test");
+    const lotus = { ...h.ctx, paymentChainIdentifier: "lotus-testnet" };
+    await outbox.owe(lotus, "started", { ...owed, valueWei: 50_000n });
+    await outbox.owe(lotus, "unstarted", { ...owed, valueWei: 60_000n });
+    expect(await outbox.owedWei(lotus)).toBe(110_000n);
+    const monad = {
+      ...h.ctx,
+      paymentChainIdentifier: "monad-testnet",
+      attemptForMessage: jest.fn()
+        .mockResolvedValueOnce("original-digest")
+        .mockResolvedValue(undefined),
+      attemptStatus: jest.fn(async () => "delivered" as const),
+    };
+    expect(await outbox.owedWei(monad)).toBe(0n);
+    await outbox.settle(monad);
+    expect(await outbox.sent(monad, "started")).toBe(true);
+    expect(await outbox.sent(monad, "unstarted")).toBe(false);
+    expect(monad.attemptStatus).toHaveBeenCalledWith("original-digest");
+    expect(h.sent).toHaveLength(0);
+  });
+
   test("an attempt the relay ended is FAILED: never sent, reported, listed, and resent only on an operator's retry", async () => {
     const h = harness();
     const outbox = new Outbox("test");

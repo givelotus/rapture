@@ -309,7 +309,7 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     const id = ID_A.replace(/-/g, '')
     const attempts = await payer.attempts()
     expect(Object.keys(attempts)).toEqual([id])
-    expect(attempts[id].body).toBeUndefined()
+    expect(attempts[id].outcome).toBe('delivered')
     bobInbox.push({
       delivery: original.parts.delivery,
       context: original.parts.context,

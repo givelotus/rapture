@@ -665,10 +665,6 @@ export class Outbox {
     if (raw === undefined) return;
     const owed = parseOwed(raw);
     let value = BigInt(owed.valueWei);
-    if ((value > 0n || owed.awaits?.length) && owed.paymentNetwork !== ctx.paymentChainIdentifier)
-      throw new Error(owed.paymentNetwork
-        ? `Payment still owed on ${owed.paymentNetwork}`
-        : "Payment is missing its original network");
     const sent = (digest: string, stampWei: bigint) =>
       this.finish(
         state,
@@ -677,6 +673,15 @@ export class Outbox {
         JSON.stringify({ digest, stampWei: stampWei.toString() })
       );
 
+    if (!owed.attempt && (value > 0n || owed.awaits?.length) &&
+        owed.paymentNetwork !== ctx.paymentChainIdentifier) {
+      const digest = await ctx.attemptForMessage?.(messageIdFor(this.botId, id, owed.tries));
+      if (!digest) throw new Error(owed.paymentNetwork
+        ? `Payment still owed on ${owed.paymentNetwork}`
+        : "Payment is missing its original network");
+      owed.attempt = digest;
+      await state.put(`${K}owed:${id}`, stringifyOwed(owed));
+    }
     if (!owed.attempt) {
       if (owed.awaits?.length) {
         const expired = Date.now() - owed.sinceMs >= AWAIT_MS;

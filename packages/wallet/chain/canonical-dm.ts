@@ -2238,6 +2238,7 @@ async function deliverSealedSelfCopy(
     recipientSubject: string
     messageId: string
     sentAt: number
+    network?: string
     stampValueWei?: bigint
     transactions: readonly string[]
   },
@@ -2930,10 +2931,11 @@ async function handOffLotusStamp(
       formatUuid(fromHex(id)), attempt.digest, attempt.recipient,
     )
   }
-  if (!attempt.body || !attempt.contentType) throw new Error('Stored stamp request is missing')
+  const staged = await owner.messages.lotusStampRequest(id)
+  if (!staged) throw new Error('Stored stamp request is missing')
   const request = restoreCanonicalRequest({
-    body: fromHex(attempt.body),
-    contentType: attempt.contentType,
+    body: fromHex(staged.body),
+    contentType: staged.contentType,
   })
   if (
     request.identity.payload_hash !== attempt.digest ||
@@ -2965,12 +2967,15 @@ async function handOffLotusStamp(
   })
   if (response.phase === 'dead') {
     await payer.updateAttempt(id, { held: false, outcome: 'dead', reason: response.reason })
+    await clearLotusRequest(owner, id).catch(() => undefined)
     await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
     throwUnpaidTerminal(response.reason)
   }
   if (response.phase !== 'delivered')
     throw new CanonicalTransportError('uncertain', 'The relay is still processing the stamp payment')
-  await payer.updateAttempt(id, { held: false, outcome: 'delivered' })
+  await payer.updateAttempt(id, {
+    held: false, outcome: 'delivered', committedAt: response.mailbox_committed_at_ms,
+  })
   const value = BigInt(attempt.value)
   return {
     payloadDigest: attempt.digest,
@@ -2986,6 +2991,45 @@ async function handOffLotusStamp(
     }],
     preparationTxHashes: [],
   }
+}
+
+async function clearLotusRequest(owner: CanonicalMessagingOwner, id: string): Promise<void> {
+  await owner.messages.setLotusStampRequest(id)
+  const route = owner.messages.lotusStampRoutes().get(id)
+  if (route?.pending) await owner.messages.bindLotusStamp(id, { ...route, pending: false })
+}
+
+async function finishLotusSelfCopy(
+  owner: CanonicalMessagingOwner,
+  directory: CanonicalDirectory,
+  id: string,
+  attempt: LotusRelayStampAttempt,
+): Promise<void> {
+  if (attempt.outcome !== 'delivered' || attempt.committedAt === undefined) return
+  const staged = await owner.messages.lotusStampRequest(id)
+  if (!staged) return clearLotusRequest(owner, id)
+  const request = restoreCanonicalRequest({ body: fromHex(staged.body), contentType: staged.contentType })
+  if (request.identity.payload_hash !== attempt.digest)
+    throw new Error('Stored stamp request differs from the delivery receipt')
+  const recipient = '0x' + attempt.recipient
+  if (request.identity.sender_t1 === '00'.repeat(32) &&
+      computeAddress(recipient).toLowerCase() !== owner.identityAddress.toLowerCase()) {
+    const delivery = parseFrame(request.parts.delivery)
+    if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+      throw new Error('Invalid original message delivery')
+    await deliverSealedSelfCopy(owner, directory, {
+      payload: delivery.typed.payloadFrame.frame,
+      context: request.parts.context,
+      network: request.identity.network,
+      digest: attempt.digest,
+      recipientSubject: attempt.recipient,
+      messageId: id,
+      sentAt: attempt.committedAt,
+      stampValueWei: BigInt(attempt.value),
+      transactions: [], // Lotus wallets discover their spent inputs from Chronik.
+    })
+  }
+  await clearLotusRequest(owner, id)
 }
 
 async function send(
@@ -3391,7 +3435,7 @@ async function send(
             payloadDigest: digest,
           }, {
             id,
-            freeze: payment => {
+            freeze: async payment => {
               const request = freezeLotusPaidDirectMessage({
                 network: lotusNetwork,
                 sealed,
@@ -3401,11 +3445,13 @@ async function send(
                 dleqProof: inspected.payload.dleqProof,
                 stampPayments: [payment],
               })
+              await owner.messages.setLotusStampRequest(id, {
+                body: toHex(request.body),
+                contentType: request.contentType,
+              })
               return {
                 digest: toHex(digest),
                 recipient: peer.subject,
-                body: toHex(request.body),
-                contentType: request.contentType,
                 value: value.toString(),
                 destination: payment.branchRootHex,
                 held: params.onEnvelopeDurable !== undefined,
@@ -3422,10 +3468,12 @@ async function send(
         throw new DirectMessageArgumentError('messageId')
       attempted = true
       if (originalLotus?.digest !== attempt.digest)
-        await owner.messages.bindLotusStamp(id, { network: lotusNetwork, digest: attempt.digest })
+        await owner.messages.bindLotusStamp(id, { network: lotusNetwork, digest: attempt.digest, pending: true })
       await params.onAttemptCreated?.(attempt.digest)
       const result = await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
       reportDelivered(params, result)
+      const committed = (await payer.attempts())[id]
+      if (committed) await finishLotusSelfCopy(owner, directory, id, committed).catch(() => undefined)
       return result
     }
     // A paid stamp is never below the payment floor (ten times what the chain charges to
@@ -4642,17 +4690,21 @@ export function canonicalDirectMessages(
       })
       const lotusStatuses = new Map<string, DirectMessageAttemptStatus>()
       for (const [id, route] of owner.messages.lotusStampRoutes()) {
-        if (!messageIds.includes(formatUuid(fromHex(id))) &&
-            (route.digest === undefined || !digests.has(route.digest))) continue
+        const named = messageIds.includes(formatUuid(fromHex(id))) ||
+          (route.digest !== undefined && digests.has(route.digest))
+        if (!named && !route.pending) continue
         const payer = await lotusPayerForNetwork(params, route.network)
         const attempt = (await payer?.attempts())?.[id]
         if (!payer || !attempt) continue
-        digests.add(attempt.digest)
-        if (!attempt.outcome && (!attempt.held || params.onEnvelopeDurable)) {
+        if (named) digests.add(attempt.digest)
+        if (!attempt.outcome && (!attempt.held || (named && params.onEnvelopeDurable))) {
           await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
             .catch(() => undefined)
         }
         const current = (await payer.attempts())[id]
+        if (current?.outcome === 'dead' && route.pending)
+          await clearLotusRequest(owner, id).catch(() => undefined)
+        if (current) await finishLotusSelfCopy(owner, directory, id, current).catch(() => undefined)
         lotusStatuses.set(attempt.digest, current?.outcome ?? 'live')
       }
       return Object.fromEntries(

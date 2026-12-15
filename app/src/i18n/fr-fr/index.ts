@@ -918,8 +918,7 @@ export const rawFrFR = {
     receiveQrCode: 'Afficher le code QR de réception',
     switchNetworkAria: 'Changer de réseau du portefeuille',
     switchNetworkTooltip: 'Changer de réseau / chaîne',
-    faucetHint:
-      'Le MON de testnet finance les timbres et les frais pendant l’aperçu (Lotus sur le réseau principal). Envoyez un message au robinet officiel dans Contacts pour recevoir du MON gratuit.',
+    faucetHint: 'Écrivez à Rapture Faucet dans Contacts pour recevoir des pièces de test gratuites.',
     nativeCoin: 'Pièce native',
     splToken: 'Jeton SPL',
     tokenMint: 'Adresse de contrat (Mint)',

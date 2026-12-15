@@ -258,18 +258,17 @@ interface SendRecord {
   readonly recordedAt: number;
 }
 
-/** The wallet saves these bytes in the same write as the stamp's input reservation. */
+/** The wallet saves the message digest with the stamp’s input reservation. */
 export interface LotusRelayStampAttempt {
   readonly digest: string;
   readonly recipient: string;
   readonly txid: string;
-  readonly body?: string;
   readonly value: string;
   readonly destination: string;
-  readonly contentType?: string;
   readonly held: boolean;
   readonly outcome?: "delivered" | "dead";
   readonly reason?: string;
+  readonly committedAt?: number;
 }
 
 export class LotusRelayStampExistsError extends Error {}
@@ -1260,7 +1259,7 @@ export class LotusWallet implements NativeWalletHandle {
     readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
     readonly relayStamp?: {
       readonly id: string;
-      readonly freeze: (signed: SignedLotusWalletTransaction) => Omit<LotusRelayStampAttempt, "txid">;
+      readonly freeze: (signed: SignedLotusWalletTransaction) => Promise<Omit<LotusRelayStampAttempt, "txid">>;
     };
   }): Promise<SignedLotusWalletTransaction> {
     if (params.outputs.length === 0) throw new RangeError("At least one output is required");
@@ -1318,7 +1317,7 @@ export class LotusWallet implements NativeWalletHandle {
         ...(relayStamp ? {
           relayStamps: {
             ...this.state.relayStamps,
-            [relayStamp.id]: { ...relayStamp.freeze(signed), txid: signed.txid },
+            [relayStamp.id]: { ...await relayStamp.freeze(signed), txid: signed.txid },
           },
         } : {}),
         pending: [
@@ -1386,21 +1385,16 @@ export class LotusWallet implements NativeWalletHandle {
 
   async updateRelayStamp(
     id: string,
-    update: Pick<LotusRelayStampAttempt, "held" | "outcome" | "reason">
+    update: Pick<LotusRelayStampAttempt, "held" | "outcome" | "reason" | "committedAt">
   ): Promise<void> {
     await this.exclusive(async () => {
       const attempt = this.state.relayStamps?.[id];
       if (!attempt || attempt.outcome) return;
-      const next = { ...attempt, ...update };
-      if (next.outcome) {
-        delete next.body;
-        delete next.contentType;
-      }
       this.persist({
         ...this.state,
         relayStamps: {
           ...this.state.relayStamps,
-          [id]: next,
+          [id]: { ...attempt, ...update },
         },
         pending: update.outcome === "delivered"
           ? this.state.pending.map(row =>

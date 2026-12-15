@@ -138,7 +138,7 @@ export class LotusStampPayer {
     params: PayLotusStampParams,
     relayStamp?: {
       readonly id: string;
-      readonly freeze: (payment: LotusStampPayment) => Omit<LotusRelayStampAttempt, "txid">;
+      readonly freeze: (payment: LotusStampPayment) => Promise<Omit<LotusRelayStampAttempt, "txid">>;
     }
   ): Promise<LotusStampPayment> {
     if (params.valueAtoms <= 0n) throw new RangeError("Enter a stamp amount greater than zero");
@@ -202,7 +202,7 @@ export class LotusStampPayer {
 
   updateAttempt(
     id: string,
-    update: Pick<LotusRelayStampAttempt, "held" | "outcome" | "reason">
+    update: Pick<LotusRelayStampAttempt, "held" | "outcome" | "reason" | "committedAt">
   ): Promise<void> {
     return this.wallet.updateRelayStamp(id, update);
   }

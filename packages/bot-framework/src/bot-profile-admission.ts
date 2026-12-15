@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "fs";
 import { join } from "path";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 
 import { deriveDomainRoot, type DomainRoot } from "@frank/domain-roots";
 import { MonadIdentity } from "@frank/wallet/evm-identity";
@@ -30,6 +30,7 @@ export interface AdmittedBotProfile {
   operations: InboundOperationStore;
   roots: MonadRootBundle;
   bitcoinRoot: DomainRoot<"ecash-bch-wallet">;
+  reopenBitcoinRoot(): DomainRoot<"ecash-bch-wallet">;
 }
 
 /** Opens a bot profile for the canonical network `network`, creating it only when nothing of it
@@ -81,7 +82,21 @@ export async function admitBotProfile(
       messaging: deriveDomainRoot(accountRoot, "messaging-encryption"),
     };
     const bitcoinRoot = deriveDomainRoot(accountRoot, "ecash-bch-wallet");
+    const rootDigest = createHash("sha256").update(accountRoot).digest("hex");
     accountRoot.fill(0);
+    const reopenBitcoinRoot = () => {
+      const hex = readFileSync(rootFile, "utf8").trim();
+      if (!/^[0-9a-f]{64}$/i.test(hex))
+        throw new Error("Bot admission root invalid; preserve state");
+      const root = Buffer.from(hex, "hex");
+      try {
+        if (root.length !== 32 || createHash("sha256").update(root).digest("hex") !== rootDigest)
+          throw new Error("Bot admission root changed; preserve state");
+        return deriveDomainRoot(root, "ecash-bch-wallet");
+      } finally {
+        root.fill(0);
+      }
+    };
     const expected = MonadIdentity.fromDomainRoot(roots.authentication);
     operations = await InboundOperationStore.open(
       state,
@@ -93,7 +108,7 @@ export async function admitBotProfile(
       },
       fresh
     );
-    return { botStateDir, state, operations, roots, bitcoinRoot };
+    return { botStateDir, state, operations, roots, bitcoinRoot, reopenBitcoinRoot };
   } catch (error) {
     await operations?.close();
     await state.close();
