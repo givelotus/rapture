@@ -1836,7 +1836,7 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
 }
 
 #[tokio::test]
-async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
+async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_payments() {
     use crate::directory_runtime::{AdmittedSnapshot, SnapshotOperation};
     use crate::http::evm_direct_messages::tests::NativeDirectoryFixture;
 
@@ -2149,7 +2149,7 @@ async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
                 CborValue::Bytes(commitment.to_vec()),
             ),
         ]);
-        let dm_payload = cbor_map(vec![
+        let mut dm_fields = vec![
             (
                 mf::direct_message_delivery::NETWORK,
                 CborValue::Text(target_network.into()),
@@ -2165,10 +2165,34 @@ async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
             ),
             (
                 mf::direct_message_delivery::PAYMENTS,
-                CborValue::Array(vec![member]),
+                CborValue::Array(if value_atoms == 0 {
+                    vec![]
+                } else {
+                    vec![member]
+                }),
             ),
-        ]);
-        let delivery = make_frame(mt::TYPE_DIRECT_MESSAGE_DELIVERY, 1, &dm_payload);
+        ];
+        let schema_version = if value_atoms == 0 {
+            dm_fields.extend([
+                (mf::direct_message_delivery::RECIPIENT, acct(recipient_pk)),
+                (
+                    mf::direct_message_delivery::DLEQ_PROOF,
+                    CborValue::Bytes(proof.clone()),
+                ),
+            ]);
+            2
+        } else {
+            1
+        };
+        let delivery = encode_frame(
+            EnvelopeFields {
+                type_id: mt::TYPE_DIRECT_MESSAGE_DELIVERY,
+                schema_version,
+                min_reader_version: 1,
+            },
+            FramePayload::Value(&cbor_map(dm_fields)),
+        )
+        .unwrap();
         let context = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
             network: target_network,
             sender: None,
@@ -2183,9 +2207,12 @@ async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
             dleq_proof: &proof,
         })
         .unwrap();
-        let txs_cbor =
-            frank_cbor::encode_canonical(&CborValue::Array(vec![CborValue::Bytes(raw_tx)]))
-                .unwrap();
+        let transactions = if raw_tx.is_empty() {
+            vec![]
+        } else {
+            vec![CborValue::Bytes(raw_tx)]
+        };
+        let txs_cbor = frank_cbor::encode_canonical(&CborValue::Array(transactions)).unwrap();
         let boundary = "lotus-exclusive-dm";
         let mut body = Vec::new();
         for (name, ct, data) in [
@@ -2352,6 +2379,44 @@ async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
         .find_request(&undeliverable)
         .unwrap()
         .is_none());
+
+    // The same recipient can receive a free message on its registered identity network.
+    let (unpaid, body, content_type) = build_dm_for_network(
+        &account.network,
+        &monad_recipient_pk,
+        &monad_current,
+        vec![],
+        [0; 32],
+        vec![],
+        0,
+    );
+    let response = RegistryServer {
+        registry: fixture.registry.clone(),
+        event_bus: fixture.registry.event_bus().clone(),
+        ..server.clone()
+    }
+    .into_router_with_directory(Some(fixture.directory.clone()))
+    .oneshot(
+        Request::put("/api/v1/message")
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body))
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let response: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(response.into_body()).await.unwrap())
+            .unwrap();
+    assert_eq!(response["phase"], "delivered");
+    assert!(fixture
+        .registry
+        .canonical_dm()
+        .find_request(&unpaid)
+        .unwrap()
+        .is_some());
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 0);
+
     fixture.stop().await;
 
     // Control: the payment admission helper accepts matching Lotus recipient evidence.
