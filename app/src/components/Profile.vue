@@ -1,5 +1,5 @@
 <template>
-  <div class="column profile-component-root">
+  <div class="column no-wrap profile-component-root">
     <div
       class="col profile-splitter"
       :class="{ 'profile-splitter--horizontal': !isDesktopLayout }"
@@ -176,19 +176,19 @@
                   <div
                     v-for="(link, index) in internalLinks"
                     :key="index"
-                    class="q-mb-sm row q-col-gutter-xs items-center"
+                    class="q-mb-sm profile-link-row"
                     data-test="profile-link-row"
                   >
-                    <div class="col-12 col-sm-3">
+                    <div class="profile-link-cell profile-link-cell--type">
                       <UiSelect
                         v-model="link.type"
                         :options="linkTypeOptions"
                         :aria-label="$t('profile.linkType')"
-                        trigger-class="full-width"
+                        trigger-class="full-width profile-link-type-trigger"
                         data-test="profile-link-type"
                       />
                     </div>
-                    <div class="col-12 col-sm-5">
+                    <div class="profile-link-cell profile-link-cell--url">
                       <UiInput
                         outlined
                         dense
@@ -197,7 +197,7 @@
                         data-test="profile-link-url"
                       />
                     </div>
-                    <div class="col-10 col-sm-3">
+                    <div class="profile-link-cell profile-link-cell--label">
                       <UiInput
                         outlined
                         dense
@@ -206,7 +206,7 @@
                         data-test="profile-link-label"
                       />
                     </div>
-                    <div class="col-2 col-sm-1 text-center">
+                    <div class="profile-link-cell profile-link-cell--remove">
                       <UiButton
                         flat
                         round
@@ -424,6 +424,7 @@ import { addressCopiedNotify, errorNotify } from '../utils/notifications'
 import { isNarrowWidth } from '../utils/layout'
 import { getEffectiveScreenWidth } from '../utils/mobile-viewport-scale'
 import { navigationIdle, navigationPending } from '../utils/navigation'
+import { useBreakpoints } from '../utils/platform'
 
 export type ProfileLinkItem = {
   type: string
@@ -449,9 +450,11 @@ export default defineComponent({
   setup() {
     const filePicker = ref<InstanceType<typeof UiInput> | null>(null)
     const chooseAvatar = (event: Event) => filePicker.value?.pickFiles(event)
+    const breakpoints = useBreakpoints()
     return {
       filePicker,
       chooseAvatar,
+      screenWidth: breakpoints.width,
     }
   },
   props: {
@@ -541,7 +544,12 @@ export default defineComponent({
   },
   computed: {
     isDesktopLayout(): boolean {
-      const rawWidth = typeof window !== 'undefined' ? window.innerWidth : 1024
+      const rawWidth =
+        typeof this.screenWidth === 'number' && this.screenWidth > 0
+          ? this.screenWidth
+          : typeof window !== 'undefined'
+          ? window.innerWidth
+          : 1024
       return (
         !isNarrowWidth(getEffectiveScreenWidth(rawWidth)) && rawWidth >= 600
       )
@@ -814,21 +822,21 @@ export default defineComponent({
 .profile-component-root {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   flex: 1 1 0%;
   min-width: 0;
   max-width: 100%;
   min-height: 0;
-  height: 100%;
   overflow: hidden;
 }
 
 .profile-splitter {
   display: flex;
+  flex-wrap: nowrap;
   flex: 1 1 0%;
   min-width: 0;
   max-width: 100%;
   min-height: 0;
-  height: 100%;
 }
 
 .profile-splitter--horizontal {
@@ -836,12 +844,17 @@ export default defineComponent({
 }
 
 .profile-splitter__before {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
+  background: var(--q-color-background);
   border-right: 1px solid
     color-mix(in srgb, var(--q-color-text) 12%, transparent);
 }
 
 .profile-splitter--horizontal .profile-splitter__before {
+  width: 100%;
+  height: auto;
   border-right: none;
   border-bottom: 1px solid
     color-mix(in srgb, var(--q-color-text) 12%, transparent);
@@ -952,6 +965,48 @@ export default defineComponent({
   gap: 6px;
 }
 
+.profile-link-row {
+  display: grid;
+  grid-template-columns: minmax(112px, 1.1fr) minmax(0, 2fr) minmax(0, 1.1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-link-cell {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.profile-link-cell :deep(.ui-select__trigger) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.profile-link-cell :deep(.ui-input) {
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-link-cell--remove {
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 599px) {
+  .profile-link-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .profile-link-cell--type,
+  .profile-link-cell--url {
+    grid-column: 1 / -1;
+  }
+}
+
 .profile-avatar-toolbar {
   min-height: 48px;
   padding: 6px 12px;
@@ -1011,6 +1066,7 @@ export default defineComponent({
   }
   .profile-edit-row {
     flex-direction: column;
+    flex-wrap: nowrap;
   }
   .profile-avatar-col {
     order: -1;

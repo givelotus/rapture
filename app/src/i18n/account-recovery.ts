@@ -23,6 +23,7 @@ export const en = {
     'Your passkey synced to this device, but your encrypted wallet vault lives on your other device. Pair from that device or restore your recovery code to continue.',
   passkey_not_found_pair_device:
     'Pair from your other device (QR / 6-digit PIN)',
+  pair_from_another_device: 'Pair from another device',
   passkey_not_found_restore_code: 'Restore recovery code',
   passkey_failed:
     'The passkey request could not finish. No account was activated. Retry with your passkey or restore with Codex32 recovery shares.',
@@ -249,6 +250,7 @@ export const fr = {
     'Votre clé d’accès est synchronisée sur cet appareil, mais votre coffre chiffré se trouve sur votre autre appareil. Associez-le ou restaurez votre code de récupération pour continuer.',
   passkey_not_found_pair_device:
     'Associer depuis votre autre appareil (QR / code à 6 chiffres)',
+  pair_from_another_device: 'Associer depuis un autre appareil',
   passkey_not_found_restore_code: 'Restaurer le code de récupération',
   passkey_failed:
     'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec votre clé ou restaurez avec vos parts Codex32.',

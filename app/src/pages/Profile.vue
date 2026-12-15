@@ -1,5 +1,5 @@
 <template>
-  <div class="profile-container column full-height overflow-hidden">
+  <div class="profile-container column no-wrap full-height overflow-hidden">
     <UiHeader>
       <UiToolbar class="q-pl-sm profile-toolbar">
         <UiButton
@@ -25,24 +25,24 @@
           dense
           class="q-px-sm"
           icon="menu"
-          :aria-label="$t('settings.openMenu')"
+          :aria-label="$t('a11y.openNavigation')"
           data-test="profile-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
       </UiToolbar>
     </UiHeader>
-    <UiPageContainer class="col full-height overflow-hidden">
+    <UiPageContainer class="col column no-wrap overflow-hidden">
       <UiPage
-        class="q-ma-none q-pa-none column no-wrap col full-height overflow-hidden"
-        :style-fn="pageStyle"
+        class="q-ma-none q-pa-none column no-wrap col overflow-hidden profile-page"
       >
         <UiCard
           flat
-          class="profile-card col column full-width full-height bg-transparent"
+          class="profile-card col column no-wrap full-width bg-transparent"
         >
           <own-profile-unchecked-notice
             v-if="showInlineUncheckedNotice"
             save-waits
+            class="profile-unchecked-notice"
           />
           <profile
             ref="profileEditor"
@@ -113,7 +113,6 @@ import {
 import { defineComponent, ref } from 'vue'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { accountStatus } from '../accounts/session'
-import { viewportPageStyle } from 'src/utils/layout'
 
 import { useProfileStore } from 'src/stores/my-profile'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
@@ -204,7 +203,6 @@ import {
   UiSeparator,
   UiToolbar,
   toastController,
-  type UiPageStyleFn,
 } from 'src/components/ui'
 import { ownProfileCheck, syncOwnProfileWithRelay } from 'src/utils/own-profile'
 import { isNarrowWidth } from 'src/utils/layout'
@@ -232,7 +230,6 @@ export default defineComponent({
     const myDrawerOpen = useMyDrawerOpen()
     const profileEditor = ref<{ tab?: string } | null>(null)
     return {
-      pageStyle: viewportPageStyle as UiPageStyleFn,
       screenWidth: breakpoints.width,
       myDrawerOpen,
       profileEditor,
@@ -579,11 +576,19 @@ export default defineComponent({
   height: 100%;
   min-height: 0;
 }
+.profile-page {
+  min-height: 0;
+  flex: 1 1 0%;
+}
 .profile-card {
   min-width: 0;
   max-width: 100%;
   min-height: 0;
+  flex: 1 1 0%;
   overflow: hidden;
+}
+.profile-unchecked-notice {
+  flex: 0 0 auto;
 }
 .profile-body {
   min-width: 0;

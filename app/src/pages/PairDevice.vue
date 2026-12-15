@@ -202,21 +202,36 @@
                 </output>
               </div>
 
-              <UiButton
-                outline
-                dense
-                no-caps
-                color="primary"
-                icon="content_copy"
-                class="q-mt-sm"
-                :label="
-                  copied
-                    ? $t('pairDevice.codeCopied')
-                    : $t('pairDevice.copyCodeButton')
-                "
-                data-test="pair-copy-code-btn"
-                @click="copyManualCode(hostSession.manualCode)"
-              />
+              <div class="row q-gutter-sm q-mt-sm justify-center">
+                <UiButton
+                  outline
+                  dense
+                  no-caps
+                  color="primary"
+                  icon="content_copy"
+                  :label="
+                    copied
+                      ? $t('pairDevice.codeCopied')
+                      : $t('pairDevice.copyCodeButton')
+                  "
+                  data-test="pair-copy-code-btn"
+                  @click="copyManualCode(hostSession.manualCode)"
+                />
+                <UiButton
+                  outline
+                  dense
+                  no-caps
+                  color="primary"
+                  icon="link"
+                  :label="
+                    linkCopied
+                      ? $t('pairDevice.linkCopied')
+                      : $t('pairDevice.copyLinkButton')
+                  "
+                  data-test="pair-copy-link-btn"
+                  @click="copyPairingLink(hostSession.manualCode)"
+                />
+              </div>
 
               <div
                 role="status"
@@ -253,14 +268,14 @@
             </div>
           </template>
 
-          <UiSeparator class="q-my-md" />
+          <UiSeparator class="pair-section-separator" />
           <UiButton
             flat
             dense
             no-caps
             color="primary"
             icon="qr_code_scanner"
-            :label="$t('pairDevice.switchToScanOrEnter')"
+            :label="$t('pairDevice.switchToScanNewDevice')"
             data-test="pair-switch-to-scan"
             @click="switchMode('scan')"
           />
@@ -398,7 +413,7 @@ const t = useTranslate()
 const router = useRouter()
 const profile = useProfileStore()
 
-const mode = ref<'scan' | 'show-qr'>('scan')
+const mode = ref<'scan' | 'show-qr'>('show-qr')
 const manualCode = ref('')
 const manualPin = ref('')
 const pendingTarget = ref<ParsedPairingCode | null>(null)
@@ -407,6 +422,7 @@ const preparingHost = ref(false)
 const phase = ref<CrossDevicePairingPhase>('waiting')
 const errorMessage = ref('')
 const copied = ref(false)
+const linkCopied = ref(false)
 const extensionSyncAvailable = isAccountSyncAvailable()
 
 const hostSession = ref<{
@@ -636,12 +652,31 @@ async function startHostQrSession() {
   }
 }
 
+function buildPairingLink(code: string): string {
+  const protocol = typeof window !== 'undefined' ? window.location.protocol : ''
+  const origin =
+    protocol === 'https:' ? window.location.origin : 'https://app.rapture.im'
+  return `${origin}/#/pair-device/receive?code=${encodeURIComponent(code)}`
+}
+
 async function copyManualCode(code: string) {
   try {
     await copyToClipboard(code)
     copied.value = true
     setTimeout(() => {
       copied.value = false
+    }, 2000)
+  } catch {
+    // Ignore clipboard failure in restricted environments
+  }
+}
+
+async function copyPairingLink(code: string) {
+  try {
+    await copyToClipboard(buildPairingLink(code))
+    linkCopied.value = true
+    setTimeout(() => {
+      linkCopied.value = false
     }, 2000)
   } catch {
     // Ignore clipboard failure in restricted environments
@@ -680,7 +715,7 @@ onBeforeUnmount(() => {
   padding-top: 2px;
 }
 .pair-section-separator {
-  margin: 16px 0;
+  margin: 20px 0;
 }
 .pair-manual-form {
   display: flex;

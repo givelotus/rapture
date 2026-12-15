@@ -2851,6 +2851,8 @@ export const rawFrFR = {
       'Ce code QR provient d’un autre nouvel appareil en attente de réception. Scannez plutôt le code QR affiché sur votre appareil connecté.',
     switchToShowQr: 'Ou afficher un code QR sur cet appareil',
     switchToScanOrEnter: 'Ou scanner / saisir un code',
+    switchToScanNewDevice:
+      'Ou scanner / saisir le code du nouvel appareil pour envoyer ce compte',
     confirmTitle: 'Confirmer l’envoi de votre compte',
     confirmDescription:
       'Vous êtes sur le point d’envoyer votre compte chiffré et vos préférences de cet appareil vers le nouvel appareil.',
@@ -2867,6 +2869,8 @@ export const rawFrFR = {
     verificationPinLabel: 'Code de vérification à 6 chiffres',
     copyCodeButton: 'Copier le code d’association',
     codeCopied: 'Code d’association copié',
+    copyLinkButton: 'Copier le lien d’association',
+    linkCopied: 'Lien d’association copié',
     expiresHint: 'Expire automatiquement après 2 minutes. Usage unique.',
     regenerateButton: 'Générer un nouveau code',
     statusWaitingForNew: 'En attente du nouvel appareil…',
