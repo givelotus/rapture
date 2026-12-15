@@ -16,16 +16,22 @@
             contact.profile.name.trim() !== 'Loading...'
               ? contact.profile.name
               : null) ||
+            curatedContact?.profile?.name?.trim() ||
+            curatedContact?.name ||
             displayAddress ||
             $t('chatRightDrawer.unknownContact')
           }}
         </div>
         <div
-          v-if="contact?.profile?.username"
+          v-if="verifiedUsername || contact?.profile?.username"
           class="q-mt-xs"
           data-test="info-contact-username"
         >
-          <username-handle :username="contact.profile.username" />
+          <username-handle
+            v-if="verifiedUsername"
+            :username="verifiedUsername"
+          />
+          <template v-else>{{ contact.profile.username }}</template>
         </div>
         <UiBanner
           v-if="contact?.profile?.usernameReassigned"
@@ -42,12 +48,12 @@
           }}
         </UiBanner>
         <div
-          v-if="contact?.profile?.bio"
+          v-if="contactBio"
           class="text-body2 info-contact-bio q-mt-xs text-center"
           style="max-width: 400px"
           data-test="info-contact-bio"
         >
-          {{ contact.profile.bio }}
+          {{ contactBio }}
         </div>
         <UiButton
           flat
@@ -245,7 +251,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { computed, defineComponent } from 'vue'
 import { copyToClipboard } from 'src/utils/clipboard'
 
 import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
@@ -257,6 +263,7 @@ import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
 import { addressCopiedNotify } from '../../utils/notifications'
 import UsernameHandle from '../contacts/UsernameHandle.vue'
+import { confirmedRelayUsernameOf } from '../../utils/contact-username'
 import {
   UiBanner,
   UiButton,
@@ -293,14 +300,26 @@ export default defineComponent({
     UiSwitch,
   },
   emits: ['deleted', 'chat'],
-  setup() {
+  setup(props) {
     const contactStore = useContactStore()
     const chatStore = useChatStore()
+    const curatedContact = computed(() =>
+      contactStore.curatedDefaults?.find(
+        entry => entry.address.toLowerCase() === props.address.toLowerCase(),
+      ),
+    )
     return {
       setNotify: contactStore.setNotify,
       getNotify: contactStore.getNotify,
       chatStore,
       profileAvatar,
+      curatedContact,
+      verifiedUsername: computed(() => {
+        const confirmed = confirmedRelayUsernameOf(props.address)
+        return confirmed === undefined
+          ? curatedContact.value?.username
+          : confirmed
+      }),
     }
   },
   props: {
@@ -369,8 +388,19 @@ export default defineComponent({
       const parsed = activeChain.parseAddress(this.address)
       return parsed ? activeChain.formatAddress(parsed) : this.address
     },
+    contactBio(): string | undefined {
+      return (
+        this.contact?.profile?.bio ||
+        this.curatedContact?.profile?.bio ||
+        undefined
+      )
+    },
     contactLinks(): Array<{ type: string; url: string; label?: string }> {
-      const links = this.contact?.profile?.links
+      const savedLinks = this.contact?.profile?.links
+      const links =
+        Array.isArray(savedLinks) && savedLinks.length
+          ? savedLinks
+          : this.curatedContact?.profile?.links
       return Array.isArray(links) ? links.filter(l => Boolean(l && l.url)) : []
     },
     // Same spoofing/impersonation cue as ChatLayout.vue's own header -- see that file's header

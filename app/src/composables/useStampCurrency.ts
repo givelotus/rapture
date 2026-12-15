@@ -14,9 +14,15 @@ import {
   onUnmounted,
   readonly,
   ref,
+  shallowRef,
   watch,
 } from 'vue'
-import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import {
+  activeChain,
+  loadMonadChainConfigFromEnv,
+  onActiveChainChange,
+  onCustomRelayChange,
+} from '@frank/wallet/chain'
 import { MAIN_WALLET_CHAIN } from '../accounts/base-wallet'
 import {
   createEvmStampCurrencyDescriptor,
@@ -43,6 +49,11 @@ const activeLotusNetwork = ref<LotusPaymentNetwork | null>(
 const lotusBalanceAtomic = ref<bigint | null>(null)
 const discoveryResolved = ref(false)
 const lotusOracleRate = ref<number | undefined>(undefined)
+const confirmedStampScope = shallowRef<{
+  readonly relayBaseUrl: string
+  readonly paymentNetwork: string
+  readonly acceptedPaymentNetworks: readonly string[]
+} | null>(null)
 
 let consumers = 0
 let refreshGeneration = 0
@@ -51,6 +62,9 @@ let inFlightRefresh: {
   readonly promise: Promise<StampCurrencyDescriptor>
 } | null = null
 let stopSessionWatch: (() => void) | undefined
+let stopRelayWatch: (() => void) | undefined
+let stopChainWatch: (() => void) | undefined
+const activeFallbackChain = shallowRef(activeChain)
 
 function currentSessionRevision(): number {
   return accountStatus?.revision ?? accountSession?.state?.revision ?? 0
@@ -71,7 +85,7 @@ const stampCurrency = computed<StampCurrencyDescriptor>(() => {
       oracleRate: lotusOracleRate.value,
     })
   }
-  return createEvmStampCurrencyDescriptor(activeChain)
+  return createEvmStampCurrencyDescriptor(activeFallbackChain.value)
 })
 
 /** Update the observed Lotus AVU oracle rate used to quote dynamic Lotus default stamps. */
@@ -92,16 +106,20 @@ async function refreshStampCurrency(options?: {
   const generation = ++refreshGeneration
   const promise = (async (): Promise<StampCurrencyDescriptor> => {
     let network: LotusPaymentNetwork | undefined
-    let relayAdvertisedNonLotusOnly = false
+    let relayBaseUrl = ''
+    let acceptedPaymentNetworks: readonly string[] = []
     try {
-      network = await resolveActiveLotusStampNetwork()
-      if (!network) {
-        const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl?.trim()
-        if (relayBaseUrl) {
-          const accepted = await relayAcceptedPaymentNetworks(relayBaseUrl)
-          relayAdvertisedNonLotusOnly = accepted.length > 0
-        }
-      }
+      relayBaseUrl = loadMonadChainConfigFromEnv()
+        .relayBaseUrl.trim()
+        .replace(/\/+$/, '')
+      if (relayBaseUrl)
+        acceptedPaymentNetworks = await relayAcceptedPaymentNetworks(
+          relayBaseUrl,
+        )
+      network = await resolveActiveLotusStampNetwork({
+        relayBaseUrl,
+        acceptedPaymentNetworks,
+      })
     } catch {
       network = undefined
     }
@@ -113,7 +131,26 @@ async function refreshStampCurrency(options?: {
     }
     activeLotusNetwork.value =
       network ??
-      (relayAdvertisedNonLotusOnly ? null : defaultInitialLotusNetwork())
+      (acceptedPaymentNetworks.length > 0 ? null : defaultInitialLotusNetwork())
+    const paymentNetwork = stampCurrency.value.chainIdentifier
+    const priorScope = confirmedStampScope.value
+    if (!relayBaseUrl || !acceptedPaymentNetworks.includes(paymentNetwork)) {
+      confirmedStampScope.value = null
+    } else if (
+      priorScope?.relayBaseUrl !== relayBaseUrl ||
+      priorScope.paymentNetwork !== paymentNetwork ||
+      priorScope.acceptedPaymentNetworks.length !==
+        acceptedPaymentNetworks.length ||
+      priorScope.acceptedPaymentNetworks.some(
+        (id, index) => id !== acceptedPaymentNetworks[index],
+      )
+    ) {
+      confirmedStampScope.value = {
+        relayBaseUrl,
+        paymentNetwork,
+        acceptedPaymentNetworks,
+      }
+    }
     discoveryResolved.value = true
 
     if (!network) {
@@ -148,19 +185,25 @@ async function refreshStampCurrency(options?: {
 function acquire() {
   consumers += 1
   if (consumers === 1) {
+    const refreshScope = () => {
+      refreshGeneration += 1
+      inFlightRefresh = null
+      lotusBalanceAtomic.value = null
+      confirmedStampScope.value = null
+      void refreshStampCurrency()
+    }
     stopSessionWatch = watch(
       () => [currentSessionRevision(), currentSessionStatus()] as const,
-      ([newRev, newStatus], oldValue) => {
-        const [oldRev, oldStatus] = oldValue ?? []
-        if (newRev !== oldRev || newStatus !== oldStatus) {
-          refreshGeneration += 1
-          inFlightRefresh = null
-          lotusBalanceAtomic.value = null
-          void refreshStampCurrency()
-        }
+      ([revision, status], [oldRevision, oldStatus]) => {
+        if (revision !== oldRevision || status !== oldStatus) refreshScope()
       },
       { flush: 'sync' },
     )
+    stopRelayWatch = onCustomRelayChange?.(refreshScope)
+    stopChainWatch = onActiveChainChange?.(chain => {
+      activeFallbackChain.value = chain
+      if (!activeLotusNetwork.value) refreshScope()
+    })
   }
   if (consumers === 1 || !discoveryResolved.value) {
     void refreshStampCurrency()
@@ -172,10 +215,16 @@ function release() {
   if (consumers > 0) return
   stopSessionWatch?.()
   stopSessionWatch = undefined
+  stopRelayWatch?.()
+  stopRelayWatch = undefined
+  stopChainWatch?.()
+  stopChainWatch = undefined
+  activeFallbackChain.value = activeChain
   refreshGeneration += 1
   inFlightRefresh = null
   lotusBalanceAtomic.value = null
   discoveryResolved.value = false
+  confirmedStampScope.value = null
 }
 
 /** Test-only reset for deterministic unit tests. */
@@ -183,8 +232,10 @@ export function resetStampCurrencyStateForTest(): void {
   refreshGeneration += 1
   inFlightRefresh = null
   activeLotusNetwork.value = defaultInitialLotusNetwork()
+  activeFallbackChain.value = activeChain
   lotusBalanceAtomic.value = null
   discoveryResolved.value = false
+  confirmedStampScope.value = null
   lotusOracleRate.value = undefined
 }
 
@@ -200,6 +251,7 @@ export function setStampCurrencyStateForTest(state: {
   lotusBalanceAtomic.value = state.lotusBalanceAtomic ?? null
   lotusOracleRate.value = state.oracleRate
   discoveryResolved.value = true
+  confirmedStampScope.value = null
 }
 
 export function currentStampCurrency(): StampCurrencyDescriptor {
@@ -217,6 +269,7 @@ export function useStampCurrency() {
     activeLotusNetwork: readonly(activeLotusNetwork),
     lotusBalanceAtomic: readonly(lotusBalanceAtomic),
     discoveryResolved: readonly(discoveryResolved),
+    confirmedStampScope: readonly(confirmedStampScope),
     refresh: refreshStampCurrency,
   }
 }

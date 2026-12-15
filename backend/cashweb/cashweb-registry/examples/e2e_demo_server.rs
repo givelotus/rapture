@@ -173,7 +173,11 @@ async fn main() -> Result<()> {
             let name = std::env::var("FRANK_DEMO_CURATED_CONTACT_NAME")
                 .unwrap_or_else(|_| "Qwen".to_string());
             info!("Curated default contact: {name} ({raw_address})");
-            vec![CuratedDefaultContact { address, name }]
+            vec![CuratedDefaultContact {
+                address,
+                name,
+                payment_networks: None,
+            }]
         }
         Err(_) => vec![],
     };

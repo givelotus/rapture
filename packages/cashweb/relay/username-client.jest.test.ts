@@ -306,6 +306,20 @@ describe('searchUsernames and usernamesOfAddresses', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('cancels a pending lookup when the caller leaves its relay scope', async () => {
+    const controller = new AbortController()
+    const request = usernamesOfAddresses({
+      relayBaseUrl: RELAY,
+      addresses: [ADDRESS],
+      signal: controller.signal,
+      fetch: (_url, init) => new Promise((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+      }),
+    })
+    controller.abort()
+    await expect(request).rejects.toMatchObject({ code: 'unreachable' })
+  })
+
   it('throws when the relay answers with something else', async () => {
     await expect(
       searchUsernames({

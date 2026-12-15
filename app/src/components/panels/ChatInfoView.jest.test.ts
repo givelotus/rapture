@@ -1,9 +1,10 @@
 /** @jest-environment jsdom */
 
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 
 import ChatInfoView from './ChatInfoView.vue'
+import { rememberRelayUsernames } from '../../utils/contact-username'
 
 const mockCopy = jest.fn().mockResolvedValue(undefined)
 jest.mock('src/utils/clipboard', () => ({
@@ -15,17 +16,39 @@ jest.mock('../../utils/notifications', () => ({
   addressCopiedNotify: () => mockAddressCopiedNotify(),
 }))
 
+let mockRelayUrl = 'https://first-relay.test'
+let mockRelayChanged: (() => void) | undefined
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
     parseAddress: (addr: string) => addr,
     formatAddress: (addr: string) => (addr ? `formatted-${addr}` : addr),
   },
+  loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: mockRelayUrl }),
+  onCustomRelayChange: (listener: () => void) => {
+    mockRelayChanged = listener
+    return () => {
+      mockRelayChanged = undefined
+    }
+  },
 }))
 
 const mockDeleteContact = jest.fn(async (..._args: unknown[]) => undefined)
+const mockAddContact = jest.fn()
+const mockCuratedDefaults = ref<
+  {
+    address: string
+    name: string
+    username?: string
+    profile?: { name: string; bio: string }
+  }[]
+>([])
 jest.mock('src/stores/contacts', () => ({
   useContactStore: () => ({
     deleteContact: (...args: unknown[]) => mockDeleteContact(...args),
+    addContact: mockAddContact,
+    get curatedDefaults() {
+      return mockCuratedDefaults.value
+    },
     setNotify: jest.fn(),
     getNotify: () => true,
   }),
@@ -289,7 +312,7 @@ describe('ChatInfoView contact profile display and actions', () => {
     )
   })
 
-  it('shows the handle as the confirmed-username pill, which a display name starting with @ does not get', async () => {
+  it('keeps cached usernames and display names separate from verified relay handles', async () => {
     const wrapper = mountView({
       contact: {
         profile: { name: '@qwen', avatar: null, pubKey: null },
@@ -300,13 +323,88 @@ describe('ChatInfoView contact profile display and actions', () => {
     expect(wrapper.find('[data-test="info-contact-name"]').text()).toBe('@qwen')
     expect(wrapper.find('[data-test="username-handle"]').exists()).toBe(false)
 
-    const real = mountView({
+    const cached = mountView({
       contact: {
         profile: { name: 'Qwen', username: 'qwen', avatar: null, pubKey: null },
       },
     })
     await flushPromises()
-    expect(real.find('[data-test="username-handle"]').text()).toBe('qwen')
+    expect(cached.get('[data-test="info-contact-username"]').text()).toBe(
+      'qwen',
+    )
+    expect(cached.find('[data-test="username-handle"]').exists()).toBe(false)
+  })
+
+  it('uses the current recommendation when Info opens before the chat or profile has loaded', async () => {
+    const address = '0x' + '66'.repeat(20)
+    mockCuratedDefaults.value = [
+      {
+        address,
+        name: 'Assistant',
+        username: 'qwen',
+        profile: { name: 'Qwen', bio: 'Answers questions in chat.' },
+      },
+    ]
+    const wrapper = mountView({
+      address,
+      contact: { profile: { name: 'Loading...' } },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-test="info-contact-name"]').text()).toBe('Qwen')
+      expect(wrapper.get('[data-test="username-handle"]').text()).toBe('qwen')
+      expect(wrapper.get('[data-test="info-contact-bio"]').text()).toBe(
+        'Answers questions in chat.',
+      )
+      expect(mockAddContact).not.toHaveBeenCalled()
+
+      mockCuratedDefaults.value = []
+      await flushPromises()
+      expect(wrapper.find('[data-test="username-handle"]').exists()).toBe(false)
+      expect(wrapper.get('[data-test="info-contact-name"]').text()).toBe(
+        `formatted-${address}`,
+      )
+    } finally {
+      wrapper.unmount()
+      mockCuratedDefaults.value = []
+    }
+  })
+
+  it('retains an ordinary Directory confirmation in cold and saved Info until the relay changes', async () => {
+    const address = '0x' + 'ab'.repeat(20)
+    const firstRelay = mockRelayUrl
+    rememberRelayUsernames(firstRelay, new Map([[address, 'current']]))
+    const cold = mountView({
+      address: address.toUpperCase(),
+      contact: { profile: {} },
+    })
+    const saved = mountView({
+      address,
+      contact: { profile: { name: 'Saved', username: 'cached' } },
+    })
+    try {
+      for (const info of [cold, saved]) {
+        expect(info.get('[data-test="username-handle"]').text()).toBe('current')
+      }
+      mockRelayUrl = 'https://second-relay.test'
+      mockRelayChanged?.()
+      rememberRelayUsernames(firstRelay, new Map([[address, 'outdated']]))
+      rememberRelayUsernames(mockRelayUrl, new Map([[address, null]]))
+      await flushPromises()
+      for (const info of [cold, saved]) {
+        expect(info.find('[data-test="username-handle"]').exists()).toBe(false)
+      }
+      expect(saved.get('[data-test="info-contact-username"]').text()).toBe(
+        'cached',
+      )
+      expect(saved.get('[data-test="info-contact-name"]').text()).toBe('Saved')
+      expect(mockAddContact).not.toHaveBeenCalled()
+    } finally {
+      cold.unmount()
+      saved.unmount()
+      mockRelayUrl = firstRelay
+      mockRelayChanged?.()
+    }
   })
 
   it('tells the user when the username a contact was added by now belongs to a different account', async () => {

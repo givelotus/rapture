@@ -2597,6 +2597,9 @@ pub struct CuratedContactConf {
     pub address: String,
     /// Display name shown to the user before they've ever messaged this contact.
     pub name: String,
+    /// Canonical stamp networks served by this contact. An omitted scope is legacy and is
+    /// usable only when the relay accepts stamps on exactly one network.
+    pub payment_networks: Option<Vec<String>>,
 }
 
 /// Configuration for POP (proof-of-payment) protection on the registry metadata-put endpoint
@@ -3690,6 +3693,7 @@ continuity_file = "/var/lib/frank/continuity"
                 [[registry.curated_defaults]]
                 address = "0x1111111111111111111111111111111111111111"
                 name = "Welcome Bot"
+                payment_networks = ["lotus-testnet"]
 
                 [[registry.curated_defaults]]
                 address = "0x2222222222222222222222222222222222222222"
@@ -3707,10 +3711,12 @@ continuity_file = "/var/lib/frank/continuity"
                 CuratedContactConf {
                     address: "0x1111111111111111111111111111111111111111".to_string(),
                     name: "Welcome Bot".to_string(),
+                    payment_networks: Some(vec!["lotus-testnet".to_string()]),
                 },
                 CuratedContactConf {
                     address: "0x2222222222222222222222222222222222222222".to_string(),
                     name: "Support".to_string(),
+                    payment_networks: None,
                 },
             ]
         );

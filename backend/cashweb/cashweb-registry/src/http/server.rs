@@ -132,40 +132,45 @@ async fn handle_get_chains(Extension(server): Extension<RegistryServer>) -> Json
             }
         })
         .collect();
-    // Stamps and forum burns are accepted on the relay network (and any configured Lotus
-    // payment network) while a service that takes them is on.
-    // When `[registry.lotus_payment].exclusive = true`, ONLY the configured Lotus payment network
-    // is advertised (never `registry.network`).
-    let takes_payments = server.evm_mailbox.as_enabled().is_some() || server.forum.is_some();
-    let accepted_payment_networks = if let Some(lotus) = server.chains.lotus_payment() {
-        let accepts_lotus = takes_payments || server.group_writes.is_some();
-        if lotus.exclusive {
-            if accepts_lotus {
-                vec![lotus.network.to_owned()]
-            } else {
-                Vec::new()
-            }
-        } else {
-            let mut networks = if takes_payments {
-                vec![server.chains.network().id.clone()]
-            } else {
-                Vec::new()
-            };
-            if accepts_lotus && !networks.iter().any(|id| id == lotus.network) {
-                networks.push(lotus.network.to_owned());
-            }
-            networks
-        }
-    } else if takes_payments {
-        vec![server.chains.network().id.clone()]
-    } else {
-        Vec::new()
-    };
     Json(ChainDiscovery {
         schema_version: 1,
         chains,
-        accepted_payment_networks,
+        accepted_payment_networks: server.accepted_payment_networks(),
     })
+}
+
+impl RegistryServer {
+    pub(super) fn accepted_payment_networks(&self) -> Vec<String> {
+        // Stamps and forum burns are accepted on the relay network (and any configured Lotus
+        // payment network) while a service that takes them is on.
+        // When `[registry.lotus_payment].exclusive = true`, ONLY the configured Lotus payment network
+        // is advertised (never `registry.network`).
+        let takes_payments = self.evm_mailbox.as_enabled().is_some() || self.forum.is_some();
+        if let Some(lotus) = self.chains.lotus_payment() {
+            let accepts_lotus = takes_payments || self.group_writes.is_some();
+            if lotus.exclusive {
+                if accepts_lotus {
+                    vec![lotus.network.to_owned()]
+                } else {
+                    Vec::new()
+                }
+            } else {
+                let mut networks = if takes_payments {
+                    vec![self.chains.network().id.clone()]
+                } else {
+                    Vec::new()
+                };
+                if accepts_lotus && !networks.iter().any(|id| id == lotus.network) {
+                    networks.push(lotus.network.to_owned());
+                }
+                networks
+            }
+        } else if takes_payments {
+            vec![self.chains.network().id.clone()]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 #[derive(Serialize)]

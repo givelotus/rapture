@@ -658,6 +658,12 @@ describe('searchMonadProfiles', () => {
 })
 
 describe('fetchCuratedDefaultContacts', () => {
+  const input = {
+    relayBaseUrl: RELAY_BASE_URL,
+    paymentNetwork: 'lotus-testnet',
+    acceptedPaymentNetworks: ['lotus-testnet', 'monad-testnet'],
+  }
+
   it('GETs /profiles/curated-defaults and returns the configured entries', async () => {
     const entries = [
       { address: '0x' + '11'.repeat(20), name: 'Welcome Bot' },
@@ -665,22 +671,21 @@ describe('fetchCuratedDefaultContacts', () => {
     ]
     mockedAxios.mockResolvedValueOnce({
       status: 200,
-      data: { entries },
+      data: { payment_network: 'lotus-testnet', entries },
       statusText: 'OK',
       headers: {},
       config: {},
     })
 
-    const contacts = await fetchCuratedDefaultContacts({
-      relayBaseUrl: RELAY_BASE_URL,
-    })
+    const contacts = await fetchCuratedDefaultContacts(input)
 
     expect(contacts).toEqual(entries)
     expect(mockedAxios).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'get',
         url: `${RELAY_BASE_URL}/api/v1/profiles/curated-defaults`,
-      }),
+        params: { payment_network: 'lotus-testnet' },
+      })
     )
   })
 
@@ -689,12 +694,10 @@ describe('fetchCuratedDefaultContacts', () => {
       Object.assign(new Error('not found'), {
         isAxiosError: true,
         response: { status: 404 },
-      }),
+      })
     )
 
-    const contacts = await fetchCuratedDefaultContacts({
-      relayBaseUrl: RELAY_BASE_URL,
-    })
+    const contacts = await fetchCuratedDefaultContacts(input)
 
     expect(contacts).toEqual([])
   })
@@ -708,11 +711,36 @@ describe('fetchCuratedDefaultContacts', () => {
       config: {},
     })
 
-    const contacts = await fetchCuratedDefaultContacts({
-      relayBaseUrl: RELAY_BASE_URL,
-    })
+    const contacts = await fetchCuratedDefaultContacts(input)
 
     expect(contacts).toEqual([])
+  })
+
+  it('accepts a legacy list only with one confirmed accepted network', async () => {
+    const entries = [{ address: '0x' + '11'.repeat(20), name: 'Welcome Bot' }]
+    mockedAxios.mockResolvedValueOnce({ data: { entries } })
+    await expect(fetchCuratedDefaultContacts(input)).resolves.toEqual([])
+    mockedAxios.mockResolvedValueOnce({ data: { entries } })
+    await expect(
+      fetchCuratedDefaultContacts({
+        ...input,
+        acceptedPaymentNetworks: ['lotus-testnet'],
+      })
+    ).resolves.toEqual(entries)
+    mockedAxios.mockResolvedValueOnce({
+      data: { payment_network: 'monad-testnet', entries },
+    })
+    await expect(
+      fetchCuratedDefaultContacts({
+        ...input,
+        acceptedPaymentNetworks: ['lotus-testnet'],
+      })
+    ).resolves.toEqual([])
+    mockedAxios.mockClear()
+    await expect(
+      fetchCuratedDefaultContacts({ ...input, acceptedPaymentNetworks: [] })
+    ).resolves.toEqual([])
+    expect(mockedAxios).not.toHaveBeenCalled()
   })
 })
 

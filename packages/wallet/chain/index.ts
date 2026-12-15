@@ -39,6 +39,7 @@ export {
   lotusStampKeyDeriverOf,
   CUSTOM_RELAY_STORAGE_KEY,
   getCustomRelayBaseUrl,
+  onCustomRelayChange,
   setCustomRelayBaseUrl,
   getDefaultRelayBaseUrl,
 } from "./evm-chain";

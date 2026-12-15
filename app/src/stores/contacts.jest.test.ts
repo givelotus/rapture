@@ -4,7 +4,7 @@
  * identity module (`monad-identity.ts`'s `fetchMonadProfile`, already tested by ticket #41).
  * `activeChain.parseAddress`/`formatAddress` run for real (pure, no network).
  *
- * `contacts.ts` imports `chats.ts` (for `deleteContact`/`addDefaultContact`); see
+ * `contacts.ts` imports `chats.ts` (for `deleteContact`/`saveCuratedContact`); see
  * `chats.jest.test.ts`'s own header for why `../adapters/level-message-store` and
  * `../utils/notifications` need mocking here too.
  */
@@ -538,10 +538,10 @@ describe('stores/contacts.ts (ticket #42)', () => {
       expect(contacts.getContactProfile(ADDRESS).name).toBe('0x3e3e\u20263E3e')
     })
 
-    it('a default contact whose name only sounds like a bot still takes calls until its profile declares one', async () => {
+    it('a saved recommendation whose name only sounds like a bot still takes calls until its profile declares one', async () => {
       const contacts = useContactStore()
       contacts.setUpdateInterval(0)
-      await contacts.addDefaultContact({ address: ADDRESS, name: 'Dice Night' })
+      await contacts.saveCuratedContact({ address: ADDRESS, name: 'Dice Night' })
       // The name gives it a badge, but a guess is not a declaration.
       expect(contacts.getContactProfile(ADDRESS).isBot).toBe(true)
       expect(isAutomatedAccount(contacts.getContactProfile(ADDRESS))).toBe(
@@ -576,7 +576,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
     it('shows a curated default bot immediately, then its registered name, bio and avatar (#317)', async () => {
       const contacts = useContactStore()
       contacts.setUpdateInterval(0)
-      await contacts.addDefaultContact({
+      await contacts.saveCuratedContact({
         address: ADDRESS,
         name: 'Picture Shop',
       })
@@ -611,7 +611,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
       async (_label, signedName) => {
         const contacts = useContactStore()
         contacts.setUpdateInterval(0)
-        await contacts.addDefaultContact({
+        await contacts.saveCuratedContact({
           address: ADDRESS,
           name: 'Blackjack Dealer',
         })
@@ -1177,10 +1177,10 @@ describe('stores/contacts.ts (ticket #42)', () => {
       contacts: ReturnType<typeof useContactStore>,
       list = DEFAULTS,
     ) => {
-      for (const contact of list) await contacts.addDefaultContact(contact)
+      for (const contact of list) await contacts.saveCuratedContact(contact)
     }
 
-    it('first run: shows all four in the configured order and opens no chat', async () => {
+    it('saving all four recommendations preserves their order and opens no chat', async () => {
       const contacts = useContactStore()
       const chats = useChatStore()
       await addAll(contacts)
@@ -1190,7 +1190,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
       expect(chats.activeChatAddr).toBeNull()
     })
 
-    it('a newly added default does not steal focus from the chat the user has open', async () => {
+    it('saving a recommendation does not steal focus from the chat the user has open', async () => {
       const contacts = useContactStore()
       const chats = useChatStore()
       await addAll(contacts)
@@ -1202,7 +1202,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
         participants: [DEFAULTS[1].address],
       })
       chats.setActiveConversation(selected.id)
-      await contacts.addDefaultContact({
+      await contacts.saveCuratedContact({
         address: `0x${'05'.repeat(20)}`,
         name: 'Fifth',
       })
@@ -1368,15 +1368,15 @@ describe('stores/contacts.ts (ticket #42)', () => {
 
     it('infers curated bot attributes for defaults when added', async () => {
       const contacts = useContactStore()
-      await contacts.addDefaultContact({
+      await contacts.saveCuratedContact({
         address: `0x${'10'.repeat(20)}`,
         name: 'Monad Faucet',
       })
-      await contacts.addDefaultContact({
+      await contacts.saveCuratedContact({
         address: `0x${'20'.repeat(20)}`,
         name: 'Blackjack Dealer',
       })
-      await contacts.addDefaultContact({
+      await contacts.saveCuratedContact({
         address: `0x${'30'.repeat(20)}`,
         name: 'Qwen AI',
       })
