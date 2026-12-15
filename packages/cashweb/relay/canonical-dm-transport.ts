@@ -113,6 +113,8 @@ export const CANONICAL_TERMINAL_REASONS = [
   'stale_nonce',
   'verification_failed',
   'broadcast_rejected',
+  'mempool_conflict',
+  'payment_refused',
   'corrupt_reference',
   'insufficient_total',
   'expired',
@@ -526,12 +528,13 @@ export function isLotusStampNetwork(network: string): boolean {
 /** A paid Lotus frame may use the identity directory of the same environment. */
 export function mailboxAcceptsDelivery(
   identityNetwork: string,
-  delivery: Pick<CanonicalSubmissionEcho, 'network' | 'transaction_hashes'>,
+  paymentNetwork: string,
+  paymentCount: number,
 ): boolean {
-  if (delivery.network === identityNetwork) return true
-  return delivery.transaction_hashes.length > 0 && (
-    (identityNetwork === 'monad-testnet' && delivery.network === LOTUS_TESTNET.protocolId) ||
-    (identityNetwork === 'monad-regtest' && delivery.network === LOTUS_REGTEST.protocolId)
+  if (paymentNetwork === identityNetwork) return true
+  return paymentCount > 0 && (
+    (identityNetwork === 'monad-testnet' && paymentNetwork === LOTUS_TESTNET.protocolId) ||
+    (identityNetwork === 'monad-regtest' && paymentNetwork === LOTUS_REGTEST.protocolId)
   )
 }
 
@@ -1229,7 +1232,11 @@ export async function submitCanonicalRequest(input: {
     ? input.expectedNetworkTag
     : canonicalNetworkDescriptor(input.expectedNetworkTag).network
   if (request.identity.network !== expectedNetwork)
-    invalid('Frozen request differs from the expected network')
+    invalid(
+      isLotusStampNetwork(expectedNetwork)
+        ? 'Frozen request differs from the installed Lotus network'
+        : 'Frozen request differs from the installed Monad network',
+    )
   const url = installedCanonicalOrigin(input.installedRelayOrigin) + '/api/v1/message'
   const resolvedWakeupToken =
     input.wakeupToken?.trim() ||

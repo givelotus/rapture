@@ -7,14 +7,11 @@
  * testnet base under a mainnet build), so a misconfigured build fails at start instead of
  * showing another network's balance.
  *
- * Not set: the main balance is the messaging chain's own wallet, the EVM network the build runs
- * on (`QCLI_MONAD_RPC_CHAIN`, `activeChain`), exactly as before the setting existed. That choice
- * is made here, explicitly; shared services never pick a base network themselves.
- *
- * The messaging chain is unchanged either way (plan D2, docs/plans/lotus-base): identity, the
- * directory and DM stamps stay on the EVM wallet, which remains in the wallet list.
+ * Rapture reads the relay’s payment network at startup and defaults to Lotus on testnet if discovery fails.
+ * An explicit build setting takes precedence for the main balance.
+ * Signing in and looking up contacts use the account's existing identity.
  */
-import { activeChain } from '@frank/wallet/chain'
+import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
 // The seam's own module, not the package index: suites that stub the index keep it real.
 import {
   resolveBaseChain,
@@ -26,6 +23,7 @@ import {
 } from '@frank/wallet/chain/chains-registry'
 import { readViteEnv } from '@frank/wallet/chain/vite-env'
 import { getActiveBrand } from '../config/brand'
+import { isLotusPaymentNetwork, relayAcceptedPaymentNetworks } from './relay-wallet-route'
 
 /** The one public build setting that names the base chain. */
 export const BASE_CHAIN_SETTING = 'QCLI_FRANK_BASE_CHAIN'
@@ -83,15 +81,23 @@ export function mainBalanceNetworkNames(
   return main ? { main: main.name, messaging } : { main: messaging }
 }
 
-/**
- * Read once at start: the build's environment does not change while the app runs. A refused
- * setting throws here, while the app's modules load, so the page does not start (the console
- * names the setting and the reason). There is no localized failure screen for a build
- * misconfiguration yet; the build, not the user, has to change.
- */
-export const MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
-  resolveMainWalletChain(
-    readViteEnv(BASE_CHAIN_SETTING),
-    activeChain,
-    getActiveBrand().id,
-  )
+const configuredBaseChain = readViteEnv(BASE_CHAIN_SETTING)
+const brand = getActiveBrand().id
+
+export let MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
+  resolveMainWalletChain(configuredBaseChain, activeChain, brand)
+
+/** Hosted Rapture follows the relay's payment preference on startup. */
+export async function loadRelayBaseWallet(): Promise<boolean> {
+  if (configuredBaseChain?.trim() || brand !== 'rapture') return false
+  const relay = loadMonadChainConfigFromEnv().relayBaseUrl
+  if (!relay) return false
+  const [preferred] = await relayAcceptedPaymentNetworks(relay)
+  if (!preferred || (
+    preferred !== activeChain.chainIdentifier && !isLotusPaymentNetwork(preferred)
+  )) return false
+  const next = resolveMainWalletChain(preferred, activeChain, brand)
+  if (next?.id === MAIN_WALLET_CHAIN?.id) return false
+  MAIN_WALLET_CHAIN = next
+  return true
+}

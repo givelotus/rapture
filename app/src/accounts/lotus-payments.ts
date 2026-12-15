@@ -47,7 +47,6 @@ import { MAIN_WALLET_CHAIN } from './base-wallet'
 import {
   isLotusPaymentNetwork,
   relayAcceptedPaymentNetworks,
-  resolveRelayLotusPaymentNetwork,
   type LotusPaymentNetwork,
 } from './relay-wallet-route'
 import { accountSession } from './session'
@@ -160,9 +159,10 @@ export async function resolveActiveLotusStampNetwork(options?: {
   const accepted =
     options?.acceptedPaymentNetworks ??
     (await relayAcceptedPaymentNetworks(relayBaseUrl))
-  const mainId = options?.mainWalletChainId ?? MAIN_WALLET_CHAIN?.id
-  if (mainId && isLotusPaymentNetwork(mainId) && accepted.includes(mainId)) {
-    return mainId
+  const mainId = options?.mainWalletChainId ??
+    MAIN_WALLET_CHAIN?.id ?? activeChain.chainIdentifier
+  if (accepted.includes(mainId)) {
+    return isLotusPaymentNetwork(mainId) ? mainId : undefined
   }
   return accepted.find(isLotusPaymentNetwork)
 }
@@ -280,9 +280,10 @@ export async function resolveActiveLotusPaymentWallet(options?: {
   ) {
     return undefined
   }
-  const network = await (
-    options?.resolveNetwork ?? resolveRelayLotusPaymentNetwork
-  )(relayBaseUrl)
+  const network = await resolveActiveLotusStampNetwork({
+    relayBaseUrl,
+    resolveNetwork: options?.resolveNetwork,
+  })
   if (!network) return undefined
 
   let wallet: LotusWallet | undefined
@@ -300,7 +301,9 @@ export async function resolveActiveLotusPaymentWallet(options?: {
     }
   }
   if (!wallet) return undefined
-  return { network, wallet, relayBaseUrl }
+  if (wallet.chainIdentifier !== network || !isLotusPaymentNetwork(wallet.chainIdentifier))
+    throw new Error('The stamp wallet is on a different network')
+  return { network: wallet.chainIdentifier, wallet, relayBaseUrl }
 }
 
 /**
@@ -318,8 +321,18 @@ export async function selectOutgoingDmStampRoute(options?: {
     network: LotusPaymentNetwork,
   ) => Promise<LotusWallet | undefined>
 }): Promise<OutgoingDmStampRoute> {
-  const active = await resolveActiveLotusPaymentWallet(options)
-  if (!active) return { kind: 'evm' }
+  if (!options?.getWallet && accountSession.state.status !== 'ready')
+    return { kind: 'evm' }
+  const network = await resolveActiveLotusStampNetwork({
+    relayBaseUrl: options?.relayBaseUrl,
+    resolveNetwork: options?.resolveNetwork,
+  })
+  if (!network) return { kind: 'evm' }
+  const active = await resolveActiveLotusPaymentWallet({
+    ...options,
+    resolveNetwork: async () => network,
+  })
+  if (!active) throw new Error('Open your payment wallet to send this message')
   return {
     kind: 'lotus',
     network: active.network,
@@ -336,7 +349,8 @@ export async function selectOutgoingDmStampRoute(options?: {
  * cleanly when an EVM-only relay is used or for free (`stampValue === 0n`) messages.
  */
 export function wrapDirectMessagesWithLotusPayer<
-  T extends Pick<DirectMessageClient, 'send'>,
+  T extends Pick<DirectMessageClient, 'send'> &
+    Partial<Pick<DirectMessageClient, 'attemptOf' | 'endOf' | 'reconcileAttempts'>>,
 >(
   directMessages: T,
   options?: {
@@ -350,8 +364,25 @@ export function wrapDirectMessagesWithLotusPayer<
     ) => Promise<LotusWallet | undefined>
   },
 ): T {
+  async function payerForRecovery(): Promise<LotusStampPayer | undefined> {
+    const active = await resolveActiveLotusPaymentWallet(options)
+    return active ? new LotusStampPayer(active.wallet) : undefined
+  }
+  const { attemptOf, endOf, reconcileAttempts } = directMessages
   return {
     ...directMessages,
+    ...(attemptOf && {
+      attemptOf: async (params: Parameters<typeof attemptOf>[0]) =>
+        attemptOf({ ...params, lotusStampPayer: await payerForRecovery() }),
+    }),
+    ...(endOf && {
+      endOf: async (params: Parameters<typeof endOf>[0]) =>
+        endOf({ ...params, lotusStampPayer: await payerForRecovery() }),
+    }),
+    ...(reconcileAttempts && {
+      reconcileAttempts: async (params: Parameters<typeof reconcileAttempts>[0]) =>
+        reconcileAttempts({ ...params, lotusStampPayer: await payerForRecovery() }),
+    }),
     async send(params) {
       if (params.lotusStampPayer || params.stampValue === 0n) {
         return directMessages.send(params)

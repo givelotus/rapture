@@ -1051,7 +1051,11 @@ export async function fetchCanonicalInboxPage(
     }
     if (pair.recipient !== params.recipient || seen.has(pair.payload_hash))
       canonicalProtocol("Canonical inbox recipient or duplicate mismatch");
-    if (!mailboxAcceptsDelivery(canonicalNetworkDescriptor(params.expectedNetworkTag).network, pair)) {
+    if (!mailboxAcceptsDelivery(
+      canonicalNetworkDescriptor(params.expectedNetworkTag).network,
+      pair.network,
+      pair.transaction_hashes.length,
+    )) {
       unreadable.push(Object.freeze({ submissionIdentity, timestampMs }));
       continue;
     }
@@ -1112,7 +1116,7 @@ export async function fetchCanonicalMailboxPage(
     }
     if (seen.has(pair.payload_hash))
       canonicalProtocol("Duplicate canonical mailbox record");
-    if (!mailboxAcceptsDelivery(expectedNetwork, pair)) {
+    if (!mailboxAcceptsDelivery(expectedNetwork, pair.network, pair.transaction_hashes.length)) {
       unreadable.push(Object.freeze({ submissionIdentity, timestampMs }));
       continue;
     }

@@ -2889,6 +2889,14 @@ function throwUnpaidTerminal(reason?: string): never {
   throw new UnpaidDirectMessageNotDeliveredError(reason ?? 'dead')
 }
 
+async function lotusAttemptByDigest(
+  payer: LotusStampPayer | undefined,
+  digest: string,
+): Promise<LotusRelayStampAttempt | undefined> {
+  if (!payer) return undefined
+  return Object.values(await payer.attempts()).find(attempt => attempt.digest === digest)
+}
+
 async function handOffLotusStamp(
   owner: CanonicalMessagingOwner,
   directory: CanonicalDirectory,
@@ -2904,6 +2912,7 @@ async function handOffLotusStamp(
   if (
     request.identity.payload_hash !== attempt.digest ||
     request.identity.network !== payer.chainIdentifier ||
+    request.identity.recipient !== computeAddress('0x' + attempt.recipient).toLowerCase() ||
     request.identity.transaction_hashes[0] !== `0x${attempt.txid}`
   ) throw new Error('Stored stamp payment binding differs from its request')
   if (attempt.outcome === 'dead') throwUnpaidTerminal(attempt.reason)
@@ -2918,9 +2927,14 @@ async function handOffLotusStamp(
       expectedNetworkTag: payer.chainIdentifier,
       request,
       fetch: directory.fetch,
+    }).catch((error: unknown) => {
+      if (error instanceof CanonicalTransportError && error.status === 429)
+        recordWalletFailure(error, { transientTransport: true })
+      throw error
     })
     if (response.phase === 'dead') {
       await payer.updateAttempt(id, { held: false, outcome: 'dead', reason: response.reason })
+      await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
       throwUnpaidTerminal(response.reason)
     }
     if (response.phase !== 'delivered')
@@ -3057,6 +3071,12 @@ async function send(
       selfAddressed,
     })
     let stampValueWei = params.stampValue
+    const paymentNetwork = params.lotusStampPayer?.chainIdentifier ?? directory.network
+    if (params.items.some(item =>
+      item.type === 'digital-goods' && item.action === 'request' &&
+      item.paymentNetwork !== undefined &&
+      item.paymentNetwork !== paymentNetwork,
+    )) throw new Error('The shop price is on a different network')
     const peer = await directory.peerCurrent({ address: params.recipient.raw })
     if (!peer) throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
     // The items were admitted for a message to this wallet's own key: it is sealed to no other.
@@ -4472,7 +4492,10 @@ export function canonicalDirectMessages(
         throw new Error('Expected canonical message payload digest')
       const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
         ?? owner.messages.unpaidByDigest(params.payloadDigest)
-      if (!row) return undefined
+      if (!row) {
+        const lotus = await lotusAttemptByDigest(params.lotusStampPayer, params.payloadDigest)
+        return lotus ? lotus.outcome ?? 'live' : undefined
+      }
       return row.exposurePending ? 'live' : row.outcome ?? 'live'
     },
     endOf: async (
@@ -4482,7 +4505,11 @@ export function canonicalDirectMessages(
         throw new Error('Expected canonical message payload digest')
       const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
         ?? owner.messages.unpaidByDigest(params.payloadDigest)
-      if (!row || row.exposurePending || row.outcome !== 'dead') return undefined
+      if (!row) {
+        const lotus = await lotusAttemptByDigest(params.lotusStampPayer, params.payloadDigest)
+        return lotus?.outcome === 'dead' ? { reason: 'relay', relayReason: lotus.reason } : undefined
+      }
+      if (row.exposurePending || row.outcome !== 'dead') return undefined
       // Ended by this wallet before anything of it was signed or handed out (`endUnconstructed`).
       if ('payments' in row && unconstructed(row)) {
         if (row.reason === 'fee_exceeded') return { reason: 'fee-exceeded' }
@@ -4654,9 +4681,9 @@ export function canonicalDirectMessages(
       }
     },
     /** What is stored for the message a caller named `messageId`. No request. */
-    attemptOf: async (params: {
-      messageId: string
-    }): Promise<{ payloadDigest: string; paid: boolean } | undefined> => {
+    attemptOf: async (
+      params: Parameters<NonNullable<DirectMessageClient['attemptOf']>>[0],
+    ): Promise<{ payloadDigest: string; paid: boolean } | undefined> => {
       if (
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
           params.messageId,
@@ -4666,6 +4693,8 @@ export function canonicalDirectMessages(
       const id = fromHex(params.messageId.replace(/-/g, ''))
       const row = owner.messages.get(consumerOf(id))
       if (row) return { payloadDigest: row.digest, paid: true }
+      const lotus = (await params.lotusStampPayer?.attempts())?.[toHex(id)]
+      if (lotus) return { payloadDigest: lotus.digest, paid: true }
       const envelope = owner.messages.unpaid(toHex(id))
       return envelope?.boundary
         ? { payloadDigest: envelope.digest, paid: false }
@@ -4733,10 +4762,9 @@ export function canonicalDirectMessages(
                 const payload = deliveryTyped.payloadFrame.typed
                 if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD) return
                 const digest = toHex(deliveryTyped.payloadDigest)
-                if (!mailboxAcceptsDelivery(directory.network, {
-                  network: deliveryTyped.network,
-                  transaction_hashes: deliveryTyped.payments.map(member => toHex(member.transactionId)),
-                })) {
+                if (!mailboxAcceptsDelivery(
+                  directory.network, deliveryTyped.network, deliveryTyped.payments.length,
+                )) {
                   params.onQuarantinedTimestamp?.(record.timestampMs, digest)
                   return
                 }

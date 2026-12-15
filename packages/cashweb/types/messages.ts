@@ -183,6 +183,8 @@ export interface BlackjackMoveItem {
 export interface DigitalGoodsItem {
   type: "digital-goods";
   action: "catalog" | "request" | "fulfill" | "error";
+  /** Network of the catalog price and the wallet needed to buy it. */
+  paymentNetwork?: string;
   /** `catalog` only: what the vendor currently has for sale. */
   catalog?: Array<{
     itemId: string;

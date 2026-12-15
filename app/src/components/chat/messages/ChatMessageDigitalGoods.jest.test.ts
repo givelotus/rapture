@@ -56,11 +56,11 @@ const $t = (key: string, params: Record<string, unknown> = {}) => {
 
 const THUMB = png(96, 64)
 
-function render(catalog: any[]) {
+function render(catalog: any[], paymentNetwork: string | null = mockStampCurrency.value.chainIdentifier) {
   return mount(ChatMessageDigitalGoods, {
     props: {
       address: '0xVendor',
-      item: { type: 'digital-goods', action: 'catalog', catalog },
+      item: { type: 'digital-goods', action: 'catalog', catalog, ...(paymentNetwork ? { paymentNetwork } : {}) },
     },
     global: { stubs: quasarStubs, mocks: { $t } },
   })
@@ -155,7 +155,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     return mount(ChatMessageDigitalGoods, {
       props: {
         address: VENDOR,
-        item: { type: 'digital-goods', action: 'catalog', catalog: CATALOG },
+        item: { type: 'digital-goods', action: 'catalog', paymentNetwork: 'monad-testnet', catalog: CATALOG },
         ...extra,
       } as any,
       global: { stubs: quasarStubs, mocks: { $t } },
@@ -173,6 +173,16 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     expect(w.emitted('sendFollowUp')?.[0]?.[0]).toMatchObject({
       stampValueWei: 50000n,
     })
+  })
+
+  it('keeps an earlier price in its original currency after a wallet switch', async () => {
+    mockStampCurrency.value = lotus
+    const catalog = [{ itemId: 'a', description: 'Sunset', priceWei: '50000000000000000' }]
+    const outdated = render(catalog, 'monad-testnet')
+    expect(outdated.text()).toContain('0.05 MONT')
+    expect(buyButtons(outdated)[0].attributes('disabled')).toBe('')
+    const legacy = render(catalog, null)
+    expect(buyButtons(legacy)[0].attributes('disabled')).toBe('')
   })
 
   it('requires a fresh confirmation if the payment network changes', async () => {
@@ -214,7 +224,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     expect(w.emitted('sendFollowUp')).toEqual([
       [
         {
-          items: [{ type: 'digital-goods', action: 'request', itemId: 'b' }],
+          items: [{ type: 'digital-goods', action: 'request', itemId: 'b', paymentNetwork: 'monad-testnet' }],
           stampValueWei: 100000000000000000n,
           settled: expect.any(Function),
         },
@@ -301,7 +311,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
       attachTo: document.body,
       props: {
         address: VENDOR,
-        item: { type: 'digital-goods', action: 'catalog', catalog: CATALOG },
+        item: { type: 'digital-goods', action: 'catalog', paymentNetwork: 'monad-testnet', catalog: CATALOG },
       } as any,
       global: { stubs: quasarStubs, mocks: { $t } },
     })

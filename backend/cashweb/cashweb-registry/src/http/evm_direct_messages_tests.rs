@@ -1043,6 +1043,7 @@ async fn admitted_input(
         &recipient,
         None,
         "monad-testnet",
+        "monad-testnet",
         10143,
         1,
         FIXTURE_PAYMENT_FLOOR_WEI.unwrap(),

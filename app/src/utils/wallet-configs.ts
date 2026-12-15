@@ -234,11 +234,17 @@ export function buildWalletConfigs(
   ]
 }
 
-export const WALLET_CONFIGS: WalletItemConfig[] =
+export let WALLET_CONFIGS: WalletItemConfig[] =
   buildWalletConfigs(MAIN_WALLET_CHAIN)
 
-export const MAIN_WALLET_ID: string =
+export let MAIN_WALLET_ID: string =
   WALLET_CONFIGS.find(w => w.isMain)?.id ?? WALLET_CONFIGS[0]?.id ?? ''
+
+/** Apply the hosted relay's selection before the first view mounts. */
+export function refreshWalletConfigs(): void {
+  WALLET_CONFIGS = buildWalletConfigs(MAIN_WALLET_CHAIN)
+  MAIN_WALLET_ID = WALLET_CONFIGS.find(wallet => wallet.isMain)?.id ?? ''
+}
 
 /** The messaging chain's wallet row id (`monad`). */
 export const MESSAGING_WALLET_ID: string =

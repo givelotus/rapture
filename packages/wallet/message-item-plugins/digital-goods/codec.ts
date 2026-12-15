@@ -51,5 +51,6 @@ export const digitalGoodsCodec = cborItemCodec<DigitalGoodsItem>(
     ),
     itemId: opt(2, itemId),
     message: opt(3, note),
+    paymentNetwork: opt(4, matching(/^[a-z0-9-]{1,64}$/, 'a canonical chain identifier')),
   },
 )

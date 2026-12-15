@@ -299,6 +299,7 @@ impl Joined {
             &recipient,
             None,
             "monad-testnet",
+            "monad-testnet",
             10143,
             1,
             // The real wallet's payments meet the network's floor, as production checks it.

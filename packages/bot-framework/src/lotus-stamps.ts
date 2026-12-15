@@ -168,8 +168,8 @@ export async function discoverRelayLotusPaymentStatus(params: {
   const accepted = doc.accepted_payment_networks.filter(
     (item): item is string => typeof item === "string" && item.length > 0
   );
-  const network = accepted.find(isBotLotusPaymentNetwork);
-  if (!network) return { ok: true, config: undefined };
+  const [network] = accepted;
+  if (!network || !isBotLotusPaymentNetwork(network)) return { ok: true, config: undefined };
 
   if (network === "lotus-regtest") {
     const checkpoint = extractOperatorCheckpoint(doc.chains, "lotus-regtest");

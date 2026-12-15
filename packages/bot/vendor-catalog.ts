@@ -230,10 +230,11 @@ export function buildFulfillItems(item: VendorCatalogItem): MessageItem[] {
   ];
 }
 
-export function catalogItem(items: VendorCatalogItem[]): MessageItem {
+export function catalogItem(items: VendorCatalogItem[], paymentNetwork?: string): MessageItem {
   return {
     type: "digital-goods",
     action: "catalog",
+    ...(paymentNetwork ? { paymentNetwork } : {}),
     catalog: items.map((item) => ({
       itemId: item.itemId,
       description: item.description,

@@ -62,6 +62,11 @@ import {
   CanonicalRecipientUndeliverableError,
   type CanonicalDirectory,
 } from './canonical-dm'
+import { getChainRegistryEntry } from './chains-registry'
+import { LotusWallet, memoryLotusWalletStore } from '../lotus/wallet'
+import { lotusAddressRoot } from '../lotus/network'
+import { LotusStampPayer } from '../lotus/stamp-payer'
+import type { LotusIndexer } from '../lotus/chronik'
 import { LevelOutgoingMessageStore } from '../storage/outgoing-message-store'
 import { installCanonicalDirectory, prepareMonadNextRevisionExport } from './evm-chain'
 
@@ -141,7 +146,7 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
   let bobInbox: InboxRecord[]
   /** Every body the relay was handed, in any relay mode, in order. */
   let relayBodies: { body: Uint8Array; contentType: string }[]
-  let relayMode: 'fixture' | 'ended' | 'lost' | 'held' | 'busy'
+  let relayMode: 'fixture' | 'ended' | 'lost' | 'held' | 'busy' | 'lotus-delivered'
   /** In `held` mode every request waits here before the fixture relay answers it. */
   let relayGate: Promise<void>
   /** One call signs one message's payment set: the count of payment attempts made. */
@@ -184,9 +189,10 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
             ? { version: 1, error: 'mailbox_challenge_capacity' }
             : {
                 version: 1,
-                phase: 'dead',
                 identity: restoreCanonicalRequest(request).identity,
-                reason: 'undeliverable',
+                ...(relayMode === 'lotus-delivered'
+                  ? { phase: 'delivered', mailbox_committed_at_ms: Date.now() }
+                  : { phase: 'dead', reason: 'undeliverable' }),
               }),
         )
         let read = false
@@ -234,6 +240,83 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     if (options.directory !== false)
       uninstall = installCanonicalDirectory(alice, directory)
   }
+  it('reuses the signed Lotus payment after a lost reply and reopening the wallets', async () => {
+    const checkpoint = getChainRegistryEntry('lotus-testnet')?.identityProbes.find(
+      probe => probe.kind === 'block-hash' && probe.capability === 'chronik',
+    )
+    if (checkpoint?.kind !== 'block-hash') throw new Error('Missing testnet checkpoint')
+    const store = memoryLotusWalletStore()
+    let fundedRoot: string | undefined
+    const broadcast = jest.fn(async () => undefined)
+    const indexer: LotusIndexer = {
+      listUnspent: async root => root === fundedRoot
+        ? [{ txid: 'aa'.repeat(32), outIdx: 0, value: 1_000_000n, height: 50, coinbase: false }]
+        : [],
+      hasHistory: async root => root === fundedRoot,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast,
+      blockHash: async () => checkpoint.expected,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 1000n, height: 200,
+      }),
+    }
+    const open = () => LotusWallet.create({
+      chainIdentifier: 'lotus-testnet',
+      seed: new Uint8Array(32).fill(0x81),
+      indexer,
+      checkpoint: { height: checkpoint.height, hash: checkpoint.expected },
+      storeFor: () => store,
+    })
+    const first = await open()
+    fundedRoot = lotusAddressRoot('testnet', first.localReceiveAddress().raw)
+    const linked = jest.fn()
+    relayMode = 'lost'
+    const sent = await attempt({
+      messageId: ID_A,
+      stampValue: 50_000n,
+      lotusStampPayer: new LotusStampPayer(first),
+      onAttemptCreated: linked,
+      sealedSender: true,
+    })
+    expect(sent.error).toBeInstanceOf(CanonicalTransportError)
+    expect(linked).toHaveBeenCalledTimes(1)
+    expect(relayBodies).toHaveLength(1)
+    const original = restoreCanonicalRequest(relayBodies[0])
+    expect(original.identity.network).toBe('lotus-testnet')
+    expect(original.identity.transaction_hashes).toHaveLength(1)
+    expect(broadcast).not.toHaveBeenCalled()
+    await reopen()
+    const payer = new LotusStampPayer(await open())
+    relayMode = 'lotus-delivered'
+    const digest = original.identity.payload_hash
+    expect(await f.chain.directMessages.reconcileAttempts({
+      wallet: alice,
+      payloadDigests: [digest],
+      lotusStampPayer: payer,
+    })).toEqual({ [digest]: 'delivered' })
+    expect(relayBodies).toHaveLength(2)
+    expect(relayBodies[1]).toEqual(relayBodies[0])
+    expect(Object.keys(await payer.attempts())).toEqual([ID_A.replace(/-/g, '')])
+    bobInbox.push({
+      delivery: original.parts.delivery,
+      context: original.parts.context,
+      submissionIdentity: original.identity.submission_identity,
+      timestampMs: Date.now(),
+    })
+    const received = await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 0 })
+    expect(received).toEqual([expect.objectContaining({
+      payloadDigest: digest,
+      stampValueWei: 50_000n,
+      stampPayments: [expect.objectContaining({
+        network: 'lotus-testnet',
+        txHash: original.identity.transaction_hashes[0].slice(2),
+      })],
+    })])
+    expect(broadcast).not.toHaveBeenCalled()
+  })
+
   /** The live wallet's sent-message rows, as its own store holds them: the whole durable record
    * of its payment attempts, one row per message ID. */
   async function rows() {

@@ -590,6 +590,7 @@ export interface DirectMessageClient {
    * Never resends, signs, observes the chain or writes defaults. */
   deliveryOf?(params: {
     wallet: WalletHandle;
+    lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
     payloadDigest: string;
   }): Promise<DirectMessageAttemptStatus | undefined>;
   /** Why the attempt `payloadDigest` ended, when it is `dead`; `undefined` while it has not
@@ -597,6 +598,7 @@ export interface DirectMessageClient {
    * request, nothing written. A host shows this, not a guess, for a `dead` status. */
   endOf?(params: {
     wallet: WalletHandle;
+    lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
     payloadDigest: string;
   }): Promise<DirectMessageEnd | undefined>;
   /** Payload hashes of every attempt the wallet can still account for that is not in
@@ -621,6 +623,7 @@ export interface DirectMessageClient {
    */
   attemptOf?(params: {
     wallet: WalletHandle;
+    lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
     messageId: string;
   }): Promise<{ payloadDigest: string; paid: boolean } | undefined>;
   /** Durably records the user's answer for delivered attempts reported by

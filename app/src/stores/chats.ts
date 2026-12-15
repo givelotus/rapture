@@ -3194,6 +3194,7 @@ function createChatOutgoingRecovery(owner: RecoveryOwner) {
     withLock: withOutgoingLock,
     captureContext() {
       const messagingChain = { ...activeChain }
+      const directMessages = wrapDirectMessagesWithLotusPayer(messagingChain.directMessages)
       const current = captureOutgoingContext()
       return {
         current: () => current(),
@@ -3204,16 +3205,16 @@ function createChatOutgoingRecovery(owner: RecoveryOwner) {
             payloadDigest,
           }) ?? false,
         attemptOf: (wallet, messageId) =>
-          messagingChain.directMessages.attemptOf?.({ wallet, messageId }) ??
+          directMessages.attemptOf?.({ wallet, messageId }) ??
           Promise.resolve(undefined),
         reconcileAttempts: (wallet, payloadDigests) =>
-          messagingChain.directMessages.reconcileAttempts({
+          directMessages.reconcileAttempts({
             wallet,
             payloadDigests,
             maxPutAttempts: 1,
           }),
         endOf: (wallet, payloadDigest) =>
-          messagingChain.directMessages.endOf?.({ wallet, payloadDigest }) ??
+          directMessages.endOf?.({ wallet, payloadDigest }) ??
           Promise.resolve(undefined),
       }
     },
