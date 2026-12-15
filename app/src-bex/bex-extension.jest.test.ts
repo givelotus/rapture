@@ -243,6 +243,26 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
     ])
   })
 
+  it.each(['chrome', 'firefox', 'safari'] as const)(
+    'strips localhost origins from %s manifest when storeBuild is true while keeping default dev matches',
+    target => {
+      const devManifest = buildExtensionManifest(target, '0.3.0', 'Rapture')
+      expect(devManifest.host_permissions).toEqual([
+        'https://*/*',
+        'http://localhost/*',
+        'http://127.0.0.1/*',
+      ])
+
+      const storeManifest = buildExtensionManifest(target, '0.3.0', 'Rapture', {
+        storeBuild: true,
+      })
+      expect(storeManifest.host_permissions).toEqual(['https://*/*'])
+      for (const script of storeManifest.content_scripts) {
+        expect(script.matches).toEqual(['https://*/*'])
+      }
+    },
+  )
+
   it('normalizes runtime detection and safe no-ops in Standalone PWA mode', async () => {
     const pwaScope = { navigator: { userAgent: 'Mozilla/5.0' } }
     expect(isBrowserExtensionRuntime(pwaScope)).toBe(false)

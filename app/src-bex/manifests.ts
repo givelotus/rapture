@@ -13,13 +13,19 @@ export const EXTENSION_CONTENT_MATCHES = [
   'http://127.0.0.1/*',
 ]
 
+export const EXTENSION_STORE_CONTENT_MATCHES = ['https://*/*']
+
 export function buildContentScripts(
   target: ExtensionTarget = 'chrome',
+  storeBuild = false,
 ): ExtensionContentScript[] {
+  const matches = storeBuild
+    ? [...EXTENSION_STORE_CONTENT_MATCHES]
+    : [...EXTENSION_CONTENT_MATCHES]
   if (target === 'safari') {
     return [
       {
-        matches: [...EXTENSION_CONTENT_MATCHES],
+        matches,
         js: ['content.js'],
         run_at: 'document_start',
       },
@@ -27,13 +33,13 @@ export function buildContentScripts(
   }
   return [
     {
-      matches: [...EXTENSION_CONTENT_MATCHES],
+      matches: [...matches],
       js: ['inpage.js'],
       run_at: 'document_start',
       world: 'MAIN',
     },
     {
-      matches: [...EXTENSION_CONTENT_MATCHES],
+      matches: [...matches],
       js: ['content.js'],
       run_at: 'document_start',
       world: 'ISOLATED',
@@ -79,6 +85,7 @@ export const SAFARI_POPUP_PATH = 'popup.html'
 
 export interface ExtensionManifestOptions {
   geckoId?: string
+  storeBuild?: boolean
 }
 
 export function buildExtensionManifest(
@@ -87,6 +94,10 @@ export function buildExtensionManifest(
   productName = 'Frank',
   options: ExtensionManifestOptions = {},
 ): Record<string, any> {
+  const storeBuild = Boolean(options.storeBuild)
+  const contentMatches = storeBuild
+    ? [...EXTENSION_STORE_CONTENT_MATCHES]
+    : [...EXTENSION_CONTENT_MATCHES]
   const baseManifest: Record<string, any> = {
     manifest_version: 3,
     name: productName,
@@ -102,8 +113,8 @@ export function buildExtensionManifest(
       extension_pages:
         "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
     },
-    host_permissions: [...EXTENSION_CONTENT_MATCHES],
-    content_scripts: buildContentScripts(target),
+    host_permissions: contentMatches,
+    content_scripts: buildContentScripts(target, storeBuild),
   }
 
   if (target === 'chrome') {

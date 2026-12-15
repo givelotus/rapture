@@ -73,6 +73,24 @@ it('uses the versioned URL and unchanged filename for imperative downloads', () 
   }
 })
 
+it('uses the active brand id in extension download filenames and URLs', () => {
+  const prevBrand = process.env.APP_BRAND
+  try {
+    process.env.APP_BRAND = 'rapture'
+    const rapture = loadBuild('rapture-build')
+    for (const target of targets) {
+      const info = rapture.getExtensionDownloadInfo(target)
+      expect(info.filename).toBe(`rapture-extension-${target}.zip`)
+      expect(info.url).toBe(
+        `/downloads/rapture-extension-${target}.zip?v=rapture-build`,
+      )
+    }
+  } finally {
+    if (prevBrand === undefined) delete process.env.APP_BRAND
+    else process.env.APP_BRAND = prevBrand
+  }
+})
+
 describe('canInstallDesktopExtension', () => {
   const { canInstallDesktopExtension } = jest.requireActual(
     './extension-download',

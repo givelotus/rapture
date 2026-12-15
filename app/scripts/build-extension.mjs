@@ -696,8 +696,19 @@ function readAppBuild(directory, brand) {
   }
 }
 
+export function isStoreBuild(argv = process.argv.slice(2), env = process.env) {
+  if (argv.includes('--store')) return true
+  const flag = (env.EXTENSION_STORE_BUILD || '').trim().toLowerCase()
+  return flag === '1' || flag === 'true'
+}
+
+export function extensionZipFilename(brandId, target) {
+  return `${brandId}-extension-${target}.zip`
+}
+
 export function buildExtensions(argv = process.argv.slice(2)) {
   const targets = parseTargetArg(argv)
+  const storeBuild = isStoreBuild(argv)
   const pkgJson = JSON.parse(
     fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'),
   )
@@ -805,6 +816,7 @@ export function buildExtensions(argv = process.argv.slice(2)) {
       brand.productName,
       {
         geckoId: brand.geckoId,
+        storeBuild,
       },
     )
     if (target === 'safari') {
@@ -826,7 +838,7 @@ export function buildExtensions(argv = process.argv.slice(2)) {
       'utf8',
     )
 
-    const zipFilename = `frank-extension-${target}.zip`
+    const zipFilename = extensionZipFilename(brand.id, target)
     const zipPath = path.join(distExtensionsDir, zipFilename)
     if (!process.env.JEST_WORKER_ID || argv.includes('--zip')) {
       createZipArchiveFromDirectory(targetDir, zipPath)
@@ -835,7 +847,7 @@ export function buildExtensions(argv = process.argv.slice(2)) {
       }
     }
 
-    builtTargets.push({ target, targetDir, manifest, zipPath })
+    builtTargets.push({ target, targetDir, manifest, zipPath, zipFilename })
     console.log(
       `[build:extension] Built ${target} WebExtension -> ${path.relative(
         appDir,
@@ -852,8 +864,8 @@ export function buildExtensions(argv = process.argv.slice(2)) {
           version,
           targets: builtTargets.map(t => ({
             target: t.target,
-            filename: `frank-extension-${t.target}.zip`,
-            url: `/downloads/frank-extension-${t.target}.zip`,
+            filename: t.zipFilename,
+            url: `/downloads/${t.zipFilename}`,
           })),
         },
         null,
