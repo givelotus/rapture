@@ -280,7 +280,7 @@ pub(crate) async fn admit_and_claim_canonical_dm(
     // A payment the node can never take is refused here, before anything is stored or
     // delivered, so the sender learns it while nothing has happened yet.
     if let Some(lotus_adapter) = lotus_adapter {
-        match admit_lotus_payments(lotus_adapter, &input.request).await {
+        match admit_lotus_payments(lotus_adapter, &input).await {
             LotusDmBroadcastDecision::Accepted => {}
             LotusDmBroadcastDecision::Refused { reason, .. } => {
                 return Ok(DmAdmissionOutcome::Dead(dead_response(
