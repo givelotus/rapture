@@ -86,11 +86,10 @@ pub(crate) async fn handle_put(
                 u128::from(lotus_policy.min_value_atoms),
                 u128::from(lotus_policy.min_value_atoms),
             )
-        } else if let Some(lotus_policy) = server
-            .chains
-            .lotus_payment()
-            .filter(|policy| policy.exclusive)
-        {
+        } else if let Some(lotus_policy) = server.chains.lotus_payment().filter(|policy| {
+            policy.exclusive
+                && !unpaid_on_identity_network(&request, delivery_network.as_deref(), runtime)
+        }) {
             return match delivery_network.as_deref() {
                 Some(net) if net == lotus_policy.network => Err(CanonicalError::Unavailable),
                 Some(_) => Err(CanonicalError::UnsupportedPaymentNetwork {
@@ -262,7 +261,12 @@ pub(crate) async fn admit_and_claim_canonical_dm(
         .lotus_payment()
         .filter(|policy| policy.exclusive)
     {
-        if effective_network != lotus_policy.network || lotus_adapter.is_none() {
+        let lotus_delivery = effective_network == lotus_policy.network && lotus_adapter.is_some();
+        let unpaid_identity_delivery = evm_runtime.is_some_and(|runtime| {
+            effective_chain_id == runtime.expected_chain_id()
+                && unpaid_on_identity_network(&request, Some(effective_network), runtime)
+        });
+        if !lotus_delivery && !unpaid_identity_delivery {
             return Err(CanonicalError::UnsupportedPaymentNetwork {
                 expected: lotus_policy.network,
             });
@@ -311,6 +315,17 @@ pub(crate) async fn admit_and_claim_canonical_dm(
         claim: admitted.claim,
         new: admitted.new,
     })
+}
+
+/// Free messages use the directory identity network. The payment validator
+/// also requires the delivery to declare exactly as many payments as it carries
+/// raw transactions, so this permits no payment on that network.
+fn unpaid_on_identity_network(
+    request: &ExactRequest,
+    network: Option<&str>,
+    runtime: &crate::evm_mailbox::EnabledEvmMailboxRuntime,
+) -> bool {
+    network == Some(runtime.network()) && request.transaction_count() == 0
 }
 
 fn delivery_frame_network(request: &ExactRequest) -> Option<String> {
