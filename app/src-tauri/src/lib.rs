@@ -319,9 +319,12 @@ mod config_tests {
         assert!(store_entitlements.contains("com.apple.security.app-sandbox"));
         assert!(store_entitlements.contains("com.apple.security.network.client"));
         assert!(store_entitlements.contains("keychain-access-groups"));
-        assert!(store_entitlements.contains("43JAHQGDFJ.$(CFBundleIdentifier)"));
+        assert!(store_entitlements.contains("7X8T87XZN3.$(CFBundleIdentifier)"));
         assert!(!store_entitlements.contains("allow-jit"));
         assert!(!store_entitlements.contains("disable-library-validation"));
+
+        let direct_entitlements = include_str!("../entitlements.direct.plist");
+        assert!(direct_entitlements.contains("7X8T87XZN3.$(CFBundleIdentifier)"));
 
         let info_store = include_str!("../Info.store.plist");
         assert!(info_store.contains("ITSAppUsesNonExemptEncryption"));
