@@ -422,13 +422,6 @@ export default defineComponent({
     }
     const plugIcon = FA_PLUG_CIRCLE_PLUS_ICON
 
-    // "Contacts" tab's click target -- opens the currently active chat if there is one, else the
-    // most recently active one from the sorted chat list, so this tab actually navigates
-    // somewhere genuinely different from "forum" (see the template's comment on this tab for why
-    // it needs to navigate at all, rather than being a pure local-display-mode switch like
-    // "settings"). A brand new user with zero conversations yet has nothing to navigate to --
-    // the chat-list's own "Add contacts from the drawer above..." empty state already
-    // communicates that, so doing nothing here is the correct, safe fallback.
     // Rail-tab switches keep the mobile overlay open (the user is still browsing the drawer);
     // only picking a destination closes it. MainLayout provides the marker its router hook honors.
     const markRailNavigation = inject<() => void>(
@@ -535,6 +528,8 @@ export default defineComponent({
         void openChatsTab()
       } else if (next === 'forum') {
         void openForumTab()
+      } else if (next === 'contacts') {
+        void switchTab(router, '/contacts', railStep)
       } else if (next === 'wallet') {
         void openWalletTab()
       } else if (next === 'dapp-bridge') {
@@ -548,9 +543,12 @@ export default defineComponent({
       const target = next as typeof tab.value
       lastSelectedViaUpdate = target
       triggerRailTabNavigation(target)
-      // Keep the current drawer until the route watcher sees Settings commit,
-      // even when its page loads slowly or a navigation guard blocks it.
-      if (target === 'settings' && route.path !== '/settings') return
+      // Keep the drawer in sync with these pages while navigation is pending.
+      if (
+        (target === 'settings' && route.path !== '/settings') ||
+        (target === 'contacts' && route.path !== '/contacts')
+      )
+        return
       tab.value = target
     }
     function onRailTabClick(clicked: string) {

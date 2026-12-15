@@ -4,6 +4,7 @@
     :color="badgeInfo.color"
     :outline="badgeInfo.outline"
     :class="['account-badge q-ml-xs text-bold', badgeInfo.toneClass]"
+    :title="$t(badgeInfo.i18nKey)"
     :data-test="badgeInfo.testId"
     :data-testid="badgeInfo.testId"
   >
@@ -13,7 +14,7 @@
       size="11px"
       class="q-mr-xs"
     />
-    {{ $t(badgeInfo.i18nKey) }}
+    <span class="account-badge__label">{{ $t(badgeInfo.i18nKey) }}</span>
   </UiBadge>
 </template>
 
@@ -348,11 +349,21 @@ export default defineComponent({
 
 <style scoped>
 .account-badge {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  justify-content: flex-start;
   font-size: 10px;
   padding: 2px 5px;
   line-height: 1.1;
   vertical-align: middle;
   border-radius: 4px;
+}
+
+.account-badge__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .account-badge--faucet {
