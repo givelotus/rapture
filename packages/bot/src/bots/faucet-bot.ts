@@ -11,7 +11,7 @@ import { ACCOUNT_TYPE_SERVICE, BOT_ROLE_FAUCET } from "@frank/codec";
 import { generateAvatarPng } from "../../bot-directory";
 import { Outbox, replyFree, sendFree } from "./money";
 
-const FAUCET_DEFAULT_FUNDING_HEADROOM_WEI = 50_000_000_000_000_000n; // 0.05 MON
+const FAUCET_DEFAULT_EVM_AMOUNT_WEI = 50_000_000_000_000_000n; // 0.05 MON
 export const FAUCET_DEFAULT_MIN_RESERVE_WEI = 100_000_000_000_000_000n; // 0.1 MON
 /** Default faucet reserve in 6-decimal Lotus atoms (10 tXPI). */
 export const FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS = 10_000_000n;
@@ -73,7 +73,10 @@ export class FaucetBot implements FrankBotDefinition {
       (process.env.FAUCET_AMOUNT_WEI
         ? BigInt(process.env.FAUCET_AMOUNT_WEI)
         : undefined);
-    if (this.amountWei !== undefined && (this.amountWei <= 0n || this.amountWei > MAX_AMOUNT_WEI))
+    if (
+      this.amountWei !== undefined &&
+      (this.amountWei <= 0n || this.amountWei > MAX_AMOUNT_WEI)
+    )
       throw new Error(
         `Faucet grant must be between 1 and ${MAX_AMOUNT_WEI}, got ${this.amountWei}`
       );
@@ -87,15 +90,15 @@ export class FaucetBot implements FrankBotDefinition {
         : FAUCET_DEFAULT_MIN_RESERVE_WEI);
   }
 
-  private minReserveFor(ctx: BotContext): bigint {
-    if (this.hasExplicitReserve) return this.minReserveWei;
-    return isBotLotusPaymentNetwork(ctx.paymentChainIdentifier)
-      ? FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS
-      : this.minReserveWei;
+  get lotusStampReserveAtoms(): bigint {
+    return this.hasExplicitReserve
+      ? this.minReserveWei
+      : FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS;
   }
 
   get paidMessageFunding(): { belowWei: bigint; toWei: bigint } {
-    const required = (this.amountWei ?? FAUCET_DEFAULT_FUNDING_HEADROOM_WEI) + this.minReserveWei;
+    const required =
+      (this.amountWei ?? FAUCET_DEFAULT_EVM_AMOUNT_WEI) + this.minReserveWei;
     return { belowWei: required, toWei: required };
   }
 
@@ -130,15 +133,17 @@ export class FaucetBot implements FrankBotDefinition {
           : ("queued" as const);
       }
       if (record !== undefined) return "already" as const;
-      const minReserve = this.minReserveFor(ctx);
+      const lotus = isBotLotusPaymentNetwork(ctx.paymentChainIdentifier ?? "");
+      const minReserve = lotus ? this.lotusStampReserveAtoms : this.minReserveWei;
       const spoken = await this.outbox.owedWei(ctx);
       const fee = (await ctx.minimumStampWei?.()) ?? 0n;
       const balance = await ctx.getBalance();
       // Quote once from this wallet's spendable balance, rounding down to a whole atom.
-      const grantAmount = this.amountWei ?? balance / 100n;
+      const grantAmount =
+        this.amountWei ?? (lotus ? balance / 100n : FAUCET_DEFAULT_EVM_AMOUNT_WEI);
       if (
         grantAmount <= 0n ||
-        (this.amountWei === undefined && grantAmount < fee) ||
+        (lotus && this.amountWei === undefined && grantAmount < fee) ||
         balance < spoken + grantAmount + minReserve + fee
       )
         return "low" as const;

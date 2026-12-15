@@ -726,9 +726,9 @@ written down before it is sent and sent once (see "How the game and shop bots ta
 ## Testnet faucet
 
 `yarn faucet` (`faucet-bot.livecheck.ts`, logic in `src/bots/faucet-bot.ts`) grants each profile
-starter coins once when it registers or messages the faucet. The default grant is 1% of the
-faucet's spendable balance on the active Stamp network, rounded down to the smallest unit.
-`FAUCET_AMOUNT_WEI` can set a fixed amount for a test deployment. The faucet keeps its reserve
+starter coins once when it registers or messages the faucet. When Lotus is the active Stamp
+network, the default grant is 1% of the faucet's spendable balance, rounded down to the smallest
+unit. The Monad default is 0.05 MON. `FAUCET_AMOUNT_WEI` can set a fixed amount for a test deployment. The faucet keeps its reserve
 (default 10 tXPI on Lotus and 0.1 MON on Monad), enough for existing grants and room for fees.
 `FAUCET_MIN_RESERVE_WEI` overrides the reserve in the active wallet's smallest unit.
 

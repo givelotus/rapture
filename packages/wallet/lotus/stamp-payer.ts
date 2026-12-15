@@ -121,7 +121,10 @@ export function deriveLotusStampBranchRoot(params: {
 export class LotusStampPayer {
   readonly chainIdentifier: string;
 
-  constructor(private readonly wallet: LotusWallet) {
+  constructor(
+    private readonly wallet: LotusWallet,
+    private readonly minimumRemainingBalance?: bigint,
+  ) {
     this.chainIdentifier = wallet.chainIdentifier;
   }
 
@@ -184,6 +187,7 @@ export class LotusStampPayer {
       label: `stamp:${branchRootHex}`,
       recordValue: params.valueAtoms,
       broadcast: params.broadcast ?? false,
+      minimumRemainingBalance: this.minimumRemainingBalance,
       ...(params.maxFeeAtoms !== undefined ? { maxFee: params.maxFeeAtoms } : {}),
       ...(params.skipSync ? { skipSync: true } : {}),
       ...(relayStamp ? {

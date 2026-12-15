@@ -801,6 +801,7 @@ export class FrankBotHost {
           bitcoinRoot: bitcoinRoot.bytes,
           deriveStampKey,
           indexer: this.options.lotusIndexer,
+          stampReserveAtoms: definition.lotusStampReserveAtoms,
         });
         console.log(
           `[bot-host] Bot "${definition.id}" Lotus stamp wallet ready on ${openedLotus.network} (${openedLotus.wallet.identity.displayAddress})`
@@ -834,6 +835,7 @@ export class FrankBotHost {
                   bitcoinRoot: root.bytes,
                   deriveStampKey,
                   indexer: this.options.lotusIndexer,
+                  stampReserveAtoms: definition.lotusStampReserveAtoms,
                 });
               } finally {
                 root.bytes.fill(0);

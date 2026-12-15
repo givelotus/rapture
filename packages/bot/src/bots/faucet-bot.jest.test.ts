@@ -243,7 +243,7 @@ describe("FaucetBot paid welcome", () => {
 
   test.each([
     ["lotus-testnet", 25_000_099n, 250_000n, "0.25 tXPI"],
-    ["monad-testnet", 2_000_000_000_000_000_099n, 20_000_000_000_000_000n, "0.02 MONT"],
+    ["lotus-regtest", 50_000_099n, 500_000n, "0.5 rXPI"],
   ] as const)("grants 1%% of the active %s faucet balance, rounded down", async (network, balance, grant, display) => {
     const f = harness(new Map(), network);
     f.ctx.getBalance = async () => balance;
@@ -251,6 +251,14 @@ describe("FaucetBot paid welcome", () => {
     expect(f.sent).toHaveLength(1);
     expect(f.sent[0]).toMatchObject({ to: PLAYER, valueWei: grant, settlement: true });
     expect(f.item("text").text).toContain(display);
+  });
+
+  test("keeps the Monad starter amount above the usual wallet minimum", async () => {
+    const f = harness();
+    f.ctx.getBalance = async () => 500_000_000_000_000_000n;
+    f.feeFloor(21_420_000_000_000_000n);
+    await new FaucetBot().onNewUser(user(), f.ctx);
+    expect(f.settlements()).toEqual([AMOUNT]);
   });
 
   test("waits when 1% is below the wallet minimum without recording a grant", async () => {

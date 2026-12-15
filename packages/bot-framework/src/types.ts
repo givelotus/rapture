@@ -286,6 +286,8 @@ export interface FrankBotDefinition {
   /** Total receive-account balances requested for paid messages, before the host's existing
    * gas headroom: top up below `belowWei` to `toWei`. Not a per-message transfer amount. */
   readonly paidMessageFunding?: { belowWei: bigint; toWei: bigint };
+  /** Balance that the Lotus wallet keeps after a new message's payment and actual fee. */
+  readonly lotusStampReserveAtoms?: bigint;
   readonly schedules?: BotScheduleDefinition[];
   getProfile(): BotProfile;
   onStart?(ctx: BotContext): Promise<void>;
