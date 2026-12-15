@@ -12,6 +12,7 @@ import bootDirectMessages from './boot/direct-messages'
 import { extraBoot } from './boot/extra-boot'
 import { loadRelayBaseWallet } from './accounts/base-wallet'
 import { refreshWalletConfigs } from './utils/wallet-configs'
+import { isTauriRuntime } from './utils/tauri-bridge'
 import type { BootContext, BootFunction } from './boot/types'
 
 export interface BootstrappedApp {
@@ -52,7 +53,13 @@ export async function bootstrapApp(
     bootDirectMessages,
   ]
 
-  if (typeof __APP_MODE__ !== 'undefined' && __APP_MODE__ === 'electron') {
+  if (isTauriRuntime()) {
+    const { default: bootTauri } = await import('./boot/tauri')
+    bootFiles.push(bootTauri)
+  } else if (
+    typeof __APP_MODE__ !== 'undefined' &&
+    __APP_MODE__ === 'electron'
+  ) {
     const { default: bootElectron } = await import('./boot/electron')
     bootFiles.push(bootElectron)
   }
