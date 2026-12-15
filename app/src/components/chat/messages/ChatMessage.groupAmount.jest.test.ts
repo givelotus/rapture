@@ -95,7 +95,7 @@ it.each([
       destinationAddress: 'txpi1recipient', valueWei: 1_000_000n,
     }],
   },
-])('shows a Lotus stamp in its own currency (%j)', stamp => {
+])('shows a Lotus stamp in its own currency (%p)', stamp => {
   const vm = shown(mountGroupMessage({ ...stamp, stampValueWei: 1_000_000n }))
   expect(vm.stampAmount).toBe('1 tXPI')
   expect(vm.stampAmountExact).toBe('1 tXPI')
