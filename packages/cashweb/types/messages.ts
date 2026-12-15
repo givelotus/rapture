@@ -503,6 +503,8 @@ export interface OutboxMessageItem {
   messageId?: string;
   /** Decimal wei paid across the outbound message's stamp transactions. */
   stampValueWei?: string;
+  /** Canonical network of the original stamp amount. */
+  stampNetwork?: string;
   /** Recipient's compressed secp256k1 public key (66 lowercase hex chars) if known. */
   recipientPublicKey?: string;
   /** Hex-encoded canonical CBOR item frames of the outbound message's revision payload. */

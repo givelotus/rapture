@@ -235,9 +235,11 @@ export type ChatMessage = {
   /** See this file's header decision note: additive Monad-side value field, alongside
    * `outpoints` rather than replacing it (ticket #42). */
   stampValueWei?: bigint
+  stampNetwork?: string
   /** See `Message.stampIsDeliveryFee`. */
   stampIsDeliveryFee?: true
   stampPayments?: Array<{
+    network?: string
     txHash: string
     destinationAddress: string
     valueWei: bigint
@@ -4325,6 +4327,7 @@ export const useChatStore = defineStore('chats', {
           receivedTime: joinedTime.receivedTime,
           localTime: joinedTime.localTime,
           stampValueWei: existingMessage.stampValueWei ?? message.stampValueWei,
+          stampNetwork: existingMessage.stampNetwork ?? message.stampNetwork,
           stampPayments: existingMessage.stampPayments?.length
             ? existingMessage.stampPayments
             : message.stampPayments,
@@ -6452,6 +6455,7 @@ export const useChatStore = defineStore('chats', {
               outpoints: wrapper.message.outpoints,
               stampValueWei:
                 wrapper.message.stampValueWei ?? existing.stampValueWei,
+              stampNetwork: wrapper.message.stampNetwork ?? existing.stampNetwork,
               // The transfers this wallet signed for the message stay its record: a read-back
               // that names none (a note to self carries none) does not erase them.
               stampPayments: existing.stampPayments?.length

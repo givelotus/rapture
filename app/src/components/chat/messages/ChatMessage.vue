@@ -1248,10 +1248,16 @@ export default defineComponent({
       const parsed = new Date(timestamp)
       return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString()
     },
+    stampAmountAdapter() {
+      const network = this.message.stampNetwork ??
+        this.message.stampPayments?.find(payment => payment.network)?.network
+      return network ? registryAmountAdapter(network) : activeChain
+    },
     stampAmount() {
       if (this.message.stampValueWei !== undefined) {
+        if (!this.stampAmountAdapter) return ''
         const amount = formatDisplayAmount(
-          activeChain,
+          this.stampAmountAdapter,
           this.message.stampValueWei,
         )
         // Refused before its stamp was paid, with no earlier attempt that may have paid it:
@@ -1287,7 +1293,9 @@ export default defineComponent({
     /** Every digit of the stamp, shown on hover; the bubble shows the shortened amount. */
     stampAmountExact(): string {
       if (this.message.stampValueWei !== undefined)
-        return formatRawAmount(activeChain, this.message.stampValueWei)
+        return this.stampAmountAdapter
+          ? formatRawAmount(this.stampAmountAdapter, this.message.stampValueWei)
+          : ''
       const groupPayment = this.groupWritePaymentAmount
       return groupPayment ? formatRawAmount(...groupPayment) : ''
     },

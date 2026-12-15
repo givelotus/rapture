@@ -241,6 +241,7 @@ export interface DirectMessageReceived {
   /** Wei actually paid across the message's stamp transactions (read back from the signed raw
    * transactions, not merely echoing a configured constant -- see `./monad-chain.ts`). */
   stampValueWei: bigint;
+  stampNetwork?: string;
   stampPayments: StampPaymentInfo[];
   /** A canonical message: the public shared point its stamp accounts are derived from (hex). */
   stampSharedPoint?: string;

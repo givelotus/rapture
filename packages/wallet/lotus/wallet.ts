@@ -266,6 +266,7 @@ export interface LotusRelayStampAttempt {
   readonly value: string;
   readonly destination: string;
   readonly held: boolean;
+  readonly linkPending?: boolean;
   readonly outcome?: "delivered" | "dead";
   readonly reason?: string;
   readonly committedAt?: number;
@@ -1385,7 +1386,7 @@ export class LotusWallet implements NativeWalletHandle {
 
   async updateRelayStamp(
     id: string,
-    update: Pick<LotusRelayStampAttempt, "held" | "outcome" | "reason" | "committedAt">
+    update: Pick<LotusRelayStampAttempt, "held" | "linkPending" | "outcome" | "reason" | "committedAt">
   ): Promise<void> {
     await this.exclusive(async () => {
       const attempt = this.state.relayStamps?.[id];

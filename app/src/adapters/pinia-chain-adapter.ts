@@ -154,6 +154,7 @@ export async function toReceivedMessageWrapper(
       receivedTime: record.receivedTime,
       outpoints: [],
       stampValueWei: record.stampValueWei,
+      ...(record.stampNetwork ? { stampNetwork: record.stampNetwork } : {}),
       stampPayments: record.stampPayments,
       senderAddress,
       destinationAddress,

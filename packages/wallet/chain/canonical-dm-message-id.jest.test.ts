@@ -271,16 +271,34 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     })
     const first = await open()
     fundedRoot = lotusAddressRoot('testnet', first.localReceiveAddress().raw)
-    const linked = jest.fn()
+    let linkStarted!: (digest: string) => void
+    let finishLink!: () => void
+    const linkedDigest = new Promise<string>(resolve => { linkStarted = resolve })
+    const linking = new Promise<void>(resolve => { finishLink = resolve })
+    const linked = jest.fn(async (digest: string) => {
+      linkStarted(digest)
+      await linking
+    })
     relayMode = 'lost'
-    const sent = await attempt({
+    const firstPayer = new LotusStampPayer(first)
+    const pending = attempt({
       messageId: ID_A,
       stampValue: 50_000n,
-      lotusStampPayer: new LotusStampPayer(first),
+      lotusStampPayer: firstPayer,
       onAttemptCreated: linked,
       onEnvelopeDurable: async () => undefined,
       sealedSender: true,
     })
+    const linkedId = await linkedDigest
+    try {
+      expect(await f.chain.directMessages.reconcileAttempts({
+        wallet: alice, payloadDigests: [linkedId], lotusStampPayer: firstPayer,
+      })).toEqual({ [linkedId]: 'live' })
+      expect(relayBodies).toHaveLength(0)
+    } finally {
+      finishLink()
+    }
+    const sent = await pending
     expect(sent.error).toBeInstanceOf(CanonicalTransportError)
     expect(linked).toHaveBeenCalledTimes(1)
     expect(relayBodies).toHaveLength(1)

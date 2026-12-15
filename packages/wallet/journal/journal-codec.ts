@@ -99,6 +99,7 @@ const rawOutboxMessageCodec = cborItemCodec<OutboxMessageItem>(
       listOf(hexBytes(1, MAX_OUTBOX_ITEM_FRAME_BYTES), MAX_OUTBOX_ITEM_FRAMES),
     ),
     text: opt(9, str(16_384, 1)),
+    stampNetwork: opt(10, matching(/^[a-z0-9-]{1,64}$/, "a canonical chain identifier")),
   },
 )
 

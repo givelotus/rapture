@@ -202,7 +202,7 @@ export class LotusStampPayer {
 
   updateAttempt(
     id: string,
-    update: Pick<LotusRelayStampAttempt, "held" | "outcome" | "reason" | "committedAt">
+    update: Pick<LotusRelayStampAttempt, "held" | "linkPending" | "outcome" | "reason" | "committedAt">
   ): Promise<void> {
     return this.wallet.updateRelayStamp(id, update);
   }
