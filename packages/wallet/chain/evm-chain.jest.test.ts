@@ -56,6 +56,7 @@ import {
   loadMonadChainConfigFromEnv,
   serializeMessageItems,
   getCustomRelayBaseUrl,
+  onCustomRelayChange,
   setCustomRelayBaseUrl,
   getDefaultRelayBaseUrl,
 } from "./evm-chain";
@@ -549,6 +550,24 @@ describe("custom relay configuration", () => {
     expect(getCustomRelayBaseUrl()).toBe("https://relay.custom.org");
     setCustomRelayBaseUrl(undefined);
     expect(getCustomRelayBaseUrl()).toBeUndefined();
+  });
+
+  it("notifies subscribers after the configured relay changes", () => {
+    const changes = jest.fn(() => getCustomRelayBaseUrl());
+    const stop = onCustomRelayChange(changes);
+    try {
+      setCustomRelayBaseUrl("https://relay.custom.org/");
+      setCustomRelayBaseUrl("https://relay.custom.org");
+      setCustomRelayBaseUrl(undefined);
+      expect(changes.mock.results.map(result => result.value)).toEqual([
+        "https://relay.custom.org",
+        undefined,
+      ]);
+    } finally {
+      stop();
+    }
+    setCustomRelayBaseUrl("https://another.relay.org");
+    expect(changes).toHaveBeenCalledTimes(2);
   });
 
   it("normalizes https://signet.mx to https://relay.signet.mx in default and custom relay URLs", () => {

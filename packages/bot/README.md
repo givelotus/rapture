@@ -748,20 +748,31 @@ artwork) and the `bot` marker. Registration is idempotent: it fetches the relay'
 only PUTs when a field differs (a re-PUT would bump the registration timestamp and look like a new
 signup to the greeter/faucet), so a bot registered before this change upgrades once.
 
-To make the bots appear in a new user's Contacts, list them in the relay's curated defaults
-(`GET /metadata/monad/curated-defaults`, the mechanism the app already reads):
+To recommend a bot in Contacts, list its messaging address, display name, and supported stamp
+networks in the relay's curated defaults. Generate the address and name from the bot identities:
 
     cd packages/bot
     yarn -s curated-defaults          # prints [[registry.curated_defaults]] TOML, address + name only
-    # append the output to the relay config (see backend/docker/cashwebd.toml), restart the relay
+    # add payment_networks to each entry before putting the output in the relay config
 
-Addresses come from each bot's own identity file (`*_BOT_IDENTITY_JSON`, same paths the bots use),
-so they are per machine/network and nothing is hard-coded. The script is read-only: it never
-creates an identity file, and if any are missing it prints every missing path and exits 1 (start
-those bots once, or pass `--create-missing` to create them explicitly; the launcher, #312, should). The app shows the curated name immediately, then refreshes name/bio/avatar from the profile;
-a registered profile whose display name is empty, whitespace or only invisible characters is
-labelled with a short address, never "Loading...". No chat is opened automatically, and a default
-the user deleted is not added back on later launches.
+Use the exact `chainIdentifier` values in `docs/protocol/chains/v1.json`, for example
+`payment_networks = ["lotus-testnet"]`. The [sample relay configuration](../../backend/docker/cashwebd.toml)
+shows the full entry. Check each bot's stamp support and the relay's `GET /api/v1/chains` before
+listing a network. Restart bot hosts after changing the relay's stamp policy so they reload it.
+
+An old entry without `payment_networks` works on a relay that accepts exactly one stamp network.
+Add explicit scopes to every entry and update clients before enabling another network. An empty
+`payment_networks` list is a configuration error. On a relay with more than one accepted network,
+old clients that request recommendations without a network receive an empty list.
+
+Addresses come from each bot's own identity file (`*_BOT_IDENTITY_JSON`). By default, the generator
+reports missing identity files and exits without creating them. Start those bots once or pass
+`--create-missing` to create the missing files explicitly.
+
+Contacts shows recommendations for the selected stamp network and displays a directory-verified
+username when available. People can save or dismiss a recommendation. Saved contacts, including
+recommendations saved by older releases, and existing conversations stay available across network
+changes.
 
 ## Non-goals (per the ticket)
 

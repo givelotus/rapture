@@ -361,6 +361,15 @@ function readEnv(key: string): string | undefined {
 export const CUSTOM_RELAY_STORAGE_KEY = "frank.relay.serverUrl";
 
 let memoryCustomRelayUrl: string | undefined = undefined;
+const customRelayListeners = new Set<() => void>();
+
+/** Observe relay changes made in the current application instance. */
+export function onCustomRelayChange(listener: () => void): () => void {
+  customRelayListeners.add(listener);
+  return () => {
+    customRelayListeners.delete(listener);
+  };
+}
 
 function getLocalStorage(): Storage | null {
   try {
@@ -419,6 +428,7 @@ export function getCustomRelayBaseUrl(): string | undefined {
  * Persists or clears a custom relay server URL in localStorage.
  */
 export function setCustomRelayBaseUrl(url: string | undefined): void {
+  const previous = getCustomRelayBaseUrl();
   const rawCleaned =
     url && url.trim().length > 0 ? url.trim().replace(/\/+$/, "") : undefined;
   const cleaned = rawCleaned ? normalizeSignetRelayUrl(rawCleaned) : undefined;
@@ -435,6 +445,9 @@ export function setCustomRelayBaseUrl(url: string | undefined): void {
     }
   }
   memoryCustomRelayUrl = cleaned;
+  if (getCustomRelayBaseUrl() !== previous) {
+    for (const listener of customRelayListeners) listener();
+  }
 }
 
 /**

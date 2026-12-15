@@ -65,7 +65,7 @@ import {
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 
-import { fetchCuratedDefaultContacts } from '@frank/wallet/evm-identity'
+import { useCuratedContactDiscovery } from './composables/useCuratedContactDiscovery'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { getActiveBrand } from 'src/config/brand'
@@ -707,37 +707,25 @@ export default defineComponent({
       { immediate: true },
     )
 
+    const deferContactDiscovery = () =>
+      isExtensionSurface() && Object.keys(contacts.contacts ?? {}).length > 0
+    useCuratedContactDiscovery(deferContactDiscovery)
+
     watch(
       () => accountStatus.status,
-      status => {
+      (status, _, onCleanup) => {
         if (status === 'ready') {
           void syncActivePersonaToExtension()
           void retryDappRecovery()
-          const runCuratedSync = () => {
-            fetchCuratedDefaultContacts({
-              relayBaseUrl: loadMonadChainConfigFromEnv().relayBaseUrl,
-            })
-              .then(async curated => {
-                contacts.replaceCuratedDefaults(curated)
-                for (const contact of curated) {
-                  await contacts.addDefaultContact(contact)
-                }
-                await contacts.refreshContacts()
-              })
-              .catch(err => {
-                contacts.clearCuratedDefaults()
-                console.error(err)
-              })
-          }
-          if (
-            isExtensionSurface() &&
-            Object.keys(contacts.contacts ?? {}).length > 0
-          ) {
-            setTimeout(() => {
-              if (accountStatus.status === 'ready') runCuratedSync()
-            }, 5_000)
+          const refreshContacts = () =>
+            void Promise.resolve(contacts.refreshContacts()).catch(
+              console.error,
+            )
+          if (deferContactDiscovery()) {
+            const timer = setTimeout(refreshContacts, 5_000)
+            onCleanup(() => clearTimeout(timer))
           } else {
-            runCuratedSync()
+            refreshContacts()
           }
         }
       },
@@ -774,12 +762,6 @@ export default defineComponent({
     )
 
     return {
-      addDefaultContact: contacts.addDefaultContact,
-      refreshContacts: contacts.refreshContacts,
-      replaceCuratedDefaults: contacts.replaceCuratedDefaults,
-      clearCuratedDefaults: contacts.clearCuratedDefaults,
-      hasExistingContacts: () =>
-        Object.keys(contacts.contacts ?? {}).length > 0,
       // FIXME: Some kind of race condition here where if this is computed,
       // it won't be set yet by the time the setupConnections function is called
       // after signing up or logging in.
@@ -825,34 +807,10 @@ export default defineComponent({
     }
   },
   methods: {
-    loadCuratedDefaults() {
-      fetchCuratedDefaultContacts({
-        relayBaseUrl: loadMonadChainConfigFromEnv().relayBaseUrl,
-      })
-        .then(async contacts => {
-          this.replaceCuratedDefaults(contacts)
-          for (const contact of contacts) {
-            await this.addDefaultContact(contact)
-          }
-          await this.refreshContacts()
-        })
-        .catch(err => {
-          // A failed fetch must not keep an earlier list, and must not invent one.
-          this.clearCuratedDefaults()
-          console.error(err)
-        })
-    },
     setupConnections() {
       this.$status.setup = accountStatus.status === 'ready'
       if (this.$status.setup) {
         void syncActivePersonaToExtension()
-        if (isExtensionSurface() && this.hasExistingContacts()) {
-          setTimeout(() => {
-            if (accountStatus.status === 'ready') this.loadCuratedDefaults()
-          }, 5_000)
-        } else {
-          this.loadCuratedDefaults()
-        }
       }
     },
     handleGlobalExtensionSyncMessage(event: MessageEvent) {

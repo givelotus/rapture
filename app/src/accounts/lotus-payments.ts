@@ -152,13 +152,16 @@ export async function resolveActiveLotusStampNetwork(options?: {
     relayBaseUrl: string,
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly mainWalletChainId?: string
+  readonly acceptedPaymentNetworks?: readonly string[]
 }): Promise<LotusPaymentNetwork | undefined> {
   const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
   if (!relayBaseUrl) return undefined
   if (options?.resolveNetwork) {
     return options.resolveNetwork(relayBaseUrl)
   }
-  const accepted = await relayAcceptedPaymentNetworks(relayBaseUrl)
+  const accepted =
+    options?.acceptedPaymentNetworks ??
+    (await relayAcceptedPaymentNetworks(relayBaseUrl))
   const mainId = options?.mainWalletChainId ?? MAIN_WALLET_CHAIN?.id
   if (mainId && isLotusPaymentNetwork(mainId) && accepted.includes(mainId)) {
     return mainId

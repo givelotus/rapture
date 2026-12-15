@@ -1463,38 +1463,50 @@ export const searchProfiles = searchMonadProfiles
 /** Canonical chain-agnostic alias for `fetchMonadProfilesSince`. */
 export const fetchProfilesSince = fetchMonadProfilesSince
 
-/** One entry in the relay's operator-curated default-contacts list -- see
- * `fetchCuratedDefaultContacts`. Shape matches `stores/contacts.ts`'s `addDefaultContact` param
- * exactly (`{address, name}`), so callers can pass an entry straight through. */
+/** One relay-curated recommendation. The address identifies the inbox, not a payment chain. */
 export interface CuratedDefaultContact {
   address: string
   name: string
 }
 
-/** `GET /api/v1/profiles/curated-defaults`:
- * fetches the relay's operator-curated list of default contacts, shown to a fresh user
- * before they've added anyone themselves.
- * Fails soft (empty array) on any error -- this is a nice-to-have UX seed, not something that
- * should ever block app startup if a relay is slow/down/misconfigured. */
+/** Fetch recommendations for the selected stamp network. An old relay's unscoped response is
+ * safe to use only when its discovery document confirms exactly one accepted stamp network. */
 export async function fetchCuratedDefaultContacts(params: {
   relayBaseUrl: string
+  paymentNetwork: string
+  acceptedPaymentNetworks: readonly string[]
+  signal?: AbortSignal
 }): Promise<CuratedDefaultContact[]> {
+  const { paymentNetwork, acceptedPaymentNetworks, signal } = params
+  if (!acceptedPaymentNetworks.includes(paymentNetwork)) return []
   const baseUrl = params.relayBaseUrl.replace(/\/+$/, '')
   try {
     const response = await axios({
       method: 'get',
       url: `${baseUrl}/api/v1/profiles/curated-defaults`,
+      params: { payment_network: paymentNetwork },
+      signal,
     })
     const data = response.data
-    if (Array.isArray(data?.entries)) {
-      return data.entries
-    }
-    if (Array.isArray(data)) {
-      return data
-    }
-    return []
-  } catch (err) {
-    console.error('failed to fetch curated default contacts', err)
+    const scoped =
+      data && typeof data === 'object' && 'payment_network' in data
+    if (
+      scoped
+        ? data.payment_network !== paymentNetwork
+        : acceptedPaymentNetworks.length !== 1
+    )
+      return []
+    const entries: unknown = Array.isArray(data) ? data : data?.entries
+    return Array.isArray(entries)
+      ? entries.filter(
+          (entry): entry is CuratedDefaultContact =>
+            typeof entry?.address === 'string' &&
+            /^0x[0-9a-f]{40}$/i.test(entry.address) &&
+            typeof entry?.name === 'string' &&
+            entry.name.trim() !== ''
+        )
+      : []
+  } catch {
     return []
   }
 }

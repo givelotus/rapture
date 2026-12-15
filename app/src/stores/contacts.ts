@@ -241,6 +241,7 @@ function normalizedWakeupTokenHex(
 export interface CuratedDefaultProvenance {
   address: string
   name: string
+  username?: string
 }
 
 export interface State {
@@ -252,8 +253,7 @@ export interface State {
    * them on later launches. */
   dismissedDefaults: string[]
   /** The user's last decision about each contact, by canonical address: what every device of the
-   * account agrees on. Contacts added by the app itself (curated defaults) have none until the
-   * user acts on them. */
+   * account agrees on. A contact automatically saved by an older app may have no decision. */
   contactDecisions: Record<string, ContactDecision>
   /** Relay curated defaults for this session only. Not persisted: a profile refresh cannot
    * recreate it, and a failed fetch leaves it empty (#425). */
@@ -1421,16 +1421,12 @@ export const useContactStore = defineStore('contacts', {
         }
       }
     },
-    /** Adds a relay-curated default contact. Never opens a chat (a first run shows the list, and
-     * a returning user is not switched by a newly added default), never re-adds one the user
-     * deleted, never adds the user themself, and ignores an unparseable address. */
-    async addDefaultContact({
+    /** Saves a recommendation only after the user chooses to add it. */
+    async saveCuratedContact({
       address,
       name,
-    }: {
-      address: string
-      name: string
-    }) {
+      username,
+    }: CuratedDefaultProvenance) {
       let apiAddress: string
       try {
         apiAddress = toChainDisplayAddress(address)
@@ -1442,15 +1438,23 @@ export const useContactStore = defineStore('contacts', {
       }
       if (this.isContact(apiAddress)) return
       if (this.dismissedDefaults.includes(apiAddress)) return
+      const revision = accountSession.state.revision
+      const recommendations = this.curatedDefaults
       if (await isOwnAddress(apiAddress)) return
-      // The await above can interleave with another add of the same address.
-      if (this.isContact(apiAddress)) return
+      if (
+        revision !== accountSession.state.revision ||
+        recommendations !== this.curatedDefaults ||
+        this.isContact(apiAddress) ||
+        this.dismissedDefaults.includes(apiAddress)
+      )
+        return
       const inferred = inferCuratedBotAttributes(name)
       const contact = {
         ...pendingRelayData,
         profile: {
           ...pendingRelayData.profile,
-          name: name,
+          name,
+          username,
           bio: '',
           avatar: null,
           pubKey: null,
@@ -1460,25 +1464,27 @@ export const useContactStore = defineStore('contacts', {
           botKindInferred: true,
         },
       }
-      addingWithoutDecision = true
-      try {
-        this.addContact({ address: apiAddress, contact })
-      } finally {
-        addingWithoutDecision = false
-      }
+      this.addContact({ address: apiAddress, contact })
+    },
+    /** Hiding a suggestion does not remove a saved contact or any existing chats. */
+    dismissCuratedContact(address: string) {
+      const canonical = safeToChainDisplayAddress(address)
+      if (canonical && !this.dismissedDefaults.includes(canonical))
+        this.dismissedDefaults.push(canonical)
     },
     /** Replaces session provenance with one completed relay response. Invalid addresses are
      * dropped. Does not persist. */
-    replaceCuratedDefaults(entries: { address: string; name: string }[]) {
+    replaceCuratedDefaults(entries: CuratedDefaultProvenance[]) {
       const next: CuratedDefaultProvenance[] = []
       for (const entry of entries) {
         try {
           next.push({
             address: toChainDisplayAddress(entry.address),
             name: entry.name,
+            ...(entry.username ? { username: entry.username } : {}),
           })
         } catch {
-          // Same as addDefaultContact: an unparseable address is not provenance.
+          // An unparseable messaging address is not valid provenance.
         }
       }
       this.curatedDefaults = next

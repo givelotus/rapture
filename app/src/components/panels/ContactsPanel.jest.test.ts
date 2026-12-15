@@ -4,6 +4,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 
 import ContactsPanel from './ContactsPanel.vue'
+import { useCuratedContactDiscovery } from '../../composables/useCuratedContactDiscovery'
+import { currentStampCurrency } from '../../composables/useStampCurrency'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
@@ -17,6 +19,29 @@ jest.mock('vue-router', () => ({
 
 const mockDeleteContact = jest.fn(async () => undefined)
 const mockAddContact = jest.fn()
+const mockCuratedDefaults = ref<
+  { address: string; name: string; username?: string }[]
+>([])
+const mockFetchCuratedDefaultContacts = jest.fn()
+const mockRelayAcceptedPaymentNetworks = jest.fn()
+let mockRelayBaseUrl = 'https://relay.test'
+let mockNotifyRelayChange: (() => void) | undefined
+
+jest.mock('../../accounts/session', () => {
+  const accountStatus = jest
+    .requireActual('vue')
+    .reactive({ status: 'ready', revision: 1 })
+  return { accountStatus, accountSession: { state: accountStatus } }
+})
+jest.mock('../../accounts/base-wallet', () => ({ MAIN_WALLET_CHAIN: null }))
+jest.mock('../../accounts/relay-wallet-route', () => ({
+  ...jest.requireActual('../../accounts/relay-wallet-route'),
+  relayAcceptedPaymentNetworks: () => mockRelayAcceptedPaymentNetworks(),
+}))
+jest.mock('../../accounts/lotus-payments', () => ({
+  ...jest.requireActual('../../accounts/lotus-payments'),
+  readLotusStampBalanceAtomic: async () => 0n,
+}))
 const mockContacts = ref<Record<string, any>>({
   '0x1111111111111111111111111111111111111111': {
     profile: { name: 'Alice', avatar: 'alice.png' },
@@ -31,6 +56,8 @@ const mockDecodeProfileBytes = jest.fn()
 jest.mock('@frank/wallet/evm-identity', () => ({
   searchMonadProfiles: (...args: any[]) => mockSearchMonadProfiles(...args),
   decodeProfileBytes: (...args: any[]) => mockDecodeProfileBytes(...args),
+  fetchCuratedDefaultContacts: (...args: unknown[]) =>
+    mockFetchCuratedDefaultContacts(...args),
 }))
 
 jest.mock('@frank/wallet/chain/evm-chain', () => ({
@@ -67,6 +94,15 @@ jest.mock('src/stores/contacts', () => ({
     addContact: mockAddContact,
     isContact: (addr: string) => Boolean(mockContacts.value[addr]),
     refresh: mockRefresh,
+    get curatedDefaults() {
+      return mockCuratedDefaults.value
+    },
+    clearCuratedDefaults: () => {
+      mockCuratedDefaults.value = []
+    },
+    replaceCuratedDefaults: (entries: typeof mockCuratedDefaults.value) => {
+      mockCuratedDefaults.value = entries
+    },
   }),
   pendingRelayData: {
     profile: { name: 'Loading...', bio: '', avatar: null, pubKey: null },
@@ -77,6 +113,14 @@ jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
     parseAddress: (addr: string) => addr,
     formatAddress: (addr: string) => addr,
+    chainIdentifier: 'monad-testnet',
+  },
+  loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: mockRelayBaseUrl }),
+  onCustomRelayChange: (listener: () => void) => {
+    mockNotifyRelayChange = listener
+    return () => {
+      mockNotifyRelayChange = undefined
+    }
   },
 }))
 
@@ -95,6 +139,7 @@ describe('ContactsPanel navigation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    mockCuratedDefaults.value = []
   })
 
   afterEach(() => {
@@ -211,6 +256,72 @@ describe('ContactsPanel navigation', () => {
     wrappers.push(wrapper)
     return wrapper
   }
+
+  it('uses the shared stamp network and ignores an older official list after a switch', async () => {
+    const lotusBot = { address: '0x' + '44'.repeat(20), name: 'Testnet Bot' }
+    const regtestBot = { address: '0x' + '55'.repeat(20), name: 'Regtest Bot' }
+    let finishOldRequest!: (entries: typeof mockCuratedDefaults.value) => void
+    const oldRequest = new Promise<typeof mockCuratedDefaults.value>(
+      resolve => {
+        finishOldRequest = resolve
+      },
+    )
+    mockRelayAcceptedPaymentNetworks.mockResolvedValue(['lotus-testnet'])
+    mockFetchCuratedDefaultContacts.mockImplementation(({ paymentNetwork }) =>
+      paymentNetwork === 'lotus-testnet'
+        ? oldRequest
+        : Promise.resolve([regtestBot]),
+    )
+    mockUsernamesOfAddresses.mockResolvedValueOnce([
+      { address: regtestBot.address, username: 'regtestbot' },
+    ])
+    const runtime = mount(
+      defineComponent({
+        setup() {
+          useCuratedContactDiscovery(() => false)
+          return () => null
+        },
+      }),
+    )
+    try {
+      const panel = mountPanel()
+      await flushPromises()
+      expect(mockFetchCuratedDefaultContacts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          relayBaseUrl: 'https://relay.test',
+          paymentNetwork: 'lotus-testnet',
+        }),
+      )
+      const oldScope = mockFetchCuratedDefaultContacts.mock.calls[0][0]
+      mockRelayAcceptedPaymentNetworks.mockResolvedValue(['lotus-regtest'])
+      mockRelayBaseUrl = 'https://regtest-relay.test'
+      mockNotifyRelayChange?.()
+      expect(oldScope.signal.aborted).toBe(true)
+      await flushPromises()
+      expect(currentStampCurrency().chainIdentifier).toBe('lotus-regtest')
+      expect(mockFetchCuratedDefaultContacts).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          relayBaseUrl: 'https://regtest-relay.test',
+          paymentNetwork: 'lotus-regtest',
+        }),
+      )
+      const official = () => panel.get('[data-official-suggestion]')
+      expect(official().text()).toContain('Regtest Bot')
+      expect(official().text()).toContain('regtestbot')
+      expect(official().text()).not.toContain('0x5555')
+      expect(panel.text()).toContain('Alice')
+      expect(mockAddContact).not.toHaveBeenCalled()
+
+      finishOldRequest([lotusBot])
+      await flushPromises()
+      expect(panel.text()).not.toContain('Testnet Bot')
+      expect(panel.findAll('[data-official-suggestion]')).toHaveLength(1)
+      expect(official().text()).toContain('Regtest Bot')
+    } finally {
+      runtime.unmount()
+      mockRelayBaseUrl = 'https://relay.test'
+    }
+  })
 
   it('with no contacts, says how to add one (there is no drawer above on a phone)', async () => {
     const saved = mockContacts.value

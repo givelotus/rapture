@@ -1570,7 +1570,21 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
             vec![],
         )),
         pop_gate: Arc::new(None),
-        curated_defaults: Arc::new(vec![]),
+        curated_defaults: Arc::new(
+            crate::http::curated_defaults::build_curated_defaults(&[
+                cashweb_config::CuratedContactConf {
+                    address: "0x1111111111111111111111111111111111111111".into(),
+                    name: "Lotus bot".into(),
+                    payment_networks: Some(vec!["lotus-testnet".into()]),
+                },
+                cashweb_config::CuratedContactConf {
+                    address: "0x2222222222222222222222222222222222222222".into(),
+                    name: "Monad bot".into(),
+                    payment_networks: Some(vec!["monad-testnet".into()]),
+                },
+            ])
+            .unwrap(),
+        ),
         evm_mailbox: crate::evm_mailbox::EvmMailboxRuntime::Disabled,
         evm_rpc: None,
         bitcoin_proxy: None,
@@ -1583,6 +1597,7 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
     };
     let router = server.into_router();
     let response = router
+        .clone()
         .oneshot(Request::get("/api/v1/chains").body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -1592,6 +1607,27 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
     assert_eq!(
         json["accepted_payment_networks"],
         serde_json::json!(["lotus-testnet"])
+    );
+
+    let response = router
+        .oneshot(
+            Request::get("/api/v1/profiles/curated-defaults?payment_network=lotus-testnet")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = hyper::body::to_bytes(response.into_body()).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({
+            "payment_network": "lotus-testnet",
+            "entries": [{
+                "address": "0x1111111111111111111111111111111111111111",
+                "name": "Lotus bot",
+            }],
+        })
     );
 }
 

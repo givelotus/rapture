@@ -71,6 +71,7 @@
             clickable
             class="contacts-result-row q-py-sm full-width"
             data-test="contact-list-row"
+            :data-official-suggestion="item.suggestion ? 'true' : undefined"
             @click="openProfile(item.address)"
           >
             <template #avatar>
@@ -96,7 +97,13 @@
                 />
               </div>
               <div class="text-caption contacts-muted ellipsis">
-                {{ formatAddrCompact(item.address) }}
+                <username-handle
+                  v-if="item.username"
+                  :username="item.username"
+                />
+                <template v-else>{{
+                  formatAddrCompact(item.address)
+                }}</template>
               </div>
             </div>
             <template #side>
@@ -105,6 +112,18 @@
                 style="padding-left: 4px"
                 @click.stop
               >
+                <UiButton
+                  v-if="item.suggestion"
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="person_add"
+                  color="primary"
+                  :aria-label="$t('a11y.addContact')"
+                  data-test="save-curated-contact"
+                  @click.stop="saveRecommendation(item.suggestion)"
+                />
                 <UiButton
                   flat
                   round
@@ -140,15 +159,18 @@
                         clickable
                         role="menuitem"
                         data-test="contact-delete-menu"
-                        @click.stop="requestDeleteContact(item, close)"
+                        @click.stop="removeContactRow(item, close)"
                       >
                         <template #avatar>
-                          <UiIcon name="delete" color="negative" />
+                          <UiIcon v-if="item.suggestion" name="close" />
+                          <UiIcon v-else name="delete" color="negative" />
                         </template>
                         {{
-                          $t('a11y.deleteContact', {
-                            name: contactDisplayName(item),
-                          })
+                          item.suggestion
+                            ? $t('remove')
+                            : $t('a11y.deleteContact', {
+                                name: contactDisplayName(item),
+                              })
                         }}
                       </UiListItem>
                     </UiList>
@@ -290,6 +312,7 @@ import { useBreakpoints } from 'src/utils/platform'
 import {
   useContactStore,
   ContactState,
+  type CuratedDefaultProvenance,
   pendingRelayData,
 } from 'src/stores/contacts'
 import { profileAvatar } from 'src/utils/avatar'
@@ -325,6 +348,13 @@ import {
   UiSeparator,
   UiSpinner,
 } from 'src/components/ui'
+
+interface ContactRow {
+  address: string
+  contact?: ContactState
+  suggestion?: CuratedDefaultProvenance
+  username?: string
+}
 
 interface NetworkSearchResult {
   address: string
@@ -364,7 +394,7 @@ export default defineComponent({
     const search = ref<string | null>('')
     const deleteTarget = ref<{ address: string; name: string } | null>(null)
     const showMyQrDialog = ref(false)
-    const networkResults = ref<NetworkSearchResult[]>([])
+    const foundNetworkContacts = ref<NetworkSearchResult[]>([])
     const isSearchingNetwork = ref(false)
     let searchTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -389,37 +419,70 @@ export default defineComponent({
 
     // What is typed in the search box. The clear button sets the box to null, not ''.
     const query = computed(() => (search.value ?? '').trim())
+    const contactRows = computed<ContactRow[]>(() => {
+      const suggested = new Map(
+        (contactStore.curatedDefaults ?? []).map(
+          entry => [entry.address.toLowerCase(), entry] as const,
+        ),
+      )
+      const saved = contactEntries.value.map(([address, contact]) => ({
+        address,
+        contact,
+        username:
+          suggested.get(address.toLowerCase())?.username ??
+          contact.profile?.username ??
+          undefined,
+      }))
+      const dismissed = new Set(
+        (contactStore.dismissedDefaults ?? []).map(address =>
+          address.toLowerCase(),
+        ),
+      )
+      const recommendations = Array.from(suggested.entries())
+        .filter(
+          ([address, entry]) =>
+            !isContact(entry.address) &&
+            !dismissed.has(address) &&
+            !(
+              ownAddress.value &&
+              sameCanonicalAddress(entry.address, ownAddress.value)
+            ),
+        )
+        .map(([, suggestion]) => ({
+          address: suggestion.address,
+          suggestion,
+          username: suggestion.username,
+        }))
+      return [...saved, ...recommendations]
+    })
 
     const filteredContacts = computed(() => {
       const q = query.value.toLowerCase()
-      if (!q) {
-        return contactEntries.value.map(([address, contact]) => ({
-          address,
-          contact,
-        }))
-      }
-      return contactEntries.value
-        .filter(([address, contact]) => {
-          const rawName = contact.profile?.name?.toLowerCase() ?? ''
-          const name =
-            rawName === 'loading...' ||
-            rawName === pendingRelayData.profile.name.toLowerCase()
-              ? ''
-              : rawName
-          // A username is found with or without its leading "@".
-          const usernames = [
-            contact.profile?.username,
-            contact.profile?.addedByUsername,
-          ].map(value => value?.toLowerCase() ?? '')
-          const handle = q.startsWith('@') ? q.slice(1) : q
-          return (
-            name.includes(q) ||
-            (handle !== '' && usernames.some(u => u.includes(handle))) ||
-            address.toLowerCase().includes(q)
-          )
-        })
-        .map(([address, contact]) => ({ address, contact }))
+      if (!q) return contactRows.value
+      return contactRows.value.filter(item => {
+        const { address, contact, username } = item
+        const name = contactDisplayName(item).toLowerCase()
+        // A username is found with or without its leading "@".
+        const usernames = [username, contact?.profile?.addedByUsername].map(
+          value => value?.toLowerCase() ?? '',
+        )
+        const handle = q.startsWith('@') ? q.slice(1) : q
+        return (
+          name.includes(q) ||
+          (handle !== '' && usernames.some(u => u.includes(handle))) ||
+          address.toLowerCase().includes(q)
+        )
+      })
     })
+
+    const networkResults = computed(() =>
+      foundNetworkContacts.value.filter(
+        entry =>
+          !filteredContacts.value.some(item =>
+            sameCanonicalAddress(entry.address, item.address),
+          ),
+      ),
+    )
 
     function formatAddr(address: string): string {
       const parsed = activeChain.parseAddress(address)
@@ -433,11 +496,8 @@ export default defineComponent({
         : address
     }
 
-    function contactDisplayName(item: {
-      address: string
-      contact?: ContactState
-    }): string {
-      const name = item.contact?.profile?.name
+    function contactDisplayName(item: ContactRow): string {
+      const name = item.contact?.profile?.name ?? item.suggestion?.name
       if (
         !name ||
         name === 'Loading...' ||
@@ -479,7 +539,7 @@ export default defineComponent({
       const rawQ = (newVal ?? '').trim()
       const cleanQ = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ
       if (cleanQ.length < 2) {
-        networkResults.value = []
+        foundNetworkContacts.value = []
         isSearchingNetwork.value = false
         return
       }
@@ -579,12 +639,12 @@ export default defineComponent({
             }
           }
           if (query.value === rawQ) {
-            networkResults.value = results
+            foundNetworkContacts.value = results
           }
         } catch (err) {
           console.warn('Network contact search error', err)
           if (query.value === rawQ) {
-            networkResults.value = []
+            foundNetworkContacts.value = []
           }
         } finally {
           if (query.value === rawQ) {
@@ -640,7 +700,7 @@ export default defineComponent({
       if (typeof contactStore.refresh === 'function') {
         void contactStore.refresh(item.address)
       }
-      networkResults.value = networkResults.value.filter(
+      foundNetworkContacts.value = foundNetworkContacts.value.filter(
         r => r.address.toLowerCase() !== item.address.toLowerCase(),
       )
     }
@@ -702,15 +762,22 @@ export default defineComponent({
       }
     }
 
-    function requestDeleteContact(
-      item: { address: string; contact?: ContactState },
-      closeMenu?: () => void,
-    ) {
+    async function saveRecommendation(suggestion: CuratedDefaultProvenance) {
+      await contactStore.saveCuratedContact(suggestion)
+      if (contactStore.isContact(suggestion.address))
+        void contactStore.refresh(suggestion.address)
+    }
+
+    function removeContactRow(item: ContactRow, closeMenu?: () => void) {
+      closeMenu?.()
+      if (item.suggestion) {
+        contactStore.dismissCuratedContact(item.address)
+        return
+      }
       deleteTarget.value = {
         address: item.address,
         name: contactDisplayName(item),
       }
-      closeMenu?.()
     }
 
     return {
@@ -729,7 +796,8 @@ export default defineComponent({
       openAddContact,
       openMyQr,
       onQrScanned,
-      requestDeleteContact,
+      saveRecommendation,
+      removeContactRow,
       deleteTarget,
       showMyQrDialog,
       contactDisplayName,
