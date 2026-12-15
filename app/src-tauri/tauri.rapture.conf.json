@@ -2,14 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Rapture",
   "identifier": "im.rapture",
-  "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Rapture"
-      }
-    ]
-  },
   "bundle": {
     "icon": [
       "icons/rapture/32x32.png",
