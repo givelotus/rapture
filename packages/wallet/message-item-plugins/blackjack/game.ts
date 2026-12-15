@@ -986,6 +986,7 @@ export interface HandEvent {
   from: string
   to: string
   stampWei: bigint
+  stampNetwork?: string
   digest: string
 }
 
@@ -996,6 +997,7 @@ export interface HandState {
   player: string
   challenger: HandRole
   maxBetWei: bigint
+  paymentNetwork?: string
   /** The smallest bet the dealer's offer takes, when the offer names one. A smaller bet is
    * returned, the same as one above `maxBetWei`. */
   minBetWei?: bigint
@@ -1223,6 +1225,7 @@ export function applyHandEvent(
       gameId: item.gameId,
       challenger: item.role,
       maxBetWei,
+      ...(item.paymentNetwork ? { paymentNetwork: item.paymentNetwork } : {}),
       ...(minBetWei !== undefined ? { minBetWei } : {}),
       head: digest,
       count: 1,
@@ -1293,6 +1296,10 @@ export function applyHandEvent(
     }
   }
 
+  if (stampWei > 0n && event.stampNetwork && prev.paymentNetwork &&
+      event.stampNetwork !== prev.paymentNetwork)
+    return rejectHand(prev, 'bad-amount')
+
   const moneyFromPlayer =
     fromPlayer &&
     (item.action === 'bet' ||
@@ -1307,6 +1314,9 @@ export function applyHandEvent(
     case 'accept': {
       if (!fromDealer) return rejectHand(prev, 'wrong-sender')
       if (prev.phase !== 'challenged') return rejectHand(prev, 'wrong-phase')
+      if (prev.paymentNetwork && item.paymentNetwork &&
+          prev.paymentNetwork !== item.paymentNetwork)
+        return rejectHand(prev, 'bad-amount')
       const maxBetWei = parseWeiStr(item.maxBetWei)
       if (
         maxBetWei === undefined ||
@@ -1320,6 +1330,7 @@ export function applyHandEvent(
       return next({
         phase: 'open',
         maxBetWei,
+        ...(item.paymentNetwork ? { paymentNetwork: item.paymentNetwork } : {}),
         ...(minBetWei !== undefined ? { minBetWei } : {}),
         commitment: item.commitment,
         dealerLink: { index: 0, link: item.commitment },
@@ -1336,6 +1347,7 @@ export function applyHandEvent(
         return owedBack('bad-amount')
       if (!HEX64.test(item.commitment)) return owedBack('bad-commitment')
       return next({
+        ...(event.stampNetwork ? { paymentNetwork: event.stampNetwork } : {}),
         phase: 'awaiting_deal',
         wagerWei: stampWei,
         betDigest: digest,

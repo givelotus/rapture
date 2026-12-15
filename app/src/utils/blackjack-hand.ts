@@ -40,7 +40,7 @@ export function blackjackFeeReserve(
   kind: 'lotus' | 'evm',
   paymentFloor: bigint,
 ): bigint {
-  return kind === 'lotus' ? paymentFloor : HAND_FEE_RESERVE_WEI
+  return kind === 'lotus' ? 2n * paymentFloor : HAND_FEE_RESERVE_WEI
 }
 
 /** The fields of a stored chat message this file reads. */
@@ -48,6 +48,8 @@ export interface HandChatMessage {
   outbound: boolean
   items: MessageItem[]
   stampValueWei?: bigint
+  stampNetwork?: string
+  stampPayments?: readonly { network?: string }[]
   payloadDigest: string
   /** The digest this message will have once delivered, when it is still under a local id. */
   attemptDigest?: string
@@ -281,6 +283,9 @@ export function chatHandEvents(
         from: message.outbound ? own : peer,
         to: message.outbound ? peer : own,
         stampWei: message.stampValueWei ?? 0n,
+        stampNetwork:
+          message.stampNetwork ??
+          message.stampPayments?.find(payment => payment.network)?.network,
         digest: message.payloadDigest,
       })
   }

@@ -47,6 +47,7 @@ export interface ExecutionMessage extends RecoveryMessage {
   items: MessageItem[]
   conversationId?: string
   stampValueWei?: bigint
+  stampNetwork?: string
   stampIsDeliveryFee?: Message['stampIsDeliveryFee']
   applicationAuthorization?: Message['applicationAuthorization']
 }
@@ -718,6 +719,9 @@ export function createOutgoingExecution<M extends ExecutionMessage>(
               : {
                   stampValue: application?.stampValue ?? message.stampValueWei,
                 }),
+            ...(message.stampNetwork === undefined
+              ? {}
+              : { expectedStampNetwork: message.stampNetwork }),
             // Deleting the bubble while its send still waits cancels the send: nothing was
             // signed for it.
             signal: cancellable.signal,

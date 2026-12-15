@@ -445,8 +445,14 @@ describe("BlackjackDealerBot", () => {
     const seen = await hands(
       async (t) => {
         await t.bet(BET);
-        while (t.state()?.phase === "player_turn")
-          await t.send(playerStep(t.state(), "hit", SEED)!);
+        while (t.state()?.phase === "player_turn") {
+          const hit = playerStep(t.state(), "hit", SEED);
+          if (!hit) {
+            await t.stand();
+            break;
+          }
+          await t.send(hit);
+        }
         return { staked: BET, doubled: false };
       },
       (s) => [...s].some((o) => o.endsWith(":bust"))

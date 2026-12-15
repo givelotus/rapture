@@ -4221,6 +4221,7 @@ export const useChatStore = defineStore('chats', {
       items,
       outpoints = [],
       stampValueWei,
+      stampNetwork,
       stampIsDeliveryFee,
       stampPayments,
       status = 'pending',
@@ -4242,6 +4243,7 @@ export const useChatStore = defineStore('chats', {
       /** See this file's header decision note (ticket #42) -- additive Monad-side value,
        * alongside `outpoints`. `undefined` for Lotus-origin sends. */
       stampValueWei?: bigint
+      stampNetwork?: string
       stampIsDeliveryFee?: true
       stampPayments?: Array<{
         txHash: string
@@ -4281,6 +4283,7 @@ export const useChatStore = defineStore('chats', {
         receivedTime: timestamp,
         outpoints,
         stampValueWei,
+        ...(stampNetwork === undefined ? {} : { stampNetwork }),
         ...(stampIsDeliveryFee ? { stampIsDeliveryFee } : {}),
         stampPayments,
         senderAddress,
@@ -4524,6 +4527,7 @@ export const useChatStore = defineStore('chats', {
       conversationId,
       items,
       stampValue,
+      stampNetwork,
       stampIsDeliveryFee,
       onPreparationProgress,
       financialOperations,
@@ -4536,6 +4540,7 @@ export const useChatStore = defineStore('chats', {
       financialOperations?: OutgoingFinancialOperation[]
       operationId?: string
       stampValue?: bigint
+      stampNetwork?: string
       /** True only when `stampValue` is the composer's default stamp, chosen for the sender:
        * the delivery fee, which a manual Retry may raise to the wallet's minimum. Any amount the
        * sender typed or the items state (a bet, a purchase, a payment) leaves it unset, and a
@@ -4602,7 +4607,9 @@ export const useChatStore = defineStore('chats', {
               displayAddress,
             ) ||
             JSON.stringify(existing.items) !== JSON.stringify(items) ||
-            existing.stampValueWei !== (stampValue ?? 0n)
+            existing.stampValueWei !== (stampValue ?? 0n) ||
+            (stampNetwork !== undefined &&
+              existing.stampNetwork !== stampNetwork)
           )
             throw new Error('Outgoing operation intent mismatch')
           if (existing.status === 'confirmed')
@@ -4625,6 +4632,7 @@ export const useChatStore = defineStore('chats', {
         items,
         outpoints: [],
         stampValueWei: stampValue,
+        ...(stampNetwork === undefined ? {} : { stampNetwork }),
         ...(stampIsDeliveryFee === true &&
         stampValue !== undefined &&
         !financialOperations?.length

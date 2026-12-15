@@ -255,6 +255,25 @@
       }
     },
     {
+      "id": "lotus-challenge",
+      "context": "default",
+      "frameHex": "46524e4b01000000aea400181a010302020358a3a80078203030313132323333343435353636373738383939616162626363646465656666011820020003582000000000000000000000000000000000000000000000000000000000000f4240045820c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00b000e5820000000000000000000000000000000000000000000000000000000000000c3500f6d6c6f7475732d746573746e6574",
+      "expected": {
+        "result": "accept"
+      },
+      "application": {
+        "type": "blackjack-hand",
+        "gameId": "00112233445566778899aabbccddeeff",
+        "action": "challenge",
+        "seq": 0,
+        "role": "dealer",
+        "maxBetWei": "1000000",
+        "minBetWei": "50000",
+        "commitment": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+        "paymentNetwork": "lotus-testnet"
+      }
+    },
+    {
       "id": "reject-v3-action-code-in-schema2",
       "context": "default",
       "frameHex": "46524e4b010000007aa400181a0102020203586fa500782030303131323233333434353536363737383839396161626263636464656566660118240b040c5820d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d10d58200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",

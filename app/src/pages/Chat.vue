@@ -751,6 +751,7 @@ import {
 } from 'src/composables/useStampCurrency'
 import {
   createEvmStampCurrencyDescriptor,
+  selectOutgoingDmStampRoute,
   type StampCurrencyDescriptor,
 } from '../accounts/lotus-payments'
 import {
@@ -2399,11 +2400,13 @@ export default defineComponent({
     async sendFollowUpItems({
       items,
       stampValueWei,
+      stampNetwork,
       settled,
       operationId,
     }: {
       items: MessageItem[]
       stampValueWei?: bigint
+      stampNetwork?: string
       /** The local key the message is sent under, when its sender derives one (an automatic
        * game step); otherwise a fresh one. */
       operationId?: string
@@ -2416,6 +2419,7 @@ export default defineComponent({
         sent = await this.sendFollowUpItemsUnsettled({
           items,
           stampValueWei,
+          stampNetwork,
           operationId,
         })
         return sent
@@ -2427,10 +2431,12 @@ export default defineComponent({
     async sendFollowUpItemsUnsettled({
       items,
       stampValueWei,
+      stampNetwork,
       operationId,
     }: {
       items: MessageItem[]
       stampValueWei?: bigint
+      stampNetwork?: string
       operationId?: string
     }): Promise<boolean> {
       if (this.sendingMessage) {
@@ -2460,6 +2466,13 @@ export default defineComponent({
           throw new Error(appAuthoredFailure)
         }
         const currency = stampCurrencyOf(this)
+        if (
+          stampNetwork !== undefined &&
+          stampNetwork !== currency.chainIdentifier
+        ) {
+          appAuthoredFailure = this.$t('chat.sendContextChanged')
+          throw new Error(appAuthoredFailure)
+        }
         const stampValue = groupConversation
           ? 0n
           : stampValueWei ?? currency.fromDisplayAmount(this.stampAmount)
@@ -2507,6 +2520,25 @@ export default defineComponent({
             return false
           }
         }
+        if (
+          handItem &&
+          stampNetwork &&
+          stampValue > 0n &&
+          currency.kind === 'lotus'
+        ) {
+          const route = await selectOutgoingDmStampRoute()
+          requireCurrentContext()
+          if (route.kind !== 'lotus' || route.network !== stampNetwork) {
+            appAuthoredFailure = this.$t('chat.sendContextChanged')
+            throw new Error(appAuthoredFailure)
+          }
+          // A stamp funds a single native keyhash output. Quote that output shape with the
+          // current coin selection before queuing; signing checks the actual fee again.
+          await route.wallet.estimateFee({
+            recipient: route.wallet.localReceiveAddress(),
+            value: stampValue,
+          })
+        }
         requireCurrentContext()
         outcome = await this.sendDirectMessage({
           wallet,
@@ -2514,6 +2546,7 @@ export default defineComponent({
           conversationId,
           items: capturedItems,
           stampValue,
+          ...(stampNetwork === undefined ? {} : { stampNetwork }),
           stampIsDeliveryFee,
           ...(operationId === undefined ? {} : { operationId }),
           onPreparationProgress: this.showStampPreparation,
@@ -2607,6 +2640,7 @@ export default defineComponent({
           gameId,
           role,
           maxBetWei,
+          paymentNetwork: currency.chainIdentifier || undefined,
           ...(role === 'dealer' && minimum > 0n && minimum <= maxBetWei
             ? { minBetWei: minimum }
             : {}),

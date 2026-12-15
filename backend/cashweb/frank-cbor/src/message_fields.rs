@@ -117,7 +117,7 @@ pub mod blackjack_hand_item {
     };
 }
 
-/// `blackjack-hand-v3-item` field keys: Type 26 schema 3 (closed): a hand whose cards come from both sides' entropy. Key 1 is the action code (blackjack-hand-v3-action). The dealer's offer (a dealer challenge or an accept) carries the table's maximum bet (key 3) and may carry its minimum bet (key 14, positive and at most the maximum); the dealer returns a bet outside them instead of dealing it.
+/// `blackjack-hand-v3-item` field keys: Type 26 schema 3 (closed): a hand whose cards come from both sides' entropy. Key 1 is the action code (blackjack-hand-v3-action). The dealer's offer (a dealer challenge or an accept) carries the table's maximum bet (key 3) and may carry its minimum bet (key 14, positive and at most the maximum); the dealer returns a bet outside them instead of dealing it. A new challenge or accept can name the canonical payment network (key 15).
 pub mod blackjack_hand_v3_item {
     use super::MapShape;
 
@@ -141,24 +141,26 @@ pub mod blackjack_hand_v3_item {
     pub const LINK: u64 = 13;
     /// Field `min-bet-wei`.
     pub const MIN_BET_WEI: u64 = 14;
+    /// Field `payment-network`.
+    pub const PAYMENT_NETWORK: u64 = 15;
     /// `blackjack-hand-v3-item` challenge-dealer map shape.
     pub const CHALLENGE_DEALER_SHAPE: MapShape = MapShape {
         required: &[GAME_ID, ACTION, SEQ, ROLE, MAX_BET_WEI, COMMITMENT],
-        optional: &[MIN_BET_WEI],
+        optional: &[MIN_BET_WEI, PAYMENT_NETWORK],
         open: false,
         open_from: 0,
     };
     /// `blackjack-hand-v3-item` challenge-player map shape.
     pub const CHALLENGE_PLAYER_SHAPE: MapShape = MapShape {
         required: &[GAME_ID, ACTION, SEQ, ROLE, MAX_BET_WEI],
-        optional: &[],
+        optional: &[PAYMENT_NETWORK],
         open: false,
         open_from: 0,
     };
     /// `blackjack-hand-v3-item` accept map shape.
     pub const ACCEPT_SHAPE: MapShape = MapShape {
         required: &[GAME_ID, ACTION, SEQ, MAX_BET_WEI, COMMITMENT, PREV],
-        optional: &[MIN_BET_WEI],
+        optional: &[MIN_BET_WEI, PAYMENT_NETWORK],
         open: false,
         open_from: 0,
     };

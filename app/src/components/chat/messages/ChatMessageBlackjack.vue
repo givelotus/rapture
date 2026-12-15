@@ -575,17 +575,20 @@ export default defineComponent({
         (this.paymentFloorWei as unknown as () => bigint)(),
       )
     },
+    handNetwork(): string | undefined {
+      const itemNetwork =
+        'paymentNetwork' in this.item ? this.item.paymentNetwork : undefined
+      return this.state?.paymentNetwork ?? itemNetwork ?? this.stampNetwork
+    },
     handCurrency() {
-      return this.stampNetwork &&
-        this.stampNetwork !== this.stampCurrency.chainIdentifier
-        ? registryAmountAdapter(this.stampNetwork)
-        : this.stampCurrency
+      return this.handNetwork === this.stampCurrency.chainIdentifier
+        ? this.stampCurrency
+        : this.handNetwork
+        ? registryAmountAdapter(this.handNetwork)
+        : undefined
     },
     matchesStampWallet(): boolean {
-      return (
-        !this.stampNetwork ||
-        this.stampNetwork === this.stampCurrency.chainIdentifier
-      )
+      return this.handNetwork === this.stampCurrency.chainIdentifier
     },
     balance(): bigint | null {
       if (!this.matchesStampWallet) return null
@@ -637,7 +640,11 @@ export default defineComponent({
     // Buttons are visibly disabled while any message of this chat is still being sent.
     busy(): boolean {
       const messages = useChatStore().activeConversation?.messages ?? []
-      return this.sending || messages.some(m => m.status === 'pending')
+      return (
+        !this.matchesStampWallet ||
+        this.sending ||
+        messages.some(m => m.status === 'pending')
+      )
     },
     seed(): string | undefined {
       return this.state
@@ -829,6 +836,7 @@ export default defineComponent({
           min: this.display(this.betMinimum),
           max: this.display(state.maxBetWei),
         })
+      if (!this.handNetwork) return this.$t('blackjackP2p.offerNetworkUnknown')
       if (!this.matchesStampWallet) return this.$t('chat.sendContextChanged')
       if (this.balance === null) return this.$t('blackjackP2p.balanceUnknown')
       if (this.amount.trim() === '' || this.amountWei === null)
@@ -1085,6 +1093,7 @@ export default defineComponent({
       this.$emit('sendFollowUp', {
         items: [item as BlackjackHandItem],
         stampValueWei,
+        ...(stampValueWei > 0n ? { stampNetwork: this.handNetwork } : {}),
         settled: () => {
           this.sending = false
         },
@@ -1101,6 +1110,7 @@ export default defineComponent({
         seed,
         wantedMaxBetWei: this.amountWei ?? undefined,
         minBetWei: this.offeredMinimum,
+        paymentNetwork: this.handNetwork,
       })
       if ('error' in built) return
       // The seed is kept before its commitment leaves this device.

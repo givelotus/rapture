@@ -2495,6 +2495,22 @@ fn blackjack_hand_v3_payload(
             .then(|| hash(K::MIN_BET_WEI))
             .transpose()
     };
+    let payment_network = if m.has(K::PAYMENT_NETWORK) {
+        let network_path = at(path, K::PAYMENT_NETWORK);
+        let network = tstr(m.get(K::PAYMENT_NETWORK), &network_path, 1, 64)?;
+        if !network.split('-').all(|part| {
+            !part.is_empty()
+                && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        }) {
+            return Err(bad(
+                &network_path,
+                "expected a canonical payment network identifier",
+            ));
+        }
+        Some(network)
+    } else {
+        None
+    };
     let action = match action {
         A::CHALLENGE if m.has(K::COMMITMENT) => BlackjackHandV3Action::ChallengeDealer {
             max_bet_wei: hash(K::MAX_BET_WEI)?,
@@ -2534,6 +2550,7 @@ fn blackjack_hand_v3_payload(
     Ok(BlackjackHandV3Fields {
         game_id,
         seq,
+        payment_network,
         action,
     })
 }

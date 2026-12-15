@@ -795,6 +795,7 @@ export default defineComponent({
     handleSendFollowUp(payload: {
       items: MessageItem[]
       stampValueWei?: bigint
+      stampNetwork?: string
       settled?: (sent: boolean) => void
     }) {
       this.$emit('sendFollowUp', payload)

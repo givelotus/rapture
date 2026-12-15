@@ -235,6 +235,7 @@ export function buildChallenge(input: {
   maxBetWei: bigint
   /** The smallest bet a dealer takes; a dealer's offer names it. Ignored for a player. */
   minBetWei?: bigint
+  paymentNetwork?: string
   spendableWei: bigint
   reserveWei: bigint
   /** Required when `role` is dealer. */
@@ -256,6 +257,7 @@ export function buildChallenge(input: {
     action: 'challenge' as const,
     seq: 0,
     maxBetWei: input.maxBetWei.toString(),
+    ...(input.paymentNetwork ? { paymentNetwork: input.paymentNetwork } : {}),
   }
   if (input.role === 'player') return { item: { ...base, role: 'player' } }
   if (!input.seed) throw new Error('a dealer challenge needs a seed')
@@ -281,6 +283,7 @@ export function buildAccept(input: {
   seed: string
   wantedMaxBetWei?: bigint
   minBetWei?: bigint
+  paymentNetwork?: string
 }): { item: HandItem } | { error: HandMoneyError } {
   const own = maxDealerBetWei(input.spendableWei, input.reserveWei)
   let max = input.state.maxBetWei < own ? input.state.maxBetWei : own
@@ -301,6 +304,7 @@ export function buildAccept(input: {
       ...chained(input.state),
       action: 'accept',
       maxBetWei: max.toString(),
+      ...(input.paymentNetwork ? { paymentNetwork: input.paymentNetwork } : {}),
       ...(input.minBetWei !== undefined
         ? { minBetWei: input.minBetWei.toString() }
         : {}),

@@ -3169,6 +3169,12 @@ async function send(
       }
     }
     const paymentNetwork = lotusPayer?.chainIdentifier ?? directory.network
+    if (
+      stampValueWei !== 0n &&
+      params.expectedStampNetwork !== undefined &&
+      paymentNetwork !== params.expectedStampNetwork
+    )
+      throw new Error('The stamp wallet is on a different network')
     if (params.items.some(item =>
       item.type === 'digital-goods' && item.action === 'request' &&
       item.paymentNetwork !== undefined &&

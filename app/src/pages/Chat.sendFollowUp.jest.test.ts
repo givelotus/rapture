@@ -986,6 +986,7 @@ describe('Chat.vue blackjack challenge', () => {
       seq: 0,
       role: 'player',
       maxBetWei: '1000',
+      paymentNetwork: 'monad-testnet',
     })
     expect(loadSeed('0xMe', '0xDealer', item.gameId)).toBeUndefined()
   })

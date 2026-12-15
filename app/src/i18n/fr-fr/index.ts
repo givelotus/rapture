@@ -551,6 +551,8 @@ export const rawFrFR = {
     enterAmount: 'Saisissez un montant supérieur à zéro.',
     belowMinimumBet:
       'Une mise ne peut pas être inférieure à la plus petite mise de {amount}.',
+    offerNetworkUnknown:
+      'Demandez un nouveau défi pour jouer sur votre réseau actuel.',
     aboveOwnLimit:
       'C’est plus que ce que vous pouvez couvrir (au plus {amount}).',
     aboveMaxBet:

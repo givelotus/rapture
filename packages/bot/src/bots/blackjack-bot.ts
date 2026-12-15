@@ -282,6 +282,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
       maxBetWei: maxBet,
       // The offer names the table limits, so the app refuses a bet outside them before paying.
       minBetWei: minBet,
+      paymentNetwork: ctx.paymentChainIdentifier,
       spendableWei: balance,
       reserveWei: bankReserveForContext(ctx),
       seed,
@@ -318,6 +319,15 @@ export class BlackjackDealerBot implements FrankBotDefinition {
       return this.serial(() =>
         this.challenge(ctx, msgCtx.peerAddress, msgCtx.conversationId)
       );
+    if (ctx.paymentChainIdentifier && msgCtx.stampPayments.some(payment =>
+      payment.network && payment.network !== ctx.paymentChainIdentifier
+    )) {
+      await msgCtx.reply([{
+        type: "text",
+        text: "This payment is on a different network. The bet was not played.",
+      }], { stampValueWei: 0n });
+      return;
+    }
     // Written down, then what it paid is looked up on chain, before the turn is taken.
     await this.outbox.handle(msgCtx, ctx, (received) =>
       this.serial(() => this.play(handItem, msgCtx, ctx, received))
@@ -353,6 +363,16 @@ export class BlackjackDealerBot implements FrankBotDefinition {
       peer: player,
       conversationId: msgCtx.conversationId,
     };
+    const proposedNetwork =
+      "paymentNetwork" in handItem ? handItem.paymentNetwork : undefined;
+    const savedNetwork = first && "paymentNetwork" in first.item
+      ? first.item.paymentNetwork
+      : undefined;
+    if ((proposedNetwork && proposedNetwork !== ctx.paymentChainIdentifier) ||
+        (savedNetwork && savedNetwork !== ctx.paymentChainIdentifier)) {
+      return refuse(this.outbox, msgCtx, ctx, received,
+        "This hand is on a different network. Ask for a new challenge.");
+    }
     // Money that is not on chain yet is not a bet and is not lost either: the message is not
     // played, and what it paid goes back once it lands.
     if (received.unconfirmed.length > 0)
@@ -384,6 +404,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
         // The money of a message is what the chain confirms it paid, never what the wallet
         // or the message says.
         stampWei: received.confirmedWei,
+        stampNetwork: received.confirmedWei > 0n ? ctx.paymentChainIdentifier : undefined,
         digest: msgCtx.payloadDigest,
       });
       // In the hand's record before anything is answered, and from here the hand accounts for
@@ -431,6 +452,8 @@ export class BlackjackDealerBot implements FrankBotDefinition {
   ): Promise<
     { item: HandItem; text: string; payWei?: bigint } | typeof DEFER | undefined
   > {
+    if (state.paymentNetwork && state.paymentNetwork !== ctx.paymentChainIdentifier)
+      return DEFER;
     let seed = await ctx.state.get(`seed:${hand.gameId}`);
     if (state.phase === "challenged") {
       if (!seed) {
@@ -449,6 +472,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
               seed,
               wantedMaxBetWei: wanted,
               minBetWei: minBet,
+              paymentNetwork: ctx.paymentChainIdentifier,
             })
           : undefined;
       return built && "item" in built
