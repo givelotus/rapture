@@ -588,7 +588,7 @@ describe('ChatListItem title line', () => {
     )
   })
 
-  it('keeps the name and badge separate from stacked date/time and unread count', () => {
+  it('puts the timestamp beside the name and lets the preview flow beneath', () => {
     mockOwnAddress.value = OWN_ADDRESS
     const wrapper = shallowMount(ChatListItem, {
       props: {
@@ -607,7 +607,6 @@ describe('ChatListItem title line', () => {
     })
     const title = wrapper.find('[data-testid="chat-list-title"]')
     expect(title.exists()).toBe(true)
-    // Metadata stays out of the title so narrow rows can hide it independently.
     expect(title.text()).toContain('Alice Profile')
     expect(title.findComponent({ name: 'AccountBadge' }).exists()).toBe(true)
     expect(
@@ -619,8 +618,18 @@ describe('ChatListItem title line', () => {
     expect(title.get('.chat-list-name').attributes('title')).toBe(
       title.get('.chat-list-name').text(),
     )
-    expect(title.find('[data-testid="chat-timestamp"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="chat-timestamp"]').exists()).toBe(true)
+    expect(
+      title
+        .get('.chat-list-heading')
+        .find('[data-testid="chat-timestamp"]')
+        .exists(),
+    ).toBe(true)
+    const summary = wrapper.get('.chat-list-summary')
+    expect(summary.find('.chat-list-preview').exists()).toBe(true)
+    expect(summary.find('[data-testid="chat-unread-count"]').exists()).toBe(
+      true,
+    )
+    expect(summary.find('[data-testid="chat-timestamp"]').exists()).toBe(false)
     expect(
       wrapper.get('[data-testid="chat-timestamp-date"]').text(),
     ).toBeTruthy()
