@@ -99,7 +99,9 @@
       <settings-panel
         v-if="$status.setup"
         v-show="tab == 'settings'"
-        :show-receive-address="tab === 'settings' && (isNarrow || !pageOwnsNavigation)"
+        :show-receive-address="
+          drawerOpen && tab === 'settings' && (isNarrow || !pageOwnsNavigation)
+        "
         v-bind="{ ...$attrs, ...panelAttrs('settings') }"
         @closeDrawer="$emit('closeDrawer')"
       />
@@ -396,11 +398,13 @@ import {
   UiTabs,
 } from 'src/components/ui'
 import type { UiTabItem } from 'src/components/ui'
+import { useMyDrawerOpen } from 'src/composables/useMyDrawerOpen'
 
 const compactCutoff = 325
 
 export default defineComponent({
   setup(_, { emit }) {
+    const drawerOpen = useMyDrawerOpen()
     const q = inject<{ screen?: { width?: number } } | null>('_q_', null)
     const isNarrow = computed(() =>
       isNarrowWidth(
@@ -770,6 +774,7 @@ export default defineComponent({
       loaded,
       isNarrow,
       pageOwnsNavigation,
+      drawerOpen,
       legacyRelayEnabled: legacyLotusModeEnabled(),
       chats,
       accountBackedUp,
