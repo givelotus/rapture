@@ -1,19 +1,32 @@
 /** @jest-environment jsdom */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 
 import enUS from '../../../i18n/en-us'
 import { png } from '../../../utils/image-data-uri.fixtures'
 import ChatMessageDigitalGoods from './ChatMessageDigitalGoods.vue'
 
 jest.mock('../../../utils/notifications', () => ({ errorNotify: jest.fn() }))
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MON',
-    toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
-  },
+jest.mock('../../../composables/useStampCurrency', () => ({
+  useStampCurrency: () => ({ stampCurrency: mockStampCurrency }),
 }))
+
+const monad = {
+  chainIdentifier: 'monad-testnet',
+  unit: 'MONT',
+  toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
+}
+const lotus = {
+  chainIdentifier: 'lotus-testnet',
+  unit: 'tXPI',
+  toDisplayAmount: (n: bigint) => (Number(n) / 1e6).toString(),
+}
+const mockStampCurrency = ref(monad)
+
+beforeEach(() => {
+  mockStampCurrency.value = monad
+})
 
 function passthrough(tag: string) {
   return defineComponent({
@@ -104,7 +117,7 @@ describe('ChatMessageDigitalGoods catalog thumbnails', () => {
         { itemId: 'b', description: 'Beta', priceWei: '1000000000000000000' },
       ])
       expect(w.text()).toContain('Alpha price unavailable')
-      expect(w.text()).toContain('Beta 1 MON')
+      expect(w.text()).toContain('Beta 1 MONT')
     },
   )
 
@@ -150,6 +163,27 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
   }
   const buyButtons = (w: any) => w.findAll('[data-testid="goods-buy"]')
 
+  it('shows the active Lotus price and sends the exact amount the buyer confirmed', async () => {
+    mockStampCurrency.value = lotus
+    const w = render([{ itemId: 'a', description: 'Sunset', priceWei: '50000' }])
+    expect(w.text()).toContain('0.05 tXPI')
+    await buyButtons(w)[0].trigger('click')
+    expect(w.get('[data-testid="goods-confirm"]').text()).toContain('0.05 tXPI')
+    await w.get('[data-testid="goods-confirm-buy"]').trigger('click')
+    expect(w.emitted('sendFollowUp')?.[0]?.[0]).toMatchObject({
+      stampValueWei: 50000n,
+    })
+  })
+
+  it('requires a fresh confirmation if the payment network changes', async () => {
+    const w = renderShop()
+    await buyButtons(w)[0].trigger('click')
+    mockStampCurrency.value = lotus
+    await w.get('[data-testid="goods-confirm-buy"]').trigger('click')
+    expect(w.emitted('sendFollowUp')).toBeUndefined()
+    expect(w.find('[data-testid="goods-confirm"]').exists()).toBe(false)
+  })
+
   it('one tap on Buy sends and pays nothing; it asks first, naming item, price and recipient', async () => {
     const w = renderShop({ recipientName: 'Picture Shop' })
     await buyButtons(w)[0].trigger('click')
@@ -157,7 +191,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     expect(w.emitted('sendFollowUp')).toBeUndefined()
     const prompt = w.find('[data-testid="goods-confirm"]').text()
     expect(prompt).toContain('Sunset')
-    expect(prompt).toContain('0.05 MON')
+    expect(prompt).toContain('0.05 MONT')
     expect(prompt).toContain('Picture Shop')
     expect(prompt).toContain('0x1234...abcd')
   })
@@ -166,7 +200,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     const w = renderShop()
     await buyButtons(w)[0].trigger('click')
     expect(w.find('[data-testid="goods-confirm"]').text()).toContain(
-      'Pay 0.05 MON to 0x1234...abcd (0x1234...abcd)',
+      'Pay 0.05 MONT to 0x1234...abcd (0x1234...abcd)',
     )
   })
 

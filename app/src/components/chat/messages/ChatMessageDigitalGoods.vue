@@ -114,7 +114,7 @@
 import { defineComponent, PropType } from 'vue'
 
 import { DigitalGoodsItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampCurrency } from '../../../composables/useStampCurrency'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
 
 import {
@@ -148,10 +148,14 @@ export default defineComponent({
     },
   },
   emits: ['sendFollowUp'],
+  setup() {
+    return { stampCurrency: useStampCurrency().stampCurrency }
+  },
   data() {
     return {
       buyingItemId: null as string | null,
       confirmingItemId: null as string | null,
+      confirmingNetwork: null as string | null,
     }
   },
   computed: {
@@ -202,16 +206,19 @@ export default defineComponent({
     },
     openConfirm(itemId: string) {
       this.confirmingItemId = itemId
+      this.confirmingNetwork = this.stampCurrency.chainIdentifier
       this.focusFor('goods-confirm', itemId)
     },
     cancelConfirm(itemId: string) {
       this.confirmingItemId = null
+      this.confirmingNetwork = null
       this.focusFor('goods-buy', itemId)
     },
     async confirmAndBuy(entry: { itemId: string; priceWei: string }) {
       // One confirmation buys one purchase: close it before anything is sent.
-      this.confirmingItemId = null
-      this.focusFor('goods-buy', entry.itemId)
+      const network = this.confirmingNetwork
+      this.cancelConfirm(entry.itemId)
+      if (network !== this.stampCurrency.chainIdentifier) return
       await this.onBuy(entry)
     },
     // The price comes from an untrusted peer: never throw while rendering.
@@ -219,7 +226,7 @@ export default defineComponent({
       try {
         if (!/^\d{1,40}$/.test(String(priceWei)))
           return this.$t('digitalGoods.priceUnavailable')
-        return formatDisplayAmount(activeChain, BigInt(priceWei))
+        return formatDisplayAmount(this.stampCurrency, BigInt(priceWei))
       } catch {
         return this.$t('digitalGoods.priceUnavailable')
       }
