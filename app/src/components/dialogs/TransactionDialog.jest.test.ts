@@ -54,7 +54,8 @@ describe('TransactionDialog', () => {
         directives: { 'close-popup': {} },
       },
     })
-    expect(wrapper.text()).toContain('0.05 tXPI')
+    expect(wrapper.get('.stamp-summary-card').text()).toContain('0.05 tXPI')
+    expect(wrapper.text().match(/0\.05 tXPI/g)).toHaveLength(2)
     expect(wrapper.get(`a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`).text()).toBe(txHash)
   })
 
