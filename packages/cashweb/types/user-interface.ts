@@ -1,4 +1,4 @@
-import { MessageItem } from './messages'
+import type { Message, MessageItem } from './messages'
 import { Utxo } from './utxo'
 
 /** Contact placeholder on a received message. Callers read toBuffer(). */
@@ -22,7 +22,10 @@ export interface UIStampOutput {
 
 export type UIOutput = UIStealthOutput | UIStampOutput
 
-export type ReceivedMessage = {
+export type ReceivedMessage = Pick<
+  Message,
+  'stampValueWei' | 'stampNetwork' | 'stampPayments'
+> & {
   outbound: boolean
   status: string
   items: MessageItem[]
@@ -31,15 +34,6 @@ export type ReceivedMessage = {
   outpoints: Utxo[]
   senderAddress: string
   destinationAddress: string
-  /** See `../types/messages.ts`'s `Message.stampValueWei` -- same additive field, mirrored here
-   * since `stores/chats.ts`'s `receiveMessages` re-types `ReceivedMessageWrapper.message` as
-   * `Message` (ticket #42). */
-  stampValueWei?: bigint
-  stampPayments?: Array<{
-    txHash: string
-    destinationAddress: string
-    valueWei: bigint
-  }>
   conversationId?: string
   /** The conversation subject this message carries (a first message or a rename), if any. */
   conversationName?: string
