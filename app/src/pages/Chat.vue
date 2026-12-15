@@ -659,7 +659,7 @@ import { defaultAcceptancePrice } from '../utils/constants'
 import { useSettingsStore } from '../stores/settings'
 import {
   handItemStillNext,
-  HAND_FEE_RESERVE_WEI,
+  blackjackFeeReserve,
   storedOutgoingMessages,
   resumeHandMessages,
   type HandResumeStore,
@@ -2469,6 +2469,7 @@ export default defineComponent({
           stampValueWei === undefined && this.isDefaultStampMode
         const capturedItems = items.slice()
         const contextCurrent = () =>
+          currency.chainIdentifier === stampCurrencyOf(this).chainIdentifier &&
           revision === accountStatus.revision &&
           chainIdentifier === activeChain.chainIdentifier &&
           client === activeChain.directMessages &&
@@ -2564,12 +2565,14 @@ export default defineComponent({
       const peer = this.recipientAddress || this.address
       const conversationId = this.conversation?.id
       const chain = activeChain
+      const currency = stampCurrencyOf(this)
       const current = () =>
         sequence === this.blackjackPreparationSequence &&
         this.blackjackDialog &&
         revision === accountStatus.revision &&
         status === accountStatus.status &&
         chain === activeChain &&
+        currency.chainIdentifier === stampCurrencyOf(this).chainIdentifier &&
         peer === (this.recipientAddress || this.address) &&
         conversationId === this.conversation?.id
       try {
@@ -2582,14 +2585,18 @@ export default defineComponent({
           })
           return
         }
-        if (!wallet.getSpendableBalance) {
+        if (currency.kind === 'lotus') await this.refreshStampCurrency()
+        const spendableWei =
+          currency.kind === 'lotus'
+            ? this.lotusBalanceAtomic ?? undefined
+            : await wallet.getSpendableBalance?.()
+        if (!current() || wallet !== useMonadWallet()) return
+        if (spendableWei === undefined) {
           errorNotify(new Error(this.$t('blackjackP2p.balanceUnknown')), {
             safeMessage: this.$t('blackjackP2p.balanceUnknown'),
           })
           return
         }
-        const spendableWei = await wallet.getSpendableBalance()
-        if (!current() || wallet !== useMonadWallet()) return
         const gameId = newGameId()
         const seed =
           role === 'dealer' ? newSeed(gameId, own ?? undefined) : undefined
@@ -2604,7 +2611,7 @@ export default defineComponent({
             ? { minBetWei: minimum }
             : {}),
           spendableWei,
-          reserveWei: HAND_FEE_RESERVE_WEI,
+          reserveWei: blackjackFeeReserve(currency.kind, this.minimumStampWei),
           seed,
         })
         if ('error' in built) {
@@ -3764,10 +3771,7 @@ export default defineComponent({
   opacity: 0.85;
 }
 
-// The composer sits in the chat column's flow (so the iOS keyboard pushes it up with the
-// column), not where Quasar would fix it. In flow it no longer gets Quasar's `left` offset, so it
-// starts after the open conversation-list drawer itself: a margin, not padding, so its box (top
-// border, background) stays under the conversation pane and never runs across the list.
+// The composer is in the chat column, which the shell already positions beside the drawer.
 // Scoped, `.chat-container > .chat-footer` is (0,3,0): it must outrank the global
 // `.q-layout .q-footer { bottom: var(--frank-kb-offset) !important }` (0,2,0), or with the iOS
 // keyboard open that `bottom` would lift the in-flow composer a keyboard-height too high.
@@ -3786,7 +3790,6 @@ export default defineComponent({
   max-height: 100%;
   width: auto !important;
   min-height: 64px;
-  margin-left: var(--frank-drawer-offset, 0px);
   box-sizing: border-box;
   transform: none !important;
 }

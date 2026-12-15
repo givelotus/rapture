@@ -82,3 +82,14 @@ it('the empty field is exactly one typed line tall (36px single-line minimum)', 
     expect([prop, empty?.decls[prop]]).toEqual([prop, `${oneLine} !important`])
   }
 })
+
+it('lets autogrow measure a one-row textarea after the first keystroke', () => {
+  const { descriptor } = parse(fs.readFileSync(FILE, 'utf8'), {
+    filename: FILE,
+  })
+  const input = descriptor.template?.content.match(
+    /<UiInput[^>]*ref="inputBox"[^>]*>/,
+  )?.[0]
+  expect(input).toContain('autogrow')
+  expect(input).toContain(':rows="1"')
+})

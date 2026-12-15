@@ -9,6 +9,7 @@ import type {
   NewUserEvent,
 } from "@frank/bot-framework";
 import { GAME_MAX_REPLIES_PER_PEER } from "@frank/bot-framework";
+import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
 import type { MessageItem } from "@frank/cashweb/types/messages";
 import {
   BLACKJACK_DEFAULT_MIN_WAGER_WEI,
@@ -83,8 +84,8 @@ export class BlackjackDealerBot implements FrankBotDefinition {
     process.env.BLACKJACK_BOT_IDENTITY_JSON ??
     "/tmp/blackjack-bot-identity.json";
 
-  private readonly minWagerWei: bigint;
-  private readonly maxWagerWei: bigint;
+  private readonly minWagerWei: bigint | undefined;
+  private readonly maxWagerWei: bigint | undefined;
   private readonly outbox = new Outbox("blackjack");
   readonly schedules: BotScheduleDefinition[] = [
     this.outbox.schedule,
@@ -103,8 +104,8 @@ export class BlackjackDealerBot implements FrankBotDefinition {
   private turn: Promise<unknown> = Promise.resolve();
 
   constructor(options?: { minWagerWei?: bigint; maxWagerWei?: bigint }) {
-    this.minWagerWei = options?.minWagerWei ?? BLACKJACK_DEFAULT_MIN_WAGER_WEI;
-    this.maxWagerWei = options?.maxWagerWei ?? BLACKJACK_DEFAULT_MAX_WAGER_WEI;
+    this.minWagerWei = options?.minWagerWei;
+    this.maxWagerWei = options?.maxWagerWei;
   }
 
   getProfile(): BotProfile {
@@ -131,7 +132,13 @@ export class BlackjackDealerBot implements FrankBotDefinition {
     | { balance: bigint; maxBet: bigint; minBet: bigint }
     | { balance: undefined; maxBet: undefined; minBet: bigint }
   > {
-    const minBet = await tableMinimumWei(ctx, this.minWagerWei);
+    const lotus = ctx.paymentChainIdentifier !== undefined &&
+      getChainRegistryEntry(ctx.paymentChainIdentifier)?.kind === "lotus";
+    const minWager = this.minWagerWei ??
+      (lotus ? ctx.parseAmount("0.01") : BLACKJACK_DEFAULT_MIN_WAGER_WEI);
+    const maxWager = this.maxWagerWei ??
+      (lotus ? ctx.parseAmount("10") : BLACKJACK_DEFAULT_MAX_WAGER_WEI);
+    const minBet = await tableMinimumWei(ctx, minWager);
     // What the dealer holds, less what it has already written down as owed.
     const held = await readSpendableWei(ctx);
     if (held === undefined) return { balance: undefined, maxBet: undefined, minBet };
@@ -144,7 +151,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
     // bet's payout or refund always clears the fee floor.
     return {
       balance,
-      maxBet: cover > this.maxWagerWei ? this.maxWagerWei : cover,
+      maxBet: cover > maxWager ? maxWager : cover,
       minBet,
     };
   }

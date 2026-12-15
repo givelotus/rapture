@@ -85,9 +85,7 @@ describe("bots composed for lotus-testnet (6-decimal tXPI)", () => {
   });
 
   it("blackjack uses 6-decimal tXPI limits and reserve", async () => {
-    const text = await saidLotus(
-      new BlackjackDealerBot({ minWagerWei: 10_000n, maxWagerWei: 10_000_000n })
-    );
+    const text = await saidLotus(new BlackjackDealerBot());
     expect(text).toContain("bet between 0.01 tXPI and 2.4975 tXPI.");
   });
 

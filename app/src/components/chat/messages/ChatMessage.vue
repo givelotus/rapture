@@ -271,6 +271,7 @@
                         v-else-if="item.type == 'blackjack-hand'"
                         :item="item"
                         :address="address"
+                        :stamp-network="messageStampNetwork"
                         :payload-digest="payloadDigest"
                         @sendFollowUp="handleSendFollowUp"
                         @retry="resend()"
@@ -1248,12 +1249,17 @@ export default defineComponent({
       const parsed = new Date(timestamp)
       return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString()
     },
-    stampAmountAdapter() {
-      const network = this.message.stampNetwork ??
+    messageStampNetwork(): string | undefined {
+      return this.message.stampNetwork ??
         this.message.stampPayments?.find(payment => payment.network)?.network
-      return network ? registryAmountAdapter(network) : activeChain
+    },
+    stampAmountAdapter() {
+      return this.messageStampNetwork
+        ? registryAmountAdapter(this.messageStampNetwork)
+        : activeChain
     },
     stampAmount() {
+      if (this.message.stampValueWei === 0n && !this.messageStampNetwork) return ''
       if (this.message.stampValueWei !== undefined) {
         if (!this.stampAmountAdapter) return ''
         const amount = formatDisplayAmount(
@@ -1292,6 +1298,7 @@ export default defineComponent({
     },
     /** Every digit of the stamp, shown on hover; the bubble shows the shortened amount. */
     stampAmountExact(): string {
+      if (this.message.stampValueWei === 0n && !this.messageStampNetwork) return ''
       if (this.message.stampValueWei !== undefined)
         return this.stampAmountAdapter
           ? formatRawAmount(this.stampAmountAdapter, this.message.stampValueWei)

@@ -585,10 +585,6 @@ export default defineComponent({
       return getEffectiveScreenWidth(this.breakpoints.width.value)
     },
     layoutVarsStyle(): Record<string, string> {
-      const offset =
-        this.myDrawerOpen && !isNarrowWidth(this.screenWidth)
-          ? `${this.drawerWidth}px`
-          : '0px'
       // A narrow desktop extension is not a phone: only phone/browser shells
       // reserve space below the buttons for the home indicator.
       const phoneInsets =
@@ -596,7 +592,6 @@ export default defineComponent({
         !this.isExtensionPopup &&
         !isBrowserExtensionRuntime()
       return {
-        '--frank-drawer-offset': offset,
         '--frank-bottom-nav-inset': phoneInsets
           ? 'max(8px, env(safe-area-inset-bottom, 0px))'
           : '0px',

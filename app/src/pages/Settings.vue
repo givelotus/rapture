@@ -118,7 +118,7 @@
 
         <section
           v-if="activeSection"
-          class="settings-section-pane col full-height"
+          class="settings-section-pane col full-height q-pa-md"
           :aria-label="activeSectionDef ? $t(activeSectionDef.labelKey) : ''"
           :data-section="activeSection"
           data-test="settings-section"
@@ -126,7 +126,7 @@
           <div class="settings-section-body q-pa-md">
             <div
               v-if="wide && activeSectionDef"
-              class="text-h6 q-mb-md"
+              class="text-h6 settings-section-heading"
               data-test="settings-section-heading"
             >
               {{ $t(activeSectionDef.labelKey) }}
@@ -1647,8 +1647,15 @@ export default defineComponent({
   overflow-x: hidden;
 }
 .settings-section-body {
-  max-width: 760px;
-  padding-bottom: 24px;
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  border: 1px solid var(--frank-divider, rgba(128, 128, 128, 0.2));
+  border-radius: 12px;
+  background: var(--q-color-bg-surface);
+}
+.settings-section-heading {
+  margin: 0 0 16px;
 }
 .cold-vault-confirm-card {
   width: 100%;

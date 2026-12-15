@@ -21,12 +21,20 @@ jest.mock('../../composables/useBalance', () => ({
     availableSupported: mockAvailableSupported,
   }),
 }))
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MON',
-    toDisplayAmount: (n: bigint) => n.toString(),
-    fromDisplayAmount: (s: string) => BigInt(s),
-  },
+const mockEvmCurrency = {
+  kind: 'evm',
+  chainIdentifier: 'monad-testnet',
+  unit: 'MON',
+  toDisplayAmount: (n: bigint) => n.toString(),
+  fromDisplayAmount: (s: string) => BigInt(s),
+}
+const mockStampCurrency = ref(mockEvmCurrency)
+const mockLotusBalance = ref<bigint | null>(null)
+jest.mock('../../composables/useStampCurrency', () => ({
+  useStampCurrency: () => ({
+    stampCurrency: mockStampCurrency,
+    lotusBalanceAtomic: mockLotusBalance,
+  }),
 }))
 const stubs: Record<string, any> = Object.fromEntries(
   ([] as string[])
@@ -87,6 +95,8 @@ const error = (w: ReturnType<typeof mountForm>) =>
 
 describe('BlackjackChallengeForm', () => {
   beforeEach(() => {
+    mockStampCurrency.value = mockEvmCurrency
+    mockLotusBalance.value = null
     mockBalance.value = HAND_FEE_RESERVE_WEI + 40_000n
     mockAvailable.value = HAND_FEE_RESERVE_WEI + 4_000n
     mockAvailableLoaded.value = true

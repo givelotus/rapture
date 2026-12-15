@@ -25,6 +25,7 @@ import {
   entropyChain,
 } from '@frank/wallet/message-item-plugins/blackjack/entropy'
 import enUS from '../../../i18n/en-us'
+import { registryAmountAdapter } from '../../../utils/chain-amount'
 import {
   HAND_FEE_RESERVE_WEI,
   loadSeed,
@@ -49,12 +50,20 @@ const mockFloor = ref(5n)
 jest.mock('../../../composables/useBalance', () => ({
   useBalance: () => ({ balance: mockBalance }),
 }))
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MON',
-    toDisplayAmount: (n: bigint) => n.toString(),
-    fromDisplayAmount: (s: string) => BigInt(s),
-  },
+const mockEvmCurrency = {
+  kind: 'evm',
+  chainIdentifier: 'monad-testnet',
+  unit: 'MON',
+  toDisplayAmount: (n: bigint) => n.toString(),
+  fromDisplayAmount: (s: string) => BigInt(s),
+}
+const mockStampCurrency = ref(mockEvmCurrency)
+const mockLotusBalance = ref<bigint | null>(null)
+jest.mock('../../../composables/useStampCurrency', () => ({
+  useStampCurrency: () => ({
+    stampCurrency: mockStampCurrency,
+    lotusBalanceAtomic: mockLotusBalance,
+  }),
 }))
 
 const stubs: Record<string, any> = Object.fromEntries(
@@ -271,12 +280,33 @@ const button = (wrapper: Awaited<ReturnType<typeof mountLast>>, id: string) =>
   wrapper.find(`[data-testid="blackjack-${id}"]`)
 
 beforeEach(() => {
+  mockStampCurrency.value = mockEvmCurrency
+  mockLotusBalance.value = null
   store.activeConversation = { messages: [] }
   mockBalance.value = RESERVE + 100_000n
   mockFloor.value = 5n
 })
 
 describe('the player', () => {
+  it('prices a Lotus dealer offer and submits the bet using Lotus atoms', async () => {
+    const lotus = registryAmountAdapter('lotus-testnet')!
+    mockStampCurrency.value = {
+      ...lotus,
+      kind: 'lotus',
+      chainIdentifier: 'lotus-testnet',
+    }
+    mockBalance.value = 0n
+    mockLotusBalance.value = 1_000_000n
+    const wrapper = await mountLast(hand(false, WIN, 0n, []))
+    expect(button(wrapper, 'bet').text()).toContain('0.00001 tXPI')
+    await button(wrapper, 'change-bet').trigger('click')
+    await wrapper
+      .find('[data-testid="blackjack-bet-amount"] input')
+      .setValue('0.0004')
+    await button(wrapper, 'bet').trigger('click')
+    expect(followUp(wrapper)[0]?.stampValueWei).toBe(400n)
+  })
+
   it('bets from the challenge bubble: the amount is the stamp of the bet message', async () => {
     const wrapper = await mountLast(hand(false, WIN, 0n, []))
     expect(wrapper.find('[data-testid="blackjack-line"]').text()).toContain(

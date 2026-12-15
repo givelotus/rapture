@@ -35,6 +35,14 @@ import { messagingWallet } from './identity-session'
 /** What a wallet keeps back for the fees of the messages a hand still needs. */
 export const HAND_FEE_RESERVE_WEI = BET_MESSAGE_FEE_RESERVE_WEI
 
+/** Reserve in the same unit as the active hand. Lotus uses its current stamp floor. */
+export function blackjackFeeReserve(
+  kind: 'lotus' | 'evm',
+  paymentFloor: bigint,
+): bigint {
+  return kind === 'lotus' ? paymentFloor : HAND_FEE_RESERVE_WEI
+}
+
 /** The fields of a stored chat message this file reads. */
 export interface HandChatMessage {
   outbound: boolean

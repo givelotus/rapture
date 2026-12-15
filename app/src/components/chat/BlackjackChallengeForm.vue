@@ -80,14 +80,14 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
 import { formatDisplayAmount } from '../../utils/chain-amount'
 import {
   challengeLimitWei,
   type HandRole,
 } from '@frank/wallet/message-item-plugins/blackjack/hand'
 import { useBalance } from '../../composables/useBalance'
-import { HAND_FEE_RESERVE_WEI } from '../../utils/blackjack-hand'
+import { useStampCurrency } from '../../composables/useStampCurrency'
+import { blackjackFeeReserve } from '../../utils/blackjack-hand'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { UiButton, UiCardSection, UiInput } from 'src/components/ui'
 import { PAYMENT_FLOOR_INJECTION } from '../../utils/game-stakes'
@@ -114,7 +114,15 @@ export default defineComponent({
   setup() {
     const { available, availableLoaded, availableError, availableSupported } =
       useBalance()
-    return { available, availableLoaded, availableError, availableSupported }
+    const { stampCurrency, lotusBalanceAtomic } = useStampCurrency()
+    return {
+      available,
+      availableLoaded,
+      availableError,
+      availableSupported,
+      stampCurrency,
+      lotusBalanceAtomic,
+    }
   },
   data() {
     // The player role first: it is the one the hosted dealer bot can answer.
@@ -129,24 +137,32 @@ export default defineComponent({
       )
     },
     unit(): string {
-      return activeChain.unit
+      return this.stampCurrency.unit
     },
     limitWei(): bigint | null {
-      return !this.availableSupported ||
-        !this.availableLoaded ||
-        this.availableError ||
-        this.available === null
-        ? null
-        : challengeLimitWei(this.role, this.available, HAND_FEE_RESERVE_WEI)
+      const isLotus = this.stampCurrency.kind === 'lotus'
+      const balance = isLotus
+        ? this.lotusBalanceAtomic
+        : this.availableSupported &&
+          this.availableLoaded &&
+          !this.availableError
+        ? this.available
+        : null
+      if (balance === null) return null
+      const reserve = blackjackFeeReserve(
+        this.stampCurrency.kind,
+        (this.paymentFloorWei as unknown as () => bigint)(),
+      )
+      return challengeLimitWei(this.role, balance, reserve)
     },
     limitDisplay(): string {
       return this.limitWei === null
         ? '…'
-        : formatDisplayAmount(activeChain, this.limitWei)
+        : formatDisplayAmount(this.stampCurrency, this.limitWei)
     },
     maxBetWei(): bigint | null {
       try {
-        return activeChain.fromDisplayAmount(this.maxBet)
+        return this.stampCurrency.fromDisplayAmount(this.maxBet)
       } catch {
         return null
       }
@@ -158,13 +174,18 @@ export default defineComponent({
         return this.$t('blackjackP2p.enterAmount')
       if (this.maxBetWei < this.minimumStake)
         return this.$t('blackjackP2p.belowMinimumBet', {
-          amount: formatDisplayAmount(activeChain, this.minimumStake),
+          amount: formatDisplayAmount(this.stampCurrency, this.minimumStake),
         })
       if (this.maxBetWei > this.limitWei)
         return this.$t('blackjackP2p.aboveOwnLimit', {
           amount: this.limitDisplay,
         })
       return ''
+    },
+  },
+  watch: {
+    'stampCurrency.chainIdentifier'() {
+      this.maxBet = ''
     },
   },
   methods: {

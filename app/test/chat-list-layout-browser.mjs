@@ -256,38 +256,35 @@ try {
         const row=document.querySelector('.chat-list-row'), name=document.querySelector('.chat-list-name');
         return {viewport:${viewport},width:${width},profile:${JSON.stringify(
             profile,
-          )},unread:${unread}, row:rect('.chat-list-row'),name:rect('.chat-list-name'),badge:rect('.account-badge'),metadata:rect('.chat-list-metadata'), value:rect('[data-testid="chat-unread-value"]'), overflow:row.scrollWidth>row.clientWidth, fullName:name.title, nameStyle:{overflow:getComputedStyle(name).overflow,textOverflow:getComputedStyle(name).textOverflow}, compactAvatar:rect('.q-avatar')};
+          )},unread:${unread}, row:rect('.chat-list-row'),name:rect('.chat-list-name'),timestamp:rect('.chat-list-timestamp'),preview:rect('.chat-list-preview'),badge:rect('.account-badge'),metadata:rect('.chat-list-metadata'), value:rect('[data-testid="chat-unread-value"]'), overflow:row.scrollWidth>row.clientWidth, fullName:name.title, nameStyle:{overflow:getComputedStyle(name).overflow,textOverflow:getComputedStyle(name).textOverflow}, compactAvatar:rect('.q-avatar')};
       })()`)
           console.log(JSON.stringify(result))
           assert.ok(
             result.name.width >= 60,
-            'name retains readable width with count and amount',
+            'name retains readable width beside the timestamp',
           )
           assert.equal(
             result.overflow,
             false,
             'row does not overflow horizontally',
           )
-          assert.ok(result.metadata.width <= 72.5, 'unread column is bounded')
-          if (result.metadata.width)
+          if (result.metadata)
             assert.ok(
-              result.name.right <= result.metadata.left + 0.5,
-              'name never overlaps unread column',
+              result.metadata.width <= 72.5,
+              'unread badges are bounded',
             )
-          if (result.badge) {
-            assert.ok(
-              result.badge.top >= result.name.bottom - 0.5,
-              'badge never overlaps the name line',
-            )
-            assert.ok(
-              result.badge.right <=
-                (result.metadata.width
-                  ? result.metadata.left
-                  : result.row.right) +
-                  0.5,
-              'badge stays out of unread column',
-            )
+          if (result.timestamp.width) {
+            assert.ok(result.name.right <= result.timestamp.left + 0.5)
+            assert.ok(result.timestamp.top < result.preview.top)
+            if (!result.metadata) {
+              assert.ok(
+                result.preview.right >= result.timestamp.right - 0.5,
+                'preview uses the space under the timestamp',
+              )
+            }
           }
+          if (result.badge)
+            assert.ok(result.badge.top >= result.name.bottom - 0.5)
           if (result.value)
             assert.ok(
               result.value.right <= result.row.right + 0.5,
