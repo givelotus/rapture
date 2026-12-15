@@ -25,7 +25,7 @@ pub struct BitcoinChainAdapter {
     chronik: UpstreamSet,
     electrum_urls: Vec<Url>,
     checkpoint_height: u64,
-    /// Lowercase conventional (big-endian) block hash.
+    /// Lowercase reversed digest hex, as stored in the registry and operator checkpoint.
     checkpoint_hash: String,
     /// Blocks the registry pins for Chronik besides the checkpoint (the Lotus testnet's genesis
     /// block), as `(height, lowercase conventional hash)`. A Chronik upstream must have them too.
@@ -217,7 +217,12 @@ impl BitcoinChainAdapter {
         )
         .and_then(|value| value.as_str().map(str::to_owned))
         .ok_or_else(unavailable)?;
-        if !actual.eq_ignore_ascii_case(&self.checkpoint_hash) {
+        // Lotus now reports digest order through RPC. The configured checkpoint still uses
+        // the same reversed projection that wallet and operator pins have always used.
+        let lotus_digest_matches = crate::lotus::is_lotus_network(self.id())
+            && checkpoint_digest(&self.checkpoint_hash)
+                .is_some_and(|digest| actual.eq_ignore_ascii_case(&hex::encode(digest)));
+        if !actual.eq_ignore_ascii_case(&self.checkpoint_hash) && !lotus_digest_matches {
             return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
         }
         Ok(())
@@ -250,24 +255,29 @@ impl BitcoinChainAdapter {
         let bytes = get_startup_bytes(&self.client, url, self.timeout)
             .await
             .ok_or_else(unavailable)?;
-        let mut hash = proto::Block::decode(bytes.as_ref())
+        let hash = proto::Block::decode(bytes.as_ref())
             .ok()
             .and_then(|block| block.block_info)
             .ok_or_else(unavailable)?
             .hash;
-        hash.reverse();
-        if hex::encode(hash) != expected {
+        let digest = checkpoint_digest(expected).ok_or_else(unavailable)?;
+        if hash.as_slice() != digest.as_slice() {
             return Err(IdentityError::CheckpointMismatch(self.id().to_string()));
         }
         Ok(())
     }
 
-    /// Broadcast a raw transaction via the first verified Chronik upstream's `POST /broadcast-tx`.
+    /// Broadcast a validated transaction via a verified Chronik upstream's `POST /broadcast-tx`.
+    /// An accepted response must identify the expected transaction in wire byte order.
     ///
     /// Treats `txn-already-known`, `txn-already-in-mempool`, and `transaction already in block chain`
     /// idempotently as [`ChronikBroadcastOutcome::AlreadyKnown`], and flags `txn-mempool-conflict`
     /// as a definitive conflict refusal.
-    pub async fn chronik_broadcast_tx(&self, raw_tx: &[u8]) -> ChronikBroadcastOutcome {
+    pub async fn chronik_broadcast_tx(
+        &self,
+        raw_tx: &[u8],
+        expected_txid: [u8; 32],
+    ) -> ChronikBroadcastOutcome {
         let urls = self.chronik.verified_urls();
         if urls.is_empty() {
             return ChronikBroadcastOutcome::Unavailable(format!(
@@ -320,9 +330,14 @@ impl BitcoinChainAdapter {
             if status.is_success() {
                 match proto::BroadcastTxResponse::decode(bytes.as_ref()) {
                     Ok(decoded) if decoded.txid.len() == 32 => {
-                        let mut txid = [0u8; 32];
-                        txid.copy_from_slice(&decoded.txid);
-                        return ChronikBroadcastOutcome::Accepted { txid };
+                        if decoded.txid.as_slice() != expected_txid {
+                            return ChronikBroadcastOutcome::Unavailable(
+                                "Chronik returned a different transaction ID".to_owned(),
+                            );
+                        }
+                        return ChronikBroadcastOutcome::Accepted {
+                            txid: expected_txid,
+                        };
                     }
                     _ => {
                         last_err = "Chronik returned malformed BroadcastTxResponse".to_owned();
@@ -353,8 +368,8 @@ impl BitcoinChainAdapter {
 
     /// Query a transaction's mempool/confirmed state via verified Chronik `GET /tx/:id`.
     ///
-    /// `txid` is in wire (digest) order; legacy Chronik's `/tx/:id` URL uses byte-reversed
-    /// Bitcoin display hex, while the returned `proto::Tx.txid` is wire order.
+    /// Lotus accepts the native digest. Older nodes accept reversed display
+    /// hex. In either case the response must identify the requested digest.
     pub async fn chronik_tx_status(&self, txid: &[u8; 32]) -> Result<ChronikTxStatus, String> {
         let urls = self.chronik.verified_urls();
         if urls.is_empty() {
@@ -362,61 +377,74 @@ impl BitcoinChainAdapter {
         }
         let mut reversed = *txid;
         reversed.reverse();
-        let path = format!("tx/{}", hex::encode(reversed));
+        let selectors: &[[u8; 32]] =
+            if crate::lotus::is_lotus_network(self.id()) && *txid != reversed {
+                &[*txid, reversed]
+            } else {
+                std::slice::from_ref(&reversed)
+            };
         let mut last_err = String::from("no verified Chronik upstream answered");
         for base in &urls {
-            let Ok(url) = crate::http::bitcoin_proxy::chronik_endpoint_url(base, &path, None)
-            else {
-                last_err = "invalid Chronik tx URL".to_owned();
-                continue;
-            };
-            let response = match self.client.get(url).timeout(self.timeout).send().await {
-                Ok(resp) => resp,
-                Err(_) => {
-                    last_err = "Chronik tx request failed".to_owned();
+            let mut misses = 0;
+            for selector in selectors {
+                let path = format!("tx/{}", hex::encode(selector));
+                let Ok(url) = crate::http::bitcoin_proxy::chronik_endpoint_url(base, &path, None)
+                else {
+                    last_err = "invalid Chronik tx URL".to_owned();
+                    continue;
+                };
+                let response = match self.client.get(url).timeout(self.timeout).send().await {
+                    Ok(resp) => resp,
+                    Err(_) => {
+                        last_err = "Chronik tx request failed".to_owned();
+                        continue;
+                    }
+                };
+                let status = response.status();
+                let is_protobuf = response
+                    .headers()
+                    .get(reqwest::header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .is_some_and(|ct| {
+                        ct.split(';').next().is_some_and(|mt| {
+                            mt.trim().eq_ignore_ascii_case("application/x-protobuf")
+                        })
+                    });
+                if status == reqwest::StatusCode::NOT_FOUND && is_protobuf {
+                    misses += 1;
                     continue;
                 }
-            };
-            let status = response.status();
-            let is_protobuf = response
-                .headers()
-                .get(reqwest::header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|ct| {
-                    ct.split(';')
-                        .next()
-                        .is_some_and(|mt| mt.trim().eq_ignore_ascii_case("application/x-protobuf"))
-                });
-            if status == reqwest::StatusCode::NOT_FOUND && is_protobuf {
+                if !status.is_success() {
+                    last_err = format!("Chronik /tx HTTP {}", status.as_u16());
+                    continue;
+                }
+                let Ok(bytes) = response.bytes().await else {
+                    last_err = "Chronik /tx body read failed".to_owned();
+                    continue;
+                };
+                let Ok(tx) = proto::Tx::decode(bytes.as_ref()) else {
+                    last_err = "Chronik returned malformed Tx protobuf".to_owned();
+                    continue;
+                };
+                if tx.txid.as_slice() != txid {
+                    last_err = "Chronik returned a different transaction".to_owned();
+                    continue;
+                }
+                if let Some(block) = tx.block {
+                    let block_hash: [u8; 32] = block
+                        .hash
+                        .try_into()
+                        .map_err(|_| "Chronik block hash was not 32 bytes".to_owned())?;
+                    return Ok(ChronikTxStatus::Confirmed {
+                        block_height: block.height,
+                        block_hash,
+                    });
+                }
+                return Ok(ChronikTxStatus::Mempool);
+            }
+            if misses == selectors.len() {
                 return Ok(ChronikTxStatus::Unknown);
             }
-            if !status.is_success() {
-                last_err = format!("Chronik /tx HTTP {}", status.as_u16());
-                continue;
-            }
-            let Ok(bytes) = response.bytes().await else {
-                last_err = "Chronik /tx body read failed".to_owned();
-                continue;
-            };
-            let Ok(tx) = proto::Tx::decode(bytes.as_ref()) else {
-                last_err = "Chronik returned malformed Tx protobuf".to_owned();
-                continue;
-            };
-            if tx.txid.as_slice() != txid {
-                last_err = "Chronik returned a different transaction".to_owned();
-                continue;
-            }
-            if let Some(block) = tx.block {
-                let block_hash: [u8; 32] = block
-                    .hash
-                    .try_into()
-                    .map_err(|_| "Chronik block hash was not 32 bytes".to_owned())?;
-                return Ok(ChronikTxStatus::Confirmed {
-                    block_height: block.height,
-                    block_hash,
-                });
-            }
-            return Ok(ChronikTxStatus::Mempool);
         }
         Err(last_err)
     }
@@ -541,7 +569,7 @@ pub enum ChronikBroadcastOutcome {
         /// True when the refusal indicates a mempool conflict or missing/spent input.
         is_conflict: bool,
     },
-    /// Upstream unavailable or timed out (retryable).
+    /// Submission result could not be established (retryable).
     Unavailable(String),
 }
 
@@ -578,6 +606,14 @@ pub struct ChronikV2BranchOutput {
     pub paths: Vec<Vec<u8>>,
     /// Creation block height.
     pub height: u64,
+}
+
+/// Recover the exact wire digest from a configured checkpoint, independently of RPC display.
+fn checkpoint_digest(hash: &str) -> Option<[u8; 32]> {
+    let mut digest = [0; 32];
+    hex::decode_to_slice(hash, &mut digest).ok()?;
+    digest.reverse();
+    Some(digest)
 }
 
 fn normalize_chronik_broadcast_reason(raw: &str) -> String {

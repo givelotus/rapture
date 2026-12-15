@@ -96,6 +96,28 @@ suite("Lotus wallet on a real regtest node", () => {
     expect((await wallet.getReceiveAddress()).raw).not.toBe(first.raw);
   }, 60_000);
 
+  it("funds a bot from the shared treasury without spending its reserve", async () => {
+    const treasury = await fresh();
+    const bot = await fresh();
+    const funding = 3n * XPI;
+    const reserve = 1n * XPI;
+    await node.fund((await treasury.wallet.getReceiveAddress()).raw, funding);
+
+    const fee = await paymentFee(1, 2);
+    const topUp = await treasury.wallet.sendNativeUpTo({
+      recipient: await bot.wallet.getReceiveAddress(),
+      value: funding,
+      minimumRemainingBalance: reserve,
+    });
+    expect(topUp.value).toBe(funding - reserve - fee);
+    expect(await indexer.transactionState(topUp.transaction.txHash)).toBe("pending");
+
+    await node.mine(1);
+    expect(await indexer.transactionState(topUp.transaction.txHash)).toBe("confirmed");
+    expect(await bot.wallet.getBalance()).toBe(topUp.value);
+    expect(await treasury.wallet.getBalance()).toBe(reserve);
+  }, 60_000);
+
   it("sends with change: the payee gets the exact value, the fee uses the node quote, and change is spendable", async () => {
     const alice = await fresh();
     const bob = await fresh();

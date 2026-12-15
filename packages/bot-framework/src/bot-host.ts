@@ -2624,8 +2624,10 @@ export class FrankBotHost {
       }
       const netAvailable = paidWei - quote.fee;
       if (netAvailable < quote.minimumPayment) return 0n;
-      const ceiling =
-        this.options.lotusStampValueAtoms ?? LOTUS_DEFAULT_REPLY_STAMP_ATOMS;
+      const defaultCeiling = LOTUS_DEFAULT_REPLY_STAMP_ATOMS >= quote.minimumPayment
+        ? LOTUS_DEFAULT_REPLY_STAMP_ATOMS
+        : quote.minimumPayment;
+      const ceiling = this.options.lotusStampValueAtoms ?? defaultCeiling;
       const stamp = netAvailable < ceiling ? netAvailable : ceiling;
       return stamp >= quote.minimumPayment ? stamp : 0n;
     }

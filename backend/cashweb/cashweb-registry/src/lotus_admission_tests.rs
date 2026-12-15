@@ -89,6 +89,7 @@ struct MockChronikState {
 #[derive(Clone)]
 enum MockBroadcastMode {
     Accept([u8; 32]),
+    AcceptSubmitted,
     AlreadyKnown(&'static str),
     Conflict(&'static str),
     Refused(&'static str),
@@ -119,13 +120,21 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
     let app = Router::new()
         .route(
             "/broadcast-tx",
-            post(move |_body: axum::body::Bytes| {
+            post(move |body: axum::body::Bytes| {
                 let state = broadcast_state.clone();
                 async move {
                     state.broadcast_calls.fetch_add(1, Ordering::SeqCst);
                     let mode = state.broadcast_mode.lock().unwrap().clone();
                     match mode {
-                        MockBroadcastMode::Accept(txid) => {
+                        MockBroadcastMode::Accept(_) | MockBroadcastMode::AcceptSubmitted => {
+                            let txid = if let MockBroadcastMode::Accept(txid) = mode {
+                                txid
+                            } else {
+                                let request = proto::BroadcastTxRequest::decode(body).unwrap();
+                                decode_lotus_tx(&request.raw_tx, testnet_chain_id())
+                                    .unwrap()
+                                    .txid
+                            };
                             let body = proto::BroadcastTxResponse {
                                 txid: txid.to_vec(),
                             }
@@ -160,7 +169,7 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
         )
         .route(
             "/tx/:id",
-            get(move |Path(_id): Path<String>| {
+            get(move |Path(id): Path<String>| {
                 let state = tx_state.clone();
                 async move {
                     let mode = state.tx_status_mode.lock().unwrap().clone();
@@ -178,6 +187,7 @@ async fn spawn_mock_chronik(state: MockChronikState) -> url::Url {
                                 .into_response()
                         }
                         MockTxStatusMode::Mempool(txid) => {
+                            assert_eq!(id, hex::encode(txid));
                             let body = proto::Tx {
                                 txid: txid.to_vec(),
                                 block: None,
@@ -301,25 +311,34 @@ async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utx
     let state = MockChronikState::default();
     let url = spawn_mock_chronik(state.clone()).await;
     let adapter = BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![url.clone()]);
+    let expected_txid = [0xab; 32];
 
     // 1. Accepted broadcast
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept([0xab; 32]);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(expected_txid);
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
-        ChronikBroadcastOutcome::Accepted { txid: [0xab; 32] }
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
+        ChronikBroadcastOutcome::Accepted {
+            txid: expected_txid
+        }
     );
 
     // 2. Idempotent txn-already-known and txn-already-in-mempool
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
         ChronikBroadcastOutcome::AlreadyKnown
     );
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-in-mempool");
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
         ChronikBroadcastOutcome::AlreadyKnown
     );
 
@@ -327,7 +346,9 @@ async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utx
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
     assert_eq!(
-        adapter.chronik_broadcast_tx(&[0x07, 0x00]).await,
+        adapter
+            .chronik_broadcast_tx(&[0x07, 0x00], expected_txid)
+            .await,
         ChronikBroadcastOutcome::Refused {
             reason: "txn-mempool-conflict".into(),
             is_conflict: true,
@@ -335,7 +356,8 @@ async fn chronik_client_handles_broadcast_idempotency_conflict_tx_status_and_utx
     );
 
     // 4. GET /tx/:id states
-    let txid = [0x33; 32];
+    let mut txid = [0x33; 32];
+    txid[0] = 1;
     *state.tx_status_mode.lock().unwrap() = MockTxStatusMode::Unknown;
     assert_eq!(
         adapter.chronik_tx_status(&txid).await.unwrap(),
@@ -1263,14 +1285,14 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     let url = spawn_mock_chronik(state.clone()).await;
     let adapter = BitcoinChainAdapter::assume_verified(network, vec![], vec![url.clone()]);
     let claim = Claim {
-        request: input.request,
-        policy: input.policy,
+        request: input.request.clone(),
+        policy: input.policy.clone(),
         delivered_at: 1_700_000_000_000,
     };
 
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     assert_eq!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Accepted
     );
     assert_eq!(
@@ -1281,7 +1303,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::AlreadyKnown("400: broadcast failed: txn-already-known");
     assert_eq!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Accepted
     );
     assert_eq!(
@@ -1292,7 +1314,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Conflict("400: broadcast failed: txn-mempool-conflict");
     assert!(matches!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Refused {
             reason: "mempool_conflict",
             ..
@@ -1308,7 +1330,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     *state.broadcast_mode.lock().unwrap() =
         MockBroadcastMode::Refused("400: broadcast failed: min relay fee not met");
     assert!(matches!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Refused {
             reason: "payment_refused",
             ..
@@ -1317,7 +1339,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
 
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Unavailable;
     assert!(matches!(
-        admit_lotus_payments(&adapter, &claim.request).await,
+        admit_lotus_payments(&adapter, &input).await,
         LotusDmBroadcastDecision::Unavailable(_)
     ));
 
@@ -1495,7 +1517,35 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         .unwrap()
         .is_none());
 
-    // (d) Chronik Accepted -> Admitted & stored in `registry.canonical_dm()`.
+    // (d) A success reply naming a different transaction leaves admission open for retry.
+    let mut unrelated_txid = decoded.txid;
+    unrelated_txid[0] ^= 1;
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(unrelated_txid);
+    let mismatched = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+        &dm_server,
+        gated_req.clone(),
+        &recipient_current,
+        None,
+        &gated_principals,
+        network,
+        0,
+        546,
+        546,
+        Some(&adapter),
+        None,
+    )
+    .await;
+    assert!(matches!(
+        mismatched,
+        Err(crate::evm_mailbox::CanonicalError::Unavailable)
+    ));
+    assert!(dm_registry
+        .canonical_dm()
+        .find_request(&gated_req)
+        .unwrap()
+        .is_none());
+
+    // (e) The same request can be admitted and stored once Chronik returns its ID.
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
     let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
         &dm_server,
@@ -1786,15 +1836,17 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
 }
 
 #[tokio::test]
-async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
+async fn exclusive_mode_dm_requires_a_recipient_on_the_lotus_network() {
+    use crate::directory_runtime::{AdmittedSnapshot, SnapshotOperation};
+    use crate::http::evm_direct_messages::tests::NativeDirectoryFixture;
+
     let state = MockChronikState::default();
     let chronik_url = spawn_mock_chronik(state.clone()).await;
     let adapter =
         BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![chronik_url.clone()]);
-    let evm_url: url::Url = "http://127.0.0.1:48214".parse().unwrap();
     let monad_adapter = Arc::new(crate::chains::EvmChainAdapter::assume_verified(
         "monad-testnet",
-        vec![evm_url.clone()],
+        vec![chronik_url.clone()],
     ));
     let session = crate::evm_mailbox::SessionSecret::random();
     let vapid = crate::store::notification_policy::VapidKeyPair::generate();
@@ -1818,7 +1870,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         RelayChains::for_test("monad-testnet")
             .with_evm(crate::chains::EvmChainAdapter::assume_verified(
                 "monad-testnet",
-                vec![evm_url],
+                vec![chronik_url.clone()],
             ))
             .with_bitcoin(BitcoinChainAdapter::assume_verified(
                 "lotus-testnet",
@@ -1863,11 +1915,13 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     let stamp_pk = PublicKey::from_secret_key(&secp, &stamp_sk).serialize();
     let eph_sk = SecretKey::from_slice(&[0x34; 32]).unwrap();
     let eph_pk = PublicKey::from_secret_key(&secp, &eph_sk).serialize();
-    let mut shared_pk_obj = PublicKey::from_slice(&stamp_pk).unwrap();
-    shared_pk_obj.mul_assign(&secp, &eph_sk[..]).unwrap();
-    let shared_pk = shared_pk_obj.serialize();
+    let stamp_shared_point = |stamp_pk: &[u8]| {
+        let mut shared = PublicKey::from_slice(stamp_pk).unwrap();
+        shared.mul_assign(&secp, &eph_sk[..]).unwrap();
+        shared.serialize()
+    };
 
-    let make_proof = |target_network: &str| -> Vec<u8> {
+    let make_proof = |target_network: &str, stamp_pk: [u8; 33], shared_pk: [u8; 33]| {
         let nonce_sk = SecretKey::from_slice(&[0x35; 32]).unwrap();
         let r1 = PublicKey::from_secret_key(&secp, &nonce_sk);
         let mut r2 = PublicKey::from_slice(&stamp_pk).unwrap();
@@ -2035,12 +2089,16 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     };
 
     let build_dm_for_network = |target_network: &str,
+                                recipient_pk: &[u8; 33],
+                                current: &Current,
                                 raw_tx: Vec<u8>,
                                 txid: [u8; 32],
                                 addr_bytes: Vec<u8>,
                                 value_atoms: u64|
      -> (ExactRequest, Vec<u8>, String) {
-        let proof = make_proof(target_network);
+        let stamp_pk: [u8; 33] = current.stamp_key.key_bytes.as_slice().try_into().unwrap();
+        let shared_pk = stamp_shared_point(&stamp_pk);
+        let proof = make_proof(target_network, stamp_pk, shared_pk);
         let recip_payload = cbor_map(vec![
             (
                 mf::recipient_encrypted_payload_v2::NETWORK,
@@ -2048,7 +2106,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
             ),
             (
                 mf::recipient_encrypted_payload_v2::RECIPIENT,
-                acct(&recip_pk),
+                acct(recipient_pk),
             ),
             (mf::recipient_encrypted_payload_v2::SUITE, CborValue::Int(1)),
             (
@@ -2114,12 +2172,12 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         let context = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
             network: target_network,
             sender: None,
-            recipient: &acct_ref(&recip_pk),
+            recipient: &acct_ref(recipient_pk),
             sender_directory_hash: None,
-            recipient_directory_hash: &stmt_hash,
+            recipient_directory_hash: &current.evidence.hash,
             sender_message_key: None,
-            recipient_message_key: &acct_ref(&msg_pk),
-            stamp_key: &acct_ref(&stamp_pk),
+            recipient_message_key: &current.message_key,
+            stamp_key: &current.stamp_key,
             ephemeral_point: &eph_pk,
             shared_point: &shared_pk,
             dleq_proof: &proof,
@@ -2157,6 +2215,8 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
     // 1. EVM ("monad-testnet") DM submitted over HTTP PUT /message is rejected explicitly.
     let (evm_req, evm_body, evm_ct) = build_dm_for_network(
         "monad-testnet",
+        &recip_pk,
+        &recipient_current,
         vec![0x02, 0xc0],
         [0xaa; 32],
         vec![0x11; 20],
@@ -2214,40 +2274,94 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         }
     ));
 
-    // 3. Valid Lotus ("lotus-testnet") DM succeeds in exclusive mode.
-    let expected_root = canonical_stamp_lotus_branch_root(
-        "lotus-testnet",
-        &AccountRef {
-            key_type: 1,
-            key_bytes: stamp_pk.to_vec(),
-        },
-        &shared_pk,
-        0,
+    let lotus_delivery = |recipient_pk: &[u8; 33], current: &Current| {
+        let shared_pk = stamp_shared_point(&current.stamp_key.key_bytes);
+        let expected_root =
+            canonical_stamp_lotus_branch_root("lotus-testnet", &current.stamp_key, &shared_pk, 0)
+                .unwrap();
+        let valid_lotus_tx = build_v7_tx(
+            [0x88; 32],
+            0,
+            &[TestOutput::SpendableNative {
+                value: 1_000,
+                branch_root: expected_root,
+            }],
+        );
+        let txid = decode_lotus_tx(&valid_lotus_tx, testnet_chain_id())
+            .unwrap()
+            .txid;
+        build_dm_for_network(
+            "lotus-testnet",
+            recipient_pk,
+            current,
+            valid_lotus_tx,
+            txid,
+            expected_root.to_vec(),
+            1_000,
+        )
+    };
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
+
+    // A recipient enrolled on the relay's Monad directory is undeliverable on Lotus.
+    let fixture = NativeDirectoryFixture::new().await;
+    let account = &fixture.accounts[1];
+    assert_eq!(account.network, "monad-testnet");
+    let snapshot = fixture
+        .directory
+        .submit_snapshot(
+            fixture
+                .directory
+                .reserve(&account.network, &account.subject)
+                .unwrap(),
+            SnapshotOperation::Current,
+        )
+        .wait()
+        .await
+        .unwrap();
+    let AdmittedSnapshot::Current(monad_current) = snapshot else {
+        panic!("expected current Monad recipient evidence");
+    };
+    assert!(fixture.directory.info().is_local(&monad_current.relay));
+    let monad_recipient_pk = hex::decode(&account.subject).unwrap().try_into().unwrap();
+    let (undeliverable, body, content_type) = lotus_delivery(&monad_recipient_pk, &monad_current);
+    let response = RegistryServer {
+        registry: fixture.registry.clone(),
+        event_bus: fixture.registry.event_bus().clone(),
+        ..server.clone()
+    }
+    .into_router_with_directory(Some(fixture.directory.clone()))
+    .oneshot(
+        Request::put("/api/v1/message")
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body))
+            .unwrap(),
     )
+    .await
     .unwrap();
-    let valid_lotus_tx = build_v7_tx(
-        [0x88; 32],
-        0,
-        &[TestOutput::SpendableNative {
-            value: 1_000,
-            branch_root: expected_root,
-        }],
-    );
-    let decoded_lotus = decode_lotus_tx(&valid_lotus_tx, testnet_chain_id()).unwrap();
-    let (lotus_req, _, _) = build_dm_for_network(
-        "lotus-testnet",
-        valid_lotus_tx,
-        decoded_lotus.txid,
-        expected_root.to_vec(),
-        1_000,
-    );
+    assert_eq!(response.status(), StatusCode::OK);
+    let response: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(response.into_body()).await.unwrap())
+            .unwrap();
+    assert_eq!(response["phase"], "dead");
+    assert_eq!(response["reason"], "undeliverable");
+    assert_eq!(response["identity"]["network"], "lotus-testnet");
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 0);
+    assert!(fixture
+        .registry
+        .canonical_dm()
+        .find_request(&undeliverable)
+        .unwrap()
+        .is_none());
+    fixture.stop().await;
+
+    // Control: the payment admission helper accepts matching Lotus recipient evidence.
+    let (lotus_req, _, _) = lotus_delivery(&recip_pk, &recipient_current);
     let lotus_principals = crate::http::evm_direct_messages::Principals {
         recipient: recip_pk.to_vec(),
         sender_t1: None,
         recipient_t1: None,
         payload_hash: lotus_req.submission_identity(),
     };
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_lotus.txid);
     let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
         &server,
         lotus_req.clone(),
@@ -2272,6 +2386,7 @@ async fn exclusive_mode_dm_rejects_evm_and_accepts_lotus() {
         .find_request(&lotus_req)
         .unwrap()
         .is_some());
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -2765,8 +2880,7 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
             None,
         )
         .unwrap();
-    let decoded_burn = decode_lotus_tx(&burn_raw, testnet_chain_id()).unwrap();
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_burn.txid);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
     runtime.check_funded(&verified).await.unwrap();
     assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 2);
 
@@ -2774,6 +2888,7 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
     let mirrored = runtime
         .verify_mirrored_lotus_burn(&group_id, &envelope, &burn_wire)
         .unwrap();
+    let decoded_burn = decode_lotus_tx(&burn_raw, testnet_chain_id()).unwrap();
     assert_eq!(mirrored.txid.0, decoded_burn.txid);
     assert_eq!(mirrored.burn_atoms, 2_000);
 }
@@ -3082,8 +3197,7 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
             },
         ],
     );
-    let decoded_b = decode_lotus_tx(&burn_b, testnet_chain_id()).unwrap();
-    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded_b.txid);
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
     let accepted = app_b
         .oneshot(
             Request::builder()
