@@ -442,10 +442,12 @@ describe('Profile.vue', () => {
       },
     })
 
-    // Do NOT modify any fields (identical is true)
-    expect((wrapper.vm as any).identical).toBe(true)
+    // Saving without edits still lets the profile synchronize with the relay.
     const updateBtn = wrapper.find('[data-test="profile-update"]')
     expect(updateBtn.attributes('disabled')).toBeUndefined()
+    expect(updateBtn.attributes('label') ?? updateBtn.text()).toBe(
+      'profileDialog.update',
+    )
 
     await (wrapper.vm as any).updateRelayData()
 

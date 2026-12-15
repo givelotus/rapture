@@ -20,24 +20,28 @@
         >
           <template #avatar>
             <UiAvatar rounded>
-              <img :src="profileAvatar(avatar, address)" alt="" />
+              <img :src="profileAvatar(avatar, address || '')" alt="" />
             </UiAvatar>
           </template>
           <div class="text-weight-bold sidebar-profile-name ellipsis">
             {{ name || $t('SettingPanel.profile') }}
           </div>
-          <div class="sidebar-profile-address text-caption ellipsis">
-            {{ displayAddress }}
+          <div
+            v-if="receiveAddress"
+            :title="$t('profileDialog.stampWallet')"
+            class="sidebar-profile-address text-caption ellipsis"
+          >
+            {{ receiveAddress }}
           </div>
         </UiListItem>
-        <div class="q-pr-xs row no-wrap items-center">
+        <div v-if="receiveAddress" class="q-pr-xs row no-wrap items-center">
           <UiButton
             flat
             round
             dense
             icon="file_copy"
             class="sidebar-profile-copy-btn"
-            :aria-label="$t('a11y.copyAddress')"
+            :aria-label="$t('profileDialog.copyStampAddress')"
             size="sm"
             data-test="contact-card-copy-address"
             @click="copyAddress()"
@@ -53,7 +57,6 @@ import { defineComponent } from 'vue'
 import { copyToClipboard } from 'src/utils/clipboard'
 
 import { addressCopiedNotify } from '../../utils/notifications'
-import { activeChain } from '@frank/wallet/chain'
 import { profileAvatar } from 'src/utils/avatar'
 import {
   UiAvatar,
@@ -84,6 +87,7 @@ export default defineComponent({
       type: String,
       default: () => '',
     },
+    receiveAddress: { type: String, default: '' },
     bio: {
       type: String,
       default: () => '',
@@ -99,25 +103,14 @@ export default defineComponent({
       this.$emit('open-profile')
     },
     copyAddress() {
-      copyToClipboard(this.displayAddress)
+      if (!this.receiveAddress) return
+      copyToClipboard(this.receiveAddress)
         .then(() => {
           addressCopiedNotify()
         })
         .catch(() => {
           // fail
         })
-    },
-  },
-  computed: {
-    displayAddress(): string {
-      // Was hardcoded to Lotus's bitcore `Address`/`Networks` (crashed on any Monad `0x...`
-      // address with "Invalid Argument: Mixed case" -- EIP-55 checksums are deliberately mixed
-      // case, which bitcore's base58 address parser rejects outright). Found live tonight
-      // (autonomous overnight session, 2026-09-27) by actually driving a browser to a real chat
-      // route -- missed by ticket #44's earlier audit since this file imported `Address`/
-      // `Networks` directly rather than through `utils/address.ts`'s named helpers.
-      const parsed = activeChain.parseAddress(this.address)
-      return parsed ? activeChain.formatAddress(parsed) : this.address
     },
   },
 })

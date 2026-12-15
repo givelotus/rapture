@@ -1,6 +1,24 @@
 /** @jest-environment jsdom */
 import { flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
 import ProfileComponent from './Profile.vue'
+
+const mockReceiveAddress = ref('')
+const mockStampCurrency = ref({ unit: 'tXPI' })
+jest.mock('../composables/useStampReceiveAddress', () => ({
+  useStampReceiveAddress: () => ({
+    address: mockReceiveAddress,
+    loading: ref(false),
+    stampCurrency: mockStampCurrency,
+  }),
+}))
+jest.mock('../utils/own-address', () => ({
+  useReactiveOwnCanonicalAddress: () => ref(null),
+}))
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: jest.fn(async () => undefined),
+}))
+import { copyToClipboard } from 'src/utils/clipboard'
 
 const defaultStubs = {
   'qrcode-vue': {
@@ -71,16 +89,14 @@ describe('Profile.vue component avatar handling', () => {
       props: {
         avatar: 'data:image/webp;base64,EXISTING',
         username: 'alice_99',
+        identityAddress: '0x1234567890abcdef1234567890abcdef12345678',
       },
       global: { mocks: { $t: (key: string) => key }, stubs: defaultStubs },
     })
     expect(
       wrapper.get('[data-test="profile-input-username"]').attributes('prefix'),
     ).toBeUndefined()
-    expect(wrapper.get('[data-panel="identity"]').text()).toContain('alice_99')
-    expect(wrapper.get('[data-panel="identity"]').text()).not.toContain(
-      '@alice_99',
-    )
+    expect(wrapper.vm.$data.internalUsername).toBe('alice_99')
     wrapper.unmount()
   })
 
@@ -339,7 +355,9 @@ describe('Profile.vue component avatar handling', () => {
       expect((wrapper.vm as any).tab).toBe('profile')
     })
 
-    it('renders identity tab and quick QR button', async () => {
+    it('shares the matching address and QR for contacts and the active Stamp wallet', async () => {
+      mockReceiveAddress.value = 'txpi1profiletest'
+      mockStampCurrency.value = { unit: 'tXPI' }
       const wrapper = mount(ProfileComponent, {
         props: {
           name: 'Shammah',
@@ -362,19 +380,49 @@ describe('Profile.vue component avatar handling', () => {
         wrapper.find('[data-test="profile-panel-identity"]').exists(),
       ).toBe(true)
 
-      const quickBtn = wrapper.find('[data-test="profile-quick-qr-btn"]')
-      expect(quickBtn.exists()).toBe(true)
-
-      // Clicking quick QR button switches tab to identity
-      await quickBtn.trigger('click')
-      expect((wrapper.vm as any).tab).toBe('identity')
-
-      // Identity panel contains QR code with the identity address
-      const qr = wrapper.find('[data-test="profile-identity-qr"]')
-      expect(qr.exists()).toBe(true)
+      const identityTab = wrapper.get(
+        '[role="tab"]:has([data-test="profile-tab-identity"])',
+      )
+      await identityTab.trigger('mousedown', { button: 0, ctrlKey: false })
+      expect(identityTab.attributes('aria-selected')).toBe('true')
+      const qr = wrapper.get('[data-test="profile-identity-qr"]')
       expect(qr.attributes('data-value')).toBe(
         '0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3',
       )
+
+      const receiveTab = wrapper.get(
+        '[role="tab"]:has([data-test="profile-tab-receive"])',
+      )
+      await receiveTab.trigger('mousedown', { button: 0, ctrlKey: false })
+      expect(receiveTab.attributes('aria-selected')).toBe('true')
+      const receiveQr = wrapper.get('[data-test="profile-receive-qr"]')
+      expect(receiveQr.attributes('data-value')).toBe('txpi1profiletest')
+      await wrapper
+        .get('[data-test="profile-copy-receive-btn"]')
+        .trigger('click')
+      expect(copyToClipboard).toHaveBeenLastCalledWith('txpi1profiletest')
+
+      mockReceiveAddress.value = ''
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-test="profile-receive-qr"]').exists()).toBe(
+        false,
+      )
+      expect(
+        wrapper
+          .get('[data-test="profile-copy-receive-btn"]')
+          .attributes('disabled'),
+      ).toBeDefined()
+
+      mockReceiveAddress.value = '0x0123456789abcdef0123456789abcdef01234567'
+      mockStampCurrency.value = { unit: 'MONT' }
+      await wrapper.vm.$nextTick()
+      expect(
+        wrapper
+          .get('[data-test="profile-receive-qr"]')
+          .attributes('data-value'),
+      ).toBe(mockReceiveAddress.value)
+      wrapper.unmount()
+      mockReceiveAddress.value = ''
     })
   })
 })
@@ -406,37 +454,18 @@ test('avatar user click uses UiInput public file picker without touching its roo
   expect(pickFiles).toHaveBeenCalledTimes(1)
 })
 
-test('uses theme-aware neutral banner surface on identity explainer card and sufficient vertical tab rail width (#2169)', () => {
+test('shows one labeled avatar upload button alongside the photo choices', () => {
   const wrapper = mount(ProfileComponent, {
     props: { avatar: 'data:image/webp;base64,EXISTING' },
     global: { mocks: { $t: (key: string) => key }, stubs: defaultStubs },
   })
-  const explainer = wrapper.get('[data-test="profile-identity-explainer-card"]')
-  expect(explainer.classes()).toContain('app-banner--neutral')
-  expect(explainer.classes()).not.toContain('bg-grey-1')
-  expect(wrapper.vm.$data.splitterSize).toBeGreaterThanOrEqual(160)
+  expect(
+    wrapper.get('[data-test="profile-choose-avatar-btn"]').text(),
+  ).toContain('profile.uploadAvatar')
   expect(wrapper.get('[data-test="profile-add-link"]').classes()).toContain(
     'profile-add-link-btn',
   )
   wrapper.unmount()
-})
-
-test('renders non-truncating avatar upload toolbar title in en-us and fr-fr (#2171)', () => {
-  for (const label of ['Upload Avatar', 'Télécharger un avatar']) {
-    const wrapper = mount(ProfileComponent, {
-      props: { avatar: 'data:image/webp;base64,EXISTING' },
-      global: {
-        mocks: {
-          $t: (key: string) => (key === 'profile.uploadAvatar' ? label : key),
-        },
-        stubs: defaultStubs,
-      },
-    })
-    const title = wrapper.get('[data-test="profile-upload-avatar-title"]')
-    expect(title.text()).toBe(label)
-    expect(title.classes()).toContain('profile-avatar-title')
-    wrapper.unmount()
-  }
 })
 
 test('uses opaque non-overlapping tab panels and ellipsized identity address input (#2187)', () => {

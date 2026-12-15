@@ -1,17 +1,10 @@
 <template>
   <div class="column no-wrap profile-component-root">
-    <div
-      class="col profile-splitter"
-      :class="{ 'profile-splitter--horizontal': !isDesktopLayout }"
-    >
-      <div
-        class="profile-splitter__before"
-        :style="isDesktopLayout ? { width: `${splitterSize}px` } : undefined"
-      >
+    <div class="profile-layout">
+      <div class="profile-navigation">
         <UiTabs
           v-model="tab"
           :items="tabItems"
-          :orientation="isDesktopLayout ? 'vertical' : 'horizontal'"
           decoupled
           class="text-primary profile-tabs"
         >
@@ -19,13 +12,19 @@
             <span
               class="profile-tab-trigger"
               :data-test="
-                item.value === 'identity'
-                  ? 'profile-tab-identity'
-                  : 'profile-tab-edit'
+                item.value === 'profile'
+                  ? 'profile-tab-edit'
+                  : `profile-tab-${item.value}`
               "
             >
               <UiIcon
-                :name="item.value === 'identity' ? 'qr_code_2' : 'person'"
+                :name="
+                  item.value === 'identity'
+                    ? 'qr_code_2'
+                    : item.value === 'receive'
+                    ? 'account_balance_wallet'
+                    : 'person'
+                "
                 size="20px"
               />
               <span class="profile-tab-label">{{ item.label }}</span>
@@ -33,16 +32,19 @@
           </template>
         </UiTabs>
       </div>
-      <div class="profile-splitter__after">
+      <div class="profile-content">
         <div class="profile-tab-panels" data-test="tab-panels">
           <div
             v-show="tab === 'profile'"
-            class="profile-tab-panel q-pa-md"
+            id="profile-edit-panel"
+            role="tabpanel"
+            aria-labelledby="profile-edit-tab"
+            class="profile-tab-panel"
             data-panel="profile"
           >
-            <div class="row profile-edit-row">
-              <div class="col-12 col-sm-8 profile-fields-col">
-                <div class="row q-pa-md">
+            <div class="profile-edit-row">
+              <div class="profile-fields-col">
+                <div class="profile-field">
                   <UiInput
                     outlined
                     v-model="internalName"
@@ -54,7 +56,7 @@
                     data-test="profile-input-name"
                   />
                 </div>
-                <div class="row q-pa-md">
+                <div class="profile-field">
                   <UiInput
                     outlined
                     v-model="internalUsername"
@@ -68,7 +70,7 @@
                     data-test="profile-input-username"
                   />
                 </div>
-                <div class="row q-pa-md">
+                <div class="profile-field">
                   <UiInput
                     outlined
                     v-model="internalLocation"
@@ -83,7 +85,7 @@
                     </template>
                   </UiInput>
                 </div>
-                <div class="row q-pa-md">
+                <div class="profile-field">
                   <UiInput
                     v-model="internalBio"
                     :label="$t('profile.bio')"
@@ -94,7 +96,7 @@
                     data-test="profile-input-bio"
                   />
                 </div>
-                <div class="row q-pa-md">
+                <div class="profile-field">
                   <div class="profile-select-field">
                     <label class="ui-input__label">{{
                       $t('profile.accountType')
@@ -116,7 +118,7 @@
                 </div>
                 <div
                   v-if="internalAccountType === 1 || internalAccountType === 2"
-                  class="row q-pa-md"
+                  class="profile-field"
                 >
                   <div class="profile-select-field">
                     <label class="ui-input__label">{{
@@ -155,7 +157,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="q-pa-md">
+                <div class="profile-field">
                   <div class="row items-center justify-between q-mb-sm">
                     <span class="text-subtitle2 text-weight-medium">{{
                       $t('profile.links')
@@ -221,105 +223,110 @@
                   </div>
                 </div>
               </div>
-              <div class="col-12 col-sm-4 q-pa-md profile-avatar-col">
-                <div
-                  class="row items-center justify-between no-wrap bg-primary text-white shadow-2 profile-avatar-toolbar"
-                  style="border-radius: 10px 10px 0px 0px"
-                >
-                  <div
-                    class="profile-avatar-title"
-                    data-test="profile-upload-avatar-title"
-                  >
-                    {{ $t('profile.uploadAvatar') }}
-                  </div>
-                  <UiInput
-                    ref="filePicker"
-                    v-model="avatarPath"
-                    type="file"
-                    accept="image/*"
-                    filled
-                    class="q-sr-only"
-                    data-test="profile-avatar-file-input"
+              <div class="profile-avatar-col">
+                <UiInput
+                  ref="filePicker"
+                  v-model="avatarPath"
+                  type="file"
+                  accept="image/*"
+                  filled
+                  class="q-sr-only"
+                  data-test="profile-avatar-file-input"
+                />
+                <img
+                  :src="internalAvatar"
+                  :alt="$t('profile.avatarPreview')"
+                  class="profile-avatar-img"
+                />
+                <div class="row justify-center">
+                  <UiButton
+                    flat
+                    round
+                    icon="navigate_before"
+                    :aria-label="$t('a11y.previousAvatar')"
+                    @click="cycleAvatarLeft"
                   />
                   <UiButton
                     flat
                     round
-                    dense
-                    text-color="white"
-                    icon="add_a_photo"
-                    :aria-label="$t('a11y.choosePhoto')"
-                    data-test="profile-choose-avatar-btn"
-                    @click="chooseAvatar"
+                    icon="navigate_next"
+                    :aria-label="$t('a11y.nextAvatar')"
+                    @click="cycleAvatarRight"
                   />
                 </div>
-                <div>
-                  <img
-                    :src="internalAvatar"
-                    :alt="$t('profile.uploadAvatar')"
-                    class="profile-avatar-img cursor-pointer"
-                    @click="chooseAvatar"
-                  />
-                  <div class="text-center">
-                    <UiButton
-                      flat
-                      icon="navigate_before"
-                      :aria-label="$t('a11y.previousAvatar')"
-                      @click="cycleAvatarLeft"
-                    />
-                    <UiButton
-                      flat
-                      icon="navigate_next"
-                      :aria-label="$t('a11y.nextAvatar')"
-                      @click="cycleAvatarRight"
-                    />
-                  </div>
-                  <div class="q-mt-sm text-center">
-                    <UiButton
-                      outline
-                      color="primary"
-                      icon="qr_code_2"
-                      :label="$t('profileDialog.viewIdentityQr')"
-                      class="full-width"
-                      data-test="profile-quick-qr-btn"
-                      @click="tab = 'identity'"
-                    />
-                  </div>
-                </div>
+                <UiButton
+                  outline
+                  color="primary"
+                  icon="add_a_photo"
+                  :label="$t('profile.uploadAvatar')"
+                  data-test="profile-choose-avatar-btn"
+                  @click="chooseAvatar"
+                />
               </div>
             </div>
           </div>
 
           <div
-            v-show="tab === 'identity'"
-            class="profile-tab-panel q-pa-md"
-            data-panel="identity"
-            data-test="profile-panel-identity"
+            v-show="tab !== 'profile'"
+            id="profile-share-panel"
+            role="tabpanel"
+            :aria-labelledby="
+              tab === 'receive' ? 'profile-receive-tab' : 'profile-contact-tab'
+            "
+            class="profile-tab-panel"
+            :data-panel="tab === 'receive' ? 'receive' : 'identity'"
+            :data-test="
+              tab === 'receive'
+                ? 'profile-panel-receive'
+                : 'profile-panel-identity'
+            "
           >
             <div class="identity-layout">
-              <div class="identity-qr-column text-center">
+              <div
+                v-if="sharingAddress || (tab === 'receive' && receiveLoading)"
+                class="identity-qr-column text-center"
+              >
                 <div
                   class="identity-qr-card q-pa-md bg-white rounded-borders shadow-2 inline-block"
                   data-test="profile-identity-qr-container"
                 >
                   <qrcode-vue
-                    v-if="resolvedIdentityAddress"
-                    :value="resolvedIdentityAddress"
+                    v-if="sharingAddress"
+                    :value="sharingAddress"
                     :size="240"
                     level="H"
-                    data-test="profile-identity-qr"
+                    :data-test="
+                      tab === 'receive'
+                        ? 'profile-receive-qr'
+                        : 'profile-identity-qr'
+                    "
                   />
-                  <UiSkeleton v-else class="identity-qr-placeholder" square />
+                  <UiSkeleton
+                    v-else-if="tab === 'identity' || receiveLoading"
+                    class="identity-qr-placeholder"
+                    square
+                  />
                 </div>
                 <div class="text-caption profile-muted-text q-mt-sm">
-                  {{ $t('profileDialog.scanPrompt') }}
+                  {{
+                    tab === 'receive'
+                      ? $t('profileDialog.receiveScanPrompt', {
+                          currency: stampCurrency.unit,
+                        })
+                      : $t('profileDialog.scanPrompt')
+                  }}
                 </div>
               </div>
               <div class="identity-details">
-                <div class="text-h5 text-weight-bold text-primary q-mb-xs">
+                <div v-if="tab === 'identity'" class="text-h6 q-mb-xs">
                   {{ internalName || $t('profile.unnamed') }}
                 </div>
                 <div
-                  v-if="internalUsername"
+                  v-if="
+                    tab === 'identity' &&
+                    internalUsername &&
+                    internalUsername !== internalName
+                  "
                   class="text-subtitle1 profile-muted-text q-mb-md"
                 >
                   {{ internalUsername }}
@@ -327,14 +334,36 @@
 
                 <div class="q-mb-md">
                   <div class="text-subtitle2 text-weight-medium q-mb-xs">
-                    {{ $t('profileDialog.identityAddressLabel') }}
+                    {{
+                      tab === 'receive'
+                        ? $t('profileDialog.receiveAddress', {
+                            currency: stampCurrency.unit,
+                          })
+                        : $t('profileDialog.identityAddressLabel')
+                    }}
                   </div>
                   <UiInput
                     outlined
                     readonly
-                    :model-value="resolvedIdentityAddress"
+                    :model-value="sharingAddress"
+                    :placeholder="
+                      tab === 'receive' && !receiveLoading
+                        ? $t('profileDialog.receiveUnavailable')
+                        : undefined
+                    "
+                    :aria-label="
+                      tab === 'receive'
+                        ? $t('profileDialog.receiveAddress', {
+                            currency: stampCurrency.unit,
+                          })
+                        : $t('profileDialog.identityAddressLabel')
+                    "
                     class="identity-address-input"
-                    data-test="profile-identity-address-input"
+                    :data-test="
+                      tab === 'receive'
+                        ? 'profile-receive-address-input'
+                        : 'profile-identity-address-input'
+                    "
                   >
                     <template #append>
                       <UiButton
@@ -344,52 +373,17 @@
                         icon="content_copy"
                         color="primary"
                         :aria-label="$t('a11y.copyAddress')"
-                        :disable="!resolvedIdentityAddress"
-                        data-test="profile-copy-identity-btn"
-                        @click="copyIdentityAddress"
+                        :disable="!sharingAddress"
+                        :data-test="
+                          tab === 'receive'
+                            ? 'profile-copy-receive-btn'
+                            : 'profile-copy-identity-btn'
+                        "
+                        @click="copySharingAddress"
                       />
                     </template>
                   </UiInput>
-                  <div class="text-caption profile-muted-text q-mt-xs">
-                    {{ $t('profileDialog.identityExplanation') }}
-                  </div>
                 </div>
-
-                <UiCard
-                  flat
-                  bordered
-                  class="q-pa-sm app-banner--neutral identity-explainer-card"
-                  data-test="profile-identity-explainer-card"
-                >
-                  <div class="row items-center no-wrap">
-                    <UiIcon
-                      name="account_balance_wallet"
-                      color="primary"
-                      size="md"
-                      class="q-mr-sm"
-                    />
-                    <div class="identity-explainer-text">
-                      <div class="text-caption text-weight-bold">
-                        {{ $t('profileDialog.receiveVsIdentityTitle') }}
-                      </div>
-                      <div class="text-caption identity-explainer-body">
-                        {{ $t('profileDialog.receiveVsIdentityBody') }}
-                      </div>
-                    </div>
-                  </div>
-                  <div class="row justify-end q-mt-xs">
-                    <UiButton
-                      flat
-                      dense
-                      no-caps
-                      color="primary"
-                      icon-right="arrow_forward"
-                      :label="$t('profileDialog.goToWallet')"
-                      data-test="profile-goto-wallet"
-                      @click="navigateToWallet"
-                    />
-                  </div>
-                </UiCard>
               </div>
             </div>
           </div>
@@ -406,7 +400,6 @@ import { copyToClipboard } from 'src/utils/clipboard'
 
 import {
   UiButton,
-  UiCard,
   UiIcon,
   UiInput,
   UiSelect,
@@ -419,12 +412,10 @@ import { normalizedProfileName, profileNameRule } from '../utils/profile-name'
 import { defaultAvatars } from '../utils/constants'
 import { resizeAndCompressImage, compressAvatarFile } from '../utils/avatar'
 import { validateProfileUsername } from '@frank/wallet/evm-identity'
-import { getOwnCanonicalAddress } from '../utils/own-address'
+import { useReactiveOwnCanonicalAddress } from '../utils/own-address'
+import { useStampReceiveAddress } from '../composables/useStampReceiveAddress'
 import { addressCopiedNotify, errorNotify } from '../utils/notifications'
-import { isNarrowWidth } from '../utils/layout'
-import { getEffectiveScreenWidth } from '../utils/mobile-viewport-scale'
 import { navigationIdle, navigationPending } from '../utils/navigation'
-import { useBreakpoints } from '../utils/platform'
 
 export type ProfileLinkItem = {
   type: string
@@ -432,15 +423,14 @@ export type ProfileLinkItem = {
   label?: string
 }
 
-function profileTabFromQuery(tab: unknown): 'profile' | 'identity' {
-  return tab === 'identity' ? 'identity' : 'profile'
+function profileTabFromQuery(tab: unknown): 'profile' | 'identity' | 'receive' {
+  return tab === 'identity' || tab === 'receive' ? tab : 'profile'
 }
 
 export default defineComponent({
   components: {
     QrcodeVue,
     UiButton,
-    UiCard,
     UiIcon,
     UiInput,
     UiSelect,
@@ -450,11 +440,18 @@ export default defineComponent({
   setup() {
     const filePicker = ref<InstanceType<typeof UiInput> | null>(null)
     const chooseAvatar = (event: Event) => filePicker.value?.pickFiles(event)
-    const breakpoints = useBreakpoints()
+    const {
+      address: receiveAddress,
+      loading: receiveLoading,
+      stampCurrency,
+    } = useStampReceiveAddress()
     return {
       filePicker,
       chooseAvatar,
-      screenWidth: breakpoints.width,
+      receiveAddress,
+      receiveLoading,
+      stampCurrency,
+      ownIdentityAddress: useReactiveOwnCanonicalAddress(),
     }
   },
   props: {
@@ -522,7 +519,6 @@ export default defineComponent({
   ],
   data() {
     return {
-      splitterSize: 168,
       internalAvatar: this.avatar,
       internalBio: this.bio,
       internalName: this.name,
@@ -532,7 +528,6 @@ export default defineComponent({
         ? JSON.parse(JSON.stringify(this.links))
         : []) as ProfileLinkItem[],
       internalAcceptancePrice: this.acceptancePrice,
-      internalIdentityAddress: this.identityAddress,
       internalAccountType: this.accountType ?? 0,
       internalBotRole: this.botRole,
       avatarPath: null as File | null,
@@ -543,21 +538,26 @@ export default defineComponent({
     }
   },
   computed: {
-    isDesktopLayout(): boolean {
-      const rawWidth =
-        typeof this.screenWidth === 'number' && this.screenWidth > 0
-          ? this.screenWidth
-          : typeof window !== 'undefined'
-          ? window.innerWidth
-          : 1024
-      return (
-        !isNarrowWidth(getEffectiveScreenWidth(rawWidth)) && rawWidth >= 600
-      )
-    },
     tabItems(): UiTabItem[] {
       return [
-        { value: 'profile', label: this.$t('profileDialog.profile') },
-        { value: 'identity', label: this.$t('profileDialog.identityQr') },
+        {
+          value: 'profile',
+          label: this.$t('profileDialog.editProfile'),
+          id: 'profile-edit-tab',
+          ariaControls: 'profile-edit-panel',
+        },
+        {
+          value: 'identity',
+          label: this.$t('profileDialog.identityQr'),
+          id: 'profile-contact-tab',
+          ariaControls: 'profile-share-panel',
+        },
+        {
+          value: 'receive',
+          label: this.$t('profileDialog.stampWallet'),
+          id: 'profile-receive-tab',
+          ariaControls: 'profile-share-panel',
+        },
       ]
     },
     /** Under the username field: what the account holds on the relay, when that differs from
@@ -571,8 +571,10 @@ export default defineComponent({
       }
       return this.$t('profile.usernameHint')
     },
-    resolvedIdentityAddress(): string {
-      return this.identityAddress || this.internalIdentityAddress
+    sharingAddress(): string {
+      return this.tab === 'receive'
+        ? this.receiveAddress
+        : this.identityAddress || this.ownIdentityAddress || ''
     },
     accountTypeOptions(): UiSelectOption[] {
       return [
@@ -683,20 +685,15 @@ export default defineComponent({
         (this.defaultAvatarIndex + 1) % defaultAvatars.length
       this.selectLocalAvatar(defaultAvatars[this.defaultAvatarIndex])
     },
-    async copyIdentityAddress() {
-      if (!this.resolvedIdentityAddress) return
+    async copySharingAddress() {
+      if (!this.sharingAddress) return
       try {
-        await copyToClipboard(this.resolvedIdentityAddress)
+        await copyToClipboard(this.sharingAddress)
         addressCopiedNotify()
       } catch (err) {
         errorNotify(err, {
           fallbackKey: 'receiveBitcoinDialog.unableCopyAddress',
         })
-      }
-    },
-    navigateToWallet() {
-      if (this.$router) {
-        void this.$router.push('/wallet')
       }
     },
   },
@@ -718,8 +715,8 @@ export default defineComponent({
       if (!route || route.path !== '/profile') return
       if (profileTabFromQuery(route.query.tab) === value) return
       const query = { ...route.query }
-      if (value === 'identity') query.tab = value
-      else delete query.tab
+      if (value === 'profile') delete query.tab
+      else query.tab = value
       void this.$router.replace({ path: route.path, query, hash: route.hash })
     },
     'internalName'(value: string) {
@@ -807,13 +804,6 @@ export default defineComponent({
     if (!this.avatar) {
       this.selectLocalAvatar(defaultAvatars[this.defaultAvatarIndex])
     }
-    if (!this.internalIdentityAddress) {
-      void getOwnCanonicalAddress().then(addr => {
-        if (addr) {
-          this.internalIdentityAddress = addr
-        }
-      })
-    }
   },
 })
 </script>
@@ -830,43 +820,23 @@ export default defineComponent({
   overflow: hidden;
 }
 
-.profile-splitter {
+.profile-layout {
   display: flex;
-  flex-wrap: nowrap;
   flex: 1 1 0%;
-  min-width: 0;
-  max-width: 100%;
+  flex-direction: column;
   min-height: 0;
 }
 
-.profile-splitter--horizontal {
-  flex-direction: column;
-}
-
-.profile-splitter__before {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
-  background: var(--q-color-background);
-  border-right: 1px solid
-    color-mix(in srgb, var(--q-color-text) 12%, transparent);
-}
-
-.profile-splitter--horizontal .profile-splitter__before {
-  width: 100%;
-  height: auto;
-  border-right: none;
+.profile-navigation {
   border-bottom: 1px solid
     color-mix(in srgb, var(--q-color-text) 12%, transparent);
 }
 
-.profile-splitter__after {
-  flex: 1 1 0%;
-  min-width: 0;
+.profile-content {
+  flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
+  overflow: auto;
+  container-type: inline-size;
 }
 
 .profile-tab-panels {
@@ -878,8 +848,33 @@ export default defineComponent({
 }
 
 .profile-tab-panel {
-  padding-bottom: 24px;
+  box-sizing: border-box;
+  max-width: 900px;
+  margin-inline: auto;
+  padding: clamp(16px, 4cqi, 32px);
   background: var(--q-color-background);
+}
+
+.profile-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(144px, 29cqi, 208px);
+  gap: clamp(16px, 4cqi, 32px);
+  align-items: start;
+}
+
+.profile-fields-col {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.profile-field {
+  min-width: 0;
+}
+
+.profile-avatar-col {
+  display: grid;
+  gap: 8px;
 }
 
 .profile-select-field {
@@ -895,6 +890,7 @@ export default defineComponent({
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
+  border-radius: 12px;
 }
 
 .identity-address-input {
@@ -922,9 +918,9 @@ export default defineComponent({
 .identity-layout {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: start;
   justify-content: center;
-  gap: 24px;
+  gap: clamp(16px, 4cqi, 32px);
   min-width: 0;
 }
 
@@ -996,7 +992,7 @@ export default defineComponent({
   justify-content: center;
 }
 
-@media (max-width: 599px) {
+@container (max-width: 690px) {
   .profile-link-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -1007,98 +1003,35 @@ export default defineComponent({
   }
 }
 
-.profile-avatar-toolbar {
-  min-height: 48px;
-  padding: 6px 12px;
-  gap: 8px;
-}
-
-.profile-avatar-title {
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 1.25;
-  padding: 0;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-}
-
 .profile-tabs {
-  width: 100%;
+  padding-inline: clamp(6px, 3vw, 24px);
 }
 
 .profile-tabs :deep(.ui-tabs__trigger) {
-  width: 100%;
-  padding: 8px 14px;
+  min-width: 0;
+  padding-inline: clamp(6px, 2vw, 14px);
 }
 
 .profile-tab-trigger {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .profile-tab-label {
   white-space: normal;
-  text-align: center;
+  text-align: left;
   line-height: 1.25;
 }
 
-.identity-explainer-text {
-  min-width: 0;
-}
-
-.identity-explainer-body {
-  opacity: 0.85;
-}
-
-@media (max-width: 800px) {
-  .profile-splitter {
-    flex-direction: column;
-  }
-  .profile-splitter__before {
-    height: auto !important;
-    width: 100% !important;
-    border-right: none;
-    border-bottom: 1px solid
-      color-mix(in srgb, var(--q-color-text) 12%, transparent);
-  }
+@container (max-width: 520px) {
   .profile-edit-row {
-    flex-direction: column;
-    flex-wrap: nowrap;
+    grid-template-columns: minmax(0, 1fr);
   }
   .profile-avatar-col {
-    order: -1;
-    width: 100%;
-    max-width: 360px;
-    margin: 0 auto;
-  }
-  .profile-fields-col {
-    width: 100%;
-    max-width: 100%;
-  }
-  .identity-layout {
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 16px;
-  }
-  .identity-qr-column {
-    flex: 0 0 auto;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-  .identity-details {
-    flex: 0 0 auto;
-    width: 100%;
-    text-align: center;
-  }
-  .identity-details :deep(.ui-card),
-  .identity-details .q-mb-md {
-    text-align: left;
+    grid-row: 1;
+    width: min(100%, 180px);
+    justify-self: center;
   }
 }
 </style>

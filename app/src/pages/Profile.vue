@@ -74,16 +74,12 @@
               @click="cancel"
             />
             <UiButton
-              :label="
-                identical
-                  ? $t('profileDialog.republish')
-                  : $t('profileDialog.update')
-              "
+              :label="$t('profileDialog.update')"
               color="primary"
               unelevated
               no-caps
               data-test="profile-update"
-              :disable="profileUnchecked"
+              :disable="profileUnchecked || savingProfile"
               @click="updateRelayData"
             />
           </UiCardActions>
@@ -278,8 +274,9 @@ export default defineComponent({
     },
     showEditActions(): boolean {
       const childTab = this.profileEditor?.tab
-      if (childTab) return childTab !== 'identity'
-      return this.$route?.query?.tab !== 'identity'
+      if (childTab) return childTab === 'profile'
+      const tab = this.$route?.query?.tab
+      return tab !== 'identity' && tab !== 'receive'
     },
     /** The relay has not answered for this account's published profile yet. An edit saved now
      * would replace a profile this device has not seen, so saving waits (see own-profile.ts). */
@@ -340,25 +337,6 @@ export default defineComponent({
           acceptancePrice: this.acceptancePrice,
         },
       }
-    },
-    identical(): boolean {
-      const currentProfile = this.storedRelayData.profile
-      const currentInbox = this.storedRelayData.inbox
-      const currentLinksJson = JSON.stringify(currentProfile.links ?? [])
-      const newLinksJson = JSON.stringify(
-        (this.links ?? []).filter(l => l.url && l.url.trim().length > 0),
-      )
-      return (
-        (currentProfile.name ?? '') === (this.name ?? '') &&
-        (currentProfile.username ?? '') === (this.username ?? '') &&
-        (currentProfile.location ?? '') === (this.location ?? '') &&
-        (currentProfile.bio ?? '') === (this.bio ?? '') &&
-        (currentProfile.avatar ?? '') === (this.avatar ?? '') &&
-        (currentProfile.accountType ?? 0) === (this.accountType ?? 0) &&
-        (currentProfile.botRole ?? undefined) === (this.botRole ?? undefined) &&
-        currentLinksJson === newLinksJson &&
-        (currentInbox.acceptancePrice ?? 0) === (this.acceptancePrice ?? 0)
-      )
     },
   },
   watch: {

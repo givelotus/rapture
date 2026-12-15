@@ -6,12 +6,19 @@ import { createPinia, setActivePinia } from 'pinia'
 jest.mock('../../adapters/level-utxo-store', () => ({
   store: Promise.resolve({}),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(() =>
-    Promise.resolve({ identity: { displayAddress: '0x0' } }),
-  ),
+jest.mock('src/utils/own-address', () => ({
+  useReactiveOwnCanonicalAddress: () => ({ value: '0xContactIdentity' }),
 }))
-jest.mock('./ContactCard.vue', () => ({ template: '<div />' }))
+jest.mock('src/composables/useStampReceiveAddress', () => ({
+  useStampReceiveAddress: () => ({
+    address: jest.requireActual('vue').ref('txpi1StampReceive'),
+  }),
+}))
+jest.mock('./ContactCard.vue', () => ({
+  name: 'ContactCard',
+  props: ['address', 'receiveAddress'],
+  template: '<div />',
+}))
 
 const mockRouterPush = jest.fn()
 const mockRouterReplace = jest.fn()
@@ -85,6 +92,14 @@ describe('SettingsPanel wallet-action split (#399)', () => {
     expect(wrapper.text()).not.toContain('SettingPanel.showSeed')
     expect(wrapper.text()).not.toContain('SettingPanel.newContact')
     expect(wrapper.text()).not.toContain('SettingPanel.contacts')
+    wrapper.unmount()
+  })
+
+  it('passes the active Stamp receive address to the settings card', () => {
+    const { wrapper } = mountPanel()
+    expect(
+      wrapper.getComponent({ name: 'ContactCard' }).props('receiveAddress'),
+    ).toBe('txpi1StampReceive')
     wrapper.unmount()
   })
 
