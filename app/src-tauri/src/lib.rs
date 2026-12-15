@@ -299,10 +299,13 @@ mod config_tests {
 
         assert_eq!(base["identifier"], "im.rapture");
         assert_eq!(base["build"]["frontendDist"], "../dist/spa");
+        assert_eq!(base["app"]["windows"][0]["create"], false);
         assert_eq!(rapture["productName"], "Rapture");
         assert_eq!(rapture["identifier"], "im.rapture");
+        assert!(rapture["app"]["windows"].is_null());
         assert_eq!(frank["productName"], "Frank");
         assert_eq!(frank["identifier"], "org.cashweb.stamp");
+        assert!(frank["app"]["windows"].is_null());
         assert_eq!(
             store["bundle"]["macOS"]["entitlements"],
             "entitlements.store.plist"

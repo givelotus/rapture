@@ -2,14 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Frank",
   "identifier": "org.cashweb.stamp",
-  "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Frank"
-      }
-    ]
-  },
   "bundle": {
     "icon": [
       "icons/frank/32x32.png",
