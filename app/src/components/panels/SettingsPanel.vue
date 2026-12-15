@@ -8,7 +8,8 @@
     data-test="settings-panel"
   >
     <contact-card
-      :address="myAddress"
+      :address="myAddress ?? ''"
+      :receive-address="receiveAddress"
       :name="profile.name"
       :bio="profile.bio"
       :avatar="profile.avatar"
@@ -102,13 +103,7 @@
 </template>
 
 <script lang="ts">
-import {
-  computed,
-  defineComponent,
-  getCurrentInstance,
-  onMounted,
-  ref,
-} from 'vue'
+import { computed, defineComponent, getCurrentInstance } from 'vue'
 import { useRouter } from 'vue-router'
 import { useBreakpoints } from 'src/utils/platform'
 
@@ -116,7 +111,8 @@ import ContactCard from './ContactCard.vue'
 import OwnProfileUncheckedNotice from '../OwnProfileUncheckedNotice.vue'
 import { useProfileStore } from 'src/stores/my-profile'
 import { storeToRefs } from 'pinia'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useStampReceiveAddress } from 'src/composables/useStampReceiveAddress'
+import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
 import { getBrandDocsUrl } from 'src/config/brand'
 import { isNarrowWidth } from '../../utils/layout'
 import {
@@ -151,7 +147,8 @@ export default defineComponent({
   setup(props, { emit }) {
     const myProfile = useProfileStore()
     const { profile, inbox } = storeToRefs(myProfile)
-    const myAddress = ref('')
+    const myAddress = useReactiveOwnCanonicalAddress()
+    const { address: receiveAddress } = useStampReceiveAddress()
     const router = useRouter()
     const breakpoints = useBreakpoints()
     const instance = getCurrentInstance()
@@ -207,14 +204,6 @@ export default defineComponent({
 
     const docsUrl = getBrandDocsUrl()
 
-    onMounted(async () => {
-      try {
-        myAddress.value = (await useActiveWallet()).identity.displayAddress
-      } catch {
-        // The setup route may render this panel before a seed exists.
-      }
-    })
-
     const drawerOpenModel = computed({
       get: () => props.drawerOpen,
       set: (value: boolean) => emit('update:drawerOpen', value),
@@ -224,6 +213,7 @@ export default defineComponent({
       profile,
       inbox,
       myAddress,
+      receiveAddress,
       openSettings,
       openPairDevice,
       openBackup,

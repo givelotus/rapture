@@ -2209,7 +2209,7 @@ export const rawFrFR = {
       'Plafond maximal du portefeuille chaud ({unit})',
     coldVaultMaxHotBalanceHint:
       'Par défaut : 1 500 {unit} (~150 AVU, déclenchement avec hystérésis +20 % à 1 800 {unit})',
-    profileRowCaption: 'Profil, identité et QR',
+    profileRowCaption: 'Modifier et partager votre profil',
     invalidRefreshInterval: 'Saisissez un nombre de minutes supérieur à 0.',
     invalidNotificationFeeThreshold:
       'Saisissez un montant égal ou supérieur à 0.',
@@ -2231,6 +2231,7 @@ export const rawFrFR = {
     bio: 'Biographie',
     bioHint: 'Courte biographie telle que vue par vos correspondants',
     uploadAvatar: 'Télécharger un avatar',
+    avatarPreview: 'Photo de profil',
     username: 'Identifiant',
     usernameHint:
       'Identifiant unique (3 à 32 caractères, lettres minuscules, chiffres, tirets, tirets bas)',
@@ -2329,10 +2330,15 @@ export const rawFrFR = {
     close: 'Fermer',
   },
   profileDialog: {
+    receiveUnavailable: 'Adresse indisponible',
+    receiveScanPrompt: 'Scannez pour m’envoyer des {currency}.',
+    receiveAddress: 'Recevoir des {currency}',
+    stampWallet: 'Portefeuille de timbres',
+    editProfile: 'Modifier le profil',
     accountChanged:
       'Votre compte a changé. Rouvrez le profil avant de l’enregistrer.',
     cancel: 'Annuler',
-    update: 'Mettre à jour',
+    update: 'Enregistrer le profil',
     republish: 'Republier',
     avatarTooLarge:
       "L'image de votre avatar est trop volumineuse, choisissez-en une plus petite.",
@@ -2340,12 +2346,12 @@ export const rawFrFR = {
     pushingProfile: 'Envoi du nouveau profil...',
     profile: 'Profil',
     savedNotification: 'Profil mis à jour',
-    identityQr: 'Identité et QR',
+    identityQr: 'QR de contact',
     viewIdentityQr: 'Partager / QR ami',
     identityHeading: 'Votre identité Frank',
     identitySubheading:
       'Partagez ce code QR ou cette adresse avec vos amis pour qu’ils vous ajoutent à leurs contacts et vous envoient des messages chiffrés.',
-    identityAddressLabel: 'Adresse d’identité (messagerie et contacts)',
+    identityAddressLabel: 'Adresse de contact',
     identityExplanation:
       'Cette adresse canonique est publiée sur le serveur relais. Vos amis ajoutent cette adresse pour démarrer une conversation chiffrée de bout en bout avec vous.',
     receiveVsIdentityTitle: 'Adresse d’identité vs adresse de réception',
@@ -2354,7 +2360,7 @@ export const rawFrFR = {
     receiveAddressHint:
       'Besoin de recevoir des pièces ou jetons ? Votre adresse de réception est gérée dans votre portefeuille.',
     goToWallet: 'Aller au portefeuille',
-    scanPrompt: 'Scannez pour ajouter comme contact sur Frank',
+    scanPrompt: 'Scannez avec Rapture pour m’ajouter à vos contacts.',
   },
   seedPhraseDialog: {
     close: 'Fermer',

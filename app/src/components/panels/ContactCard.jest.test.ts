@@ -1,11 +1,12 @@
 /** @jest-environment jsdom */
 import { shallowMount } from '@vue/test-utils'
 
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: { parseAddress: () => null, formatAddress: (a: string) => a },
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: jest.fn(async () => undefined),
 }))
 
 import ContactCard from './ContactCard.vue'
+import { copyToClipboard } from 'src/utils/clipboard'
 
 it('opening the profile only reports the tap; the owner decides where it goes', async () => {
   const push = jest.fn()
@@ -32,11 +33,12 @@ it('opening the profile only reports the tap; the owner decides where it goes', 
   expect(push).not.toHaveBeenCalled()
 })
 
-it('uses theme-aware light/dark surface and avoids nested interactive controls (#2187)', () => {
+it('uses theme-aware light/dark surface and keeps the Stamp address copy outside the profile button', async () => {
   const wrapper = shallowMount(ContactCard, {
     props: {
       name: 'Ada',
       address: '0x1111111111111111111111111111111111111111',
+      receiveAddress: 'txpi1profiletest',
     },
     global: {
       mocks: { $t: (key: string) => key },
@@ -73,6 +75,13 @@ it('uses theme-aware light/dark surface and avoids nested interactive controls (
 
   const copyBtn = wrapper.get('[data-test="contact-card-copy-address"]')
   expect(copyBtn.attributes('aria-label')).toBe('a11y.copyAddress')
+  expect(card.text()).toContain('txpi1profiletest')
+  await copyBtn.trigger('click')
+  expect(copyToClipboard).toHaveBeenCalledWith('txpi1profiletest')
+  await wrapper.setProps({ receiveAddress: '' })
+  expect(wrapper.find('[data-test="contact-card-copy-address"]').exists()).toBe(
+    false,
+  )
   expect(wrapper.get('img').attributes('alt')).toBe('')
   wrapper.unmount()
 })

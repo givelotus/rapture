@@ -2151,7 +2151,7 @@ export const rawEnUS = {
     coldVaultMaxHotBalanceLabel: 'Max Hot-Wallet Float Ceiling ({unit})',
     coldVaultMaxHotBalanceHint:
       'Default: 1,500 {unit} (~150 AVU, +20% hysteresis trigger at 1,800 {unit})',
-    profileRowCaption: 'Profile, Identity & QR',
+    profileRowCaption: 'Edit and share your profile',
     invalidRefreshInterval: 'Enter a number of minutes greater than 0.',
     invalidNotificationFeeThreshold: 'Enter an amount of 0 or more.',
   },
@@ -2171,6 +2171,7 @@ export const rawEnUS = {
     bio: 'Bio',
     bioHint: 'Short biography displayed to others',
     uploadAvatar: 'Upload Avatar',
+    avatarPreview: 'Profile photo',
     username: 'Username',
     usernameHint:
       'Unique handle (3–32 characters, lowercase letters, numbers, hyphens, underscores)',
@@ -2266,21 +2267,26 @@ export const rawEnUS = {
     close: 'Close',
   },
   profileDialog: {
+    receiveUnavailable: 'Address unavailable',
+    receiveScanPrompt: 'Scan to send me {currency}.',
+    receiveAddress: 'Receive {currency}',
+    stampWallet: 'Stamp wallet',
+    editProfile: 'Edit profile',
     accountChanged: 'Your account changed. Reopen the profile before saving.',
     cancel: 'Cancel',
-    update: 'Update',
+    update: 'Save profile',
     republish: 'Re-publish',
     avatarTooLarge: 'Profile avatar is too large, select a smaller image.',
     unableContactRelay: 'Unable to contact relay server.',
     pushingProfile: 'Pushing new Profile...',
     profile: 'Profile',
     savedNotification: 'Profile updated',
-    identityQr: 'Identity & QR',
+    identityQr: 'Contact QR',
     viewIdentityQr: 'Share / Friend QR',
     identityHeading: 'Your Frank Identity',
     identitySubheading:
       'Share this QR code or address with friends so they can add you to their contacts and send encrypted messages.',
-    identityAddressLabel: 'Identity Address (for messaging & contacts)',
+    identityAddressLabel: 'Contact address',
     identityExplanation:
       'This canonical address is published to the directory relay. Friends add this address to start end-to-end encrypted direct chats with you.',
     receiveVsIdentityTitle: 'Identity Address vs Receive Address',
@@ -2289,7 +2295,7 @@ export const rawEnUS = {
     receiveAddressHint:
       'Need to receive coins or tokens instead? Your Receive Address is managed in your Wallet.',
     goToWallet: 'Go to Wallet',
-    scanPrompt: 'Scan to add as a contact on Frank',
+    scanPrompt: 'Scan with Rapture to add me as a contact.',
   },
   seedPhraseDialog: {
     seedPhrase: 'Recovery Phrase',
