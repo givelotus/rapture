@@ -459,6 +459,16 @@ export function getDefaultRelayBaseUrl(): string {
   if (
     typeof window !== "undefined" &&
     window.location &&
+    (window.location.protocol === "tauri:" ||
+      window.location.hostname === "tauri.localhost")
+  ) {
+    return configured
+      ? normalizeSignetRelayUrl(configured.replace(/\/+$/, ""))
+      : "https://relay.rapture.im";
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.location &&
     window.location.origin &&
     ["http:", "https:"].includes(window.location.protocol)
   ) {

@@ -84,6 +84,9 @@ const env = {
   ...process.env,
   APP_BRAND: brand,
   APP_MODE: 'spa',
+  QCLI_MONAD_RELAY_BASE_URL:
+    process.env.QCLI_MONAD_RELAY_BASE_URL ||
+    (brand === 'rapture' ? 'https://relay.rapture.im' : ''),
 }
 
 const tauriSubcommand = isDev ? 'dev' : 'build'
