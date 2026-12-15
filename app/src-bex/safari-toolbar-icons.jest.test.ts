@@ -57,7 +57,7 @@ it.each(['frank', 'plainspoken', 'signet', 'rapture'])(
   },
 )
 
-it.each(['frank', 'plainspoken'])(
+it.each(['frank', 'plainspoken', 'rapture'])(
   'brand %s publishes every icon each extension manifest names',
   brand => {
     const published = brands[brand].publicIcons as Record<string, string>
@@ -67,6 +67,30 @@ it.each(['frank', 'plainspoken'])(
         expect(fs.existsSync(path.join(ASSETS, published[icon]))).toBe(true)
       }
     }
+  },
+)
+
+it.each(generator.SIZES as number[])(
+  'rapture publishes an exact-dimension %ipx transparent coloured Safari toolbar icon',
+  size => {
+    const published = brands.rapture.publicIcons as Record<string, string>
+    const key = `icons/extension-safari-${size}x${size}.png`
+    const filePath = path.join(ASSETS, published[key])
+    const image = generator.decodeRgbaPng(fs.readFileSync(filePath))
+    expect([image.width, image.height]).toEqual([size, size])
+    let transparent = 0
+    let coloured = 0
+    for (let i = 0; i < image.rgba.length; i += 4) {
+      const a = image.rgba[i + 3]
+      if (a === 0) {
+        transparent++
+        continue
+      }
+      const [r, g, b] = image.rgba.subarray(i, i + 3)
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 50) coloured++
+    }
+    expect(transparent).toBeGreaterThan(0)
+    expect(coloured).toBeGreaterThan(0)
   },
 )
 

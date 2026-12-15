@@ -113,7 +113,16 @@ def check(base_url):
         '/docs/cbor/spec': b'Deterministic CBOR',
         '/docs/sdks/cashweb': b'Client SDK for Relays, Direct Messaging, and Directory Registry',
     }
-    assert set(expected_copy) | {'https://app.rapture.im/'} <= homepage.links
+    assert set(expected_copy) | {'https://app.rapture.im/', '/privacy', '/support'} <= homepage.links
+    for legal_path, expected_snippet in {
+        '/privacy': b'support@chancellor.dev',
+        '/support': b'support@chancellor.dev',
+    }.items():
+        legal_body = get(legal_path, 'text/html')
+        legal_page = Page(legal_body)
+        assert legal_page.canonical == [ORIGIN + legal_path], (legal_path, legal_page.canonical)
+        assert expected_snippet in legal_body, legal_path
+    print('Privacy and support pages verified')
     for path in sorted(docs):
         body = get(path, 'text/html')
         page = Page(body)

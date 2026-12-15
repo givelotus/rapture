@@ -23,7 +23,7 @@ RUN sh /render-social-card.sh /wordmark.png /rapture-social-card.png
 
 FROM ${NGINX_IMAGE}
 COPY marketing/nginx.conf /etc/nginx/nginx.conf
-COPY marketing/index.html marketing/site.css marketing/robots.txt /usr/share/nginx/html/
+COPY marketing/index.html marketing/privacy.html marketing/support.html marketing/site.css marketing/robots.txt /usr/share/nginx/html/
 COPY marketing/well-known/cashweb.json /usr/share/nginx/html/.well-known/cashweb.json
 COPY marketing/well-known/handle.json /usr/share/nginx/html/.well-known/handle.json
 COPY app/src/assets/brand-rapture/icon-512.png /usr/share/nginx/html/mark.png
