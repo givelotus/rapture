@@ -2149,7 +2149,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
                 CborValue::Bytes(commitment.to_vec()),
             ),
         ]);
-        let dm_payload = cbor_map(vec![
+        let mut dm_fields = vec![
             (
                 mf::direct_message_delivery::NETWORK,
                 CborValue::Text(target_network.into()),
@@ -2171,8 +2171,28 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
                     vec![member]
                 }),
             ),
-        ]);
-        let delivery = make_frame(mt::TYPE_DIRECT_MESSAGE_DELIVERY, 1, &dm_payload);
+        ];
+        let schema_version = if value_atoms == 0 {
+            dm_fields.extend([
+                (mf::direct_message_delivery::RECIPIENT, acct(recipient_pk)),
+                (
+                    mf::direct_message_delivery::DLEQ_PROOF,
+                    CborValue::Bytes(proof.clone()),
+                ),
+            ]);
+            2
+        } else {
+            1
+        };
+        let delivery = encode_frame(
+            EnvelopeFields {
+                type_id: mt::TYPE_DIRECT_MESSAGE_DELIVERY,
+                schema_version,
+                min_reader_version: 1,
+            },
+            FramePayload::Value(&cbor_map(dm_fields)),
+        )
+        .unwrap();
         let context = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
             network: target_network,
             sender: None,
