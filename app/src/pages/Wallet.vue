@@ -71,8 +71,6 @@
         class="q-ma-none q-pa-none col full-height overflow-hidden relative-position"
         :style-fn="pageStyle"
       >
-        <!-- The content is held to the viewport width: the tab bar scrolls inside it instead of
-        widening the whole page past a phone's screen. -->
         <UiScrollArea
           class="absolute-full"
           data-scroll-key="wallet"
@@ -100,7 +98,8 @@
                 v-model="activeTab"
                 :items="walletTabItems"
                 decoupled
-                class="wallet-muted wallet-tabs"
+                class="wallet-tabs"
+                :aria-label="$t('walletPanel.tabsLabel')"
                 data-testid="wallet-tabs"
               >
                 <template #trigger="{ item }">
@@ -129,6 +128,8 @@
                 <div
                   v-show="activeTab === 'balance'"
                   role="tabpanel"
+                  id="wallet-panel-balance"
+                  aria-labelledby="wallet-tab-trigger-balance"
                   data-panel="balance"
                   class="q-pa-none"
                 >
@@ -653,6 +654,8 @@
                 <div
                   v-show="activeTab === 'history'"
                   role="tabpanel"
+                  id="wallet-panel-history"
+                  aria-labelledby="wallet-tab-trigger-history"
                   data-panel="history"
                   class="q-pa-none"
                   data-testid="wallet-history-panel"
@@ -702,6 +705,8 @@
                 <div
                   v-show="activeTab === 'swap'"
                   role="tabpanel"
+                  id="wallet-panel-swap"
+                  aria-labelledby="wallet-tab-trigger-swap"
                   data-panel="swap"
                   class="q-pa-none"
                 >
@@ -714,10 +719,15 @@
                 <div
                   v-show="activeTab === 'parity'"
                   role="tabpanel"
+                  id="wallet-panel-parity"
+                  aria-labelledby="wallet-tab-trigger-parity"
                   data-panel="parity"
                   class="q-pa-none"
                 >
-                  <avu-parity-chart :selected-wallet="selectedWallet" />
+                  <avu-parity-chart
+                    :selected-wallet="selectedWallet"
+                    :chain-identifier="walletChainIdentifier ?? selectedWallet"
+                  />
                 </div>
               </div>
             </UiCard>
@@ -1478,12 +1488,18 @@ export default defineComponent({
       transactionExplorerLink,
       displayAmountText,
       pageStyle: viewportPageStyle as UiPageStyleFn,
-      walletTabItems: computed<UiTabItem[]>(() => [
-        { value: 'balance', label: t('walletPanel.tabBalance') },
-        { value: 'history', label: t('walletPanel.tabHistory') },
-        { value: 'swap', label: t('walletPanel.tabSwap') },
-        { value: 'parity', label: t('walletPanel.tabParity') },
-      ]),
+      walletTabItems: computed<UiTabItem[]>(() =>
+        [
+          { value: 'balance', label: t('walletPanel.tabBalance') },
+          { value: 'history', label: t('walletPanel.tabHistory') },
+          { value: 'swap', label: t('walletPanel.tabSwap') },
+          { value: 'parity', label: t('walletPanel.tabParity') },
+        ].map(item => ({
+          ...item,
+          id: `wallet-tab-trigger-${item.value}`,
+          ariaControls: `wallet-panel-${item.value}`,
+        })),
+      ),
       walletTabIcon(value: string): string {
         if (value === 'history') return 'history'
         if (value === 'swap') return 'swap_horiz'
@@ -1506,9 +1522,9 @@ export default defineComponent({
 }
 .wallet-tab-label {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: center;
 }
 .wallet-asset-row {
   display: grid;
@@ -1591,18 +1607,30 @@ export default defineComponent({
 .wallet-tabs {
   max-width: 100%;
   min-width: 0;
+  margin-bottom: 8px;
 }
 
 .wallet-tabs :deep(.ui-tabs__list) {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  padding: 4px;
+  border: 1px solid var(--ui-overlay-border);
+  border-radius: 12px;
+  background: var(--ui-overlay-subtle-bg);
+  overflow: visible;
 }
 
 .wallet-tabs :deep(.ui-tabs__trigger) {
-  flex: 1 1 0%;
   min-width: 0;
+  min-height: 48px;
   padding: 6px;
+}
+
+.wallet-tabs :deep(.ui-tabs__trigger[data-state='active']) {
+  background: var(--ui-overlay-active-bg);
+  border-color: var(--ui-overlay-border-strong);
+  color: var(--ui-overlay-text);
 }
 
 /* The bracket wraps whole under the total instead of breaking in the middle. */
@@ -1659,29 +1687,13 @@ export default defineComponent({
     display: none;
   }
 
-  .wallet-tabs :deep(.ui-tabs__list) {
-    display: flex;
-    width: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
-    flex-wrap: nowrap;
-  }
-
   .wallet-tabs :deep(.ui-tabs__trigger) {
-    flex: 1 1 0% !important;
-    width: auto !important;
-    min-width: 0;
     padding: 6px 4px;
-    white-space: normal;
-    text-align: center;
   }
 
   .wallet-tab-label {
     font-size: 11px;
     line-height: 1.15;
-    white-space: normal;
-    overflow-wrap: break-word;
-    text-align: center;
   }
 }
 </style>

@@ -24,12 +24,17 @@ const t = (key: string) =>
   key.split('.').reduce((value: any, part) => value?.[part], en) ?? key
 
 function mountChart(
-  options: { isDark?: boolean; selectedWallet?: string } = {},
+  options: {
+    isDark?: boolean
+    selectedWallet?: string
+    chainIdentifier?: string
+  } = {},
 ) {
   const isDarkVal = options.isDark ?? false
   return mount(AvuParityChart, {
     props: {
       selectedWallet: options.selectedWallet ?? 'monad',
+      chainIdentifier: options.chainIdentifier,
     },
     global: {
       mocks: {
@@ -247,9 +252,53 @@ describe('selected coin price history', () => {
       'Unavailable',
     )
     expect(wrapper.findAll('[data-test^="chart-point-"]')).toHaveLength(0)
+    expect(wrapper.find('[data-test="macro-chart-svg"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="chart-data-note"]').text()).toBe(
       en.walletPanel.chartNoteNoFeed,
     )
+  })
+
+  it.each([
+    ['lotus-testnet', 'lotus-testnet', 'tXPI'],
+    ['monad', 'monad-testnet', 'MONT'],
+  ])(
+    'shows compact price feedback for %s without reusing mainnet prices',
+    (selectedWallet, chainIdentifier, unit) => {
+      const feed = twoEntryFeed()
+      feed.series['price/lotus-mainnet'] = {
+        ...feed.series['price/monad-mainnet'],
+      }
+      receive(feed)
+      const wrapper = mountChart({ selectedWallet, chainIdentifier })
+      expect(wrapper.get('[data-test="price-history-title"]').text()).toBe(
+        `${unit} price history`,
+      )
+      expect(wrapper.find('[data-test="macro-chart-svg"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="denomination-toggle"]').exists()).toBe(
+        false,
+      )
+      expect(wrapper.find('[data-test="view-toggle"]').exists()).toBe(false)
+      expect(wrapper.get('[data-test="chart-data-note"]').text()).toBe(
+        `No price history is available for ${unit}.`,
+      )
+    },
+  )
+
+  it('clears the mainnet chart as the selected network changes to testnet and back', async () => {
+    receive(twoEntryFeed())
+    const wrapper = mountChart({ chainIdentifier: 'monad-mainnet' })
+    const title = wrapper.get('[data-test="price-history-title"]')
+    expect(title.text()).toBe('MON price history')
+    expect(wrapper.find('[data-test="macro-chart-svg"]').exists()).toBe(true)
+    await wrapper.setProps({ chainIdentifier: 'monad-testnet' })
+    expect(title.text()).toBe('MONT price history')
+    expect(wrapper.find('[data-test="metric-value-token-rate"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="macro-chart-svg"]').exists()).toBe(false)
+    await wrapper.setProps({ chainIdentifier: 'monad-mainnet' })
+    expect(title.text()).toBe('MON price history')
+    expect(wrapper.find('[data-test="macro-chart-svg"]').exists()).toBe(true)
   })
 
   it('opens on the selected coin valued by AVU_hash, with the graph first and no lecture cards', () => {
@@ -437,9 +486,7 @@ describe('selected coin price history', () => {
     await wrapper
       .get('[data-test="denomination-toggle"] [data-test-option="gold"]')
       .trigger('click')
-    expect(wrapper.get('[data-test="price-history-axis"]').text()).toBe(
-      'Troy ounces of gold per MON',
-    )
+    expect(wrapper.find('[data-test="macro-chart-svg"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="metric-value-token-rate"]').text()).toBe(
       'Unavailable',
     )

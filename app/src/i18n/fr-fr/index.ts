@@ -860,8 +860,11 @@ export const rawFrFR = {
     avuRatesTitle: 'Ce que vaut une unité de chaque monnaie en AVU',
     avuRatesAsset: 'Actif',
     avuRatesRate: 'Calcul physique (AVU / kWh)',
+    tabsLabel: 'Détails du portefeuille',
     tabBalance: 'Solde & Transfert',
     priceHistoryTitle: 'Historique du prix de {symbol}',
+    priceHistoryUnavailable:
+      'Aucun historique de prix disponible pour {symbol}.',
     priceHistoryAxisHash: 'AVU (Hash) par {symbol}',
     priceHistoryAxisSpot: 'AVU (Spot) par {symbol}',
     priceHistoryAxisGold: 'Onces troy d’or par {symbol}',
@@ -994,7 +997,7 @@ export const rawFrFR = {
       'L’efficacité du matériel pour Monero avant le premier ASIC (septembre 2023) est une estimation : un processeur de bureau à sa limite de puissance, sans le reste de l’ordinateur.',
     chartNoteTestnet:
       'Les monnaies de testnet sont évaluées au prix de la monnaie du réseau principal.',
-    chartNoteNoFeed: 'Rien n’a encore été reçu de l’oracle : rien n’est tracé.',
+    chartNoteNoFeed: 'L’historique des prix n’a pas encore été chargé.',
     sourcePrices: 'Prix : {sources}.',
     sourceChains:
       'Difficulté, récompense de bloc et offre : {sources}. La difficulté de Dogecoin est sa valeur sur 24 heures.',

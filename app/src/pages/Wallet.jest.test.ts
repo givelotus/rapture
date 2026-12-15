@@ -244,9 +244,9 @@ function mountWallet(
           template: '<button :disabled="disable">{{ label }}<slot /></button>',
         },
         UiTabs: {
-          props: ['items', 'modelValue'],
+          props: ['items', 'modelValue', 'ariaLabel'],
           template:
-            '<div><button v-for="item in items" :key="item.value" type="button" @click="$emit(\'update:modelValue\', item.value)"><slot name="trigger" :item="item" :active="modelValue === item.value" /></button></div>',
+            '<div role="tablist" :aria-label="ariaLabel"><button v-for="item in items" :key="item.value" :id="item.id" :aria-controls="item.ariaControls" role="tab" type="button" @click="$emit(\'update:modelValue\', item.value)"><slot name="trigger" :item="item" :active="modelValue === item.value" /></button></div>',
         },
         UiListItem: realAssetRows
           ? false
@@ -343,6 +343,11 @@ describe('Wallet detail page (#570)', () => {
         expect(
           wrapper.getComponent({ name: 'DappBridgePanel' }).props(),
         ).toMatchObject({ chainIdentifier, showFundingOnWeb: true })
+        expect(
+          wrapper
+            .getComponent({ name: 'AvuParityChart' })
+            .props('chainIdentifier'),
+        ).toBe(chainIdentifier)
         const send = wrapper.get('[data-testid="wallet-send-action"]')
         expect(send.text()).toBe(`walletPanel.sendAsset:${unit}`)
         expect(send.attributes('disabled')).toBeUndefined()
@@ -1283,9 +1288,14 @@ describe('Wallet detail page (#570)', () => {
     }
     const wrapper = mountWallet()
 
-    // Tabs container exists
-    const tabs = wrapper.find('[data-testid="wallet-tabs"]')
-    expect(tabs.exists()).toBe(true)
+    const tablist = wrapper.get('[data-testid="wallet-tabs"][role="tablist"]')
+    expect(tablist.attributes('aria-label')).toBe('walletPanel.tabsLabel')
+    expect(tablist.findAll('[role="tab"]')).toHaveLength(4)
+    for (const tab of tablist.findAll('[role="tab"]')) {
+      const id = tab.attributes('id')
+      const panel = wrapper.get(`[id="${tab.attributes('aria-controls')}"]`)
+      expect(panel.attributes('aria-labelledby')).toBe(id)
+    }
 
     // Tab buttons exist
     const balanceTab = wrapper.find('[data-testid="wallet-tab-balance"]')
