@@ -23,7 +23,6 @@ import type { LotusIndexer } from "@frank/wallet/lotus/chronik";
 import { fromHex } from "@frank/wallet/lotus/network";
 import { LotusStampPayer } from "@frank/wallet/lotus/stamp-payer";
 import {
-  LOTUS_DUST_ATOMS,
   LotusWallet,
   type LotusStampKeyDeriver,
   type LotusWalletStore,
@@ -33,13 +32,6 @@ export type BotLotusPaymentNetwork = "lotus-testnet" | "lotus-regtest";
 
 /** Default reply stamp ceiling in Lotus atoms (0.01 XPI) when Lotus stamps are active. */
 export const LOTUS_DEFAULT_REPLY_STAMP_ATOMS = 10_000n;
-
-/**
- * Network fee headroom reserved out of an incoming Lotus stamp when sizing a reply stamp,
- * so a bot can spend an incoming stamp UTXO to pay its own reply stamp without running short
- * on the ~250-300 byte v7 transaction fee.
- */
-export const LOTUS_REPLY_FEE_HEADROOM_ATOMS = 500n;
 
 export function isBotLotusPaymentNetwork(
   value: string
@@ -514,7 +506,7 @@ export async function claimBotIncomingLotusStamps(params: {
     } =>
       payment.network === params.lotusWallet.chainIdentifier &&
       payment.childIndex !== undefined &&
-      payment.valueWei >= LOTUS_DUST_ATOMS
+      payment.valueWei > 0n
   );
   if (lotusPayments.length === 0 || !params.stampSharedPoint) return [];
 

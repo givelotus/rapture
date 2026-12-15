@@ -21,7 +21,7 @@ import {
 
 import { lotusCommitmentOutput, lotusPaymentOutputs } from "./commitment";
 import { fromHex, toHex, type LotusOutputSpec } from "./network";
-import { LOTUS_DUST_ATOMS, type LotusWallet } from "./wallet";
+import { type LotusWallet } from "./wallet";
 
 export interface BuildLotusGroupWriteBurnParams {
   readonly wallet: LotusWallet;
@@ -115,7 +115,7 @@ export interface BuildLotusGroupRelayStampParams {
   readonly signingDigest: Uint8Array;
   /** Hosting relay's 32-byte Lotus branch root (64-char hex or 32-byte Uint8Array). */
   readonly payeeBranchRoot: string | Uint8Array;
-  /** Admission stamp amount in Lotus atoms (must be `>= LOTUS_DUST_ATOMS`). */
+  /** Admission stamp amount in Lotus atoms (at least the current minimum payment). */
   readonly stampAtoms: bigint;
   /** Optional maximum network fee in atoms. */
   readonly maxFeeAtoms?: bigint;
@@ -146,10 +146,7 @@ export interface LotusGroupRelayStampResult {
 export async function buildLotusGroupRelayStamp(
   params: BuildLotusGroupRelayStampParams
 ): Promise<LotusGroupRelayStampResult> {
-  if (params.stampAtoms < LOTUS_DUST_ATOMS)
-    throw new RangeError(
-      `Lotus group relay stamp ${params.stampAtoms} is below dust (${LOTUS_DUST_ATOMS} atoms)`
-    );
+  if (params.stampAtoms <= 0n) throw new RangeError("Enter a stamp amount greater than zero");
   const payeeBranchRootHex =
     typeof params.payeeBranchRoot === "string"
       ? params.payeeBranchRoot.toLowerCase()

@@ -56,9 +56,9 @@ use crate::{
         server::RegistryServer,
     },
     lotus::{
-        decode_lotus_tx, lotus_topic_vote_down_tag,
+        decode_lotus_tx, lotus_topic_vote_down_tag, regtest_chain_id,
         test_builder::{build_v7_tx, TestOutput},
-        testnet_chain_id, LOTUS_REGTEST_CHAIN_ID,
+        testnet_chain_id,
     },
     store::{
         evm_direct_messages::Claim,
@@ -1199,7 +1199,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     ));
 
     // 2. Wrong chain_id (regtest txid submitted for testnet) rejected
-    let regtest_decoded = decode_lotus_tx(&valid_tx, LOTUS_REGTEST_CHAIN_ID).unwrap();
+    let regtest_decoded = decode_lotus_tx(&valid_tx, regtest_chain_id()).unwrap();
     let bad_chain_req =
         build_dm_request(valid_tx.clone(), regtest_decoded.txid, expected_root, 1_000);
     assert!(validate_canonical_payment_set(

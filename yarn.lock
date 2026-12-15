@@ -1682,10 +1682,10 @@
     "@foundry-rs/anvil-linux-arm64" "1.7.1"
     "@foundry-rs/anvil-win32-amd64" "1.7.1"
 
-"@frank/nakamoto@npm:@givelotus/nakamoto@0.2.0":
-  version "0.2.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.2.0.tgz#cae04c70c3d78977a038d1c0b3c688b2f97afc0a"
-  integrity sha512-Gh5S/ex++YNUyp0p9LO/tnRjluTzeFY8E4793IOqF5nArf6Xt8s843b7MM6ri0FrRZCtu/oCK37CuRg1dPV0GQ==
+"@frank/nakamoto@npm:@givelotus/nakamoto@0.3.0":
+  version "0.3.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.3.0.tgz#68915b422fb08979d522167fad138c32781d1055"
+  integrity sha512-OOxYIWM+k7fzFTBJ7bdL2BWazIQrp8ZeroNfFK9Pk9mXYTWkIj6os81FO779d2Hs8hcoZy5ftGqW3ahrj3+OFQ==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"

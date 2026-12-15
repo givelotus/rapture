@@ -19,11 +19,13 @@ import {
   decodeLotusPaymentCodeAddress,
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
+  LOTUS_MAX_MONEY,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusBranchLeaf,
   lotusKeyhash,
   lotusKeyhashTemplate,
+  lotusMoneyRange,
   lotusTemplatePaymentSize,
   signLotusTransaction,
   type LotusChainDescriptor,
@@ -87,6 +89,15 @@ export function lotusChain(network: LotusNetwork): LotusChainDescriptor {
   return testnetChain;
 }
 
+export interface LotusChainBinding {
+  readonly chainId: string;
+  readonly genesis: string;
+}
+
+export function lotusChainBinding(chain: LotusChainDescriptor): LotusChainBinding {
+  return { chainId: chain.chainId, genesis: chain.genesisHash };
+}
+
 export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -114,9 +125,14 @@ export function legacyChronikTxid(txid: string): string {
 }
 
 /** Node JSON-RPC order <-> wire (digest) order; its own inverse. */
-export function rpcTxid(txid: string): string {
+export function rpcTxid(txid: string, reversesHashes = LOTUS_RPC_REVERSES_HASHES): string {
   const bytes = fromHex(txid, 32);
-  return toHex(LOTUS_RPC_REVERSES_HASHES ? bytes.reverse() : bytes);
+  return toHex(reversesHashes ? bytes.reverse() : bytes);
+}
+
+/** Check before case folding can turn a non-ASCII character into an address character. */
+export function assertAsciiLotusAddress(address: string): void {
+  if (/[\u0080-\uffff]/.test(address)) throw new Error("Invalid character in Lotus address");
 }
 
 /**
@@ -125,6 +141,7 @@ export function rpcTxid(txid: string): string {
  * {@link LotusUnsupportedNetworkError} for a well-formed address of another network.
  */
 export function lotusAddressRoot(network: LotusNetwork, address: string): string {
+  assertAsciiLotusAddress(address);
   const decoded = decodeLotusAddress(lotusChain(network), address);
   if (decoded.ok) {
     if (decoded.value.type === 1) return toHex(decoded.value.root);
@@ -143,6 +160,7 @@ export function parseLotusRecipient(network: LotusNetwork, address: string): {
   readonly paymentCode?: LotusPaymentCode;
 } {
   const input = address.trim();
+  assertAsciiLotusAddress(input);
   try {
     return { raw: input.toLowerCase(), root: lotusAddressRoot(network, input) };
   } catch (addressError) {
@@ -222,7 +240,7 @@ export interface NativeOutput {
   readonly root: string;
 }
 
-/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` distinct 32-byte branches. */
+/** A native `IS_BURN` commitment output with an empty path list and up to four distinct roots. */
 export interface NativeBurnOutput {
   readonly kind: "burn";
   readonly value: bigint;
@@ -233,6 +251,23 @@ export interface NativeBurnOutput {
 export type LotusOutputSpec =
   | ({ readonly kind?: "spendable" } & NativeOutput)
   | NativeBurnOutput;
+
+/** C16a applies independently to the native amounts on each side of a transaction. */
+export function sumLotusNativeAmounts(
+  amounts: readonly { readonly value: bigint }[],
+  side: "input" | "output",
+): bigint {
+  let total = 0n;
+  for (const { value } of amounts) {
+    if (!lotusMoneyRange(value) || value > LOTUS_MAX_MONEY - total) {
+      throw new RangeError(side === "input"
+        ? "The selected coins exceed the allowed amount for one payment"
+        : "The requested amount exceeds the allowed range for one payment");
+    }
+    total += value;
+  }
+  return total;
+}
 
 export interface SignedNativeTransaction {
   readonly txid: string;
@@ -263,8 +298,8 @@ const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusOutput({
 /** Convert a wallet-level output spec into nakamoto's `LotusOutput`. */
 export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
   if (spec.kind === "burn") {
-    if (spec.branches.length === 0 || spec.branches.length > 16)
-      throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
+    if (spec.branches.length === 0 || spec.branches.length > 4)
+      throw new RangeError("Lotus commitment outputs require one to four branch roots");
     return {
       value: spec.value,
       burn: true,
@@ -303,8 +338,8 @@ export function signKeyhashTransaction(params: {
   const chain = lotusChain(params.network);
   if (params.inputs.length === 0 || params.outputs.length === 0)
     throw new Error("A transaction needs an input and an output");
-  const totalIn = params.inputs.reduce((sum, input) => sum + input.value, 0n);
-  const totalOut = params.outputs.reduce((sum, output) => sum + output.value, 0n);
+  const totalIn = sumLotusNativeAmounts(params.inputs, "input");
+  const totalOut = sumLotusNativeAmounts(params.outputs, "output");
   if (totalOut > totalIn) throw new Error("Outputs exceed inputs");
   const encodedOutputs = params.outputs.map(toLotusOutput);
   // Fresh BIP340 auxiliary randomness per transaction.
