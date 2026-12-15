@@ -2761,6 +2761,8 @@ export const rawEnUS = {
       'This QR code is from another new device waiting to receive. Scan the QR code shown on your signed-in device instead.',
     switchToShowQr: 'Or show a QR code on this device instead',
     switchToScanOrEnter: 'Or scan / enter a code instead',
+    switchToScanNewDevice:
+      'Or scan / enter the new device’s code to send this account',
     confirmTitle: 'Confirm sending your account',
     confirmDescription:
       'You are about to send your encrypted account and app preferences from this device to the new device.',
@@ -2777,6 +2779,8 @@ export const rawEnUS = {
     verificationPinLabel: '6-digit verification code',
     copyCodeButton: 'Copy pairing code',
     codeCopied: 'Pairing code copied',
+    copyLinkButton: 'Copy pairing link',
+    linkCopied: 'Pairing link copied',
     expiresHint: 'Expires automatically in 2 minutes. One-time use only.',
     regenerateButton: 'Generate new code',
     statusWaitingForNew: 'Waiting for new device…',

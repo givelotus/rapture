@@ -7,7 +7,7 @@
           dense
           no-caps
           icon="menu"
-          :aria-label="$t('accountRecovery.open_navigation')"
+          :aria-label="$t('a11y.openNavigation')"
           @click="$emit('toggleMyDrawerOpen')"
         />
         <div class="ui-toolbar__title col ellipsis">
@@ -28,7 +28,10 @@
             :class="
               tabCoordinator.otherTabActive ||
               account.status === 'standby' ||
-              mode === 'legacy'
+              mode === 'legacy' ||
+              mode === 'restore' ||
+              mode === 'restore-shares' ||
+              mode === 'restore-choose'
                 ? 'text-h5'
                 : 'q-sr-only'
             "
@@ -38,6 +41,10 @@
                 ? $t('accountRecovery.frank_is_open_in_another_tab')
                 : mode === 'legacy'
                 ? $t('accountRecovery.identify_legacy_account_locally')
+                : mode === 'restore' ||
+                  mode === 'restore-shares' ||
+                  mode === 'restore-choose'
+                ? $t('accountRecovery.restore_account')
                 : $t('accountRecovery.frank_account')
             }}
           </h1>
@@ -511,7 +518,11 @@
                   data-test="replace-ack"
                 />
               </div>
-              <section class="q-mt-lg q-mb-lg" data-test="passkey-options">
+              <section
+                v-if="showPasskeyOptions"
+                class="q-mt-lg q-mb-lg"
+                data-test="passkey-options"
+              >
                 <UiButton
                   color="primary"
                   no-caps
@@ -579,6 +590,16 @@
                   data-test="restore-account"
                   :disabled="!mayBegin || busy"
                   @click="startRestore"
+                />
+                <UiButton
+                  outline
+                  color="primary"
+                  no-caps
+                  icon="devices"
+                  :label="$t('accountRecovery.pair_from_another_device')"
+                  to="/pair-device/receive"
+                  data-test="pair-from-another-device"
+                  :disabled="!mayBegin || busy"
                 />
                 <UiButton
                   outline
@@ -994,7 +1015,11 @@
               <div class="account-loading-bar rounded-borders" />
             </div>
           </template>
-          <p class="q-mt-lg text-caption">
+          <p
+            v-if="!tauriDesktop"
+            class="q-mt-lg text-caption"
+            data-test="browser-preview-disclaimer"
+          >
             {{
               $t(
                 'accountRecovery.browser_preview_encrypted_local_storage_does_not',
@@ -1079,6 +1104,7 @@ import {
   closeExtensionView,
   isBrowserExtensionRuntime,
 } from '../../src-bex/runtime-adapter'
+import { isTauriRuntime } from '../utils/tauri-bridge'
 import {
   canInstallDesktopExtension,
   detectPreferredExtensionTarget,
@@ -1110,10 +1136,19 @@ function leaveSetup(target: string, continueOnboarding = false) {
 const t = useTranslate()
 const ceremony = createAccountCeremony()
 const passkeysSupported = supportsPasskeyPrf()
+const tauriDesktop = isTauriRuntime()
+const showPasskeyOptions = computed(() => {
+  if (!tauriDesktop) return true
+  const protocol = typeof window !== 'undefined' ? window.location.protocol : ''
+  return passkeysSupported && (protocol === 'https:' || protocol === 'http:')
+})
 const tabCoordinator = useTabCoordinatorStore()
 const showManualTabHint = ref(false)
 const offerExtensionDownload = computed(
-  () => !isBrowserExtensionRuntime() && canInstallDesktopExtension(),
+  () =>
+    !tauriDesktop &&
+    !isBrowserExtensionRuntime() &&
+    canInstallDesktopExtension(),
 )
 const selectedExtensionTarget = ref<ExtensionTargetBrowser>(
   detectPreferredExtensionTarget(),

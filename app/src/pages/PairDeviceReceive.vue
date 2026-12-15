@@ -171,7 +171,7 @@
                 />
               </div>
 
-              <UiSeparator class="q-my-md" />
+              <UiSeparator class="pair-section-separator" />
               <UiButton
                 flat
                 dense
@@ -198,7 +198,7 @@
                 @scan="joinWithParsedCode"
               />
 
-              <UiSeparator class="q-my-md" />
+              <UiSeparator class="pair-section-separator" />
 
               <form
                 data-test="pair-receive-manual-form"
@@ -247,7 +247,7 @@
                 </div>
               </form>
 
-              <UiSeparator class="q-my-md" />
+              <UiSeparator class="pair-section-separator" />
               <UiButton
                 flat
                 dense
@@ -580,6 +580,20 @@ async function copyManualCode(code: string) {
 }
 
 onMounted(() => {
+  const rawCode = Array.isArray(route.query.code)
+    ? route.query.code[0]
+    : route.query.code
+  const rawPin = Array.isArray(route.query.pin)
+    ? route.query.pin[0]
+    : route.query.pin
+  if (typeof rawCode === 'string' && rawCode.trim()) {
+    manualCode.value = rawCode.trim()
+    if (typeof rawPin === 'string' && rawPin.trim()) {
+      manualPin.value = rawPin.trim()
+    }
+    mode.value = 'scan'
+    return
+  }
   if (canReceive.value && mode.value === 'show-qr') {
     void startReceiveQrSession()
   }
@@ -608,6 +622,9 @@ onBeforeUnmount(() => {
 }
 .pair-direction-banner {
   border: 1px solid rgba(128, 128, 128, 0.3);
+}
+.pair-section-separator {
+  margin: 20px 0;
 }
 .pair-pin-display {
   display: block;

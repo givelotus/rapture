@@ -25,6 +25,10 @@ const mockRouter = {
 }
 const mockRoute = { query: {} as Record<string, string> }
 
+const mockCopyToClipboard = jest.fn(async () => undefined)
+jest.mock('src/utils/clipboard', () => ({
+  copyToClipboard: (...args: unknown[]) => mockCopyToClipboard(...args),
+}))
 jest.mock('vue-router', () => ({
   useRouter: () => mockRouter,
   useRoute: () => mockRoute,
@@ -106,12 +110,14 @@ describe('PairDevice (signed-in sender flow)', () => {
   beforeEach(() => {
     mockStatus.status = 'ready'
     mockStatus.account = { id: 'acct-1' }
+    mockRoute.query = {}
     mockBackup.mockClear()
     mockSendOverRelay.mockReset()
     mockStartSession.mockReset()
+    mockCopyToClipboard.mockClear()
   })
 
-  it('shows unmistakable send direction and requires explicit confirmation before touching custody', async () => {
+  it('defaults to show-qr mode, shows send direction, and requires explicit confirmation before touching custody in scan mode', async () => {
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
@@ -121,12 +127,20 @@ describe('PairDevice (signed-in sender flow)', () => {
       'Send your account from this device → new device',
     )
     expect(bannerText).not.toContain('This device (signed in) → New device')
+    expect(wrapper.find('[data-test="pair-send-show-qr-panel"]').exists()).toBe(
+      true,
+    )
+    expect(
+      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionSendShowQrSubtext)
+    expect(wrapper.findAll('main main')).toHaveLength(0)
+
+    // Toggling to scan mode updates the directional banner subtext dynamically.
+    await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
+    await flushPromises()
     expect(
       wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
     ).toBe(enUS.pairDevice.directionSendSubtext)
-    expect(wrapper.findAll('main main')).toHaveLength(0)
-
-    // Toggling to show-QR mode updates the directional banner subtext dynamically.
     await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
     await flushPromises()
     expect(
@@ -134,9 +148,6 @@ describe('PairDevice (signed-in sender flow)', () => {
     ).toBe(enUS.pairDevice.directionSendShowQrSubtext)
     await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
     await flushPromises()
-    expect(
-      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
-    ).toBe(enUS.pairDevice.directionSendSubtext)
 
     // Enter a pairing code manually
     const sid = '0123456789abcdef0123456789abcdef'
@@ -169,17 +180,39 @@ describe('PairDevice (signed-in sender flow)', () => {
     wrapper.unmount()
   })
 
-  it('supports switching to show-QR mode on the signed-in device', async () => {
+  it('generates a host QR session and copies a clickable pairing link', async () => {
+    const sid = '0123456789abcdef0123456789abcdef'
+    mockStartSession.mockResolvedValue({
+      sessionId: sid,
+      pin: '482910',
+      qrUri: `lotus-pair:v1?s=${sid}&p=482910&m=s&r=https%3A%2F%2Frelay.signet.mx`,
+      manualCode: `${sid}-482910`,
+      expiresInSecs: 120,
+    })
+    mockSendOverRelay.mockImplementation(() => new Promise(() => undefined))
+
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
 
-    await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
-    await flushPromises()
     expect(wrapper.find('[data-test="pair-send-show-qr-panel"]').exists()).toBe(
       true,
     )
     expect(mockBackup).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-test="pair-generate-qr-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-copy-code-btn"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pair-copy-link-btn"]').exists()).toBe(true)
+
+    await wrapper.get('[data-test="pair-copy-link-btn"]').trigger('click')
+    await flushPromises()
+    expect(mockCopyToClipboard).toHaveBeenCalledWith(
+      `https://signet.mx/#/pair-device/receive?code=${encodeURIComponent(
+        `${sid}-482910`,
+      )}`,
+    )
     wrapper.unmount()
   })
 
@@ -187,6 +220,9 @@ describe('PairDevice (signed-in sender flow)', () => {
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
+    await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
+    await flushPromises()
+
     const sid = '0123456789abcdef0123456789abcdef'
     await wrapper
       .get('[data-test="pair-manual-code-input"]')
@@ -207,6 +243,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
   beforeEach(() => {
     mockStatus.status = 'fresh'
     mockStatus.account = null
+    mockRoute.query = {}
     mockRestore.mockReset().mockResolvedValue(true)
     mockReceiveOverRelay.mockReset()
     mockStartSession.mockReset()
@@ -298,6 +335,25 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
       enUS.pairDevice.wrongDirectionReceiveQr,
     )
     expect(mockReceiveOverRelay).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('pre-fills manual pairing code and opens scan mode when ?code= query param is provided', async () => {
+    const sid = 'dddddddddddddddddddddddddddddddd'
+    mockRoute.query = { code: `${sid}-998877` }
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(mockStartSession).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
+      true,
+    )
+    const input = wrapper.get('[data-test="pair-receive-manual-code-input"]')
+      .element as HTMLInputElement
+    expect(input.value).toBe(`${sid}-998877`)
     wrapper.unmount()
   })
 
