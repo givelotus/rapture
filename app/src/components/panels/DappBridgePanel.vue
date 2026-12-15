@@ -130,7 +130,7 @@
         </div>
       </UiCardSection>
 
-      <UiCardSection class="row q-col-gutter-sm q-pt-xs">
+      <UiCardSection v-if="showFunding" class="row q-col-gutter-sm q-pt-xs">
         <div class="col-6">
           <div class="text-caption dapp-muted">
             {{ ui.personaBalanceLabel }}
@@ -144,19 +144,19 @@
         </div>
         <div class="col-6">
           <div class="text-caption dapp-muted">
-            {{ ui.poolBalanceLabel }}
+            {{ ui.walletBalanceLabel }}
           </div>
           <div
             class="text-body2 text-weight-bold"
-            data-testid="dapp-pool-balance"
+            data-testid="dapp-wallet-balance"
           >
-            {{ formattedPoolBalance }}
+            {{ formattedWalletBalance }}
           </div>
         </div>
       </UiCardSection>
 
       <UiCardSection
-        v-if="!fundingSupported"
+        v-if="showFunding && !fundingSupported"
         class="q-pt-none text-caption dapp-muted"
         data-testid="dapp-funding-unsupported"
       >
@@ -164,7 +164,7 @@
       </UiCardSection>
 
       <UiCardSection
-        v-if="sweepReview"
+        v-if="showFunding && sweepReview"
         class="q-pt-none"
         data-testid="dapp-sweep-review"
       >
@@ -195,7 +195,7 @@
       </UiCardSection>
 
       <UiCardSection
-        v-if="fundingMessage"
+        v-if="showFunding && fundingMessage"
         class="q-pt-none text-caption"
         :class="fundingMessage.kind === 'error' ? 'text-negative' : ''"
         role="status"
@@ -215,22 +215,24 @@
           @click="createBurnerPersona"
         />
         <UiButton
+          v-if="showFunding"
           outline
           no-caps
           size="sm"
           color="primary"
           data-testid="dapp-topup-persona-btn"
-          :label="ui.topUpFromPoolBtn"
+          :label="ui.topUpFromWalletBtn"
           :disable="!topUpRoute"
           :to="topUpRoute"
         />
         <UiButton
+          v-if="showFunding"
           outline
           no-caps
           size="sm"
           color="primary"
           data-testid="dapp-sweep-back-btn"
-          :label="ui.sweepBackToPoolBtn"
+          :label="ui.sendBackToWalletBtn"
           :disable="!fundingSupported || sweeping"
           :loading="preparingSweep"
           @click="reviewSweep"
@@ -760,6 +762,8 @@ export default defineComponent({
       type: String,
       required: true,
     },
+    // Wallet details opt in to funding. On the web, dApp Connect is for setup.
+    showFundingOnWeb: Boolean,
     initialApprovals: {
       type: Array as PropType<DappApprovalItem[]>,
       default: () => [],
@@ -794,7 +798,15 @@ export default defineComponent({
       return fn ? fn(key, params) : key
     }
     const productName = getActiveBrand().productName
-    const { total: liveWalletBalanceWei } = useBalance()
+    const detectedRuntimeKind = computed<RuntimeEnvironmentKind>(
+      () => props.runtimeKindOverride || getExtensionRuntime().kind,
+    )
+    const isExtensionRuntime = computed(
+      () => detectedRuntimeKind.value !== 'pwa',
+    )
+    // The host and its funding mode are fixed for the life of the panel.
+    const showFunding = isExtensionRuntime.value || props.showFundingOnWeb
+    const liveWalletBalanceWei = showFunding ? useBalance().total : undefined
     const ownCanonicalAddress = useReactiveOwnCanonicalAddress()
     // Persona keys stay in custody: this capability yields addresses and signatures only.
     const personaSigner = shallowRef<DappPersonaSigner | null>(null)
@@ -989,8 +1001,8 @@ export default defineComponent({
     }
 
     // The wallet's own balance on this network, as the wallet reports it.
-    const poolBalanceWei = computed<bigint | undefined>(
-      () => liveWalletBalanceWei.value ?? undefined,
+    const walletBalanceWei = computed<bigint | undefined>(
+      () => liveWalletBalanceWei?.value ?? undefined,
     )
 
     const personaOptionItems = computed(() => {
@@ -1010,16 +1022,20 @@ export default defineComponent({
             : t('dappBridge.personaBurnerSlot', { index: i })
         const usedWord = t('dappBridge.personaUsed')
         const label =
-          bal !== undefined && bal > 0n
+          showFunding && bal !== undefined && bal > 0n
             ? `${name} (${formatWei(bal)})`
             : i > 0 && used
             ? `${name} (${usedWord})`
             : name
-        const statusSuffix =
-          i > 0 && used ? `${formatWei(bal)} · ${usedWord}` : formatWei(bal)
-        const dropdownLabel = `${name} — ${shortHexAddress(
-          addr,
-        )} (${statusSuffix})`
+        const statusSuffix = [
+          showFunding ? formatWei(bal) : undefined,
+          i > 0 && used ? usedWord : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+        const dropdownLabel = `${name} — ${shortHexAddress(addr)}${
+          statusSuffix ? ` (${statusSuffix})` : ''
+        }`
         items.push({
           index: i,
           label,
@@ -1041,12 +1057,14 @@ export default defineComponent({
       }),
       selectPersonaAriaLabel: t('dappBridge.selectPersonaAriaLabel'),
       personaBalanceLabel: t('dappBridge.personaBalanceLabel'),
-      poolBalanceLabel: t('dappBridge.poolBalanceLabel', {
-        brand: productName,
-      }),
+      walletBalanceLabel: chainEntry.value
+        ? t('dappBridge.networkWalletBalanceLabel', {
+            network: chainEntry.value.name,
+          })
+        : t('dappBridge.walletBalanceLabel'),
       createBurnerBtn: t('dappBridge.createBurnerBtn'),
-      topUpFromPoolBtn: t('dappBridge.topUpFromPoolBtn'),
-      sweepBackToPoolBtn: t('dappBridge.sweepBackToPoolBtn'),
+      topUpFromWalletBtn: t('dappBridge.topUpFromWalletBtn'),
+      sendBackToWalletBtn: t('dappBridge.sendBackToWalletBtn'),
       sweepConfirmBtn: t('dappBridge.sweepConfirmBtn'),
       cancelBtn: t('dappBridge.cancelBtn'),
       fundingUnsupported: t('dappBridge.fundingUnsupported'),
@@ -1081,17 +1099,6 @@ export default defineComponent({
     function selectExtensionTarget(target: ExtensionTargetBrowser) {
       selectedExtensionTarget.value = target
     }
-
-    const detectedRuntimeKind = computed<RuntimeEnvironmentKind>(() => {
-      if (props.runtimeKindOverride) {
-        return props.runtimeKindOverride
-      }
-      return getExtensionRuntime().kind
-    })
-
-    const isExtensionRuntime = computed(
-      () => detectedRuntimeKind.value !== 'pwa',
-    )
 
     const runtimeBadgeLabel = computed(() => {
       switch (detectedRuntimeKind.value) {
@@ -1138,7 +1145,9 @@ export default defineComponent({
     const formattedPersonaBalance = computed(() =>
       formatWei(personaBalanceWei.value),
     )
-    const formattedPoolBalance = computed(() => formatWei(poolBalanceWei.value))
+    const formattedWalletBalance = computed(() =>
+      formatWei(walletBalanceWei.value),
+    )
 
     const currentApproval = computed<DappApprovalItem | null>(
       () => approvals.value[0] ?? null,
@@ -1292,7 +1301,7 @@ export default defineComponent({
       if (!fundingSupported.value || nativeChainId === undefined) return
       try {
         const totalWei =
-          (personaBalanceWei.value ?? 0n) + (poolBalanceWei.value ?? 0n)
+          (personaBalanceWei.value ?? 0n) + (walletBalanceWei.value ?? 0n)
         await sendRuntimeMessage({
           channel: FRANK_DAPP_BRIDGE_CHANNEL,
           type: 'set-active-persona',
@@ -1307,7 +1316,7 @@ export default defineComponent({
     }
 
     watch(
-      [activePersonaAddress, personaBalanceWei, poolBalanceWei],
+      [activePersonaAddress, personaBalanceWei, walletBalanceWei],
       ([newAddress]) => {
         if (newAddress) {
           void syncActivePersonaToBackground(newAddress)
@@ -1676,15 +1685,17 @@ export default defineComponent({
 
     // The selected persona's balance is read from the chain each time it is selected: a figure
     // read earlier may be out of date.
-    watch(
-      [activePersonaAddress, fundingSupported],
-      ([address, supported]) => {
-        const slot = personaIndex.value
-        if (!address || !supported) return
-        void refreshPersonaBalance(slot, address).catch(() => undefined)
-      },
-      { immediate: true },
-    )
+    if (showFunding) {
+      watch(
+        [activePersonaAddress, fundingSupported],
+        ([address, supported]) => {
+          const slot = personaIndex.value
+          if (!address || !supported) return
+          void refreshPersonaBalance(slot, address).catch(() => undefined)
+        },
+        { immediate: true },
+      )
+    }
 
     /** Only connections can be approved here; Frank has no signer for websites yet. */
     async function approveCurrentRequest() {
@@ -1758,7 +1769,7 @@ export default defineComponent({
       activePersonaAddress,
       personaTitleText,
       formattedPersonaBalance,
-      formattedPoolBalance,
+      formattedWalletBalance,
       currentApproval,
       isConnectApproval,
       previewConnectAddress,
@@ -1772,6 +1783,7 @@ export default defineComponent({
       selectPersona,
       onPersonaDropdownChange,
       createBurnerPersona,
+      showFunding,
       fundingSupported,
       topUpRoute,
       sweepReview,

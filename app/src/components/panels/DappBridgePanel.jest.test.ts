@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { flushPromises, shallowMount } from '@vue/test-utils'
+import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { HDNodeWallet } from 'ethers'
 import {
   deriveDappPersona,
@@ -8,6 +8,7 @@ import {
 } from '@frank/wallet/dapp-bridge/persona-keys'
 import { Transaction } from 'ethers'
 import DappBridgePanel from './DappBridgePanel.vue'
+import DappBridge from '../../pages/DappBridge.vue'
 import enUS from '../../i18n/en-us'
 import * as extensionRuntime from '../../../src-bex/runtime-adapter'
 
@@ -31,10 +32,11 @@ jest.mock('@frank/wallet/chain/evm-chain', () => ({
   }),
 }))
 
+const mockUseBalance = jest.fn(() => ({
+  total: { value: 1_500_000_000_000_000_000n },
+}))
 jest.mock('src/composables/useBalance', () => ({
-  useBalance: () => ({
-    total: { value: 1_500_000_000_000_000_000n },
-  }),
+  useBalance: () => mockUseBalance(),
 }))
 const RELAY = 'http://relay.test'
 const RPC = `${RELAY}/api/v1/chain-rpc/monad-regtest/rpc`
@@ -135,14 +137,14 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     holdNextBalance = undefined
     hangMethod = undefined
     mockFetch.mockClear()
+    mockUseBalance.mockClear()
     window.localStorage.clear()
   })
   afterAll(() => {
     globalThis.fetch = previousFetch
   })
-  function mountPanel(props: Record<string, any> = {}) {
-    return shallowMount(DappBridgePanel, {
-      props: { chainIdentifier: 'monad-regtest', ...props },
+  function panelOptions() {
+    return {
       global: {
         mocks: {
           $t: (key: string, params: Record<string, unknown> = {}) => {
@@ -185,10 +187,94 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
           },
         },
       },
+    }
+  }
+
+  function mountPanel(props: Record<string, any> = {}) {
+    return shallowMount(DappBridgePanel, {
+      ...panelOptions(),
+      props: {
+        chainIdentifier: 'monad-regtest',
+        showFundingOnWeb: true,
+        ...props,
+      },
     })
   }
 
-  it('renders Standalone PWA mode badge, extension download card, and default Persona EOA card', async () => {
+  it('keeps setup and persona discovery on the standalone dApp Connect page without showing funding', async () => {
+    chainBalances.set(persona(1).toLowerCase(), 5n * ONE)
+    mockGetWallet.mockImplementationOnce(async () => ({
+      chainIdentifier: 'monad-testnet',
+      identity: { address: { raw: WALLET_ADDRESS } },
+      getReceiveAddress: async () => ({ raw: WALLET_ADDRESS }),
+    }))
+    const { global } = panelOptions()
+    const container = { template: '<div><slot /></div>' }
+    const wrapper = mount(DappBridge, {
+      global: {
+        ...global,
+        stubs: {
+          ...global.stubs,
+          UiHeader: container,
+          UiToolbar: container,
+          UiPage: container,
+          UiPageContainer: container,
+          ExtensionPopoutBtn: true,
+        },
+      },
+    })
+    try {
+      await flushPromises()
+      expect(
+        wrapper.find('[data-testid="dapp-persona-balance"]').exists(),
+      ).toBe(false)
+      expect(wrapper.find('[data-testid="dapp-wallet-balance"]').exists()).toBe(
+        false,
+      )
+      expect(
+        wrapper.find('[data-testid="dapp-topup-persona-btn"]').exists(),
+      ).toBe(false)
+      expect(wrapper.find('[data-testid="dapp-sweep-back-btn"]').exists()).toBe(
+        false,
+      )
+      expect(
+        wrapper.find('[data-testid="dapp-extension-download-card"]').exists(),
+      ).toBe(true)
+      expect(
+        wrapper.find('[data-testid="dapp-pwa-sync-section"]').exists(),
+      ).toBe(true)
+      expect(
+        wrapper.find('[data-testid="dapp-no-connected-sites"]').exists(),
+      ).toBe(true)
+      expect(
+        wrapper.find('[data-testid="dapp-announce-mode-always"]').exists(),
+      ).toBe(true)
+      expect(
+        wrapper.find('[data-testid="dapp-create-burner-btn"]').exists(),
+      ).toBe(true)
+      const dropdown = wrapper.get('[data-testid="dapp-persona-dropdown"]')
+      expect(dropdown.text()).toContain('Burner #1')
+      expect(dropdown.text()).not.toMatch(/\bMON[TR]?\b/)
+      expect(wrapper.get('[data-testid="dapp-select-persona-1"]').text()).toBe(
+        'Burner #1 (used)',
+      )
+      await dropdown.setValue('1')
+      expect(wrapper.get('[data-testid="dapp-persona-address"]').text()).toBe(
+        persona(1),
+      )
+      expect(mockFetch).toHaveBeenCalled()
+      expect(
+        mockFetch.mock.calls.every(([, init]) =>
+          Array.isArray(JSON.parse(String(init?.body))),
+        ),
+      ).toBe(true)
+      expect(mockUseBalance).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('shows the identified wallet balance and transfer controls when opened from Wallet on the web', async () => {
     chainBalances.set(persona(0).toLowerCase(), 5n * ONE)
     const wrapper = mountPanel()
 
@@ -229,8 +315,15 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     expect(wrapper.find('[data-testid="dapp-persona-balance"]').text()).toBe(
       '5 MONR',
     )
-    expect(wrapper.find('[data-testid="dapp-pool-balance"]').text()).toBe(
+    expect(wrapper.find('[data-testid="dapp-wallet-balance"]').text()).toBe(
       '1.5 MONR',
+    )
+    expect(wrapper.text()).toContain('Monad Regtest wallet balance')
+    expect(wrapper.get('[data-testid="dapp-topup-persona-btn"]').text()).toBe(
+      'Top up from wallet',
+    )
+    expect(wrapper.get('[data-testid="dapp-sweep-back-btn"]').text()).toBe(
+      'Send back to wallet',
     )
     expect(rpcCalls.every(call => call.url === RPC)).toBe(true)
     wrapper.unmount()
@@ -263,8 +356,9 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     }
   })
 
-  it('renders Browser Extension mode badge without hardcoded demo balances or duplicate view bar', () => {
+  it('shows funding in the extension without a web wallet opt-in', () => {
     const wrapper = mountPanel({
+      showFundingOnWeb: false,
       runtimeKindOverride: 'chrome-extension',
     })
     expect(wrapper.find('[data-testid="dapp-runtime-mode"]').text()).toContain(
@@ -279,6 +373,15 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     // Nothing read yet: no balance is shown, never an invented zero.
     expect(wrapper.find('[data-testid="dapp-persona-balance"]').text()).toBe(
       '—',
+    )
+    expect(wrapper.get('[data-testid="dapp-wallet-balance"]').text()).toBe(
+      '1.5 MONR',
+    )
+    expect(
+      wrapper.find('[data-testid="dapp-topup-persona-btn"]').exists(),
+    ).toBe(true)
+    expect(wrapper.find('[data-testid="dapp-sweep-back-btn"]').exists()).toBe(
+      true,
     )
     expect(wrapper.find('[data-testid="dapp-approval-card"]').exists()).toBe(
       false,
@@ -356,7 +459,7 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     })
     await topUp.trigger('click')
     expect(sentRaw).toEqual([])
-    expect(wrapper.get('[data-testid="dapp-pool-balance"]').text()).toBe(
+    expect(wrapper.get('[data-testid="dapp-wallet-balance"]').text()).toBe(
       '1.5 MONR',
     )
 
@@ -574,7 +677,7 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
       false,
     )
     await wrapper.find('[data-testid="dapp-reject-btn"]').trigger('click')
-    expect(wrapper.find('[data-testid="dapp-pool-balance"]').text()).toBe(
+    expect(wrapper.find('[data-testid="dapp-wallet-balance"]').text()).toBe(
       '1.5 MONR',
     )
 

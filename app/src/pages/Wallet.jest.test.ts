@@ -340,6 +340,9 @@ describe('Wallet detail page (#570)', () => {
         expect(wrapper.get('[data-testid="wallet-balance"]').text()).toBe(
           `0 ${unit}`,
         )
+        expect(
+          wrapper.getComponent({ name: 'DappBridgePanel' }).props(),
+        ).toMatchObject({ chainIdentifier, showFundingOnWeb: true })
         const send = wrapper.get('[data-testid="wallet-send-action"]')
         expect(send.text()).toBe(`walletPanel.sendAsset:${unit}`)
         expect(send.attributes('disabled')).toBeUndefined()
