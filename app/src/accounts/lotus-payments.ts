@@ -150,6 +150,7 @@ export async function resolveActiveLotusStampNetwork(options?: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly mainWalletChainId?: string
   readonly acceptedPaymentNetworks?: readonly string[]
+  readonly requireDiscovery?: boolean
 }): Promise<LotusPaymentNetwork | undefined> {
   const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
   if (!relayBaseUrl) return undefined
@@ -158,7 +159,12 @@ export async function resolveActiveLotusStampNetwork(options?: {
   }
   const accepted =
     options?.acceptedPaymentNetworks ??
-    (await relayAcceptedPaymentNetworks(relayBaseUrl))
+    (await relayAcceptedPaymentNetworks(relayBaseUrl, options?.requireDiscovery))
+  if (
+    options?.requireDiscovery &&
+    !accepted.includes(activeChain.chainIdentifier) &&
+    !accepted.some(isLotusPaymentNetwork)
+  ) throw new Error('The relay did not announce a payment network')
   const mainId = options?.mainWalletChainId ??
     MAIN_WALLET_CHAIN?.id ?? activeChain.chainIdentifier
   if (accepted.includes(mainId)) {
@@ -325,6 +331,7 @@ export async function selectOutgoingDmStampRoute(options?: {
     return { kind: 'evm' }
   const network = await resolveActiveLotusStampNetwork({
     relayBaseUrl: options?.relayBaseUrl,
+    requireDiscovery: true,
     resolveNetwork: options?.resolveNetwork,
   })
   if (!network) return { kind: 'evm' }
@@ -364,37 +371,43 @@ export function wrapDirectMessagesWithLotusPayer<
     ) => Promise<LotusWallet | undefined>
   },
 ): T {
-  async function payerForRecovery(): Promise<LotusStampPayer | undefined> {
-    const active = await resolveActiveLotusPaymentWallet(options)
+  async function lotusStampPayerForNetwork(network: string): Promise<LotusStampPayer | undefined> {
+    if (!isLotusPaymentNetwork(network)) return undefined
+    const active = await resolveActiveLotusPaymentWallet({
+      ...options,
+      resolveNetwork: async () => network,
+    })
     return active ? new LotusStampPayer(active.wallet) : undefined
   }
+
   const { attemptOf, endOf, reconcileAttempts } = directMessages
   return {
     ...directMessages,
     ...(attemptOf && {
-      attemptOf: async (params: Parameters<typeof attemptOf>[0]) =>
-        attemptOf({ ...params, lotusStampPayer: await payerForRecovery() }),
+      attemptOf: (params: Parameters<typeof attemptOf>[0]) =>
+        attemptOf({ ...params, lotusStampPayerForNetwork }),
     }),
     ...(endOf && {
-      endOf: async (params: Parameters<typeof endOf>[0]) =>
-        endOf({ ...params, lotusStampPayer: await payerForRecovery() }),
+      endOf: (params: Parameters<typeof endOf>[0]) =>
+        endOf({ ...params, lotusStampPayerForNetwork }),
     }),
     ...(reconcileAttempts && {
-      reconcileAttempts: async (params: Parameters<typeof reconcileAttempts>[0]) =>
-        reconcileAttempts({ ...params, lotusStampPayer: await payerForRecovery() }),
+      reconcileAttempts: (params: Parameters<typeof reconcileAttempts>[0]) =>
+        reconcileAttempts({ ...params, lotusStampPayerForNetwork }),
     }),
     async send(params) {
       if (params.lotusStampPayer || params.stampValue === 0n) {
-        return directMessages.send(params)
+        return directMessages.send({ ...params, lotusStampPayerForNetwork })
       }
       const route = await selectOutgoingDmStampRoute(options)
       if (route.kind === 'lotus') {
         return directMessages.send({
           ...params,
           lotusStampPayer: route.payer,
+          lotusStampPayerForNetwork,
         })
       }
-      return directMessages.send(params)
+      return directMessages.send({ ...params, lotusStampPayerForNetwork })
     },
   }
 }

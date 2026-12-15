@@ -96,11 +96,13 @@ export function isLotusPaymentNetwork(
  */
 export async function relayAcceptedPaymentNetworks(
   relayBaseUrl: string,
+  requireDiscovery = false,
 ): Promise<readonly string[]> {
   try {
     const doc = await fetchDiscovery(relayBaseUrl.replace(/\/+$/, ''))
     return doc.acceptedPaymentNetworks
-  } catch {
+  } catch (error) {
+    if (requireDiscovery) throw error
     return []
   }
 }

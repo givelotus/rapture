@@ -450,8 +450,11 @@ export class FrankBotHost {
   }
 
   /** The active Lotus payment network when Lotus stamps are configured or advertised by the relay. */
-  async activePaymentNetwork(): Promise<BotLotusPaymentNetwork | undefined> {
-    return (await this.resolveLotusPaymentConfig())?.network;
+  async activePaymentNetwork(requireDiscovery = false): Promise<BotLotusPaymentNetwork | undefined> {
+    const result = await this.resolveLotusPaymentConfig();
+    if (requireDiscovery && !this.lotusDiscovery)
+      throw new Error("The relay did not announce a payment network");
+    return result?.network;
   }
 
   private resolveLotusPaymentConfig(): Promise<

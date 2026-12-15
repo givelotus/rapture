@@ -278,6 +278,7 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       stampValue: 50_000n,
       lotusStampPayer: new LotusStampPayer(first),
       onAttemptCreated: linked,
+      onEnvelopeDurable: async () => undefined,
       sealedSender: true,
     })
     expect(sent.error).toBeInstanceOf(CanonicalTransportError)
@@ -290,15 +291,25 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     await reopen()
     const payer = new LotusStampPayer(await open())
     relayMode = 'lotus-delivered'
+    const settledOnWrongWallet = await attempt({ messageId: ID_A, stampValue: 50_000n })
+    expect(settledOnWrongWallet.error).toBeInstanceOf(DirectMessageAttemptUnlinkedError)
+    const retriedForFree = await attempt({ messageId: ID_A, stampValue: 0n })
+    expect(retriedForFree.error).toBeInstanceOf(DirectMessageArgumentError)
+    expect(relayBodies).toHaveLength(1)
     const digest = original.identity.payload_hash
+    const openOriginalPayer = jest.fn(async () => payer)
     expect(await f.chain.directMessages.reconcileAttempts({
       wallet: alice,
       payloadDigests: [digest],
-      lotusStampPayer: payer,
+      lotusStampPayerForNetwork: openOriginalPayer,
     })).toEqual({ [digest]: 'delivered' })
+    expect(openOriginalPayer).toHaveBeenCalledWith('lotus-testnet')
     expect(relayBodies).toHaveLength(2)
     expect(relayBodies[1]).toEqual(relayBodies[0])
-    expect(Object.keys(await payer.attempts())).toEqual([ID_A.replace(/-/g, '')])
+    const id = ID_A.replace(/-/g, '')
+    const attempts = await payer.attempts()
+    expect(Object.keys(attempts)).toEqual([id])
+    expect(attempts[id].body).toBeUndefined()
     bobInbox.push({
       delivery: original.parts.delivery,
       context: original.parts.context,

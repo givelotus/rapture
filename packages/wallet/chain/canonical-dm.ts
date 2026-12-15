@@ -139,6 +139,7 @@ import type {
   AuthenticatedMailboxRecord,
   ChainAddress,
   DirectMessageAttemptStatus,
+  DirectMessageLotusWallets,
   DirectMessageEnd,
   DirectMessagePaymentSummary,
   DirectMessageSelfCopyState,
@@ -2104,15 +2105,17 @@ async function validateOriginalEnvelope(
     UnpaidEnvelope,
     'delivery' | 'context' | 'digest' | 'recipientSubject'
   > & { messageId: string },
+  network = directory.network,
 ): Promise<void> {
   const delivery = parseFrame(fromHex(envelope.delivery))
   if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
     throw new Error('Invalid original delivery')
-  if (toHex(delivery.typed.payloadDigest) !== envelope.digest)
+  if (delivery.typed.network !== network || toHex(delivery.typed.payloadDigest) !== envelope.digest)
     throw new Error('Original envelope affinity mismatch')
   await openOwnOriginal(owner, directory, {
     payload: delivery.typed.payloadFrame.frame,
     context: fromHex(envelope.context),
+    network,
     digest: envelope.digest,
     recipientSubject: envelope.recipientSubject,
     messageId: envelope.messageId,
@@ -2131,19 +2134,21 @@ async function openOwnOriginal(
     payload: Uint8Array
     context: Uint8Array
     digest: string
+    network?: string
     recipientSubject: string
     messageId: string
   },
 ): Promise<OpenedDirectMessage> {
+  const network = original.network ?? directory.network
   const parsed = parseFrame(original.payload)
   const payload = parsed.kind === 'parsed' ? parsed.typed : undefined
   if (
     payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
-    payload.network !== directory.network ||
+    payload.network !== network ||
     (payload.sender !== undefined &&
       toHex(payload.sender.keyBytes) !== owner.subject) ||
     toHex(payload.recipient.keyBytes) !== original.recipientSubject ||
-    toHex(recipientPayloadDigest(directory.network, original.payload)) !==
+    toHex(recipientPayloadDigest(network, original.payload)) !==
       original.digest
   )
     throw new Error('Original envelope affinity mismatch')
@@ -2159,7 +2164,7 @@ async function openOwnOriginal(
     try {
       const peeked = peekSealedDirectMessageSender({
         mode: 'sender',
-        network: directory.network,
+        network,
         payload: original.payload,
         context,
         roles,
@@ -2185,7 +2190,8 @@ async function openOwnOriginal(
   try {
     opened = openOwnDirectMessage({
       mode: 'send',
-      network: directory.network,
+      network,
+      directoryNetwork: directory.network,
       payload: original.payload,
       context,
       roles,
@@ -2889,12 +2895,26 @@ function throwUnpaidTerminal(reason?: string): never {
   throw new UnpaidDirectMessageNotDeliveredError(reason ?? 'dead')
 }
 
+async function lotusPayerForNetwork(
+  wallets: DirectMessageLotusWallets,
+  network: string,
+): Promise<LotusStampPayer | undefined> {
+  const payer = wallets.lotusStampPayer?.chainIdentifier === network
+    ? wallets.lotusStampPayer
+    : await wallets.lotusStampPayerForNetwork?.(network)
+  return payer?.chainIdentifier === network ? payer : undefined
+}
+
 async function lotusAttemptByDigest(
-  payer: LotusStampPayer | undefined,
-  digest: string,
+  owner: CanonicalMessagingOwner,
+  params: DirectMessageLotusWallets & { readonly payloadDigest: string },
 ): Promise<LotusRelayStampAttempt | undefined> {
-  if (!payer) return undefined
-  return Object.values(await payer.attempts()).find(attempt => attempt.digest === digest)
+  const linked = [...owner.messages.lotusStampRoutes()]
+    .find(([, route]) => route.digest === params.payloadDigest)
+  if (!linked) return undefined
+  const [id, route] = linked
+  const payer = await lotusPayerForNetwork(params, route.network)
+  return (await payer?.attempts())?.[id]
 }
 
 async function handOffLotusStamp(
@@ -2905,6 +2925,12 @@ async function handOffLotusStamp(
   attempt: LotusRelayStampAttempt,
   authorize?: (digest: string, messageId: string) => void | Promise<void>,
 ): Promise<DirectMessageSendResult> {
+  if (attempt.outcome) {
+    throw new DirectMessageAlreadyAttemptedError(
+      formatUuid(fromHex(id)), attempt.digest, attempt.recipient,
+    )
+  }
+  if (!attempt.body || !attempt.contentType) throw new Error('Stored stamp request is missing')
   const request = restoreCanonicalRequest({
     body: fromHex(attempt.body),
     contentType: attempt.contentType,
@@ -2915,32 +2941,36 @@ async function handOffLotusStamp(
     request.identity.recipient !== computeAddress('0x' + attempt.recipient).toLowerCase() ||
     request.identity.transaction_hashes[0] !== `0x${attempt.txid}`
   ) throw new Error('Stored stamp payment binding differs from its request')
-  if (attempt.outcome === 'dead') throwUnpaidTerminal(attempt.reason)
-  if (attempt.outcome !== 'delivered') {
-    if (attempt.held) {
-      if (!authorize) throw new Error('The stamp payment is waiting for authorization')
-      await authorize(attempt.digest, formatUuid(fromHex(id)))
-      await payer.updateAttempt(id, { held: false })
-    }
-    const response = await submitCanonicalRequest({
-      installedRelayOrigin: owner.relayBaseUrl,
-      expectedNetworkTag: payer.chainIdentifier,
-      request,
-      fetch: directory.fetch,
-    }).catch((error: unknown) => {
-      if (error instanceof CanonicalTransportError && error.status === 429)
-        recordWalletFailure(error, { transientTransport: true })
-      throw error
-    })
-    if (response.phase === 'dead') {
-      await payer.updateAttempt(id, { held: false, outcome: 'dead', reason: response.reason })
-      await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
-      throwUnpaidTerminal(response.reason)
-    }
-    if (response.phase !== 'delivered')
-      throw new CanonicalTransportError('uncertain', 'The relay is still processing the stamp payment')
-    await payer.updateAttempt(id, { held: false, outcome: 'delivered' })
+  if (attempt.held) {
+    await validateOriginalEnvelope(owner, directory, {
+      delivery: toHex(request.parts.delivery),
+      context: toHex(request.parts.context),
+      digest: attempt.digest,
+      recipientSubject: attempt.recipient,
+      messageId: id,
+    }, payer.chainIdentifier)
+    if (!authorize) throw new Error('The stamp payment is waiting for authorization')
+    await authorize(attempt.digest, formatUuid(fromHex(id)))
+    await payer.updateAttempt(id, { held: false })
   }
+  const response = await submitCanonicalRequest({
+    installedRelayOrigin: owner.relayBaseUrl,
+    expectedNetworkTag: payer.chainIdentifier,
+    request,
+    fetch: directory.fetch,
+  }).catch((error: unknown) => {
+    if (error instanceof CanonicalTransportError && error.status === 429)
+      recordWalletFailure(error, { transientTransport: true })
+    throw error
+  })
+  if (response.phase === 'dead') {
+    await payer.updateAttempt(id, { held: false, outcome: 'dead', reason: response.reason })
+    await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
+    throwUnpaidTerminal(response.reason)
+  }
+  if (response.phase !== 'delivered')
+    throw new CanonicalTransportError('uncertain', 'The relay is still processing the stamp payment')
+  await payer.updateAttempt(id, { held: false, outcome: 'delivered' })
   const value = BigInt(attempt.value)
   return {
     payloadDigest: attempt.digest,
@@ -2994,6 +3024,7 @@ async function send(
   const conversationIdBytes = suppliedId('conversationId')
   const messageId = suppliedId('messageId') ?? randomBytes(16)
   const consumerId = consumerOf(messageId)
+  const lotusMessageId = toHex(messageId)
   let work = workOf(owner, consumerId)
   // The repeat rule, before the directory or anything else that can refuse or act: a message ID
   // that already has a payment attempt is never given a second one. Its record is the row keyed
@@ -3071,7 +3102,23 @@ async function send(
       selfAddressed,
     })
     let stampValueWei = params.stampValue
-    const paymentNetwork = params.lotusStampPayer?.chainIdentifier ?? directory.network
+    const originalLotus = owner.messages.lotusStampRoutes().get(lotusMessageId)
+    let lotusPayer = params.lotusStampPayer
+    if (originalLotus) {
+      if (stampValueWei === 0n) throw new DirectMessageArgumentError('messageId')
+      lotusPayer = await lotusPayerForNetwork(params, originalLotus.network)
+      if (!lotusPayer) throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
+      attempted = true
+      const original = (await lotusPayer.attempts())[lotusMessageId]
+      if (original?.outcome) {
+        if (computeAddress('0x' + original.recipient).toLowerCase() !== params.recipient.raw.toLowerCase())
+          throw new DirectMessageArgumentError('messageId')
+        throw new DirectMessageAlreadyAttemptedError(
+          formatUuid(messageId), original.digest, original.recipient,
+        )
+      }
+    }
+    const paymentNetwork = lotusPayer?.chainIdentifier ?? directory.network
     if (params.items.some(item =>
       item.type === 'digital-goods' && item.action === 'request' &&
       item.paymentNetwork !== undefined &&
@@ -3302,10 +3349,10 @@ async function send(
     }
     if (stampValueWei !== undefined && (stampValueWei <= 0n || stampValueWei >= 1n << 256n))
       throw new Error('canonical-wallet:economics-invalid')
-    if (params.lotusStampPayer) {
-      const payer = params.lotusStampPayer
+    if (lotusPayer) {
+      const payer = lotusPayer
       const lotusNetwork = payer.chainIdentifier
-      const id = toHex(messageId)
+      const id = lotusMessageId
       let attempt = (await payer.attempts())[id]
       if (!attempt) {
         const minimum = await payer.minimumPaymentAtoms()
@@ -3334,6 +3381,7 @@ async function send(
         const inspected = inspectCanonicalPreparedEnvelope(sealed.payload, sealed.context)
         await params.onBeforeExposure?.(toHex(digest))
         attempted = true
+        if (!originalLotus) await owner.messages.bindLotusStamp(id, { network: lotusNetwork })
         try {
           await payer.payStamp({
             stampKey: inspected.stampKey,
@@ -3373,6 +3421,8 @@ async function send(
       if (attempt.recipient !== peer.subject)
         throw new DirectMessageArgumentError('messageId')
       attempted = true
+      if (originalLotus?.digest !== attempt.digest)
+        await owner.messages.bindLotusStamp(id, { network: lotusNetwork, digest: attempt.digest })
       await params.onAttemptCreated?.(attempt.digest)
       const result = await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
       reportDelivered(params, result)
@@ -4493,7 +4543,7 @@ export function canonicalDirectMessages(
       const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
         ?? owner.messages.unpaidByDigest(params.payloadDigest)
       if (!row) {
-        const lotus = await lotusAttemptByDigest(params.lotusStampPayer, params.payloadDigest)
+        const lotus = await lotusAttemptByDigest(owner, params)
         return lotus ? lotus.outcome ?? 'live' : undefined
       }
       return row.exposurePending ? 'live' : row.outcome ?? 'live'
@@ -4506,7 +4556,7 @@ export function canonicalDirectMessages(
       const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
         ?? owner.messages.unpaidByDigest(params.payloadDigest)
       if (!row) {
-        const lotus = await lotusAttemptByDigest(params.lotusStampPayer, params.payloadDigest)
+        const lotus = await lotusAttemptByDigest(owner, params)
         return lotus?.outcome === 'dead' ? { reason: 'relay', relayReason: lotus.reason } : undefined
       }
       if (row.exposurePending || row.outcome !== 'dead') return undefined
@@ -4590,20 +4640,20 @@ export function canonicalDirectMessages(
           onEnvelopeDurable: params.onEnvelopeDurable,
         })
       })
-      const payer = params.lotusStampPayer
       const lotusStatuses = new Map<string, DirectMessageAttemptStatus>()
-      if (payer) {
-        for (const [id, attempt] of Object.entries(await payer.attempts())) {
-          const named = digests.has(attempt.digest) || messageIds.includes(formatUuid(fromHex(id)))
-          if (!named) continue
-          digests.add(attempt.digest)
-          if (!attempt.outcome && (!attempt.held || params.onEnvelopeDurable)) {
-            await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
-              .catch(() => undefined)
-          }
-          const current = (await payer.attempts())[id]
-          lotusStatuses.set(attempt.digest, current?.outcome ?? 'live')
+      for (const [id, route] of owner.messages.lotusStampRoutes()) {
+        if (!messageIds.includes(formatUuid(fromHex(id))) &&
+            (route.digest === undefined || !digests.has(route.digest))) continue
+        const payer = await lotusPayerForNetwork(params, route.network)
+        const attempt = (await payer?.attempts())?.[id]
+        if (!payer || !attempt) continue
+        digests.add(attempt.digest)
+        if (!attempt.outcome && (!attempt.held || params.onEnvelopeDurable)) {
+          await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
+            .catch(() => undefined)
         }
+        const current = (await payer.attempts())[id]
+        lotusStatuses.set(attempt.digest, current?.outcome ?? 'live')
       }
       return Object.fromEntries(
         [...digests].map(digest => [digest, lotusStatuses.get(digest) ?? statusOf(owner, digest)]),
@@ -4693,8 +4743,13 @@ export function canonicalDirectMessages(
       const id = fromHex(params.messageId.replace(/-/g, ''))
       const row = owner.messages.get(consumerOf(id))
       if (row) return { payloadDigest: row.digest, paid: true }
-      const lotus = (await params.lotusStampPayer?.attempts())?.[toHex(id)]
-      if (lotus) return { payloadDigest: lotus.digest, paid: true }
+      const route = owner.messages.lotusStampRoutes().get(toHex(id))
+      if (route?.digest) return { payloadDigest: route.digest, paid: true }
+      if (route) {
+        const payer = await lotusPayerForNetwork(params, route.network)
+        const lotus = (await payer?.attempts())?.[toHex(id)]
+        if (lotus) return { payloadDigest: lotus.digest, paid: true }
+      }
       const envelope = owner.messages.unpaid(toHex(id))
       return envelope?.boundary
         ? { payloadDigest: envelope.digest, paid: false }

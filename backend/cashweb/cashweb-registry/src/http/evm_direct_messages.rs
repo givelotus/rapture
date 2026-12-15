@@ -70,6 +70,10 @@ pub(crate) async fn handle_put(
     .await
     .map_err(|_| CanonicalError::Unavailable)??;
     let request = ExactRequest::parse(bytes, content_type)?;
+    let owner = server.registry.canonical_dm();
+    let repeat = request.clone();
+    let stored = on_store(&server, move |owner| owner.find_request(&repeat)).await?;
+
     // Family dispatch: if the delivery frame names this relay's configured Lotus payment
     // network, validate Lotus v7 stamp transactions and broadcast via Chronik; otherwise use
     // the relay's EVM mailbox network.
@@ -90,6 +94,9 @@ pub(crate) async fn handle_put(
             policy.exclusive
                 && !unpaid_on_identity_network(&request, delivery_network.as_deref(), runtime)
         }) {
+            if let Some(stored) = &stored {
+                return accepted_response(stored);
+            }
             return match delivery_network.as_deref() {
                 Some(net) if net == lotus_policy.network => Err(CanonicalError::Unavailable),
                 Some(_) => Err(CanonicalError::UnsupportedPaymentNetwork {
@@ -105,60 +112,55 @@ pub(crate) async fn handle_put(
                 runtime.payment_floor_wei(),
             )
         };
-    let owner = server.registry.canonical_dm();
-    // An exact repeat of a stored message is answered from the store, whatever the directory
-    // or the admission policy says today.
-    let repeat = request.clone();
-    let (claim, new) =
-        if let Some(stored) = on_store(&server, move |owner| owner.find_request(&repeat)).await? {
-            if stored.policy.network != effective_network
-                || stored.policy.chain_id != effective_chain_id
-            {
-                return Err(CanonicalError::Unavailable);
-            }
-            (stored, false)
-        } else {
-            if request.transaction_count() > crate::evm_dm_payment::MAX_STAMP_PAYMENTS {
-                return Err(CanonicalError::Invalid);
-            }
-            let principals = request_principals(&request, effective_network)?;
-            // The recipient's own entry says which relay holds its mailbox. When this relay cannot
-            // deliver there, say so as a final answer: nothing is stored, no payment is broadcast.
-            let Some(recipient_current) =
-                deliverable_recipient(owner, network, &principals.recipient).await?
-            else {
-                return dead_response(&request, effective_network, &principals, "undeliverable");
-            };
-            // The sender is whoever the message says. The relay does not look the sender up:
-            // checking who wrote a message is the job of the recipient's client, which opens it
-            // with the key the sender published.
-            let historical = match principals.recipient_t1 {
-                Some(t1) if recipient_current.evidence.hash != t1 => {
-                    Some(history(owner, network, &principals.recipient, t1).await?)
-                }
-                _ => None,
-            };
-            // Everything that can refuse the message is decided from its bytes, here and in the
-            // store's own checks, before anything is stored or broadcast.
-            match admit_and_claim_canonical_dm(
-                &server,
-                request,
-                &recipient_current,
-                historical.as_ref(),
-                &principals,
-                effective_network,
-                effective_chain_id,
-                effective_min,
-                effective_floor,
-                lotus_target.map(|(_, adapter)| adapter.as_ref()),
-                Some(runtime),
-            )
-            .await?
-            {
-                DmAdmissionOutcome::Admitted { claim, new } => (claim, new),
-                DmAdmissionOutcome::Dead(response) => return Ok(response),
-            }
+    let (claim, new) = if let Some(stored) = stored {
+        if stored.policy.network != effective_network
+            || stored.policy.chain_id != effective_chain_id
+        {
+            return accepted_response(&stored);
+        }
+        (stored, false)
+    } else {
+        if request.transaction_count() > crate::evm_dm_payment::MAX_STAMP_PAYMENTS {
+            return Err(CanonicalError::Invalid);
+        }
+        let principals = request_principals(&request, effective_network)?;
+        // The recipient's own entry says which relay holds its mailbox. When this relay cannot
+        // deliver there, say so as a final answer: nothing is stored, no payment is broadcast.
+        let Some(recipient_current) =
+            deliverable_recipient(owner, network, &principals.recipient).await?
+        else {
+            return dead_response(&request, effective_network, &principals, "undeliverable");
         };
+        // The sender is whoever the message says. The relay does not look the sender up:
+        // checking who wrote a message is the job of the recipient's client, which opens it
+        // with the key the sender published.
+        let historical = match principals.recipient_t1 {
+            Some(t1) if recipient_current.evidence.hash != t1 => {
+                Some(history(owner, network, &principals.recipient, t1).await?)
+            }
+            _ => None,
+        };
+        // Everything that can refuse the message is decided from its bytes, here and in the
+        // store's own checks, before anything is stored or broadcast.
+        match admit_and_claim_canonical_dm(
+            &server,
+            request,
+            &recipient_current,
+            historical.as_ref(),
+            &principals,
+            effective_network,
+            effective_chain_id,
+            effective_min,
+            effective_floor,
+            lotus_target.map(|(_, adapter)| adapter.as_ref()),
+            Some(runtime),
+        )
+        .await?
+        {
+            DmAdmissionOutcome::Admitted { claim, new } => (claim, new),
+            DmAdmissionOutcome::Dead(response) => return Ok(response),
+        }
+    };
     // The message is in the recipient's inbox from here on, committed in the store every
     // replica reads. Nothing below can undo that.
     if new {

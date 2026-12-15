@@ -263,10 +263,10 @@ export interface LotusRelayStampAttempt {
   readonly digest: string;
   readonly recipient: string;
   readonly txid: string;
-  readonly body: string;
+  readonly body?: string;
   readonly value: string;
   readonly destination: string;
-  readonly contentType: string;
+  readonly contentType?: string;
   readonly held: boolean;
   readonly outcome?: "delivered" | "dead";
   readonly reason?: string;
@@ -1391,11 +1391,16 @@ export class LotusWallet implements NativeWalletHandle {
     await this.exclusive(async () => {
       const attempt = this.state.relayStamps?.[id];
       if (!attempt || attempt.outcome) return;
+      const next = { ...attempt, ...update };
+      if (next.outcome) {
+        delete next.body;
+        delete next.contentType;
+      }
       this.persist({
         ...this.state,
         relayStamps: {
           ...this.state.relayStamps,
-          [id]: { ...attempt, ...update },
+          [id]: next,
         },
         pending: update.outcome === "delivered"
           ? this.state.pending.map(row =>

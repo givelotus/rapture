@@ -478,7 +478,9 @@ export class Outbox {
     let total = 0n;
     for (const id of (await this.index(ctx.state)).owed) {
       const raw = await ctx.state.get(`${K}owed:${id}`);
-      if (raw !== undefined) total += BigInt((parseOwed(raw)).valueWei);
+      if (raw === undefined) continue;
+      const owed = parseOwed(raw);
+      if (owed.paymentNetwork === ctx.paymentChainIdentifier) total += BigInt(owed.valueWei);
     }
     return total;
   }
@@ -662,9 +664,11 @@ export class Outbox {
     const raw = await state.get(`${K}owed:${id}`);
     if (raw === undefined) return;
     const owed = parseOwed(raw);
-    if (owed.paymentNetwork && owed.paymentNetwork !== ctx.paymentChainIdentifier)
-      throw new Error(`Payment still owed on ${owed.paymentNetwork}`);
     let value = BigInt(owed.valueWei);
+    if ((value > 0n || owed.awaits?.length) && owed.paymentNetwork !== ctx.paymentChainIdentifier)
+      throw new Error(owed.paymentNetwork
+        ? `Payment still owed on ${owed.paymentNetwork}`
+        : "Payment is missing its original network");
     const sent = (digest: string, stampWei: bigint) =>
       this.finish(
         state,

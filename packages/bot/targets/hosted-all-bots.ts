@@ -125,7 +125,7 @@ export function hostedBotOptions(env: NodeJS.ProcessEnv) {
   const lotusPaymentNetwork =
     parseConfiguredLotusPaymentNetwork(
       env.FRANK_PAYMENT_NETWORK ?? env.LOTUS_PAYMENT_NETWORK
-    ) ?? "lotus-testnet";
+    );
   return {
     stateDir,
     rpcUrl,
