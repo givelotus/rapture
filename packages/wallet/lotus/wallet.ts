@@ -1256,6 +1256,7 @@ export class LotusWallet implements NativeWalletHandle {
     readonly recordValue?: bigint;
     readonly broadcast?: boolean;
     readonly maxFee?: bigint;
+    readonly minimumRemainingBalance?: bigint;
     readonly skipSync?: boolean;
     readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
     readonly relayStamp?: {
@@ -1264,6 +1265,9 @@ export class LotusWallet implements NativeWalletHandle {
     };
   }): Promise<SignedLotusWalletTransaction> {
     if (params.outputs.length === 0) throw new RangeError("At least one output is required");
+    const reserve = params.minimumRemainingBalance;
+    if (reserve !== undefined && reserve < 0n)
+      throw new RangeError("Minimum native reserve must be nonnegative");
     const relayStamp = params.relayStamp;
     if (relayStamp && (params.broadcast || !/^[0-9a-f]{32}$/.test(relayStamp.id)))
       throw new Error("Invalid relay stamp reservation");
@@ -1279,6 +1283,11 @@ export class LotusWallet implements NativeWalletHandle {
       const plan = planLotusOutputs(this.coinList, params.outputs, feeRate);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
+      if (reserve !== undefined) {
+        const balance = this.unreservedBalance();
+        const required = reserve + sumLotusNativeAmounts(params.outputs, "output") + plan.fee;
+        if (balance < required) throw new NativeReserveExceededError(balance, required);
+      }
       const changeIndex = this.state.changeIndex;
       const finalOutputs: LotusOutputSpec[] = [...params.outputs];
       let changeOutput:

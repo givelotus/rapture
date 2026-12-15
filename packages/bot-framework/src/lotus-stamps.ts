@@ -429,6 +429,7 @@ export async function openBotLotusRuntime(params: {
   readonly bitcoinRoot: Uint8Array;
   readonly deriveStampKey: LotusStampKeyDeriver;
   readonly indexer?: LotusIndexer;
+  readonly stampReserveAtoms?: bigint;
 }): Promise<BotLotusRuntime> {
   if (typeof params.deriveStampKey !== "function") {
     throw new Error(
@@ -455,7 +456,7 @@ export async function openBotLotusRuntime(params: {
     return {
       network: params.network,
       wallet,
-      payer: new LotusStampPayer(wallet),
+      payer: new LotusStampPayer(wallet, params.stampReserveAtoms),
       close: async () => undefined,
     };
   }
@@ -481,7 +482,7 @@ export async function openBotLotusRuntime(params: {
     return {
       network: params.network,
       wallet: nativeWallet,
-      payer: new LotusStampPayer(nativeWallet),
+      payer: new LotusStampPayer(nativeWallet, params.stampReserveAtoms),
       close: () => relayChain.close(),
     };
   } catch (error) {

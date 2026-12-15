@@ -437,6 +437,28 @@ describe("LotusWallet and the node's fee", () => {
     expect(node.broadcasts).toEqual([]);
   });
 
+  it("reserves the actual stamp fee before signing a payment near a balance floor", async () => {
+    const balance = 10_120_060n;
+    const valueAtoms = balance / 100n;
+    const { wallet, node } = await fundedWallet(balance);
+    const stampSecret = new Uint8Array(32).fill(9);
+    const stampKey = { keyType: KEY_TYPE.secp256k1, keyBytes: secp256k1.getPublicKey(stampSecret, true) };
+    const { sharedPoint } = createCanonicalStampProof({ network: wallet.chainIdentifier, stampKey });
+    const { fee } = await wallet.quotePayment(1, 2);
+    const exactReserve = balance - valueAtoms - fee;
+    const payment = { stampKey, sharedPoint, childIndex: 0, valueAtoms, broadcast: true };
+
+    await expect(new LotusStampPayer(wallet, exactReserve + 1n).payStamp(payment))
+      .rejects.toBeInstanceOf(NativeReserveExceededError);
+    expect(wallet.pendingSends()).toEqual([]);
+    expect(node.broadcasts).toEqual([]);
+
+    const paid = await new LotusStampPayer(wallet, exactReserve).payStamp(payment);
+    expect(paid.feeAtoms).toBe(fee);
+    expect(node.broadcasts).toHaveLength(1);
+    expect(await wallet.getBalance()).toBe(exactReserve);
+  });
+
   it("admits a claimed stamp exactly at the cap and refuses one atom more", async () => {
     const { wallet } = await fundedWallet(1n);
     const stampSecret = new Uint8Array(32).fill(9);

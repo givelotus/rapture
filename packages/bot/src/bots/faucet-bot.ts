@@ -6,14 +6,13 @@ import type {
   NewUserEvent,
   BotScheduleDefinition,
 } from "@frank/bot-framework";
+import { isBotLotusPaymentNetwork } from "@frank/bot-framework";
 import { ACCOUNT_TYPE_SERVICE, BOT_ROLE_FAUCET } from "@frank/codec";
 import { generateAvatarPng } from "../../bot-directory";
 import { Outbox, replyFree, sendFree } from "./money";
 
-export const FAUCET_DEFAULT_AMOUNT_WEI = 50_000_000_000_000_000n; // 0.05 MON
+const FAUCET_DEFAULT_EVM_AMOUNT_WEI = 50_000_000_000_000_000n; // 0.05 MON
 export const FAUCET_DEFAULT_MIN_RESERVE_WEI = 100_000_000_000_000_000n; // 0.1 MON
-/** Default starter grant in 6-decimal Lotus atoms (1 tXPI). */
-export const FAUCET_LOTUS_DEFAULT_AMOUNT_ATOMS = 1_000_000n;
 /** Default faucet reserve in 6-decimal Lotus atoms (10 tXPI). */
 export const FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS = 10_000_000n;
 /** The most one grant may be configured to: a misconfigured amount must not empty the wallet. */
@@ -28,7 +27,7 @@ export const FAUCET_LOW_WELCOME =
   "This is the Rapture faucet. It is low right now, so your starter coins could not be sent yet. They are sent to you as soon as the faucet is topped up; you do not need to ask.";
 
 export interface FaucetBotOptions {
-  /** What each profile is granted, once (`FAUCET_AMOUNT_WEI`). */
+  /** Optional fixed grant in the active wallet's smallest unit (`FAUCET_AMOUNT_WEI`). */
   amountWei?: bigint;
   /** The faucet wallet keeps at least this (`FAUCET_MIN_RESERVE_WEI`). */
   minReserveWei?: bigint;
@@ -54,9 +53,8 @@ export class FaucetBot implements FrankBotDefinition {
     },
   ];
 
-  private readonly amountWei: bigint;
+  private readonly amountWei: bigint | undefined;
   private readonly minReserveWei: bigint;
-  private readonly hasExplicitAmount: boolean;
   private readonly hasExplicitReserve: boolean;
   /** Grants are decided one at a time: two for one profile never both pass the check. */
   private turn: Promise<unknown> = Promise.resolve();
@@ -70,14 +68,15 @@ export class FaucetBot implements FrankBotDefinition {
   }
 
   constructor(options?: FaucetBotOptions) {
-    this.hasExplicitAmount =
-      options?.amountWei !== undefined || Boolean(process.env.FAUCET_AMOUNT_WEI);
     this.amountWei =
       options?.amountWei ??
       (process.env.FAUCET_AMOUNT_WEI
         ? BigInt(process.env.FAUCET_AMOUNT_WEI)
-        : FAUCET_DEFAULT_AMOUNT_WEI);
-    if (this.amountWei <= 0n || this.amountWei > MAX_AMOUNT_WEI)
+        : undefined);
+    if (
+      this.amountWei !== undefined &&
+      (this.amountWei <= 0n || this.amountWei > MAX_AMOUNT_WEI)
+    )
       throw new Error(
         `Faucet grant must be between 1 and ${MAX_AMOUNT_WEI}, got ${this.amountWei}`
       );
@@ -91,22 +90,15 @@ export class FaucetBot implements FrankBotDefinition {
         : FAUCET_DEFAULT_MIN_RESERVE_WEI);
   }
 
-  private amountFor(ctx: BotContext): bigint {
-    if (this.hasExplicitAmount) return this.amountWei;
-    return ctx.decimals === 6
-      ? FAUCET_LOTUS_DEFAULT_AMOUNT_ATOMS
-      : this.amountWei;
-  }
-
-  private minReserveFor(ctx: BotContext): bigint {
-    if (this.hasExplicitReserve) return this.minReserveWei;
-    return ctx.decimals === 6
-      ? FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS
-      : this.minReserveWei;
+  get lotusStampReserveAtoms(): bigint {
+    return this.hasExplicitReserve
+      ? this.minReserveWei
+      : FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS;
   }
 
   get paidMessageFunding(): { belowWei: bigint; toWei: bigint } {
-    const required = this.amountWei + this.minReserveWei;
+    const required =
+      (this.amountWei ?? FAUCET_DEFAULT_EVM_AMOUNT_WEI) + this.minReserveWei;
     return { belowWei: required, toWei: required };
   }
 
@@ -141,13 +133,18 @@ export class FaucetBot implements FrankBotDefinition {
           : ("queued" as const);
       }
       if (record !== undefined) return "already" as const;
-      const grantAmount = this.amountFor(ctx);
-      const minReserve = this.minReserveFor(ctx);
+      const lotus = isBotLotusPaymentNetwork(ctx.paymentChainIdentifier ?? "");
+      const minReserve = lotus ? this.lotusStampReserveAtoms : this.minReserveWei;
       const spoken = await this.outbox.owedWei(ctx);
       const fee = (await ctx.minimumStampWei?.()) ?? 0n;
+      const balance = await ctx.getBalance();
+      // Quote once from this wallet's spendable balance, rounding down to a whole atom.
+      const grantAmount =
+        this.amountWei ?? (lotus ? balance / 100n : FAUCET_DEFAULT_EVM_AMOUNT_WEI);
       if (
-        (await ctx.getBalance()) <
-        spoken + grantAmount + minReserve + fee
+        grantAmount <= 0n ||
+        (lotus && this.amountWei === undefined && grantAmount < fee) ||
+        balance < spoken + grantAmount + minReserve + fee
       )
         return "low" as const;
       await this.outbox.owe(
