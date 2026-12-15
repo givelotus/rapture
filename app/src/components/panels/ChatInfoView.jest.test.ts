@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 
 import ChatInfoView from './ChatInfoView.vue'
 
@@ -23,9 +23,22 @@ jest.mock('@frank/wallet/chain', () => ({
 }))
 
 const mockDeleteContact = jest.fn(async (..._args: unknown[]) => undefined)
+const mockAddContact = jest.fn()
+const mockCuratedDefaults = ref<
+  {
+    address: string
+    name: string
+    username?: string
+    profile?: { name: string; bio: string }
+  }[]
+>([])
 jest.mock('src/stores/contacts', () => ({
   useContactStore: () => ({
     deleteContact: (...args: unknown[]) => mockDeleteContact(...args),
+    addContact: mockAddContact,
+    get curatedDefaults() {
+      return mockCuratedDefaults.value
+    },
     setNotify: jest.fn(),
     getNotify: () => true,
   }),
@@ -289,7 +302,7 @@ describe('ChatInfoView contact profile display and actions', () => {
     )
   })
 
-  it('shows the handle as the confirmed-username pill, which a display name starting with @ does not get', async () => {
+  it('keeps cached usernames and display names separate from verified relay handles', async () => {
     const wrapper = mountView({
       contact: {
         profile: { name: '@qwen', avatar: null, pubKey: null },
@@ -300,13 +313,51 @@ describe('ChatInfoView contact profile display and actions', () => {
     expect(wrapper.find('[data-test="info-contact-name"]').text()).toBe('@qwen')
     expect(wrapper.find('[data-test="username-handle"]').exists()).toBe(false)
 
-    const real = mountView({
+    const cached = mountView({
       contact: {
         profile: { name: 'Qwen', username: 'qwen', avatar: null, pubKey: null },
       },
     })
     await flushPromises()
-    expect(real.find('[data-test="username-handle"]').text()).toBe('qwen')
+    expect(cached.get('[data-test="info-contact-username"]').text()).toBe(
+      'qwen',
+    )
+    expect(cached.find('[data-test="username-handle"]').exists()).toBe(false)
+  })
+
+  it('uses the current recommendation when Info opens before the chat or profile has loaded', async () => {
+    const address = '0x' + '66'.repeat(20)
+    mockCuratedDefaults.value = [
+      {
+        address,
+        name: 'Assistant',
+        username: 'qwen',
+        profile: { name: 'Qwen', bio: 'Answers questions in chat.' },
+      },
+    ]
+    const wrapper = mountView({
+      address,
+      contact: { profile: { name: 'Loading...' } },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-test="info-contact-name"]').text()).toBe('Qwen')
+      expect(wrapper.get('[data-test="username-handle"]').text()).toBe('qwen')
+      expect(wrapper.get('[data-test="info-contact-bio"]').text()).toBe(
+        'Answers questions in chat.',
+      )
+      expect(mockAddContact).not.toHaveBeenCalled()
+
+      mockCuratedDefaults.value = []
+      await flushPromises()
+      expect(wrapper.find('[data-test="username-handle"]').exists()).toBe(false)
+      expect(wrapper.get('[data-test="info-contact-name"]').text()).toBe(
+        `formatted-${address}`,
+      )
+    } finally {
+      wrapper.unmount()
+      mockCuratedDefaults.value = []
+    }
   })
 
   it('tells the user when the username a contact was added by now belongs to a different account', async () => {

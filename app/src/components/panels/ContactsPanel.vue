@@ -98,9 +98,12 @@
               </div>
               <div class="text-caption contacts-muted ellipsis">
                 <username-handle
-                  v-if="item.username"
-                  :username="item.username"
+                  v-if="item.verifiedUsername"
+                  :username="item.verifiedUsername"
                 />
+                <template v-else-if="item.username"
+                  >@{{ item.username }}</template
+                >
                 <template v-else>{{
                   formatAddrCompact(item.address)
                 }}</template>
@@ -316,7 +319,11 @@ import {
   pendingRelayData,
 } from 'src/stores/contacts'
 import { profileAvatar } from 'src/utils/avatar'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  activeChain,
+  loadMonadChainConfigFromEnv,
+  onCustomRelayChange,
+} from '@frank/wallet/chain'
 import { openChat, openContactProfile } from 'src/utils/routes'
 import { isNarrowWidth } from 'src/utils/layout'
 import DeleteContactDialog from 'src/components/dialogs/DeleteContactDialog.vue'
@@ -329,7 +336,6 @@ import {
   searchMonadProfiles,
   decodeProfileBytes,
 } from '@frank/wallet/evm-identity'
-import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import {
   searchUsernames,
   usernamesOfAddresses,
@@ -354,6 +360,7 @@ interface ContactRow {
   contact?: ContactState
   suggestion?: CuratedDefaultProvenance
   username?: string
+  verifiedUsername?: string
 }
 
 interface NetworkSearchResult {
@@ -396,7 +403,18 @@ export default defineComponent({
     const showMyQrDialog = ref(false)
     const foundNetworkContacts = ref<NetworkSearchResult[]>([])
     const isSearchingNetwork = ref(false)
-    let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+    function configuredRelay(): string | undefined {
+      return loadMonadChainConfigFromEnv?.()
+        ?.relayBaseUrl?.trim()
+        .replace(/\/+$/, '')
+    }
+
+    const directoryRelay = ref(configuredRelay())
+    const stopRelayWatch = onCustomRelayChange?.(() => {
+      directoryRelay.value = configuredRelay()
+    })
+    onBeforeUnmount(() => stopRelayWatch?.())
 
     const breakpoints = useBreakpoints()
 
@@ -425,14 +443,15 @@ export default defineComponent({
           entry => [entry.address.toLowerCase(), entry] as const,
         ),
       )
-      const saved = contactEntries.value.map(([address, contact]) => ({
-        address,
-        contact,
-        username:
-          suggested.get(address.toLowerCase())?.username ??
-          contact.profile?.username ??
-          undefined,
-      }))
+      const saved = contactEntries.value.map(([address, contact]) => {
+        const verifiedUsername = suggested.get(address.toLowerCase())?.username
+        return {
+          address,
+          contact,
+          username: verifiedUsername ?? contact.profile?.username ?? undefined,
+          verifiedUsername,
+        }
+      })
       const dismissed = new Set(
         (contactStore.dismissedDefaults ?? []).map(address =>
           address.toLowerCase(),
@@ -452,6 +471,7 @@ export default defineComponent({
           address: suggestion.address,
           suggestion,
           username: suggestion.username,
+          verifiedUsername: suggestion.username,
         }))
       return [...saved, ...recommendations]
     })
@@ -531,135 +551,122 @@ export default defineComponent({
       return Boolean(contacts[addr] || contacts[addr.toLowerCase()])
     }
 
-    watch(search, newVal => {
-      if (searchTimer) {
-        clearTimeout(searchTimer)
-        searchTimer = null
-      }
-      const rawQ = (newVal ?? '').trim()
-      const cleanQ = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ
-      if (cleanQ.length < 2) {
+    watch(
+      [query, directoryRelay],
+      ([rawQ, relayBaseUrl], _, onCleanup) => {
         foundNetworkContacts.value = []
-        isSearchingNetwork.value = false
-        return
-      }
-      isSearchingNetwork.value = true
-      searchTimer = setTimeout(async () => {
-        try {
-          let relayBaseUrl: string | undefined
+        const cleanQ = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ
+        isSearchingNetwork.value = Boolean(relayBaseUrl && cleanQ.length >= 2)
+        if (!relayBaseUrl || cleanQ.length < 2) return
+
+        // Cleanup identifies each request even when the same search returns to an earlier relay.
+        let current = true
+        const timer = setTimeout(async () => {
           try {
-            relayBaseUrl = loadMonadChainConfigFromEnv()?.relayBaseUrl
-          } catch {
-            // fallback
-          }
-          if (!relayBaseUrl) return
+            // Two searches: unique usernames (the relay gives a name to one account only), and
+            // display names, which are free text anyone can set.
+            const [named, entries] = await Promise.all([
+              searchUsernames({
+                relayBaseUrl,
+                prefix: cleanQ,
+                limit: 10,
+              }).catch(() => []),
+              searchMonadProfiles({
+                relayBaseUrl,
+                prefix: cleanQ,
+                limit: 10,
+              }).catch(() => []),
+            ])
+            if (!current) return
+            // The username shown for an account is only ever the one the relay says it holds,
+            // never the one a profile claims for itself.
+            const usernameOf = new Map<string, string>(
+              named.map(user => [user.address, user.username]),
+            )
+            const unnamed = entries
+              .map(entry => entry.address.toLowerCase())
+              .filter(address => !usernameOf.has(address))
+            if (unnamed.length > 0) {
+              const held = await usernamesOfAddresses({
+                relayBaseUrl,
+                addresses: unnamed,
+              }).catch(() => [])
+              if (!current) return
+              for (const user of held)
+                usernameOf.set(user.address, user.username)
+            }
+            const allEntries: { address: string; rawBytes: Uint8Array }[] = [
+              ...named.map(user => ({
+                address: user.address,
+                rawBytes: user.profile ?? new Uint8Array(),
+              })),
+              ...entries.filter(
+                entry =>
+                  !named.some(
+                    user => user.address === entry.address.toLowerCase(),
+                  ),
+              ),
+            ]
 
-          // Two searches: unique usernames (the relay gives a name to one account only), and
-          // display names, which are free text anyone can set.
-          const [named, entries] = await Promise.all([
-            searchUsernames({ relayBaseUrl, prefix: cleanQ, limit: 10 }).catch(
-              () => [],
-            ),
-            searchMonadProfiles({
-              relayBaseUrl,
-              prefix: cleanQ,
-              limit: 10,
-            }).catch(() => []),
-          ])
-          // The username shown for an account is only ever the one the relay says it holds,
-          // never the one a profile claims for itself.
-          const usernameOf = new Map<string, string>(
-            named.map(user => [user.address, user.username]),
-          )
-          const unnamed = entries
-            .map(entry => entry.address.toLowerCase())
-            .filter(address => !usernameOf.has(address))
-          if (unnamed.length > 0) {
-            const held = await usernamesOfAddresses({
-              relayBaseUrl,
-              addresses: unnamed,
-            }).catch(() => [])
-            for (const user of held) usernameOf.set(user.address, user.username)
-          }
-          const allEntries: { address: string; rawBytes: Uint8Array }[] = [
-            ...named.map(user => ({
-              address: user.address,
-              rawBytes: user.profile ?? new Uint8Array(),
-            })),
-            ...entries.filter(
-              entry =>
-                !named.some(
-                  user => user.address === entry.address.toLowerCase(),
-                ),
-            ),
-          ]
-
-          const results: NetworkSearchResult[] = []
-          for (const entry of allEntries) {
-            let name = formatAddrCompact(entry.address)
-            const username = usernameOf.get(entry.address.toLowerCase())
-            let avatar: string | undefined
-            let bio: string | undefined
-            let bot = false
-            let accountType: number | undefined
-            let botRole: number | undefined
-            if (entry.rawBytes && entry.rawBytes.length > 0) {
+            const results: NetworkSearchResult[] = []
+            for (const entry of allEntries) {
+              let name = formatAddrCompact(entry.address)
+              const username = usernameOf.get(entry.address.toLowerCase())
+              let avatar: string | undefined
+              let bio: string | undefined
+              let bot = false
+              let accountType: number | undefined
+              let botRole: number | undefined
+              if (entry.rawBytes && entry.rawBytes.length > 0) {
+                try {
+                  const decoded = decodeProfileBytes(entry.rawBytes, {
+                    expectedAddress: entry.address,
+                  })
+                  if (decoded.name) name = decoded.name
+                  avatar = decoded.avatar
+                  bio = decoded.bio
+                  bot = Boolean(decoded.bot)
+                  accountType = decoded.accountType
+                  botRole = decoded.botRole
+                } catch {
+                  // Ignore profile decode errors
+                }
+              }
+              const isLocal = isContact(entry.address)
+              let isSelf = false
               try {
-                const decoded = decodeProfileBytes(entry.rawBytes, {
-                  expectedAddress: entry.address,
-                })
-                if (decoded.name) name = decoded.name
-                avatar = decoded.avatar
-                bio = decoded.bio
-                bot = Boolean(decoded.bot)
-                accountType = decoded.accountType
-                botRole = decoded.botRole
+                isSelf = await isOwnAddress(entry.address)
               } catch {
-                // Ignore profile decode errors
+                // Ignore
+              }
+              if (!current) return
+              if (!isLocal && !isSelf) {
+                results.push({
+                  address: entry.address,
+                  name,
+                  username,
+                  avatar,
+                  bio,
+                  bot,
+                  accountType,
+                  botRole,
+                })
               }
             }
-            const isLocal = isContact(entry.address)
-            let isSelf = false
-            try {
-              isSelf = await isOwnAddress(entry.address)
-            } catch {
-              // Ignore
-            }
-            if (!isLocal && !isSelf) {
-              results.push({
-                address: entry.address,
-                name,
-                username,
-                avatar,
-                bio,
-                bot,
-                accountType,
-                botRole,
-              })
-            }
-          }
-          if (query.value === rawQ) {
             foundNetworkContacts.value = results
+          } catch (err) {
+            if (current) console.warn('Network contact search error', err)
+          } finally {
+            if (current) isSearchingNetwork.value = false
           }
-        } catch (err) {
-          console.warn('Network contact search error', err)
-          if (query.value === rawQ) {
-            foundNetworkContacts.value = []
-          }
-        } finally {
-          if (query.value === rawQ) {
-            isSearchingNetwork.value = false
-          }
-        }
-      }, 300)
-    })
-
-    onBeforeUnmount(() => {
-      if (searchTimer) {
-        clearTimeout(searchTimer)
-        searchTimer = null
-      }
-    })
+        }, 300)
+        onCleanup(() => {
+          current = false
+          clearTimeout(timer)
+        })
+      },
+      { flush: 'sync' },
+    )
 
     function openProfile(address: string) {
       openContactProfile(router, address)

@@ -158,8 +158,12 @@ async function request(
   fetch: Fetch,
   url: string,
   init: { method: string; headers?: Record<string, string>; body?: Uint8Array },
+  signal?: AbortSignal,
 ): Promise<{ status: number; body: unknown }> {
   const abort = new AbortController()
+  const cancel = () => abort.abort(signal?.reason)
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(() => abort.abort(), REQUEST_DEADLINE_MS)
   try {
     const response = await fetch(url, {
@@ -175,6 +179,7 @@ async function request(
     throw new UsernameError('unreachable')
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
   }
 }
 
@@ -250,11 +255,13 @@ async function list(
   fetch: Fetch | undefined,
   relayBaseUrl: string,
   query: string,
+  signal?: AbortSignal,
 ): Promise<UsernameEntry[]> {
   const answer = await request(
     fetch ?? globalFetch,
     `${base(relayBaseUrl)}/api/v1/directory/users?${query}`,
     { method: 'GET' },
+    signal,
   )
   const users = (answer.body as { users?: unknown } | undefined)?.users
   if (answer.status !== 200 || !Array.isArray(users))
@@ -285,6 +292,7 @@ export async function usernamesOfAddresses(params: {
   relayBaseUrl: string
   addresses: readonly string[]
   fetch?: Fetch
+  signal?: AbortSignal
 }): Promise<UsernameEntry[]> {
   const addresses = [
     ...new Set(params.addresses.map(address => address.toLowerCase())),
@@ -294,5 +302,6 @@ export async function usernamesOfAddresses(params: {
     params.fetch,
     params.relayBaseUrl,
     `addresses=${addresses.slice(0, 100).join(',')}`,
+    params.signal,
   )
 }

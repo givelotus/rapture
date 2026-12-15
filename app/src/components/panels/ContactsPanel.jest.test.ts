@@ -25,7 +25,12 @@ const mockCuratedDefaults = ref<
 const mockFetchCuratedDefaultContacts = jest.fn()
 const mockRelayAcceptedPaymentNetworks = jest.fn()
 let mockRelayBaseUrl = 'https://relay.test'
-let mockNotifyRelayChange: (() => void) | undefined
+const mockRelayListeners = new Set<() => void>()
+
+function changeRelay(relayBaseUrl: string) {
+  mockRelayBaseUrl = relayBaseUrl
+  for (const listener of mockRelayListeners) listener()
+}
 
 jest.mock('../../accounts/session', () => {
   const accountStatus = jest
@@ -58,10 +63,6 @@ jest.mock('@frank/wallet/evm-identity', () => ({
   decodeProfileBytes: (...args: any[]) => mockDecodeProfileBytes(...args),
   fetchCuratedDefaultContacts: (...args: unknown[]) =>
     mockFetchCuratedDefaultContacts(...args),
-}))
-
-jest.mock('@frank/wallet/chain/evm-chain', () => ({
-  loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: 'http://relay.test' }),
 }))
 
 let mockOwnAddress: string | null = null
@@ -117,9 +118,9 @@ jest.mock('@frank/wallet/chain', () => ({
   },
   loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: mockRelayBaseUrl }),
   onCustomRelayChange: (listener: () => void) => {
-    mockNotifyRelayChange = listener
+    mockRelayListeners.add(listener)
     return () => {
-      mockNotifyRelayChange = undefined
+      mockRelayListeners.delete(listener)
     }
   },
 }))
@@ -140,6 +141,7 @@ describe('ContactsPanel navigation', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockCuratedDefaults.value = []
+    mockRelayBaseUrl = 'https://relay.test'
   })
 
   afterEach(() => {
@@ -260,6 +262,14 @@ describe('ContactsPanel navigation', () => {
   it('uses the shared stamp network and ignores an older official list after a switch', async () => {
     const lotusBot = { address: '0x' + '44'.repeat(20), name: 'Testnet Bot' }
     const regtestBot = { address: '0x' + '55'.repeat(20), name: 'Regtest Bot' }
+    const aliceAddress = '0x' + '11'.repeat(20)
+    const saved = mockContacts.value
+    mockContacts.value = {
+      ...saved,
+      [aliceAddress]: {
+        profile: { name: 'Alice', username: 'alice_previous' },
+      },
+    }
     let finishOldRequest!: (entries: typeof mockCuratedDefaults.value) => void
     const oldRequest = new Promise<typeof mockCuratedDefaults.value>(
       resolve => {
@@ -273,8 +283,17 @@ describe('ContactsPanel navigation', () => {
         : Promise.resolve([regtestBot]),
     )
     mockUsernamesOfAddresses.mockResolvedValueOnce([
-      { address: regtestBot.address, username: 'regtestbot' },
+      {
+        address: regtestBot.address,
+        username: 'regtestbot',
+        profile: new Uint8Array([1]),
+      },
     ])
+    mockDecodeProfileBytes.mockReturnValueOnce({
+      name: 'Regtest Bot',
+      username: 'self-claimed',
+      bio: 'A bot for the local chain',
+    })
     const runtime = mount(
       defineComponent({
         setup() {
@@ -294,8 +313,7 @@ describe('ContactsPanel navigation', () => {
       )
       const oldScope = mockFetchCuratedDefaultContacts.mock.calls[0][0]
       mockRelayAcceptedPaymentNetworks.mockResolvedValue(['lotus-regtest'])
-      mockRelayBaseUrl = 'https://regtest-relay.test'
-      mockNotifyRelayChange?.()
+      changeRelay('https://regtest-relay.test')
       expect(oldScope.signal.aborted).toBe(true)
       await flushPromises()
       expect(currentStampCurrency().chainIdentifier).toBe('lotus-regtest')
@@ -309,7 +327,14 @@ describe('ContactsPanel navigation', () => {
       expect(official().text()).toContain('Regtest Bot')
       expect(official().text()).toContain('regtestbot')
       expect(official().text()).not.toContain('0x5555')
-      expect(panel.text()).toContain('Alice')
+      expect(mockCuratedDefaults.value[0]).toMatchObject({
+        username: 'regtestbot',
+        profile: { name: 'Regtest Bot', bio: 'A bot for the local chain' },
+      })
+      const alice = panel.get('[data-test="contact-list-row"]')
+      expect(alice.text()).toContain('Alice')
+      expect(alice.text()).toContain('@alice_previous')
+      expect(alice.find('[data-test="username-handle"]').exists()).toBe(false)
       expect(mockAddContact).not.toHaveBeenCalled()
 
       finishOldRequest([lotusBot])
@@ -320,6 +345,49 @@ describe('ContactsPanel navigation', () => {
     } finally {
       runtime.unmount()
       mockRelayBaseUrl = 'https://relay.test'
+      mockContacts.value = saved
+    }
+  })
+
+  it('shows validated recommendations immediately and applies the username lookup deadline', async () => {
+    const bot = { address: '0x' + '44'.repeat(20), name: 'Testnet Bot' }
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] })
+    const originalFetch = globalThis.fetch
+    let requestSignal: AbortSignal | null | undefined
+    globalThis.fetch = jest.fn((_url, init) => {
+      requestSignal = init?.signal
+      return new Promise((_, reject) => {
+        requestSignal?.addEventListener('abort', () =>
+          reject(requestSignal?.reason),
+        )
+      })
+    })
+    mockRelayAcceptedPaymentNetworks.mockResolvedValue(['lotus-testnet'])
+    mockFetchCuratedDefaultContacts.mockResolvedValueOnce([bot])
+    mockUsernamesOfAddresses.mockImplementationOnce(
+      jest.requireActual('@frank/cashweb/relay/username-client')
+        .usernamesOfAddresses,
+    )
+    const runtime = mount(
+      defineComponent({
+        setup() {
+          useCuratedContactDiscovery(() => false)
+          return () => null
+        },
+      }),
+    )
+    try {
+      const panel = mountPanel()
+      await flushPromises()
+      expect(panel.get('[data-official-suggestion]').text()).toContain(bot.name)
+      expect(requestSignal?.aborted).toBe(false)
+      jest.advanceTimersByTime(30_000)
+      await flushPromises()
+      expect(requestSignal?.aborted).toBe(true)
+      expect(panel.get('[data-official-suggestion]').text()).toContain(bot.name)
+    } finally {
+      runtime.unmount()
+      globalThis.fetch = originalFetch
     }
   })
 
@@ -498,6 +566,96 @@ describe('ContactsPanel navigation', () => {
       jest.useFakeTimers({
         doNotFake: ['setImmediate', 'nextTick'],
       })
+      mockSearchUsernames.mockReset().mockResolvedValue([])
+      mockSearchMonadProfiles.mockReset().mockResolvedValue([])
+    })
+
+    it('clears a previously deduplicated directory entry when its relay changes', async () => {
+      const first = { address: '0x' + '44'.repeat(20), username: 'alicebot' }
+      const next = { address: '0x' + '55'.repeat(20), username: 'alicehelp' }
+      mockCuratedDefaults.value = [{ ...first, name: 'Alice Bot' }]
+      mockSearchMonadProfiles.mockResolvedValue([])
+      mockSearchUsernames
+        .mockResolvedValueOnce([first])
+        .mockResolvedValueOnce([next])
+      const wrapper = mountPanel()
+      const results = () =>
+        wrapper.findAll('[data-test="directory-search-result"]')
+      await wrapper.get('input').setValue('ali')
+      jest.advanceTimersByTime(350)
+      await flushPromises()
+      expect(wrapper.get('[data-official-suggestion]').text()).toContain(
+        first.username,
+      )
+      expect(results()).toHaveLength(0)
+
+      changeRelay('https://other-relay.test')
+      mockCuratedDefaults.value = []
+      await flushPromises()
+      expect(wrapper.text()).not.toContain(first.username)
+      expect(results()).toHaveLength(0)
+      expect(wrapper.get('[data-test="contact-list-row"]').text()).toContain(
+        'Alice',
+      )
+
+      jest.advanceTimersByTime(350)
+      await flushPromises()
+      expect(mockSearchUsernames).toHaveBeenLastCalledWith({
+        relayBaseUrl: 'https://other-relay.test',
+        prefix: 'ali',
+        limit: 10,
+      })
+      expect(results().map(row => row.text())).toEqual([
+        expect.stringContaining(next.username),
+      ])
+      expect(mockAddContact).not.toHaveBeenCalled()
+    })
+
+    it('ignores a late directory reply when the same query returns to the first relay', async () => {
+      const first = { address: '0x' + '44'.repeat(20), username: 'aliceold' }
+      const other = { address: '0x' + '55'.repeat(20), username: 'aliceother' }
+      const latest = { address: '0x' + '66'.repeat(20), username: 'alicenew' }
+      let finishFirst!: (users: (typeof first)[]) => void
+      let finishLatest!: (users: (typeof latest)[]) => void
+      mockSearchMonadProfiles.mockResolvedValue([])
+      mockSearchUsernames
+        .mockReturnValueOnce(
+          new Promise(resolve => {
+            finishFirst = resolve
+          }),
+        )
+        .mockResolvedValueOnce([other])
+        .mockReturnValueOnce(
+          new Promise(resolve => {
+            finishLatest = resolve
+          }),
+        )
+      const wrapper = mountPanel()
+      await wrapper.get('input').setValue('ali')
+      jest.advanceTimersByTime(350)
+      changeRelay('https://other-relay.test')
+      jest.advanceTimersByTime(350)
+      await flushPromises()
+      expect(
+        wrapper.get('[data-test="directory-search-result"]').text(),
+      ).toContain(other.username)
+
+      changeRelay('https://relay.test')
+      jest.advanceTimersByTime(350)
+      finishFirst([first])
+      await flushPromises()
+      expect(
+        wrapper.find('[data-test="directory-search-result"]').exists(),
+      ).toBe(false)
+      expect(wrapper.text()).toContain('newContactDialog.loading')
+      expect(wrapper.get('input').element.value).toBe('ali')
+
+      finishLatest([latest])
+      await flushPromises()
+      expect(
+        wrapper.get('[data-test="directory-search-result"]').text(),
+      ).toContain(latest.username)
+      expect(wrapper.text()).not.toContain('newContactDialog.loading')
     })
     it('searches the relay directory when input is >= 2 characters', async () => {
       mockSearchMonadProfiles.mockResolvedValueOnce([
@@ -522,7 +680,7 @@ describe('ContactsPanel navigation', () => {
       await flushPromises()
 
       expect(mockSearchMonadProfiles).toHaveBeenCalledWith({
-        relayBaseUrl: 'http://relay.test',
+        relayBaseUrl: 'https://relay.test',
         prefix: 'qw',
         limit: 10,
       })
@@ -627,7 +785,7 @@ describe('ContactsPanel navigation', () => {
       await flushPromises()
 
       expect(mockSearchUsernames).toHaveBeenCalledWith({
-        relayBaseUrl: 'http://relay.test',
+        relayBaseUrl: 'https://relay.test',
         prefix: 'Cha',
         limit: 10,
       })
@@ -673,7 +831,7 @@ describe('ContactsPanel navigation', () => {
       await flushPromises()
 
       expect(mockUsernamesOfAddresses).toHaveBeenCalledWith({
-        relayBaseUrl: 'http://relay.test',
+        relayBaseUrl: 'https://relay.test',
         addresses: [impostor, real],
       })
       const results = wrapper.findAll('[data-test="directory-search-result"]')

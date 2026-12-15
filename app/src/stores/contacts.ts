@@ -242,6 +242,7 @@ export interface CuratedDefaultProvenance {
   address: string
   name: string
   username?: string
+  profile?: Partial<Pick<Profile, 'name' | 'bio' | 'links'>>
 }
 
 export interface State {

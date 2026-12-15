@@ -1,6 +1,9 @@
 import { watch } from 'vue'
 import { usernamesOfAddresses } from '@frank/cashweb/relay/username-client'
-import { fetchCuratedDefaultContacts } from '@frank/wallet/evm-identity'
+import {
+  decodeProfileBytes,
+  fetchCuratedDefaultContacts,
+} from '@frank/wallet/evm-identity'
 import { accountStatus } from '../accounts/session'
 import { useContactStore } from '../stores/contacts'
 import { useStampCurrency } from './useStampCurrency'
@@ -30,27 +33,29 @@ export function useCuratedContactDiscovery(defer: () => boolean) {
           signal: controller.signal,
         })
         if (controller.signal.aborted || entries.length === 0) return
+        contacts.replaceCuratedDefaults(entries)
         // The relay's name table is the authority for handles. Curation names are only labels.
         const users = await usernamesOfAddresses({
           relayBaseUrl: scope.relayBaseUrl,
           addresses: entries.map(entry => entry.address),
-          fetch: (url, options) =>
-            fetch(url, {
-              method: options?.method,
-              headers: options?.headers,
-              signal: controller.signal,
-            }),
+          signal: controller.signal,
         }).catch(() => [])
         if (controller.signal.aborted) return
-        const usernames = new Map(
-          users.map(user => [user.address.toLowerCase(), user.username]),
-        )
-        contacts.replaceCuratedDefaults(
-          entries.map(entry => ({
-            ...entry,
-            username: usernames.get(entry.address.toLowerCase()),
-          })),
-        )
+        const directory = new Map(users.map(user => [user.address, user]))
+        for (const suggestion of contacts.curatedDefaults) {
+          const entry = directory.get(suggestion.address.toLowerCase())
+          if (!entry) continue
+          suggestion.username = entry.username
+          if (!entry.profile) continue
+          try {
+            const { name, bio, links } = decodeProfileBytes(entry.profile, {
+              expectedAddress: suggestion.address,
+            })
+            suggestion.profile = { name, bio, links }
+          } catch {
+            // Keep the relay label and confirmed username when the signed profile cannot be read.
+          }
+        }
       }
       if (defer()) timer = setTimeout(() => void load(), 5_000)
       else void load()
