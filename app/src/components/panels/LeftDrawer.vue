@@ -99,6 +99,7 @@
       <settings-panel
         v-if="$status.setup"
         v-show="tab == 'settings'"
+        :show-receive-address="tab === 'settings' && (isNarrow || !pageOwnsNavigation)"
         v-bind="{ ...$attrs, ...panelAttrs('settings') }"
         @closeDrawer="$emit('closeDrawer')"
       />

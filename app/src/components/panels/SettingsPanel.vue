@@ -134,6 +134,7 @@ export default defineComponent({
     UiSeparator,
   },
   props: {
+    showReceiveAddress: { type: Boolean, default: false },
     drawerOpen: {
       type: Boolean,
       default: () => false,
@@ -148,7 +149,9 @@ export default defineComponent({
     const myProfile = useProfileStore()
     const { profile, inbox } = storeToRefs(myProfile)
     const myAddress = useReactiveOwnCanonicalAddress()
-    const { address: receiveAddress } = useStampReceiveAddress()
+    const { address: receiveAddress } = useStampReceiveAddress(
+      () => props.showReceiveAddress,
+    )
     const router = useRouter()
     const breakpoints = useBreakpoints()
     const instance = getCurrentInstance()

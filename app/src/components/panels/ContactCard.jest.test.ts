@@ -74,7 +74,9 @@ it('uses theme-aware light/dark surface and keeps the Stamp address copy outside
   ).toBe(false)
 
   const copyBtn = wrapper.get('[data-test="contact-card-copy-address"]')
-  expect(copyBtn.attributes('aria-label')).toBe('a11y.copyAddress')
+  expect(copyBtn.attributes('aria-label')).toBe(
+    'profileDialog.copyStampAddress',
+  )
   expect(card.text()).toContain('txpi1profiletest')
   await copyBtn.trigger('click')
   expect(copyToClipboard).toHaveBeenCalledWith('txpi1profiletest')

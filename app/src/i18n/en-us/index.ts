@@ -2267,6 +2267,7 @@ export const rawEnUS = {
     close: 'Close',
   },
   profileDialog: {
+    copyStampAddress: 'Copy Stamp wallet address',
     receiveUnavailable: 'Address unavailable',
     receiveScanPrompt: 'Scan to send me {currency}.',
     receiveAddress: 'Receive {currency}',

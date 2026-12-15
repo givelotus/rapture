@@ -39,12 +39,16 @@ test('uses the confirmed Stamp wallet and discards an old address read after a s
   })
   mockGetChainAddress.mockResolvedValue('0xStampReceive')
   const scope = effectScope()
+  const visible = ref(false)
   try {
-    const { address } = scope.run(useStampReceiveAddress)!
+    const { address } = scope.run(() => useStampReceiveAddress(visible))!
+    mockScope.value = { paymentNetwork: 'lotus-testnet' }
+    await flushPromises()
     expect(address.value).toBe('')
+    expect(mockOpenUtxoWallet).not.toHaveBeenCalled()
     expect(mockGetChainAddress).not.toHaveBeenCalled()
 
-    mockScope.value = { paymentNetwork: 'lotus-testnet' }
+    visible.value = true
     await flushPromises()
     expect(mockOpenUtxoWallet).toHaveBeenCalledWith('lotus-testnet')
     expect(address.value).toBe('txpi1local')

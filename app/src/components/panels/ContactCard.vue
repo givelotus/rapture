@@ -41,7 +41,7 @@
             dense
             icon="file_copy"
             class="sidebar-profile-copy-btn"
-            :aria-label="$t('a11y.copyAddress')"
+            :aria-label="$t('profileDialog.copyStampAddress')"
             size="sm"
             data-test="contact-card-copy-address"
             @click="copyAddress()"

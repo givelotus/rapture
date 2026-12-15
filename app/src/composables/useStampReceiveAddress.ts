@@ -1,10 +1,12 @@
-import { ref, watch } from 'vue'
+import { ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { accountSession, accountStatus } from '../accounts/session'
 import { isLotusPaymentNetwork } from '../accounts/relay-wallet-route'
 import { openUtxoWallet } from '../accounts/utxo-wallets'
 import { useStampCurrency } from './useStampCurrency'
 
-export function useStampReceiveAddress() {
+export function useStampReceiveAddress(
+  visible: MaybeRefOrGetter<boolean> = true,
+) {
   const { confirmedStampScope, stampCurrency } = useStampCurrency()
   const address = ref('')
   const loading = ref(true)
@@ -15,11 +17,12 @@ export function useStampReceiveAddress() {
         confirmedStampScope.value,
         accountStatus.revision,
         accountStatus.status,
+        toValue(visible),
       ] as const,
-    async ([scope, , status], _previous, onCleanup) => {
+    async ([scope, , status, shown], _previous, onCleanup) => {
       address.value = ''
-      loading.value = !!scope && status === 'ready'
-      if (!scope || status !== 'ready') return
+      loading.value = shown && !!scope && status === 'ready'
+      if (!shown || !scope || status !== 'ready') return
 
       let current = true
       onCleanup(() => {

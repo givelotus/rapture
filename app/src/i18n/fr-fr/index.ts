@@ -2330,6 +2330,7 @@ export const rawFrFR = {
     close: 'Fermer',
   },
   profileDialog: {
+    copyStampAddress: 'Copier l’adresse du portefeuille de timbres',
     receiveUnavailable: 'Adresse indisponible',
     receiveScanPrompt: 'Scannez pour m’envoyer des {currency}.',
     receiveAddress: 'Recevoir des {currency}',
