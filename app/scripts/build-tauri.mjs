@@ -10,15 +10,50 @@ const tauriDir = path.join(appDir, 'src-tauri')
 const VALID_BRANDS = new Set(['rapture', 'frank'])
 const VALID_CHANNELS = new Set(['direct', 'store'])
 
-function parseArg(prefix) {
-  const match = process.argv.slice(2).find(arg => arg.startsWith(prefix))
-  return match ? match.slice(prefix.length) : undefined
-}
+const rawArgs = process.argv.slice(2)
+let brand = process.env.APP_BRAND || 'rapture'
+let channel = 'direct'
+let isDev = false
+let skipFrontend = false
+let dryRun = false
+const forwardedArgs = []
 
-const brand = parseArg('--brand=') || process.env.APP_BRAND || 'rapture'
-const channel = parseArg('--channel=') || 'direct'
-const isDev = process.argv.slice(2).includes('--dev')
-const skipFrontend = process.argv.slice(2).includes('--skip-frontend')
+for (let i = 0; i < rawArgs.length; i++) {
+  const arg = rawArgs[i]
+  if (arg === '--') {
+    forwardedArgs.push(...rawArgs.slice(i + 1))
+    break
+  }
+  if (arg.startsWith('--brand=')) {
+    brand = arg.slice('--brand='.length)
+    continue
+  }
+  if (arg === '--brand' && i + 1 < rawArgs.length) {
+    brand = rawArgs[++i]
+    continue
+  }
+  if (arg.startsWith('--channel=')) {
+    channel = arg.slice('--channel='.length)
+    continue
+  }
+  if (arg === '--channel' && i + 1 < rawArgs.length) {
+    channel = rawArgs[++i]
+    continue
+  }
+  if (arg === '--dev') {
+    isDev = true
+    continue
+  }
+  if (arg === '--skip-frontend') {
+    skipFrontend = true
+    continue
+  }
+  if (arg === '--dry-run') {
+    dryRun = true
+    continue
+  }
+  forwardedArgs.push(arg)
+}
 
 if (!VALID_BRANDS.has(brand)) {
   console.error(
@@ -51,6 +86,39 @@ const env = {
   APP_MODE: 'spa',
 }
 
+const tauriSubcommand = isDev ? 'dev' : 'build'
+const tauriArgs = [
+  tauriSubcommand,
+  '--config',
+  brandConfigPath,
+  '--config',
+  channelConfigPath,
+  ...forwardedArgs,
+]
+
+// Prefer local/global `tauri` CLI, falling back to `cargo tauri`.
+const probeTauri = spawnSync('tauri', ['--version'], { stdio: 'ignore' })
+const cmd = probeTauri.status === 0 ? 'tauri' : 'cargo'
+const finalArgs = probeTauri.status === 0 ? tauriArgs : ['tauri', ...tauriArgs]
+
+if (dryRun) {
+  console.log(
+    JSON.stringify(
+      {
+        cwd: appDir,
+        brand,
+        channel,
+        skipFrontend: isDev || skipFrontend,
+        cmd,
+        args: finalArgs,
+      },
+      null,
+      2,
+    ),
+  )
+  process.exit(0)
+}
+
 if (!isDev && !skipFrontend) {
   console.log(`[build:tauri] Building SPA frontend for brand="${brand}"...`)
   const spaRes = spawnSync('yarn', ['build:spa'], {
@@ -63,23 +131,9 @@ if (!isDev && !skipFrontend) {
   }
 }
 
-const tauriSubcommand = isDev ? 'dev' : 'build'
-const tauriArgs = [
-  tauriSubcommand,
-  '--config',
-  brandConfigPath,
-  '--config',
-  channelConfigPath,
-]
-
 console.log(
   `[build:tauri] Running Tauri ${tauriSubcommand} (brand=${brand}, channel=${channel})`,
 )
-
-// Prefer local/global `tauri` CLI, falling back to `cargo tauri`.
-const probeTauri = spawnSync('tauri', ['--version'], { stdio: 'ignore' })
-const cmd = probeTauri.status === 0 ? 'tauri' : 'cargo'
-const finalArgs = probeTauri.status === 0 ? tauriArgs : ['tauri', ...tauriArgs]
 
 const res = spawnSync(cmd, finalArgs, {
   cwd: appDir,
