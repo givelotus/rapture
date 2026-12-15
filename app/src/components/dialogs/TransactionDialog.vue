@@ -105,7 +105,7 @@
               {{ $t('transactionDialog.stampPaymentN', { n: idx + 1 }) }}
             </div>
             <span class="text-weight-bold text-body2">{{
-              formatValue(payment.valueWei)
+              formatValue(payment.valueWei, payment.network)
             }}</span>
           </div>
           <div class="text-caption tx-muted ellipsis q-mt-xs">
@@ -117,8 +117,8 @@
           </div>
           <div class="q-mt-xs">
             <a
-              v-if="stampExplorerUrl(payment.txHash)"
-              :href="stampExplorerUrl(payment.txHash)"
+              v-if="stampExplorerUrl(payment.txHash, payment.network)"
+              :href="stampExplorerUrl(payment.txHash, payment.network)"
               target="_blank"
               rel="noopener noreferrer"
               class="ellipsis block text-primary"
@@ -146,13 +146,13 @@
                 @click="copyTxHash(payment.txHash)"
               />
               <UiButton
-                v-if="stampExplorerUrl(payment.txHash)"
+                v-if="stampExplorerUrl(payment.txHash, payment.network)"
                 flat
                 round
                 dense
                 icon="open_in_new"
                 :aria-label="$t('a11y.openInExplorer')"
-                :href="stampExplorerUrl(payment.txHash)"
+                :href="stampExplorerUrl(payment.txHash, payment.network)"
                 target="_blank"
               />
             </div>
@@ -228,6 +228,7 @@ import { copyToClipboard } from 'src/utils/clipboard'
 import { toDisplayAddress } from 'src/utils/address'
 import { Utxo } from '@frank/cashweb/types/utxo'
 import { transactionExplorerUrl } from 'src/utils/explorer'
+import { formatRawAmount, registryAmountAdapter } from 'src/utils/chain-amount'
 import type { StealthTransactionGroup } from 'src/utils/stealth-transaction-details'
 import { infoNotify } from 'src/utils/notifications'
 import { translateMessage } from 'src/i18n'
@@ -282,6 +283,7 @@ export default defineComponent({
       type: Array as PropType<
         Array<{
           txHash: string
+          network?: string
           destinationAddress: string
           valueWei: bigint
         }>
@@ -318,10 +320,8 @@ export default defineComponent({
     return {
       closeDialog,
       copyTxHash,
-      // Stamp payments and outpoints carry no network of their own: they are paid on the
-      // installed stamp network, whose units this dialog already shows them in.
-      stampExplorerUrl: (txHash: string) =>
-        transactionExplorerUrl(txHash, activeChain.chainIdentifier),
+      stampExplorerUrl: (txHash: string, network?: string) =>
+        transactionExplorerUrl(txHash, network ?? activeChain.chainIdentifier),
       transactionExplorerUrl,
       groupValue(value: bigint, group: StealthTransactionGroup) {
         return group.chainIdentifier === activeChain.chainIdentifier
@@ -346,8 +346,11 @@ export default defineComponent({
               group.chainIdentifier ?? '?'
             })`
       },
-      formatValue(valueWei: bigint) {
-        return `${activeChain.toDisplayAmount(valueWei)} ${activeChain.unit}`
+      formatValue(valueWei: bigint, network?: string) {
+        const chain = network ? registryAmountAdapter(network) : activeChain
+        return chain
+          ? formatRawAmount(chain, valueWei)
+          : translateMessage('transactionDialog.valueUnavailable')
       },
       extractAddress(outpointAddress: string) {
         return toDisplayAddress(outpointAddress)

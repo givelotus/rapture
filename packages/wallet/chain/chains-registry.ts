@@ -302,6 +302,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       name: "Lotus Testnet",
       unit: "tXPI",
       nativeDecimals: 6,
+      transactionExplorerUrl: "https://explorer.lotus.net/#/transactions/by-id/{transaction}",
       addressPrefix: "txpi",
       networkTag: "XP2T",
     }),

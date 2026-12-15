@@ -38,6 +38,26 @@ describe('TransactionDialog', () => {
     },
   ]
 
+  it('uses the stamp payment’s network for the explorer and the amount', () => {
+    const txHash = 'ab'.repeat(32)
+    const wrapper = mount(TransactionDialog, {
+      props: {
+        stampPayments: [{
+          txHash,
+          network: 'lotus-testnet',
+          destinationAddress: 'txpi1recipient',
+          valueWei: 50_000n,
+        }],
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+    expect(wrapper.text()).toContain('0.05 tXPI')
+    expect(wrapper.get(`a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`).text()).toBe(txHash)
+  })
+
   it('renders external explorer link when explorer is available', () => {
     jest
       .spyOn(explorer, 'transactionExplorerUrl')
