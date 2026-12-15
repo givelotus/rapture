@@ -1,309 +1,318 @@
 <template>
-  <UiPageContainer class="col full-height overflow-hidden">
-    <UiPage
-      class="pair-device-page q-pa-md"
-      :style-fn="pageStyleFn"
-      data-test="pair-device-receive-page"
-    >
-      <div class="pair-device-content">
-        <template v-if="complete">
-          <UiCard
-            flat
-            bordered
-            class="q-pa-lg text-center"
-            data-test="pair-receive-complete"
-          >
-            <UiIcon name="check_circle" color="positive" size="56px" />
-            <h1 class="text-h5 q-mt-sm">
-              {{ $t('pairDevice.statusPairedReceive') }}
-            </h1>
-            <UiButton
-              unelevated
-              no-caps
-              color="primary"
-              class="q-mt-md"
-              :label="$t('accountSync.done')"
-              :to="doneTarget"
-              replace
-              data-test="pair-receive-done"
-            />
-          </UiCard>
-        </template>
-
-        <template v-else>
-          <UiButton
-            flat
-            no-caps
-            icon="arrow_back"
-            :label="$t('accountSync.back')"
-            :disabled="restoring"
-            data-test="pair-receive-back"
-            @click="goBack"
-          />
-
-          <h1 class="text-h5 text-weight-bold q-mt-sm q-mb-sm">
-            {{ $t('pairDevice.receiveTitle') }}
-          </h1>
-
-          <!-- Unmistakable directional banner: Signed-In Device -> This Device -->
-          <UiBanner
-            rounded
-            class="pair-direction-banner pair-direction-banner--receive q-mb-md"
-            data-test="pair-direction-receive"
-          >
-            <template #avatar>
-              <UiIcon name="phonelink_setup" color="secondary" size="28px" />
-            </template>
-            <div
-              class="text-caption text-weight-bold text-secondary text-uppercase"
-            >
-              {{ $t('pairDevice.directionReceiveBadge') }}
-            </div>
-            <div class="text-subtitle2 text-weight-medium">
-              {{ $t('pairDevice.directionReceiveHeadline') }}
-            </div>
-            <div
-              class="text-caption q-mt-xs"
-              data-test="pair-direction-receive-subtext"
-            >
-              {{
-                mode === 'scan'
-                  ? $t('pairDevice.directionReceiveScanSubtext')
-                  : $t('pairDevice.directionReceiveSubtext')
-              }}
-            </div>
-          </UiBanner>
-
-          <p
-            v-if="!canReceive"
-            role="alert"
-            class="text-negative"
-            data-test="pair-has-account"
-          >
-            {{ $t('accountSync.hasAccount') }}
-          </p>
-
-          <template v-else>
-            <!-- Default WhatsApp-Web-style mode: Display QR + 6-digit code -->
+  <div class="pair-device-container column no-wrap full-height overflow-hidden">
+    <UiHeader>
+      <UiToolbar>
+        <UiButton
+          flat
+          dense
+          no-caps
+          icon="arrow_back"
+          :aria-label="$t('accountSync.back')"
+          :disabled="restoring"
+          data-test="pair-back-btn"
+          @click="goBack"
+        />
+        <h1 class="ui-toolbar__title col ellipsis q-ma-none">
+          {{ $t('pairDevice.receiveTitle') }}
+        </h1>
+      </UiToolbar>
+    </UiHeader>
+    <UiPageContainer class="col full-height overflow-hidden">
+      <UiPage
+        class="pair-device-page q-pa-md"
+        :style-fn="pageStyleFn"
+        data-test="pair-device-receive-page"
+      >
+        <div class="pair-device-content">
+          <template v-if="complete">
             <UiCard
-              v-if="mode === 'show-qr'"
               flat
               bordered
-              class="q-pa-md"
-              data-test="pair-receive-qr-panel"
+              class="q-pa-lg text-center"
+              data-test="pair-receive-complete"
             >
-              <div
-                v-if="preparing && !qrSession"
-                class="row items-center justify-center q-gutter-sm q-py-lg"
-                data-test="pair-receive-loading"
-              >
-                <UiSpinner color="primary" size="24px" />
-                <span role="status">{{
-                  $t('pairDevice.preparingSession')
-                }}</span>
-              </div>
-
-              <div v-else-if="qrSession" class="column items-center">
-                <div
-                  class="q-pa-md bg-white rounded-borders shadow-1"
-                  data-test="pair-receive-qr-box"
-                >
-                  <qrcode-vue :value="qrSession.qrUri" :size="208" level="M" />
-                </div>
-
-                <div class="q-mt-md text-center">
-                  <div class="text-caption text-uppercase">
-                    {{ $t('pairDevice.verificationPinLabel') }}
-                  </div>
-                  <output
-                    class="pair-pin-display text-h4 text-weight-bold"
-                    data-test="pair-receive-pin"
-                  >
-                    {{ formatDisplayPin(qrSession.pin) }}
-                  </output>
-                </div>
-
-                <UiButton
-                  outline
-                  dense
-                  no-caps
-                  color="primary"
-                  icon="content_copy"
-                  class="q-mt-sm"
-                  :label="
-                    copied
-                      ? $t('pairDevice.codeCopied')
-                      : $t('pairDevice.copyCodeButton')
-                  "
-                  data-test="pair-receive-copy-btn"
-                  @click="copyManualCode(qrSession.manualCode)"
-                />
-
-                <div
-                  role="status"
-                  aria-live="polite"
-                  class="text-body2 text-primary q-mt-md"
-                  data-test="pair-receive-status"
-                >
-                  {{ phaseLabel }}
-                </div>
-                <div class="text-caption q-mt-xs">
-                  {{ $t('pairDevice.expiresHint') }}
-                </div>
-              </div>
-
-              <div
-                v-if="
-                  phase === 'expired' ||
-                  phase === 'ended' ||
-                  phase === 'failed' ||
-                  phase === 'pin-mismatch'
-                "
-                class="row justify-center q-mt-md"
-              >
-                <UiButton
-                  unelevated
-                  no-caps
-                  color="primary"
-                  :label="$t('pairDevice.regenerateButton')"
-                  data-test="pair-receive-regenerate-btn"
-                  @click="startReceiveQrSession"
-                />
-              </div>
-
-              <UiSeparator class="pair-section-separator" />
+              <UiIcon name="check_circle" color="positive" size="56px" />
+              <h2 class="text-h5 q-mt-sm">
+                {{ $t('pairDevice.statusPairedReceive') }}
+              </h2>
               <UiButton
-                flat
-                dense
+                unelevated
                 no-caps
                 color="primary"
-                icon="qr_code_scanner"
-                :disabled="restoring"
-                :label="$t('pairDevice.switchToScanOrEnter')"
-                data-test="pair-receive-switch-to-scan"
-                @click="switchMode('scan')"
-              />
-            </UiCard>
-
-            <!-- Secondary mode: Scan QR or enter pairing code directly while logged out -->
-            <UiCard
-              v-else
-              flat
-              bordered
-              class="q-pa-md"
-              data-test="pair-receive-scan-panel"
-            >
-              <PairingQrScanner
-                :disabled="connecting || restoring"
-                @scan="joinWithParsedCode"
-              />
-
-              <UiSeparator class="pair-section-separator" />
-
-              <form
-                data-test="pair-receive-manual-form"
-                @submit.prevent="submitManualJoin"
-              >
-                <UiInput
-                  v-model="manualCode"
-                  outlined
-                  dense
-                  :disabled="connecting || restoring"
-                  :label="$t('pairDevice.manualCodeLabel')"
-                  :hint="$t('pairDevice.manualCodeHint')"
-                  data-test="pair-receive-manual-code-input"
-                />
-                <UiInput
-                  v-model="manualPin"
-                  outlined
-                  dense
-                  class="q-mt-sm"
-                  inputmode="numeric"
-                  :maxlength="6"
-                  :disabled="connecting || restoring"
-                  :label="$t('pairDevice.pinInputLabel')"
-                  data-test="pair-receive-manual-pin-input"
-                />
-                <div class="row items-center q-gutter-sm q-mt-md">
-                  <UiButton
-                    unelevated
-                    no-caps
-                    color="primary"
-                    type="submit"
-                    :loading="connecting || restoring"
-                    :disabled="!manualCode.trim() || connecting || restoring"
-                    :label="$t('accountSync.connect')"
-                    data-test="pair-receive-connect-btn"
-                  />
-                  <span
-                    v-if="connecting || restoring"
-                    role="status"
-                    aria-live="polite"
-                    class="text-caption text-primary"
-                    data-test="pair-receive-scan-status"
-                  >
-                    {{ phaseLabel }}
-                  </span>
-                </div>
-              </form>
-
-              <UiSeparator class="pair-section-separator" />
-              <UiButton
-                flat
-                dense
-                no-caps
-                color="primary"
-                icon="qr_code_2"
-                :disabled="restoring"
-                :label="$t('pairDevice.switchToShowQr')"
-                data-test="pair-receive-switch-to-qr"
-                @click="switchMode('show-qr')"
+                class="q-mt-md"
+                :label="$t('accountSync.done')"
+                :to="doneTarget"
+                replace
+                data-test="pair-receive-done"
               />
             </UiCard>
           </template>
 
-          <p
-            v-if="errorMessage"
-            role="alert"
-            class="text-negative q-mt-md"
-            data-test="pair-receive-error"
-          >
-            {{ errorMessage }}
-          </p>
+          <template v-else>
+            <!-- Unmistakable directional banner: Signed-In Device -> This Device -->
+            <UiBanner
+              rounded
+              class="pair-direction-banner pair-direction-banner--receive q-mb-md"
+              data-test="pair-direction-receive"
+            >
+              <template #avatar>
+                <UiIcon name="phonelink_setup" color="secondary" size="28px" />
+              </template>
+              <div
+                class="text-caption text-weight-bold text-secondary text-uppercase"
+              >
+                {{ $t('pairDevice.directionReceiveBadge') }}
+              </div>
+              <div class="text-subtitle2 text-weight-medium">
+                {{ $t('pairDevice.directionReceiveHeadline') }}
+              </div>
+              <div
+                class="text-caption q-mt-xs"
+                data-test="pair-direction-receive-subtext"
+              >
+                {{
+                  mode === 'scan'
+                    ? $t('pairDevice.directionReceiveScanSubtext')
+                    : $t('pairDevice.directionReceiveSubtext')
+                }}
+              </div>
+            </UiBanner>
 
-          <div class="row q-gutter-sm q-mt-md">
-            <UiButton
-              v-if="canReceive"
-              flat
-              no-caps
-              color="primary"
-              :label="$t('pairDevice.restoreBackupLink')"
-              :disabled="restoring"
-              :to="{
-                path: '/setup',
-                query: {
-                  mode: 'restore',
-                  ...(onboardingReturn ? { returnTo: onboardingReturn } : {}),
-                },
-              }"
-              data-test="pair-receive-restore-backup"
-            />
-            <UiButton
-              v-if="canReceive && extensionSyncAvailable"
-              flat
-              no-caps
-              color="secondary"
-              icon="extension"
-              :label="$t('pairDevice.extensionSyncLink')"
-              :disabled="restoring"
-              to="/account-sync/receive"
-              data-test="pair-receive-extension-link"
-            />
-          </div>
-        </template>
-      </div>
-    </UiPage>
-  </UiPageContainer>
+            <p
+              v-if="!canReceive"
+              role="alert"
+              class="text-negative"
+              data-test="pair-has-account"
+            >
+              {{ $t('accountSync.hasAccount') }}
+            </p>
+
+            <template v-else>
+              <!-- Secondary mode: Display QR + 6-digit code -->
+              <UiCard
+                v-if="mode === 'show-qr'"
+                flat
+                bordered
+                class="q-pa-md"
+                data-test="pair-receive-qr-panel"
+              >
+                <div
+                  v-if="preparing && !qrSession"
+                  class="row items-center justify-center q-gutter-sm q-py-lg"
+                  data-test="pair-receive-loading"
+                >
+                  <UiSpinner color="primary" size="24px" />
+                  <span role="status">{{
+                    $t('pairDevice.preparingSession')
+                  }}</span>
+                </div>
+
+                <div v-else-if="qrSession" class="column items-center">
+                  <div
+                    class="q-pa-md bg-white rounded-borders shadow-1"
+                    data-test="pair-receive-qr-box"
+                  >
+                    <qrcode-vue
+                      :value="qrSession.qrUri"
+                      :size="208"
+                      level="M"
+                    />
+                  </div>
+
+                  <div class="q-mt-md text-center">
+                    <div class="text-caption text-uppercase">
+                      {{ $t('pairDevice.verificationPinLabel') }}
+                    </div>
+                    <output
+                      class="pair-pin-display text-h4 text-weight-bold"
+                      data-test="pair-receive-pin"
+                    >
+                      {{ formatDisplayPin(qrSession.pin) }}
+                    </output>
+                  </div>
+
+                  <UiButton
+                    outline
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="content_copy"
+                    class="q-mt-sm"
+                    :label="
+                      copied
+                        ? $t('pairDevice.codeCopied')
+                        : $t('pairDevice.copyCodeButton')
+                    "
+                    data-test="pair-receive-copy-btn"
+                    @click="copyManualCode(qrSession.manualCode)"
+                  />
+
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    class="text-body2 text-primary q-mt-md"
+                    data-test="pair-receive-status"
+                  >
+                    {{ phaseLabel }}
+                  </div>
+                  <div class="text-caption q-mt-xs">
+                    {{ $t('pairDevice.expiresHint') }}
+                  </div>
+                </div>
+
+                <div
+                  v-if="
+                    phase === 'expired' ||
+                    phase === 'ended' ||
+                    phase === 'failed' ||
+                    phase === 'pin-mismatch'
+                  "
+                  class="row justify-center q-mt-md"
+                >
+                  <UiButton
+                    unelevated
+                    no-caps
+                    color="primary"
+                    :label="$t('pairDevice.regenerateButton')"
+                    data-test="pair-receive-regenerate-btn"
+                    @click="startReceiveQrSession"
+                  />
+                </div>
+
+                <UiSeparator class="pair-section-separator" />
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  icon="qr_code_scanner"
+                  :disabled="restoring"
+                  :label="$t('pairDevice.switchToScanOrEnter')"
+                  data-test="pair-receive-switch-to-scan"
+                  @click="switchMode('scan')"
+                />
+              </UiCard>
+
+              <!-- Default mode: Scan QR or enter pairing code directly while logged out -->
+              <UiCard
+                v-else
+                flat
+                bordered
+                class="q-pa-md"
+                data-test="pair-receive-scan-panel"
+              >
+                <PairingQrScanner
+                  :disabled="connecting || restoring"
+                  @scan="joinWithParsedCode"
+                />
+
+                <UiSeparator class="pair-section-separator" />
+
+                <form
+                  data-test="pair-receive-manual-form"
+                  @submit.prevent="submitManualJoin"
+                >
+                  <UiInput
+                    v-model="manualCode"
+                    outlined
+                    dense
+                    :disabled="connecting || restoring"
+                    :label="$t('pairDevice.manualCodeLabel')"
+                    :hint="$t('pairDevice.manualCodeHint')"
+                    data-test="pair-receive-manual-code-input"
+                  />
+                  <UiInput
+                    v-model="manualPin"
+                    outlined
+                    dense
+                    class="q-mt-sm"
+                    inputmode="numeric"
+                    :maxlength="6"
+                    :disabled="connecting || restoring"
+                    :label="$t('pairDevice.pinInputLabel')"
+                    data-test="pair-receive-manual-pin-input"
+                  />
+                  <div class="row items-center q-gutter-sm q-mt-md">
+                    <UiButton
+                      unelevated
+                      no-caps
+                      color="primary"
+                      type="submit"
+                      :loading="connecting || restoring"
+                      :disabled="!manualCode.trim() || connecting || restoring"
+                      :label="$t('accountSync.connect')"
+                      data-test="pair-receive-connect-btn"
+                    />
+                    <span
+                      v-if="connecting || restoring"
+                      role="status"
+                      aria-live="polite"
+                      class="text-caption text-primary"
+                      data-test="pair-receive-scan-status"
+                    >
+                      {{ phaseLabel }}
+                    </span>
+                  </div>
+                </form>
+
+                <UiSeparator class="pair-section-separator" />
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  icon="qr_code_2"
+                  :disabled="restoring"
+                  :label="$t('pairDevice.switchToShowQr')"
+                  data-test="pair-receive-switch-to-qr"
+                  @click="switchMode('show-qr')"
+                />
+              </UiCard>
+            </template>
+
+            <p
+              v-if="errorMessage"
+              role="alert"
+              class="text-negative q-mt-md"
+              data-test="pair-receive-error"
+            >
+              {{ errorMessage }}
+            </p>
+
+            <div class="row q-gutter-sm q-mt-md">
+              <UiButton
+                v-if="canReceive"
+                flat
+                no-caps
+                color="primary"
+                :label="$t('pairDevice.restoreBackupLink')"
+                :disabled="restoring"
+                :to="{
+                  path: '/setup',
+                  query: {
+                    mode: 'restore',
+                    ...(onboardingReturn ? { returnTo: onboardingReturn } : {}),
+                  },
+                }"
+                data-test="pair-receive-restore-backup"
+              />
+              <UiButton
+                v-if="canReceive && extensionSyncAvailable"
+                flat
+                no-caps
+                color="secondary"
+                icon="extension"
+                :label="$t('pairDevice.extensionSyncLink')"
+                :disabled="restoring"
+                to="/account-sync/receive"
+                data-test="pair-receive-extension-link"
+              />
+            </div>
+          </template>
+        </div>
+      </UiPage>
+    </UiPageContainer>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -312,12 +321,14 @@ import {
   UiBanner,
   UiButton,
   UiCard,
+  UiHeader,
   UiIcon,
   UiInput,
   UiPage,
   UiPageContainer,
   UiSeparator,
   UiSpinner,
+  UiToolbar,
   type UiPageStyleFn,
 } from 'src/components/ui'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -361,7 +372,7 @@ const canReceive = computed(() => {
 })
 const extensionSyncAvailable = isAccountSyncAvailable()
 
-const mode = ref<'show-qr' | 'scan'>('show-qr')
+const mode = ref<'show-qr' | 'scan'>('scan')
 const preparing = ref(false)
 const connecting = ref(false)
 const restoring = ref(false)
@@ -592,10 +603,6 @@ onMounted(() => {
       manualPin.value = rawPin.trim()
     }
     mode.value = 'scan'
-    return
-  }
-  if (canReceive.value && mode.value === 'show-qr') {
-    void startReceiveQrSession()
   }
 })
 
