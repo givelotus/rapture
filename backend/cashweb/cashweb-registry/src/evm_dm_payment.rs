@@ -115,6 +115,7 @@ pub(crate) fn validate_canonical_payment_set(
     recipient: &crate::directory_admission::Current,
     recipient_evidence: Option<&crate::directory_admission::HistoricalEvidence>,
     network: &str,
+    directory_network: &str,
     chain_id: u64,
     minimum: u128,
     payment_floor: u128,
@@ -128,6 +129,7 @@ pub(crate) fn validate_canonical_payment_set(
             delivery: request.delivery(),
             context: request.context(),
             recipient_current: recipient,
+            directory_network,
             recipient_evidence,
         },
     )
@@ -338,6 +340,9 @@ fn canonical_signed_set(
                 || member.address.as_slice() != branch_root
                 || member.commitment.as_deref() != Some(commitment.as_slice())
                 || member_value_atoms == 0
+                || member
+                    .vout
+                    .is_some_and(|claimed| claimed != vout || paid_atoms != member_value_atoms)
                 || paid_atoms < member_value_atoms
             {
                 return Err(Error::Invalid);
@@ -827,8 +832,20 @@ impl SubmissionEcho {
         payload_hash: &[u8; 32],
         sender_t1: &[u8; 32],
         recipient_t1: &[u8; 32],
-    ) -> Self {
-        Self {
+    ) -> crate::evm_mailbox::Result<Self> {
+        let transaction_hashes = request
+            .raw_transactions()
+            .map(|raw| {
+                if crate::lotus::is_lotus_network(network) {
+                    let tx = crate::lotus::decode_lotus_tx_for_network(raw, network)
+                        .map_err(|_| crate::evm_mailbox::CanonicalError::Invalid)?;
+                    Ok(format!("0x{}", hex::encode(tx.txid)))
+                } else {
+                    Ok(format!("0x{}", hex::encode(Keccak256::digest(raw))))
+                }
+            })
+            .collect::<crate::evm_mailbox::Result<_>>()?;
+        Ok(Self {
             submission_identity: hex::encode(request.submission_identity()),
             payload_hash: hex::encode(payload_hash),
             network: network.into(),
@@ -841,10 +858,7 @@ impl SubmissionEcho {
             context_sha256: hex::encode(
                 Sha256::digest(request.context().to_vec().into()).as_slice(),
             ),
-            transaction_hashes: request
-                .raw_transactions()
-                .map(|raw| format!("0x{}", hex::encode(Keccak256::digest(raw))))
-                .collect(),
-        }
+            transaction_hashes,
+        })
     }
 }

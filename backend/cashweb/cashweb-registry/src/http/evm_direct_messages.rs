@@ -125,7 +125,7 @@ pub(crate) async fn handle_put(
             // The recipient's own entry says which relay holds its mailbox. When this relay cannot
             // deliver there, say so as a final answer: nothing is stored, no payment is broadcast.
             let Some(recipient_current) =
-                deliverable_recipient(owner, effective_network, &principals.recipient).await?
+                deliverable_recipient(owner, network, &principals.recipient).await?
             else {
                 return dead_response(&request, effective_network, &principals, "undeliverable");
             };
@@ -134,7 +134,7 @@ pub(crate) async fn handle_put(
             // with the key the sender published.
             let historical = match principals.recipient_t1 {
                 Some(t1) if recipient_current.evidence.hash != t1 => {
-                    Some(history(owner, effective_network, &principals.recipient, t1).await?)
+                    Some(history(owner, network, &principals.recipient, t1).await?)
                 }
                 _ => None,
             };
@@ -277,6 +277,7 @@ pub(crate) async fn admit_and_claim_canonical_dm(
         recipient_current,
         historical,
         effective_network,
+        evm_runtime.map_or(effective_network, |runtime| runtime.network()),
         effective_chain_id,
         effective_min,
         effective_floor,
@@ -505,7 +506,7 @@ fn dead_response(
         &principals.payload_hash,
         &sender_t1,
         &recipient_t1,
-    );
+    )?;
     Ok((
         StatusCode::OK,
         Json(serde_json::json!({"version":1,"phase":"dead","identity":identity,"reason":reason})),

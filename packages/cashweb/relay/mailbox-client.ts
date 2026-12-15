@@ -48,6 +48,7 @@ import {
   defaultCanonicalFetch,
   describeCanonicalParts,
   inspectCanonicalPair,
+  mailboxAcceptsDelivery,
   installedCanonicalOrigin,
   matchesRelayOrigin,
   parseCanonicalJSON,
@@ -1048,13 +1049,12 @@ export async function fetchCanonicalInboxPage(
       unreadable.push(Object.freeze({ submissionIdentity, timestampMs }));
       continue;
     }
-    if (
-      pair.network !==
-        canonicalNetworkDescriptor(params.expectedNetworkTag).network ||
-      pair.recipient !== params.recipient ||
-      seen.has(pair.payload_hash)
-    )
-      canonicalProtocol("Canonical inbox recipient/network/duplicate mismatch");
+    if (pair.recipient !== params.recipient || seen.has(pair.payload_hash))
+      canonicalProtocol("Canonical inbox recipient or duplicate mismatch");
+    if (!mailboxAcceptsDelivery(canonicalNetworkDescriptor(params.expectedNetworkTag).network, pair)) {
+      unreadable.push(Object.freeze({ submissionIdentity, timestampMs }));
+      continue;
+    }
     seen.add(pair.payload_hash);
     records.push(
       Object.freeze({
@@ -1110,8 +1110,11 @@ export async function fetchCanonicalMailboxPage(
       unreadable.push(Object.freeze({ submissionIdentity, timestampMs }));
       continue;
     }
-    if (pair.network !== expectedNetwork || seen.has(pair.payload_hash)) {
-      canonicalProtocol("Canonical mailbox network or duplicate mismatch");
+    if (seen.has(pair.payload_hash))
+      canonicalProtocol("Duplicate canonical mailbox record");
+    if (!mailboxAcceptsDelivery(expectedNetwork, pair)) {
+      unreadable.push(Object.freeze({ submissionIdentity, timestampMs }));
+      continue;
     }
     seen.add(pair.payload_hash);
     records.push(

@@ -207,6 +207,8 @@ pub struct CanonicalStampCheckInput<'a> {
     pub context: &'a [u8],
     /// Fresh recipient snapshot, including persisted previous stamp state.
     pub recipient_current: &'a Current,
+    /// Scope resolved from the relay's configured identity directory.
+    pub directory_network: &'a str,
     /// Optional exact retained in-flight evidence from historical_evidence, never a new head.
     pub recipient_evidence: Option<&'a HistoricalEvidence>,
 }
@@ -322,11 +324,11 @@ pub fn verify_canonical_stamp(input: CanonicalStampCheckInput<'_>) -> Result<Can
     }
     let (sender_directory_hash, sender_message_key) =
         stated_sender(input.context, sender.is_none())?;
-    let recipient_current = current_tuple(input.recipient_current, network)?;
+    let recipient_current = current_tuple(input.recipient_current, input.directory_network)?;
     let evidence = input
         .recipient_evidence
         .unwrap_or(&input.recipient_current.evidence);
-    let recipient_tuple = tuple(evidence, network)?;
+    let recipient_tuple = tuple(evidence, input.directory_network)?;
     let now = input.recipient_current.status.checked_time;
     if recipient != &recipient_current.subject
         || recipient_tuple.subject != recipient_current.subject

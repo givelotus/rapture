@@ -955,7 +955,7 @@ export class FrankBotHost {
         relayBaseUrl: this.options.relayBaseUrl,
         networkTag: this.options.networkTag,
         ...(openedLotus
-          ? registryChainAmounts(openedLotus.network)
+          ? registryChainAmounts(openedLotus.payer.chainIdentifier)
           : chainAmounts(this.chain)),
         checkMessagePayment: async (digest) => {
           const normalized = digest.replace(/^0x/i, "").toLowerCase();
@@ -1184,6 +1184,7 @@ export class FrankBotHost {
             await this.chain.directMessages.reconcileAttempts({
               wallet,
               payloadDigests: [payloadDigest],
+              lotusStampPayer: openedLotus?.payer,
             })
           )[payloadDigest] ?? "unknown",
 
@@ -1927,6 +1928,7 @@ export class FrankBotHost {
               this.chain.directMessages.reconcileAttempts({
                 wallet: instance.wallet,
                 payloadDigests: [outbound],
+                lotusStampPayer: instance.lotus?.payer,
               }),
               "Asking the wallet about a reply",
               this.options.callTimeoutMs

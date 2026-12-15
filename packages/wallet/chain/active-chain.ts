@@ -575,6 +575,7 @@ export interface DirectMessageClient {
   reconcileAttempts(params: {
     wallet: WalletHandle;
     payloadDigests: string[];
+    lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
     /** Lookup only existing originals by canonical stable ID; absent IDs create nothing. */
     messageIds?: readonly string[];
     /** Idempotent re-PUT budget per live attempt; defaults to a single try (callers back off). */

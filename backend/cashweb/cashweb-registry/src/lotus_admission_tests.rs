@@ -1204,11 +1204,21 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         delivery: req.delivery(),
         context: req.context(),
         recipient_current: &recipient_current,
+        directory_network: network,
         recipient_evidence: None,
     })
     .expect("verify_canonical_stamp");
-    let input = validate_canonical_payment_set(req, &recipient_current, None, network, 0, 546, 546)
-        .unwrap();
+    let input = validate_canonical_payment_set(
+        req,
+        &recipient_current,
+        None,
+        network,
+        network,
+        0,
+        546,
+        546,
+    )
+    .unwrap();
     assert_eq!(input.verified_payments().len(), 1);
     assert!(matches!(
         input.verified_payments()[0],
@@ -1228,6 +1238,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         bad_chain_req,
         &recipient_current,
         None,
+        network,
         network,
         0,
         546,
@@ -1252,6 +1263,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         &recipient_current,
         None,
         network,
+        network,
         0,
         546,
         546,
@@ -1273,6 +1285,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         low_req,
         &recipient_current,
         None,
+        network,
         network,
         0,
         546,
@@ -1366,6 +1379,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
         with_change_req,
         &recipient_current,
         None,
+        network,
         network,
         0,
         546,
@@ -2329,7 +2343,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
     };
     *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
 
-    // A recipient enrolled on the relay's Monad directory is undeliverable on Lotus.
+    // The relay reads the registered identity while the stamp settles on Lotus.
     let fixture = NativeDirectoryFixture::new().await;
     let account = &fixture.accounts[1];
     assert_eq!(account.network, "monad-testnet");
@@ -2350,7 +2364,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
     };
     assert!(fixture.directory.info().is_local(&monad_current.relay));
     let monad_recipient_pk = hex::decode(&account.subject).unwrap().try_into().unwrap();
-    let (undeliverable, body, content_type) = lotus_delivery(&monad_recipient_pk, &monad_current);
+    let (paid, body, content_type) = lotus_delivery(&monad_recipient_pk, &monad_current);
     let response = RegistryServer {
         registry: fixture.registry.clone(),
         event_bus: fixture.registry.event_bus().clone(),
@@ -2369,16 +2383,21 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
     let response: serde_json::Value =
         serde_json::from_slice(&hyper::body::to_bytes(response.into_body()).await.unwrap())
             .unwrap();
-    assert_eq!(response["phase"], "dead");
-    assert_eq!(response["reason"], "undeliverable");
+    assert_eq!(response["phase"], "delivered");
     assert_eq!(response["identity"]["network"], "lotus-testnet");
-    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 0);
+    let raw = paid.raw_transactions().next().unwrap();
+    let txid = decode_lotus_tx(raw, testnet_chain_id()).unwrap().txid;
+    assert_eq!(
+        response["identity"]["transaction_hashes"][0],
+        format!("0x{}", hex::encode(txid))
+    );
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
     assert!(fixture
         .registry
         .canonical_dm()
-        .find_request(&undeliverable)
+        .find_request(&paid)
         .unwrap()
-        .is_none());
+        .is_some());
 
     // The same recipient can receive a free message on its registered identity network.
     let (unpaid, body, content_type) = build_dm_for_network(
@@ -2415,11 +2434,11 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
         .find_request(&unpaid)
         .unwrap()
         .is_some());
-    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
 
     fixture.stop().await;
 
-    // Control: the payment admission helper accepts matching Lotus recipient evidence.
+    // A valid statement from a foreign identity scope cannot authorize a payment.
     let (lotus_req, _, _) = lotus_delivery(&recip_pk, &recipient_current);
     let lotus_principals = crate::http::evm_direct_messages::Principals {
         recipient: recip_pk.to_vec(),
@@ -2427,7 +2446,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
         recipient_t1: None,
         payload_hash: lotus_req.submission_identity(),
     };
-    let ok_res = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
+    let refused = crate::http::evm_direct_messages::admit_and_claim_canonical_dm(
         &server,
         lotus_req.clone(),
         &recipient_current,
@@ -2440,17 +2459,16 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
         Some(&adapter),
         server.evm_mailbox.as_enabled(),
     )
-    .await
-    .unwrap();
+    .await;
     assert!(matches!(
-        ok_res,
-        crate::http::evm_direct_messages::DmAdmissionOutcome::Admitted { new: true, .. }
+        refused,
+        Err(crate::evm_mailbox::CanonicalError::Invalid)
     ));
     assert!(registry
         .canonical_dm()
         .find_request(&lotus_req)
         .unwrap()
-        .is_some());
+        .is_none());
     assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
 }
 
