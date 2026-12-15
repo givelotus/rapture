@@ -338,7 +338,12 @@ describe('the player', () => {
   it('requires a fresh offer if a legacy challenge never named its network', async () => {
     const wrapper = await mountLast(hand(false, WIN, 0n, []), 0, false)
     expect(wrapper.text()).toContain('Ask for a new challenge')
-    expect(button(wrapper, 'bet').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="blackjack-line"]').text()).toBe(
+      'Blackjack challenge',
+    )
+    expect(button(wrapper, 'table-limits').exists()).toBe(false)
+    expect(button(wrapper, 'bet-summary').exists()).toBe(false)
+    expect(button(wrapper, 'bet').exists()).toBe(false)
   })
 
   it('bets from the challenge bubble: the amount is the stamp of the bet message', async () => {
@@ -599,7 +604,9 @@ describe('the player', () => {
 
   it('bets only on the newest offer of the chat: an older one says so and offers no bet', async () => {
     const OTHER = 'fedcba9876543210fedcba9876543210'
-    const messages = [limitedOffer(GAME, 'old'), limitedOffer(OTHER, 'new')]
+    const latest = limitedOffer(OTHER, 'new')
+    latest.items[0] = { ...latest.items[0], paymentNetwork: 'monad-testnet' }
+    const messages = [limitedOffer(GAME, 'old'), latest]
     const older = await mountLast(messages, 0)
     expect(older.find('[data-testid="blackjack-superseded"]').text()).toBe(
       t('blackjackP2p.supersededOffer'),

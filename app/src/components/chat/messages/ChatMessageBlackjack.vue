@@ -5,8 +5,16 @@
       {{ itemLine }}
     </div>
 
+    <div
+      v-if="isLatest && !handCurrency && (canAccept || canBet)"
+      class="text-caption q-mt-xs"
+      role="status"
+    >
+      {{ $t('blackjackP2p.offerNetworkUnknown') }}
+    </div>
+
     <!-- On the latest message of the hand, render the current running hand state -->
-    <template v-if="state && isLatest">
+    <template v-if="state && isLatest && handCurrency">
       <!-- The table: the dealer's row over the player's, then the stake. -->
       <blackjack-cards
         v-if="state.phase === 'resolved'"
@@ -895,6 +903,8 @@ export default defineComponent({
       const min = 'minBetWei' in item ? item.minBetWei : undefined
       switch (item.action) {
         case 'challenge':
+          if (!this.handCurrency)
+            return this.$t('blackjackP2p.lineUnpricedChallenge')
           if (item.role === 'dealer' && min !== undefined)
             return this.$t('blackjackP2p.lineChallengeDealerLimits', {
               min: this.displayText(min),
@@ -907,6 +917,8 @@ export default defineComponent({
             { amount: this.displayText(item.maxBetWei) },
           )
         case 'accept':
+          if (!this.handCurrency)
+            return this.$t('blackjackP2p.lineUnpricedAccept')
           if (min !== undefined)
             return this.$t('blackjackP2p.lineAcceptLimits', {
               min: this.displayText(min),
