@@ -1684,8 +1684,8 @@
 
 "@frank/nakamoto@npm:@givelotus/nakamoto@0.3.0":
   version "0.3.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.3.0.tgz#68915b422fb08979d522167fad138c32781d1055"
-  integrity sha512-OOxYIWM+k7fzFTBJ7bdL2BWazIQrp8ZeroNfFK9Pk9mXYTWkIj6os81FO779d2Hs8hcoZy5ftGqW3ahrj3+OFQ==
+  resolved "https://registry.npmjs.org/@givelotus/nakamoto/-/nakamoto-0.3.0.tgz#c071e11b68ed750f654bf9603d4e7e243b327abc"
+  integrity sha512-bpyl/vFa4j8h1Hc9zW+iKrI2fH2h2Cl2DG+A/EhsqYiSTyY71v2y0Og+Ouc1Wq+Qnb+iZfenpngGbTSI432NpA==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
