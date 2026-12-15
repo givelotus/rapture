@@ -645,6 +645,7 @@
                   >
                     <dapp-bridge-panel
                       :chain-identifier="sendChainIdentifier"
+                      show-funding-on-web
                     />
                   </div>
                 </div>
