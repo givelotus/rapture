@@ -23,13 +23,13 @@
           }}
         </div>
         <div
-          v-if="curatedContact?.username || contact?.profile?.username"
+          v-if="verifiedUsername || contact?.profile?.username"
           class="q-mt-xs"
           data-test="info-contact-username"
         >
           <username-handle
-            v-if="curatedContact?.username"
-            :username="curatedContact.username"
+            v-if="verifiedUsername"
+            :username="verifiedUsername"
           />
           <template v-else>{{ contact.profile.username }}</template>
         </div>
@@ -263,6 +263,7 @@ import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
 import { addressCopiedNotify } from '../../utils/notifications'
 import UsernameHandle from '../contacts/UsernameHandle.vue'
+import { confirmedRelayUsernameOf } from '../../utils/contact-username'
 import {
   UiBanner,
   UiButton,
@@ -302,16 +303,23 @@ export default defineComponent({
   setup(props) {
     const contactStore = useContactStore()
     const chatStore = useChatStore()
+    const curatedContact = computed(() =>
+      contactStore.curatedDefaults?.find(
+        entry => entry.address.toLowerCase() === props.address.toLowerCase(),
+      ),
+    )
     return {
       setNotify: contactStore.setNotify,
       getNotify: contactStore.getNotify,
       chatStore,
       profileAvatar,
-      curatedContact: computed(() =>
-        contactStore.curatedDefaults?.find(
-          entry => entry.address.toLowerCase() === props.address.toLowerCase(),
-        ),
-      ),
+      curatedContact,
+      verifiedUsername: computed(() => {
+        const confirmed = confirmedRelayUsernameOf(props.address)
+        return confirmed === undefined
+          ? curatedContact.value?.username
+          : confirmed
+      }),
     }
   },
   props: {

@@ -4,6 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 
 import ChatInfoView from './ChatInfoView.vue'
+import { rememberRelayUsernames } from '../../utils/contact-username'
 
 const mockCopy = jest.fn().mockResolvedValue(undefined)
 jest.mock('src/utils/clipboard', () => ({
@@ -15,10 +16,19 @@ jest.mock('../../utils/notifications', () => ({
   addressCopiedNotify: () => mockAddressCopiedNotify(),
 }))
 
+let mockRelayUrl = 'https://first-relay.test'
+let mockRelayChanged: (() => void) | undefined
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
     parseAddress: (addr: string) => addr,
     formatAddress: (addr: string) => (addr ? `formatted-${addr}` : addr),
+  },
+  loadMonadChainConfigFromEnv: () => ({ relayBaseUrl: mockRelayUrl }),
+  onCustomRelayChange: (listener: () => void) => {
+    mockRelayChanged = listener
+    return () => {
+      mockRelayChanged = undefined
+    }
   },
 }))
 
@@ -357,6 +367,43 @@ describe('ChatInfoView contact profile display and actions', () => {
     } finally {
       wrapper.unmount()
       mockCuratedDefaults.value = []
+    }
+  })
+
+  it('retains an ordinary Directory confirmation in cold and saved Info until the relay changes', async () => {
+    const address = '0x' + 'ab'.repeat(20)
+    const firstRelay = mockRelayUrl
+    rememberRelayUsernames(firstRelay, new Map([[address, 'current']]))
+    const cold = mountView({
+      address: address.toUpperCase(),
+      contact: { profile: {} },
+    })
+    const saved = mountView({
+      address,
+      contact: { profile: { name: 'Saved', username: 'cached' } },
+    })
+    try {
+      for (const info of [cold, saved]) {
+        expect(info.get('[data-test="username-handle"]').text()).toBe('current')
+      }
+      mockRelayUrl = 'https://second-relay.test'
+      mockRelayChanged?.()
+      rememberRelayUsernames(firstRelay, new Map([[address, 'outdated']]))
+      rememberRelayUsernames(mockRelayUrl, new Map([[address, null]]))
+      await flushPromises()
+      for (const info of [cold, saved]) {
+        expect(info.find('[data-test="username-handle"]').exists()).toBe(false)
+      }
+      expect(saved.get('[data-test="info-contact-username"]').text()).toBe(
+        'cached',
+      )
+      expect(saved.get('[data-test="info-contact-name"]').text()).toBe('Saved')
+      expect(mockAddContact).not.toHaveBeenCalled()
+    } finally {
+      cold.unmount()
+      saved.unmount()
+      mockRelayUrl = firstRelay
+      mockRelayChanged?.()
     }
   })
 

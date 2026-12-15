@@ -12,7 +12,67 @@ import {
   lookupUsername,
   usernamesOfAddresses,
 } from '@frank/cashweb/relay/username-client'
-import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
+import {
+  loadMonadChainConfigFromEnv,
+  onCustomRelayChange,
+} from '@frank/wallet/chain'
+import { reactive, shallowRef } from 'vue'
+
+const relayNameScope = shallowRef<{
+  relayBaseUrl?: string
+  usernames: Map<string, string | null>
+}>()
+let watchingRelay = false
+
+function normalizeRelay(relayBaseUrl: string): string {
+  return relayBaseUrl.trim().replace(/\/+$/, '')
+}
+
+function activeRelayUrl() {
+  if (!watchingRelay) {
+    watchingRelay = true
+    onCustomRelayChange?.(() => {
+      relayNameScope.value = undefined
+    })
+  }
+  const relay = loadMonadChainConfigFromEnv?.()?.relayBaseUrl
+  return relay ? normalizeRelay(relay) : undefined
+}
+
+function activeRelayNameScope() {
+  const relayBaseUrl = activeRelayUrl()
+  const current = relayNameScope.value
+  if (current && current.relayBaseUrl === relayBaseUrl) return current
+  const next = {
+    relayBaseUrl,
+    usernames: reactive(new Map<string, string | null>()),
+  }
+  relayNameScope.value = next
+  return next
+}
+
+/** Evidence from the active relay in this app session. A confirmed absence is `null`. */
+export function confirmedRelayUsernameOf(
+  address: string,
+): string | null | undefined {
+  const relayBaseUrl = activeRelayUrl()
+  const scope = relayNameScope.value
+  if (scope?.relayBaseUrl === relayBaseUrl)
+    return scope?.usernames.get(address.toLowerCase())
+}
+
+/** Keep current Directory results available when navigating to a contact's Info. */
+export function rememberRelayUsernames(
+  relayBaseUrl: string,
+  usernames: ReadonlyMap<string, string | null>,
+): void {
+  if (usernames.size === 0) return
+  const scope = activeRelayNameScope()
+  if (scope.relayBaseUrl !== normalizeRelay(relayBaseUrl)) return
+  for (const [address, username] of usernames) {
+    scope.usernames.set(address.toLowerCase(), username)
+  }
+}
 
 export interface ContactHandle {
   /** The name the relay says this address holds now, or `null` when it holds none. */
@@ -31,18 +91,23 @@ export async function relayHandleOf(
   addedByUsername?: string | null,
 ): Promise<ContactHandle | undefined> {
   try {
-    const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl
+    const scope = activeRelayNameScope()
+    const { relayBaseUrl } = scope
+    if (!relayBaseUrl) return undefined
     const own = address.toLowerCase()
     const held = (
       await usernamesOfAddresses({ relayBaseUrl, addresses: [own] })
     ).find(user => user.address === own)
     const username = held?.username ?? null
+    if (activeRelayNameScope() !== scope) return undefined
+    scope.usernames.set(own, username)
     if (!addedByUsername || addedByUsername === username)
       return { username, reassigned: false }
     const holder = await lookupUsername({
       relayBaseUrl,
       username: addedByUsername,
     })
+    if (activeRelayNameScope() !== scope) return undefined
     return {
       username,
       reassigned: holder !== undefined && holder.address !== own,

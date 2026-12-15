@@ -343,6 +343,10 @@ import {
 import AccountBadge from 'src/components/contacts/AccountBadge.vue'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
 import {
+  confirmedRelayUsernameOf,
+  rememberRelayUsernames,
+} from 'src/utils/contact-username'
+import {
   UiAvatar,
   UiButton,
   UiIcon,
@@ -444,7 +448,11 @@ export default defineComponent({
         ),
       )
       const saved = contactEntries.value.map(([address, contact]) => {
-        const verifiedUsername = suggested.get(address.toLowerCase())?.username
+        const confirmed = confirmedRelayUsernameOf(address)
+        const verifiedUsername =
+          confirmed === undefined
+            ? suggested.get(address.toLowerCase())?.username
+            : confirmed ?? undefined
         return {
           address,
           contact,
@@ -580,7 +588,7 @@ export default defineComponent({
             if (!current) return
             // The username shown for an account is only ever the one the relay says it holds,
             // never the one a profile claims for itself.
-            const usernameOf = new Map<string, string>(
+            const usernameOf = new Map<string, string | null>(
               named.map(user => [user.address, user.username]),
             )
             const unnamed = entries
@@ -590,11 +598,15 @@ export default defineComponent({
               const held = await usernamesOfAddresses({
                 relayBaseUrl,
                 addresses: unnamed,
-              }).catch(() => [])
+              }).catch(() => undefined)
               if (!current) return
-              for (const user of held)
-                usernameOf.set(user.address, user.username)
+              if (held) {
+                for (const address of unnamed) usernameOf.set(address, null)
+                for (const user of held)
+                  usernameOf.set(user.address, user.username)
+              }
             }
+            rememberRelayUsernames(relayBaseUrl, usernameOf)
             const allEntries: { address: string; rawBytes: Uint8Array }[] = [
               ...named.map(user => ({
                 address: user.address,
@@ -611,7 +623,8 @@ export default defineComponent({
             const results: NetworkSearchResult[] = []
             for (const entry of allEntries) {
               let name = formatAddrCompact(entry.address)
-              const username = usernameOf.get(entry.address.toLowerCase())
+              const username =
+                usernameOf.get(entry.address.toLowerCase()) ?? undefined
               let avatar: string | undefined
               let bio: string | undefined
               let bot = false

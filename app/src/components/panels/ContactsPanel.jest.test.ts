@@ -6,6 +6,7 @@ import { defineComponent, h, ref } from 'vue'
 import ContactsPanel from './ContactsPanel.vue'
 import { useCuratedContactDiscovery } from '../../composables/useCuratedContactDiscovery'
 import { currentStampCurrency } from '../../composables/useStampCurrency'
+import { confirmedRelayUsernameOf } from '../../utils/contact-username'
 
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
@@ -795,6 +796,7 @@ describe('ContactsPanel navigation', () => {
       expect(results[0].find('[data-test="username-handle"]').text()).toBe(
         'charlie',
       )
+      expect(confirmedRelayUsernameOf('0x' + '44'.repeat(20))).toBe('charlie')
 
       // Adding it pins the contact to the address the name resolved to.
       await results[0].find('button[data-icon="person_add"]').trigger('click')
