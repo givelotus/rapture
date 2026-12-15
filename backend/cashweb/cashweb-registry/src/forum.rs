@@ -414,7 +414,8 @@ impl Owner {
         if op.phase != Phase::Pending {
             return status(&op);
         }
-        let handoffs = hand_lotus_forum_event_to_node(adapter, &op.event, HANDOFF_WAIT).await;
+        let handoffs =
+            hand_lotus_forum_event_to_node(adapter, &op.event, &op.checked, HANDOFF_WAIT).await;
         if handoffs.iter().all(|h| *h == Handoff::Accepted) {
             let counted = blocking(|| store.count(&op, now()))?;
             return status(&counted);
@@ -660,7 +661,8 @@ async fn reconcile_one_lotus(
         return blocking(|| store.drop_event(op)).map(|op| Some(op.phase));
     }
     if any_unknown_or_err || op.phase == Phase::Pending {
-        let handoffs = hand_lotus_forum_event_to_node(adapter, &op.event, HANDOFF_WAIT).await;
+        let handoffs =
+            hand_lotus_forum_event_to_node(adapter, &op.event, &op.checked, HANDOFF_WAIT).await;
         if op.phase == Phase::Pending && handoffs.iter().all(|h| *h == Handoff::Accepted) {
             return blocking(|| store.count(op, now)).map(|op| Some(op.phase));
         }

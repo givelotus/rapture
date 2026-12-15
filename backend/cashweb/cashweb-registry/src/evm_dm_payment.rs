@@ -508,17 +508,23 @@ pub(crate) enum LotusDmBroadcastDecision {
 /// delivering the message. Requires `Accepted` or `AlreadyKnown` for every payment.
 pub(crate) async fn admit_lotus_payments(
     adapter: &crate::chains::BitcoinChainAdapter,
-    request: &ExactRequest,
+    input: &CanonicalPaymentInput,
 ) -> LotusDmBroadcastDecision {
     use crate::chains::bitcoin::ChronikBroadcastOutcome;
-    let sends = request.raw_transactions().map(|raw| async move {
-        match tokio::time::timeout(BROADCAST_TIMEOUT, adapter.chronik_broadcast_tx(raw)).await {
-            Ok(outcome) => outcome,
-            Err(_) => {
-                ChronikBroadcastOutcome::Unavailable("no answer from Chronik in time".to_owned())
+    let sends = input
+        .request
+        .raw_transactions()
+        .zip(input.payment_hashes())
+        .map(|(raw, txid)| async move {
+            match tokio::time::timeout(BROADCAST_TIMEOUT, adapter.chronik_broadcast_tx(raw, txid.0))
+                .await
+            {
+                Ok(outcome) => outcome,
+                Err(_) => ChronikBroadcastOutcome::Unavailable(
+                    "no answer from Chronik in time".to_owned(),
+                ),
             }
-        }
-    });
+        });
     let outcomes = futures::future::join_all(sends).await;
     let mut first_unavailable = None;
     for outcome in outcomes {
@@ -560,14 +566,19 @@ pub(crate) async fn broadcast_lotus_payments(
     let chain_id = crate::lotus::chain_id_for_network(&claim.policy.network);
     let sends = claim.request.raw_transactions().map(|raw| {
         let payload_hash = &payload_hash;
-        let tx_hash = chain_id
-            .and_then(|cid| crate::lotus::decode_lotus_tx(raw, cid).ok())
-            .map(|tx| hex::encode(tx.txid))
-            .unwrap_or_else(|| hex::encode(blake3::hash(raw).as_bytes()));
         async move {
-            let result =
-                match tokio::time::timeout(BROADCAST_TIMEOUT, adapter.chronik_broadcast_tx(raw))
-                    .await
+            let txid = chain_id
+                .and_then(|cid| crate::lotus::decode_lotus_tx(raw, cid).ok())
+                .map(|tx| tx.txid);
+            let tx_hash = txid
+                .map(hex::encode)
+                .unwrap_or_else(|| hex::encode(blake3::hash(raw).as_bytes()));
+            let result = match txid {
+                Some(txid) => match tokio::time::timeout(
+                    BROADCAST_TIMEOUT,
+                    adapter.chronik_broadcast_tx(raw, txid),
+                )
+                .await
                 {
                     Ok(ChronikBroadcastOutcome::Accepted { .. }) => Ok("accepted"),
                     Ok(ChronikBroadcastOutcome::AlreadyKnown) => Ok("already held"),
@@ -583,7 +594,9 @@ pub(crate) async fn broadcast_lotus_payments(
                         Err(format!("could not be sent: {reason}"))
                     }
                     Err(_) => Err("no answer from the node in time".to_owned()),
-                };
+                },
+                None => Err("could not recover the stored Lotus transaction ID".to_owned()),
+            };
             match &result {
                 Ok(outcome) => tracing::event!(
                     tracing::Level::DEBUG,

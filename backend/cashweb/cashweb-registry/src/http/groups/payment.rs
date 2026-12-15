@@ -548,14 +548,15 @@ impl GroupWriteRuntime {
                         "no verified Lotus Chronik upstream is available".into(),
                     ));
                 }
-                let mut txs: Vec<&[u8]> = vec![&lotus_write.burn.raw_transaction];
+                let mut txs: Vec<([u8; 32], &[u8])> =
+                    vec![(lotus_write.burn.txid.0, &lotus_write.burn.raw_transaction)];
                 if let Some(stamp) = &lotus_write.relay_stamp {
-                    txs.push(&stamp.raw_transaction);
+                    txs.push((stamp.txid.0, &stamp.raw_transaction));
                 }
-                for raw in txs {
+                for (txid, raw) in txs {
                     match tokio::time::timeout(
                         NODE_TIMEOUT,
-                        lotus.adapter.chronik_broadcast_tx(raw),
+                        lotus.adapter.chronik_broadcast_tx(raw, txid),
                     )
                     .await
                     {
@@ -660,7 +661,7 @@ impl GroupWriteRuntime {
                     let tx_hash = hex::encode(txid);
                     match tokio::time::timeout(
                         NODE_TIMEOUT,
-                        lotus.adapter.chronik_broadcast_tx(raw),
+                        lotus.adapter.chronik_broadcast_tx(raw, txid),
                     )
                     .await
                     {
