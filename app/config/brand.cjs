@@ -79,6 +79,10 @@ function resolveAppBrand(env = process.env) {
       : {}),
     ...(docsUrl ? { docsUrl } : {}),
     ...(geckoId ? { geckoId } : {}),
+    ...(base.safariAppName ? { safariAppName: base.safariAppName } : {}),
+    ...(base.safariBundleIdentifier
+      ? { safariBundleIdentifier: base.safariBundleIdentifier }
+      : {}),
   }
 }
 

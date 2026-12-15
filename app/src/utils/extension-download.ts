@@ -1,11 +1,13 @@
 import { readViteEnv } from '@frank/wallet/chain/vite-env'
+import { getActiveBrand } from '../config/brand'
 import { extensionDownloadBuild } from './extension-download-env'
 
-// Keep artifact names fixed while giving each deployed build its own CDN/browser cache key.
+// Keep artifact names fixed per brand while giving each deployed build its own CDN/browser cache key.
 // A build that does not know its commit adds no key rather than `?v=undefined`.
 const versionQuery = extensionDownloadBuild
   ? `?v=${encodeURIComponent(extensionDownloadBuild)}`
   : ''
+const brandId = getActiveBrand().id
 
 export type ExtensionTargetBrowser = 'chrome' | 'firefox' | 'safari'
 
@@ -35,8 +37,8 @@ export const EXTENSION_DOWNLOAD_TARGETS: Record<
     label: 'Download Chrome / Brave Extension (.zip)',
     labelKey: 'extensionDownload.chromeLabel',
     shortLabel: 'Chrome / Brave',
-    filename: 'frank-extension-chrome.zip',
-    url: `/downloads/frank-extension-chrome.zip${versionQuery}`,
+    filename: `${brandId}-extension-chrome.zip`,
+    url: `/downloads/${brandId}-extension-chrome.zip${versionQuery}`,
     installHint:
       'Unzip and load via chrome://extensions (enable Developer Mode -> Load unpacked or drag zip).',
     installHintKey: 'extensionDownload.chromeInstallHint',
@@ -46,8 +48,8 @@ export const EXTENSION_DOWNLOAD_TARGETS: Record<
     label: 'Download Firefox Extension (.zip)',
     labelKey: 'extensionDownload.firefoxLabel',
     shortLabel: 'Firefox',
-    filename: 'frank-extension-firefox.zip',
-    url: `/downloads/frank-extension-firefox.zip${versionQuery}`,
+    filename: `${brandId}-extension-firefox.zip`,
+    url: `/downloads/${brandId}-extension-firefox.zip${versionQuery}`,
     installHint:
       'Load via about:debugging#/runtime/this-firefox -> Load Temporary Add-on.',
     installHintKey: 'extensionDownload.firefoxInstallHint',
@@ -57,8 +59,8 @@ export const EXTENSION_DOWNLOAD_TARGETS: Record<
     label: 'Download Safari Extension (.zip)',
     labelKey: 'extensionDownload.safariLabel',
     shortLabel: 'Safari',
-    filename: 'frank-extension-safari.zip',
-    url: `/downloads/frank-extension-safari.zip${versionQuery}`,
+    filename: `${brandId}-extension-safari.zip`,
+    url: `/downloads/${brandId}-extension-safari.zip${versionQuery}`,
     installHint:
       'Unzip and convert with xcrun safari-web-extension-converter or enable in Safari -> Settings -> Extensions.',
     installHintKey: 'extensionDownload.safariInstallHint',

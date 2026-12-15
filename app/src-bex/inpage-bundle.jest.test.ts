@@ -78,7 +78,7 @@ it('packages a standalone inpage provider that returns Wallet Standard signature
       const archive = path.join(
         fixture,
         'dist/extensions',
-        `frank-extension-${target}.zip`,
+        `rapture-extension-${target}.zip`,
       )
       const script = execFileSync('unzip', ['-p', archive, 'inpage.js'], {
         encoding: 'utf8',
@@ -209,4 +209,36 @@ it('produces byte-for-byte identical zip archives regardless of file creation or
   )
   const parsed = JSON.parse(result)
   expect(parsed.equal).toBe(true)
+})
+
+it('resolves Safari app name and bundle identifier from the active brand', () => {
+  const { pathToFileURL } = require('node:url')
+  const safariScriptUrl = pathToFileURL(
+    path.resolve(__dirname, '../scripts/build-safari-app.mjs'),
+  ).href
+  const result = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { resolveSafariAppConfig } from ${JSON.stringify(safariScriptUrl)};
+       const frank = resolveSafariAppConfig({});
+       const rapture = resolveSafariAppConfig({ APP_BRAND: 'rapture' });
+       process.stdout.write(JSON.stringify({
+         frank: { appName: frank.appName, bundleIdentifier: frank.bundleIdentifier },
+         rapture: { appName: rapture.appName, bundleIdentifier: rapture.bundleIdentifier },
+       }));`,
+    ],
+    { encoding: 'utf8' },
+  )
+  expect(JSON.parse(result)).toEqual({
+    frank: {
+      appName: 'Frank Wallet',
+      bundleIdentifier: 'mx.signet.frank.safari',
+    },
+    rapture: {
+      appName: 'Rapture',
+      bundleIdentifier: 'im.rapture.safari',
+    },
+  })
 })

@@ -23,6 +23,8 @@ export interface AppBrandProfile {
   readonly accountSyncOrigin?: string
   readonly docsUrl?: string
   readonly geckoId?: string
+  readonly safariAppName?: string
+  readonly safariBundleIdentifier?: string
   readonly palette?: ThemePalette
   readonly publicIcons: Readonly<Record<string, string>>
 }
@@ -136,6 +138,10 @@ export function resolveAppBrand(
       : {}),
     ...(docsUrl ? { docsUrl } : {}),
     ...(geckoId ? { geckoId } : {}),
+    ...(base.safariAppName ? { safariAppName: base.safariAppName } : {}),
+    ...(base.safariBundleIdentifier
+      ? { safariBundleIdentifier: base.safariBundleIdentifier }
+      : {}),
   }
 }
 
