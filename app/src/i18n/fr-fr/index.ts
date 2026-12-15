@@ -557,6 +557,8 @@ export const rawFrFR = {
       'C’est plus que ce que vous pouvez couvrir (au plus {amount}).',
     aboveMaxBet:
       'C’est au-dessus de la mise maximale de cette main ({amount}).',
+    lineUnpricedChallenge: 'Défi de blackjack',
+    lineUnpricedAccept: 'Défi de blackjack accepté',
     lineChallengeDealer:
       'Défi de blackjack : l’expéditeur distribue. Mise maximale {amount}.',
     lineChallengePlayer:

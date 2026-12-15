@@ -399,14 +399,23 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
     const vm = wrapper.vm as any
     expect(vm.timestampParts.date).toBe(
       new Date(timestamp).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
+        year: '2-digit',
+        month: 'numeric',
+        day: 'numeric',
       }),
     )
     expect(vm.timestampParts.time).toBe(
       new Date(timestamp).toLocaleTimeString(undefined, {
-        hour: '2-digit',
+        hour: 'numeric',
+        minute: '2-digit',
+      }),
+    )
+    expect(vm.timestampParts.full).toBe(
+      new Date(timestamp).toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
         minute: '2-digit',
       }),
     )

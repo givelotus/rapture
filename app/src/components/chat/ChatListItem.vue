@@ -86,7 +86,8 @@
               <div
                 v-if="timestampParts.date"
                 class="chat-list-timestamp text-caption text-no-wrap"
-                :title="`${timestampParts.date} ${timestampParts.time}`"
+                :title="timestampParts.full"
+                :aria-label="timestampParts.full"
                 data-testid="chat-timestamp"
               >
                 <span data-testid="chat-timestamp-date">{{
@@ -525,7 +526,7 @@ export default defineComponent({
     effectiveScreenerStamp(): string {
       return this.screenerStamp || ''
     },
-    timestampParts(): { date: string; time: string } {
+    timestampParts(): { date: string; time: string; full: string } {
       const timestamp =
         this.timestamp ||
         this.conversation?.lastReceived ||
@@ -534,16 +535,26 @@ export default defineComponent({
         0
       const date = new Date(timestamp)
       if (!timestamp || Number.isNaN(date.getTime()))
-        return { date: '', time: '' }
+        return { date: '', time: '', full: '' }
       const locale = this.$i18n?.locale || undefined
+      const time = date.toLocaleTimeString(locale, {
+        hour: 'numeric',
+        minute: '2-digit',
+      })
       return {
         date: date.toLocaleDateString(locale, {
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
+          ...(date.getFullYear() === new Date().getFullYear()
+            ? {}
+            : { year: '2-digit' }),
+          month: 'numeric',
+          day: 'numeric',
         }),
-        time: date.toLocaleTimeString(locale, {
-          hour: '2-digit',
+        time,
+        full: date.toLocaleString(locale, {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          hour: 'numeric',
           minute: '2-digit',
         }),
       }

@@ -538,6 +538,8 @@ export const rawEnUS = {
     offerNetworkUnknown: 'Ask for a new challenge to play on your current network.',
     aboveOwnLimit: 'That is more than you can cover (at most {amount}).',
     aboveMaxBet: 'That is above the maximum bet of this hand ({amount}).',
+    lineUnpricedChallenge: 'Blackjack challenge',
+    lineUnpricedAccept: 'Blackjack challenge accepted',
     lineChallengeDealer:
       'Blackjack challenge: the sender deals. Maximum bet {amount}.',
     lineChallengePlayer:
