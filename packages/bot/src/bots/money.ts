@@ -183,6 +183,8 @@ export interface Owed {
   awaitsFor?: string;
   /** True: there is nothing to say unless there is money to return (a late refund). */
   onlyWithValue?: boolean;
+  /** A foreign receipt may require its original wallet to recover the proof. */
+  retainUnverified?: true;
   /** How many times an operator has sent this again after an attempt failed: each is a new
    * message to the wallet. */
   tries?: number;
@@ -200,7 +202,8 @@ function isOwedRoot(value: unknown): boolean {
     optionalString("paymentNetwork") &&
     (row.awaits === undefined || Array.isArray(row.awaits)) &&
     (row.tries === undefined || (typeof row.tries === "number" && Number.isSafeInteger(row.tries) && row.tries >= 0)) &&
-    (row.onlyWithValue === undefined || typeof row.onlyWithValue === "boolean");
+    (row.onlyWithValue === undefined || typeof row.onlyWithValue === "boolean") &&
+    (row.retainUnverified === undefined || row.retainUnverified === true);
 }
 function parseOwed(value: string): Owed {
   return parseMessageRecord(value, isOwedRoot, path => path.startsWith("items.")) as Owed;
@@ -258,6 +261,7 @@ export interface OwedEntry {
   awaits?: Payment[];
   awaitsFor?: string;
   onlyWithValue?: boolean;
+  retainUnverified?: true;
 }
 
 export class Outbox {
@@ -445,6 +449,7 @@ export class Outbox {
             ? { awaits: entry.awaits, awaitsFor: entry.awaitsFor }
             : {}),
           ...(entry.onlyWithValue ? { onlyWithValue: true } : {}),
+          ...(entry.retainUnverified ? { retainUnverified: true } : {}),
           sinceMs: Date.now(),
         };
         index.owed.push(id);
@@ -698,7 +703,8 @@ export class Outbox {
           ctx,
           0
         );
-        if (received.unconfirmed.length && !expired) return;
+        if (received.unconfirmed.length && (!expired || owed.retainUnverified))
+          return;
         // Fixed before the first send: the value never changes between attempts.
         value += received.confirmedWei;
         owed.valueWei = value.toString();

@@ -357,6 +357,7 @@ export class BlackjackDealerBot implements FrankBotDefinition {
           awaits,
           awaitsFor: message.payloadDigest,
           onlyWithValue: true,
+          retainUnverified: true,
         },
       ]);
     }

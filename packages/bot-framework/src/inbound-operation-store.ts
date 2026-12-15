@@ -49,7 +49,12 @@ export interface InboundDispatch extends InboundIdentity {
   /** The transfers the message came with, as the wallet reported them (wei as decimal text).
    * Kept from the moment the handler is started so that a message whose handler was
    * interrupted can be handed back to its bot with them. */
-  payments?: { txHash: string; destinationAddress: string; valueWei: string }[];
+  payments?: {
+    txHash: string;
+    destinationAddress: string;
+    valueWei: string;
+    network?: string;
+  }[];
   reply?: StagedReply;
 }
 /** Handling order. The wallet sorts a fetch by time only, so equal times are tied by digest. */
@@ -229,7 +234,11 @@ function validateRow(value: unknown): InboundDispatch {
           return (
             typeof p === "object" &&
             p !== null &&
-            keys(p, ["txHash", "destinationAddress", "valueWei"]) &&
+            keys(p, ["txHash", "destinationAddress", "valueWei", "network"]) &&
+            (p.network === undefined ||
+              (typeof p.network === "string" &&
+                p.network.length <= 64 &&
+                /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.network))) &&
             typeof p.txHash === "string" &&
             /^(?:0x)?[0-9a-fA-F]{64}$/.test(p.txHash) &&
             typeof p.destinationAddress === "string" &&

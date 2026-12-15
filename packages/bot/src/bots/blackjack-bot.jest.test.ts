@@ -86,7 +86,9 @@ describe("BlackjackDealerBot", () => {
     const payment = { ...h.pay(50_000n), network: "lotus-testnet" };
     const message = h.message([bet], [payment]);
     await bot.onMessage(message, h.ctx);
-    const refund = h.data.get(`outbox:owed:refund:${message.payloadDigest}:lotus-testnet`);
+    const id = `refund:${message.payloadDigest}:lotus-testnet`;
+    const key = `outbox:owed:${id}`;
+    const refund = h.data.get(key);
     expect(JSON.parse(refund!)).toMatchObject({
       paymentNetwork: "lotus-testnet",
       awaitsFor: message.payloadDigest,
@@ -94,6 +96,23 @@ describe("BlackjackDealerBot", () => {
     });
     expect(h.paidOut()).toBe(0n);
     expect(t.state()?.phase).toBe("open");
+
+    // The original network is selected after an outage, but the host has no
+    // proof after restart. This must stay owed even past the usual wait.
+    h.data.set(key, JSON.stringify({ ...JSON.parse(refund!), sinceMs: Date.now() - 7_200_000 }));
+    const resumed = new BlackjackDealerBot();
+    const originalNetwork = { ...h.ctx, paymentChainIdentifier: "lotus-testnet" };
+    await resumed.schedules[0].handler({
+      ...originalNetwork,
+      checkMessagePayment: async () => ({
+        status: "none", receivedWei: 0n, statedWei: 0n, payments: [],
+      }),
+    });
+    expect(h.data.has(key)).toBe(true);
+    expect(h.data.has(`outbox:sent:${id}`)).toBe(false);
+    await resumed.schedules[0].handler(originalNetwork);
+    expect(h.paidOut()).toBe(50_000n);
+    expect(h.data.has(key)).toBe(false);
   });
 
   test("a full hand: the bet is what was paid, every card follows from the opened links, and the payout is paid once", async () => {

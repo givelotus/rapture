@@ -85,6 +85,19 @@ it("hands a message to one caller, once, also after a reopen", async () => {
   ).rejects.toThrow(/held/);
 });
 
+it("keeps a payment's original network in an interrupted handler record", async () => {
+  const payment = {
+    txHash: "b".repeat(64),
+    destinationAddress: "c".repeat(64),
+    valueWei: "50000",
+    network: "lotus-testnet",
+  };
+  await store.retain(input);
+  expect(await store.start(input, 0n, [payment])).toBe(true);
+  await reopen();
+  expect(store.get(input.digest)?.payments).toEqual([payment]);
+});
+
 it("finishes a message by deleting its row and leaving a marker, and never admits it again", async () => {
   await retainThenStart(input);
   await store.stageReply(input.digest, "the answer", "5", 1_000);
