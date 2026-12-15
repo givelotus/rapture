@@ -241,21 +241,39 @@ describe("FaucetBot paid welcome", () => {
     expect(f.item("text").text).not.toContain("MONT");
   });
 
-  test("defaults to 6-decimal tXPI starter grant and reserve on lotus-testnet", async () => {
-    const f = harness(new Map(), "lotus-testnet");
-    f.ctx.getBalance = async () => 50_000_000n; // 50 tXPI
-    const lotusFaucet = new FaucetBot();
-    await lotusFaucet.onNewUser(user(), f.ctx);
+  test.each([
+    ["lotus-testnet", 25_000_099n, 250_000n, "0.25 tXPI"],
+    ["monad-testnet", 2_000_000_000_000_000_099n, 20_000_000_000_000_000n, "0.02 MONT"],
+  ] as const)("grants 1%% of the active %s faucet balance, rounded down", async (network, balance, grant, display) => {
+    const f = harness(new Map(), network);
+    f.ctx.getBalance = async () => balance;
+    await new FaucetBot().onNewUser(user(), f.ctx);
     expect(f.sent).toHaveLength(1);
-    expect(f.sent[0]).toMatchObject({
-      to: PLAYER,
-      valueWei: 1_000_000n,
-      settlement: true,
-      hostStamp: false,
-    });
-    expect(f.item("text").text).toBe(
-      "This is the Rapture faucet. This message includes 1 tXPI for you to start messaging."
-    );
+    expect(f.sent[0]).toMatchObject({ to: PLAYER, valueWei: grant, settlement: true });
+    expect(f.item("text").text).toContain(display);
+  });
+
+  test("waits when 1% is below the wallet minimum without recording a grant", async () => {
+    const f = harness(new Map(), "lotus-testnet");
+    f.ctx.getBalance = async () => 25_000_000n;
+    f.feeFloor(250_001n);
+    await new FaucetBot().onNewUser(user(), f.ctx);
+    expect(f.paidOut()).toBe(0n);
+    expect(f.data.has(`funded:${PLAYER}`)).toBe(false);
+    expect(JSON.parse(f.data.get("waiting_for_grant") ?? "[]")).toEqual([PLAYER]);
+  });
+
+  test("retries a percentage grant at its original quote after the balance changes", async () => {
+    const f = harness(new Map(), "lotus-testnet");
+    f.ctx.getBalance = async () => 25_000_000n;
+    f.wallet("refuse");
+    await new FaucetBot().onNewUser(user(), f.ctx);
+    expect(f.paidOut()).toBe(0n);
+    f.ctx.getBalance = async () => 50_000_000n;
+    f.wallet("deliver");
+    await startup(new FaucetBot(), f);
+    await new FaucetBot().onNewUser(user(), f.ctx);
+    expect(f.settlements()).toEqual([250_000n]);
   });
 
   test("invalid grant configuration cannot empty the wallet", () => {

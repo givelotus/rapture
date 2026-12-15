@@ -19,8 +19,6 @@ import {
   VendorBot,
   QwenBot,
   FaucetBot,
-  FAUCET_LOTUS_DEFAULT_AMOUNT_ATOMS,
-  FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS,
   ChatRoomBot,
   RpsBot,
   SatoshiDiceBot,
@@ -39,8 +37,6 @@ const optionalWei = (name: string): bigint | undefined =>
 
 /** Sensible 6-decimal Lotus (`tXPI` / `rXPI`) atom defaults for hosted Rapture bots. */
 export const LOTUS_BOT_DEFAULTS = {
-  faucetGrantAtoms: FAUCET_LOTUS_DEFAULT_AMOUNT_ATOMS, // 1 tXPI
-  faucetReserveAtoms: FAUCET_LOTUS_DEFAULT_MIN_RESERVE_ATOMS, // 10 tXPI
   blackjackMinWagerAtoms: 10_000n, // 0.01 tXPI
   blackjackMaxWagerAtoms: 10_000_000n, // 10 tXPI
   raffleEntryPriceAtoms: 100_000n, // 0.1 tXPI
@@ -97,15 +93,7 @@ export function createBotFactories(
         ? new VendorBot({ catalogItems: lotusDemoCatalogItems() })
         : new VendorBot({ catalogDir: process.env.VENDOR_BOT_CATALOG_DIR }),
     qwen: () => new QwenBot(),
-    faucet: () =>
-      new FaucetBot({
-        amountWei:
-          optionalWei("FAUCET_AMOUNT_WEI") ??
-          (lotus ? LOTUS_BOT_DEFAULTS.faucetGrantAtoms : undefined),
-        minReserveWei:
-          optionalWei("FAUCET_MIN_RESERVE_WEI") ??
-          (lotus ? LOTUS_BOT_DEFAULTS.faucetReserveAtoms : undefined),
-      }),
+    faucet: () => new FaucetBot(),
     lobby: () => new ChatRoomBot(),
     rps: () =>
       new RpsBot({
