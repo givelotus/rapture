@@ -291,9 +291,12 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     })
     const linkedId = await linkedDigest
     try {
+      const authorizeDuringLink = jest.fn(async () => undefined)
       expect(await f.chain.directMessages.reconcileAttempts({
         wallet: alice, payloadDigests: [linkedId], lotusStampPayer: firstPayer,
+        onEnvelopeDurable: authorizeDuringLink,
       })).toEqual({ [linkedId]: 'live' })
+      expect(authorizeDuringLink).not.toHaveBeenCalled()
       expect(relayBodies).toHaveLength(0)
     } finally {
       finishLink()
