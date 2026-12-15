@@ -571,6 +571,35 @@ describe('ContactsPanel navigation', () => {
       mockSearchMonadProfiles.mockReset().mockResolvedValue([])
     })
 
+    it('uses a changed or withdrawn Directory handle for the corresponding suggested contact', async () => {
+      const address = '0x' + '8d'.repeat(20)
+      mockCuratedDefaults.value = [
+        { address, name: 'Alice Bot', username: 'alice_old' },
+      ]
+      mockSearchUsernames.mockResolvedValueOnce([
+        { address, username: 'alice_current' },
+      ])
+      mockSearchMonadProfiles
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ address, rawBytes: new Uint8Array() }])
+      mockUsernamesOfAddresses.mockResolvedValueOnce([])
+      const wrapper = mountPanel()
+      const row = () => wrapper.get('[data-official-suggestion]')
+      const handle = () => row().find('[data-test="username-handle"]')
+      expect(handle().text()).toBe('alice_old')
+
+      await wrapper.get('input').setValue('al')
+      jest.advanceTimersByTime(350)
+      await flushPromises()
+      expect(handle().text()).toBe('alice_current')
+
+      await wrapper.get('input').setValue('ali')
+      jest.advanceTimersByTime(350)
+      await flushPromises()
+      expect(handle().exists()).toBe(false)
+      expect(row().text()).toContain('0x8d8d...8d8d')
+    })
+
     it('clears a previously deduplicated directory entry when its relay changes', async () => {
       const first = { address: '0x' + '44'.repeat(20), username: 'alicebot' }
       const next = { address: '0x' + '55'.repeat(20), username: 'alicehelp' }

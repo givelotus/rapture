@@ -447,12 +447,14 @@ export default defineComponent({
           entry => [entry.address.toLowerCase(), entry] as const,
         ),
       )
-      const saved = contactEntries.value.map(([address, contact]) => {
+      const verifiedUsernameOf = (address: string) => {
         const confirmed = confirmedRelayUsernameOf(address)
-        const verifiedUsername =
-          confirmed === undefined
-            ? suggested.get(address.toLowerCase())?.username
-            : confirmed ?? undefined
+        return confirmed === undefined
+          ? suggested.get(address.toLowerCase())?.username
+          : confirmed ?? undefined
+      }
+      const saved = contactEntries.value.map(([address, contact]) => {
+        const verifiedUsername = verifiedUsernameOf(address)
         return {
           address,
           contact,
@@ -475,12 +477,15 @@ export default defineComponent({
               sameCanonicalAddress(entry.address, ownAddress.value)
             ),
         )
-        .map(([, suggestion]) => ({
-          address: suggestion.address,
-          suggestion,
-          username: suggestion.username,
-          verifiedUsername: suggestion.username,
-        }))
+        .map(([, suggestion]) => {
+          const verifiedUsername = verifiedUsernameOf(suggestion.address)
+          return {
+            address: suggestion.address,
+            suggestion,
+            username: verifiedUsername,
+            verifiedUsername,
+          }
+        })
       return [...saved, ...recommendations]
     })
 
