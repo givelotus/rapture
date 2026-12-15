@@ -235,9 +235,11 @@ export type ChatMessage = {
   /** See this file's header decision note: additive Monad-side value field, alongside
    * `outpoints` rather than replacing it (ticket #42). */
   stampValueWei?: bigint
+  stampNetwork?: string
   /** See `Message.stampIsDeliveryFee`. */
   stampIsDeliveryFee?: true
   stampPayments?: Array<{
+    network?: string
     txHash: string
     destinationAddress: string
     valueWei: bigint
@@ -3194,6 +3196,7 @@ function createChatOutgoingRecovery(owner: RecoveryOwner) {
     withLock: withOutgoingLock,
     captureContext() {
       const messagingChain = { ...activeChain }
+      const directMessages = wrapDirectMessagesWithLotusPayer(messagingChain.directMessages)
       const current = captureOutgoingContext()
       return {
         current: () => current(),
@@ -3204,16 +3207,16 @@ function createChatOutgoingRecovery(owner: RecoveryOwner) {
             payloadDigest,
           }) ?? false,
         attemptOf: (wallet, messageId) =>
-          messagingChain.directMessages.attemptOf?.({ wallet, messageId }) ??
+          directMessages.attemptOf?.({ wallet, messageId }) ??
           Promise.resolve(undefined),
         reconcileAttempts: (wallet, payloadDigests) =>
-          messagingChain.directMessages.reconcileAttempts({
+          directMessages.reconcileAttempts({
             wallet,
             payloadDigests,
             maxPutAttempts: 1,
           }),
         endOf: (wallet, payloadDigest) =>
-          messagingChain.directMessages.endOf?.({ wallet, payloadDigest }) ??
+          directMessages.endOf?.({ wallet, payloadDigest }) ??
           Promise.resolve(undefined),
       }
     },
@@ -4324,6 +4327,7 @@ export const useChatStore = defineStore('chats', {
           receivedTime: joinedTime.receivedTime,
           localTime: joinedTime.localTime,
           stampValueWei: existingMessage.stampValueWei ?? message.stampValueWei,
+          stampNetwork: existingMessage.stampNetwork ?? message.stampNetwork,
           stampPayments: existingMessage.stampPayments?.length
             ? existingMessage.stampPayments
             : message.stampPayments,
@@ -6451,6 +6455,7 @@ export const useChatStore = defineStore('chats', {
               outpoints: wrapper.message.outpoints,
               stampValueWei:
                 wrapper.message.stampValueWei ?? existing.stampValueWei,
+              stampNetwork: wrapper.message.stampNetwork ?? existing.stampNetwork,
               // The transfers this wallet signed for the message stay its record: a read-back
               // that names none (a note to self carries none) does not erase them.
               stampPayments: existing.stampPayments?.length

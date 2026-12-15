@@ -289,6 +289,7 @@ impl Joined {
                 delivery: request.delivery(),
                 context: request.context(),
                 recipient_current: &recipient,
+                directory_network: "monad-testnet",
                 recipient_evidence: None,
             },
         )
@@ -297,6 +298,7 @@ impl Joined {
             request.clone(),
             &recipient,
             None,
+            "monad-testnet",
             "monad-testnet",
             10143,
             1,

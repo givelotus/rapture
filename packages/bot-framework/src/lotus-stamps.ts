@@ -117,6 +117,7 @@ export type LotusDiscoveryResult =
 export async function discoverRelayLotusPaymentStatus(params: {
   readonly relayBaseUrl: string;
   readonly configured?: BotLotusPaymentNetwork | "evm";
+  readonly expectedIdentityNetwork?: string;
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
 }): Promise<LotusDiscoveryResult> {
@@ -163,17 +164,21 @@ export async function discoverRelayLotusPaymentStatus(params: {
 
   if (!doc) return { ok: false };
   if (!Array.isArray(doc.accepted_payment_networks)) {
-    return { ok: true, config: undefined };
+    return params.expectedIdentityNetwork ? { ok: false } : { ok: true, config: undefined };
   }
   const accepted = doc.accepted_payment_networks.filter(
     (item): item is string => typeof item === "string" && item.length > 0
   );
-  const network = accepted.find(isBotLotusPaymentNetwork);
-  if (!network) return { ok: true, config: undefined };
+  const [network] = accepted;
+  if (!network || !isBotLotusPaymentNetwork(network)) {
+    if (params.expectedIdentityNetwork && network !== params.expectedIdentityNetwork)
+      return { ok: false };
+    return { ok: true, config: undefined };
+  }
 
   if (network === "lotus-regtest") {
     const checkpoint = extractOperatorCheckpoint(doc.chains, "lotus-regtest");
-    if (!checkpoint) return { ok: true, config: undefined };
+    if (!checkpoint) return params.expectedIdentityNetwork ? { ok: false } : { ok: true, config: undefined };
     return { ok: true, config: { network, checkpoint } };
   }
   return { ok: true, config: { network } };

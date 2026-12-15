@@ -21,6 +21,13 @@ import {
 } from '@frank/codec'
 import { randomBytes, sha256 } from '@frank/crypto-box'
 import { keccak_256 } from '@noble/hashes/sha3'
+import {
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+  decodeLotusTransaction,
+  lotusTestnetDescriptor,
+  lotusTransactionIdentities,
+} from '@frank/nakamoto/lotus'
 import { isLoopbackHostname } from './directory-client'
 import protocolChains from '../../../docs/protocol/chains/v1.json'
 
@@ -106,6 +113,8 @@ export const CANONICAL_TERMINAL_REASONS = [
   'stale_nonce',
   'verification_failed',
   'broadcast_rejected',
+  'mempool_conflict',
+  'payment_refused',
   'corrupt_reference',
   'insufficient_total',
   'expired',
@@ -512,6 +521,34 @@ function account(map: ReadonlyMap<bigint, unknown>, key: number): AccountRef {
     keyBytes: field(value, ACCOUNT_REF.keyBytes, 33),
   }
 }
+export function isLotusStampNetwork(network: string): boolean {
+  return network === LOTUS_TESTNET.protocolId || network === LOTUS_REGTEST.protocolId
+}
+
+/** A paid Lotus frame may use the identity directory of the same environment. */
+export function mailboxAcceptsDelivery(
+  identityNetwork: string,
+  paymentNetwork: string,
+  paymentCount: number,
+): boolean {
+  if (paymentNetwork === identityNetwork) return true
+  return paymentCount > 0 && (
+    (identityNetwork === 'monad-testnet' && paymentNetwork === LOTUS_TESTNET.protocolId) ||
+    (identityNetwork === 'monad-regtest' && paymentNetwork === LOTUS_REGTEST.protocolId)
+  )
+}
+
+function paymentHash(network: string, raw: Uint8Array): string {
+  if (!isLotusStampNetwork(network)) return '0x' + toHex(keccak_256(raw))
+  const signingId = protocolChains.chains.find(chain => chain.id === network)?.lotus_signing_chain_id
+  const chain = network === LOTUS_REGTEST.protocolId
+    ? LOTUS_REGTEST
+    : typeof signingId === 'string'
+    ? lotusTestnetDescriptor(network, signingId)
+    : invalid('Lotus signing network is unavailable')
+  return '0x' + toHex(lotusTransactionIdentities(chain, decodeLotusTransaction(chain, raw)).txid)
+}
+
 /** Exact structural descriptor only: no fresh admission, secret derivation, receipt or finality claim. */
 export function describeCanonicalParts(
   parts: CanonicalExactParts,
@@ -541,7 +578,7 @@ export function describeCanonicalParts(
   if (pair.transaction_hashes.length !== parts.transactions.length)
     invalid('Raw member count mismatch')
   parts.transactions.forEach((raw, index) => {
-    if ('0x' + toHex(keccak_256(raw)) !== pair.transaction_hashes[index])
+    if (paymentHash(pair.network, raw) !== pair.transaction_hashes[index])
       invalid('Raw member order/hash mismatch')
   })
   return Object.freeze({
@@ -1191,11 +1228,15 @@ export async function submitCanonicalRequest(input: {
   const request = restoreCanonicalRequest(input.request)
   if (!equalCanonicalRequests(request, input.request))
     invalid('Frozen request descriptor mismatch')
-  if (
-    request.identity.network !==
-    canonicalNetworkDescriptor(input.expectedNetworkTag).network
-  )
-    invalid('Frozen request differs from installed Monad network')
+  const expectedNetwork = isLotusStampNetwork(input.expectedNetworkTag)
+    ? input.expectedNetworkTag
+    : canonicalNetworkDescriptor(input.expectedNetworkTag).network
+  if (request.identity.network !== expectedNetwork)
+    invalid(
+      isLotusStampNetwork(expectedNetwork)
+        ? 'Frozen request differs from the installed Lotus network'
+        : 'Frozen request differs from the installed Monad network',
+    )
   const url = installedCanonicalOrigin(input.installedRelayOrigin) + '/api/v1/message'
   const resolvedWakeupToken =
     input.wakeupToken?.trim() ||

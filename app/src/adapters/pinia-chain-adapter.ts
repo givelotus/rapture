@@ -47,7 +47,7 @@ import {
   recoverSecondaryEvmWallets,
 } from '../accounts/evm-wallets'
 import { peekOpenedUtxoWallets } from '../accounts/utxo-wallets'
-import { claimIncomingLotusDmStampsForWallet } from '../accounts/lotus-payments'
+import { claimIncomingLotusDmStampsForWallet, wrapDirectMessagesWithLotusPayer } from '../accounts/lotus-payments'
 import { createFinancialOperationRecovery } from '../stealth-payments/recovery'
 import { createFinancialEnvelopeRecovery } from '../stealth-payments/financial-envelope-recovery'
 import { captureOutgoingFinancialOperations } from '../stealth-payments/outgoing'
@@ -154,6 +154,7 @@ export async function toReceivedMessageWrapper(
       receivedTime: record.receivedTime,
       outpoints: [],
       stampValueWei: record.stampValueWei,
+      ...(record.stampNetwork ? { stampNetwork: record.stampNetwork } : {}),
       stampPayments: record.stampPayments,
       senderAddress,
       destinationAddress,
@@ -758,7 +759,7 @@ export function startOutgoingReconciliation({
   // still points at them: once the messaging owner says the carrying message was delivered, the
   // payment's stored signed bytes are submitted (again). This is also how an operation left
   // `exposed` by a restart between delivery and submission is finished. Opens no wallet.
-  const messaging = activeChain.directMessages
+  const messaging = wrapDirectMessagesWithLotusPayer(activeChain.directMessages)
   const account = accountSession.state.account
   const revision = accountSession.state.revision
   const messagingChainIdentifier = activeChain.chainIdentifier

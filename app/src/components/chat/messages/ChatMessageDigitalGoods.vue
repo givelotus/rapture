@@ -30,7 +30,7 @@
             data-testid="goods-buy"
             :data-item-id="entry.itemId"
             :loading="buyingItemId === entry.itemId"
-            :disable="!!buyingItemId || !hasValidPrice(entry)"
+            :disable="!!buyingItemId || !hasValidPrice(entry) || !canBuy"
             @click="openConfirm(entry.itemId)"
           />
         </div>
@@ -69,7 +69,7 @@
               color="primary"
               data-testid="goods-confirm-buy"
               :loading="buyingItemId === entry.itemId"
-              :disable="!!buyingItemId"
+              :disable="!!buyingItemId || !canBuy"
               @click="confirmAndBuy(entry)"
             />
             <UiButton
@@ -113,6 +113,8 @@
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
 
+import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
+import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { DigitalGoodsItem } from '@frank/cashweb/types/messages'
 import { useStampCurrency } from '../../../composables/useStampCurrency'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
@@ -159,6 +161,9 @@ export default defineComponent({
     }
   },
   computed: {
+    canBuy(): boolean {
+      return this.item.paymentNetwork === this.stampCurrency.chainIdentifier
+    },
     shortRecipient(): string {
       return shortAddress(this.address)
     },
@@ -205,6 +210,7 @@ export default defineComponent({
       })
     },
     openConfirm(itemId: string) {
+      if (!this.canBuy) return
       this.confirmingItemId = itemId
       this.confirmingNetwork = this.stampCurrency.chainIdentifier
       this.focusFor('goods-confirm', itemId)
@@ -218,7 +224,7 @@ export default defineComponent({
       // One confirmation buys one purchase: close it before anything is sent.
       const network = this.confirmingNetwork
       this.cancelConfirm(entry.itemId)
-      if (network !== this.stampCurrency.chainIdentifier) return
+      if (!this.canBuy || network !== this.stampCurrency.chainIdentifier) return
       await this.onBuy(entry)
     },
     // The price comes from an untrusted peer: never throw while rendering.
@@ -226,7 +232,14 @@ export default defineComponent({
       try {
         if (!/^\d{1,40}$/.test(String(priceWei)))
           return this.$t('digitalGoods.priceUnavailable')
-        return formatDisplayAmount(this.stampCurrency, BigInt(priceWei))
+        const raw = BigInt(priceWei)
+        if (!this.item.paymentNetwork)
+          return this.$t('digitalGoods.priceUnavailable')
+        if (this.canBuy) return formatDisplayAmount(this.stampCurrency, raw)
+        const chain = getChainRegistryEntry(this.item.paymentNetwork)
+        if (!chain || chain.nativeDecimals === null)
+          return this.$t('digitalGoods.priceUnavailable')
+        return `${formatBaseUnit(raw, chain.nativeDecimals)} ${chain.unit}`
       } catch {
         return this.$t('digitalGoods.priceUnavailable')
       }
@@ -248,6 +261,7 @@ export default defineComponent({
                   type: 'digital-goods',
                   action: 'request',
                   itemId: entry.itemId,
+                  paymentNetwork: this.stampCurrency.chainIdentifier,
                 },
               ],
               stampValueWei: BigInt(entry.priceWei),

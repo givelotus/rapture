@@ -306,6 +306,22 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
     expect(evmOnly).toBeUndefined()
   })
 
+  it('prefers the configured base wallet when the relay accepts both networks', async () => {
+    const options = {
+      relayBaseUrl: 'https://relay.rapture.test',
+      acceptedPaymentNetworks: ['lotus-testnet', 'monad-testnet'],
+    }
+    await expect(resolveActiveLotusStampNetwork({
+      ...options, mainWalletChainId: 'lotus-testnet',
+    })).resolves.toBe('lotus-testnet')
+    await expect(resolveActiveLotusStampNetwork({
+      ...options, mainWalletChainId: 'monad-testnet',
+    })).resolves.toBeUndefined()
+    await expect(resolveActiveLotusStampNetwork({
+      ...options, mainWalletChainId: 'monad-testnet', acceptedPaymentNetworks: ['lotus-testnet'],
+    })).resolves.toBe('lotus-testnet')
+  })
+
   it('Chat.vue parses stampAmount in 6-decimal tXPI atoms, checks tXPI balance (succeeds when MONT === 0), and reports tXPI when insufficient', async () => {
     const lotusCurrency = createLotusStampCurrencyDescriptor('lotus-testnet', {
       minimumPayment: 19_329n,

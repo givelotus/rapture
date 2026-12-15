@@ -258,6 +258,22 @@ interface SendRecord {
   readonly recordedAt: number;
 }
 
+/** The wallet saves the message digest with the stamp’s input reservation. */
+export interface LotusRelayStampAttempt {
+  readonly digest: string;
+  readonly recipient: string;
+  readonly txid: string;
+  readonly value: string;
+  readonly destination: string;
+  readonly held: boolean;
+  readonly linkPending?: boolean;
+  readonly outcome?: "delivered" | "dead";
+  readonly reason?: string;
+  readonly committedAt?: number;
+}
+
+export class LotusRelayStampExistsError extends Error {}
+
 interface StoredState {
   readonly version: 2;
   readonly chainIdentifier: string;
@@ -267,6 +283,7 @@ interface StoredState {
   readonly changeIndex: number;
   /** Signed sends not yet seen mined. Their inputs are claimed and their change outputs are locally spendable. */
   readonly pending: readonly PendingSend[];
+  readonly relayStamps?: Readonly<Record<string, LotusRelayStampAttempt>>;
   /** Inputs of mined sends: never selectable again, whatever an index says. */
   readonly consumedInputs: readonly Outpoint[];
   /** Every send this wallet signed that is pending or mined, oldest first. */
@@ -1241,14 +1258,23 @@ export class LotusWallet implements NativeWalletHandle {
     readonly maxFee?: bigint;
     readonly skipSync?: boolean;
     readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+    readonly relayStamp?: {
+      readonly id: string;
+      readonly freeze: (signed: SignedLotusWalletTransaction) => Promise<Omit<LotusRelayStampAttempt, "txid">>;
+    };
   }): Promise<SignedLotusWalletTransaction> {
     if (params.outputs.length === 0) throw new RangeError("At least one output is required");
+    const relayStamp = params.relayStamp;
+    if (relayStamp && (params.broadcast || !/^[0-9a-f]{32}$/.test(relayStamp.id)))
+      throw new Error("Invalid relay stamp reservation");
     if (!params.skipSync) {
       await this.finishPending().catch(() => undefined);
       await this.sync();
     }
     const feeRate = await this.currentFeeRate();
     const result = await this.exclusive(async () => {
+      if (relayStamp && this.state.relayStamps?.[relayStamp.id])
+        throw new LotusRelayStampExistsError();
       this.assertFeeRateMatchesCoinTip(feeRate);
       const plan = planLotusOutputs(this.coinList, params.outputs, feeRate);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1276,9 +1302,25 @@ export class LotusWallet implements NativeWalletHandle {
       const recordValue =
         params.recordValue ??
         params.outputs.reduce((sum, out) => sum + out.value, 0n);
+      const signed: SignedLotusWalletTransaction = {
+        txid: tx.txid,
+        txhash: tx.txhash,
+        raw: tx.raw,
+        rawBytes: fromHex(tx.raw),
+        size: tx.size,
+        fee: plan.fee,
+        inputs: plan.inputs.map(({ txid, outIdx, value }) => ({ txid, outIdx, value })),
+        ...(changeOutput ? { changeOutput } : {}),
+      };
       this.persist({
         ...this.state,
         changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
+        ...(relayStamp ? {
+          relayStamps: {
+            ...this.state.relayStamps,
+            [relayStamp.id]: { ...await relayStamp.freeze(signed), txid: signed.txid },
+          },
+        } : {}),
         pending: [
           ...this.state.pending,
           {
@@ -1302,16 +1344,7 @@ export class LotusWallet implements NativeWalletHandle {
       });
       if (params.broadcast) this.inFlight.add(tx.txid);
       this.rebuildCoinList();
-      return {
-        txid: tx.txid,
-        txhash: tx.txhash,
-        raw: tx.raw,
-        rawBytes: fromHex(tx.raw),
-        size: tx.size,
-        fee: plan.fee,
-        inputs: plan.inputs.map(({ txid, outIdx, value }) => ({ txid, outIdx, value })),
-        ...(changeOutput ? { changeOutput } : {}),
-      };
+      return signed;
     });
     if (params.broadcast) {
       const transaction: ChainTransaction = {
@@ -1345,6 +1378,32 @@ export class LotusWallet implements NativeWalletHandle {
       }
     }
     return result;
+  }
+
+  async relayStampAttempts(): Promise<Readonly<Record<string, LotusRelayStampAttempt>>> {
+    return this.exclusive(async () => this.state.relayStamps ?? {});
+  }
+
+  async updateRelayStamp(
+    id: string,
+    update: Pick<LotusRelayStampAttempt, "held" | "linkPending" | "outcome" | "reason" | "committedAt">
+  ): Promise<void> {
+    await this.exclusive(async () => {
+      const attempt = this.state.relayStamps?.[id];
+      if (!attempt || attempt.outcome) return;
+      this.persist({
+        ...this.state,
+        relayStamps: {
+          ...this.state.relayStamps,
+          [id]: { ...attempt, ...update },
+        },
+        pending: update.outcome === "delivered"
+          ? this.state.pending.map(row =>
+              row.txid === attempt.txid ? { ...row, relayManaged: false } : row
+            )
+          : this.state.pending,
+      });
+    });
   }
 
   /**

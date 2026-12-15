@@ -10,6 +10,8 @@ import bootStampPricing from './boot/stamp-pricing'
 import bootSetupApis from './boot/setup-apis'
 import bootDirectMessages from './boot/direct-messages'
 import { extraBoot } from './boot/extra-boot'
+import { loadRelayBaseWallet } from './accounts/base-wallet'
+import { refreshWalletConfigs } from './utils/wallet-configs'
 import type { BootContext, BootFunction } from './boot/types'
 
 export interface BootstrappedApp {
@@ -35,6 +37,12 @@ export async function bootstrapApp(
     router,
   }
 
+  const baseWallet = loadRelayBaseWallet().then(changed => {
+    if (changed) refreshWalletConfigs()
+  }).catch(error => {
+    console.warn('The relay wallet preference could not be read', error)
+  })
+
   const bootFiles: BootFunction[] = [
     bootPinia,
     bootI18n,
@@ -55,6 +63,7 @@ export async function bootstrapApp(
     await bootFn(bootContext)
   }
 
+  await baseWallet
   app.use(router)
   app.mount(mountSelector)
 

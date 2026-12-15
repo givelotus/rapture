@@ -1,3 +1,4 @@
+import type { DirectMessageLotusWallets } from "@frank/wallet/chain/active-chain";
 import {
   startBotNegotiationRecovery,
   type BotNegotiationRecovery,
@@ -89,7 +90,9 @@ import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
   claimBotIncomingLotusStamps,
   deriveLotusTreasuryRoot,
+  discoverRelayLotusPaymentConfig,
   discoverRelayLotusPaymentStatus,
+  isBotLotusPaymentNetwork,
   mergeLotusMessagePayment,
   openBotLotusRuntime,
   openLotusTreasuryRuntime,
@@ -354,6 +357,8 @@ interface ActiveBotInstance {
   evmMainPrivateKey?: string;
   /** Active Lotus wallet + stamp payer when the relay accepts Lotus stamps. */
   lotus?: BotLotusRuntime;
+  lotusStampPayerForNetwork: NonNullable<DirectMessageLotusWallets["lotusStampPayerForNetwork"]>;
+  closeLotusRecovery(): Promise<void>;
   /** Claimed incoming Lotus DM stamp receipts keyed by normalized payload digest. */
   lotusReceipts: Map<string, readonly ReceivedPayment[]>;
 }
@@ -450,17 +455,21 @@ export class FrankBotHost {
   }
 
   /** The active Lotus payment network when Lotus stamps are configured or advertised by the relay. */
-  async activePaymentNetwork(): Promise<BotLotusPaymentNetwork | undefined> {
-    return (await this.resolveLotusPaymentConfig())?.network;
+  async activePaymentNetwork(requireDiscovery = false): Promise<BotLotusPaymentNetwork | undefined> {
+    const result = await this.resolveLotusPaymentConfig(requireDiscovery);
+    if (requireDiscovery && !this.lotusDiscovery)
+      throw new Error("The relay did not announce a payment network");
+    return result?.network;
   }
 
-  private resolveLotusPaymentConfig(): Promise<
+  private resolveLotusPaymentConfig(requireDiscovery = false): Promise<
     DiscoveredLotusPaymentConfig | undefined
   > {
     if (!this.lotusDiscovery) {
       const pending = discoverRelayLotusPaymentStatus({
         relayBaseUrl: this.options.relayBaseUrl,
         configured: this.options.lotusPaymentNetwork,
+        expectedIdentityNetwork: requireDiscovery ? this.chain.chainIdentifier : undefined,
         fetch: this.options.lotusFetch,
       }).then(
         (result) => {
@@ -737,7 +746,7 @@ export class FrankBotHost {
     const network = canonicalNetworkDescriptor(this.options.networkTag).network;
     if (this.chain.chainIdentifier !== network)
       throw new Error("Bot canonical network mismatch");
-    const { botStateDir, state, operations, roots, bitcoinRoot } = await admitBotProfile({
+    const { botStateDir, state, operations, roots, bitcoinRoot, reopenBitcoinRoot } = await admitBotProfile({
       stateDir: this.options.stateDir,
       botId: definition.id,
       identityPath: definition.defaultIdentityPath,
@@ -746,6 +755,11 @@ export class FrankBotHost {
     let negotiation: BotNegotiationRecovery | undefined;
     let openedWallet: EvmChainWalletHandle | undefined;
     let openedLotus: BotLotusRuntime | undefined;
+    const recoveryWallets = new Map<string, Promise<BotLotusRuntime | undefined>>();
+    const closeLotusRecovery = async () => {
+      for (const result of await Promise.allSettled(recoveryWallets.values()))
+        if (result.status === "fulfilled") await result.value?.close();
+    };
     let openedDirectory: DirectoryManager | undefined;
     let uninstall: (() => void) | undefined;
     try {
@@ -794,6 +808,48 @@ export class FrankBotHost {
         await this.ensureLotusTreasury(lotusConfig);
       }
       bitcoinRoot?.bytes.fill(0);
+      const lotusStampPayerForNetwork: ActiveBotInstance["lotusStampPayerForNetwork"] =
+        async network => {
+          if (openedLotus?.payer.chainIdentifier === network) return openedLotus.payer;
+          if (!isBotLotusPaymentNetwork(network)) return undefined;
+          let recovery = recoveryWallets.get(network);
+          if (!recovery) {
+            recovery = (async () => {
+              const config = await discoverRelayLotusPaymentConfig({
+                relayBaseUrl: this.options.relayBaseUrl,
+                configured: network,
+                fetch: this.options.lotusFetch,
+              });
+              const deriveStampKey = this.options.lotusStampKeyDeriver
+                ? this.options.lotusStampKeyDeriver(wallet)
+                : lotusStampKeyDeriverOf(wallet);
+              if (!config || !deriveStampKey) return undefined;
+              const root = reopenBitcoinRoot();
+              try {
+                return await openBotLotusRuntime({
+                  network,
+                  checkpoint: config.checkpoint,
+                  relayBaseUrl: this.options.relayBaseUrl,
+                  botStateDir,
+                  bitcoinRoot: root.bytes,
+                  deriveStampKey,
+                  indexer: this.options.lotusIndexer,
+                });
+              } finally {
+                root.bytes.fill(0);
+              }
+            })();
+            recoveryWallets.set(network, recovery);
+          }
+          try {
+            const runtime = await recovery;
+            if (!runtime) recoveryWallets.delete(network);
+            return runtime?.payer;
+          } catch (error) {
+            recoveryWallets.delete(network);
+            throw error;
+          }
+        };
 
       // 4. Open and publish Open Directory entry
       const directory = DirectoryManager.create({
@@ -955,7 +1011,7 @@ export class FrankBotHost {
         relayBaseUrl: this.options.relayBaseUrl,
         networkTag: this.options.networkTag,
         ...(openedLotus
-          ? registryChainAmounts(openedLotus.network)
+          ? registryChainAmounts(openedLotus.payer.chainIdentifier)
           : chainAmounts(this.chain)),
         checkMessagePayment: async (digest) => {
           const normalized = digest.replace(/^0x/i, "").toLowerCase();
@@ -1179,11 +1235,17 @@ export class FrankBotHost {
           return this.provider.waitForTransaction(txHash, 1, timeoutMs);
         },
 
+        attemptForMessage: async (messageId: string) => (
+          await this.chain.directMessages.attemptOf?.({
+            wallet, messageId, lotusStampPayerForNetwork,
+          })
+        )?.payloadDigest,
         attemptStatus: async (payloadDigest: string) =>
           (
             await this.chain.directMessages.reconcileAttempts({
               wallet,
               payloadDigests: [payloadDigest],
+              lotusStampPayerForNetwork,
             })
           )[payloadDigest] ?? "unknown",
 
@@ -1300,6 +1362,8 @@ export class FrankBotHost {
         pollWaiters: new Set(),
         evmMainPrivateKey,
         lotus: openedLotus,
+        lotusStampPayerForNetwork,
+        closeLotusRecovery,
         lotusReceipts,
         lastActiveMs: Date.now(),
         nextPollMs: 0,
@@ -1341,6 +1405,7 @@ export class FrankBotHost {
         operations.close(),
         openedDirectory?.close(),
         openedLotus?.close(),
+        closeLotusRecovery(),
         openedWallet?.close(),
       ]);
       await state.close();
@@ -1927,6 +1992,7 @@ export class FrankBotHost {
               this.chain.directMessages.reconcileAttempts({
                 wallet: instance.wallet,
                 payloadDigests: [outbound],
+                lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
               }),
               "Asking the wallet about a reply",
               this.options.callTimeoutMs
@@ -1972,6 +2038,7 @@ export class FrankBotHost {
           this.chain.directMessages.reconcileAttempts({
             wallet: instance.wallet,
             payloadDigests: [],
+            lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
           }),
           "Retrying the wallet's earlier payments",
           this.options.callTimeoutMs
@@ -2728,6 +2795,7 @@ export class FrankBotHost {
           ...(instance.lotus && stampValue > 0n
             ? { lotusStampPayer: instance.lotus.payer }
             : {}),
+          lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
           onAttemptCreated: (outbound) =>
             // The row may be finished by the time an abandoned call reports.
             instance.operations.linkReply(digest, outbound).catch(() => {}),
@@ -3308,6 +3376,7 @@ export class FrankBotHost {
         : {}),
       ...(settlement ? { settlement: true } : {}),
       ...(options?.messageId ? { messageId: options.messageId } : {}),
+      lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
       onAttemptCreated,
     });
   }
@@ -3387,6 +3456,7 @@ export class FrankBotHost {
           attempt(`${id}: directory.close`, () => instance.directory.close()),
           attempt(`${id}: state.close`, () => instance.state.close()),
           attempt(`${id}: lotus.close`, () => instance.lotus?.close()),
+          attempt(`${id}: lotus recovery.close`, () => instance.closeLotusRecovery()),
           attempt(`${id}: wallet.close`, () => instance.wallet.close()),
         ]);
       }

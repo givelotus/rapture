@@ -148,14 +148,14 @@ pub(crate) struct Claim {
 
 impl Claim {
     pub(crate) fn echo(&self) -> Result<SubmissionEcho> {
-        Ok(SubmissionEcho::new(
+        SubmissionEcho::new(
             &self.request,
             &self.policy.network,
             self.policy.recipient()?,
             &self.policy.payload_hash,
             &self.policy.sender_t1,
             &self.policy.recipient_t1,
-        ))
+        )
     }
 
     /// Which side of this message `address` is, if either. A message to oneself is inbound.

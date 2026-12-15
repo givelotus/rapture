@@ -87,6 +87,20 @@ it('shows no amount for a group message that carries no payment', () => {
   expect(vm.stampAmountExact).toBe('')
 })
 
+it.each([
+  { stampNetwork: 'lotus-testnet' },
+  {
+    stampPayments: [{
+      network: 'lotus-testnet', txHash: 'ab'.repeat(32),
+      destinationAddress: 'txpi1recipient', valueWei: 1_000_000n,
+    }],
+  },
+])('shows a Lotus stamp in its own currency (%p)', stamp => {
+  const vm = shown(mountGroupMessage({ ...stamp, stampValueWei: 1_000_000n }))
+  expect(vm.stampAmount).toBe('1 tXPI')
+  expect(vm.stampAmountExact).toBe('1 tXPI')
+})
+
 it("shows its own write's payment in the unit of the network it names", () => {
   const vm = shown(mountGroupMessage({ groupWritePayment: payment }))
   expect(vm.stampAmount).toBe('0.0015 MONT')

@@ -138,6 +138,7 @@ fn check(delivery: &[u8], context: &[u8], recipient: &Current) -> Result<Canonic
         delivery,
         context,
         recipient_current: recipient,
+        directory_network: "monad",
         recipient_evidence: None,
     })
 }
@@ -405,6 +406,7 @@ fn distinct_parties_accept_current_and_immediately_previous_but_reject_retired_o
             delivery: &delivery,
             context: &context,
             recipient_current: head,
+            directory_network: "monad",
             recipient_evidence: Some(&recipient.evidence),
         })
     };

@@ -240,6 +240,8 @@ export interface BotContext {
   /** What the wallet knows of one of this bot's own outgoing messages, by payload digest:
    * `delivered`, `live` (still being delivered), `dead` (the relay ended it: it never arrives by
    * that attempt) or `unknown`. A message is only known to have arrived on `delivered`. */
+  /** The existing attempt for a previously reserved message ID, if the wallet holds one. */
+  attemptForMessage?(messageId: string): Promise<string | undefined>;
   attemptStatus(
     payloadDigest: string
   ): Promise<"live" | "delivered" | "dead" | "unknown">;

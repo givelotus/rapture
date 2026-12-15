@@ -47,7 +47,6 @@ import { MAIN_WALLET_CHAIN } from './base-wallet'
 import {
   isLotusPaymentNetwork,
   relayAcceptedPaymentNetworks,
-  resolveRelayLotusPaymentNetwork,
   type LotusPaymentNetwork,
 } from './relay-wallet-route'
 import { accountSession } from './session'
@@ -151,6 +150,7 @@ export async function resolveActiveLotusStampNetwork(options?: {
   ) => Promise<LotusPaymentNetwork | undefined>
   readonly mainWalletChainId?: string
   readonly acceptedPaymentNetworks?: readonly string[]
+  readonly requireDiscovery?: boolean
 }): Promise<LotusPaymentNetwork | undefined> {
   const relayBaseUrl = options?.relayBaseUrl ?? defaultRelayBaseUrl()
   if (!relayBaseUrl) return undefined
@@ -159,10 +159,16 @@ export async function resolveActiveLotusStampNetwork(options?: {
   }
   const accepted =
     options?.acceptedPaymentNetworks ??
-    (await relayAcceptedPaymentNetworks(relayBaseUrl))
-  const mainId = options?.mainWalletChainId ?? MAIN_WALLET_CHAIN?.id
-  if (mainId && isLotusPaymentNetwork(mainId) && accepted.includes(mainId)) {
-    return mainId
+    (await relayAcceptedPaymentNetworks(relayBaseUrl, options?.requireDiscovery))
+  if (
+    options?.requireDiscovery &&
+    !accepted.includes(activeChain.chainIdentifier) &&
+    !accepted.some(isLotusPaymentNetwork)
+  ) throw new Error('The relay did not announce a payment network')
+  const mainId = options?.mainWalletChainId ??
+    MAIN_WALLET_CHAIN?.id ?? activeChain.chainIdentifier
+  if (accepted.includes(mainId)) {
+    return isLotusPaymentNetwork(mainId) ? mainId : undefined
   }
   return accepted.find(isLotusPaymentNetwork)
 }
@@ -280,9 +286,10 @@ export async function resolveActiveLotusPaymentWallet(options?: {
   ) {
     return undefined
   }
-  const network = await (
-    options?.resolveNetwork ?? resolveRelayLotusPaymentNetwork
-  )(relayBaseUrl)
+  const network = await resolveActiveLotusStampNetwork({
+    relayBaseUrl,
+    resolveNetwork: options?.resolveNetwork,
+  })
   if (!network) return undefined
 
   let wallet: LotusWallet | undefined
@@ -300,7 +307,9 @@ export async function resolveActiveLotusPaymentWallet(options?: {
     }
   }
   if (!wallet) return undefined
-  return { network, wallet, relayBaseUrl }
+  if (wallet.chainIdentifier !== network || !isLotusPaymentNetwork(wallet.chainIdentifier))
+    throw new Error('The stamp wallet is on a different network')
+  return { network: wallet.chainIdentifier, wallet, relayBaseUrl }
 }
 
 /**
@@ -318,8 +327,19 @@ export async function selectOutgoingDmStampRoute(options?: {
     network: LotusPaymentNetwork,
   ) => Promise<LotusWallet | undefined>
 }): Promise<OutgoingDmStampRoute> {
-  const active = await resolveActiveLotusPaymentWallet(options)
-  if (!active) return { kind: 'evm' }
+  if (!options?.getWallet && accountSession.state.status !== 'ready')
+    return { kind: 'evm' }
+  const network = await resolveActiveLotusStampNetwork({
+    relayBaseUrl: options?.relayBaseUrl,
+    requireDiscovery: true,
+    resolveNetwork: options?.resolveNetwork,
+  })
+  if (!network) return { kind: 'evm' }
+  const active = await resolveActiveLotusPaymentWallet({
+    ...options,
+    resolveNetwork: async () => network,
+  })
+  if (!active) throw new Error('Open your payment wallet to send this message')
   return {
     kind: 'lotus',
     network: active.network,
@@ -336,7 +356,8 @@ export async function selectOutgoingDmStampRoute(options?: {
  * cleanly when an EVM-only relay is used or for free (`stampValue === 0n`) messages.
  */
 export function wrapDirectMessagesWithLotusPayer<
-  T extends Pick<DirectMessageClient, 'send'>,
+  T extends Pick<DirectMessageClient, 'send'> &
+    Partial<Pick<DirectMessageClient, 'attemptOf' | 'deliveryOf' | 'endOf' | 'reconcileAttempts'>>,
 >(
   directMessages: T,
   options?: {
@@ -350,20 +371,47 @@ export function wrapDirectMessagesWithLotusPayer<
     ) => Promise<LotusWallet | undefined>
   },
 ): T {
+  async function lotusStampPayerForNetwork(network: string): Promise<LotusStampPayer | undefined> {
+    if (!isLotusPaymentNetwork(network)) return undefined
+    const active = await resolveActiveLotusPaymentWallet({
+      ...options,
+      resolveNetwork: async () => network,
+    })
+    return active ? new LotusStampPayer(active.wallet) : undefined
+  }
+
+  const { attemptOf, deliveryOf, endOf, reconcileAttempts } = directMessages
   return {
     ...directMessages,
+    ...(attemptOf && {
+      attemptOf: (params: Parameters<typeof attemptOf>[0]) =>
+        attemptOf({ ...params, lotusStampPayerForNetwork }),
+    }),
+    ...(deliveryOf && {
+      deliveryOf: (params: Parameters<typeof deliveryOf>[0]) =>
+        deliveryOf({ ...params, lotusStampPayerForNetwork }),
+    }),
+    ...(endOf && {
+      endOf: (params: Parameters<typeof endOf>[0]) =>
+        endOf({ ...params, lotusStampPayerForNetwork }),
+    }),
+    ...(reconcileAttempts && {
+      reconcileAttempts: (params: Parameters<typeof reconcileAttempts>[0]) =>
+        reconcileAttempts({ ...params, lotusStampPayerForNetwork }),
+    }),
     async send(params) {
       if (params.lotusStampPayer || params.stampValue === 0n) {
-        return directMessages.send(params)
+        return directMessages.send({ ...params, lotusStampPayerForNetwork })
       }
       const route = await selectOutgoingDmStampRoute(options)
       if (route.kind === 'lotus') {
         return directMessages.send({
           ...params,
           lotusStampPayer: route.payer,
+          lotusStampPayerForNetwork,
         })
       }
-      return directMessages.send(params)
+      return directMessages.send({ ...params, lotusStampPayerForNetwork })
     },
   }
 }

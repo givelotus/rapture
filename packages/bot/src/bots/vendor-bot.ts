@@ -74,7 +74,7 @@ export class VendorBot implements FrankBotDefinition {
     console.log(`[vendor] Proactively presenting catalog to new user ${user.address}`);
     try {
       await sendFree(ctx, user.address, [
-        catalogItem(await this.priced(ctx)) as MessageItem,
+        catalogItem(await this.priced(ctx), ctx.paymentChainIdentifier) as MessageItem,
         {
           type: "text",
           text: "Welcome to the Picture Shop. The price of a picture is paid with your purchase message: use Buy on the catalog.",
@@ -97,7 +97,7 @@ export class VendorBot implements FrankBotDefinition {
     );
     if (!request) {
       await replyFree(msgCtx, [
-        catalogItem(await this.priced(ctx)) as MessageItem,
+        catalogItem(await this.priced(ctx), ctx.paymentChainIdentifier) as MessageItem,
         {
           type: "text",
           text: `${this.catalog.length} pictures for sale. The price is paid with your purchase message: use Buy on the catalog.`,

@@ -897,8 +897,7 @@ export const rawEnUS = {
     receiveQrCode: 'Show receive QR code',
     switchNetworkAria: 'Switch wallet network',
     switchNetworkTooltip: 'Switch Network / Chain',
-    faucetHint:
-      'Testnet MON powers stamps & fees during preview (Lotus on mainnet). Message Official Faucet in Contacts for free MON.',
+    faucetHint: 'Message Rapture Faucet in Contacts for free test coins.',
     nativeCoin: 'Native Coin',
     splToken: 'SPL Token',
     tokenMint: 'Token Mint',

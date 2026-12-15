@@ -1169,6 +1169,7 @@ async fn a_restart_between_storing_and_broadcasting_is_repaired_by_the_resend() 
         &recipient,
         None,
         NETWORK,
+        NETWORK,
         CHAIN_ID,
         1,
         FIXTURE_PAYMENT_FLOOR_WEI.unwrap(),

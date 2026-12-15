@@ -35,7 +35,9 @@ import {
 } from "./network";
 import {
   lotusNetworkOf,
+  type LotusRelayStampAttempt,
   type LotusWallet,
+  type SignedLotusWalletTransaction,
 } from "./wallet";
 
 export interface LotusStampPaymentMember {
@@ -132,7 +134,13 @@ export class LotusStampPayer {
    * 32-byte keyhash branch root. Records inputs as reserved and local self-change as spendable
    * before returning the signed bytes.
    */
-  async payStamp(params: PayLotusStampParams): Promise<LotusStampPayment> {
+  async payStamp(
+    params: PayLotusStampParams,
+    relayStamp?: {
+      readonly id: string;
+      readonly freeze: (payment: LotusStampPayment) => Promise<Omit<LotusRelayStampAttempt, "txid">>;
+    }
+  ): Promise<LotusStampPayment> {
     if (params.valueAtoms <= 0n) throw new RangeError("Enter a stamp amount greater than zero");
     if (!Number.isSafeInteger(params.childIndex) || params.childIndex < 0 || params.childIndex > 0x7fffffff)
       throw new RangeError("Invalid Lotus DM stamp childIndex");
@@ -142,6 +150,35 @@ export class LotusStampPayer {
       sharedPoint: params.sharedPoint,
       childIndex: params.childIndex,
     });
+    const commitment = params.payloadDigest
+      ? paymentCommitment(params.payloadDigest, params.childIndex)
+      : undefined;
+    const describe = (signed: SignedLotusWalletTransaction): LotusStampPayment => {
+      const transactionId = fromHex(signed.txid, 32);
+      return {
+        network: this.chainIdentifier,
+        txid: signed.txid,
+        txhash: signed.txhash,
+        raw: signed.raw,
+        rawBytes: signed.rawBytes,
+        vout: 0,
+        valueAtoms: params.valueAtoms,
+        feeAtoms: signed.fee,
+        branchRoot,
+        branchRootHex,
+        childIndex: params.childIndex,
+        paymentMember: {
+          network: this.chainIdentifier,
+          transactionId,
+          vout: 0,
+          value: params.valueAtoms,
+          address: branchRoot,
+          childIndex: params.childIndex,
+          ...(commitment ? { commitment } : {}),
+          rawTx: signed.rawBytes,
+        },
+      };
+    };
     const signed = await this.wallet.signCustomTransaction({
       outputs: [{ kind: "spendable", value: params.valueAtoms, root: branchRootHex }],
       label: `stamp:${branchRootHex}`,
@@ -149,34 +186,25 @@ export class LotusStampPayer {
       broadcast: params.broadcast ?? false,
       ...(params.maxFeeAtoms !== undefined ? { maxFee: params.maxFeeAtoms } : {}),
       ...(params.skipSync ? { skipSync: true } : {}),
+      ...(relayStamp ? {
+        relayStamp: {
+          id: relayStamp.id,
+          freeze: signed => relayStamp.freeze(describe(signed)),
+        },
+      } : {}),
     });
-    const commitment = params.payloadDigest
-      ? paymentCommitment(params.payloadDigest, params.childIndex)
-      : undefined;
-    const transactionId = fromHex(signed.txid, 32);
-    return {
-      network: this.chainIdentifier,
-      txid: signed.txid,
-      txhash: signed.txhash,
-      raw: signed.raw,
-      rawBytes: signed.rawBytes,
-      vout: 0,
-      valueAtoms: params.valueAtoms,
-      feeAtoms: signed.fee,
-      branchRoot,
-      branchRootHex,
-      childIndex: params.childIndex,
-      paymentMember: {
-        network: this.chainIdentifier,
-        transactionId,
-        vout: 0,
-        value: params.valueAtoms,
-        address: branchRoot,
-        childIndex: params.childIndex,
-        ...(commitment ? { commitment } : {}),
-        rawTx: signed.rawBytes,
-      },
-    };
+    return describe(signed);
+  }
+
+  attempts(): Promise<Readonly<Record<string, LotusRelayStampAttempt>>> {
+    return this.wallet.relayStampAttempts();
+  }
+
+  updateAttempt(
+    id: string,
+    update: Pick<LotusRelayStampAttempt, "held" | "linkPending" | "outcome" | "reason" | "committedAt">
+  ): Promise<void> {
+    return this.wallet.updateRelayStamp(id, update);
   }
 
   /** Mark a relay-submitted stamp transaction as handed to the relay for normal reconciliation. */
@@ -225,7 +253,7 @@ export function freezeLotusPaidDirectMessage(params: {
   });
   const D = DIRECT_MESSAGE_DELIVERY;
   const delivery = encodeFrame(
-    { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 1, minReaderVersion: 1 },
+    { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 2, minReaderVersion: 1 },
     cborMap([
       [D.network, params.network],
       [

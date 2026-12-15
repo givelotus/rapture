@@ -183,6 +183,8 @@ export interface BlackjackMoveItem {
 export interface DigitalGoodsItem {
   type: "digital-goods";
   action: "catalog" | "request" | "fulfill" | "error";
+  /** Network of the catalog price and the wallet needed to buy it. */
+  paymentNetwork?: string;
   /** `catalog` only: what the vendor currently has for sale. */
   catalog?: Array<{
     itemId: string;
@@ -501,6 +503,8 @@ export interface OutboxMessageItem {
   messageId?: string;
   /** Decimal wei paid across the outbound message's stamp transactions. */
   stampValueWei?: string;
+  /** Canonical network of the original stamp amount. */
+  stampNetwork?: string;
   /** Recipient's compressed secp256k1 public key (66 lowercase hex chars) if known. */
   recipientPublicKey?: string;
   /** Hex-encoded canonical CBOR item frames of the outbound message's revision payload. */

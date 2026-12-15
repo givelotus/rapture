@@ -241,6 +241,7 @@ export interface DirectMessageReceived {
   /** Wei actually paid across the message's stamp transactions (read back from the signed raw
    * transactions, not merely echoing a configured constant -- see `./monad-chain.ts`). */
   stampValueWei: bigint;
+  stampNetwork?: string;
   stampPayments: StampPaymentInfo[];
   /** A canonical message: the public shared point its stamp accounts are derived from (hex). */
   stampSharedPoint?: string;
@@ -483,6 +484,14 @@ export interface DirectMessageRecoveryFeeReview {
   readonly requiredTotalNetworkFeeAtomic: bigint;
 }
 
+/** Access to an already bound wallet, including after the preferred coin changes. */
+export interface DirectMessageLotusWallets {
+  lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
+  lotusStampPayerForNetwork?: (
+    network: string,
+  ) => Promise<import("../lotus/stamp-payer").LotusStampPayer | undefined>;
+}
+
 export interface DirectMessageClient {
   /** Current original-message fee obligations only; local read, no quote or network request. */
   recoveryFeeRequiredDigests?(params: { wallet: WalletHandle }): readonly string[];
@@ -531,8 +540,6 @@ export interface DirectMessageClient {
     paymentOperationId?: string;
     /** Raw native-chain value attached as the mandatory stamp payment. */
     stampValue?: bigint;
-    /** Optional Lotus v7 stamp payer when the relay advertises a Lotus payment network. */
-    lotusStampPayer?: import("../lotus/stamp-payer").LotusStampPayer;
     onPreparationProgress?: (
       progress: DirectMessagePreparationProgress
     ) => void;
@@ -568,7 +575,7 @@ export interface DirectMessageClient {
      * nothing about the send. A client may never call it: the send's resolution then is the
      * first sign of delivery. */
     onDelivered?: (result: DirectMessageSendResult) => void | Promise<void>;
-  }): Promise<DirectMessageSendResult>;
+  } & DirectMessageLotusWallets): Promise<DirectMessageSendResult>;
   /** Re-sends the SAME exact bytes of every still-live earlier attempt (idempotent and free: the
    * relay answers 200 for an already-delivered set, and 503 while it is pending), then reports
    * what is now known about each requested `payloadDigest`. Never builds or signs a payment. */
@@ -581,7 +588,7 @@ export interface DirectMessageClient {
     maxPutAttempts?: number;
     /** Authorizes only the explicitly named digests held behind their durability barrier. */
     onEnvelopeDurable?: (payloadDigest: string, messageId?: string) => void | Promise<void>;
-  }): Promise<Record<string, DirectMessageAttemptStatus>>;
+  } & DirectMessageLotusWallets): Promise<Record<string, DirectMessageAttemptStatus>>;
   /** Read-only durable delivery truth for paid attempts and host-bound free envelopes.
    * Held or unresolved bytes, including paid relay refusals, return live. Delivered confirms
    * relay storage, independently of payment settlement. Host-bound free terminal receipts and
@@ -590,14 +597,14 @@ export interface DirectMessageClient {
   deliveryOf?(params: {
     wallet: WalletHandle;
     payloadDigest: string;
-  }): Promise<DirectMessageAttemptStatus | undefined>;
+  } & DirectMessageLotusWallets): Promise<DirectMessageAttemptStatus | undefined>;
   /** Why the attempt `payloadDigest` ended, when it is `dead`; `undefined` while it has not
    * ended or for a digest this wallet has no record of. Reads the wallet's own record: no
    * request, nothing written. A host shows this, not a guess, for a `dead` status. */
   endOf?(params: {
     wallet: WalletHandle;
     payloadDigest: string;
-  }): Promise<DirectMessageEnd | undefined>;
+  } & DirectMessageLotusWallets): Promise<DirectMessageEnd | undefined>;
   /** Payload hashes of every attempt the wallet can still account for that is not in
    * `knownDigests`: payments no message points at. Re-sends live attempts first, so a
    * just-resumed one is included. An attempt with no outcome yet is always reported. A delivered
@@ -621,7 +628,7 @@ export interface DirectMessageClient {
   attemptOf?(params: {
     wallet: WalletHandle;
     messageId: string;
-  }): Promise<{ payloadDigest: string; paid: boolean } | undefined>;
+  } & DirectMessageLotusWallets): Promise<{ payloadDigest: string; paid: boolean } | undefined>;
   /** Durably records the user's answer for delivered attempts reported by
    * `unattributedAttempts`: they stop being reported. Call it only after the user explicitly
    * chose what to do about them. Attempts with no outcome yet are left as they are. */

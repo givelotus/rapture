@@ -170,6 +170,8 @@ export interface Owed {
   items: MessageItem[];
   /** Wei the message pays the recipient; "0" for a message that only has to arrive. */
   valueWei: string;
+  /** The wallet that can settle this amount. */
+  paymentNetwork?: string;
   /** Transfers not mined when this was written: each is added to the value once it lands, and
    * the message waits for all of them (or for `AWAIT_MS`). */
   awaits?: Payment[];
@@ -195,6 +197,7 @@ function isOwedRoot(value: unknown): boolean {
     typeof row.valueWei === "string" && /^(0|[1-9][0-9]*)$/.test(row.valueWei) &&
     typeof row.sinceMs === "number" && Number.isSafeInteger(row.sinceMs) && row.sinceMs >= 0 &&
     optionalString("conversationId") && optionalString("attempt") && optionalString("awaitsFor") &&
+    optionalString("paymentNetwork") &&
     (row.awaits === undefined || Array.isArray(row.awaits)) &&
     (row.tries === undefined || (typeof row.tries === "number" && Number.isSafeInteger(row.tries) && row.tries >= 0)) &&
     (row.onlyWithValue === undefined || typeof row.onlyWithValue === "boolean");
@@ -430,6 +433,9 @@ export class Outbox {
           conversationId: entry.conversationId,
           items: entry.items,
           valueWei: (entry.valueWei ?? 0n).toString(),
+          ...(((entry.valueWei ?? 0n) > 0n || entry.awaits?.length) && ctx.paymentChainIdentifier
+            ? { paymentNetwork: ctx.paymentChainIdentifier }
+            : {}),
           ...(entry.awaits?.length && entry.awaitsFor
             ? { awaits: entry.awaits, awaitsFor: entry.awaitsFor }
             : {}),
@@ -472,7 +478,9 @@ export class Outbox {
     let total = 0n;
     for (const id of (await this.index(ctx.state)).owed) {
       const raw = await ctx.state.get(`${K}owed:${id}`);
-      if (raw !== undefined) total += BigInt((parseOwed(raw)).valueWei);
+      if (raw === undefined) continue;
+      const owed = parseOwed(raw);
+      if (owed.paymentNetwork === ctx.paymentChainIdentifier) total += BigInt(owed.valueWei);
     }
     return total;
   }
@@ -665,6 +673,15 @@ export class Outbox {
         JSON.stringify({ digest, stampWei: stampWei.toString() })
       );
 
+    if (!owed.attempt && (value > 0n || owed.awaits?.length) &&
+        owed.paymentNetwork !== ctx.paymentChainIdentifier) {
+      const digest = await ctx.attemptForMessage?.(messageIdFor(this.botId, id, owed.tries));
+      if (!digest) throw new Error(owed.paymentNetwork
+        ? `Payment still owed on ${owed.paymentNetwork}`
+        : "Payment is missing its original network");
+      owed.attempt = digest;
+      await state.put(`${K}owed:${id}`, stringifyOwed(owed));
+    }
     if (!owed.attempt) {
       if (owed.awaits?.length) {
         const expired = Date.now() - owed.sinceMs >= AWAIT_MS;

@@ -75,6 +75,8 @@ import {
 import {
   canonicalNetworkDescriptor,
   freezeCanonicalRequest,
+  isLotusStampNetwork,
+  mailboxAcceptsDelivery,
   installedCanonicalOrigin,
   restoreCanonicalRequest,
   submitCanonicalRequest,
@@ -137,6 +139,7 @@ import type {
   AuthenticatedMailboxRecord,
   ChainAddress,
   DirectMessageAttemptStatus,
+  DirectMessageLotusWallets,
   DirectMessageEnd,
   DirectMessagePaymentSummary,
   DirectMessageSelfCopyState,
@@ -155,6 +158,7 @@ import {
   freezeLotusPaidDirectMessage,
   type LotusStampPayer,
 } from '../lotus/stamp-payer'
+import { LotusRelayStampExistsError, type LotusRelayStampAttempt } from '../lotus/wallet'
 import type { EvmStampPayer, StampClaim, StampPayment } from '../evm-stamp-payer'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
 import { ChainUnreachableError } from '../evm-block-watcher'
@@ -2101,15 +2105,17 @@ async function validateOriginalEnvelope(
     UnpaidEnvelope,
     'delivery' | 'context' | 'digest' | 'recipientSubject'
   > & { messageId: string },
+  network = directory.network,
 ): Promise<void> {
   const delivery = parseFrame(fromHex(envelope.delivery))
   if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
     throw new Error('Invalid original delivery')
-  if (toHex(delivery.typed.payloadDigest) !== envelope.digest)
+  if (delivery.typed.network !== network || toHex(delivery.typed.payloadDigest) !== envelope.digest)
     throw new Error('Original envelope affinity mismatch')
   await openOwnOriginal(owner, directory, {
     payload: delivery.typed.payloadFrame.frame,
     context: fromHex(envelope.context),
+    network,
     digest: envelope.digest,
     recipientSubject: envelope.recipientSubject,
     messageId: envelope.messageId,
@@ -2128,19 +2134,21 @@ async function openOwnOriginal(
     payload: Uint8Array
     context: Uint8Array
     digest: string
+    network?: string
     recipientSubject: string
     messageId: string
   },
 ): Promise<OpenedDirectMessage> {
+  const network = original.network ?? directory.network
   const parsed = parseFrame(original.payload)
   const payload = parsed.kind === 'parsed' ? parsed.typed : undefined
   if (
     payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
-    payload.network !== directory.network ||
+    payload.network !== network ||
     (payload.sender !== undefined &&
       toHex(payload.sender.keyBytes) !== owner.subject) ||
     toHex(payload.recipient.keyBytes) !== original.recipientSubject ||
-    toHex(recipientPayloadDigest(directory.network, original.payload)) !==
+    toHex(recipientPayloadDigest(network, original.payload)) !==
       original.digest
   )
     throw new Error('Original envelope affinity mismatch')
@@ -2156,7 +2164,7 @@ async function openOwnOriginal(
     try {
       const peeked = peekSealedDirectMessageSender({
         mode: 'sender',
-        network: directory.network,
+        network,
         payload: original.payload,
         context,
         roles,
@@ -2182,7 +2190,8 @@ async function openOwnOriginal(
   try {
     opened = openOwnDirectMessage({
       mode: 'send',
-      network: directory.network,
+      network,
+      directoryNetwork: directory.network,
       payload: original.payload,
       context,
       roles,
@@ -2229,6 +2238,7 @@ async function deliverSealedSelfCopy(
     recipientSubject: string
     messageId: string
     sentAt: number
+    network?: string
     stampValueWei?: bigint
     transactions: readonly string[]
   },
@@ -2250,6 +2260,7 @@ async function deliverSealedSelfCopy(
           conversationName: opened.conversationName,
           messageId: opened.messageId,
           stampValueWei: original.stampValueWei,
+          stampNetwork: original.network,
           itemFrames: opened.items.map(item => item.frame),
         }),
       ],
@@ -2280,6 +2291,7 @@ function selfCopyItem(original: {
   conversationName?: string
   messageId: Uint8Array | string
   stampValueWei?: bigint
+  stampNetwork?: string
   itemFrames: readonly Uint8Array[]
 }): OutboxMessageItem {
   return buildOutboxMessageItem({
@@ -2297,6 +2309,7 @@ function selfCopyItem(original: {
     ...(original.stampValueWei === undefined
       ? {}
       : { stampValueWei: original.stampValueWei }),
+    stampNetwork: original.stampNetwork,
     itemFrames: original.itemFrames,
   })
 }
@@ -2336,6 +2349,7 @@ async function requireSelfCopyFits(
     messageId: Uint8Array
     conversationId: Uint8Array
     conversationName?: string
+    stampNetwork?: string
     paid: boolean
     itemFrames: readonly Uint8Array[]
   },
@@ -2349,6 +2363,7 @@ async function requireSelfCopyFits(
     conversationName: original.conversationName,
     messageId: original.messageId,
     stampValueWei: original.paid ? (1n << 256n) - 1n : undefined,
+    stampNetwork: original.stampNetwork,
     itemFrames: original.itemFrames,
   })
   let items: Uint8Array[]
@@ -2886,6 +2901,143 @@ function throwUnpaidTerminal(reason?: string): never {
   throw new UnpaidDirectMessageNotDeliveredError(reason ?? 'dead')
 }
 
+async function lotusPayerForNetwork(
+  wallets: DirectMessageLotusWallets,
+  network: string,
+): Promise<LotusStampPayer | undefined> {
+  const payer = wallets.lotusStampPayer?.chainIdentifier === network
+    ? wallets.lotusStampPayer
+    : await wallets.lotusStampPayerForNetwork?.(network)
+  return payer?.chainIdentifier === network ? payer : undefined
+}
+
+async function lotusAttemptByDigest(
+  owner: CanonicalMessagingOwner,
+  params: DirectMessageLotusWallets & { readonly payloadDigest: string },
+): Promise<LotusRelayStampAttempt | undefined> {
+  const linked = [...owner.messages.lotusStampRoutes()]
+    .find(([, route]) => route.digest === params.payloadDigest)
+  if (!linked) return undefined
+  const [id, route] = linked
+  const payer = await lotusPayerForNetwork(params, route.network)
+  return (await payer?.attempts())?.[id]
+}
+
+async function handOffLotusStamp(
+  owner: CanonicalMessagingOwner,
+  directory: CanonicalDirectory,
+  payer: LotusStampPayer,
+  id: string,
+  attempt: LotusRelayStampAttempt,
+  authorize?: (digest: string, messageId: string) => void | Promise<void>,
+): Promise<DirectMessageSendResult> {
+  if (attempt.outcome) {
+    throw new DirectMessageAlreadyAttemptedError(
+      formatUuid(fromHex(id)), attempt.digest, attempt.recipient,
+    )
+  }
+  if (attempt.linkPending) throw new Error('The stamp payment is waiting for its message link')
+  const staged = await owner.messages.lotusStampRequest(id)
+  if (!staged) throw new Error('Stored stamp request is missing')
+  const request = restoreCanonicalRequest({
+    body: fromHex(staged.body),
+    contentType: staged.contentType,
+  })
+  if (
+    request.identity.payload_hash !== attempt.digest ||
+    request.identity.network !== payer.chainIdentifier ||
+    request.identity.recipient !== computeAddress('0x' + attempt.recipient).toLowerCase() ||
+    request.identity.transaction_hashes[0] !== `0x${attempt.txid}`
+  ) throw new Error('Stored stamp payment binding differs from its request')
+  if (attempt.held) {
+    await validateOriginalEnvelope(owner, directory, {
+      delivery: toHex(request.parts.delivery),
+      context: toHex(request.parts.context),
+      digest: attempt.digest,
+      recipientSubject: attempt.recipient,
+      messageId: id,
+    }, payer.chainIdentifier)
+    if (!authorize) throw new Error('The stamp payment is waiting for authorization')
+    await authorize(attempt.digest, formatUuid(fromHex(id)))
+    await payer.updateAttempt(id, { held: false })
+  }
+  const response = await submitCanonicalRequest({
+    installedRelayOrigin: owner.relayBaseUrl,
+    expectedNetworkTag: payer.chainIdentifier,
+    request,
+    fetch: directory.fetch,
+  }).catch((error: unknown) => {
+    if (error instanceof CanonicalTransportError && error.status === 429)
+      recordWalletFailure(error, { transientTransport: true })
+    throw error
+  })
+  if (response.phase === 'dead') {
+    await payer.updateAttempt(id, { held: false, outcome: 'dead', reason: response.reason })
+    await clearLotusRequest(owner, id).catch(() => undefined)
+    await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
+    throwUnpaidTerminal(response.reason)
+  }
+  if (response.phase !== 'delivered')
+    throw new CanonicalTransportError('uncertain', 'The relay is still processing the stamp payment')
+  await payer.updateAttempt(id, {
+    held: false, outcome: 'delivered', committedAt: response.mailbox_committed_at_ms,
+  })
+  const value = BigInt(attempt.value)
+  return {
+    payloadDigest: attempt.digest,
+    stampValueWei: value,
+    stampPayments: [{
+      network: payer.chainIdentifier,
+      txHash: attempt.txid,
+      vout: 0,
+      destinationAddress: attempt.destination,
+      valueWei: value,
+      childIndex: 0,
+      rawTx: toHex(request.parts.transactions[0]),
+    }],
+    preparationTxHashes: [],
+  }
+}
+
+async function clearLotusRequest(owner: CanonicalMessagingOwner, id: string): Promise<void> {
+  await owner.messages.setLotusStampRequest(id)
+  const route = owner.messages.lotusStampRoutes().get(id)
+  if (route?.pending) await owner.messages.bindLotusStamp(id, { ...route, pending: false })
+}
+
+async function finishLotusSelfCopy(
+  owner: CanonicalMessagingOwner,
+  directory: CanonicalDirectory,
+  id: string,
+  attempt: LotusRelayStampAttempt,
+): Promise<void> {
+  if (attempt.outcome !== 'delivered' || attempt.committedAt === undefined) return
+  const staged = await owner.messages.lotusStampRequest(id)
+  if (!staged) return clearLotusRequest(owner, id)
+  const request = restoreCanonicalRequest({ body: fromHex(staged.body), contentType: staged.contentType })
+  if (request.identity.payload_hash !== attempt.digest)
+    throw new Error('Stored stamp request differs from the delivery receipt')
+  const recipient = '0x' + attempt.recipient
+  if (request.identity.sender_t1 === '00'.repeat(32) &&
+      computeAddress(recipient).toLowerCase() !== owner.identityAddress.toLowerCase()) {
+    const delivery = parseFrame(request.parts.delivery)
+    if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+      throw new Error('Invalid original message delivery')
+    await deliverSealedSelfCopy(owner, directory, {
+      payload: delivery.typed.payloadFrame.frame,
+      context: request.parts.context,
+      network: request.identity.network,
+      digest: attempt.digest,
+      recipientSubject: attempt.recipient,
+      messageId: id,
+      sentAt: attempt.committedAt,
+      stampValueWei: BigInt(attempt.value),
+      transactions: [], // Lotus wallets discover their spent inputs from Chronik.
+    })
+  }
+  await clearLotusRequest(owner, id)
+}
+
 async function send(
   owner: CanonicalMessagingOwner,
   // The wallet handle is the client's routing concern; the owner is this wallet.
@@ -2922,6 +3074,7 @@ async function send(
   const conversationIdBytes = suppliedId('conversationId')
   const messageId = suppliedId('messageId') ?? randomBytes(16)
   const consumerId = consumerOf(messageId)
+  const lotusMessageId = toHex(messageId)
   let work = workOf(owner, consumerId)
   // The repeat rule, before the directory or anything else that can refuse or act: a message ID
   // that already has a payment attempt is never given a second one. Its record is the row keyed
@@ -2999,6 +3152,28 @@ async function send(
       selfAddressed,
     })
     let stampValueWei = params.stampValue
+    const originalLotus = owner.messages.lotusStampRoutes().get(lotusMessageId)
+    let lotusPayer = params.lotusStampPayer
+    if (originalLotus) {
+      if (stampValueWei === 0n) throw new DirectMessageArgumentError('messageId')
+      lotusPayer = await lotusPayerForNetwork(params, originalLotus.network)
+      if (!lotusPayer) throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
+      attempted = true
+      const original = (await lotusPayer.attempts())[lotusMessageId]
+      if (original?.outcome) {
+        if (computeAddress('0x' + original.recipient).toLowerCase() !== params.recipient.raw.toLowerCase())
+          throw new DirectMessageArgumentError('messageId')
+        throw new DirectMessageAlreadyAttemptedError(
+          formatUuid(messageId), original.digest, original.recipient,
+        )
+      }
+    }
+    const paymentNetwork = lotusPayer?.chainIdentifier ?? directory.network
+    if (params.items.some(item =>
+      item.type === 'digital-goods' && item.action === 'request' &&
+      item.paymentNetwork !== undefined &&
+      item.paymentNetwork !== paymentNetwork,
+    )) throw new Error('The shop price is on a different network')
     const peer = await directory.peerCurrent({ address: params.recipient.raw })
     if (!peer) throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
     // The items were admitted for a message to this wallet's own key: it is sealed to no other.
@@ -3051,6 +3226,7 @@ async function send(
         conversationId,
         ...conversationName,
         paid: stampValueWei !== 0n,
+        stampNetwork: stampValueWei === 0n ? undefined : lotusPayer?.chainIdentifier,
         itemFrames: items,
       })
     if (stampValueWei === 0n) {
@@ -3224,98 +3400,97 @@ async function send(
     }
     if (stampValueWei !== undefined && (stampValueWei <= 0n || stampValueWei >= 1n << 256n))
       throw new Error('canonical-wallet:economics-invalid')
-    // Lotus v7 paid DM stamp path: when the caller supplies a `LotusStampPayer` (selected
-    // because the relay's `GET /chains` advertised `lotus-testnet` or `lotus-regtest`
-    // and the user's Lotus wallet is active), build & submit a Lotus v7 stamp transaction
-    // without touching EVM gas/account pools.
-    if (params.lotusStampPayer) {
-      const lotusPayer = params.lotusStampPayer
-      const lotusNetwork = lotusPayer.chainIdentifier
-      const minimumStamp = await lotusPayer.minimumPaymentAtoms()
-      const lotusStampAtoms = stampValueWei ?? minimumStamp
-      if (lotusStampAtoms < minimumStamp)
-        throw new DirectMessageStampBelowFeeError(lotusStampAtoms, minimumStamp)
+    if (lotusPayer) {
+      const payer = lotusPayer
+      const lotusNetwork = payer.chainIdentifier
+      const id = lotusMessageId
+      let attempt = (await payer.attempts())[id]
+      if (!attempt) {
+        const minimum = await payer.minimumPaymentAtoms()
+        const value = stampValueWei ?? minimum
+        if (value < minimum) throw new DirectMessageStampBelowFeeError(value, minimum)
+        const sender = await directory.selfCurrent()
+        const roles = owner.roles.create(directory.network, sender)
+        let sealed
+        try {
+          sealed = prepareDirectMessage({
+            network: lotusNetwork,
+            directoryNetwork: directory.network,
+            senderCurrent: sender,
+            recipientCurrent: peer.current,
+            messageId,
+            conversationId,
+            ...conversationName,
+            items,
+            roles,
+            ...(params.sealedSender ? { sealedSender: true } : {}),
+          })
+        } finally {
+          roles.dispose()
+        }
+        const digest = recipientPayloadDigest(lotusNetwork, sealed.payload)
+        const inspected = inspectCanonicalPreparedEnvelope(sealed.payload, sealed.context)
+        await params.onBeforeExposure?.(toHex(digest))
+        attempted = true
+        if (!originalLotus) {
+          await owner.messages.bindLotusStamp(id, { network: lotusNetwork, pending: true })
+        }
+        try {
+          await payer.payStamp({
+            stampKey: inspected.stampKey,
+            sharedPoint: inspected.payload.sharedPoint,
+            childIndex: 0,
+            valueAtoms: value,
+            payloadDigest: digest,
+          }, {
+            id,
+            freeze: async payment => {
+              const request = freezeLotusPaidDirectMessage({
+                network: lotusNetwork,
+                sealed,
+                digest,
+                recipientAccount: inspected.payload.recipient,
+                recipientStampKey: inspected.stampKey,
+                dleqProof: inspected.payload.dleqProof,
+                stampPayments: [payment],
+              })
+              await owner.messages.setLotusStampRequest(id, {
+                body: toHex(request.body),
+                contentType: request.contentType,
+              })
+              return {
+                digest: toHex(digest),
+                recipient: peer.subject,
+                value: value.toString(),
+                destination: payment.branchRootHex,
+                held: params.onEnvelopeDurable !== undefined,
+                ...(params.onAttemptCreated ? { linkPending: true } : {}),
+              }
+            },
+          })
+        } catch (error) {
+          if (!(error instanceof LotusRelayStampExistsError)) throw error
+        }
+        attempt = (await payer.attempts())[id]
+      }
+      if (!attempt) throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
+      if (attempt.recipient !== peer.subject)
+        throw new DirectMessageArgumentError('messageId')
       attempted = true
-      const senderCurrent = await directory.selfCurrent()
-      const recipient = await directory.peerCurrent({ subject: peer.subject })
-      if (!recipient)
-        throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
-      const roles = owner.roles.create(lotusNetwork, senderCurrent)
-      const sealedSender = params.sealedSender === true
-      let sealed
-      try {
-        sealed = prepareDirectMessage({
-          network: lotusNetwork,
-          senderCurrent,
-          recipientCurrent: recipient.current,
-          messageId,
-          conversationId,
-          ...conversationName,
-          items,
-          roles,
-          ...(sealedSender ? { sealedSender: true } : {}),
-        })
-      } finally {
-        roles.dispose()
+      if (originalLotus?.digest !== attempt.digest)
+        await owner.messages.bindLotusStamp(id, { network: lotusNetwork, digest: attempt.digest, pending: true })
+      if (params.onAttemptCreated) {
+        await params.onAttemptCreated(attempt.digest)
+        if (attempt.linkPending) {
+          await payer.updateAttempt(id, { held: attempt.held, linkPending: false })
+          attempt = { ...attempt, linkPending: false }
+        }
       }
-      const digestBytes = recipientPayloadDigest(lotusNetwork, sealed.payload)
-      const digest = toHex(digestBytes)
-      const inspected = inspectCanonicalPreparedEnvelope(
-        sealed.payload,
-        sealed.context,
-      )
-      const payment = await lotusPayer.payStamp({
-        stampKey: inspected.stampKey,
-        sharedPoint: inspected.payload.sharedPoint,
-        childIndex: 0,
-        valueAtoms: lotusStampAtoms,
-        payloadDigest: digestBytes,
-      })
-      const request = freezeLotusPaidDirectMessage({
-        network: lotusNetwork,
-        sealed: { payload: sealed.payload, context: sealed.context },
-        digest: digestBytes,
-        recipientAccount: inspected.payload.recipient,
-        recipientStampKey: inspected.stampKey,
-        dleqProof: inspected.payload.dleqProof,
-        stampPayments: [payment],
-      })
-      if (params.onAttemptCreated) await params.onAttemptCreated(digest)
-      if (params.onEnvelopeDurable) await params.onEnvelopeDurable(digest)
-      if (params.onBeforeExposure) await params.onBeforeExposure(digest)
-      const accepted = await submitCanonicalRequest({
-        installedRelayOrigin: owner.relayBaseUrl,
-        expectedNetworkTag: lotusNetwork,
-        request,
-        fetch: directory.fetch,
-      }).catch((error: unknown) => {
-        if (error instanceof CanonicalTransportError && error.status === 429)
-          recordWalletFailure(error, { transientTransport: true })
-        throw error
-      })
-      if (accepted.phase === 'dead') {
-        await lotusPayer.releaseIfUnknown(payment.txid).catch(() => undefined)
-        throwUnpaidTerminal(accepted.reason)
-      }
-      await lotusPayer.markRelaySubmitted(payment.txid)
-      const lotusResult: DirectMessageSendResult = {
-        payloadDigest: digest,
-        stampValueWei: payment.valueAtoms,
-        stampPayments: [
-          {
-            network: payment.network,
-            txHash: payment.txid,
-            vout: payment.vout,
-            destinationAddress: payment.branchRootHex,
-            valueWei: payment.valueAtoms,
-            childIndex: payment.childIndex,
-            rawTx: payment.raw,
-          },
-        ],
-        preparationTxHashes: [],
-      }
-      reportDelivered(params, lotusResult)
-      return lotusResult
+      const result = await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
+      reportDelivered(params, result)
+      const committed = (await payer.attempts())[id]
+      if (committed) await finishLotusSelfCopy(owner, directory, id, committed).catch(() => undefined)
+      return result
     }
     // A paid stamp is never below the payment floor (ten times what the chain charges to
     // move it). The wallet's own default is raised to that; an amount the caller chose is
@@ -3717,6 +3892,7 @@ export function buildOutboxMessageItem(params: {
   conversationName?: string
   messageId?: Uint8Array | string
   stampValueWei?: bigint
+  stampNetwork?: string
   itemFrames?: readonly Uint8Array[]
   text?: string
 }): OutboxMessageItem {
@@ -3753,6 +3929,7 @@ export function buildOutboxMessageItem(params: {
     ...(params.stampValueWei !== undefined
       ? { stampValueWei: params.stampValueWei.toString(10) }
       : {}),
+    ...(params.stampNetwork ? { stampNetwork: params.stampNetwork } : {}),
     ...(recipientPubHex !== undefined
       ? { recipientPublicKey: recipientPubHex }
       : {}),
@@ -3850,6 +4027,7 @@ export function projectOutboxMessageRecord(
       outboxItem.stampValueWei !== undefined
         ? BigInt(outboxItem.stampValueWei)
         : record.stampValueWei,
+    ...(outboxItem.stampNetwork ? { stampNetwork: outboxItem.stampNetwork } : {}),
     // The note's sentAt describes the original message, not this mailbox receipt: the receipt
     // stays the read position, and the message is placed at when it was sent.
     receivedTime: record.receivedTime,
@@ -3871,10 +4049,6 @@ export function projectOutboxMessageRecord(
  * settles on the delivery network (README S3); a member naming another network is dropped, so the
  * stamp coin the wallet records (`recordStampPayments`, derived for the same network) and the
  * payment it reports are always the same account. */
-function isLotusStampNetwork(network: string): boolean {
-  return network === 'lotus-testnet' || network === 'lotus-regtest'
-}
-
 export function paymentsToSelf<
   T extends { address: Uint8Array; childIndex?: number; network: string },
 >(
@@ -4112,7 +4286,7 @@ async function readMailbox(
         const peekRoles = owner.roles.create(directory.network, self)
         try {
           const peeked = peekSealedDirectMessageSender({
-            network: directory.network,
+            network: deliveryTyped.network,
             payload: deliveryTyped.payloadFrame.frame,
             context: record.context,
             roles: peekRoles,
@@ -4175,7 +4349,8 @@ async function readMailbox(
         const opened = isOutbound
           ? openOwnDirectMessage({
               mode: 'send',
-              network: directory.network,
+              network: deliveryTyped.network,
+              directoryNetwork: directory.network,
               payload: delivery.typed.payloadFrame.frame,
               context: record.context,
               roles,
@@ -4186,7 +4361,8 @@ async function readMailbox(
             })
           : openDirectMessage({
               mode: 'receive',
-              network: directory.network,
+              network: deliveryTyped.network,
+              directoryNetwork: directory.network,
               payload: delivery.typed.payloadFrame.frame,
               context: record.context,
               roles,
@@ -4285,7 +4461,7 @@ async function readMailbox(
       const paidHere = isOutbound
         ? deliveryTyped.payments
         : paymentsToSelf(
-            directory.network,
+            deliveryTyped.network,
             self,
             payload.sharedPoint,
             deliveryTyped.payments,
@@ -4433,7 +4609,10 @@ export function canonicalDirectMessages(
         throw new Error('Expected canonical message payload digest')
       const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
         ?? owner.messages.unpaidByDigest(params.payloadDigest)
-      if (!row) return undefined
+      if (!row) {
+        const lotus = await lotusAttemptByDigest(owner, params)
+        return lotus ? lotus.outcome ?? 'live' : undefined
+      }
       return row.exposurePending ? 'live' : row.outcome ?? 'live'
     },
     endOf: async (
@@ -4443,7 +4622,11 @@ export function canonicalDirectMessages(
         throw new Error('Expected canonical message payload digest')
       const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
         ?? owner.messages.unpaidByDigest(params.payloadDigest)
-      if (!row || row.exposurePending || row.outcome !== 'dead') return undefined
+      if (!row) {
+        const lotus = await lotusAttemptByDigest(owner, params)
+        return lotus?.outcome === 'dead' ? { reason: 'relay', relayReason: lotus.reason } : undefined
+      }
+      if (row.exposurePending || row.outcome !== 'dead') return undefined
       // Ended by this wallet before anything of it was signed or handed out (`endUnconstructed`).
       if ('payments' in row && unconstructed(row)) {
         if (row.reason === 'fee_exceeded') return { reason: 'fee-exceeded' }
@@ -4524,8 +4707,49 @@ export function canonicalDirectMessages(
           onEnvelopeDurable: params.onEnvelopeDurable,
         })
       })
+      const lotusStatuses = new Map<string, DirectMessageAttemptStatus>()
+      for (const [id, route] of owner.messages.lotusStampRoutes()) {
+        const named = messageIds.includes(formatUuid(fromHex(id))) ||
+          (route.digest !== undefined && digests.has(route.digest))
+        if (!named && !route.pending) continue
+        const work = workOf(owner, consumerOf(fromHex(id)))
+        if (work.creating || work.busy) {
+          if (route.digest && named) lotusStatuses.set(route.digest, 'live')
+          continue
+        }
+        let done!: () => void
+        work.busy = new Promise<void>(resolve => (done = resolve))
+        try {
+          const payer = await lotusPayerForNetwork(params, route.network)
+          let attempt = (await payer?.attempts())?.[id]
+          if (!payer || !attempt) continue
+          if (route.digest === undefined)
+            await owner.messages.bindLotusStamp(id, { ...route, digest: attempt.digest })
+          if (named) digests.add(attempt.digest)
+          // A digest named by the caller already has its host association. A background
+          // retry cannot create that association on behalf of a caller that stopped.
+          if (attempt.linkPending && params.payloadDigests.includes(attempt.digest)) {
+            await payer.updateAttempt(id, { held: attempt.held, linkPending: false })
+            attempt = { ...attempt, linkPending: false }
+          }
+          if (!attempt.outcome && !attempt.linkPending &&
+              (!attempt.held || (named && params.onEnvelopeDurable))) {
+            await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
+              .catch(() => undefined)
+          }
+          const current = (await payer.attempts())[id]
+          if (current?.outcome === 'dead' && route.pending)
+            await clearLotusRequest(owner, id).catch(() => undefined)
+          if (current) await finishLotusSelfCopy(owner, directory, id, current).catch(() => undefined)
+          lotusStatuses.set(attempt.digest, current?.outcome ?? 'live')
+        } finally {
+          work.busy = undefined
+          done()
+          works.get(owner.messages)?.delete(consumerOf(fromHex(id)))
+        }
+      }
       return Object.fromEntries(
-        [...digests].map(digest => [digest, statusOf(owner, digest)]),
+        [...digests].map(digest => [digest, lotusStatuses.get(digest) ?? statusOf(owner, digest)]),
       )
     },
     /** One look at the chain for the message that holds a coin another operation is waiting
@@ -4600,9 +4824,9 @@ export function canonicalDirectMessages(
       }
     },
     /** What is stored for the message a caller named `messageId`. No request. */
-    attemptOf: async (params: {
-      messageId: string
-    }): Promise<{ payloadDigest: string; paid: boolean } | undefined> => {
+    attemptOf: async (
+      params: Parameters<NonNullable<DirectMessageClient['attemptOf']>>[0],
+    ): Promise<{ payloadDigest: string; paid: boolean } | undefined> => {
       if (
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
           params.messageId,
@@ -4612,6 +4836,13 @@ export function canonicalDirectMessages(
       const id = fromHex(params.messageId.replace(/-/g, ''))
       const row = owner.messages.get(consumerOf(id))
       if (row) return { payloadDigest: row.digest, paid: true }
+      const route = owner.messages.lotusStampRoutes().get(toHex(id))
+      if (route?.digest) return { payloadDigest: route.digest, paid: true }
+      if (route) {
+        const payer = await lotusPayerForNetwork(params, route.network)
+        const lotus = (await payer?.attempts())?.[toHex(id)]
+        if (lotus) return { payloadDigest: lotus.digest, paid: true }
+      }
       const envelope = owner.messages.unpaid(toHex(id))
       return envelope?.boundary
         ? { payloadDigest: envelope.digest, paid: false }
@@ -4679,6 +4910,12 @@ export function canonicalDirectMessages(
                 const payload = deliveryTyped.payloadFrame.typed
                 if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD) return
                 const digest = toHex(deliveryTyped.payloadDigest)
+                if (!mailboxAcceptsDelivery(
+                  directory.network, deliveryTyped.network, deliveryTyped.payments.length,
+                )) {
+                  params.onQuarantinedTimestamp?.(record.timestampMs, digest)
+                  return
+                }
                 const isOutbound = record.direction === 'out'
                 let peerSubjectKeyBytes: Uint8Array
                 let sealedSenderT1: Uint8Array | undefined
@@ -4690,7 +4927,7 @@ export function canonicalDirectMessages(
                   const peekRoles = owner.roles.create(directory.network, self)
                   try {
                     const peeked = peekSealedDirectMessageSender({
-                      network: directory.network,
+                      network: deliveryTyped.network,
                       payload: deliveryTyped.payloadFrame.frame,
                       context: record.context,
                       roles: peekRoles,
@@ -4733,7 +4970,8 @@ export function canonicalDirectMessages(
                   const opened = isOutbound
                     ? openOwnDirectMessage({
                         mode: 'send',
-                        network: directory.network,
+                        network: deliveryTyped.network,
+                        directoryNetwork: directory.network,
                         payload: delivery.typed.payloadFrame.frame,
                         context: record.context,
                         roles,
@@ -4744,7 +4982,8 @@ export function canonicalDirectMessages(
                       })
                     : openDirectMessage({
                         mode: 'receive',
-                        network: directory.network,
+                        network: deliveryTyped.network,
+                        directoryNetwork: directory.network,
                         payload: delivery.typed.payloadFrame.frame,
                         context: record.context,
                         roles,
@@ -4779,7 +5018,7 @@ export function canonicalDirectMessages(
                 const paidHere = isOutbound
                   ? deliveryTyped.payments
                   : paymentsToSelf(
-                      directory.network,
+                      deliveryTyped.network,
                       self,
                       payload.sharedPoint,
                       deliveryTyped.payments,

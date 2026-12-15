@@ -224,7 +224,7 @@ export async function runAllBots(hosted?: {
       : {}),
   });
 
-  const activeLotus = await host.activePaymentNetwork();
+  const activeLotus = await host.activePaymentNetwork(hosted !== undefined);
   const paymentMode = activeLotus ? "lotus" : "evm";
   const factories = createBotFactories(paymentMode);
   if (activeLotus) {
