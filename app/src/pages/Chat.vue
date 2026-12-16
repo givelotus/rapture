@@ -1477,12 +1477,18 @@ export default defineComponent({
       }
       const scrollTarget = scrollArea.getScrollTarget()
       if (!scrollTarget) return
-      this.$nextTick(() => {
+      const pin = () => {
         scrollArea.setScrollPosition(
           'vertical',
           scrollTarget.scrollHeight,
           scrollDuration,
         )
+      }
+      this.$nextTick(() => {
+        pin()
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(pin)
+        }
       })
     },
     scrollBottom() {
@@ -1496,12 +1502,19 @@ export default defineComponent({
       // A new message must not pull someone out of history reading, including
       // when they are at the very top and the scroll position is zero.
       if (!this.bottom) return
-      this.$nextTick(() => {
+      const pin = () => {
+        if (!this.bottom) return
         scrollArea.setScrollPosition(
           'vertical',
           scrollTarget.scrollHeight,
           scrollDuration,
         )
+      }
+      this.$nextTick(() => {
+        pin()
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(pin)
+        }
       })
     },
     scrollToMessage(digest: string) {
@@ -1777,12 +1790,15 @@ export default defineComponent({
       )
 
       try {
-        await this.sendDirectMessage({
+        const sendPromise = this.sendDirectMessage({
           wallet,
           address: recipient,
           conversationId: this.conversation?.id,
           items,
           stampValue,
+          ...(stampValue > 0n
+            ? { stampNetwork: currency.chainIdentifier }
+            : {}),
           stampIsDeliveryFee,
           onPreparationProgress: (
             progress: DirectMessagePreparationProgress,
@@ -1796,6 +1812,15 @@ export default defineComponent({
             }
           },
         })
+        // Scroll immediately once the optimistic outbox bubble is inserted, rather than
+        // waiting for the network send/confirmation round-trip to finish.
+        this.bottom = true
+        if (typeof this.pinScrollToBottom === 'function') {
+          this.pinScrollToBottom()
+        } else {
+          this.scrollBottom?.()
+        }
+        await sendPromise
       } catch (err) {
         // Send failures do not throw: the message stays in the conversation, marked failed with a
         // Retry and Discard (#269/#270). Only a precondition failure (e.g. an invalid recipient)
@@ -1915,6 +1940,9 @@ export default defineComponent({
           conversationId: conversation.id,
           items: payload.items,
           stampValue,
+          ...(stampValue > 0n
+            ? { stampNetwork: stampCurrencyOf(this).chainIdentifier }
+            : {}),
           stampIsDeliveryFee,
           onPreparationProgress: (
             progress: DirectMessagePreparationProgress,
@@ -2751,11 +2779,15 @@ export default defineComponent({
       }
       try {
         const wallet = useMonadWallet()
+        const detachedStampValue = stampValueWei ?? this.minimumStampWei ?? 0n
         await this.sendDirectMessage({
           wallet,
           address: peer,
           items,
-          stampValue: stampValueWei ?? this.minimumStampWei ?? 0n,
+          stampValue: detachedStampValue,
+          ...(detachedStampValue > 0n
+            ? { stampNetwork: stampCurrencyOf(this).chainIdentifier }
+            : {}),
         })
       } catch (err) {
         errorNotify(err instanceof Error ? err : new Error(String(err)))

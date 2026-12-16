@@ -80,6 +80,11 @@ function currentSessionStatus(): string {
 
 const isLotusStamp = computed(() => activeLotusNetwork.value !== null)
 
+/** Current active Stamp wallet chain identifier (Lotus when active, else `activeChain`). */
+export function getActiveStampNetwork(): string {
+  return stampCurrency.value.chainIdentifier
+}
+
 const stampCurrency = computed<StampCurrencyDescriptor>(() => {
   const network = activeLotusNetwork.value
   if (network) {

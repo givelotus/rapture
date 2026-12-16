@@ -23,6 +23,7 @@ import { accountSession } from '../accounts/session'
 ;(global as any).document = { hasFocus: () => true }
 
 import { outgoingMessageId, rehydateChat, useChatStore } from './chats'
+import { getActiveStampNetwork } from '../composables/useStampCurrency'
 import {
   outgoingRecoveryFeeReviews,
   refreshOutgoingPaymentSummaries,
@@ -4694,5 +4695,55 @@ describe('persisted application message handoff', () => {
     expect(outcome.state).toBe('failed')
     expect(only(chats)[0].status).toBe('error')
     expect(only(chats)[0].delivery?.failureReason).toBe('unreachable')
+  })
+
+  it('defaults stampNetwork on pending paid messages to the active Stamp wallet network', async () => {
+    ;(await durable()).clear()
+    setActivePinia(createPinia())
+    jest.restoreAllMocks()
+    jest
+      .spyOn(activeChain.directMessages, 'recoveryFeeRequiredOf')
+      .mockReturnValue(false)
+
+    const chats = useChatStore()
+    let observedPendingNetwork: string | undefined
+    let sendCount = 0
+    jest
+      .spyOn(activeChain.directMessages, 'send')
+      .mockImplementation(async () => {
+        sendCount++
+        if (sendCount === 1) {
+          observedPendingNetwork = only(chats)[0]?.stampNetwork
+        }
+        return okResult(`${sendCount}`.repeat(64))
+      })
+
+    await chats.sendMessage({
+      wallet,
+      address: PEER,
+      items: TEXT,
+      stampValue: 14_300n,
+    })
+    expect(observedPendingNetwork).toBe(getActiveStampNetwork())
+    expect(only(chats)[0]?.stampNetwork).toBe(getActiveStampNetwork())
+
+    // Free sends do not record a stampNetwork.
+    await chats.sendMessage({
+      wallet,
+      address: PEER,
+      items: [{ type: 'text', text: 'free' }],
+      stampValue: 0n,
+    })
+    expect(only(chats)[1]?.stampNetwork).toBeUndefined()
+
+    // Explicit stampNetwork is preserved.
+    await chats.sendMessage({
+      wallet,
+      address: PEER,
+      items: [{ type: 'text', text: 'explicit' }],
+      stampValue: 14_300n,
+      stampNetwork: 'lotus-regtest',
+    })
+    expect(only(chats)[2]?.stampNetwork).toBe('lotus-regtest')
   })
 })
