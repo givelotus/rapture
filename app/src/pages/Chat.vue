@@ -1556,8 +1556,19 @@ export default defineComponent({
       const client = activeChain.directMessages
       const chainIdentifier = activeChain.chainIdentifier
       const revision = accountStatus.revision
-      this.defaultStampWei = undefined
-      this.defaultStampBasisNote = ''
+      const initialCurrency = stampCurrencyOf(this)
+      if (initialCurrency.kind === 'lotus') {
+        // Seed the Lotus default stamp immediately so pressing Return on cold start
+        // does not get silently dropped while the Lotus wallet finishes its Chronik scan.
+        this.minimumStampWei = initialCurrency.minimumStamp
+        this.minimumStampNetwork = initialCurrency.chainIdentifier
+        this.defaultStampWei = initialCurrency.defaultStamp
+        this.defaultStampFailure = ''
+        this.defaultStampBasisNote = ''
+      } else {
+        this.defaultStampWei = undefined
+        this.defaultStampBasisNote = ''
+      }
       if (typeof this.refreshStampCurrency === 'function') {
         try {
           await this.refreshStampCurrency()
@@ -3790,12 +3801,15 @@ export default defineComponent({
   overflow: hidden;
 }
 
-.chat-container > :deep(.q-page-container) {
+.chat-container > :deep(.ui-page-container) {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0% !important;
   min-height: 0 !important;
   height: auto !important;
   max-height: 100% !important;
   padding-bottom: 0 !important;
+  overflow: hidden;
 }
 
 .chat-pinned-banner {
@@ -3813,23 +3827,18 @@ export default defineComponent({
   min-width: 0;
 }
 
-.chat-container > :deep(.q-page-container) {
-  display: flex;
-  flex-direction: column;
-}
-
 // The banners take what they need; the conversation (chat page, email thread, reader) the rest.
 .chat-banners {
   flex: 0 0 auto;
 }
 
-.chat-container > :deep(.q-page-container > :not(.chat-banners)) {
+.chat-container > :deep(.ui-page-container > :not(.chat-banners)) {
   flex: 1 1 0%;
   min-height: 0;
 }
 
-.chat-container > :deep(.q-page-container > .q-page) {
-  height: 100% !important;
+.chat-container > :deep(.ui-page-container > .ui-page) {
+  height: auto !important;
   max-height: 100% !important;
   min-height: 0 !important;
 }

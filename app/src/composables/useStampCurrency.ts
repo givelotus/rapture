@@ -168,10 +168,12 @@ async function refreshStampCurrency(options?: {
     }
 
     if (currentSessionStatus() === 'ready') {
-      const balance = await readLotusStampBalanceAtomic(network, {
-        openIfNeeded: options?.openWalletIfNeeded ?? true,
-      })
-      const minimum = await readLotusStampMinimumAtomic(network)
+      const [balance, minimum] = await Promise.all([
+        readLotusStampBalanceAtomic(network, {
+          openIfNeeded: options?.openWalletIfNeeded ?? true,
+        }),
+        readLotusStampMinimumAtomic(network),
+      ])
       if (
         generation === refreshGeneration &&
         revision === currentSessionRevision()

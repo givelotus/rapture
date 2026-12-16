@@ -1008,6 +1008,10 @@
   min-width: 0;
   overflow: hidden;
 
+  &.absolute {
+    position: absolute;
+  }
+
   &.absolute-full {
     position: absolute;
     inset: 0;
