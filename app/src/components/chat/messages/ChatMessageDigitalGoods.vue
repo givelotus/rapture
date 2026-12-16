@@ -245,7 +245,8 @@ export default defineComponent({
       }
     },
     async onBuy(entry: { itemId: string; priceWei: string }) {
-      if (this.buyingItemId) return
+      const paymentNetwork = this.item.paymentNetwork
+      if (this.buyingItemId || !paymentNetwork || !this.canBuy) return
       this.buyingItemId = entry.itemId
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
@@ -261,10 +262,11 @@ export default defineComponent({
                   type: 'digital-goods',
                   action: 'request',
                   itemId: entry.itemId,
-                  paymentNetwork: this.stampCurrency.chainIdentifier,
+                  paymentNetwork,
                 },
               ],
               stampValueWei: BigInt(entry.priceWei),
+              stampNetwork: paymentNetwork,
               settled: () => resolve(),
             })
           } catch (err) {

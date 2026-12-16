@@ -88,7 +88,7 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampCurrency } from '../../composables/useStampCurrency'
 import type { RpsMove } from '@frank/wallet/message-item-plugins/rps/fair'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { formatDisplayAmount } from '../../utils/chain-amount'
@@ -108,6 +108,7 @@ export default defineComponent({
     busy: { type: Boolean, default: false },
   },
   emits: ['submit', 'cancel'],
+  setup() { return { stampCurrency: useStampCurrency().stampCurrency } },
   inject: {
     /** The wallet's payment floor for this chain (`PAYMENT_FLOOR_INJECTION`), zero if unknown. */
     paymentFloorWei: {
@@ -124,7 +125,7 @@ export default defineComponent({
   },
   computed: {
     unit(): string {
-      return activeChain.unit
+      return this.stampCurrency.unit
     },
     /** The smallest stake a match takes: twice the payment floor (`stakeMinimumWei`). Zero
      * while the floor is not known. */
@@ -134,7 +135,7 @@ export default defineComponent({
       )
     },
     minimumStakeText(): string {
-      return formatDisplayAmount(activeChain, this.minimumStake)
+      return formatDisplayAmount(this.stampCurrency, this.minimumStake)
     },
     /** Free, then the paid stakes the floor allows; never a stake below the minimum. */
     wagerChips(): { value: string }[] {
@@ -142,11 +143,11 @@ export default defineComponent({
         { value: '' },
         ...stakeChipsWei(
           (this.paymentFloorWei as unknown as () => bigint)(),
-        ).map(wei => ({ value: activeChain.toDisplayAmount(wei) })),
+        ).map(wei => ({ value: this.stampCurrency.toDisplayAmount(wei) })),
       ]
     },
     wagerWei(): bigint | undefined {
-      return parseWager(this.stakeText, a => activeChain.fromDisplayAmount(a))
+      return parseWager(this.stakeText, a => this.stampCurrency.fromDisplayAmount(a))
     },
     /** Why the stake cannot be sent, as the player is told it; '' when it can. */
     stakeError(): string {
@@ -154,7 +155,7 @@ export default defineComponent({
         this.wagerWei,
         this.minimumStake,
         (key, params) => this.$t(key, params ?? {}),
-        wei => formatDisplayAmount(activeChain, wei),
+        wei => formatDisplayAmount(this.stampCurrency, wei),
       )
     },
     /** The stake field: what the player chose, or the minimum until they choose. */
@@ -162,12 +163,17 @@ export default defineComponent({
       get(): string {
         if (this.wagerInput !== null) return this.wagerInput
         return this.minimumStake > 0n
-          ? activeChain.toDisplayAmount(this.minimumStake)
+          ? this.stampCurrency.toDisplayAmount(this.minimumStake)
           : ''
       },
       set(value: string) {
         this.wagerInput = value
       },
+    },
+  },
+  watch: {
+    'stampCurrency.chainIdentifier'() {
+      this.wagerInput = null
     },
   },
   methods: {
@@ -180,7 +186,7 @@ export default defineComponent({
         })
         return
       }
-      this.$emit('submit', { move: this.move, wagerWei })
+      this.$emit('submit', { move: this.move, wagerWei, stampNetwork: this.stampCurrency.chainIdentifier })
     },
   },
 })

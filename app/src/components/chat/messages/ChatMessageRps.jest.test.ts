@@ -45,7 +45,8 @@ jest.mock('../../../utils/clients', () => ({
 
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
-    unit: 'MON',
+    chainIdentifier: 'monad-testnet',
+    unit: 'MONT',
     toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
     fromDisplayAmount: (s: string) => BigInt(Math.round(Number(s) * 1e18)),
   },
@@ -141,12 +142,12 @@ const resolved: RpsItem = {
 
 /** The payment floor most tests run at: 0.025, so the smallest stake is 0.05. */
 const TEST_FLOOR = 25n * 10n ** 15n
-/** The floor in the lab on 2026-10-26: ten transfers at 102 gwei, 0.02142 MON. */
+/** The floor in the lab on 2026-10-26: ten transfers at 102 gwei, 0.02142 MONT. */
 const LAB_FLOOR = 10n * 21_000n * 102_000_000_000n
 
 function mountCard(item: RpsItem, floorWei: bigint = TEST_FLOOR) {
   return mount(ChatMessageRps, {
-    props: { item, address: '0x123' },
+    props: { item, address: '0x123', offerNetwork: 'monad-testnet' },
     global: {
       stubs: quasarStubs,
       mocks: { $t: t },
@@ -169,6 +170,7 @@ function chat(
       status: m.status ?? 'confirmed',
       items: [m.item],
       stampValueWei: m.paid ?? 0n,
+      stampNetwork: 'monad-testnet',
       payloadDigest: `digest-${m.item.action}-${m.item.matchId}`,
     })),
   }
@@ -212,9 +214,9 @@ describe('ChatMessageRps.vue', () => {
       .map(chip => chip.attributes('data-testid')!.slice('rps-chip-'.length))
     expect(offered).toEqual(['free', '0.04284', '0.08568', '0.2142'])
     expect(wrapper.get('[data-testid="rps-stake-minimum"]').text()).toContain(
-      '0.04284 MON',
+      '0.04284 MONT',
     )
-    const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MON' })
+    const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MONT' })
     await wrapper.get('[data-testid="rps-wager-input"] input').setValue('0.03')
     // Said on the card, and the moves are disabled while the stake is invalid.
     expect(wrapper.get('[data-testid="rps-stake-error"]').text()).toBe(why)
@@ -355,7 +357,7 @@ describe('ChatMessageRps.vue', () => {
       { outbound: true, item: own },
     )
     const wrapper = mount(ChatMessageRps, {
-      props: { item: own, address: '0x123', outbound: true },
+      props: { item: own, address: '0x123', offerNetwork: 'monad-testnet', outbound: true },
       global: { stubs: quasarStubs, mocks: { $t: t } },
     })
     // The opponent won: this user lost, and revealed.
@@ -439,7 +441,7 @@ describe('ChatMessageRps.vue', () => {
     const { saveRpsSecret } = await import('../../../utils/p2p-games')
     saveRpsSecret('self', '0x123', 'm1', 'scissors', salt)
     const ownStart = mount(ChatMessageRps, {
-      props: { item: start, address: '0x123', outbound: true },
+      props: { item: start, address: '0x123', offerNetwork: 'monad-testnet', outbound: true },
       global: { stubs: quasarStubs, mocks: { $t: t } },
     })
     expect(ownStart.find('[data-testid="rps-own-committed"]').text()).toContain(
@@ -450,7 +452,7 @@ describe('ChatMessageRps.vue', () => {
     // Peer plays rock against our committed scissors -> peer wins 2x STAKE
     chat({ outbound: true, item: start }, { outbound: false, item: mine })
     const dealerBubble = mount(ChatMessageRps, {
-      props: { item: mine, address: '0x123', outbound: false },
+      props: { item: mine, address: '0x123', offerNetwork: 'monad-testnet', outbound: false },
       global: { stubs: quasarStubs, mocks: { $t: t } },
     })
     expect(dealerBubble.find('[data-testid="rps-peer-move"]').text()).toContain(
@@ -487,7 +489,7 @@ describe('ChatMessageRps.vue', () => {
     )
     expect(wrapper.find('[data-testid="rps-wager-input"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="rps-fixed-stake"]').text()).toContain(
-      '0.05 MON',
+      '0.05 MONT',
     )
 
     await wrapper.find('[data-testid="rps-paper"]').trigger('click')

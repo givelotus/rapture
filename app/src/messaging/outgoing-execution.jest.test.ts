@@ -246,6 +246,18 @@ it('will not prepare an unsigned legacy wager that has no saved payment network'
   expect(f.send).not.toHaveBeenCalled()
 })
 
+it.each([
+  { type: 'rps', action: 'move' },
+  { type: 'dice', action: 'roll' },
+  { type: 'raffle', action: 'enter' },
+  { type: 'digital-goods', action: 'request' },
+] as const)('refuses an unsigned $type payment after upgrading a draft without its network', async item => {
+  const f = fixture()
+  f.row.items = [item] as typeof f.row.items
+  expect(await f.engine.runOutgoing(request)).toMatchObject({ state: 'failed' })
+  expect(f.send).not.toHaveBeenCalled()
+})
+
 it('runs headlessly with stable request identity, sidecar/subject timing and existing callbacks', async () => {
   const f = fixture()
   const callerProgress = jest.fn()

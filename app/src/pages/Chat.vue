@@ -651,6 +651,7 @@ import {
 } from '../utils/chat-attribution'
 import { shortAddress } from '../utils/short-address'
 import { PAYMENT_FLOOR_INJECTION } from '../utils/game-stakes'
+import { withStampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
@@ -2481,7 +2482,10 @@ export default defineComponent({
         // the delivery fee. An amount the renderer or game names is the message's own.
         const stampIsDeliveryFee =
           stampValueWei === undefined && this.isDefaultStampMode
-        const capturedItems = items.slice()
+        const capturedItems = withStampOfferNetwork(
+          items.slice(),
+          currency.chainIdentifier,
+        )
         const contextCurrent = () =>
           currency.chainIdentifier === stampCurrencyOf(this).chainIdentifier &&
           revision === accountStatus.revision &&
@@ -2523,7 +2527,6 @@ export default defineComponent({
           }
         }
         if (
-          handItem &&
           stampNetwork &&
           stampValue > 0n &&
           currency.kind === 'lotus'
@@ -2754,9 +2757,11 @@ export default defineComponent({
     async sendRpsChallenge({
       move,
       wagerWei,
+      stampNetwork,
     }: {
       move: RpsMove
       wagerWei?: bigint
+      stampNetwork: string
     }) {
       if (this.sendingMessage || !this.rpsDialog) return
       const peer = this.recipientAddress || this.address
@@ -2764,7 +2769,8 @@ export default defineComponent({
       if (
         this.sendingMessage ||
         !this.rpsDialog ||
-        peer !== (this.recipientAddress || this.address)
+        peer !== (this.recipientAddress || this.address) ||
+        stampNetwork !== stampCurrencyOf(this).chainIdentifier
       )
         return
       const built = buildRpsChallenge(
@@ -2776,7 +2782,7 @@ export default defineComponent({
       )
       this.rpsDialog = false
       // The challenge states the stake; the opponent's move pays it. The challenge pays nothing.
-      await this.sendFollowUpItems({ items: [built.item], stampValueWei: 0n })
+      await this.sendFollowUpItems({ items: [built.item], stampValueWei: 0n, stampNetwork })
     },
     async sendArticle(payload: ArticlePayload) {
       if (this.sendingMessage || !this.articleDialog) return

@@ -12,8 +12,8 @@ import { handPreviewText, soleHandItem } from '../blackjack/hand'
 import {
   blackjackItems,
   BLACKJACK_PAYMENT_NETWORK,
-  initBlackjackPaymentNetworkPlugin,
 } from '../blackjack/payment-network'
+import { STAMP_OFFER_NETWORK, initStampOfferNetworkPlugin } from '../stamp-offer-network'
 import { MessageItemDecodeError } from '@frank/cashweb/message-items/registry'
 import {
   standaloneDecodeContext,
@@ -49,8 +49,8 @@ describe('blackjack-hand wire bytes', () => {
 
   it('carries the offer currency without changing the existing offer bytes', () => {
     const metadata = registryWith(
-      BLACKJACK_PAYMENT_NETWORK,
-      initBlackjackPaymentNetworkPlugin,
+      STAMP_OFFER_NETWORK,
+      initStampOfferNetworkPlugin,
     )
     const original = BLACKJACK_HAND_V3_ITEMS[0].item
     const [offer, currency] = blackjackItems({
@@ -61,7 +61,7 @@ describe('blackjack-hand wire bytes', () => {
       encodeBlackjackHandV3Item(original),
     )
     const decoded = metadata.decodeItem(
-      BLACKJACK_PAYMENT_NETWORK,
+      STAMP_OFFER_NETWORK,
       metadata.encodeItem(currency).bytes,
       standaloneDecodeContext(),
     )
@@ -69,6 +69,13 @@ describe('blackjack-hand wire bytes', () => {
     expect(soleHandItem([offer, decoded.item])).toMatchObject({
       paymentNetwork: 'lotus-testnet',
     })
+    const older = {
+      type: 'application',
+      itemType: BLACKJACK_PAYMENT_NETWORK,
+      value: 'lotus-testnet',
+    }
+    expect(soleHandItem([offer, older])?.paymentNetwork).toBe('lotus-testnet')
+    expect(soleHandItem([offer, decoded.item, older])).toBeUndefined()
     expect(soleHandItem([offer, decoded.item, decoded.item])).toBeUndefined()
   })
 

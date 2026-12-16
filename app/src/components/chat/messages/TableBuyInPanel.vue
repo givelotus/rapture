@@ -28,6 +28,13 @@
         >{{ $t('tableBuyIn.viewTransaction') }}</a
       >
     </div>
+    <div
+      v-if="joinable && escrow && (!canPayOffer || offerNetwork !== activeChainId)"
+      class="text-caption q-mb-xs"
+      role="status"
+    >
+      {{ $t('gameFairness.offerNetworkUnavailable') }}
+    </div>
     <UiButton
       v-if="showJoin"
       dense
@@ -64,6 +71,7 @@ import type {
   TableEscrowItemTerms,
 } from '@frank/cashweb/types/messages'
 import { activeChain } from '@frank/wallet/chain'
+import { useStampOffer } from '../../../composables/useStampOffer'
 import { useTableBuyIn } from '../../../composables/useTableBuyIn'
 import type { TableGame } from '../../../games/table-buy-in-session'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
@@ -87,6 +95,7 @@ export default defineComponent({
     game: { type: String as PropType<TableGame>, required: true },
     tableId: { type: String, required: true },
     buyInWei: { type: String, default: undefined },
+    offerNetwork: { type: String, default: undefined },
     escrow: {
       type: Object as PropType<TableEscrowItemTerms>,
       default: undefined,
@@ -103,13 +112,16 @@ export default defineComponent({
   },
   emits: ['sendFollowUp'],
   setup(props) {
+    const offer = useStampOffer(() => props.offerNetwork)
     const buyIn = useTableBuyIn({
       game: () => props.game,
       tableId: () => props.tableId,
       buyInWei: () => props.buyInWei,
       escrow: () => props.escrow,
+      offerNetwork: () => props.offerNetwork,
+      activeStampNetwork: () => offer.stampCurrency.value.chainIdentifier,
     })
-    return { buyIn, state: buyIn.state }
+    return { buyIn, state: buyIn.state, ...offer }
   },
   data() {
     return {
@@ -118,16 +130,18 @@ export default defineComponent({
     }
   },
   computed: {
+    activeChainId(): string { return activeChain.chainIdentifier },
     buyInText(): string {
       return this.buyInWei
-        ? formatDisplayAmount(activeChain, this.buyInWei)
+        ? this.formatOfferAmount(this.buyInWei)
         : ''
     },
     lockOpen(): boolean {
       return this.state.lock?.state === 'open'
     },
     showJoin(): boolean {
-      if (!this.escrow || !this.buyInWei || this.seated) return false
+      if (!this.escrow || !this.buyInWei || this.seated ||
+          !this.canPayOffer || this.offerNetwork !== activeChain.chainIdentifier) return false
       // A lock that is no longer open cannot seat anyone.
       if (this.state.lock && this.state.lock.state !== 'open') return false
       return (
@@ -202,6 +216,7 @@ export default defineComponent({
   },
   methods: {
     onJoin() {
+      if (!this.showJoin) return
       this.refunding = false
       void this.buyIn.join(
         lock =>

@@ -9,6 +9,7 @@ import {
 } from '@frank/wallet/message-item-plugins/raffle/draw'
 import enUS from '../../../i18n/en-us'
 import frFR from '../../../i18n/fr-fr'
+import { resetStampCurrencyStateForTest, setStampCurrencyStateForTest } from '../../../composables/useStampCurrency'
 import ChatMessageRaffle, { LEAVE_GUARD_MS } from './ChatMessageRaffle.vue'
 
 const BOT = '0xRaffleBot'
@@ -32,7 +33,8 @@ jest.mock('../../../composables/useBalance', () => ({
 }))
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
-    unit: 'MON',
+    chainIdentifier: 'monad-testnet',
+    unit: 'MONT',
     toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
   },
 }))
@@ -112,6 +114,7 @@ async function mountAt(
   const w = mount(ChatMessageRaffle, {
     props: {
       address: BOT,
+      offerNetwork: 'monad-testnet',
       item: item ?? store.activeConversation.messages[index].items[0],
     },
     global: { stubs: quasarStubs, mocks: { $t } },
@@ -275,12 +278,12 @@ describe('ChatMessageRaffle draw verification', () => {
     },
   )
 
-  it('a junk potWei renders as ? instead of throwing', async () => {
+  it('a junk potWei renders as a dash instead of throwing', async () => {
     const w = await renderDraw([fromBot(announce())], {
       ...botDraw(),
       potWei: 'junk',
     })
-    expect(w.text()).toContain('Pot: ?')
+    expect(w.text()).toContain('Pot: —')
   })
 
   it('says the entrant count is unchecked when the announce carried no round size', async () => {
@@ -294,7 +297,7 @@ describe('ChatMessageRaffle draw verification', () => {
 })
 
 describe('ChatMessageRaffle entering pays the sender, so it is confirmed first', () => {
-  const PRICE = 20000000000000000n // what `announce()` states: 0.02 MON
+  const PRICE = 20000000000000000n // what `announce()` states: 0.02 MONT
   const card = () => mountAt([fromBot(announce())])
   const find = (w: Awaited<ReturnType<typeof card>>, id: string) =>
     w.find(`[data-testid="${id}"]`)
@@ -310,8 +313,8 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
     expect(w.emitted('sendFollowUp')).toBeUndefined()
     const group = find(w, 'raffle-confirm')
     expect(group.attributes('role')).toBe('group')
-    expect(group.text()).toContain('Pay 0.02 MON to enter?')
-    expect(group.find('[title]').attributes('title')).toBe('0.02 MON')
+    expect(group.text()).toContain('Pay 0.02 MONT to enter?')
+    expect(group.find('[title]').attributes('title')).toBe('0.02 MONT')
     // Enter is replaced by Confirm / Cancel while the question is open.
     expect(find(w, 'raffle-enter').exists()).toBe(false)
   })
@@ -326,12 +329,38 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
         {
           items: [{ type: 'raffle', raffleId: 'r1', action: 'enter' }],
           stampValueWei: PRICE,
+          stampNetwork: 'monad-testnet',
         },
       ],
     ])
     // The question is closed again: a second entry needs a second confirmation.
     expect(find(w, 'raffle-confirm').exists()).toBe(false)
     expect(find(w, 'raffle-enter').exists()).toBe(true)
+  })
+
+  it('formats Lotus atoms and closes the confirmation if the wallet changes', async () => {
+    const w = await mountAt([fromBot({ ...announce(), entryPriceWei: '50000' })])
+    try {
+      setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet', lotusBalanceAtomic: 50_000n })
+      await w.setProps({ offerNetwork: 'lotus-testnet' })
+      await find(w, 'raffle-enter').trigger('click')
+      expect(find(w, 'raffle-confirm').text()).toContain('0.05 tXPI')
+      setStampCurrencyStateForTest({ lotusNetwork: null })
+      await w.vm.$nextTick()
+      expect(find(w, 'raffle-confirm-enter').exists()).toBe(false)
+      expect(w.text()).toContain('0.05 tXPI')
+      expect(w.emitted('sendFollowUp')).toBeUndefined()
+    } finally {
+      resetStampCurrencyStateForTest()
+      w.unmount()
+    }
+  })
+
+  it('does not show a price or offer payment for a card with no known currency', async () => {
+    const w = await card()
+    await w.setProps({ offerNetwork: undefined })
+    expect(find(w, 'raffle-enter').exists()).toBe(false)
+    expect(w.text()).not.toContain('0.02 MONT')
   })
 
   it('Cancel sends nothing and returns to Enter', async () => {

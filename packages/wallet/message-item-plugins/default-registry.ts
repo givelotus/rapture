@@ -38,6 +38,7 @@ import { initReceivedCoinPlugin } from "./received-coin/plugin";
 import { initReplyPlugin } from "./reply/plugin";
 import { initRpsPlugin } from "./rps/plugin";
 import { initStealthPlugin } from "./stealth/plugin";
+import { STAMP_OFFER_NETWORK, initStampOfferNetworkPlugin } from "./stamp-offer-network";
 import { initSwapOfferPlugin } from "./swap-offer/plugin";
 import { initSwapRecordPlugin } from "./swap-record/plugin";
 import { initHtlcRecordPlugin } from "./htlc-record/plugin";
@@ -97,6 +98,7 @@ export const DEFAULT_MESSAGE_ITEM_PLUGINS: ReadonlyArray<
   ["blackjack-move", initBlackjackMovePlugin],
   ["blackjack-hand", initBlackjackHandPlugin],
   [BLACKJACK_PAYMENT_NETWORK, initBlackjackPaymentNetworkPlugin],
+  [STAMP_OFFER_NETWORK, initStampOfferNetworkPlugin],
   ["rps", initRpsPlugin],
   ["dice", initDicePlugin],
   ["liars-dice", initLiarsDicePlugin],

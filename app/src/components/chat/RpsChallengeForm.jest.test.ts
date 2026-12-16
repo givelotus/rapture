@@ -18,6 +18,7 @@ jest.mock('../../utils/notifications', () => ({
 }))
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
+    chainIdentifier: 'monad-testnet',
     unit: 'MON',
     toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
     fromDisplayAmount: (s: string) => BigInt(Math.round(Number(s) * 1e18)),
@@ -94,7 +95,7 @@ describe('RpsChallengeForm', () => {
     expect(send(w).attributes('disabled')).toBeUndefined()
     await send(w).trigger('click')
     expect(w.emitted('submit')).toEqual([
-      [{ move: 'rock', wagerWei: 2n * LAB_FLOOR }],
+      [{ move: 'rock', wagerWei: 2n * LAB_FLOOR, stampNetwork: 'monad-testnet' }],
     ])
   })
 
@@ -126,6 +127,6 @@ describe('RpsChallengeForm', () => {
     await w.get('[data-testid="rps-challenge-chip-free"]').trigger('click')
     expect(stakeError(w).exists()).toBe(false)
     await send(w).trigger('click')
-    expect(w.emitted('submit')).toEqual([[{ move: 'rock', wagerWei: 0n }]])
+    expect(w.emitted('submit')).toEqual([[{ move: 'rock', wagerWei: 0n, stampNetwork: 'monad-testnet' }]])
   })
 })

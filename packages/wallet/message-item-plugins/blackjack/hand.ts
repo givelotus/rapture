@@ -21,10 +21,8 @@
  * follows what it can cover), so the app bets only on a chat's newest offer, and a dealer may
  * still return a bet outside its limits as they stand when it deals (`refundBetStep`).
  */
-import {
-  blackjackPaymentNetwork,
-  isBlackjackPaymentNetwork,
-} from './payment-network'
+import { isBlackjackPaymentNetwork } from './payment-network'
+import { isStampOfferNetwork, readStampOfferNetwork } from '../stamp-offer-network'
 import type { BlackjackHandV3Item } from '@frank/codec'
 
 import { Card, handValue } from './deck'
@@ -363,11 +361,11 @@ export function soleHandItem(
   if (hand.length !== 1 || !isGameId(hand[0].gameId)) return undefined
   const item = hand[0]
   if (item.action !== 'challenge' && item.action !== 'accept') return item
-  const networks = items.filter(isBlackjackPaymentNetwork)
+  const networks = items.filter(item => isStampOfferNetwork(item) || isBlackjackPaymentNetwork(item))
   if (networks.length === 0) return item
   if (networks.length !== 1) return undefined
   try {
-    return { ...item, paymentNetwork: blackjackPaymentNetwork(networks[0].value) }
+    return { ...item, paymentNetwork: readStampOfferNetwork(networks[0].value) }
   } catch {
     return undefined
   }

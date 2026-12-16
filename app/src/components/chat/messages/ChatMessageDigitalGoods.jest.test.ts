@@ -226,6 +226,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
         {
           items: [{ type: 'digital-goods', action: 'request', itemId: 'b', paymentNetwork: 'monad-testnet' }],
           stampValueWei: 100000000000000000n,
+          stampNetwork: 'monad-testnet',
           settled: expect.any(Function),
         },
       ],

@@ -198,6 +198,7 @@
         game="liars-dice"
         :table-id="item.tableId"
         :buy-in-wei="item.buyInWei"
+        :offer-network="offerNetwork"
         :escrow="item.escrow"
         :joinable="joinable"
         :seated="seated"
@@ -311,7 +312,7 @@ import type {
   TableBuyInLockItem,
 } from '@frank/cashweb/types/messages'
 import { activeChain } from '@frank/wallet/chain'
-import { formatDisplayAmount } from '../../../utils/chain-amount'
+import { useStampOffer } from '../../../composables/useStampOffer'
 import { chatGameItems } from '../../../utils/chat-game-items'
 import { useReactiveOwnCanonicalAddress } from '../../../utils/own-address'
 import TableBuyInPanel from './TableBuyInPanel.vue'
@@ -324,6 +325,7 @@ export default defineComponent({
   name: 'ChatMessageLiarsDice',
   components: { TableBuyInPanel, UiBadge, UiButton, UiIcon },
   props: {
+    offerNetwork: { type: String, default: undefined },
     item: {
       type: Object as PropType<LiarsDiceItem>,
       required: true,
@@ -344,14 +346,7 @@ export default defineComponent({
       return DICE_UNICODE[face] ?? `${face}`
     }
 
-    const displayAmount = (weiStr?: string): string => {
-      if (!weiStr) return '0'
-      try {
-        return formatDisplayAmount(activeChain, BigInt(weiStr))
-      } catch {
-        return weiStr
-      }
-    }
+    const { formatOfferAmount: displayAmount } = useStampOffer(() => props.offerNetwork)
 
     const isTurn = (playerAddr: string): boolean => {
       return props.item.activePlayer?.toLowerCase() === playerAddr.toLowerCase()

@@ -29,7 +29,7 @@
           }}
         </div>
         <template v-if="!played">
-          <template v-if="fixedWagerWei !== undefined">
+          <template v-if="fixedWagerWei !== undefined && (fixedWagerWei === 0n || offerCurrency)">
             <div
               class="text-weight-medium q-mb-xs"
               data-testid="rps-fixed-stake"
@@ -39,8 +39,11 @@
             <div class="rps-muted q-my-xs">
               {{ fixedStakeHint }}
             </div>
+            <div v-if="stakeError" role="status" class="text-negative q-mb-xs">
+              {{ stakeError }}
+            </div>
           </template>
-          <template v-else>
+          <template v-else-if="canPayOffer">
             <div class="text-weight-medium q-mb-xs">Stake:</div>
             <div class="row items-center q-gutter-xs q-mb-xs">
               <UiButton
@@ -90,6 +93,9 @@
               tie returns it.
             </div>
           </template>
+          <div v-else class="rps-muted q-my-xs">
+            {{ $t('gameFairness.offerNetworkUnavailable') }}
+          </div>
           <div class="row q-gutter-xs">
             <UiButton
               v-for="move in moves"
@@ -129,7 +135,7 @@
           for {{ displayWager(item.wagerWei) }}</span
         >.
       </div>
-      <div v-if="dealerStep" class="row q-gutter-xs q-mt-xs">
+      <div v-if="dealerStep && (dealerStep.payWei === 0n || canPayOffer)" class="row q-gutter-xs q-mt-xs">
         <UiButton
           v-if="dealerStep.payWei > 0n"
           dense
@@ -271,7 +277,7 @@
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
 import type { RpsItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampOffer } from '../../../composables/useStampOffer'
 import type { FairCheck } from '@frank/wallet/message-item-plugins/dice/fair'
 import {
   RPS_MOVES,
@@ -282,7 +288,6 @@ import {
 } from '@frank/wallet/message-item-plugins/rps/fair'
 import { useChatStore } from '../../../stores/chats'
 import { useContactStore } from '../../../stores/contacts'
-import { formatDisplayAmount } from '../../../utils/chain-amount'
 import {
   BOT_ANSWER_WAIT_MS,
   chatGameItems,
@@ -311,6 +316,7 @@ export default defineComponent({
   name: 'ChatMessageRps',
   components: { UiBanner, UiButton, UiIcon, UiInput, UiSeparator },
   props: {
+    offerNetwork: { type: String, default: undefined },
     item: {
       type: Object as PropType<RpsItem>,
       required: true,
@@ -334,11 +340,12 @@ export default defineComponent({
         other =>
           !other.outbound &&
           other.item.action === 'resolve' &&
-          other.item.matchId === props.item.matchId,
+          other.item.matchId === props.item.matchId &&
+          !!props.offerNetwork && other.paidNetwork === props.offerNetwork,
       )
       return entry && { ...entry, outbound: false }
     })
-    return { payoutReceipt }
+    return { payoutReceipt, ...useStampOffer(() => props.offerNetwork) }
   },
   inject: {
     /** The wallet's payment floor for this chain (`PAYMENT_FLOOR_INJECTION`), zero if unknown. */
@@ -369,6 +376,7 @@ export default defineComponent({
     /** The smallest stake a match takes: twice the payment floor (`stakeMinimumWei`, the rule
      * the bot enforces). Zero while the floor is not known. */
     minimumStake(): bigint {
+      if (!this.canPayOffer) return 0n
       return stakeMinimumWei(
         (this.paymentFloorWei as unknown as () => bigint)(),
       )
@@ -380,13 +388,13 @@ export default defineComponent({
         ...stakeChipsWei(
           (this.paymentFloorWei as unknown as () => bigint)(),
         ).map(wei => {
-          const value = activeChain.toDisplayAmount(wei)
+          const value = this.stampCurrency.toDisplayAmount(wei)
           return { label: value, value }
         }),
       ]
     },
     unit(): string {
-      return activeChain.unit
+      return this.stampCurrency.unit
     },
     isP2pMatch(): boolean {
       if (
@@ -436,14 +444,16 @@ export default defineComponent({
     },
     /** The stake a move sends: the one the opponent locked, or the one typed here. */
     chosenWagerWei(): bigint | undefined {
-      return this.fixedWagerWei !== undefined
-        ? this.fixedWagerWei
-        : parseWager(this.wagerInput, a => activeChain.fromDisplayAmount(a))
+      if (this.fixedWagerWei !== undefined) return this.fixedWagerWei
+      if (!this.canPayOffer) return 0n
+      return parseWager(this.wagerInput, a => this.stampCurrency.fromDisplayAmount(a))
     },
     /** Why the typed stake cannot be sent, as the player is told it; '' when it can. A stake the
      * opponent already locked is theirs to have chosen and is not checked here. */
     stakeError(): string {
-      if (this.fixedWagerWei !== undefined) return ''
+      if (this.fixedWagerWei) {
+        return this.canPayOffer ? '' : this.$t('gameFairness.offerNetworkUnavailable')
+      }
       return stakeProblem(
         this.chosenWagerWei,
         this.minimumStake,
@@ -535,12 +545,22 @@ export default defineComponent({
       if (this.item.action !== 'move' || !this.item.matchId) return undefined
       const messages = (useChatStore().activeConversation?.messages ??
         []) as readonly P2pGameChatMessage[]
-      return dealerRpsStepForMatch(
+      const step = dealerRpsStepForMatch(
         messages,
         'self',
         this.address,
         this.item.matchId,
       )
+      if (!step || step.payWei === 0n) return step
+      const original = chatGameItems('rps', this.address).find(entry =>
+        entry.outbound && entry.item.action === 'start' && entry.item.matchId === this.item.matchId,
+      )
+      const payment = chatGameItems('rps', this.address).find(entry => entry.item === this.item)
+      return this.offerNetwork &&
+        original?.offerNetwork === this.offerNetwork &&
+        payment?.paidNetwork === this.offerNetwork
+        ? step
+        : undefined
     },
     /** The message carrying the player's own move in this item's match, if there is one. */
     mineEntry(): ChatGameItem<RpsItem> | undefined {
@@ -600,14 +620,21 @@ export default defineComponent({
         this.item.outcome,
       )
       if (owed <= 0n) return null
-      const carried =
-        chatGameItems('rps', this.address).find(
+      if (!this.offerNetwork) return null
+      const result = chatGameItems('rps', this.address).find(
           entry =>
             !entry.outbound &&
             entry.item.action === 'resolve' &&
             entry.item.matchId === this.item.matchId,
-        )?.stampValueWei ?? 0n
-      return payoutView(owed, carried, this.payoutReceipt)
+        )
+      const sameNetwork = result?.paidNetwork === this.offerNetwork &&
+        (!this.mineEntry || this.mineEntry.offerNetwork === this.offerNetwork)
+      return payoutView(
+        owed,
+        sameNetwork ? result?.stampValueWei ?? 0n : 0n,
+        sameNetwork ? this.payoutReceipt : undefined,
+        this.formatOfferAmount,
+      )
     },
     /** The player's own move, while the bot has not answered it: how long it has waited. */
     waiting(): { seconds: number; late: boolean } | null {
@@ -633,13 +660,14 @@ export default defineComponent({
       }
     },
   },
+  watch: {
+    'stampCurrency.chainIdentifier'() {
+      this.wagerInput = ''
+    },
+  },
   methods: {
     displayWager(weiString?: string): string {
-      try {
-        return formatDisplayAmount(activeChain, BigInt(weiString ?? '0'))
-      } catch {
-        return formatDisplayAmount(activeChain, 0n)
-      }
+      return this.formatOfferAmount(weiString ?? '0')
     },
     moveLabel(move?: string): string {
       if (move === 'rock') return 'Rock'
@@ -670,17 +698,20 @@ export default defineComponent({
         items: [mine],
         // The stake is the value of the move message itself: a free game carries no stamp.
         stampValueWei: wager,
+        ...(wager > 0n ? { stampNetwork: this.offerNetwork } : {}),
         settled: () => {
           this.submitting = false
         },
       })
     },
     resolveAsDealer() {
-      if (this.submitting || !this.dealerStep) return
+      if (this.submitting || !this.dealerStep ||
+          (this.dealerStep.payWei > 0n && !this.canPayOffer)) return
       this.submitting = true
       this.$emit('sendFollowUp', {
         items: [this.dealerStep.item],
         stampValueWei: this.dealerStep.payWei,
+        ...(this.dealerStep.payWei > 0n ? { stampNetwork: this.offerNetwork } : {}),
         settled: () => {
           this.submitting = false
         },

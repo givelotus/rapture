@@ -81,6 +81,8 @@ export function useTableBuyIn(table: {
   tableId: () => string
   buyInWei: () => string | undefined
   escrow: () => TableEscrowItemTerms | undefined
+  offerNetwork?: () => string | undefined
+  activeStampNetwork?: () => string
   /** Opens the wallet binding; tests pass their own. */
   open?: () => Promise<TableBuyInSession>
 }) {
@@ -167,12 +169,21 @@ export function useTableBuyIn(table: {
   ): Promise<void> {
     const t = terms()
     if (!t || state.phase === 'working') return
+    const network = table.offerNetwork?.()
     state.phase = 'working'
     state.error = undefined
     state.txHash = undefined
     let lock: TableBuyInLockItem & { txHash?: string }
     try {
       const s = await sessionOf()
+      if (table.offerNetwork && (
+        !network || network !== s.chainIdentifier || network !== table.offerNetwork() ||
+        network !== table.activeStampNetwork?.()
+      )) {
+        state.phase = 'failed'
+        state.error = 'unavailable'
+        return
+      }
       lock = await s.join({
         game: table.game(),
         tableId: table.tableId(),

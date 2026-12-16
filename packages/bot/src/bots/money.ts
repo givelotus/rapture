@@ -17,6 +17,7 @@
  *    attempt for an ID, so a retry or a restart cannot pay twice. An attempt the relay ended is
  *    kept as FAILED, reported, and never counted as sent.
  */
+import { withStampOfferNetwork } from "@frank/wallet/message-item-plugins/stamp-offer-network";
 import { createHash } from "crypto";
 import { parseMessageRecord, stringifyMessageRecord } from "@frank/cashweb/relay/storage/message-record-json";
 import { claimTransfer, checkStampPayments } from "@frank/bot-framework";
@@ -303,6 +304,50 @@ export class Outbox {
     return next;
   }
 
+  async deferForeignPayments(
+    message: InterruptedMessage,
+    ctx: BotContext,
+  ): Promise<boolean> {
+    const payments = message.stampPayments;
+    if (!ctx.paymentChainIdentifier || !payments.some(payment =>
+      payment.network && payment.network !== ctx.paymentChainIdentifier
+    )) return false;
+
+    const grouped = new Map<string, NonNullable<OwedEntry["awaits"]>>();
+    const entries: [string, OwedEntry][] = [[
+      `wrong-network:${message.payloadDigest}`,
+      {
+        to: message.peerAddress,
+        conversationId: message.conversationId,
+        items: [{ type: "text", text: "This action was declined. Any confirmed payment can only be returned on the network it was paid on." }],
+      },
+    ]];
+    for (const payment of payments) {
+      const network = payment.network ?? ctx.paymentChainIdentifier;
+      const awaits = grouped.get(network) ?? [];
+      awaits.push(payable(payment));
+      grouped.set(network, awaits);
+    }
+    for (const [paymentNetwork, awaits] of grouped) {
+      entries.push([
+        `refund:${message.payloadDigest}:${paymentNetwork}`,
+        {
+          to: message.peerAddress,
+          conversationId: message.conversationId,
+          items: [{ type: "text", text: "This message returns the payment for the declined action." }],
+          paymentNetwork,
+          awaits,
+          awaitsFor: message.payloadDigest,
+          onlyWithValue: true,
+          retainUnverified: true,
+        },
+      ]);
+    }
+    await this.oweAll(ctx, entries, { digest: message.payloadDigest });
+    await this.settle(ctx);
+    return true;
+  }
+
   /**
    * Handles one message that may have come with money. The message and its transfers are
    * written down first; then what it paid is confirmed on chain and `run` decides. `run` must
@@ -310,12 +355,13 @@ export class Outbox {
    * or the process died anywhere after the first write), the next `settle` returns what the
    * message is confirmed to have paid.
    */
-  async handle<T>(
+  async handle(
     message: BotMessageContext,
     ctx: BotContext,
-    run: (received: Received) => Promise<T>,
+    run: (received: Received) => Promise<void>,
     waitMs?: number
-  ): Promise<T> {
+  ): Promise<void> {
+    if (await this.deferForeignPayments(message, ctx)) return;
     const digest = message.payloadDigest;
     const payments = (message.stampPayments ?? []).map(payable);
     this.active.add(digest);
@@ -357,7 +403,8 @@ export class Outbox {
    * with its transfers. If it was never written down (the crash came before `handle`'s first
    * write) it is written down now, so the next `settle` returns what it paid; if it is already
    * written down, or was settled, nothing changes. */
-  interrupted(ctx: BotContext, message: InterruptedMessage): Promise<void> {
+  async interrupted(ctx: BotContext, message: InterruptedMessage): Promise<void> {
+    if (await this.deferForeignPayments(message, ctx)) return;
     const digest = message.payloadDigest;
     const payments = (message.stampPayments ?? []).map(payable);
     return this.serial(async () => {
@@ -440,7 +487,7 @@ export class Outbox {
         const owed: Owed = {
           to: entry.to,
           conversationId: entry.conversationId,
-          items: entry.items,
+          items: withStampOfferNetwork(entry.items, paymentNetwork),
           valueWei: (entry.valueWei ?? 0n).toString(),
           ...(((entry.valueWei ?? 0n) > 0n || entry.awaits?.length) && paymentNetwork
             ? { paymentNetwork }
@@ -726,6 +773,7 @@ export class Outbox {
             // A refusal leaves this entry owed for a later retry.
             ...(value > 0n ? { settlement: true } : {}),
             messageId: messageIdFor(this.botId, id, owed.tries),
+            storedItems: true,
           }
         );
         // Only successful delivery settles the recorded debt.

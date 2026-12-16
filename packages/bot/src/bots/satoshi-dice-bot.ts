@@ -50,6 +50,7 @@ Your stake is what your bet message pays me. Amounts typed in chat are not bets.
 interface OfferedRoll {
   secret: string;
   peer: string;
+  paymentNetwork?: string;
 }
 
 export class SatoshiDiceBot implements FrankBotDefinition {
@@ -112,7 +113,11 @@ export class SatoshiDiceBot implements FrankBotDefinition {
   ): Promise<SatoshiDiceItem> {
     const rollId = randomBytes(16).toString("hex");
     const secret = randomBytes(32).toString("hex");
-    const offered: OfferedRoll = { secret, peer: peer.toLowerCase() };
+    const offered: OfferedRoll = {
+      secret,
+      peer: peer.toLowerCase(),
+      paymentNetwork: ctx.paymentChainIdentifier,
+    };
     await ctx.state.put(`roll:${rollId}`, JSON.stringify(offered));
     const limit = await this.limit(ctx, committingWei);
     return {
@@ -220,6 +225,8 @@ export class SatoshiDiceBot implements FrankBotDefinition {
         "invalid-wager",
         "That stake is not an amount. No roll was made."
       );
+    if (wagerWei > 0n && offered.paymentNetwork !== ctx.paymentChainIdentifier)
+      return refused("roll-not-offered", "Ask for a new roll to play with the current payment wallet.");
     // A stake, and what it can win, must be worth moving: never below the chain's fee floor.
     const minWagerWei = await tableMinimumWei(ctx, this.minWagerWei);
     if (

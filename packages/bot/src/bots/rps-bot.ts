@@ -40,6 +40,7 @@ interface Match {
   move: RpsMove;
   salt: string;
   peer: string;
+  paymentNetwork?: string;
 }
 
 export class RpsBot implements FrankBotDefinition {
@@ -96,6 +97,7 @@ export class RpsBot implements FrankBotDefinition {
       move: RPS_MOVES[randomInt(RPS_MOVES.length)],
       salt: randomBytes(16).toString("hex"),
       peer,
+      paymentNetwork: ctx.paymentChainIdentifier,
     };
     await ctx.state.put(`match:${matchId}`, JSON.stringify(match));
     await ctx.state.put(`open:${peer}`, matchId);
@@ -228,6 +230,8 @@ export class RpsBot implements FrankBotDefinition {
       wagerWei = -1n;
     }
     if (wagerWei < 0n) return refused("That stake is not an amount. Nothing was played.");
+    if (wagerWei > 0n && match.paymentNetwork !== ctx.paymentChainIdentifier)
+      return refused("Ask for a new match to play with the current payment wallet.");
     // A stake must be worth moving back: never below the chain's fee floor.
     const minWagerWei = await tableMinimumWei(ctx, this.minWagerWei);
     if (wagerWei > 0n && wagerWei < minWagerWei)

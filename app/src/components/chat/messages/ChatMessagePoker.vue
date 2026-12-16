@@ -136,6 +136,7 @@
         game="poker"
         :table-id="item.tableId"
         :buy-in-wei="item.buyInWei"
+        :offer-network="offerNetwork"
         :escrow="item.escrow"
         :joinable="joinable"
         :seated="!!localPlayer"
@@ -271,6 +272,7 @@ export default defineComponent({
   name: 'ChatMessagePoker',
   components: { TableBuyInPanel, UiBadge, UiButton, UiIcon },
   props: {
+    offerNetwork: { type: String, default: undefined },
     item: {
       type: Object as PropType<PokerItem>,
       required: true,

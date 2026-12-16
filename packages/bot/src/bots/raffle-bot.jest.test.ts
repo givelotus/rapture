@@ -29,6 +29,24 @@ const enter = (
   );
 
 describe("RaffleBot", () => {
+  test("a wallet switch keeps a funded round on its original network", async () => {
+    const monad = harness();
+    const bot = new RaffleBot();
+    const { raffleId } = await open(monad, bot);
+    await enter(monad, bot, raffleId, ALICE);
+    const original = monad.data.get("current_round");
+
+    const lotus = harness(monad.data, "lotus-testnet");
+    const newBot = new RaffleBot({ entryPriceWei: 100_000n });
+    await newBot.onMessage(lotus.message([{ type: "text", text: "hello" }]), lotus.ctx);
+    expect(lotus.sent[0].items).toEqual([
+      { type: "text", text: "This round is paused until its original payment network is available." },
+    ]);
+    await enter(lotus, newBot, raffleId, BOB, 100_000n);
+    expect(lotus.paidOut()).toBe(100_000n);
+    expect(lotus.data.get("current_round")).toBe(original);
+  });
+
   test("an entry for an earlier round is refunded with the current round's card", async () => {
     const h = harness();
     const bot = new RaffleBot();

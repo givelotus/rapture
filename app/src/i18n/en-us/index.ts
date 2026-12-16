@@ -378,6 +378,7 @@ export const rawEnUS = {
     },
   },
   gameFairness: {
+    offerNetworkUnavailable: "Ask for a new offer to pay with your current wallet.",
     diceRejected: 'No roll was made.',
     diceRejectionReasons: {
       'roll-not-offered': 'This roll was not offered.',

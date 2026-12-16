@@ -46,6 +46,7 @@ import { splitLongTextItems } from "@frank/wallet/message-item-plugins/text/long
 import { sealedMessageOverLimit } from "@frank/wallet/chain/direct-message-limits";
 import { permanentRefusalReason } from "@frank/wallet/chain/direct-message-refusal";
 import { fundsInPendingSend } from "@frank/wallet/evm-transaction-set-types";
+import { withStampOfferNetwork } from "@frank/wallet/message-item-plugins/stamp-offer-network";
 import { createDefaultMessageItemRegistry } from "@frank/wallet/message-item-plugins/default-registry";
 import { pluginCapabilitiesNotYetAvailable } from "@frank/cashweb/message-items/registry";
 import type {
@@ -2482,6 +2483,7 @@ export class FrankBotHost {
       /** The amount is money the bot owes: paid whatever its size. */
       settlement?: boolean;
       messageId?: string;
+      storedItems?: boolean;
       items: MessageItem[];
     },
     linked: () => Promise<void>
@@ -2497,6 +2499,7 @@ export class FrankBotHost {
           {
             stampValueWei: captured.stampValue,
             messageId: captured.messageId,
+            storedItems: captured.storedItems,
             ...(captured.settlement ? { settlement: true } : {}),
           },
           () => {
@@ -3225,6 +3228,7 @@ export class FrankBotHost {
           namedAmount: options?.stampValueWei !== undefined,
           ...(options?.settlement ? { settlement: true } : {}),
           messageId: options?.messageId,
+          storedItems: options?.storedItems,
           items: structuredClone(items),
       };
       const reply = (async () => this.sendReply(instance, identity,
@@ -3367,7 +3371,9 @@ export class FrankBotHost {
       wallet,
       recipient: toChainAddress(recipientAddress),
       // A long text goes as consecutive text items; more than a message carries is refused.
-      items: outgoingItems(items),
+      items: outgoingItems(options?.storedItems
+        ? items
+        : withStampOfferNetwork(items, instance.context.paymentChainIdentifier)),
       // Sealed: the relay learns the recipient, not who wrote to them.
       sealedSender: true,
       conversationId:
