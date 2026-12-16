@@ -2069,7 +2069,7 @@ export const rawEnUS = {
       classic: 'Classic',
     },
     themeTaglines: {
-      rapture: 'Midnight, ivory, and warm gold',
+      rapture: 'Midnight, lotus rose, and warm gold',
       carnelian: 'Warm Roman seal wax & terracotta amber',
       lapis: 'Deep celestial ultramarine & golden pyrite',
       bloodstone: 'Jasper dark green & iron-oxide crimson',
