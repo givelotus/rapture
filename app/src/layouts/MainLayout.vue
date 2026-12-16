@@ -302,7 +302,7 @@ export default defineComponent({
       const saved = localStorage.getItem('frank:sidebar-width')
       if (saved) {
         const parsed = parseInt(saved, 10)
-        if (parsed >= 260 && parsed <= 960) {
+        if (parsed >= 320 && parsed <= 960) {
           this.desktopDrawerWidth = parsed
           this.trueSplitterRatio = parsed
         }
