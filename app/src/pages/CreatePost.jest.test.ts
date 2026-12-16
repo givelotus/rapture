@@ -189,10 +189,10 @@ beforeEach(() => {
   jest.setTimeout(10000)
 })
 
-// Jest aliases `quasar` to its SSR build, whose form controls do not render. Load the real UMD
+// Jest aliases `legacy UI` to its SSR build, whose form controls do not render. Load the real UMD
 // components for the regression that exercises disabled-field registration in QForm.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function loadQuasar(): any {
+function ensureResizeObserver(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
   globals.ResizeObserver ??= class {
@@ -329,7 +329,7 @@ async function mountRealReplyForm(parentDigest: string) {
   const wrapper = mount(CreatePost, {
     attachTo: host,
     global: {
-      plugins: [loadQuasar()],
+      plugins: [ensureResizeObserver()],
       mocks: {
         $t,
         $route: { params: { parentDigest } },
@@ -360,7 +360,7 @@ async function mountRealRoutedReplyForm(path: string) {
     {
       attachTo: hostElement,
       global: {
-        plugins: [router, loadQuasar()],
+        plugins: [router, ensureResizeObserver()],
         mocks: { $t },
       },
     },
@@ -981,7 +981,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     const wrapper = await mountRealReplyForm('late-parent')
 
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBe('')
-    // Quasar unregisters the disabled topic selector from QForm validation. A direct form submit
+    // legacy UI unregisters the disabled topic selector from QForm validation. A direct form submit
     // therefore reaches post(), whose guard must still prevent an empty-topic burn.
     await wrapper.get('form').trigger('submit')
     await flushPromises()

@@ -41,7 +41,7 @@ jest.mock('../components/panels/ForumDrawer.vue', () => ({
   template: '<div />',
 }))
 
-// Records the breakpoint the layout hands to QDrawer (Quasar's own resize logic is not under test).
+// Records the breakpoint the layout hands to QDrawer (legacy UI's own resize logic is not under test).
 const DrawerStub = defineComponent({
   props: { breakpoint: Number },
   setup(props) {

@@ -61,7 +61,7 @@ const QBtn = defineComponent({
     () =>
       h('button', { ...attrs, 'data-icon': props.icon }, slots.default?.()),
 })
-// Like Quasar's QInput: a real input element that also exposes `focus()` on the component.
+// Like legacy UI's QInput: a real input element that also exposes `focus()` on the component.
 const QInput = defineComponent({
   props: ['modelValue'],
   emits: ['update:modelValue'],

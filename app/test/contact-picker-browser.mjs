@@ -1,4 +1,4 @@
-// Real Vue/Quasar dialog in a fresh browser; synthetic contacts, no wallet or relay.
+// Real Vue dialog in a fresh browser; synthetic contacts, no wallet or relay.
 // CONTACT_PICKER_PLAYWRIGHT=/external/prefix/node_modules/playwright node app/test/contact-picker-browser.mjs
 // Add --source-ref=<revision> to prove the regression against an earlier revision.
 import assert from 'node:assert/strict'

@@ -9,10 +9,10 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import enUS from 'src/i18n/en-us'
 import MainLayout from './MainLayout.vue'
 
-// Real Quasar components (QLayout, QDrawer, QTabs, QTab, ...). `import 'quasar'` resolves to the
+// Real legacy UI components (QLayout, QDrawer, QTabs, QTab, ...). `import 'legacy UI'` resolves to the
 // SSR server build under this Jest config (moduleNameMapper), whose components render nothing
-// useful, so this file loads Quasar's UMD build directly instead. UMD expects a global Vue and
-// jsdom lacks ResizeObserver (both set in loadQuasar below).
+// useful, so this file loads legacy UI's UMD build directly instead. UMD expects a global Vue and
+// jsdom lacks ResizeObserver (both set in ensureResizeObserver below).
 
 // Stores are plain reactive objects; storeToRefs just needs to turn them into refs.
 jest.mock('pinia', () => ({
@@ -141,7 +141,7 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function loadQuasar(): any {
+function ensureResizeObserver(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
   g.ResizeObserver ??= class {
@@ -157,9 +157,9 @@ async function mountReal(width: number, realRouter?: Router) {
     configurable: true,
     value: width,
   })
-  const quasarUmd = loadQuasar()
-  // Quasar's Screen plugin is module-level state, so a later test must announce its own width
-  // the way a real resize does (Quasar debounces the listener).
+  const pluginStub = ensureResizeObserver()
+  // legacy UI's Screen plugin is module-level state, so a later test must announce its own width
+  // the way a real resize does (legacy UI debounces the listener).
   window.dispatchEvent(new Event('resize'))
   await new Promise(resolve => setTimeout(resolve, 120))
   const router = realRouter ?? createFakeRouter()
@@ -169,7 +169,7 @@ async function mountReal(width: number, realRouter?: Router) {
   const wrapper = mount(MainLayout, {
     attachTo: host,
     global: {
-      plugins: realRouter ? [quasarUmd, realRouter] : [quasarUmd],
+      plugins: realRouter ? [pluginStub, realRouter] : [pluginStub],
       stubs: { RouterView: true },
       mocks: {
         ...(realRouter ? {} : { $router: router }),
@@ -190,7 +190,7 @@ function installLeftDrawerStyles() {
   const filename = resolve(__dirname, '../components/panels/LeftDrawer.vue')
   const source = readFileSync(filename, 'utf8')
   // vue-jest intentionally omits styles. Inject the two production rules that form this layout
-  // contract so their computed result is checked on Quasar's real internal DOM shape.
+  // contract so their computed result is checked on legacy UI's real internal DOM shape.
   const walletRule = source.match(/\.wallet-rail-tab\s*\{[^}]+\}/)?.[0]
   const settingsRule = source.match(/\.settings-rail-tab\s*\{[^}]+\}/)?.[0]
   const contentRule = source.match(
@@ -209,7 +209,7 @@ function installLeftDrawerStyles() {
   )}`
   document.head.appendChild(style)
 }
-// Quasar keeps the backdrop mounted but `hidden` while the mobile overlay is closed.
+// legacy UI keeps the backdrop mounted but `hidden` while the mobile overlay is closed.
 const drawerIsOverlayOpen = () => {
   const backdrop = document.querySelector(
     '[data-ui-drawer-backdrop], .ui-drawer__backdrop',
@@ -224,7 +224,7 @@ afterEach(() => {
     .forEach(style => style.remove())
 })
 
-describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
+describe('LeftDrawer rail with real legacy UI QDrawer/QTabs/QTab', () => {
   it('renders a named vertical tablist whose tabs each control a labelled tabpanel', async () => {
     const { wrapper } = await mountReal(1024)
     const list = document.querySelector('[role="tablist"]')
@@ -595,7 +595,7 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       await flushPromises()
       const tab = document.activeElement as HTMLElement
       expect(tab.getAttribute('role')).toBe('tab')
-      // A real browser does not run Quasar's window-level Escape handling with a tab focused, so
+      // A real browser does not run legacy UI's window-level Escape handling with a tab focused, so
       // only the keydown on the focused element itself is dispatched here.
       tab.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -699,7 +699,7 @@ describe('LeftDrawer rail with real Quasar QDrawer/QTabs/QTab', () => {
       const { wrapper } = await mountReal(390)
       const button = addButton()
       await openFrom(wrapper, button)
-      // Quasar's Escape handling is keydown then keyup on window.
+      // legacy UI's Escape handling is keydown then keyup on window.
       for (const type of ['keydown', 'keyup']) {
         window.dispatchEvent(
           new KeyboardEvent(type, { key: 'Escape', keyCode: 27 }),

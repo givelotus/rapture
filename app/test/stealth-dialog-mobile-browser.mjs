@@ -6,7 +6,7 @@
 // --source-ref renders the sheet, the chat column and app.scss from an earlier revision, to show
 // the regression; --out keeps one screenshot per case.
 //
-// The real SendStealthDialog.vue sits in the real chat column structure (Quasar layout, header,
+// The real SendStealthDialog.vue sits in the real chat column structure (legacy UI layout, header,
 // page, footer) with the real scoped styles of MainLayout.vue, ChatLayout.vue and Chat.vue and
 // the real app.scss. The keyboard is opened the way utils/mobile-viewport-scale.ts reports it on
 // iOS: the layout keeps its height, and the app clamps itself to the visual viewport above the
@@ -281,7 +281,7 @@ try {
       }
       return {
         sheet: shown('[data-testid="send-stealth-dialog"]'),
-        // Quasar puts the test id on the native input itself.
+        // legacy UI puts the test id on the native input itself.
         amount: shown(
           'input[data-testid="stealth-amount-input"], [data-testid="stealth-amount-input"] input',
         ),

@@ -9,7 +9,7 @@ import { standaloneItemBudget } from '@frank/codec'
  * consistency decision documented in this file's own header (ticket #42, decision 2).
  *
  * Deliberately *not* run under the `jsdom` testEnvironment: this app's `jest.config.js` maps
- * `quasar`'s `browser` export condition (picked up by `jsdom`) to `pinia`'s own ESM browser build
+ * `legacy UI`'s `browser` export condition (picked up by `jsdom`) to `pinia`'s own ESM browser build
  * (`pinia.esm-browser.js`, raw `import` syntax jest's transform doesn't cover) -- a pre-existing
  * gap never hit before this ticket's first-ever `stores/*.ts` tests. Plain `node` env resolves both
  * to their CJS builds instead. `receiveMessages` unconditionally evaluates `document.hasFocus()` in

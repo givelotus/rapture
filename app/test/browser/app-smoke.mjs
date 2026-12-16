@@ -2,8 +2,8 @@
  * Real Headless Chrome UI Smoke, Computed Contrast, Layout Stability (Zero CLS),
  * and Production Bundle Verification Suite (`yarn --cwd app test:browser`).
  *
- * Boots the compiled Quasar PWA (`app/dist/pwa`) inside real headless Chrome over CDP
- * with an offline relay/RPC responder so every check exercises real CSS, real Quasar portals,
+ * Boots the compiled legacy UI PWA (`app/dist/pwa`) inside real headless Chrome over CDP
+ * with an offline relay/RPC responder so every check exercises real CSS, real legacy UI portals,
  * real layout bounding boxes, and the real production bundle.
  */
 import assert from 'node:assert/strict'
@@ -307,7 +307,7 @@ try {
 
   await send('Page.navigate', { url: origin })
 
-  // 1. Wait for Quasar Vue app (#q-app) to mount with real rendered content
+  // 1. Wait for legacy UI Vue app (#q-app) to mount with real rendered content
   const bootCheck = await send('Runtime.evaluate', {
     awaitPromise: true,
     returnByValue: true,
@@ -420,7 +420,7 @@ try {
           return issues;
         }
 
-        // Use the existing theme owner so Quasar state and palette variables agree.
+        // Use the existing theme owner so legacy UI state and palette variables agree.
         const appearance = document.querySelector('#q-app').__vue_app__?.config.globalProperties.$pinia?._s.get('appearance');
         if (!appearance) throw Error('Appearance owner unavailable');
         async function applyColorScheme(mode) {
@@ -511,7 +511,7 @@ try {
         const appRoot = document.querySelector('#q-app');
         const beforeRect = appRoot.getBoundingClientRect().toJSON();
 
-        // Simulate a fixed-position centered Quasar dialog portal and verify status bar updates
+        // Simulate a fixed-position centered legacy UI dialog portal and verify status bar updates
         // inside a reserved slot never shift the dialog's vertical position
         const dialog = document.createElement('div');
         dialog.style.cssText = 'position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 6000;';

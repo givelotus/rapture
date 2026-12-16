@@ -5,7 +5,7 @@
  *
  * NOT CURRENTLY RUN: same pre-existing gap `monad-account-tx.jest.test.ts` and
  * `monad-account-pool.jest.test.ts` document — `jest` (and the rest of the
- * `@quasar/quasar-app-extension-testing-unit-jest` package set `jest.config.js` assumes) is not
+ * legacy testing-extension package set `jest.config.js` assumes) is not
  * actually installed in this app, confirmed again for this ticket by `ls node_modules/.bin/jest`
  * finding nothing after a clean `yarn install`. Fixing that (tracked separately, ticket #28) is out
  * of this ticket's file-ownership scope (`app/src/cashweb/wallet/` only). This file follows

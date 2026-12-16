@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
 
 import type { ChannelUpdateItem } from '@frank/cashweb/types/messages'
 import {
@@ -19,42 +18,6 @@ jest.mock('@frank/wallet/chain', () => ({
     toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
   },
 }))
-
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [
-      n,
-      defineComponent({
-        setup:
-          (_, { slots }) =>
-          () =>
-            h('div', slots.default?.()),
-      }),
-    ]),
-)
-
-quasarStubs.QBadge = defineComponent({
-  inheritAttrs: false,
-  props: { label: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'span',
-        attrs,
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
-quasarStubs.QIcon = defineComponent({
-  inheritAttrs: false,
-  props: { name: null },
-  setup:
-    (props, { attrs }) =>
-    () =>
-      h('i', { ...attrs, 'data-icon': props.name }),
-})
 
 describe('ChatMessageChannel.vue', () => {
   const baseChannelItem: ChannelUpdateItem = {
@@ -104,9 +67,7 @@ describe('ChatMessageChannel.vue', () => {
       props: {
         item: baseChannelItem,
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain('Satoshi Dice')
@@ -135,9 +96,7 @@ describe('ChatMessageChannel.vue', () => {
           appState: diceState,
         },
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain('Satoshi Dice')
@@ -167,9 +126,7 @@ describe('ChatMessageChannel.vue', () => {
           appState: toHex(pokerState),
         },
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain("Texas Hold'em")
@@ -196,9 +153,7 @@ describe('ChatMessageChannel.vue', () => {
           appState: swapState,
         },
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain('Atomic Swap')
@@ -222,9 +177,7 @@ describe('ChatMessageChannel.vue', () => {
           appState: raffleState,
         },
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain('Raffle')
@@ -242,9 +195,7 @@ describe('ChatMessageChannel.vue', () => {
           settlementRef: '0xabcdef0123456789abcdef0123456789',
         },
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain('State Channel')

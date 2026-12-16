@@ -92,7 +92,7 @@ function channel(value: number): number {
   return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
 }
 
-/** Quasar paints `.q-message-stamp` at opacity .6, and this ring is inside it. */
+/** legacy UI paints `.q-message-stamp` at opacity .6, and this ring is inside it. */
 function ringContrast(bubbleFile: string): number {
   const fg = focusRingRgb()
   const bg = sentBubble(bubbleFile)

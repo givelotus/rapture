@@ -17,7 +17,7 @@ export async function runHistory({ evaluate, call, report }) {
     evaluate(`(()=>{
     const list=document.querySelector('.chat-message-list');
     const target=list.closest('.q-scrollarea__container');
-    if(!target)throw Error('Real Quasar scroll target missing');
+    if(!target)throw Error('Real legacy UI scroll target missing');
     const bounds=target.getBoundingClientRect();
     const rows=[...list.querySelectorAll('[data-testid="chat-message-body"]')].map(el=>{
       const rect=el.getBoundingClientRect();return {text:el.textContent.trim(),y:rect.top-bounds.top,height:rect.height};

@@ -50,7 +50,7 @@ jest.mock('../components/forum/ForumMessage.vue', () => ({
 }))
 jest.mock('../utils/markdown', () => ({ renderMarkdown: () => '' }))
 
-function loadQuasar(): import('vue').Plugin {
+function ensureResizeObserver(): import('vue').Plugin {
   const globals = globalThis as typeof globalThis & {
     ResizeObserver?: typeof ResizeObserver
   }
@@ -73,7 +73,7 @@ function mountRealPage(
   return mount(CreatePost, {
     attachTo: host,
     global: {
-      plugins: [pinia, loadQuasar()],
+      plugins: [pinia, ensureResizeObserver()],
       mocks: {
         $t,
         $route: { params: { parentDigest } },

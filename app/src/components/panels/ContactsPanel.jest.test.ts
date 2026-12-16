@@ -514,7 +514,7 @@ describe('ContactsPanel navigation', () => {
     await wrapper.find('input').setValue('ali')
     await flushPromises()
     expect(wrapper.findAll('[data-test="contact-list-row"]')).toHaveLength(1)
-    // What Quasar's clearable control emits.
+    // What legacy UI's clearable control emits.
     wrapper
       .findComponent({ name: 'UiInput' })
       .vm.$emit('update:modelValue', null)

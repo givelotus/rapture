@@ -770,7 +770,7 @@ describe("canonical private mailbox", () => {
       )
     );
   });
-  // The dev app reaches the relay through its own origin (the Quasar dev proxy) while the
+  // The dev app reaches the relay through its own origin (the legacy UI dev proxy) while the
   // relay's configured endpoint is its loopback listen address. The signature must name the
   // endpoint the owner's Directory Current lists, which is what the relay verifies against.
   test("through a loopback dev proxy, page and stream logins sign the directory endpoint, not the proxy origin", async () => {

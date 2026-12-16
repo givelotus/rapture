@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-// Real routed Quasar/Pinia boundary: stale parent requests never publish; completed current
+// Real routed legacy UI/Pinia boundary: stale parent requests never publish; completed current
 // requests preserve Retry focus handoff and connected competing focus.
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -81,10 +81,10 @@ beforeAll(async () => {
   RouterView = vueRouter.RouterView
 })
 
-// Same UMD loading as CreatePost.jest.test.ts: Jest aliases `quasar` to its SSR build, whose
+// Same UMD loading as CreatePost.jest.test.ts: Jest aliases `legacy UI` to its SSR build, whose
 // form controls do not render; the routed focus regressions need the real components.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function loadQuasar(): any {
+function ensureResizeObserver(): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
   globals.ResizeObserver ??= class {
@@ -151,7 +151,7 @@ async function mountRoutedReply(parentDigest: string) {
   const wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     attachTo: host,
     global: {
-      plugins: [router, pinia, loadQuasar()],
+      plugins: [router, pinia, ensureResizeObserver()],
       mocks: { $t },
     },
   })

@@ -1,4 +1,4 @@
-// Real Vue/Quasar chat bubbles with the real message footer, in a new blank browser profile.
+// Real Vue chat bubbles with the real message footer, in a new blank browser profile.
 // BUBBLE_FOOTER_PLAYWRIGHT=/external/prefix/node_modules/playwright yarn workspace frank test:bubble-footer, or node app/test/chat-bubble-footer-browser.mjs [--out=<dir>] [--source-ref=<revision>]
 // BUBBLE_FOOTER_CHROME=<chrome binary> uses that browser instead of Playwright's download.
 // --source-ref renders the footer component and app.scss from an earlier revision, to show the

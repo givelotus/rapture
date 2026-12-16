@@ -4,11 +4,11 @@
  *
  * NOT CURRENTLY RUN: same pre-existing gap `monad-account-tx.jest.test.ts` documents — this repo's
  * `jest.config.js`/`package.json` reference `jest`, but `jest` (and `ts-jest`, `@types/jest`, and
- * in fact the whole `@quasar/quasar-app-extension-testing-unit-jest` set of packages
+ * in fact the whole legacy testing-extension set of packages
  * `jest.config.js` assumes — `vue-jest`, `jest-serializer-vue`, `jest-transform-stub`, ... — none
  * of it) are not actually installed, confirmed again for this ticket by `ls node_modules/.bin/jest`
- * finding nothing after a clean `yarn install`. Fixing that properly means running the Quasar CLI's
- * `quasar ext add @quasar/testing-unit-jest` (or manually adding the whole package set) and
+ * finding nothing after a clean `yarn install`. Fixing that properly means running the legacy CLI's
+ * the legacy testing-extension install command (or manually adding the whole package set) and
  * touching `app/package.json` — both out of this ticket's file-ownership scope (edits restricted to
  * `app/src/cashweb/wallet/`). This file follows `jest.config.js`'s own `testMatch` convention
  * (`src/**\/*.jest.(spec|test).ts`) so it will be picked up automatically, unmodified, the moment

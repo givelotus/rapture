@@ -3,8 +3,8 @@ import * as path from 'path'
 import { parse } from '@vue/compiler-sfc'
 
 /**
- * Back on a phone closes the Quasar overlay on top by sending it Escape (`utils/navigation`,
- * `dismissTopOverlay`). A `persistent` QMenu is left out of Quasar's Escape handling altogether,
+ * Back on a phone closes the legacy UI overlay on top by sending it Escape (`utils/navigation`,
+ * `dismissTopOverlay`). A `persistent` QMenu is left out of legacy UI's Escape handling altogether,
  * so the Escape would go past it and close the overlay underneath; a `no-esc-dismiss` QMenu
  * ignores it, so Back could never close it. The app therefore has no such menu: use a dialog
  * (`persistent` is fine there: Back leaves it open and does nothing, by design).

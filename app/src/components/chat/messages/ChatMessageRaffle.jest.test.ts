@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, reactive } from 'vue'
+import { reactive } from 'vue'
 
 import {
   buildRaffleDrawItem,
@@ -9,7 +9,10 @@ import {
 } from '@frank/wallet/message-item-plugins/raffle/draw'
 import enUS from '../../../i18n/en-us'
 import frFR from '../../../i18n/fr-fr'
-import { resetStampCurrencyStateForTest, setStampCurrencyStateForTest } from '../../../composables/useStampCurrency'
+import {
+  resetStampCurrencyStateForTest,
+  setStampCurrencyStateForTest,
+} from '../../../composables/useStampCurrency'
 import ChatMessageRaffle, { LEAVE_GUARD_MS } from './ChatMessageRaffle.vue'
 
 const BOT = '0xRaffleBot'
@@ -38,21 +41,6 @@ jest.mock('@frank/wallet/chain', () => ({
     toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
   },
 }))
-
-function passthrough(tag: string) {
-  return defineComponent({
-    props: { modelValue: null, label: null },
-    setup(props, { slots }) {
-      return () =>
-        h(tag, {}, [props.label as string | undefined, slots.default?.()])
-    },
-  })
-}
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [n, passthrough('div')]),
-)
 
 function t(
   messages: unknown,
@@ -117,7 +105,7 @@ async function mountAt(
       offerNetwork: 'monad-testnet',
       item: item ?? store.activeConversation.messages[index].items[0],
     },
-    global: { stubs: quasarStubs, mocks: { $t } },
+    global: { mocks: { $t } },
   })
   await flushPromises()
   return w
@@ -339,9 +327,14 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
   })
 
   it('formats Lotus atoms and closes the confirmation if the wallet changes', async () => {
-    const w = await mountAt([fromBot({ ...announce(), entryPriceWei: '50000' })])
+    const w = await mountAt([
+      fromBot({ ...announce(), entryPriceWei: '50000' }),
+    ])
     try {
-      setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet', lotusBalanceAtomic: 50_000n })
+      setStampCurrencyStateForTest({
+        lotusNetwork: 'lotus-testnet',
+        lotusBalanceAtomic: 50_000n,
+      })
       await w.setProps({ offerNetwork: 'lotus-testnet' })
       await find(w, 'raffle-enter').trigger('click')
       expect(find(w, 'raffle-confirm').text()).toContain('0.05 tXPI')

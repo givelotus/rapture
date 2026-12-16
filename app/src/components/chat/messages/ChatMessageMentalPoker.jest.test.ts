@@ -36,16 +36,6 @@ const BOB_KEY =
   '0x2222222222222222222222222222222222222222222222222222222222222222'
 const HAND_ID = 'mp-ui-test-hand-1'
 
-const quasarStubs = {
-  'q-icon': { template: '<i />' },
-  'q-badge': { template: '<span><slot /></span>' },
-  'q-btn': {
-    props: ['label', 'disable'],
-    template:
-      '<button :disabled="disable" @click="$emit(\'click\')">{{ label }}<slot /></button>',
-  },
-}
-
 describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
   it('renders challenge for Accepter with Accept & Shuffle button and emits shuffle_and_lock on click', async () => {
     const challenge = buildMentalPokerChallenge({
@@ -74,7 +64,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
         peerAddress: '0xAlice',
         privateKeyHex: BOB_KEY,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     expect(wrapper.get('[data-testid="mp-deck-status"]').text()).toContain(
@@ -173,7 +163,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
         peerAddress: '0xBob',
         privateKeyHex: ALICE_KEY,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     expect(aliceWrapper.get('[data-testid="mp-street-badge"]').text()).toBe(
@@ -235,7 +225,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
         peerAddress: '0xAlice',
         privateKeyHex: BOB_KEY,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     const callBtn = bobWrapper.get('[data-testid="mp-call-btn"]')
@@ -323,7 +313,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
         privateKeyHex:
           loserState.viewerRole === 'challenger' ? ALICE_KEY : BOB_KEY,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     expect(wrapper.get('[data-testid="mp-street-badge"]').text()).toBe(

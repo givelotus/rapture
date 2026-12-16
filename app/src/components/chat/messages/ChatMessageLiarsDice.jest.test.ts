@@ -3,7 +3,7 @@
 // join) and the refund are covered in TableBuyInPanel.jest.test.ts.
 
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 import type { LiarsDiceItem } from '@frank/cashweb/types/messages'
 import ChatMessageLiarsDice from './ChatMessageLiarsDice.vue'
@@ -20,46 +20,6 @@ jest.mock('../../../stores/table-locks', () => ({
 jest.mock('../../../games/table-buy-in-session', () => ({
   openTableBuyInSession: () => new Promise(() => undefined),
 }))
-
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [
-      n,
-      defineComponent({
-        setup:
-          (_, { slots }) =>
-          () =>
-            h('div', slots.default?.()),
-      }),
-    ]),
-)
-
-quasarStubs.QBadge = defineComponent({
-  inheritAttrs: false,
-  props: { label: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'span',
-        attrs,
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
-quasarStubs.QBtn = defineComponent({
-  inheritAttrs: false,
-  props: { label: null, disable: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'button',
-        { ...attrs, disabled: !!props.disable },
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
 
 describe('ChatMessageLiarsDice.vue', () => {
   it('renders table info, joined players, and join button', async () => {
@@ -81,7 +41,6 @@ describe('ChatMessageLiarsDice.vue', () => {
         address: '0x123',
       },
       global: {
-        stubs: quasarStubs,
         mocks: { $t: (key: string) => key },
       },
     })
@@ -119,7 +78,6 @@ describe('ChatMessageLiarsDice.vue', () => {
         address: '0xAlice',
       },
       global: {
-        stubs: quasarStubs,
         mocks: { $t: (key: string) => key },
       },
     })
@@ -187,7 +145,6 @@ describe('ChatMessageLiarsDice.vue', () => {
         address: '0xAlice',
       },
       global: {
-        stubs: quasarStubs,
         mocks: { $t: (key: string) => key },
       },
     })

@@ -415,8 +415,8 @@ describe('UiSelect', () => {
   })
 })
 
-describe('Quasar / Reka UI coexistence z-index hierarchy', () => {
-  it('places Reka UI portals strictly above Quasar q-dialog (6000)', () => {
+describe('legacy UI / Reka UI coexistence z-index hierarchy', () => {
+  it('places Reka UI portals strictly above legacy UI q-dialog (6000)', () => {
     const scss = fs.readFileSync(
       path.resolve(__dirname, '../../css/ui-primitives.scss'),
       'utf8',

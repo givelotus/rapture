@@ -7,7 +7,7 @@ import type { PiniaPlugin } from 'pinia'
  * with a function that runs it with a NEW Proxy of the store as `this`, one per call (so
  * devtools can tell which action made a mutation). Jest runs with NODE_ENV=test, where
  * Pinia leaves that plugin out, so a store that only works when `this` is the same object
- * on every call passes every unit test and fails in `quasar dev`: the oracle store did
+ * on every call passes every unit test and fails in `yarn dev:browser`: the oracle store did
  * exactly that, and the app never asked for a price.
  *
  * This is that one function of Pinia (pinia/dist/pinia.mjs, `patchActionForGrouping`),

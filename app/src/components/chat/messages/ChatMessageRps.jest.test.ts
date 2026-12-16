@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, reactive } from 'vue'
+import { reactive } from 'vue'
 
 import type { RpsItem } from '@frank/cashweb/types/messages'
 import { rpsCommitment } from '@frank/wallet/message-item-plugins/rps/fair'
@@ -52,65 +52,6 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-function passthrough(tag: string) {
-  return defineComponent({
-    props: { modelValue: null, label: null },
-    emits: ['click'],
-    setup(props, { slots, emit }) {
-      return () =>
-        h(
-          tag,
-          {
-            onClick: () => emit('click'),
-          },
-          [props.label as string | undefined, slots.default?.()],
-        )
-    },
-  })
-}
-
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [
-      n,
-      defineComponent({
-        setup:
-          (_, { slots }) =>
-          () =>
-            h('div', slots.default?.()),
-      }),
-    ]),
-)
-
-quasarStubs.QBtn = defineComponent({
-  inheritAttrs: false,
-  props: { label: null, disable: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'button',
-        { ...attrs, disabled: !!props.disable },
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
-quasarStubs.QInput = defineComponent({
-  inheritAttrs: false,
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  setup:
-    (props, { attrs, emit }) =>
-    () =>
-      h('input', {
-        ...attrs,
-        value: props.modelValue,
-        onInput: (e: Event) =>
-          emit('update:modelValue', (e.target as HTMLInputElement).value),
-      }),
-})
-
 const salt = '5a'.repeat(16)
 const commitHash = rpsCommitment('scissors', salt)
 const STAKE = 10n ** 16n
@@ -149,7 +90,6 @@ function mountCard(item: RpsItem, floorWei: bigint = TEST_FLOOR) {
   return mount(ChatMessageRps, {
     props: { item, address: '0x123', offerNetwork: 'monad-testnet' },
     global: {
-      stubs: quasarStubs,
       mocks: { $t: t },
       provide: { paymentFloorWei: () => floorWei },
     },
@@ -357,8 +297,13 @@ describe('ChatMessageRps.vue', () => {
       { outbound: true, item: own },
     )
     const wrapper = mount(ChatMessageRps, {
-      props: { item: own, address: '0x123', offerNetwork: 'monad-testnet', outbound: true },
-      global: { stubs: quasarStubs, mocks: { $t: t } },
+      props: {
+        item: own,
+        address: '0x123',
+        offerNetwork: 'monad-testnet',
+        outbound: true,
+      },
+      global: { mocks: { $t: t } },
     })
     // The opponent won: this user lost, and revealed.
     expect(wrapper.text()).toContain('YOU LOSE')
@@ -441,8 +386,13 @@ describe('ChatMessageRps.vue', () => {
     const { saveRpsSecret } = await import('../../../utils/p2p-games')
     saveRpsSecret('self', '0x123', 'm1', 'scissors', salt)
     const ownStart = mount(ChatMessageRps, {
-      props: { item: start, address: '0x123', offerNetwork: 'monad-testnet', outbound: true },
-      global: { stubs: quasarStubs, mocks: { $t: t } },
+      props: {
+        item: start,
+        address: '0x123',
+        offerNetwork: 'monad-testnet',
+        outbound: true,
+      },
+      global: { mocks: { $t: t } },
     })
     expect(ownStart.find('[data-testid="rps-own-committed"]').text()).toContain(
       'Scissors',
@@ -450,14 +400,22 @@ describe('ChatMessageRps.vue', () => {
     expect(ownStart.find('[data-testid="rps-rock"]').exists()).toBe(false)
 
     // Peer plays rock against our committed scissors -> peer wins 2x STAKE
-    chat({ outbound: true, item: start }, { outbound: false, item: mine, paid: STAKE })
+    chat(
+      { outbound: true, item: start },
+      { outbound: false, item: mine, paid: STAKE },
+    )
     mockPayments.set(`digest-move-${mine.matchId}`, {
       stampStatus: 'received',
       stampReceivedWei: BigInt(mine.wagerWei!),
     })
     const dealerBubble = mount(ChatMessageRps, {
-      props: { item: mine, address: '0x123', offerNetwork: 'monad-testnet', outbound: false },
-      global: { stubs: quasarStubs, mocks: { $t: t } },
+      props: {
+        item: mine,
+        address: '0x123',
+        offerNetwork: 'monad-testnet',
+        outbound: false,
+      },
+      global: { mocks: { $t: t } },
     })
     expect(dealerBubble.find('[data-testid="rps-peer-move"]').text()).toContain(
       'Rock',

@@ -2,7 +2,7 @@
 
 /**
  * #317: mounted render of the Contacts list for a first-run user with the four curated demo bots
- * (real contacts store, real ContactList/ContactItem; Quasar layout components are stubbed to
+ * (real contacts store, real ContactList/ContactItem; legacy UI layout components are stubbed to
  * plain markup). Not a browser test: it proves what the components render, not the page chrome.
  */
 import { mount } from '@vue/test-utils'
