@@ -10,17 +10,19 @@ Every process step must demonstrably reduce defect risk or improve shipping conf
 
 Tier 1 never reaches this skill — [`$review`](../skills/review/SKILL.md) already refuses "lightweight prose edits that carry no behavioral claim" — so every perspective below is being chosen against work that already cleared that bar.
 
-A floor runs on every change that reaches this skill (tier 2 or 3), regardless of what the diff happens to touch:
+A floor runs on every change that reaches this skill:
 
 - **Correctness** — promised observable outcome for valid and invalid inputs.
-- **Security** — injection, unsafe deserialization of untrusted input, secret/credential handling, dependency/supply-chain risk, unsafe defaults. Broader than Authority/permission's actor-to-effect mapping below.
-- **Efficiency** — algorithmic complexity against the actual data size, N+1 access patterns, unbounded growth, cost proportional to load rather than a fixed constant.
-- **Simplicity** — the compression pass below actually ran; the result is the simplest coherent architecture, not merely a small diff.
-- **Shape** — [cost of reversal, holes vs frameworks, chunkability, single home](engineering-judgment.md). Weighs heaviest when the diff touches models, persistence, public formats, or module boundaries, but is part of the floor either way.
+- **Simplicity** — the compression pass below actually ran; the result is the simplest coherent architecture, not merely a small diff. Each rule, calculation, or check the diff adds has [one implementation](engineering-judgment.md#one-rule-one-function); a guard that repeats a check made elsewhere is a finding.
 - **Test quality** — the regression fails at the production boundary on the base; a deliberately broken local variant would not escape it.
+
+Tier 3 ([risky](../skills/implement/SKILL.md#say-the-tier-then-run-only-that-tier): authority, credentials, persistence, wire formats, concurrency, release, or data loss) keeps Security, Efficiency, and Shape in its floor as well: all six.
 
 Beyond the floor, choose perspectives from what the diff actually does:
 
+- **Security** — the diff handles untrusted input, credentials, permissions, dependencies, or network exposure. Injection, unsafe deserialization, secret handling, supply-chain risk, unsafe defaults.
+- **Efficiency** — it adds work proportional to data size or load. Complexity against the actual data size, N+1 access, unbounded growth.
+- **Shape** — it touches models, persistence, public or wire formats, or module boundaries. [Cost of reversal, holes vs frameworks, chunkability, single home](engineering-judgment.md).
 - **Concurrency** — duplication, retry, cancellation, timeout, disconnect, replacement, reordered delivery.
 - **Persistence/format** — stored data replayed, migrated, bounded, attributed, without loss.
 - **Authority/permission** — which actor can cause each effect; data stays in its visibility boundary.
@@ -28,6 +30,8 @@ Beyond the floor, choose perspectives from what the diff actually does:
 - **Compatibility** — clients, platforms, schemas, integrations, public contracts.
 - **Economic/incentive safety** — minting, double-spend, inflation, misattribution, where value is allocated.
 - **Accessibility** — important state and action identifiable without visual coordinates.
+
+"No finding" is a complete and acceptable result for any perspective. A reviewer must not manufacture a finding, or propose an added guard, to justify the perspective.
 
 The floor is a coverage obligation, not a worker count. Group closely related perspectives that can be checked from the same bounded context in one independent discovery pass. Keep distinct high-risk questions independent where combining them would hide a failure path. Do not seed discovery with another reviewer's conclusions. A permission check needs Authority/permission and Persistence/format on top of the floor; most ordinary tier-2 changes need only the floor. Name every perspective covered in the handoff, including grouped perspectives with no findings.
 
@@ -54,7 +58,7 @@ A useful finding contains:
 - the affected invariant; and
 - whether it belongs to the current contract.
 
-A finding is a hypothesis until someone else reproduces it. Confirmed means a **different** reviewer walked a concrete failure path: inputs, state, and the wrong result. A model's own confidence is not that evidence and must not be used as a filter; a second independent pass is. The verifier must actively seek counterevidence in guards, preconditions, callers, and platform contracts. Give the verifier the finding, exact revision, affected invariant, and falsification question, not the original review transcript. The verifier answers that question; do not restart general discovery or recursively verify its answers. If necessary, ask the coordinator for a separate investigation rather than silently widening the verification scope.
+Independent second-reviewer confirmation is required for a finding that would block integration. A non-blocking finding is recorded as plausible without a second pass. Confirmed means a **different** reviewer walked a concrete failure path: inputs, state, and the wrong result. A model's own confidence is not that evidence and must not be used as a filter; a second independent pass is. The verifier must actively seek counterevidence in guards, preconditions, callers, and platform contracts. Give the verifier the finding, exact revision, affected invariant, and falsification question, not the original review transcript. The verifier answers that question; do not restart general discovery or recursively verify its answers. If necessary, ask the coordinator for a separate investigation rather than silently widening the verification scope.
 
 ### Mutation testing: budgeted, not swept
 
@@ -86,7 +90,7 @@ Keep confirmed same-contract blockers and required regression debt in the curren
 
 Split only genuinely separable work whose outcome can be implemented and verified independently. Give it an owner and proof path, and keep any inherited acceptance obligation visible. A replacement issue or link does not itself discharge the original obligation.
 
-Stack (dependent pull requests, or a linear series of per-feature squashes) when the intermediate states are each safe to land and the review of the whole would otherwise be too large to see. Large diffs get the same number of findings as small ones; that is a measured fact, not a vibe. Each stacked unit is reviewed as its own candidate.
+Stack (dependent pull requests, or a linear series of per-feature squashes) when the intermediate states are each safe to land and the review of the whole would otherwise be too large to see. Large diffs get the same number of findings as small ones; that is a measured fact, not a vibe. Each stacked unit is reviewed as its own candidate. A rebuilt or restacked line passes the [restack rule](work-claims.md#restack) before it replaces the old one.
 
 If a repair approach repeatedly fails, diagnose the cause and change the approach. There is no fixed attempt count that proves infeasibility, and agent failure is not evidence that the requested outcome cannot be built.
 
