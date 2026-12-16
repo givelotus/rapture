@@ -88,7 +88,7 @@
             </p>
 
             <template v-else>
-              <!-- Secondary mode: Display QR + 6-digit code -->
+              <!-- Default mode: Display QR + 6-digit code -->
               <UiCard
                 v-if="mode === 'show-qr'"
                 flat
@@ -372,7 +372,7 @@ const canReceive = computed(() => {
 })
 const extensionSyncAvailable = isAccountSyncAvailable()
 
-const mode = ref<'show-qr' | 'scan'>('scan')
+const mode = ref<'show-qr' | 'scan'>('show-qr')
 const preparing = ref(false)
 const connecting = ref(false)
 const restoring = ref(false)
@@ -603,6 +603,8 @@ onMounted(() => {
       manualPin.value = rawPin.trim()
     }
     mode.value = 'scan'
+  } else if (canReceive.value) {
+    void startReceiveQrSession()
   }
 })
 

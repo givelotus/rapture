@@ -119,7 +119,7 @@ describe('PairDevice (signed-in sender flow)', () => {
     mockCopyToClipboard.mockClear()
   })
 
-  it('defaults to show-qr mode, shows send direction, and requires explicit confirmation before touching custody in scan mode', async () => {
+  it('defaults to scan mode, shows send direction, and requires explicit confirmation before touching custody', async () => {
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
@@ -134,27 +134,28 @@ describe('PairDevice (signed-in sender flow)', () => {
       'Send your account from this device → new device',
     )
     expect(bannerText).not.toContain('This device (signed in) → New device')
+    expect(wrapper.find('[data-test="pair-send-scan-panel"]').exists()).toBe(
+      true,
+    )
+    expect(
+      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionSendSubtext)
+    expect(wrapper.findAll('main main')).toHaveLength(0)
+
+    // Toggling to show-qr mode and back updates the directional banner subtext dynamically.
+    await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
+    await flushPromises()
     expect(wrapper.find('[data-test="pair-send-show-qr-panel"]').exists()).toBe(
       true,
     )
     expect(
       wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
     ).toBe(enUS.pairDevice.directionSendShowQrSubtext)
-    expect(wrapper.findAll('main main')).toHaveLength(0)
-
-    // Toggling to scan mode updates the directional banner subtext dynamically.
     await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
     await flushPromises()
     expect(
       wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
     ).toBe(enUS.pairDevice.directionSendSubtext)
-    await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
-    await flushPromises()
-    expect(
-      wrapper.get('[data-test="pair-direction-send-subtext"]').text(),
-    ).toBe(enUS.pairDevice.directionSendShowQrSubtext)
-    await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
-    await flushPromises()
 
     // Enter a pairing code manually
     const sid = '0123456789abcdef0123456789abcdef'
@@ -187,7 +188,7 @@ describe('PairDevice (signed-in sender flow)', () => {
     wrapper.unmount()
   })
 
-  it('generates a host QR session and copies a clickable pairing link', async () => {
+  it('generates a host QR session and copies a clickable pairing link when switched to show-qr mode', async () => {
     const sid = '0123456789abcdef0123456789abcdef'
     mockStartSession.mockResolvedValue({
       sessionId: sid,
@@ -201,6 +202,9 @@ describe('PairDevice (signed-in sender flow)', () => {
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
+
+    await wrapper.get('[data-test="pair-switch-to-show-qr"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-test="pair-send-show-qr-panel"]').exists()).toBe(
       true,
@@ -227,8 +231,6 @@ describe('PairDevice (signed-in sender flow)', () => {
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
-    await wrapper.get('[data-test="pair-switch-to-scan"]').trigger('click')
-    await flushPromises()
 
     const sid = '0123456789abcdef0123456789abcdef'
     await wrapper
@@ -256,52 +258,7 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     mockStartSession.mockReset()
   })
 
-  it('defaults to scan / enter code mode without starting a host QR session, shows receive direction, and rejects receiver-hosted QR codes', async () => {
-    const wrapper = mount(PairDeviceReceive, {
-      global: { mocks: { $t: translate }, stubs: commonStubs },
-    })
-    await flushPromises()
-
-    expect(wrapper.find('header [data-test="pair-back-btn"]').exists()).toBe(
-      true,
-    )
-    expect(wrapper.get('header h1').text()).toBe(enUS.pairDevice.receiveTitle)
-    expect(mockStartSession).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
-      true,
-    )
-    expect(wrapper.find('[data-test="pair-receive-qr-panel"]').exists()).toBe(
-      false,
-    )
-    expect(
-      wrapper.get('[data-test="pair-direction-receive"]').text(),
-    ).toContain('Receive account onto this device from your signed-in device')
-    expect(
-      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
-    ).toBe(enUS.pairDevice.directionReceiveScanSubtext)
-    expect(
-      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
-    ).toContain('Settings → Pair / Add Device')
-    expect(wrapper.findAll('main main')).toHaveLength(0)
-
-    // Entering a receiver-hosted (m=r) QR code is immediately rejected with a directional error.
-    const sid = 'cccccccccccccccccccccccccccccccc'
-    await wrapper
-      .get('[data-test="pair-receive-manual-code-input"]')
-      .setValue(`lotus-pair:v1?s=${sid}&p=654321&m=r`)
-    await wrapper
-      .get('[data-test="pair-receive-manual-form"]')
-      .trigger('submit')
-    await flushPromises()
-
-    expect(wrapper.get('[data-test="pair-receive-error"]').text()).toBe(
-      enUS.pairDevice.wrongDirectionReceiveQr,
-    )
-    expect(mockReceiveOverRelay).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('starts a receive QR session only when explicitly switched to show-qr mode, and restores on completion', async () => {
+  it('defaults to show-qr mode, displays QR + 6-digit PIN, and restores on completion', async () => {
     mockStartSession.mockResolvedValue({
       sessionId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       pin: '654321',
@@ -325,12 +282,10 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     })
     await flushPromises()
 
-    expect(mockStartSession).not.toHaveBeenCalled()
-    await wrapper
-      .get('[data-test="pair-receive-switch-to-qr"]')
-      .trigger('click')
-    await flushPromises()
-
+    expect(wrapper.find('header [data-test="pair-back-btn"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.get('header h1').text()).toBe(enUS.pairDevice.receiveTitle)
     expect(mockStartSession).toHaveBeenCalledTimes(1)
     expect(mockReceiveOverRelay).toHaveBeenCalledTimes(1)
     expect(mockRestore).toHaveBeenCalledWith(receivedBundle, undefined)
@@ -340,7 +295,39 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     wrapper.unmount()
   })
 
-  it('displays QR + 6-digit PIN and updates directional subtext when switched to show-qr mode', async () => {
+  it('displays QR + 6-digit PIN and receive direction subtext on mount in default show-qr mode', async () => {
+    mockStartSession.mockResolvedValue({
+      sessionId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      pin: '111222',
+      qrUri: 'lotus-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
+      manualCode: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-111222',
+      expiresInSecs: 120,
+    })
+    mockReceiveOverRelay.mockImplementation(() => new Promise(() => undefined))
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-receive-qr-panel"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
+      false,
+    )
+    expect(
+      wrapper.get('[data-test="pair-direction-receive"]').text(),
+    ).toContain('Receive account onto this device from your signed-in device')
+    expect(
+      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
+    ).toBe(enUS.pairDevice.directionReceiveSubtext)
+    expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('111 222')
+    expect(wrapper.findAll('main main')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('supports switching to scan / enter code mode and rejects receiver-hosted QR codes', async () => {
     mockStartSession.mockResolvedValue({
       sessionId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       pin: '111222',
@@ -356,17 +343,38 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     await flushPromises()
 
     await wrapper
-      .get('[data-test="pair-receive-switch-to-qr"]')
+      .get('[data-test="pair-receive-switch-to-scan"]')
       .trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[data-test="pair-receive-qr-panel"]').exists()).toBe(
+    expect(wrapper.find('[data-test="pair-receive-scan-panel"]').exists()).toBe(
       true,
+    )
+    expect(wrapper.find('[data-test="pair-receive-qr-panel"]').exists()).toBe(
+      false,
     )
     expect(
       wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
-    ).toBe(enUS.pairDevice.directionReceiveSubtext)
-    expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('111 222')
+    ).toBe(enUS.pairDevice.directionReceiveScanSubtext)
+    expect(
+      wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
+    ).toContain('Settings → Pair / Add Device')
+
+    // Entering a receiver-hosted (m=r) QR code is immediately rejected with a directional error.
+    mockReceiveOverRelay.mockClear()
+    const sid = 'cccccccccccccccccccccccccccccccc'
+    await wrapper
+      .get('[data-test="pair-receive-manual-code-input"]')
+      .setValue(`lotus-pair:v1?s=${sid}&p=654321&m=r`)
+    await wrapper
+      .get('[data-test="pair-receive-manual-form"]')
+      .trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="pair-receive-error"]').text()).toBe(
+      enUS.pairDevice.wrongDirectionReceiveQr,
+    )
+    expect(mockReceiveOverRelay).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
