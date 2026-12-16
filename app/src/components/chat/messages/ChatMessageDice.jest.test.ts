@@ -137,9 +137,9 @@ const TEST_FLOOR = 25n * 10n ** 15n
 /** The floor in the lab on 2026-10-26: ten transfers at 102 gwei, 0.02142 MONT. */
 const LAB_FLOOR = 10n * 21_000n * 102_000_000_000n
 
-function mountCard(item: SatoshiDiceItem, floorWei: bigint = TEST_FLOOR) {
+function mountCard(item: SatoshiDiceItem, floorWei: bigint = TEST_FLOOR, offerNetwork = 'monad-testnet') {
   return mount(ChatMessageDice, {
-    props: { item, address: '0x123', offerNetwork: 'monad-testnet' },
+    props: { item, address: '0x123', offerNetwork },
     global: {
       stubs: quasarStubs,
       mocks: { $t: t },
@@ -459,8 +459,10 @@ describe('ChatMessageDice.vue', () => {
       { outbound: false, item: result, paid: payout },
     )
     store.activeConversation.messages[1].stampNetwork = 'lotus-testnet'
-    const line = mountCard(result).get('[data-testid="dice-payout"]')
+    const line = mountCard(result, TEST_FLOOR, 'lotus-testnet').get('[data-testid="dice-payout"]')
     expect(line.text()).toContain('not been paid in full')
+    expect(line.text()).toContain('MONT')
+    expect(line.text()).not.toContain('tXPI')
     expect(line.classes()).not.toContain('text-positive')
   })
 

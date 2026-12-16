@@ -76,6 +76,8 @@ describe('blackjack-hand wire bytes', () => {
     }
     expect(soleHandItem([offer, older])?.paymentNetwork).toBe('lotus-testnet')
     expect(soleHandItem([offer, decoded.item, older])).toBeUndefined()
+    const malformed = { type: 'unsupported', itemType: STAMP_OFFER_NETWORK }
+    expect(soleHandItem([offer, malformed])).toBeUndefined()
     expect(soleHandItem([offer, decoded.item, decoded.item])).toBeUndefined()
   })
 

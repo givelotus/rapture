@@ -564,20 +564,22 @@ export default defineComponent({
       const owed = BigInt(this.item.payoutWei ?? '0')
       if (this.item.action !== 'result' || owed <= 0n || this.outbound)
         return null
-      if (!this.offerNetwork) return null
-      const result = chatGameItems('dice', this.address).find(
-          entry =>
-            !entry.outbound &&
-            entry.item.action === 'result' &&
-            entry.item.rollId === this.item.rollId,
-        )
-      const sameNetwork = result?.paidNetwork === this.offerNetwork &&
-        (!this.myBet || this.myBet.offerNetwork === this.offerNetwork)
+      const items = chatGameItems('dice', this.address)
+      const wager = items.find(entry =>
+        entry.outbound && entry.item.action === 'roll' &&
+        entry.item.rollId === this.item.rollId
+      )
+      const result = items.find(entry =>
+        !entry.outbound && entry.item === this.item
+      )
+      const network = wager ? wager.offerNetwork : this.offerNetwork
+      const sameNetwork = !!network && result?.paidNetwork === network &&
+        this.offerNetwork === network
       return payoutView(
         owed,
         sameNetwork ? result?.stampValueWei ?? 0n : 0n,
         sameNetwork ? this.payoutReceipt : undefined,
-        this.formatOfferAmount,
+        network,
       )
     },
     /** A terminal game answer, separate from any payment or refund settlement. */

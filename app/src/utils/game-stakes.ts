@@ -8,6 +8,7 @@ import {
   stakeMinimumWei,
 } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import type { StampReceipt } from '../composables/useStampReceipt'
+import { formatDisplayAmount, registryAmountAdapter } from './chain-amount'
 
 /** What a game card provides to read the payment floor: the wallet's `minimumStamp` for the
  * chain the conversation is on, as Chat.vue last read it (zero while it is not known). */
@@ -53,14 +54,16 @@ export function payoutView(
   owedWei: bigint,
   carriedWei: bigint,
   receipt: StampReceipt | undefined,
-  format: (amount: bigint) => string,
-): PayoutView {
+  network: string | undefined,
+): PayoutView | null {
+  const currency = network ? registryAmountAdapter(network) : undefined
+  if (!currency) return null
   const landed =
     receipt?.status === 'received' ? receipt.receivedWei : undefined
   const shown = landed ?? carriedWei
   return {
-    amount: format(owedWei),
-    carried: format(shown),
+    amount: formatDisplayAmount(currency, owedWei),
+    carried: formatDisplayAmount(currency, shown),
     short: shown < owedWei,
     verified: landed !== undefined && landed >= owedWei,
   }

@@ -626,20 +626,22 @@ export default defineComponent({
         this.item.outcome,
       )
       if (owed <= 0n) return null
-      if (!this.offerNetwork) return null
-      const result = chatGameItems('rps', this.address).find(
-          entry =>
-            !entry.outbound &&
-            entry.item.action === 'resolve' &&
-            entry.item.matchId === this.item.matchId,
-        )
-      const sameNetwork = result?.paidNetwork === this.offerNetwork &&
-        (!this.mineEntry || this.mineEntry.offerNetwork === this.offerNetwork)
+      const items = chatGameItems('rps', this.address)
+      const wager = items.find(entry =>
+        entry.outbound && entry.item.action === 'move' &&
+        entry.item.matchId === this.item.matchId
+      )
+      const result = items.find(entry =>
+        !entry.outbound && entry.item === this.item
+      )
+      const network = wager ? wager.offerNetwork : this.offerNetwork
+      const sameNetwork = !!network && result?.paidNetwork === network &&
+        this.offerNetwork === network
       return payoutView(
         owed,
         sameNetwork ? result?.stampValueWei ?? 0n : 0n,
         sameNetwork ? this.payoutReceipt : undefined,
-        this.formatOfferAmount,
+        network,
       )
     },
     /** The player's own move, while the bot has not answered it: how long it has waited. */
