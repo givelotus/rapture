@@ -246,6 +246,24 @@ describe('PairDevice (signed-in sender flow)', () => {
     expect(mockBackup).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('pre-fills and opens confirmation card when ?code= query param is provided without touching custody', async () => {
+    const sid = '0123456789abcdef0123456789abcdef'
+    mockRoute.query = {
+      code: `lotus-pair:v1?s=${sid}&p=482910&m=r&r=https%3A%2F%2Frelay.signet.mx`,
+    }
+
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="pair-confirm-pin"]').text()).toBe('482 910')
+    expect(mockBackup).not.toHaveBeenCalled()
+    expect(mockSendOverRelay).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
 })
 
 describe('PairDeviceReceive (logged-out new device flow)', () => {
@@ -323,6 +341,18 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
       wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
     ).toBe(enUS.pairDevice.directionReceiveSubtext)
     expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('111 222')
+    expect(
+      wrapper.find('[data-test="pair-receive-copy-link-btn"]').exists(),
+    ).toBe(true)
+    await wrapper
+      .get('[data-test="pair-receive-copy-link-btn"]')
+      .trigger('click')
+    await flushPromises()
+    expect(mockCopyToClipboard).toHaveBeenCalledWith(
+      `https://signet.mx/#/pair-device?code=${encodeURIComponent(
+        'lotus-pair:v1?s=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&p=111222&m=r',
+      )}`,
+    )
     expect(wrapper.findAll('main main')).toHaveLength(0)
     wrapper.unmount()
   })
