@@ -180,20 +180,53 @@
                 </div>
 
                 <UiSeparator class="pair-section-separator" />
-                <UiButton
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  icon="qr_code_scanner"
-                  :disabled="restoring"
-                  :label="$t('pairDevice.switchToScanOrEnter')"
-                  data-test="pair-receive-switch-to-scan"
-                  @click="switchMode('scan')"
-                />
+                <div class="pair-card-footer-actions">
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="qr_code_scanner"
+                    :disabled="restoring"
+                    :label="$t('pairDevice.switchToScanOrEnter')"
+                    data-test="pair-receive-switch-to-scan"
+                    @click="switchMode('scan')"
+                  />
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="settings_backup_restore"
+                    :label="$t('pairDevice.restoreBackupLink')"
+                    :disabled="restoring"
+                    :to="{
+                      path: '/setup',
+                      query: {
+                        mode: 'restore',
+                        ...(onboardingReturn
+                          ? { returnTo: onboardingReturn }
+                          : {}),
+                      },
+                    }"
+                    data-test="pair-receive-restore-backup"
+                  />
+                  <UiButton
+                    v-if="extensionSyncAvailable"
+                    flat
+                    dense
+                    no-caps
+                    color="secondary"
+                    icon="extension"
+                    :label="$t('pairDevice.extensionSyncLink')"
+                    :disabled="restoring"
+                    to="/account-sync/receive"
+                    data-test="pair-receive-extension-link"
+                  />
+                </div>
               </UiCard>
 
-              <!-- Default mode: Scan QR or enter pairing code directly while logged out -->
+              <!-- Secondary mode: Scan QR or enter pairing code directly while logged out -->
               <UiCard
                 v-else
                 flat
@@ -256,17 +289,50 @@
                 </form>
 
                 <UiSeparator class="pair-section-separator" />
-                <UiButton
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  icon="qr_code_2"
-                  :disabled="restoring"
-                  :label="$t('pairDevice.switchToShowQr')"
-                  data-test="pair-receive-switch-to-qr"
-                  @click="switchMode('show-qr')"
-                />
+                <div class="pair-card-footer-actions">
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="qr_code_2"
+                    :disabled="restoring"
+                    :label="$t('pairDevice.switchToShowQr')"
+                    data-test="pair-receive-switch-to-qr"
+                    @click="switchMode('show-qr')"
+                  />
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="settings_backup_restore"
+                    :label="$t('pairDevice.restoreBackupLink')"
+                    :disabled="restoring"
+                    :to="{
+                      path: '/setup',
+                      query: {
+                        mode: 'restore',
+                        ...(onboardingReturn
+                          ? { returnTo: onboardingReturn }
+                          : {}),
+                      },
+                    }"
+                    data-test="pair-receive-restore-backup"
+                  />
+                  <UiButton
+                    v-if="extensionSyncAvailable"
+                    flat
+                    dense
+                    no-caps
+                    color="secondary"
+                    icon="extension"
+                    :label="$t('pairDevice.extensionSyncLink')"
+                    :disabled="restoring"
+                    to="/account-sync/receive"
+                    data-test="pair-receive-extension-link"
+                  />
+                </div>
               </UiCard>
             </template>
 
@@ -278,36 +344,6 @@
             >
               {{ errorMessage }}
             </p>
-
-            <div class="row q-gutter-sm q-mt-md">
-              <UiButton
-                v-if="canReceive"
-                flat
-                no-caps
-                color="primary"
-                :label="$t('pairDevice.restoreBackupLink')"
-                :disabled="restoring"
-                :to="{
-                  path: '/setup',
-                  query: {
-                    mode: 'restore',
-                    ...(onboardingReturn ? { returnTo: onboardingReturn } : {}),
-                  },
-                }"
-                data-test="pair-receive-restore-backup"
-              />
-              <UiButton
-                v-if="canReceive && extensionSyncAvailable"
-                flat
-                no-caps
-                color="secondary"
-                icon="extension"
-                :label="$t('pairDevice.extensionSyncLink')"
-                :disabled="restoring"
-                to="/account-sync/receive"
-                data-test="pair-receive-extension-link"
-              />
-            </div>
           </template>
         </div>
       </UiPage>
@@ -634,6 +670,13 @@ onBeforeUnmount(() => {
 }
 .pair-section-separator {
   margin: 20px 0;
+}
+.pair-card-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
 .pair-pin-display {
   display: block;
