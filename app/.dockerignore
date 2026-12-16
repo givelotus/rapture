@@ -3,7 +3,6 @@
 # yarn.lock ./` / `COPY . .` steps (a `**/*` ignore would have excluded them entirely from the
 # build context).
 node_modules
-.quasar
 dist
 .git
 .devcontainer

@@ -34,7 +34,7 @@ function httpUrl(value) {
   }
 }
 
-/** The relay the dev server forwards to, from the environment `quasar dev` was started in. */
+/** The relay the dev server forwards to, from the environment `yarn dev:browser` was started in. */
 function relayProxyTarget(env) {
   const port = Number(env.FRANK_DEMO_RELAY_PORT)
   if (Number.isInteger(port) && port > 0 && port < 65536) {
@@ -49,7 +49,7 @@ function relayProxyTarget(env) {
 
 /** The `devServer.proxy` entries for the relay's routes. */
 function relayDevProxy(env, configEnv = {}) {
-  // Quasar exposes dotenv values to this config as import.meta.env, not process.env.
+  // legacy UI exposes dotenv values to this config as import.meta.env, not process.env.
   // Explicit shell settings retain precedence over the file-backed configuration.
   const target = relayProxyTarget({ ...configEnv, ...env })
   return Object.fromEntries(

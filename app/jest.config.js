@@ -124,7 +124,7 @@ module.exports = {
     '^@brand-hero-logo$': '<rootDir>/src/assets/stamp-icon.png',
     '^@brand-sidebar-logo$': '<rootDir>/src/assets/stamp-icon.png',
     // Locally-committed stub (see test/jest/utils/stub.css) rather than pulling in
-    // @quasar/quasar-app-extension-testing-unit-jest just for a css stub; jest-transform-stub
+    // the legacy test-extension package just for a css stub; jest-transform-stub
     // below turns any matched css/asset file into a stub module anyway.
     '.*css$': '<rootDir>/test/jest/utils/stub.css',
     // Ticket #54: same substitution as @frank/wallet's own jest.config.js (see that file's
@@ -144,7 +144,7 @@ module.exports = {
       'ts-jest',
       {
         // isolatedModules (transpile-only, no cross-file type-checking) is set in
-        // tsconfig.jest.json - matches the official Quasar testing extension's own default,
+        // tsconfig.jest.json - matches the official legacy testing extension's own default,
         // keeps jest fast, and avoids ts-jest's Program-wide type inference disagreeing with
         // mocked types (e.g. jest.fn()'s inferred return type vs. the mocked interface) in ways
         // plain `tsc`/eslint's type-aware rules don't flag.
@@ -152,7 +152,7 @@ module.exports = {
       },
     ],
     // @vue/vue3-jest (Vue 3 + jest 29 compatible) replaces the old Vue2-era 'vue-jest'
-    // package, which this app (Vue 3 / Quasar 2) was never actually compatible with.
+    // package, which this app (Vue 3) was never actually compatible with.
     // Wraps @vue/vue3-jest, only adding an `import.meta.url` rewrite (see the file).
     '.*\\.vue$': '<rootDir>/test/jest/vue-import-meta-transform.js',
     '.+\\.(css|styl|less|sass|scss|svg|png|jpg|ttf|woff|woff2)$':
@@ -164,8 +164,8 @@ module.exports = {
   // added later if Vue3 snapshot tests need prettier output.
   testPathIgnorePatterns: [
     '/node_modules/',
-    // Legacy Quasar-CLI (Vue2 / Quasar1) demo scaffolding, never updated for this app's actual
-    // Vue3/Quasar2 stack (uses @vue/test-utils v1 APIs like `createLocalVue` and the old v2.x
+    // Legacy CLI (Vue2) demo scaffolding, never updated for this app's actual
+    // Vue3 stack (uses @vue/test-utils v1 APIs like `createLocalVue` and the old v2.x
     // `mountFactory` export, neither of which exist/work with the installed Vue3 toolchain).
     // Tracked separately from ticket #28 (installing jest infra); rewriting them is new test
     // authorship, out of scope here.
