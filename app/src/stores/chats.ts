@@ -7,6 +7,7 @@ import {
   createOutgoingRecovery,
   type OutgoingRecoveryPorts,
 } from '../messaging/outgoing-recovery'
+import { getActiveStampNetwork } from '../composables/useStampCurrency'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
 import {
   isSilentActionOnlyMessage,
@@ -4593,6 +4594,11 @@ export const useChatStore = defineStore('chats', {
       assertConversationPeer(conv, displayAddress)
       if (conv.address === conv.id) conv.address = displayAddress
 
+      const resolvedStampNetwork =
+        stampNetwork ??
+        (stampValue !== undefined && stampValue > 0n
+          ? getActiveStampNetwork()
+          : undefined)
       const timestamp = Date.now()
       const pendingMessageId = operationId ?? nextPendingMessageId(timestamp)
       if (operationId) {
@@ -4608,8 +4614,8 @@ export const useChatStore = defineStore('chats', {
             ) ||
             JSON.stringify(existing.items) !== JSON.stringify(items) ||
             existing.stampValueWei !== (stampValue ?? 0n) ||
-            (stampNetwork !== undefined &&
-              existing.stampNetwork !== stampNetwork)
+            (resolvedStampNetwork !== undefined &&
+              existing.stampNetwork !== resolvedStampNetwork)
           )
             throw new Error('Outgoing operation intent mismatch')
           if (existing.status === 'confirmed')
@@ -4632,7 +4638,9 @@ export const useChatStore = defineStore('chats', {
         items,
         outpoints: [],
         stampValueWei: stampValue,
-        ...(stampNetwork === undefined ? {} : { stampNetwork }),
+        ...(resolvedStampNetwork === undefined
+          ? {}
+          : { stampNetwork: resolvedStampNetwork }),
         ...(stampIsDeliveryFee === true &&
         stampValue !== undefined &&
         !financialOperations?.length
@@ -4762,6 +4770,9 @@ export const useChatStore = defineStore('chats', {
             items,
             outpoints: [],
             stampValueWei: stampValue,
+            ...(stampValue > 0n
+              ? { stampNetwork: getActiveStampNetwork() }
+              : {}),
             sealedMessageId: messageId,
             applicationAuthorization: input.applicationAuthorization,
             status: held?.paid ? 'payment-pending' : 'pending',
@@ -5081,6 +5092,8 @@ export const useChatStore = defineStore('chats', {
       const { items, senderAddress, serverTime } = message
       const value = stampValueWei ?? message.stampValueWei
       const payments = stampPayments ?? message.stampPayments
+      const resolvedStampNetwork =
+        payments?.find(p => p.network)?.network ?? message.stampNetwork
       const conversation = message.conversationId
         ? this.conversations[message.conversationId]
         : undefined
@@ -5096,6 +5109,9 @@ export const useChatStore = defineStore('chats', {
         items,
         outpoints: [],
         stampValueWei: value,
+        ...(resolvedStampNetwork === undefined
+          ? {}
+          : { stampNetwork: resolvedStampNetwork }),
         stampIsDeliveryFee: message.stampIsDeliveryFee,
         stampPayments: payments,
         status: 'confirmed',
