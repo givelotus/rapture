@@ -424,7 +424,7 @@ const t = useTranslate()
 const router = useRouter()
 const profile = useProfileStore()
 
-const mode = ref<'scan' | 'show-qr'>('show-qr')
+const mode = ref<'scan' | 'show-qr'>('scan')
 const manualCode = ref('')
 const manualPin = ref('')
 const pendingTarget = ref<ParsedPairingCode | null>(null)
