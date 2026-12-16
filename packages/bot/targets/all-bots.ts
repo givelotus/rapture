@@ -23,9 +23,7 @@ import {
   RpsBot,
   SatoshiDiceBot,
   PokerBot,
-  POKER_LOTUS_DEFAULT_BUY_IN_ATOMS,
   LiarsDiceBot,
-  LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS,
 } from "../src/bots";
 import {
   DEFAULT_CATALOG_DIR,
@@ -42,8 +40,6 @@ export const LOTUS_BOT_DEFAULTS = {
   rpsMaxWagerAtoms: 10_000_000n, // 10 tXPI
   diceMinWagerAtoms: 10_000n, // 0.01 tXPI
   diceMaxPayoutAtoms: 20_000_000n, // 20 tXPI
-  pokerBuyInAtoms: POKER_LOTUS_DEFAULT_BUY_IN_ATOMS, // 0.1 tXPI
-  liarsDiceBuyInAtoms: LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS, // 0.1 tXPI
   vendorMinPriceAtoms: 10_000n, // 0.01 tXPI
 } as const;
 
@@ -110,14 +106,12 @@ export function createBotFactories(
     poker: () =>
       new PokerBot({
         defaultBuyInWei:
-          optionalWei("POKER_BOT_BUY_IN_WEI") ??
-          (lotus ? LOTUS_BOT_DEFAULTS.pokerBuyInAtoms : undefined),
+          optionalWei("POKER_BOT_BUY_IN_WEI"),
       }),
     "liars-dice": () =>
       new LiarsDiceBot({
         defaultBuyInWei:
-          optionalWei("LIARS_DICE_BOT_BUY_IN_WEI") ??
-          (lotus ? LOTUS_BOT_DEFAULTS.liarsDiceBuyInAtoms : undefined),
+          optionalWei("LIARS_DICE_BOT_BUY_IN_WEI"),
       }),
   };
 }

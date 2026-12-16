@@ -1270,6 +1270,7 @@ export interface Message {
   /** Transaction details backing a message's stamp payment. */
   stampPayments?: Array<{
     network?: string;
+    vout?: number;
     txHash: string;
     destinationAddress: string;
     valueWei: bigint;

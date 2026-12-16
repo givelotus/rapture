@@ -48,6 +48,7 @@ import {
   tablePool,
   seatRefusalText,
   settlementText,
+  tableEscrowAmounts,
   tableEscrowItemTerms,
   type TableEscrowBook,
   type TableEscrowRecord,
@@ -59,7 +60,6 @@ import {
   DEFAULT_GAMES_TOPIC,
 } from "./table-announcements";
 
-export const LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS = 100_000n; // 0.1 tXPI
 export type LiarsDiceTableEscrowRecord = TableEscrowRecord;
 export type { TableEscrowRecord };
 const LIARS_DICE_PROFILE = botProfileSpec("liars-dice");
@@ -91,11 +91,8 @@ export class LiarsDiceBot implements FrankBotDefinition {
     this.defaultBuyInWei = options.defaultBuyInWei;
   }
 
-  private buyInFor(ctx: BotContext): bigint {
-    if (this.defaultBuyInWei !== undefined) return this.defaultBuyInWei;
-    return ctx.decimals === 6
-      ? LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS
-      : DEFAULT_BUY_IN_WEI;
+  private buyIn(): bigint {
+    return this.defaultBuyInWei ?? DEFAULT_BUY_IN_WEI;
   }
 
   getTableEscrow(tableId: string): Readonly<LiarsDiceTableEscrowRecord> | undefined {
@@ -352,11 +349,16 @@ export class LiarsDiceBot implements FrankBotDefinition {
     if (cmd === "/table" || cmd === "/create" || cmd === "/join") {
       const sub = cmd === "/table" ? parts[1]?.toLowerCase() : cmd.slice(1);
       if (sub === "create") {
+        const currency = tableEscrowAmounts(ctx);
+        if (!currency) {
+          await msgCtx.reply([{ type: "text", text: "A wallet that supports table buy-ins is unavailable." }]);
+          return;
+        }
         const buyInStr = parts[cmd === "/table" ? 2 : 1];
-        let buyInWei = this.buyInFor(ctx);
+        let buyInWei = this.buyIn();
         if (buyInStr) {
           try {
-            buyInWei = ctx.parseAmount(buyInStr);
+            buyInWei = currency.parseAmount(buyInStr);
           } catch {
             // Keep default
           }
@@ -383,7 +385,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
         await msgCtx.reply([
           {
             type: "text",
-            text: `🎲 Table **${tableId}** created! Buy-in: ${ctx.formatAmount(buyInWei)}. Joined: 0/${game.maxPlayers}. Join from the app: it locks your buy-in, then sits you down.`,
+            text: `🎲 Table **${tableId}** created! Buy-in: ${currency.formatAmount(buyInWei)}. Joined: 0/${game.maxPlayers}. Join from the app: it locks your buy-in, then sits you down.`,
           },
           item,
         ]);
@@ -396,7 +398,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
             gameType: "liars-dice",
             tableId,
             hostAddress: sender,
-            buyInAmount: ctx.formatAmount(buyInWei),
+            buyInAmount: currency.formatAmount(buyInWei),
             currentPlayers: game.players.length,
             maxPlayers: game.maxPlayers,
             botAddress: ctx.address,
@@ -561,7 +563,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
       }
 
       if (game.status === "resolved") {
-        msg += `\n\n🏆 **GAME OVER!** Winner: ${game.winnerAddress?.slice(0, 8)}! Pot: ${ctx.formatAmount(game.potWei)}.`;
+        msg += `\n\n🏆 **GAME OVER!** Winner: ${game.winnerAddress?.slice(0, 8)}! Pot: ${tableEscrowAmounts(ctx)?.formatAmount(game.potWei) ?? "unavailable"}.`;
         if (ended.settlement) {
           msg += `\n${settlementText(ended.settlement, ctx)}`;
         }
@@ -588,7 +590,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
       await msgCtx.reply([
         {
           type: "text",
-          text: `📊 Table ${game.tableId} | Round ${game.roundNumber} | Pot: ${ctx.formatAmount(game.potWei)} | Players: ${game.players.length}`,
+          text: `📊 Table ${game.tableId} | Round ${game.roundNumber} | Pot: ${tableEscrowAmounts(ctx)?.formatAmount(game.potWei) ?? "unavailable"} | Players: ${game.players.length}`,
         },
         item,
       ]);

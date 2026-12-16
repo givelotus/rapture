@@ -39,7 +39,7 @@
         <strong>{{ item.target }}</strong
         >.
       </div>
-      <div v-if="dealerStep" class="row q-gutter-xs q-mt-xs">
+      <div v-if="dealerStep && (dealerStep.payWei === 0n || canPayOffer)" class="row q-gutter-xs q-mt-xs">
         <UiButton
           v-if="dealerStep.payWei > 0n"
           no-caps
@@ -214,41 +214,46 @@
             />
           </div>
 
-          <div class="text-body2 text-weight-medium q-mb-xs">2. Stake:</div>
-          <div class="row q-gutter-xs items-center q-mb-xs">
-            <UiButton
-              v-for="chip in wagerChips"
-              :key="chip.value"
-              no-caps
-              :outline="stakeText !== chip.value"
-              color="primary"
-              :label="chip.value ? chip.label : $t('gameFairness.dicePractice')"
-              :data-testid="`dice-chip-${chip.value || 'free'}`"
-              @click="stakeText = chip.value"
+          <template v-if="canPayOffer">
+            <div class="text-body2 text-weight-medium q-mb-xs">2. Stake:</div>
+            <div class="row q-gutter-xs items-center q-mb-xs">
+              <UiButton
+                v-for="chip in wagerChips"
+                :key="chip.value"
+                no-caps
+                :outline="stakeText !== chip.value"
+                color="primary"
+                :label="chip.value ? chip.label : $t('gameFairness.dicePractice')"
+                :data-testid="`dice-chip-${chip.value || 'free'}`"
+                @click="stakeText = chip.value"
+              />
+            </div>
+
+            <UiInput
+              v-model="stakeText"
+              outlined
+              label="Stake"
+              :suffix="unit"
+              inputmode="decimal"
+              class="q-mb-xs"
+              data-testid="dice-wager-input"
+              style="max-width: 220px"
             />
-          </div>
 
-          <UiInput
-            v-model="stakeText"
-            outlined
-            label="Stake"
-            :suffix="unit"
-            inputmode="decimal"
-            class="q-mb-xs"
-            data-testid="dice-wager-input"
-            style="max-width: 220px"
-          />
-
-          <div
-            v-if="minimumStake > 0n"
-            class="text-body2 dice-muted q-mb-xs"
-            data-testid="dice-stake-minimum"
-          >
-            {{
-              $t('gameFairness.stakeMinimum', {
-                amount: displayMon(minimumStake.toString()),
-              })
-            }}
+            <div
+              v-if="minimumStake > 0n"
+              class="text-body2 dice-muted q-mb-xs"
+              data-testid="dice-stake-minimum"
+            >
+              {{
+                $t('gameFairness.stakeMinimum', {
+                  amount: displayMon(minimumStake.toString()),
+                })
+              }}
+            </div>
+          </template>
+          <div v-else class="text-body2 dice-muted q-mb-xs">
+            {{ $t('gameFairness.offerNetworkUnavailable') }}
           </div>
           <div
             v-if="practice"
@@ -305,7 +310,7 @@
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
 import type { SatoshiDiceItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampOffer } from '../../../composables/useStampOffer'
 import {
   DICE_DEFAULT_TARGET,
   diceMultiplier,
@@ -350,6 +355,7 @@ export default defineComponent({
   name: 'ChatMessageDice',
   components: { UiBadge, UiBanner, UiButton, UiIcon, UiInput, UiSeparator },
   props: {
+    offerNetwork: { type: String, default: undefined },
     item: {
       type: Object as PropType<SatoshiDiceItem>,
       required: true,
@@ -368,16 +374,18 @@ export default defineComponent({
     // The bot's result message carries the payout as its stamp: verified by the same wallet
     // evidence the message footer shows (`useStampReceipt`), not by what the message says.
     const payoutReceipt = useStampReceipt(() => {
-      if (props.item.action !== 'result' || props.outbound) return undefined
+      if (props.outbound || (props.item.action !== 'result' && props.item.action !== 'roll'))
+        return undefined
       const entry = chatGameItems('dice', props.address).find(
         other =>
           !other.outbound &&
-          other.item.action === 'result' &&
-          other.item.rollId === props.item.rollId,
+          other.item === props.item &&
+          other.item.rollId === props.item.rollId &&
+          !!props.offerNetwork && other.paidNetwork === props.offerNetwork,
       )
       return entry && { ...entry, outbound: false }
     })
-    return { payoutReceipt }
+    return { payoutReceipt, ...useStampOffer(() => props.offerNetwork) }
   },
   inject: {
     /** The wallet's payment floor for this chain (`PAYMENT_FLOOR_INJECTION`), zero if unknown. */
@@ -414,6 +422,7 @@ export default defineComponent({
     /** The smallest stake the table takes: twice the payment floor (`stakeMinimumWei`, the rule
      * the bot enforces). Zero while the floor is not known. */
     minimumStake(): bigint {
+      if (!this.canPayOffer) return 0n
       return stakeMinimumWei(
         (this.paymentFloorWei as unknown as () => bigint)(),
       )
@@ -425,7 +434,7 @@ export default defineComponent({
         ...stakeChipsWei(
           (this.paymentFloorWei as unknown as () => bigint)(),
         ).map(wei => {
-          const value = activeChain.toDisplayAmount(wei)
+          const value = this.stampCurrency.toDisplayAmount(wei)
           return { label: value, value }
         }),
       ]
@@ -435,7 +444,7 @@ export default defineComponent({
       get(): string {
         if (this.wagerInput !== null) return this.wagerInput
         return this.minimumStake > 0n
-          ? activeChain.toDisplayAmount(this.minimumStake)
+          ? this.stampCurrency.toDisplayAmount(this.minimumStake)
           : ''
       },
       set(value: string) {
@@ -443,12 +452,10 @@ export default defineComponent({
       },
     },
     practice(): boolean {
-      return (
-        parseWager(this.stakeText, a => activeChain.fromDisplayAmount(a)) === 0n
-      )
+      return this.wagerWei === 0n
     },
     unit(): string {
-      return activeChain.unit
+      return this.stampCurrency.unit
     },
     /** Whether this `roll` item was sent by the peer against a roll we offered. */
     isPeerRoll(): boolean {
@@ -472,12 +479,28 @@ export default defineComponent({
       if (this.item.action !== 'roll' || !this.item.rollId) return undefined
       const messages = (useChatStore().activeConversation?.messages ??
         []) as readonly P2pGameChatMessage[]
-      return dealerDiceStepForRoll(
+      const step = dealerDiceStepForRoll(
         messages,
         'self',
         this.address,
         this.item.rollId,
       )
+      if (!step || step.wagerWei === 0n) return step
+      const original = chatGameItems('dice', this.address).find(entry =>
+        entry.outbound && ((entry.item.action === 'table' && entry.item.rollId === this.item.rollId) ||
+          (entry.item.action === 'result' && entry.item.nextRollId === this.item.rollId)),
+      )
+      const payment = chatGameItems('dice', this.address).find(entry =>
+        !entry.outbound && entry.item.action === 'roll' && entry.item.rollId === this.item.rollId,
+      )
+      return this.offerNetwork &&
+        original?.offerNetwork === this.offerNetwork &&
+        payment?.item === this.item &&
+        payment.paidNetwork === this.offerNetwork &&
+        this.payoutReceipt?.status === 'received' &&
+        this.payoutReceipt.receivedWei >= step.wagerWei
+        ? step
+        : undefined
     },
     /** The roll this card lets the player bet on: the one the bot committed to in this item. */
     offer(): { rollId: string; commitment: string } | undefined {
@@ -541,14 +564,23 @@ export default defineComponent({
       const owed = BigInt(this.item.payoutWei ?? '0')
       if (this.item.action !== 'result' || owed <= 0n || this.outbound)
         return null
-      const carried =
-        chatGameItems('dice', this.address).find(
-          entry =>
-            !entry.outbound &&
-            entry.item.action === 'result' &&
-            entry.item.rollId === this.item.rollId,
-        )?.stampValueWei ?? 0n
-      return payoutView(owed, carried, this.payoutReceipt)
+      const items = chatGameItems('dice', this.address)
+      const wager = items.find(entry =>
+        entry.outbound && entry.item.action === 'roll' &&
+        entry.item.rollId === this.item.rollId
+      )
+      const result = items.find(entry =>
+        !entry.outbound && entry.item === this.item
+      )
+      const network = wager ? wager.offerNetwork : this.offerNetwork
+      const sameNetwork = !!network && result?.paidNetwork === network &&
+        this.offerNetwork === network
+      return payoutView(
+        owed,
+        sameNetwork ? result?.stampValueWei ?? 0n : 0n,
+        sameNetwork ? this.payoutReceipt : undefined,
+        network,
+      )
     },
     /** A terminal game answer, separate from any payment or refund settlement. */
     rejection(): SatoshiDiceItem | undefined {
@@ -590,12 +622,13 @@ export default defineComponent({
     },
     estimatedPayout(): string {
       return formatDisplayAmount(
-        activeChain,
+        this.stampCurrency,
         dicePayoutWei(this.wagerWei ?? 0n, this.target),
       )
     },
     wagerWei(): bigint | undefined {
-      return parseWager(this.stakeText, a => activeChain.fromDisplayAmount(a))
+      if (!this.canPayOffer) return 0n
+      return parseWager(this.stakeText, a => this.stampCurrency.fromDisplayAmount(a))
     },
     /** The most one roll on this offer pays, as the bot stated it with the offer; unknown for
      * an offer that did not state it. */
@@ -625,13 +658,14 @@ export default defineComponent({
         : ''
     },
   },
+  watch: {
+    'stampCurrency.chainIdentifier'() {
+      this.wagerInput = null
+    },
+  },
   methods: {
     displayMon(weiString?: string): string {
-      try {
-        return formatDisplayAmount(activeChain, BigInt(weiString ?? '0'))
-      } catch {
-        return formatDisplayAmount(activeChain, 0n)
-      }
+      return this.formatOfferAmount(weiString ?? '0')
     },
     rollDice() {
       if (this.rolling || !this.offer) return
@@ -657,28 +691,32 @@ export default defineComponent({
         items: [bet],
         // The stake is the value of the bet message itself: a practice roll carries no stamp.
         stampValueWei: wager,
+        ...(wager > 0n ? { stampNetwork: this.offerNetwork } : {}),
         settled: () => {
           this.rolling = false
         },
       })
     },
     revealAsDealer() {
-      if (this.rolling || !this.dealerStep) return
+      if (this.rolling || !this.dealerStep ||
+          (this.dealerStep.payWei > 0n && !this.canPayOffer)) return
       this.rolling = true
       this.$emit('sendFollowUp', {
         items: [this.dealerStep.item],
         stampValueWei: this.dealerStep.payWei,
+        ...(this.dealerStep.wagerWei > 0n ? { stampNetwork: this.offerNetwork } : {}),
         settled: () => {
           this.rolling = false
         },
       })
     },
     refundAsDealer() {
-      if (this.rolling || !this.dealerStep) return
+      if (this.rolling || !this.dealerStep || !this.canPayOffer) return
       this.rolling = true
       this.$emit('sendFollowUp', {
         items: [this.dealerStep.refundItem],
         stampValueWei: this.dealerStep.wagerWei,
+        stampNetwork: this.offerNetwork,
         settled: () => {
           this.rolling = false
         },

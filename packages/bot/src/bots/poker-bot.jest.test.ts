@@ -27,6 +27,7 @@ describe("Texas Hold'em Poker Bot Coordinator", () => {
     bot = new PokerBot({ escrows: escrow.book })
     mockBotCtx = {
       ...amountsOf('monad-testnet'),
+      contractCalls: { chainIdentifier: 'monad-testnet' },
       sendMessage: jest.fn(),
       runInBackground: (_what: string, task: () => Promise<unknown>) => void task(),
       state: {

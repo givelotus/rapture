@@ -989,7 +989,7 @@ describe('Chat.vue blackjack challenge', () => {
     })
     expect(network).toMatchObject({
       type: 'application',
-      itemType: 'blackjack-payment-network',
+      itemType: 'stamp-offer-network',
       value: 'monad-testnet',
     })
     expect(loadSeed('0xMe', '0xDealer', item.gameId)).toBeUndefined()

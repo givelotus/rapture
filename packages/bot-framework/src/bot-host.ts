@@ -26,7 +26,6 @@ import {
   loadMonadChainConfigFromEnv,
   lotusStampKeyDeriverOf,
 } from "@frank/wallet/chain/evm-chain";
-import type { ReceivedPayment } from "@frank/wallet/chain";
 import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
 
 import {
@@ -46,6 +45,7 @@ import { splitLongTextItems } from "@frank/wallet/message-item-plugins/text/long
 import { sealedMessageOverLimit } from "@frank/wallet/chain/direct-message-limits";
 import { permanentRefusalReason } from "@frank/wallet/chain/direct-message-refusal";
 import { fundsInPendingSend } from "@frank/wallet/evm-transaction-set-types";
+import { withStampOfferNetwork } from "@frank/wallet/message-item-plugins/stamp-offer-network";
 import { createDefaultMessageItemRegistry } from "@frank/wallet/message-item-plugins/default-registry";
 import { pluginCapabilitiesNotYetAvailable } from "@frank/cashweb/message-items/registry";
 import type {
@@ -71,6 +71,7 @@ import { EVMNonceSequencer } from "./nonce-sequencer";
 import { LevelBotStateStore } from "./state-store";
 import {
   InboundOperationStore,
+  type InboundDispatch,
   inboundIdentity,
   inboundOrder,
   conversationIdentity,
@@ -88,7 +89,8 @@ import { LevelSubscriptionManager } from "./subscription-manager";
 import { BotScheduler } from "./scheduler";
 import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
-  claimBotIncomingLotusStamps,
+  claimStoredBotLotusStamps,
+  storeBotLotusStampProof,
   deriveLotusTreasuryRoot,
   discoverRelayLotusPaymentConfig,
   discoverRelayLotusPaymentStatus,
@@ -109,7 +111,6 @@ const UNMATCHED_WARN_MS = 60_000;
 // Refused records remembered so each is logged once; the oldest is forgotten past this.
 const REFUSED_WARNED_LIMIT = 1024;
 // Claimed incoming Lotus DM stamp receipts remembered per bot; the oldest is evicted past this.
-const LOTUS_RECEIPTS_LIMIT = 1024;
 
 // A reply a handler sends itself and the wallet refused without attempting is sent again on later
 // polls: this many sends in all, then the handler is told it failed. A waiting reply keeps its
@@ -360,7 +361,6 @@ interface ActiveBotInstance {
   lotusStampPayerForNetwork: NonNullable<DirectMessageLotusWallets["lotusStampPayerForNetwork"]>;
   closeLotusRecovery(): Promise<void>;
   /** Claimed incoming Lotus DM stamp receipts keyed by normalized payload digest. */
-  lotusReceipts: Map<string, readonly ReceivedPayment[]>;
 }
 
 interface MailboxRead {
@@ -1005,7 +1005,6 @@ export class FrankBotHost {
 
       // Handler tasks and side tasks of this bot (`runInBackground`): stop waits for all of them.
       const tasks = new Set<Promise<unknown>>();
-      const lotusReceipts = new Map<string, readonly ReceivedPayment[]>();
       const context: BotContext = {
         botId: definition.id,
         address: botAddress,
@@ -1016,16 +1015,9 @@ export class FrankBotHost {
           ? registryChainAmounts(openedLotus.payer.chainIdentifier)
           : chainAmounts(this.chain)),
         checkMessagePayment: async (digest) => {
-          const normalized = digest.replace(/^0x/i, "").toLowerCase();
-          const lotusPayments = lotusReceipts.get(normalized) ?? [];
           if (openedLotus) {
-            return mergeLotusMessagePayment(undefined, lotusPayments);
-          }
-          if (lotusPayments.length > 0) {
-            const base = wallet.checkMessagePayment
-              ? await wallet.checkMessagePayment(digest).catch(() => undefined)
-              : undefined;
-            return mergeLotusMessagePayment(base, lotusPayments);
+            const claimed = await claimStoredBotLotusStamps(state, openedLotus.wallet, digest);
+            return mergeLotusMessagePayment(undefined, claimed);
           }
           if (!wallet.checkMessagePayment)
             throw new Error(
@@ -1366,7 +1358,6 @@ export class FrankBotHost {
         lotus: openedLotus,
         lotusStampPayerForNetwork,
         closeLotusRecovery,
-        lotusReceipts,
         lastActiveMs: Date.now(),
         nextPollMs: 0,
         wakes: 0,
@@ -2338,41 +2329,12 @@ export class FrankBotHost {
           // committed the handler runs, even if stop() landed meanwhile: stop() drains it.
           void this.track(instance, row, async () => {
             if (this.closing) return;
-            // Claim any incoming Lotus v7 DM stealth stamps into this bot's Lotus wallet so
-            // they are verified, credited to this message, and immediately spendable for replies.
-            if (
-              instance.lotus &&
-              match.stampPayments.some((p) => p.network === instance.lotus?.network)
-            ) {
-              try {
-                const claimed = await claimBotIncomingLotusStamps({
-                  lotusWallet: instance.lotus.wallet,
-                  digest: match.identity.digest,
-                  stampSharedPoint: match.stampSharedPoint,
-                  stampPayments: match.stampPayments,
-                });
-                if (claimed.length > 0) {
-                  const key = match.identity.digest
-                    .replace(/^0x/i, "")
-                    .toLowerCase();
-                  if (
-                    !instance.lotusReceipts.has(key) &&
-                    instance.lotusReceipts.size >= LOTUS_RECEIPTS_LIMIT
-                  ) {
-                    const oldest = instance.lotusReceipts.keys().next().value;
-                    if (oldest !== undefined) {
-                      instance.lotusReceipts.delete(oldest);
-                    }
-                  }
-                  instance.lotusReceipts.set(key, claimed);
-                }
-              } catch (claimErr) {
-                console.warn(
-                  `[bot-host] [${id}] Failed claiming incoming Lotus DM stamp for ${match.identity.digest}:`,
-                  claimErr instanceof Error ? claimErr.message : claimErr
-                );
-              }
-            }
+            await storeBotLotusStampProof(
+              instance.state,
+              match.identity.digest,
+              match.stampSharedPoint,
+              match.stampPayments,
+            );
             // What a reply may carry is settled before the handler starts and kept with the
             // row, so a reply owed after a restart is stamped the same.
             const paidWei = await this.confirmedPaidWei(instance, match);
@@ -2482,6 +2444,7 @@ export class FrankBotHost {
       /** The amount is money the bot owes: paid whatever its size. */
       settlement?: boolean;
       messageId?: string;
+      storedItems?: boolean;
       items: MessageItem[];
     },
     linked: () => Promise<void>
@@ -2497,6 +2460,7 @@ export class FrankBotHost {
           {
             stampValueWei: captured.stampValue,
             messageId: captured.messageId,
+            storedItems: captured.storedItems,
             ...(captured.settlement ? { settlement: true } : {}),
           },
           () => {
@@ -2774,6 +2738,18 @@ export class FrankBotHost {
       return undefined;
     }
     try {
+      const attempt = await this.chain.directMessages.attemptOf?.({
+        wallet: instance.wallet,
+        messageId,
+        lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
+      });
+      if (attempt?.paid) {
+        await instance.operations.linkReply(digest, attempt.payloadDigest);
+        return undefined;
+      }
+      const wanted = BigInt(row.reply.stampValue);
+      if (wanted > 0n && this.recoveredReplyValue(instance, row, wanted) === 0n)
+        return "waiting";
       // A long text goes as consecutive text items, the same ones on every send of it.
       const items = outgoingItems([{ type: "text", text }]);
       // Bounded like the poll's other calls: a send that hangs must not hold this peer's lane
@@ -2781,10 +2757,7 @@ export class FrankBotHost {
       // send carries the same message identity, the wallet runs sends one at a time, and it
       // answers the repeat with the first attempt or refuses it while that one is unresolved.
       // Paid only if what it carries is at or above the chain's fee floor right now.
-      const stampValue = await this.atLeastTheFloor(
-        instance,
-        BigInt(row.reply.stampValue)
-      );
+      const stampValue = await this.atLeastTheFloor(instance, wanted);
       await bounded(
         this.chain.directMessages.send({
           wallet: instance.wallet,
@@ -2859,6 +2832,7 @@ export class FrankBotHost {
       const held = await messages.attemptOf?.({
         wallet: instance.wallet,
         messageId,
+        lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
       });
       if (!held?.paid) return undefined;
       const end = await messages.endOf?.({
@@ -2965,7 +2939,21 @@ export class FrankBotHost {
       );
     if (row.replied) await this.finish(instance, digest, false);
     else
-      await this.owe(instance, digest, FAILED_REPLY_TEXT, BigInt(row.paid ?? "0"));
+      await this.owe(instance, digest, FAILED_REPLY_TEXT,
+        this.recoveredReplyValue(instance, row, BigInt(row.paid ?? "0")));
+  }
+
+  private recoveredReplyValue(
+    instance: ActiveBotInstance,
+    row: InboundDispatch,
+    value: bigint,
+  ): bigint {
+    const identityNetwork = instance.operations.owner.chainIdentifier;
+    const paymentNetwork = instance.context.paymentChainIdentifier;
+    if (!paymentNetwork || !row.payments?.length) return 0n;
+    return row.payments.every(payment =>
+      (payment.network ?? identityNetwork) === paymentNetwork
+    ) ? value : 0n;
   }
 
   /** Sends stored replies that are not with the wallet yet. One tracked pass at a time, in
@@ -3225,6 +3213,7 @@ export class FrankBotHost {
           namedAmount: options?.stampValueWei !== undefined,
           ...(options?.settlement ? { settlement: true } : {}),
           messageId: options?.messageId,
+          storedItems: options?.storedItems,
           items: structuredClone(items),
       };
       const reply = (async () => this.sendReply(instance, identity,
@@ -3367,7 +3356,13 @@ export class FrankBotHost {
       wallet,
       recipient: toChainAddress(recipientAddress),
       // A long text goes as consecutive text items; more than a message carries is refused.
-      items: outgoingItems(items),
+      items: outgoingItems(options?.storedItems
+        ? items
+        : withStampOfferNetwork(
+            items,
+            instance.context.paymentChainIdentifier,
+            instance.context.contractCalls?.chainIdentifier,
+          )),
       // Sealed: the relay learns the recipient, not who wrote to them.
       sealedSender: true,
       conversationId:

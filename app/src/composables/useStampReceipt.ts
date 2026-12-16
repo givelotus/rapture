@@ -1,4 +1,8 @@
 import { onBeforeUnmount, ref, type Ref } from 'vue'
+import type { Message } from '@frank/cashweb/types/messages'
+import { LotusWallet } from '@frank/wallet/lotus/wallet'
+import { isLotusPaymentNetwork } from '../accounts/relay-wallet-route'
+import { peekOpenedUtxoWallets } from '../accounts/utxo-wallets'
 import { useMonadWallet } from '../utils/clients'
 import { RECEIVED_PAYMENT_RECHECK_MS } from './useReceivedPayment'
 
@@ -41,6 +45,7 @@ export interface StampedMessage {
   payloadDigest?: string
   stampValueWei?: bigint
   outbound?: boolean
+  stampPayments?: Message['stampPayments']
 }
 
 /** What the wallet saw of a received message's stamp. `received`: on chain, `receivedWei` of
@@ -69,6 +74,38 @@ export function useStampReceipt(
 ): Ref<StampReceipt | undefined> {
   const receipt = ref<StampReceipt | undefined>()
   const noneUntilMs = Date.now() + STAMP_NONE_PATIENCE_MS
+  let lotusCheck: Promise<void> | undefined
+  let disposed = false
+  let verifiedDigest: string | undefined
+
+  async function readLotus(target: StampedMessage, network: string) {
+    const wallet = peekOpenedUtxoWallets().find(opened =>
+      opened.wallet instanceof LotusWallet && opened.wallet.chainIdentifier === network,
+    )?.wallet
+    if (!(wallet instanceof LotusWallet)) return
+    const payments = target.stampPayments ?? []
+    if (!payments.every(payment => payment.network === network)) return
+    let receivedWei = 0n
+    const checked = new Set<string>()
+    for (const payment of payments) {
+      const txid = payment.txHash.replace(/^0x/i, '').toLowerCase()
+      const vout = payment.vout ?? 0
+      const outpoint = `${txid}:${vout}`
+      if (checked.has(outpoint)) continue
+      checked.add(outpoint)
+      if (!await wallet.confirmedStampOutput({
+        branchRoot: payment.destinationAddress.replace(/^0x/i, '').toLowerCase(),
+        txid,
+        vout,
+        value: payment.valueWei,
+      })) return
+      receivedWei += payment.valueWei
+    }
+    if (!disposed && message()?.payloadDigest === target.payloadDigest && receivedWei > 0n) {
+      verifiedDigest = target.payloadDigest
+      receipt.value = { status: 'received', receivedWei }
+    }
+  }
   const read = (): boolean => {
     const target = message()
     if (
@@ -78,6 +115,18 @@ export function useStampReceipt(
       !((target.stampValueWei ?? 0n) > 0n)
     )
       return true
+    const lotusNetwork = target.stampPayments?.find(
+      payment => payment.network && isLotusPaymentNetwork(payment.network),
+    )?.network
+    if (lotusNetwork) {
+      if (target.payloadDigest === verifiedDigest || Date.now() >= noneUntilMs) return true
+      if (!lotusCheck) {
+        lotusCheck = readLotus(target, lotusNetwork).catch(() => undefined).finally(() => {
+          lotusCheck = undefined
+        })
+      }
+      return false
+    }
     let payment:
       | { stampStatus: StampReceipt['status']; stampReceivedWei?: bigint }
       | undefined
@@ -105,6 +154,9 @@ export function useStampReceipt(
     stampWaiters.add(read)
     scheduleStampTick()
   }
-  onBeforeUnmount(() => stampWaiters.delete(read))
+  onBeforeUnmount(() => {
+    disposed = true
+    stampWaiters.delete(read)
+  })
   return receipt
 }

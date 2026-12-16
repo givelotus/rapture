@@ -287,6 +287,7 @@
                       <chat-message-raffle
                         v-else-if="item.type == 'raffle'"
                         :item="item"
+                        :offer-network="offerNetwork"
                         :address="address"
                         @sendFollowUp="handleSendFollowUp"
                       />
@@ -312,6 +313,7 @@
                       <chat-message-rps
                         v-else-if="item.type == 'rps'"
                         :item="item"
+                        :offer-network="offerNetwork"
                         :address="address"
                         :outbound="message.outbound"
                         @sendFollowUp="handleSendFollowUp"
@@ -319,6 +321,7 @@
                       <chat-message-dice
                         v-else-if="item.type == 'dice'"
                         :item="item"
+                        :offer-network="offerNetwork"
                         :address="address"
                         :outbound="message.outbound"
                         @sendFollowUp="handleSendFollowUp"
@@ -326,12 +329,14 @@
                       <chat-message-poker
                         v-else-if="item.type == 'poker'"
                         :item="item"
+                        :offer-network="escrowNetwork"
                         :address="address"
                         @sendFollowUp="handleSendFollowUp"
                       />
                       <chat-message-liars-dice
                         v-else-if="item.type == 'liars-dice'"
                         :item="item"
+                        :offer-network="escrowNetwork"
                         :address="address"
                         @sendFollowUp="handleSendFollowUp"
                       />
@@ -477,6 +482,7 @@
 
 <script lang="ts">
 import { soleHandItem } from '@frank/wallet/message-item-plugins/blackjack/hand'
+import { isStampOfferNetwork, stampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import { isBlackjackPaymentNetwork } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
 import { computed, defineComponent, PropType } from 'vue'
@@ -657,6 +663,7 @@ export default defineComponent({
     const stampReceipt = useStampReceipt(() => ({
       payloadDigest: props.payloadDigest,
       stampValueWei: props.message.stampValueWei,
+      stampPayments: props.message.stampPayments,
       outbound: props.message.outbound,
     }))
     const stampSettled = computed(
@@ -1077,7 +1084,7 @@ export default defineComponent({
      * one text. */
     displayedItems(): { item: MessageItem; index: number }[] {
       return joinConsecutiveTextItemsIndexed(this.message.items).filter(
-        ({ item }) => !isBlackjackPaymentNetwork(item),
+        ({ item }) => !isBlackjackPaymentNetwork(item) && !isStampOfferNetwork(item),
       )
     },
     // This message's pictures that passed vetting, by position among its image items.
@@ -1260,6 +1267,15 @@ export default defineComponent({
     messageStampNetwork(): string | undefined {
       return this.message.stampNetwork ??
         this.message.stampPayments?.find(payment => payment.network)?.network
+    },
+    offerNetwork(): string | undefined {
+      return stampOfferNetwork(this.message.items, [
+        this.message.stampNetwork,
+        ...(this.message.stampPayments ?? []).map(payment => payment.network),
+      ])
+    },
+    escrowNetwork(): string | undefined {
+      return stampOfferNetwork(this.message.items)
     },
     stampAmountAdapter() {
       return this.messageStampNetwork

@@ -8,19 +8,10 @@ import type {
   MessageItem,
 } from '@frank/cashweb/types/messages'
 
-export const BLACKJACK_PAYMENT_NETWORK = 'blackjack-payment-network'
+import { readStampOfferNetwork, stampOfferNetworkItem } from '../stamp-offer-network'
 
-/** Carries the currency of an unpaid offer in a generic application item. The
- * closed blackjack frame stays readable by clients that do not know this item. */
-export function blackjackPaymentNetwork(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    value.length > 64 ||
-    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
-  )
-    throw new TypeError('Invalid blackjack payment network')
-  return value
-}
+/** Read older Blackjack offers. New offers use the shared Stamp network item. */
+export const BLACKJACK_PAYMENT_NETWORK = 'blackjack-payment-network'
 
 export function isBlackjackPaymentNetwork(item: {
   type: string
@@ -43,14 +34,7 @@ export function blackjackItems(
     (hand.action !== 'challenge' && hand.action !== 'accept')
   )
     return [hand]
-  return [
-    hand,
-    {
-      type: 'application',
-      itemType: BLACKJACK_PAYMENT_NETWORK,
-      value: paymentNetwork,
-    },
-  ]
+  return [hand, stampOfferNetworkItem(paymentNetwork)]
 }
 
 export function initBlackjackPaymentNetworkPlugin(
@@ -60,10 +44,10 @@ export function initBlackjackPaymentNetworkPlugin(
   requirePluginCapabilities(BLACKJACK_PAYMENT_NETWORK, capabilities)
   registry.registerApplication({
     itemType: BLACKJACK_PAYMENT_NETWORK,
-    read: blackjackPaymentNetwork,
+    read: readStampOfferNetwork,
     encode: network => new TextEncoder().encode(network),
     decode: bytes =>
-      blackjackPaymentNetwork(
+      readStampOfferNetwork(
         new TextDecoder('utf-8', { fatal: true }).decode(bytes),
       ),
     previewText: () => '',

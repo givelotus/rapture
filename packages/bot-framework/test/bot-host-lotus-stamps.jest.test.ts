@@ -35,7 +35,7 @@ import {
   openLotusTreasuryRuntime,
   parseConfiguredLotusPaymentNetwork,
 } from "../src/lotus-stamps";
-import type { FrankBotDefinition } from "../src/types";
+import type { BotContext, FrankBotDefinition } from "../src/types";
 import { until } from "./helpers/until";
 
 jest.mock("../src/relay-profile-manager", () => ({
@@ -285,6 +285,14 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       valueAtoms: 3_500n,
     });
 
+    let incomingSpent = false;
+    const confirmedIndexer = () => ({
+      ...createMockIndexer(),
+      listOutputs: async (root: string) => root === incomingPaid.branchRootHex
+        ? [{ txid: incomingPaid.txid, outIdx: 0, value: 3_500n, height: 10, coinbase: false, spent: incomingSpent }]
+        : [],
+    });
+
     const sentCalls: Array<{
       stampValue?: bigint;
       lotusStampPayer?: LotusStampPayer;
@@ -332,7 +340,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       pollIntervalMs: 50,
       unrefTimers: true,
       lotusFetch: mockChainsFetch(["lotus-regtest"]),
-      lotusIndexer: createMockIndexer(),
+      lotusIndexer: confirmedIndexer(),
       lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(botStampSecret),
     });
     hosts.push(host);
@@ -343,9 +351,11 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     let handlerDecimals: number | undefined;
     let handlerFormatted: string | undefined;
     let handlerParsed: bigint | undefined;
+    let restoredContext: BotContext | undefined;
     const bot: FrankBotDefinition = {
       id: "lotus-qwen",
       getProfile: () => ({ name: "Lotus Qwen" }),
+      onStart: async ctx => { restoredContext = ctx; },
       onMessage: async (msg, ctx) => {
         const evidence = await checkStampPayments(ctx, msg.payloadDigest);
         handlerVerifiedAtoms = evidence.reduce(
@@ -459,17 +469,21 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     await host.stop();
     hosts.pop();
 
+    incomingSpent = true;
     const reopenedHost = new FrankBotHost({
       stateDir,
       watchRegistrations: false,
       pollIntervalMs: 50,
       unrefTimers: true,
       lotusFetch: mockChainsFetch(["lotus-regtest"]),
-      lotusIndexer: createMockIndexer(),
+      lotusIndexer: confirmedIndexer(),
       lotusStampKeyDeriver: () => createStampKeyDeriverForSecret(botStampSecret),
     });
     hosts.push(reopenedHost);
     await reopenedHost.register(bot);
+    expect(await checkStampPayments(restoredContext!, inboundDigest)).toMatchObject([
+      { receivedAmountWei: 3_500n, status: "received", spendable: false },
+    ]);
     const reopenedLotus = reopenedHost.lotusWalletOf("lotus-qwen")!;
     const afterRestartPayer = new LotusStampPayer(reopenedLotus);
     const afterRestartProof = createCanonicalStampProof({

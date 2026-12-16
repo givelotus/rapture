@@ -5,10 +5,8 @@
  * - Secrets/salts are derived deterministically from the wallet identity private key + game ID
  *   (with an in-memory + localStorage fallback when no identity key is present) so page reloads
  *   never orphan an open commitment.
- * - Reveals that owe nothing (`payWei === 0n`: peer lost, or free practice round) are returned by
- *   `automaticP2pGameSteps` so `Chat.vue` sends them automatically.
- * - Reveals that pay money (`payWei > 0n`: peer won or tied a staked round) require the dealer's
- *   explicit confirmation button in `ChatMessageDice.vue` / `ChatMessageRps.vue`.
+ * - Free practice rounds are revealed automatically by Chat.vue.
+ * - Reveals for paid wagers require receipt confirmation and the dealer’s action in the card.
  */
 import type {
   MessageItem,
@@ -506,7 +504,7 @@ export function automaticP2pGameSteps(
         if (seenDice.has(item.rollId)) continue
         seenDice.add(item.rollId)
         const step = dealerDiceStepForRoll(messages, own, peer, item.rollId)
-        if (step && step.payWei === 0n) {
+        if (step && step.wagerWei === 0n) {
           steps.push({ key: step.key, item: step.item })
         }
       } else if (
@@ -517,7 +515,7 @@ export function automaticP2pGameSteps(
         if (seenRps.has(item.matchId)) continue
         seenRps.add(item.matchId)
         const step = dealerRpsStepForMatch(messages, own, peer, item.matchId)
-        if (step && step.payWei === 0n) {
+        if (step && step.wagerWei === 0n) {
           steps.push({ key: step.key, item: step.item })
         }
       }

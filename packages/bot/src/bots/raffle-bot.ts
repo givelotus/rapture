@@ -33,6 +33,7 @@ export const RAFFLE_DEFAULT_MAX_ENTRIES = 5;
 export interface RaffleRoundState {
   raffleId: string;
   entryPriceWei: string;
+  paymentNetwork?: string;
   maxEntries: number;
   serverSeed: string;
   serverSeedHash: string;
@@ -105,13 +106,17 @@ export class RaffleBot implements FrankBotDefinition {
     const raw = await ctx.state.get(ROUND);
     if (raw !== undefined) {
       const round = JSON.parse(raw) as RaffleRoundState;
-      if (!(await this.priceTooLow(ctx, round))) return round;
+      if (round.paymentNetwork === ctx.paymentChainIdentifier) {
+        if (!(await this.priceTooLow(ctx, round))) return round;
+      } else if (round.status !== "open" || round.entrants.length > 0) {
+        return round;
+      }
       // An open round nobody has entered, whose price the fee floor has risen above: nobody
       // can pay it, so it would never fill. It holds no money, so it is replaced by a round at
       // today's price, under a fresh commitment. A round with entries is never repriced: its
       // entrants paid the price it was opened at.
       console.warn(
-        `[raffle] Round ${round.raffleId} is empty and its price ${round.entryPriceWei} wei is below the smallest price now; a new round opens in its place.`
+        `[raffle] Round ${round.raffleId} is empty and its payment terms are no longer current; a new round opens in its place.`
       );
     }
     const serverSeed = randomBytes(32).toString("hex");
@@ -121,6 +126,7 @@ export class RaffleBot implements FrankBotDefinition {
       // smallest stake then (twice the fee floor), so an entry can always be paid back and the
       // pot paid out. An empty round whose price falls below it is replaced (see above).
       entryPriceWei: (await tableMinimumWei(ctx, this.entryPriceWei)).toString(),
+      paymentNetwork: ctx.paymentChainIdentifier,
       maxEntries: this.maxEntries,
       serverSeed,
       serverSeedHash: sha256Hex(serverSeed),
@@ -162,6 +168,9 @@ export class RaffleBot implements FrankBotDefinition {
   }
 
   private invitation(ctx: BotContext, round: RaffleRoundState): MessageItem[] {
+    if (round.paymentNetwork !== ctx.paymentChainIdentifier) {
+      return [{ type: "text", text: "This round is paused until its original payment network is available." }];
+    }
     return [
       this.status(round, "announce"),
       {
@@ -222,6 +231,7 @@ export class RaffleBot implements FrankBotDefinition {
     );
     if (!entry && !typed) {
       const round = await this.serial(() => this.round(ctx));
+      if (await this.outbox.deferForeignPayments(msgCtx, ctx)) return;
       await replyFree(msgCtx, this.invitation(ctx, round));
       return;
     }
@@ -243,6 +253,8 @@ export class RaffleBot implements FrankBotDefinition {
       refuse(this.outbox, msgCtx, ctx, received, why, [
         { type: "raffle", raffleId: round.raffleId, action: "error", message: why },
       ]);
+    if (round.paymentNetwork !== ctx.paymentChainIdentifier)
+      return refused("This round is paused until its original payment network is available.");
     if (round.status !== "open")
       return refused(
         "This round is full and its winner is being paid. You are not entered."
@@ -322,6 +334,8 @@ export class RaffleBot implements FrankBotDefinition {
       refuse(this.outbox, msgCtx, ctx, received, why, [
         { type: "raffle", raffleId: round.raffleId, action: "error", message: why },
       ]);
+    if (round.paymentNetwork !== ctx.paymentChainIdentifier)
+      return refused("This round is paused until its original payment network is available.");
     if (round.status !== "open")
       return refused(
         "This round is full and its winner is being paid; you cannot leave now."
@@ -418,7 +432,8 @@ export class RaffleBot implements FrankBotDefinition {
     // Rounds set aside earlier whose winner has been paid since.
     const waiting = await this.unpaid(ctx);
     for (const round of waiting)
-      if (await this.outbox.sent(ctx, `draw:${round.raffleId}`)) {
+      if (round.paymentNetwork === ctx.paymentChainIdentifier &&
+          await this.outbox.sent(ctx, `draw:${round.raffleId}`)) {
         await this.announce(ctx, round);
         await ctx.state.put(
           UNPAID,
@@ -434,7 +449,7 @@ export class RaffleBot implements FrankBotDefinition {
     // the fee floor rose) is replaced here too, at startup and every few seconds after, so it
     // never waits for someone to message the bot.
     if (round?.status === "open") await this.round(ctx);
-    if (round?.status === "drawing") {
+    if (round?.status === "drawing" && round.paymentNetwork === ctx.paymentChainIdentifier) {
       const draw = this.draw(round);
       const pot = BigInt(draw.potWei);
       const paid = `draw:${round.raffleId}`;

@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "path";
 
 import type { MessagePayment, ReceivedPayment } from "@frank/wallet/chain";
+import type { BotStateStore } from "./types";
 import type { StampPaymentInfo } from "@frank/wallet/chain/active-chain";
 import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
 import { openRelayUtxoChain } from "@frank/wallet/chain/utxo-family";
@@ -491,6 +492,52 @@ export async function openBotLotusRuntime(params: {
   }
 }
 
+type StoredStampPayment = Pick<
+  StampPaymentInfo, "network" | "txHash" | "vout" | "destinationAddress" | "childIndex"
+> & { valueWei: string };
+
+interface StoredLotusStampProof {
+  stampSharedPoint: string;
+  stampPayments: readonly StoredStampPayment[];
+}
+
+const lotusStampProofKey = (digest: string) =>
+  `lotus-stamp-proof:${digest.replace(/^0x/i, "").toLowerCase()}`;
+
+/** Keep the same wallet derivation inputs used at initial receipt so an owed payment can be
+ * verified again after a restart or when its original wallet becomes active. */
+export async function storeBotLotusStampProof(
+  state: BotStateStore,
+  digest: string,
+  stampSharedPoint: string | undefined,
+  payments: readonly StampPaymentInfo[],
+): Promise<void> {
+  if (!stampSharedPoint) return;
+  const stampPayments = payments
+    .filter(p => p.network && isBotLotusPaymentNetwork(p.network) &&
+      p.childIndex !== undefined && p.valueWei > 0n)
+    .map(({ network, txHash, vout, destinationAddress, childIndex, valueWei }) =>
+      ({ network, txHash, vout, destinationAddress, childIndex, valueWei: valueWei.toString() }));
+  if (stampPayments.length)
+    await state.put(lotusStampProofKey(digest), JSON.stringify({ stampSharedPoint, stampPayments }));
+}
+
+export async function claimStoredBotLotusStamps(
+  state: BotStateStore,
+  lotusWallet: LotusWallet,
+  digest: string,
+): Promise<readonly ReceivedPayment[]> {
+  const raw = await state.get(lotusStampProofKey(digest));
+  if (!raw) return [];
+  const proof = JSON.parse(raw) as StoredLotusStampProof;
+  return claimBotIncomingLotusStamps({
+    lotusWallet,
+    digest,
+    stampSharedPoint: proof.stampSharedPoint,
+    stampPayments: proof.stampPayments.map(p => ({ ...p, valueWei: BigInt(p.valueWei) })),
+  });
+}
+
 /**
  * Claim any incoming Lotus v7 DM stealth stamps on a received message into the bot's
  * `LotusWallet` (verifying ownership via the installed `LotusStampKeyDeriver` and
@@ -527,15 +574,20 @@ export async function claimBotIncomingLotusStamps(params: {
   for (const payment of lotusPayments) {
     const txid = payment.txHash.replace(/^0x/i, "").toLowerCase();
     const expectedBranchRoot = payment.destinationAddress.replace(/^0x/i, "").toLowerCase();
+    const vout = payment.vout ?? 0;
+    const output = await params.lotusWallet.confirmedStampOutput({
+      branchRoot: expectedBranchRoot, txid, vout, value: payment.valueWei,
+    });
+    if (!output) continue;
     const claimed = await params.lotusWallet.claimReceivedStamp({
       network: payment.network,
       sharedPoint,
       childIndex: payment.childIndex,
       txid,
-      vout: payment.vout ?? 0,
+      vout,
       value: payment.valueWei,
       expectedBranchRoot,
-    });
+    }, { record: !output.spent });
     receipts.push({
       address: claimed.branchRoot,
       origin: "stamp",
@@ -544,7 +596,7 @@ export async function claimBotIncomingLotusStamps(params: {
       receivedAmountWei: claimed.value,
       claimedAmountWei: claimed.value,
       transactions: [claimed.txid],
-      spendable: true,
+      spendable: !output.spent,
       discoveredAtMs: Date.now(),
       payloadDigest: params.digest,
     });

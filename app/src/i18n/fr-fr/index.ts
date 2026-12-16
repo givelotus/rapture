@@ -388,6 +388,7 @@ export const rawFrFR = {
     },
   },
   gameFairness: {
+    offerNetworkUnavailable: "Demandez une nouvelle offre pour payer avec votre portefeuille actuel.",
     diceRejected: 'Aucun lancer n’a été effectué.',
     diceRejectionReasons: {
       'roll-not-offered': 'Ce lancer n’a pas été proposé.',

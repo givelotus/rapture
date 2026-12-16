@@ -1,3 +1,4 @@
+import { needsBoundStamp } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import assert from 'assert'
 import {
   ContactPaymentReleasedError,
@@ -660,16 +661,16 @@ export function createOutgoingExecution<M extends ExecutionMessage>(
         if (minimum !== undefined && minimum > message.stampValueWei)
           message.stampValueWei = minimum
       }
-      // A pre-upgrade row with no network cannot authorize a new wager.
+      // A pre-upgrade row with no network cannot authorize a new game payment or purchase.
       // Reconciliation of a saved attempt above still uses the original wallet.
       if (
         (message.stampValueWei ?? 0n) > 0n &&
         !message.stampNetwork &&
-        message.items.some(item => item.type === 'blackjack-hand')
+        message.items.some(needsBoundStamp)
       ) {
         await setFirstSendState('error', {
           failureReason: 'error',
-          detail: 'Ask for a new challenge to play on your current network.',
+          detail: 'Ask for a new offer to pay with your current wallet.',
         })
         return { state: 'failed', reason: 'error' }
       }

@@ -1454,6 +1454,19 @@ export class LotusWallet implements NativeWalletHandle {
     await this.sync();
   }
 
+  /** Checks exact confirmed output evidence in this wallet's native chain, even after spending. */
+  async confirmedStampOutput(params: {
+    branchRoot: string;
+    txid: string;
+    vout: number;
+    value: bigint;
+  }) {
+    const reader = (await this.readCoinSnapshot()) ?? this.indexer;
+    const outputs = await reader.listOutputs(params.branchRoot);
+    return outputs.find(coin => coin.txid === params.txid &&
+      coin.outIdx === params.vout && coin.value === params.value);
+  }
+
   /**
    * Claim an incoming Lotus DM stealth stamp output: verifies the one-time key derivation
    * against `expectedBranchRoot` (if provided), persists ONLY public derivation metadata
@@ -1465,7 +1478,10 @@ export class LotusWallet implements NativeWalletHandle {
    *
    * Idempotent: claiming the same `(txid, vout)` more than once is a no-op.
    */
-  async claimReceivedStamp(params: ClaimLotusStampParams): Promise<ClaimedLotusStamp> {
+  async claimReceivedStamp(
+    params: ClaimLotusStampParams,
+    options: { readonly record?: boolean } = {},
+  ): Promise<ClaimedLotusStamp> {
     if (params.network !== this.chainIdentifier)
       throw new Error(
         `Lotus stamp network ${JSON.stringify(params.network)} does not match wallet chain ${JSON.stringify(this.chainIdentifier)}`
@@ -1535,7 +1551,7 @@ export class LotusWallet implements NativeWalletHandle {
       }
     }
 
-    await this.exclusive(async () => {
+    if (options.record !== false) await this.exclusive(async () => {
       const key = outpointKey({ txid: txidHex, outIdx: params.vout });
       const existing = (this.state.claimedStamps ?? []).find(
         (row) => outpointKey(row) === key

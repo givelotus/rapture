@@ -47,6 +47,7 @@ import {
   seatRefusalText,
   settlementText,
   splitPool,
+  tableEscrowAmounts,
   tableEscrowItemTerms,
   tablePool,
   type TableEscrowBook,
@@ -60,7 +61,6 @@ import {
 } from "./table-announcements";
 
 export const POKER_DEFAULT_BUY_IN_WEI = 100_000_000_000_000_000n; // 0.1 MON
-export const POKER_LOTUS_DEFAULT_BUY_IN_ATOMS = 100_000n; // 0.1 tXPI
 export const POKER_TURN_TIMEOUT_SECONDS = 45;
 export type { TableEscrowRecord };
 const POKER_PROFILE = botProfileSpec("poker");
@@ -90,11 +90,8 @@ export class PokerBot implements FrankBotDefinition {
     this.defaultBuyInWei = options.defaultBuyInWei;
   }
 
-  private buyInFor(ctx: BotContext): bigint {
-    if (this.defaultBuyInWei !== undefined) return this.defaultBuyInWei;
-    return ctx.decimals === 6
-      ? POKER_LOTUS_DEFAULT_BUY_IN_ATOMS
-      : POKER_DEFAULT_BUY_IN_WEI;
+  private buyIn(): bigint {
+    return this.defaultBuyInWei ?? POKER_DEFAULT_BUY_IN_WEI;
   }
 
   getTableEscrow(tableId: string): Readonly<TableEscrowRecord> | undefined {
@@ -353,7 +350,12 @@ export class PokerBot implements FrankBotDefinition {
       const sub = cmd === "/poker" ? parts[1]?.toLowerCase() : cmd.slice(1);
 
       if (sub === "create") {
-        const buyInWei = this.buyInFor(ctx);
+        const currency = tableEscrowAmounts(ctx);
+        if (!currency) {
+          await msgCtx.reply([{ type: "text", text: "A wallet that supports table buy-ins is unavailable." }]);
+          return;
+        }
+        const buyInWei = this.buyIn();
         const escrow = await this.escrows.open(ctx, buyInWei);
         if ("status" in escrow) {
           await msgCtx.reply([{ type: "text", text: `❌ Cannot open a table: ${escrow.reason}` }]);
@@ -371,7 +373,7 @@ export class PokerBot implements FrankBotDefinition {
         await msgCtx.reply([
           {
             type: "text",
-            text: `♠️ Poker Table **${tableId}** created! Buy-in: ${ctx.formatAmount(buyInWei)} for 1000 chips (Blinds: 10/20). Players: 0/${table.maxPlayers}. Join from the app: it locks your buy-in, then sits you down.`,
+            text: `♠️ Poker Table **${tableId}** created! Buy-in: ${currency.formatAmount(buyInWei)} for 1000 chips (Blinds: 10/20). Players: 0/${table.maxPlayers}. Join from the app: it locks your buy-in, then sits you down.`,
           },
           item,
         ]);
@@ -384,7 +386,7 @@ export class PokerBot implements FrankBotDefinition {
             gameType: "poker",
             tableId,
             hostAddress: sender,
-            buyInAmount: `${ctx.formatAmount(buyInWei)} (1000 chips, blinds 10/20)`,
+            buyInAmount: `${currency.formatAmount(buyInWei)} (1000 chips, blinds 10/20)`,
             currentPlayers: table.players.length,
             maxPlayers: table.maxPlayers,
             botAddress: ctx.address,

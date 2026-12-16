@@ -651,6 +651,7 @@ import {
 } from '../utils/chat-attribution'
 import { shortAddress } from '../utils/short-address'
 import { PAYMENT_FLOOR_INJECTION } from '../utils/game-stakes'
+import { withStampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
@@ -813,7 +814,11 @@ export default defineComponent({
     // Game cards offer no stake below the payment floor of this chain (`stakeChipsWei`): the
     // smallest stamp the wallet sends right now, read by `refreshMinimumStamp`.
     return {
-      [PAYMENT_FLOOR_INJECTION]: (): bigint => this.minimumStampWei,
+      [PAYMENT_FLOOR_INJECTION]: (): bigint => {
+        const currency = stampCurrencyOf(this)
+        if (currency.kind === 'lotus') return currency.minimumStamp
+        return this.minimumStampNetwork === currency.chainIdentifier ? this.minimumStampWei : 0n
+      },
     }
   },
   beforeUnmount() {
@@ -882,6 +887,7 @@ export default defineComponent({
       // The smallest stamp the wallet sends right now, read from it (`refreshMinimumStamp`).
       // Until a fresh quote arrives, the default remains unavailable.
       minimumStampWei: 0n as bigint,
+      minimumStampNetwork: undefined as string | undefined,
       defaultStampWei: undefined as bigint | undefined,
       defaultStampFailure: '' as string,
       defaultStampBasisNote: '',
@@ -1554,6 +1560,7 @@ export default defineComponent({
       const currency = stampCurrencyOf(this)
       if (currency.kind === 'lotus') {
         this.minimumStampWei = currency.minimumStamp
+        this.minimumStampNetwork = currency.chainIdentifier
         this.defaultStampWei = currency.defaultStamp
         this.defaultStampFailure = ''
         this.defaultStampBasisNote = ''
@@ -1573,6 +1580,7 @@ export default defineComponent({
           return
         if (quote?.status === 'available') {
           this.minimumStampWei = quote.minimumStamp
+          this.minimumStampNetwork = chainIdentifier
           this.defaultStampWei = quote.amount
           this.defaultStampFailure = ''
           if (quote.pricingBasis === 'configured-fallback') {
@@ -2481,7 +2489,10 @@ export default defineComponent({
         // the delivery fee. An amount the renderer or game names is the message's own.
         const stampIsDeliveryFee =
           stampValueWei === undefined && this.isDefaultStampMode
-        const capturedItems = items.slice()
+        const capturedItems = withStampOfferNetwork(
+          items.slice(),
+          currency.chainIdentifier,
+        )
         const contextCurrent = () =>
           currency.chainIdentifier === stampCurrencyOf(this).chainIdentifier &&
           revision === accountStatus.revision &&
@@ -2523,7 +2534,6 @@ export default defineComponent({
           }
         }
         if (
-          handItem &&
           stampNetwork &&
           stampValue > 0n &&
           currency.kind === 'lotus'
@@ -2754,9 +2764,11 @@ export default defineComponent({
     async sendRpsChallenge({
       move,
       wagerWei,
+      stampNetwork,
     }: {
       move: RpsMove
       wagerWei?: bigint
+      stampNetwork: string
     }) {
       if (this.sendingMessage || !this.rpsDialog) return
       const peer = this.recipientAddress || this.address
@@ -2764,7 +2776,8 @@ export default defineComponent({
       if (
         this.sendingMessage ||
         !this.rpsDialog ||
-        peer !== (this.recipientAddress || this.address)
+        peer !== (this.recipientAddress || this.address) ||
+        stampNetwork !== stampCurrencyOf(this).chainIdentifier
       )
         return
       const built = buildRpsChallenge(
@@ -2776,7 +2789,7 @@ export default defineComponent({
       )
       this.rpsDialog = false
       // The challenge states the stake; the opponent's move pays it. The challenge pays nothing.
-      await this.sendFollowUpItems({ items: [built.item], stampValueWei: 0n })
+      await this.sendFollowUpItems({ items: [built.item], stampValueWei: 0n, stampNetwork })
     },
     async sendArticle(payload: ArticlePayload) {
       if (this.sendingMessage || !this.articleDialog) return

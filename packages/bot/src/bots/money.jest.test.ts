@@ -549,6 +549,20 @@ describe("Outbox.handle: a paid message is written down before anything else", (
     await outbox.settle(h.ctx);
   };
 
+  test("an interrupted callback on another network cannot refund an already settled stake", async () => {
+    const monad = harness();
+    const outbox = new Outbox("test");
+    const payment = { ...monad.pay(7n), network: "monad-testnet" };
+    const message = monad.message([], [payment]);
+    await outbox.handle(message, monad.ctx, () => outbox.keep(monad.ctx, message.payloadDigest), 0);
+    const lotus = harness(monad.data, "lotus-testnet");
+    await new Outbox("test").interrupted(lotus.ctx, message);
+    await outbox.settle(monad.ctx);
+    expect((await outbox.list(monad.ctx)).owed).toEqual([]);
+    expect(monad.paidOut()).toBe(0n);
+    expect(lotus.paidOut()).toBe(0n);
+  });
+
   test("a handler that throws: the confirmed payment is refunded exactly once", async () => {
     const h = harness();
     const outbox = new Outbox("test");

@@ -91,10 +91,16 @@ describe('P2P Satoshi Dice & Rock-Paper-Scissors commit-reveal glue', () => {
       verifyDiceResult(step!.item, messages[1].items![0] as any, []),
     ).toEqual({ ok: true })
 
-    // Zero-payout reveal is included in automaticP2pGameSteps
+    // A losing wager still requires proof and cannot be settled automatically.
     const autoSteps = automaticP2pGameSteps(messages, alice, bob)
-    expect(autoSteps).toHaveLength(1)
-    expect(autoSteps[0].key).toBe(`dice:${rollId}`)
+    expect(autoSteps).toEqual([])
+    const originalRoll = messages[1].items?.[0]
+    if (originalRoll?.type !== 'dice') throw new Error('Missing Dice move')
+    const freeMessages = [messages[0], {
+      outbound: false,
+      items: [{ ...originalRoll, wagerWei: '0' }],
+    }]
+    expect(automaticP2pGameSteps(freeMessages, alice, bob)[0]?.key).toBe(`dice:${rollId}`)
 
     // Winning target requires manual dealer confirmation (payWei > 0n) and is excluded from automaticP2pGameSteps
     const winningTarget = Math.min(65535, rolled + 1)
@@ -129,7 +135,7 @@ describe('P2P Satoshi Dice & Rock-Paper-Scissors commit-reveal glue', () => {
     )
 
     const wagerWei = 5n * 10n ** 16n
-    // Case 1: Peer plays scissors -> Peer loses (payWei === 0n -> auto-revealed)
+    // Case 1: Peer plays scissors -> Peer loses (the staked result still needs payment evidence)
     const loseMessages: P2pGameChatMessage[] = [
       { outbound: true, items: [challenge.item] },
       {
@@ -158,7 +164,7 @@ describe('P2P Satoshi Dice & Rock-Paper-Scissors commit-reveal glue', () => {
     expect(
       verifyRpsResult(loseStep!.item, loseMessages[1].items![0] as any),
     ).toEqual({ ok: true })
-    expect(automaticP2pGameSteps(loseMessages, alice, bob)).toHaveLength(1)
+    expect(automaticP2pGameSteps(loseMessages, alice, bob)).toHaveLength(0)
 
     // Case 2: Peer plays paper -> Peer wins 2x stake (payWei > 0n -> manual dealer confirmation)
     const winMessages: P2pGameChatMessage[] = [

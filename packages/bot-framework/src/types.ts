@@ -27,6 +27,8 @@ export type {
 export interface BotSendOptions {
   stampValueWei?: bigint;
   messageId?: string;
+  /** Items were bound when their outbox entry was written. Preserve that original binding. */
+  storedItems?: boolean;
   /** `stampValueWei` is money the bot owes (a payout, a refund): it is paid whatever its size,
    * also below the chain's fee floor. Set by the bot outbox and by nothing else. */
   settlement?: boolean;

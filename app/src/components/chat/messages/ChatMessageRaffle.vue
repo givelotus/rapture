@@ -5,68 +5,73 @@
         Raffle open: {{ item.entryCount ?? 0 }}/{{ item.maxEntries ?? '?' }}
         entered
       </div>
-      <div class="text-caption q-mb-xs">
+      <div v-if="offerCurrency" class="text-caption q-mb-xs">
         Entry: {{ displayPrice(item.entryPriceWei) }}
       </div>
-      <UiButton
-        no-caps
-        v-if="!confirming"
-        :label="$t('raffle.enter')"
-        dense
-        color="primary"
-        data-testid="raffle-enter"
-        :loading="entering"
-        :disable="entering || entryPrice === null"
-        @click="openConfirm"
-      />
-      <!-- Entering pays the sender of this card at once (the entry price is the stamp of the
-      entry message, and the price is whatever this card says), so it always takes a second,
-      explicit step that shows the amount. -->
-      <div
-        v-else
-        class="q-pa-xs"
-        role="group"
-        tabindex="-1"
-        :aria-label="$t('raffle.confirmGroupLabel')"
-        data-testid="raffle-confirm"
-      >
-        <div class="text-caption" :title="exactEntryPrice || undefined">
-          {{
-            $t('raffle.confirmPrompt', {
-              amount: displayPrice(item.entryPriceWei),
-            })
-          }}
-        </div>
-        <div
-          v-if="confirmBlockedText"
-          role="status"
-          class="text-caption text-negative"
-          data-testid="raffle-confirm-blocked"
-        >
-          {{ confirmBlockedText }}
-        </div>
-        <div class="q-gutter-xs q-mt-xs">
-          <UiButton
-            no-caps
-            :label="$t('raffle.confirm')"
-            dense
-            color="primary"
-            data-testid="raffle-confirm-enter"
-            :loading="entering"
-            :disable="entering || !canAfford"
-            @click="confirmAndEnter"
-          />
-          <UiButton
-            no-caps
-            :label="$t('raffle.cancel')"
-            dense
-            flat
-            data-testid="raffle-confirm-cancel"
-            :disable="entering"
-            @click="cancelConfirm"
-          />
-        </div>
+      <div v-if="!canPayOffer" role="status" class="text-caption q-mb-xs">
+        {{ $t('gameFairness.offerNetworkUnavailable') }}
       </div>
+      <template v-else>
+        <UiButton
+          no-caps
+          v-if="!confirming"
+          :label="$t('raffle.enter')"
+          dense
+          color="primary"
+          data-testid="raffle-enter"
+          :loading="entering"
+          :disable="entering || entryPrice === null"
+          @click="openConfirm"
+        />
+        <!-- Entering pays the sender of this card at once (the entry price is the stamp of the
+        entry message, and the price is whatever this card says), so it always takes a second,
+        explicit step that shows the amount. -->
+        <div
+          v-else
+          class="q-pa-xs"
+          role="group"
+          tabindex="-1"
+          :aria-label="$t('raffle.confirmGroupLabel')"
+          data-testid="raffle-confirm"
+        >
+          <div class="text-caption" :title="exactEntryPrice || undefined">
+            {{
+              $t('raffle.confirmPrompt', {
+                amount: displayPrice(item.entryPriceWei),
+              })
+            }}
+          </div>
+          <div
+            v-if="confirmBlockedText"
+            role="status"
+            class="text-caption text-negative"
+            data-testid="raffle-confirm-blocked"
+          >
+            {{ confirmBlockedText }}
+          </div>
+          <div class="q-gutter-xs q-mt-xs">
+            <UiButton
+              no-caps
+              :label="$t('raffle.confirm')"
+              dense
+              color="primary"
+              data-testid="raffle-confirm-enter"
+              :loading="entering"
+              :disable="entering || !canAfford"
+              @click="confirmAndEnter"
+            />
+            <UiButton
+              no-caps
+              :label="$t('raffle.cancel')"
+              dense
+              flat
+              data-testid="raffle-confirm-cancel"
+              :disable="entering"
+              @click="cancelConfirm"
+            />
+          </div>
+        </div>
+      </template>
     </template>
     <div v-else-if="item.action === 'enter'" class="text-caption">
       Entered the raffle
@@ -153,7 +158,7 @@
 import { defineComponent, PropType, toRaw } from 'vue'
 
 import { RaffleItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampOffer } from '../../../composables/useStampOffer'
 import {
   formatDisplayAmount,
   formatRawAmount,
@@ -173,6 +178,7 @@ export default defineComponent({
   name: 'ChatMessageRaffle',
   components: { UiButton },
   props: {
+    offerNetwork: { type: String, default: undefined },
     item: {
       type: Object as PropType<RaffleItem>,
       required: true,
@@ -183,10 +189,9 @@ export default defineComponent({
     },
   },
   emits: ['sendFollowUp'],
-  setup() {
-    // The spendable balance only: cordoned funds cannot pay an entry.
-    const { balance } = useBalance()
-    return { balance }
+  setup(props) {
+    const { balance: evmBalance } = useBalance()
+    return { evmBalance, ...useStampOffer(() => props.offerNetwork) }
   },
   data() {
     return {
@@ -196,6 +201,11 @@ export default defineComponent({
       leaveGuardTimer: null as ReturnType<typeof setTimeout> | null,
       myAddress: null as string | null,
     }
+  },
+  watch: {
+    offerNetwork() { this.confirming = false },
+    entryPrice() { this.confirming = false },
+    canPayOffer() { this.confirming = false },
   },
   beforeUnmount() {
     if (this.leaveGuardTimer) clearTimeout(this.leaveGuardTimer)
@@ -215,13 +225,17 @@ export default defineComponent({
       const text = String(this.item.entryPriceWei ?? '')
       return /^\d{1,40}$/.test(text) ? BigInt(text) : null
     },
+    balance(): bigint | null {
+      return this.stampCurrency.kind === 'lotus' ? this.lotusBalanceAtomic : this.evmBalance
+    },
     exactEntryPrice(): string {
-      return this.entryPrice === null
+      return this.entryPrice === null || !this.offerCurrency
         ? ''
-        : formatRawAmount(activeChain, this.entryPrice)
+        : formatRawAmount(this.offerCurrency, this.entryPrice)
     },
     canAfford(): boolean {
       return (
+        this.canPayOffer &&
         this.entryPrice !== null &&
         this.balance !== null &&
         this.entryPrice <= this.balance
@@ -232,7 +246,7 @@ export default defineComponent({
       if (this.canAfford || this.entryPrice === null) return ''
       if (this.balance === null) return this.$t('raffle.balanceUnknown')
       return this.$t('raffle.insufficient', {
-        balance: formatDisplayAmount(activeChain, this.balance),
+        balance: formatDisplayAmount(this.stampCurrency, this.balance),
       })
     },
     didIWin(): boolean | null {
@@ -282,13 +296,7 @@ export default defineComponent({
   methods: {
     // Peer data: never throw while rendering.
     displayPrice(weiString?: string): string {
-      if (!weiString) return '0'
-      try {
-        if (!/^\d{1,40}$/.test(String(weiString))) return '?'
-        return formatDisplayAmount(activeChain, BigInt(weiString))
-      } catch {
-        return '?'
-      }
+      return this.formatOfferAmount(weiString ?? '0')
     },
     shortAddress(addr?: string): string {
       if (!addr) return '?'
@@ -304,7 +312,7 @@ export default defineComponent({
       })
     },
     openConfirm() {
-      if (this.entering || this.entryPrice === null) return
+      if (this.entering || this.entryPrice === null || !this.canPayOffer) return
       this.confirming = true
       this.focusFor('raffle-confirm')
     },
@@ -326,6 +334,7 @@ export default defineComponent({
             { type: 'raffle', raffleId: this.item.raffleId, action: 'enter' },
           ],
           stampValueWei: price,
+          stampNetwork: this.offerNetwork,
         })
       } catch (err) {
         errorNotify(err instanceof Error ? err : new Error(String(err)))

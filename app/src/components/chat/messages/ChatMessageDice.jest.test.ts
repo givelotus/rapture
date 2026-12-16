@@ -49,7 +49,8 @@ jest.mock('../../../utils/clients', () => ({
 
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
-    unit: 'MON',
+    chainIdentifier: 'monad-testnet',
+    unit: 'MONT',
     toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
     fromDisplayAmount: (s: string) => BigInt(Math.round(Number(s) * 1e18)),
   },
@@ -133,12 +134,12 @@ const STAKE = 10n ** 16n
 
 /** The payment floor most tests run at: 0.025, so the smallest stake is 0.05. */
 const TEST_FLOOR = 25n * 10n ** 15n
-/** The floor in the lab on 2026-10-26: ten transfers at 102 gwei, 0.02142 MON. */
+/** The floor in the lab on 2026-10-26: ten transfers at 102 gwei, 0.02142 MONT. */
 const LAB_FLOOR = 10n * 21_000n * 102_000_000_000n
 
-function mountCard(item: SatoshiDiceItem, floorWei: bigint = TEST_FLOOR) {
+function mountCard(item: SatoshiDiceItem, floorWei: bigint = TEST_FLOOR, offerNetwork = 'monad-testnet') {
   return mount(ChatMessageDice, {
-    props: { item, address: '0x123' },
+    props: { item, address: '0x123', offerNetwork },
     global: {
       stubs: quasarStubs,
       mocks: { $t: t },
@@ -195,6 +196,7 @@ function chat(
       status: m.status ?? 'confirmed',
       items: [m.item],
       stampValueWei: m.paid ?? 0n,
+      stampNetwork: 'monad-testnet',
       payloadDigest: `digest-${m.item.action}-${m.item.rollId}`,
     })),
   }
@@ -252,7 +254,7 @@ describe('ChatMessageDice.vue', () => {
     expect(offered).toEqual(['free', '0.04284', '0.08568', '0.2142'])
     expect(wrapper.find('[data-testid="dice-chip-0.01"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="dice-stake-minimum"]').text()).toContain(
-      '0.04284 MON',
+      '0.04284 MONT',
     )
     // Untouched, the stake is the minimum.
     await wrapper.find('[data-testid="dice-roll-btn"]').trigger('click')
@@ -269,7 +271,7 @@ describe('ChatMessageDice.vue', () => {
       { type: 'dice', action: 'table', rollId: 'r1', commitment },
       LAB_FLOOR,
     )
-    const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MON' })
+    const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MONT' })
     await wrapper.get('[data-testid="dice-wager-input"] input').setValue('0.03')
     // Said on the card, and Roll is disabled while the stake is invalid.
     expect(wrapper.get('[data-testid="dice-stake-error"]').text()).toBe(why)
@@ -298,7 +300,7 @@ describe('ChatMessageDice.vue', () => {
   test('a bet whose win would pay more than the table limit the bot stated is warned of and not sent', async () => {
     notified.length = 0
     shown.length = 0
-    const limit = 48n * 10n ** 16n // 0.48 MON
+    const limit = 48n * 10n ** 16n // 0.48 MONT
     const wrapper = mountCard(
       {
         type: 'dice',
@@ -313,8 +315,8 @@ describe('ChatMessageDice.vue', () => {
     const payout = dicePayoutWei(2n * LAB_FLOOR, 655)
     expect(payout > limit).toBe(true)
     const error = wrapper.get('[data-testid="dice-stake-error"]').text()
-    expect(error).toContain('0.48 MON')
-    expect(error).toContain('A win would pay 4.2049 MON')
+    expect(error).toContain('0.48 MONT')
+    expect(error).toContain('A win would pay 4.2049 MONT')
     expect(
       wrapper.get('[data-testid="dice-roll-btn"]').attributes('disabled'),
     ).toBeDefined()
@@ -345,7 +347,7 @@ describe('ChatMessageDice.vue', () => {
     )
     await wrapper.get('[data-testid="dice-preset-655"]').trigger('click')
     expect(wrapper.get('[data-testid="dice-stake-error"]').text()).toContain(
-      '0.48 MON',
+      '0.48 MONT',
     )
   })
 
@@ -446,6 +448,24 @@ describe('ChatMessageDice.vue', () => {
     expect(line.classes()).toContain('text-positive')
   })
 
+  test('a receipt for the same atom count on another network cannot verify the payout', () => {
+    const { bet, result, payout } = played()
+    mockPayments.set('digest-result-r1', {
+      stampStatus: 'received',
+      stampReceivedWei: payout,
+    })
+    chat(
+      { outbound: true, item: bet },
+      { outbound: false, item: result, paid: payout },
+    )
+    store.activeConversation.messages[1].stampNetwork = 'lotus-testnet'
+    const line = mountCard(result, TEST_FLOOR, 'lotus-testnet').get('[data-testid="dice-payout"]')
+    expect(line.text()).toContain('not been paid in full')
+    expect(line.text()).toContain('MONT')
+    expect(line.text()).not.toContain('tXPI')
+    expect(line.classes()).not.toContain('text-positive')
+  })
+
   test('a payout that landed short on chain is shown as short, not verified', () => {
     const { bet, result, payout } = played()
     mockPayments.set('digest-result-r1', {
@@ -496,6 +516,7 @@ describe('ChatMessageDice.vue', () => {
           outbound: false,
           items: [result],
           stampValueWei: payout,
+          stampNetwork: 'monad-testnet',
           senderAddress: '0xSomeoneElse',
         },
       ],
@@ -664,7 +685,7 @@ describe('ChatMessageDice.vue', () => {
       commitment,
     }
     const ownTable = mount(ChatMessageDice, {
-      props: { item: tableItem, address: '0x123', outbound: true },
+      props: { item: tableItem, address: '0x123', offerNetwork: 'monad-testnet', outbound: true },
       global: { stubs: quasarStubs, mocks: { $t: t } },
     })
     expect(ownTable.find('[data-testid="dice-own-committed"]').exists()).toBe(
@@ -685,15 +706,28 @@ describe('ChatMessageDice.vue', () => {
     }
     chat(
       { outbound: true, item: tableItem },
-      { outbound: false, item: peerRoll },
+      { outbound: false, item: peerRoll, paid: STAKE },
     )
+    mockPayments.set(`digest-roll-${peerRoll.rollId}`, {
+      stampStatus: 'received',
+      stampReceivedWei: BigInt(peerRoll.wagerWei!),
+    })
     const dealerBubble = mount(ChatMessageDice, {
-      props: { item: peerRoll, address: '0x123', outbound: false },
+      props: { item: peerRoll, address: '0x123', offerNetwork: 'monad-testnet', outbound: false },
       global: { stubs: quasarStubs, mocks: { $t: t } },
     })
     expect(dealerBubble.find('[data-testid="dice-peer-bet"]').exists()).toBe(
       true,
     )
+    const duplicate = { ...peerRoll }
+    chat(
+      { outbound: true, item: tableItem },
+      { outbound: false, item: peerRoll, paid: STAKE },
+      { outbound: false, item: duplicate, paid: STAKE },
+    )
+    const duplicateBubble = mountCard(duplicate)
+    expect(duplicateBubble.find('[data-testid="dice-dealer-pay"]').exists()).toBe(false)
+    duplicateBubble.unmount()
     const payBtn = dealerBubble.find('[data-testid="dice-dealer-pay"]')
     expect(payBtn.exists()).toBe(true)
     await payBtn.trigger('click')

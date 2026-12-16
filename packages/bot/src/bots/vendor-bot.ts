@@ -96,6 +96,7 @@ export class VendorBot implements FrankBotDefinition {
         item.type === "digital-goods" && item.action === "request"
     );
     if (!request) {
+      if (await this.outbox.deferForeignPayments(msgCtx, ctx)) return;
       await replyFree(msgCtx, [
         catalogItem(await this.priced(ctx), ctx.paymentChainIdentifier) as MessageItem,
         {
@@ -122,6 +123,8 @@ export class VendorBot implements FrankBotDefinition {
       refuse(this.outbox, msgCtx, ctx, received, why, [
         { type: "digital-goods", action: "error", message: why },
       ]);
+    if (request.paymentNetwork && request.paymentNetwork !== ctx.paymentChainIdentifier)
+      return refused("Ask for a new catalog to buy with the current payment wallet.");
     const item = (await this.priced(ctx)).find(
       (candidate) => candidate.itemId === request.itemId
     );
