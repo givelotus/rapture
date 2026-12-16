@@ -63,7 +63,7 @@ import {
 } from "../chain/chain-wallet";
 import { getChainRegistryEntry } from "../chain/chains-registry";
 import { recordWalletFailure } from "../wallet-failure";
-import { LotusBroadcastRefused, type LotusCoinReader, type LotusCoinSnapshot, type LotusIndexer } from "./chronik";
+import { LotusBroadcastRefused, type LotusCoinReader, type LotusCoinSnapshot, type LotusIndexedCoin, type LotusIndexer } from "./chronik";
 import { lotusCommitmentOutput, lotusPaymentOutputs } from "./commitment";
 import {
   keyhashPaymentFee,
@@ -1461,10 +1461,19 @@ export class LotusWallet implements NativeWalletHandle {
     vout: number;
     value: bigint;
   }) {
+    const matches = (coin: LotusIndexedCoin) =>
+      coin.txid === params.txid &&
+      coin.outIdx === params.vout &&
+      coin.value === params.value;
     const reader = (await this.readCoinSnapshot()) ?? this.indexer;
     const outputs = await reader.listOutputs(params.branchRoot);
-    return outputs.find(coin => coin.txid === params.txid &&
-      coin.outIdx === params.vout && coin.value === params.value);
+    const confirmed = outputs.find(matches);
+    if (confirmed) return confirmed;
+    if (this.indexer.listFrozenOutputs) {
+      const frozen = await this.indexer.listFrozenOutputs(params.branchRoot);
+      return frozen.find(matches);
+    }
+    return undefined;
   }
 
   /**
