@@ -377,8 +377,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
 import {
   UiBanner,
@@ -421,6 +421,7 @@ import {
 import PairingQrScanner from '../components/PairingQrScanner.vue'
 
 const t = useTranslate()
+const route = useRoute()
 const router = useRouter()
 const profile = useProfileStore()
 
@@ -693,6 +694,26 @@ async function copyPairingLink(code: string) {
     // Ignore clipboard failure in restricted environments
   }
 }
+
+onMounted(() => {
+  const rawCode = Array.isArray(route.query.code)
+    ? route.query.code[0]
+    : route.query.code
+  const rawPin = Array.isArray(route.query.pin)
+    ? route.query.pin[0]
+    : route.query.pin
+  if (typeof rawCode === 'string' && rawCode.trim()) {
+    manualCode.value = rawCode.trim()
+    if (typeof rawPin === 'string' && rawPin.trim()) {
+      manualPin.value = rawPin.trim()
+    }
+    mode.value = 'scan'
+    const parsed = parsePairingCode(manualCode.value, manualPin.value)
+    if (parsed) {
+      acceptTarget(parsed)
+    }
+  }
+})
 
 const onPageHide = () => abortActive()
 window.addEventListener('pagehide', onPageHide)

@@ -131,21 +131,36 @@
                     </output>
                   </div>
 
-                  <UiButton
-                    outline
-                    dense
-                    no-caps
-                    color="primary"
-                    icon="content_copy"
-                    class="q-mt-sm"
-                    :label="
-                      copied
-                        ? $t('pairDevice.codeCopied')
-                        : $t('pairDevice.copyCodeButton')
-                    "
-                    data-test="pair-receive-copy-btn"
-                    @click="copyManualCode(qrSession.manualCode)"
-                  />
+                  <div class="row q-gutter-sm q-mt-sm justify-center">
+                    <UiButton
+                      outline
+                      dense
+                      no-caps
+                      color="primary"
+                      icon="content_copy"
+                      :label="
+                        copied
+                          ? $t('pairDevice.codeCopied')
+                          : $t('pairDevice.copyCodeButton')
+                      "
+                      data-test="pair-receive-copy-btn"
+                      @click="copyManualCode(qrSession.manualCode)"
+                    />
+                    <UiButton
+                      outline
+                      dense
+                      no-caps
+                      color="primary"
+                      icon="link"
+                      :label="
+                        linkCopied
+                          ? $t('pairDevice.linkCopied')
+                          : $t('pairDevice.copyLinkButton')
+                      "
+                      data-test="pair-receive-copy-link-btn"
+                      @click="copyPairingLink(qrSession.qrUri)"
+                    />
+                  </div>
 
                   <div
                     role="status"
@@ -414,6 +429,7 @@ const connecting = ref(false)
 const restoring = ref(false)
 const complete = ref(false)
 const copied = ref(false)
+const linkCopied = ref(false)
 const phase = ref<CrossDevicePairingPhase>('waiting')
 const errorMessage = ref('')
 const manualCode = ref('')
@@ -614,12 +630,31 @@ function submitManualJoin() {
   void joinWithParsedCode(parsed)
 }
 
+function buildPairingLink(code: string): string {
+  const protocol = typeof window !== 'undefined' ? window.location.protocol : ''
+  const origin =
+    protocol === 'https:' ? window.location.origin : 'https://app.rapture.im'
+  return `${origin}/#/pair-device?code=${encodeURIComponent(code)}`
+}
+
 async function copyManualCode(code: string) {
   try {
     await copyToClipboard(code)
     copied.value = true
     setTimeout(() => {
       copied.value = false
+    }, 2000)
+  } catch {
+    // Ignore clipboard failure
+  }
+}
+
+async function copyPairingLink(code: string) {
+  try {
+    await copyToClipboard(buildPairingLink(code))
+    linkCopied.value = true
+    setTimeout(() => {
+      linkCopied.value = false
     }, 2000)
   } catch {
     // Ignore clipboard failure
