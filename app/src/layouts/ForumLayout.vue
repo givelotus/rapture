@@ -266,7 +266,7 @@ export default defineComponent({
     }
   },
   setup() {
-    // Quasar ignores a pan that starts on a natively draggable image/link,
+    // legacy UI ignores a pan that starts on a natively draggable image/link,
     // including touch pans. Suspend native drag for this touch only; mouse
     // dragging and the element's original attribute survive the gesture.
     let touchDragTarget: HTMLElement | undefined

@@ -1,6 +1,6 @@
 // Wave 2A Reka UI interactive overlay primitives styled with brand-aware
 // Light/Dark/Signet/Frank tokens.
-// Portaled overlays sit strictly above Quasar's q-dialog (z-index: 6000):
+// Portaled overlays sit strictly above legacy UI's q-dialog (z-index: 6000):
 //   - UiMenu / UiContextMenu / UiCombobox: 7100
 //   - UiToast:                             7200
 

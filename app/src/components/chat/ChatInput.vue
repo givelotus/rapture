@@ -1170,7 +1170,7 @@ export default defineComponent({
         // When a notification is clicked on macOS while the window is in the
         // background (or when the compose <textarea> remained the tab's
         // document.activeElement across a window blur / route reuse),
-        // document.activeElement is already `el`, which causes both Quasar's
+        // document.activeElement is already `el`, which causes both legacy UI's
         // QInput.focus() (`inputRef.value !== document.activeElement`) and
         // native el.focus() to no-op without firing `focusin` or restoring
         // QField's focused/highlighted state. Blurring first forces a clean

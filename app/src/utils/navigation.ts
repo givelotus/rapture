@@ -24,10 +24,10 @@ import type {
  *   leaves the app (Android/Material). No page in between is ever shown. Back never lands on a
  *   screen the user was not on, and that wins over the Android convention: a session that did
  *   not start on Messages gets no Messages entry slipped under it.
- * - On a phone, Back closes the overlay on top instead of navigating underneath it: any Quasar
+ * - On a phone, Back closes the overlay on top instead of navigating underneath it: any legacy UI
  *   dialog, menu or select popup (found in the page, so none can be missed), or a drawer
  *   registered with `useBackDismiss`. A persistent dialog stays and Back does nothing, as with
- *   Quasar's own handling in a native app. Forward never closes anything.
+ *   legacy UI's own handling in a native app. Forward never closes anything.
  *
  * The router's own entries carry `position` and `back` in `history.state` (vue-router); this
  * module adds `frankStartTab` to each entry: the position of the Messages entry under it, or
@@ -166,7 +166,7 @@ export function hasOpenOverlay(): boolean {
 
 /**
  * Dismisses the overlay on top via the Escape key. Dispatched on `document` with `bubbles: true`
- * and `cancelable: true` so both Reka UI (`ownerDocument`) and Quasar (`window`, via bubbling)
+ * and `cancelable: true` so both Reka UI (`ownerDocument`) and legacy UI (`window`, via bubbling)
  * receive it; a persistent/non-dismissible dialog stays open.
  */
 function pressEscape() {
@@ -177,7 +177,7 @@ function pressEscape() {
       bubbles: true,
       cancelable: true,
     })
-    // Quasar reads `keyCode`, which the constructor does not set.
+    // legacy UI reads `keyCode`, which the constructor does not set.
     Object.defineProperty(event, 'keyCode', { get: () => 27 })
     document.dispatchEvent(event)
   }
@@ -208,7 +208,7 @@ export function dismissTopOverlay(): boolean {
 }
 
 /**
- * A drawer (an overlay that is not a Quasar dialog or menu) that the phone's Back closes while
+ * A drawer (an overlay that is not a legacy UI dialog or menu) that the phone's Back closes while
  * it covers the page. `isOpen` says whether it does now (a drawer only does on a narrow screen);
  * `close` closes it.
  */

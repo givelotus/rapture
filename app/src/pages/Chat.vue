@@ -1348,7 +1348,7 @@ export default defineComponent({
           scrollArea.setScrollPosition('vertical', target.scrollTop + delta, 0)
           this.lastScrollPosition = target.scrollTop
         }
-        // Quasar reports resize-triggered scrolls on the next frame. Keep the
+        // legacy UI reports resize-triggered scrolls on the next frame. Keep the
         // expansion guard until those and the restored position have settled.
         requestAnimationFrame(() => {
           if (generation === this.historyAnchorGeneration)
@@ -3746,7 +3746,7 @@ export default defineComponent({
 .chat-container {
   display: flex;
   flex-direction: column;
-  // Quasar's `.column` wraps. With the phone keyboard up, a footer (an open action sheet and
+  // legacy UI's `.column` wraps. With the phone keyboard up, a footer (an open action sheet and
   // the composer) taller than what is left wrapped into a second column off to the right,
   // outside the clipped chat: the sheet vanished and only the messages stayed in view.
   flex-wrap: nowrap;

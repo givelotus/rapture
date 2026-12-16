@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify'
 import { addressMentionTokens } from './address-mentions'
 import { DELIVERED_IMAGE_LIMITS, inspectImageDataUri } from './image-data-uri'
 
-/** Material blue palette hex values (formerly resolved via Quasar `colors.getPaletteColor`). */
+/** Material blue palette hex values (formerly resolved via legacy UI `colors.getPaletteColor`). */
 const MARKDOWN_LINK_COLORS = {
   dark: '#90caf9',
   light: '#2196f3',

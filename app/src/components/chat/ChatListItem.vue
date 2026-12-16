@@ -737,7 +737,7 @@ export default defineComponent({
 </script>
 
 <style scoped>
-/* Quasar's caption colour is a fixed dark grey, unreadable on the dark sidebar: follow the row. */
+/* legacy UI's caption colour is a fixed dark grey, unreadable on the dark sidebar: follow the row. */
 .chat-list-preview {
   flex: 1;
   min-width: 0;
