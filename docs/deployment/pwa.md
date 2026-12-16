@@ -18,7 +18,7 @@ yarn --cwd app serve:pwa --port 38770
 
 `build:pwa` first compiles the workspace packages that export JavaScript from
 `dist`. The deployable static directory is `app/dist/pwa`. `serve:pwa` starts a
-localhost-only preview server; Quasar App CLI v3 does not implement `quasar serve`.
+localhost-only preview server; the build toolchain does not provide a production serve command.
 For deployment, serve the directory over HTTPS
 (or localhost for local testing), not `file://`. Public relay URLs embedded in a
 remote deployment must be reachable from the user's device; `127.0.0.1` is only

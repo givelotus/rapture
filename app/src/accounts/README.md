@@ -14,8 +14,8 @@ This is a Chrome browser preview, not proof of Electron/Capacitor support. Encry
 
 ## Evidence commands
 
-- From `app`: `yarn test:unit:ci --runInBand`, `yarn lint`, `quasar build`, `yarn test:custody`.
-- Run a Quasar browser server on port 9699, then from the repository root: `node app/test/accounts-browser.mjs`. The runner uses a real disposable Chrome profile, retains its profile path, and checks keyboard/focus/live status, double-submit, pending restart, exact confirmation, bounded restore rejection, separate-profile restoration, labelled legacy migration, quarantine bytes, and storage/state/log/network/URL secret exports.
+- From `app`: `yarn test:unit:ci --runInBand`, `yarn lint`, `yarn build:spa`, `yarn test:custody`.
+- Run a browser dev server (`yarn dev:browser`) on port 9699, then from the repository root: `node app/test/accounts-browser.mjs`. The runner uses a real disposable Chrome profile, retains its profile path, and checks keyboard/focus/live status, double-submit, pending restart, exact confirmation, bounded restore rejection, separate-profile restoration, labelled legacy migration, quarantine bytes, and storage/state/log/network/URL secret exports.
 - Set `ACCOUNT_APP_ORIGIN` for another browser server.
 
 The last assertion is intentionally **not waived**: before #751, the relay's RPC capability endpoint rejects an unregistered typed identity with HTTP 401 `rpc_auth_failed`. Fake funding itself succeeds at the distinct EVM receive address, but native balance/Send remains blocked. Do not work around this by publishing a typed identity via the legacy directory or disabling production RPC authentication.

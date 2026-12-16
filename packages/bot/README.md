@@ -97,7 +97,7 @@ cd app && QCLI_MONAD_RELAY_BASE_URL=http://127.0.0.1:8098 QCLI_MONAD_RPC_CHAIN=m
 ```
 
 (the port follows `FRANK_DEMO_RELAY_PORT`) and the app is at
-**http://localhost:8080**, the fixed dev-server port from `app/quasar.config.js`. The relay sends
+**http://localhost:8080**, the fixed dev-server port from `app/vite.config.ts`. The relay sends
 `Access-Control-Allow-Origin: *` and answers preflights. The browser reaches only
 the relay's `/chain-rpc/monad-testnet/rpc` route; the upstream RPC address remains process-owned
 relay configuration and is never embedded in the app.
