@@ -814,7 +814,11 @@ export default defineComponent({
     // Game cards offer no stake below the payment floor of this chain (`stakeChipsWei`): the
     // smallest stamp the wallet sends right now, read by `refreshMinimumStamp`.
     return {
-      [PAYMENT_FLOOR_INJECTION]: (): bigint => this.minimumStampWei,
+      [PAYMENT_FLOOR_INJECTION]: (): bigint => {
+        const currency = stampCurrencyOf(this)
+        if (currency.kind === 'lotus') return currency.minimumStamp
+        return this.minimumStampNetwork === currency.chainIdentifier ? this.minimumStampWei : 0n
+      },
     }
   },
   beforeUnmount() {
@@ -883,6 +887,7 @@ export default defineComponent({
       // The smallest stamp the wallet sends right now, read from it (`refreshMinimumStamp`).
       // Until a fresh quote arrives, the default remains unavailable.
       minimumStampWei: 0n as bigint,
+      minimumStampNetwork: undefined as string | undefined,
       defaultStampWei: undefined as bigint | undefined,
       defaultStampFailure: '' as string,
       defaultStampBasisNote: '',
@@ -1555,6 +1560,7 @@ export default defineComponent({
       const currency = stampCurrencyOf(this)
       if (currency.kind === 'lotus') {
         this.minimumStampWei = currency.minimumStamp
+        this.minimumStampNetwork = currency.chainIdentifier
         this.defaultStampWei = currency.defaultStamp
         this.defaultStampFailure = ''
         this.defaultStampBasisNote = ''
@@ -1574,6 +1580,7 @@ export default defineComponent({
           return
         if (quote?.status === 'available') {
           this.minimumStampWei = quote.minimumStamp
+          this.minimumStampNetwork = chainIdentifier
           this.defaultStampWei = quote.amount
           this.defaultStampFailure = ''
           if (quote.pricingBasis === 'configured-fallback') {

@@ -343,7 +343,7 @@ export class Outbox {
         },
       ]);
     }
-    await this.oweAll(ctx, entries, { digest: message.payloadDigest });
+    await this.oweAll(ctx, entries, { digest: message.payloadDigest, settleOnce: true });
     await this.settle(ctx);
     return true;
   }
@@ -434,8 +434,8 @@ export class Outbox {
   }
 
   /** The writes that take `digest` off the list of unsettled messages. */
-  private settled(index: Index, digest: string | undefined): BatchOp[] {
-    if (digest === undefined || !index.pending.includes(digest)) return [];
+  private settled(index: Index, digest: string | undefined, settleOnce = false): BatchOp[] {
+    if (digest === undefined || (!settleOnce && !index.pending.includes(digest))) return [];
     index.pending = index.pending.filter((other) => other !== digest);
     return [
       { type: "del", key: `${K}pending:${digest}` },
@@ -464,7 +464,7 @@ export class Outbox {
     ctx: BotContext,
     id: string,
     entry: OwedEntry,
-    settles?: { digest?: string; writes?: BatchOp[] }
+    settles?: { digest?: string; writes?: BatchOp[]; settleOnce?: boolean }
   ): Promise<void> {
     return this.oweAll(ctx, [[id, entry]], settles);
   }
@@ -473,13 +473,16 @@ export class Outbox {
   oweAll(
     ctx: BotContext,
     entries: readonly (readonly [id: string, entry: OwedEntry])[],
-    settles?: { digest?: string; writes?: BatchOp[] }
+    settles?: { digest?: string; writes?: BatchOp[]; settleOnce?: boolean }
   ): Promise<void> {
     return this.serial(async () => {
       const index = await this.index(ctx.state);
+      const digest = settles?.digest;
+      if (digest && settles?.settleOnce && await ctx.state.get(`${K}done:${digest}`) !== undefined)
+        return;
       const ops: BatchOp[] = [
         ...(settles?.writes ?? []),
-        ...this.settled(index, settles?.digest),
+        ...this.settled(index, digest, settles?.settleOnce),
       ];
       for (const [id, entry] of entries) {
         if (index.owed.includes(id) || (await this.known(ctx, id))) continue;
@@ -697,7 +700,7 @@ export class Outbox {
           awaits: received.unconfirmed,
           awaitsFor: digest,
         },
-        { digest }
+        { digest, settleOnce: true }
       );
     }
   }

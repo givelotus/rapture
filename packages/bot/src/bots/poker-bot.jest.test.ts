@@ -110,7 +110,7 @@ describe("Texas Hold'em Poker Bot Coordinator", () => {
   it('a settled hand pays the locked pot out by chip stack, through the escrow alone', async () => {
     const h = harness()
     const mockSendTx = jest.fn(async () => ({ txHash: '0xsettletx999' }))
-    const ctx = { ...h.ctx, sendTransaction: mockSendTx } as unknown as BotContext
+    const ctx = { ...h.ctx, contractCalls: { chainIdentifier: "monad-testnet" }, sendTransaction: mockSendTx } as unknown as BotContext
 
     // 1. Create table
     await bot.onMessage({

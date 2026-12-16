@@ -153,6 +153,7 @@ export class SatoshiDiceBot implements FrankBotDefinition {
       return this.outbox.handle(msgCtx, ctx, (received) =>
         this.roll(bet, msgCtx, ctx, received)
       );
+    if (await this.outbox.deferForeignPayments(msgCtx, ctx)) return;
     // Anything else, including an amount typed in chat: the next roll on offer. Nothing typed
     // is ever a stake.
     await replyFree(msgCtx, [

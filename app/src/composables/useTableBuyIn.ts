@@ -82,7 +82,6 @@ export function useTableBuyIn(table: {
   buyInWei: () => string | undefined
   escrow: () => TableEscrowItemTerms | undefined
   offerNetwork?: () => string | undefined
-  activeStampNetwork?: () => string
   /** Opens the wallet binding; tests pass their own. */
   open?: () => Promise<TableBuyInSession>
 }) {
@@ -177,8 +176,7 @@ export function useTableBuyIn(table: {
     try {
       const s = await sessionOf()
       if (table.offerNetwork && (
-        !network || network !== s.chainIdentifier || network !== table.offerNetwork() ||
-        network !== table.activeStampNetwork?.()
+        !network || network !== s.chainIdentifier || network !== table.offerNetwork()
       )) {
         state.phase = 'failed'
         state.error = 'unavailable'

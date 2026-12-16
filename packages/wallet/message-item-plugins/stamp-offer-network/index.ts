@@ -37,9 +37,7 @@ function needsOfferNetwork(item: MessageItem): boolean {
   return (
     item.type === 'dice' ||
     item.type === 'rps' ||
-    item.type === 'raffle' ||
-    item.type === 'poker' ||
-    item.type === 'liars-dice'
+    item.type === 'raffle'
   )
 }
 
@@ -59,11 +57,14 @@ export function needsBoundStamp(item: MessageItem): boolean {
 /** Bind a newly authored card before storing it or handing it to the wallet. */
 export function withStampOfferNetwork(
   items: MessageItem[],
-  network: string | undefined,
+  stampNetwork: string | undefined,
+  escrowNetwork?: string,
 ): MessageItem[] {
+  const table = items.some(item => item.type === 'poker' || item.type === 'liars-dice')
+  const stamp = items.some(needsOfferNetwork)
+  const network = table ? (stamp ? undefined : escrowNetwork) : (stamp ? stampNetwork : undefined)
   if (
     !network ||
-    !items.some(needsOfferNetwork) ||
     items.some(isStampOfferNetwork)
   ) {
     return items
@@ -77,6 +78,8 @@ export function stampOfferNetwork(
   items: readonly MessageItem[],
   observedNetworks: readonly (string | undefined)[] = [],
 ): string | undefined {
+  if (items.some(item => item.type === 'unsupported' &&
+      'itemType' in item && item.itemType === STAMP_OFFER_NETWORK)) return undefined
   const metadata = items.filter(isStampOfferNetwork)
   const observed = [...new Set(observedNetworks.filter(Boolean))]
   if (observed.length > 1) return undefined

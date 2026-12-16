@@ -29,7 +29,7 @@
       >
     </div>
     <div
-      v-if="joinable && escrow && (!canPayOffer || offerNetwork !== activeChainId)"
+      v-if="joinable && escrow && offerNetwork !== activeChainId"
       class="text-caption q-mb-xs"
       role="status"
     >
@@ -119,7 +119,6 @@ export default defineComponent({
       buyInWei: () => props.buyInWei,
       escrow: () => props.escrow,
       offerNetwork: () => props.offerNetwork,
-      activeStampNetwork: () => offer.stampCurrency.value.chainIdentifier,
     })
     return { buyIn, state: buyIn.state, ...offer }
   },
@@ -141,7 +140,7 @@ export default defineComponent({
     },
     showJoin(): boolean {
       if (!this.escrow || !this.buyInWei || this.seated ||
-          !this.canPayOffer || this.offerNetwork !== activeChain.chainIdentifier) return false
+          this.offerNetwork !== activeChain.chainIdentifier) return false
       // A lock that is no longer open cannot seat anyone.
       if (this.state.lock && this.state.lock.state !== 'open') return false
       return (

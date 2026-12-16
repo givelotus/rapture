@@ -16,6 +16,7 @@ export interface ChatGameItem<T> {
   stampValueWei: bigint
   offerNetwork?: string
   paidNetwork?: string
+  stampPayments?: Message['stampPayments']
   /** When the message was sent or received, in milliseconds; 0 if unknown. */
   timeMs: number
   /** The digest of the message carrying the item: what the wallet's stamp receipt for it is
@@ -74,6 +75,7 @@ export function chatGameItems<T extends MessageItem['type']>(
           stampValueWei: message.stampValueWei ?? 0n,
           offerNetwork,
           paidNetwork,
+          stampPayments: message.stampPayments,
           timeMs: message.serverTime || message.receivedTime || 0,
           payloadDigest: message.payloadDigest ?? '',
           failed: !!message.outbound && message.status === 'error',

@@ -1454,6 +1454,19 @@ export class LotusWallet implements NativeWalletHandle {
     await this.sync();
   }
 
+  /** Checks exact confirmed output evidence in this wallet's native chain, even after spending. */
+  async hasConfirmedStampOutput(params: {
+    branchRoot: string;
+    txid: string;
+    vout: number;
+    value: bigint;
+  }): Promise<boolean> {
+    const reader = (await this.readCoinSnapshot()) ?? this.indexer;
+    const outputs = await reader.listOutputs(params.branchRoot);
+    return outputs.some(coin => coin.txid === params.txid &&
+      coin.outIdx === params.vout && coin.value === params.value);
+  }
+
   /**
    * Claim an incoming Lotus DM stealth stamp output: verifies the one-time key derivation
    * against `expectedBranchRoot` (if provided), persists ONLY public derivation metadata

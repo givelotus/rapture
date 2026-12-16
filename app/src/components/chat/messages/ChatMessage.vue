@@ -329,14 +329,14 @@
                       <chat-message-poker
                         v-else-if="item.type == 'poker'"
                         :item="item"
-                        :offer-network="offerNetwork"
+                        :offer-network="escrowNetwork"
                         :address="address"
                         @sendFollowUp="handleSendFollowUp"
                       />
                       <chat-message-liars-dice
                         v-else-if="item.type == 'liars-dice'"
                         :item="item"
-                        :offer-network="offerNetwork"
+                        :offer-network="escrowNetwork"
                         :address="address"
                         @sendFollowUp="handleSendFollowUp"
                       />
@@ -663,6 +663,7 @@ export default defineComponent({
     const stampReceipt = useStampReceipt(() => ({
       payloadDigest: props.payloadDigest,
       stampValueWei: props.message.stampValueWei,
+      stampPayments: props.message.stampPayments,
       outbound: props.message.outbound,
     }))
     const stampSettled = computed(
@@ -1272,6 +1273,9 @@ export default defineComponent({
         this.message.stampNetwork,
         ...(this.message.stampPayments ?? []).map(payment => payment.network),
       ])
+    },
+    escrowNetwork(): string | undefined {
+      return stampOfferNetwork(this.message.items)
     },
     stampAmountAdapter() {
       return this.messageStampNetwork

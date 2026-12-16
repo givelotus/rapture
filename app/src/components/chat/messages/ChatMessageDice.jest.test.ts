@@ -704,8 +704,12 @@ describe('ChatMessageDice.vue', () => {
     }
     chat(
       { outbound: true, item: tableItem },
-      { outbound: false, item: peerRoll },
+      { outbound: false, item: peerRoll, paid: STAKE },
     )
+    mockPayments.set(`digest-roll-${peerRoll.rollId}`, {
+      stampStatus: 'received',
+      stampReceivedWei: BigInt(peerRoll.wagerWei!),
+    })
     const dealerBubble = mount(ChatMessageDice, {
       props: { item: peerRoll, address: '0x123', offerNetwork: 'monad-testnet', outbound: false },
       global: { stubs: quasarStubs, mocks: { $t: t } },
@@ -713,6 +717,15 @@ describe('ChatMessageDice.vue', () => {
     expect(dealerBubble.find('[data-testid="dice-peer-bet"]').exists()).toBe(
       true,
     )
+    const duplicate = { ...peerRoll }
+    chat(
+      { outbound: true, item: tableItem },
+      { outbound: false, item: peerRoll, paid: STAKE },
+      { outbound: false, item: duplicate, paid: STAKE },
+    )
+    const duplicateBubble = mountCard(duplicate)
+    expect(duplicateBubble.find('[data-testid="dice-dealer-pay"]').exists()).toBe(false)
+    duplicateBubble.unmount()
     const payBtn = dealerBubble.find('[data-testid="dice-dealer-pay"]')
     expect(payBtn.exists()).toBe(true)
     await payBtn.trigger('click')

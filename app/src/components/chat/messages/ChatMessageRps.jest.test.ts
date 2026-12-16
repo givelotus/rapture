@@ -450,7 +450,11 @@ describe('ChatMessageRps.vue', () => {
     expect(ownStart.find('[data-testid="rps-rock"]').exists()).toBe(false)
 
     // Peer plays rock against our committed scissors -> peer wins 2x STAKE
-    chat({ outbound: true, item: start }, { outbound: false, item: mine })
+    chat({ outbound: true, item: start }, { outbound: false, item: mine, paid: STAKE })
+    mockPayments.set(`digest-move-${mine.matchId}`, {
+      stampStatus: 'received',
+      stampReceivedWei: BigInt(mine.wagerWei!),
+    })
     const dealerBubble = mount(ChatMessageRps, {
       props: { item: mine, address: '0x123', offerNetwork: 'monad-testnet', outbound: false },
       global: { stubs: quasarStubs, mocks: { $t: t } },

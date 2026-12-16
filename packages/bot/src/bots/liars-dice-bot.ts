@@ -1,3 +1,4 @@
+import { registryChainAmounts } from "@frank/bot-framework";
 /**
  * Registered: in the bot set (`./index.ts`), `targets/all-bots.ts` (`liars-dice`),
  * `targets/liars-dice.ts` and the demo. The game itself is still to be rebuilt, ticket #1377.
@@ -59,7 +60,6 @@ import {
   DEFAULT_GAMES_TOPIC,
 } from "./table-announcements";
 
-export const LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS = 100_000n; // 0.1 tXPI
 export type LiarsDiceTableEscrowRecord = TableEscrowRecord;
 export type { TableEscrowRecord };
 const LIARS_DICE_PROFILE = botProfileSpec("liars-dice");
@@ -91,11 +91,8 @@ export class LiarsDiceBot implements FrankBotDefinition {
     this.defaultBuyInWei = options.defaultBuyInWei;
   }
 
-  private buyInFor(ctx: BotContext): bigint {
-    if (this.defaultBuyInWei !== undefined) return this.defaultBuyInWei;
-    return ctx.decimals === 6
-      ? LIARS_DICE_LOTUS_DEFAULT_BUY_IN_ATOMS
-      : DEFAULT_BUY_IN_WEI;
+  private buyIn(): bigint {
+    return this.defaultBuyInWei ?? DEFAULT_BUY_IN_WEI;
   }
 
   getTableEscrow(tableId: string): Readonly<LiarsDiceTableEscrowRecord> | undefined {
@@ -352,11 +349,17 @@ export class LiarsDiceBot implements FrankBotDefinition {
     if (cmd === "/table" || cmd === "/create" || cmd === "/join") {
       const sub = cmd === "/table" ? parts[1]?.toLowerCase() : cmd.slice(1);
       if (sub === "create") {
+        const network = ctx.contractCalls?.chainIdentifier;
+        if (!network) {
+          await msgCtx.reply([{ type: "text", text: "A wallet that supports table buy-ins is unavailable." }]);
+          return;
+        }
+        const currency = registryChainAmounts(network);
         const buyInStr = parts[cmd === "/table" ? 2 : 1];
-        let buyInWei = this.buyInFor(ctx);
+        let buyInWei = this.buyIn();
         if (buyInStr) {
           try {
-            buyInWei = ctx.parseAmount(buyInStr);
+            buyInWei = currency.parseAmount(buyInStr);
           } catch {
             // Keep default
           }
@@ -383,7 +386,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
         await msgCtx.reply([
           {
             type: "text",
-            text: `🎲 Table **${tableId}** created! Buy-in: ${ctx.formatAmount(buyInWei)}. Joined: 0/${game.maxPlayers}. Join from the app: it locks your buy-in, then sits you down.`,
+            text: `🎲 Table **${tableId}** created! Buy-in: ${currency.formatAmount(buyInWei)}. Joined: 0/${game.maxPlayers}. Join from the app: it locks your buy-in, then sits you down.`,
           },
           item,
         ]);
@@ -396,7 +399,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
             gameType: "liars-dice",
             tableId,
             hostAddress: sender,
-            buyInAmount: ctx.formatAmount(buyInWei),
+            buyInAmount: currency.formatAmount(buyInWei),
             currentPlayers: game.players.length,
             maxPlayers: game.maxPlayers,
             botAddress: ctx.address,

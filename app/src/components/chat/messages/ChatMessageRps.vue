@@ -335,11 +335,12 @@ export default defineComponent({
     // The resolve message carries the payout as its stamp: verified by the same wallet evidence
     // the message footer shows (`useStampReceipt`), not by what the message says.
     const payoutReceipt = useStampReceipt(() => {
-      if (props.item.action !== 'resolve' || props.outbound) return undefined
+      if (props.outbound || (props.item.action !== 'resolve' && props.item.action !== 'move'))
+        return undefined
       const entry = chatGameItems('rps', props.address).find(
         other =>
           !other.outbound &&
-          other.item.action === 'resolve' &&
+          other.item === props.item &&
           other.item.matchId === props.item.matchId &&
           !!props.offerNetwork && other.paidNetwork === props.offerNetwork,
       )
@@ -551,14 +552,19 @@ export default defineComponent({
         this.address,
         this.item.matchId,
       )
-      if (!step || step.payWei === 0n) return step
+      if (!step || step.wagerWei === 0n) return step
       const original = chatGameItems('rps', this.address).find(entry =>
         entry.outbound && entry.item.action === 'start' && entry.item.matchId === this.item.matchId,
       )
-      const payment = chatGameItems('rps', this.address).find(entry => entry.item === this.item)
+      const payment = chatGameItems('rps', this.address).find(entry =>
+        !entry.outbound && entry.item.action === 'move' && entry.item.matchId === this.item.matchId,
+      )
       return this.offerNetwork &&
         original?.offerNetwork === this.offerNetwork &&
-        payment?.paidNetwork === this.offerNetwork
+        payment?.item === this.item &&
+        payment.paidNetwork === this.offerNetwork &&
+        this.payoutReceipt?.status === 'received' &&
+        this.payoutReceipt.receivedWei >= step.wagerWei
         ? step
         : undefined
     },
