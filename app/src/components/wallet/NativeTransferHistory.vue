@@ -91,7 +91,11 @@
             </div>
           </template>
           <div v-else class="text-body2 native-transfer-purpose">
-            {{ $t('walletHistory.nativeTransfer.received') }}
+            {{
+              row.recipient?.startsWith('stamp:')
+                ? $t('walletHistory.receivedStamp')
+                : $t('walletHistory.nativeTransfer.received')
+            }}
           </div>
           <div class="native-transfer-meta text-caption native-transfer-muted">
             <span v-if="row.fee !== undefined">
@@ -103,7 +107,11 @@
               }}
             </span>
             <span
-              v-if="row.height !== undefined || row.state === 'pending'"
+              v-if="
+                row.height !== undefined ||
+                row.state === 'pending' ||
+                row.recordedAt !== undefined
+              "
               data-testid="native-transfer-block"
             >
               {{
@@ -111,7 +119,9 @@
                   ? $t('walletHistory.nativeTransfer.inBlock', {
                       height: row.height,
                     })
-                  : $t('walletHistory.notYetInBlock')
+                  : row.state === 'pending'
+                  ? $t('walletHistory.notYetInBlock')
+                  : formatTransferTime(row.recordedAt!)
               }}
             </span>
             <a
@@ -166,11 +176,34 @@ function purposeLabelKey(recipient: string): string | undefined {
   return undefined
 }
 
+function formatTransferTime(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 const rows = computed(() =>
   [...props.load.rows].sort((a, b) => {
     if (a.state !== b.state) return a.state === 'pending' ? -1 : 1
-    const ha = a.height ?? Number.MAX_SAFE_INTEGER
-    const hb = b.height ?? Number.MAX_SAFE_INTEGER
+    if (
+      a.height !== undefined &&
+      b.height !== undefined &&
+      a.height !== b.height
+    ) {
+      return b.height - a.height
+    }
+    if (
+      a.recordedAt !== undefined &&
+      b.recordedAt !== undefined &&
+      a.recordedAt !== b.recordedAt
+    ) {
+      return b.recordedAt - a.recordedAt
+    }
+    const ha = a.height ?? 0
+    const hb = b.height ?? 0
     if (ha !== hb) return hb - ha
     return (b.recordedAt ?? 0) - (a.recordedAt ?? 0)
   }),

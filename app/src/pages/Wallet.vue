@@ -671,9 +671,9 @@
                     :retry="retryEcashSend"
                   />
                   <native-transfer-history
-                    v-if="nativeTransfers"
-                    :chain-identifier="nativeTransfers.chainIdentifier"
-                    :load="nativeTransfers.load"
+                    v-if="nativeTransferLoad"
+                    :chain-identifier="nativeTransferLoad.chainIdentifier"
+                    :load="nativeTransferLoad.load"
                     :show-empty="!historyGroups.length"
                     :native-unit="nativeUnit"
                     :native-amount="nativeBaseAmount"
@@ -813,6 +813,7 @@ import {
   type ChainAdapter,
 } from '@frank/wallet/chain/chain-adapter'
 import { useSafeOracleStore } from 'src/stores/oracle'
+import { useChatStore } from 'src/stores/chats'
 import { useSwapActivity } from 'src/swap/useSwapActivity'
 import { useEvmTokenBalances } from 'src/composables/useEvmTokenBalances'
 import { transactionExplorerUrl } from 'src/utils/explorer'
@@ -840,6 +841,7 @@ import {
   buildWalletHistoryGroups,
   loadNativeTransfers,
   loadWalletHistory,
+  mergeChatStampTransfers,
   readWalletDeposits,
   type NativeTransferLoad,
   type WalletHistoryLoad,
@@ -1205,6 +1207,27 @@ export default defineComponent({
     const nativeTransfers = shallowRef<
       { chainIdentifier: string; load: NativeTransferLoad } | undefined
     >()
+    let chatStore: ReturnType<typeof useChatStore> | undefined
+    try {
+      chatStore = useChatStore()
+    } catch {
+      chatStore = undefined
+    }
+    const nativeTransferLoad = computed(() => {
+      const current = nativeTransfers.value
+      if (!current) return undefined
+      if (!chatStore) return current
+      const rows = mergeChatStampTransfers(
+        current.load.rows,
+        Object.values(chatStore.messages),
+        current.chainIdentifier,
+      )
+      if (rows === current.load.rows) return current
+      return {
+        chainIdentifier: current.chainIdentifier,
+        load: { ...current.load, rows },
+      }
+    })
 
     const nativePresentation = shallowRef({
       unit: '',
@@ -1403,6 +1426,7 @@ export default defineComponent({
       ecashSends,
       retryEcashSend,
       nativeTransfers,
+      nativeTransferLoad,
       nativeBaseAmount: (value: bigint) =>
         nativePresentation.value.toDisplayAmount(value),
       historyGroups,

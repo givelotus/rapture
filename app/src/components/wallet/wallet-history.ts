@@ -169,6 +169,78 @@ export async function loadNativeTransfers(
   }
 }
 
+export interface ChatStampMessageLike {
+  readonly outbound?: boolean
+  readonly status?: string
+  readonly serverTime?: number
+  readonly receivedTime?: number
+  readonly stampNetwork?: string
+  readonly stampPayments?: ReadonlyArray<{
+    readonly network?: string
+    readonly txHash: string
+    readonly destinationAddress?: string
+    readonly valueWei: bigint | string
+  }>
+}
+
+/**
+ * Merge DM stamp payments recovered from replayed relay messages into a family wallet's
+ * `getNativeTransfers()` rows. Wallet-owned rows win on `(direction, txid)` so the sending
+ * device keeps its recorded fee and block height, while paired or restored devices still show
+ * outgoing message stamps and incoming faucet/DM stamps from their reloaded mailbox.
+ */
+export function mergeChatStampTransfers(
+  transfers: readonly NativeTransferRecord[],
+  messages: Iterable<ChatStampMessageLike | undefined>,
+  chainIdentifier: string,
+): readonly NativeTransferRecord[] {
+  const seen = new Set(
+    transfers.map(
+      row => `${row.direction}:${row.txid.replace(/^0x/i, '').toLowerCase()}`,
+    ),
+  )
+  const extra: NativeTransferRecord[] = []
+  for (const message of messages) {
+    if (!message?.stampPayments?.length) continue
+    if (message.status === 'failed' || message.status === 'error') continue
+    const direction: 'sent' | 'received' = message.outbound
+      ? 'sent'
+      : 'received'
+    const state: 'pending' | 'confirmed' =
+      message.status === 'pending' ? 'pending' : 'confirmed'
+    const recordedAt = message.serverTime || message.receivedTime || undefined
+    for (const payment of message.stampPayments) {
+      const paymentNetwork = payment.network ?? message.stampNetwork
+      if (paymentNetwork !== chainIdentifier) continue
+      const txid = payment.txHash.replace(/^0x/i, '').toLowerCase()
+      if (!txid) continue
+      const key = `${direction}:${txid}`
+      if (seen.has(key)) continue
+      let value: bigint
+      try {
+        value =
+          typeof payment.valueWei === 'bigint'
+            ? payment.valueWei
+            : BigInt(payment.valueWei)
+      } catch {
+        continue
+      }
+      if (value <= 0n) continue
+      seen.add(key)
+      const dest = payment.destinationAddress?.replace(/^0x/i, '').toLowerCase()
+      extra.push({
+        direction,
+        txid,
+        value,
+        state,
+        recipient: dest ? `stamp:${dest}` : 'stamp:',
+        ...(recordedAt !== undefined ? { recordedAt } : {}),
+      })
+    }
+  }
+  return extra.length ? [...transfers, ...extra] : transfers
+}
+
 /** Archived operations read per page, and the most pages one load reads. */
 const HISTORY_PAGE = 100
 const HISTORY_PAGES = 20
