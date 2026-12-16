@@ -93,7 +93,7 @@ export function useStampReceipt(
       const outpoint = `${txid}:${vout}`
       if (checked.has(outpoint)) continue
       checked.add(outpoint)
-      if (!await wallet.hasConfirmedStampOutput({
+      if (!await wallet.confirmedStampOutput({
         branchRoot: payment.destinationAddress.replace(/^0x/i, '').toLowerCase(),
         txid,
         vout,

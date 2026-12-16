@@ -34,6 +34,7 @@
  * `table-escrow:<tableId>` and an index): the table's terms, its seats and its settlement. The
  * chain is the authority on each lock's state.
  */
+import { registryChainAmounts } from "@frank/bot-framework";
 import { randomBytes } from "crypto";
 import type { BotContext } from "@frank/bot-framework";
 import type { TableBuyInLockItem, TableEscrowItemTerms } from "@frank/cashweb/types/messages";
@@ -219,16 +220,24 @@ export function seatRefusalText(result: Extract<TableSeatResult, { seated: false
   }
 }
 
+export function tableEscrowAmounts(ctx: Pick<BotContext, "contractCalls">) {
+  const network = ctx.contractCalls?.chainIdentifier;
+  return network ? registryChainAmounts(network) : undefined;
+}
+
 /** What a settlement says, in the game's summary. */
 export function settlementText(
   result: TableSettlementResult,
-  ctx: Pick<BotContext, "formatAmount">
+  ctx: Pick<BotContext, "contractCalls">
 ): string {
   switch (result.status) {
-    case "sent":
-      return `Paid out on chain (${result.txHash}): ${result.payouts
-        .map(p => `${ctx.formatAmount(BigInt(p.amountWei))} to ${p.recipient.slice(0, 8)}`)
-        .join(", ")}.`;
+    case "sent": {
+      const currency = tableEscrowAmounts(ctx);
+      const detail = currency ? `: ${result.payouts
+        .map(p => `${currency.formatAmount(BigInt(p.amountWei))} to ${p.recipient.slice(0, 8)}`)
+        .join(", ")}` : "";
+      return `Paid out on chain (${result.txHash})${detail}.`;
+    }
     case "resumed":
       return `Payout re-sent (${result.txHash}).`;
     case "settled":

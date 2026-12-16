@@ -285,10 +285,11 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
       valueAtoms: 3_500n,
     });
 
+    let incomingSpent = false;
     const confirmedIndexer = () => ({
       ...createMockIndexer(),
       listOutputs: async (root: string) => root === incomingPaid.branchRootHex
-        ? [{ txid: incomingPaid.txid, outIdx: 0, value: 3_500n, height: 10, coinbase: false }]
+        ? [{ txid: incomingPaid.txid, outIdx: 0, value: 3_500n, height: 10, coinbase: false, spent: incomingSpent }]
         : [],
     });
 
@@ -468,6 +469,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     await host.stop();
     hosts.pop();
 
+    incomingSpent = true;
     const reopenedHost = new FrankBotHost({
       stateDir,
       watchRegistrations: false,
@@ -480,7 +482,7 @@ describe("FrankBotHost Lotus v7 DM stamps", () => {
     hosts.push(reopenedHost);
     await reopenedHost.register(bot);
     expect(await checkStampPayments(restoredContext!, inboundDigest)).toMatchObject([
-      { receivedAmountWei: 3_500n, status: "received" },
+      { receivedAmountWei: 3_500n, status: "received", spendable: false },
     ]);
     const reopenedLotus = reopenedHost.lotusWalletOf("lotus-qwen")!;
     const afterRestartPayer = new LotusStampPayer(reopenedLotus);

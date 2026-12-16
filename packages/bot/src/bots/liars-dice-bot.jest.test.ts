@@ -27,6 +27,7 @@ describe("Liar's Dice Bot Table Coordinator", () => {
     bot = new LiarsDiceBot({ escrows: escrow.book })
     mockBotCtx = {
       ...amountsOf('monad-testnet'),
+      contractCalls: { chainIdentifier: 'monad-testnet' },
       sendMessage: jest.fn(),
       runInBackground: (_what: string, task: () => Promise<unknown>) => void task(),
       state: {
@@ -141,7 +142,7 @@ describe("Liar's Dice Bot Table Coordinator", () => {
   it('the winner is paid the locked pot, through the escrow alone', async () => {
     const h = harness()
     const mockSendTx = jest.fn(async () => ({ txHash: '0xdicetx777' }))
-    const ctx = { ...h.ctx, contractCalls: { chainIdentifier: "monad-testnet" }, sendTransaction: mockSendTx } as unknown as BotContext
+    const ctx = { ...h.ctx, sendTransaction: mockSendTx } as unknown as BotContext
 
     // 1. Create table
     await bot.onMessage({

@@ -1,4 +1,3 @@
-import { registryChainAmounts } from "@frank/bot-framework";
 /**
  * Registered: in the bot set (`./index.ts`), `targets/all-bots.ts` (`poker`), `targets/poker.ts`
  * and the demo. The game itself is still to be rebuilt, ticket #1377.
@@ -48,6 +47,7 @@ import {
   seatRefusalText,
   settlementText,
   splitPool,
+  tableEscrowAmounts,
   tableEscrowItemTerms,
   tablePool,
   type TableEscrowBook,
@@ -350,12 +350,11 @@ export class PokerBot implements FrankBotDefinition {
       const sub = cmd === "/poker" ? parts[1]?.toLowerCase() : cmd.slice(1);
 
       if (sub === "create") {
-        const network = ctx.contractCalls?.chainIdentifier;
-        if (!network) {
+        const currency = tableEscrowAmounts(ctx);
+        if (!currency) {
           await msgCtx.reply([{ type: "text", text: "A wallet that supports table buy-ins is unavailable." }]);
           return;
         }
-        const currency = registryChainAmounts(network);
         const buyInWei = this.buyIn();
         const escrow = await this.escrows.open(ctx, buyInWei);
         if ("status" in escrow) {

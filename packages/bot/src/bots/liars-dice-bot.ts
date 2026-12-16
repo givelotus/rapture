@@ -1,4 +1,3 @@
-import { registryChainAmounts } from "@frank/bot-framework";
 /**
  * Registered: in the bot set (`./index.ts`), `targets/all-bots.ts` (`liars-dice`),
  * `targets/liars-dice.ts` and the demo. The game itself is still to be rebuilt, ticket #1377.
@@ -49,6 +48,7 @@ import {
   tablePool,
   seatRefusalText,
   settlementText,
+  tableEscrowAmounts,
   tableEscrowItemTerms,
   type TableEscrowBook,
   type TableEscrowRecord,
@@ -349,12 +349,11 @@ export class LiarsDiceBot implements FrankBotDefinition {
     if (cmd === "/table" || cmd === "/create" || cmd === "/join") {
       const sub = cmd === "/table" ? parts[1]?.toLowerCase() : cmd.slice(1);
       if (sub === "create") {
-        const network = ctx.contractCalls?.chainIdentifier;
-        if (!network) {
+        const currency = tableEscrowAmounts(ctx);
+        if (!currency) {
           await msgCtx.reply([{ type: "text", text: "A wallet that supports table buy-ins is unavailable." }]);
           return;
         }
-        const currency = registryChainAmounts(network);
         const buyInStr = parts[cmd === "/table" ? 2 : 1];
         let buyInWei = this.buyIn();
         if (buyInStr) {
@@ -564,7 +563,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
       }
 
       if (game.status === "resolved") {
-        msg += `\n\n🏆 **GAME OVER!** Winner: ${game.winnerAddress?.slice(0, 8)}! Pot: ${ctx.formatAmount(game.potWei)}.`;
+        msg += `\n\n🏆 **GAME OVER!** Winner: ${game.winnerAddress?.slice(0, 8)}! Pot: ${tableEscrowAmounts(ctx)?.formatAmount(game.potWei) ?? "unavailable"}.`;
         if (ended.settlement) {
           msg += `\n${settlementText(ended.settlement, ctx)}`;
         }
@@ -591,7 +590,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
       await msgCtx.reply([
         {
           type: "text",
-          text: `📊 Table ${game.tableId} | Round ${game.roundNumber} | Pot: ${ctx.formatAmount(game.potWei)} | Players: ${game.players.length}`,
+          text: `📊 Table ${game.tableId} | Round ${game.roundNumber} | Pot: ${tableEscrowAmounts(ctx)?.formatAmount(game.potWei) ?? "unavailable"} | Players: ${game.players.length}`,
         },
         item,
       ]);

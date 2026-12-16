@@ -717,7 +717,7 @@ export default defineComponent({
       this.$emit('sendFollowUp', {
         items: [this.dealerStep.item],
         stampValueWei: this.dealerStep.payWei,
-        ...(this.dealerStep.payWei > 0n ? { stampNetwork: this.offerNetwork } : {}),
+        ...(this.dealerStep.wagerWei > 0n ? { stampNetwork: this.offerNetwork } : {}),
         settled: () => {
           this.submitting = false
         },

@@ -136,6 +136,7 @@ export function harness(
     relayBaseUrl: "http://relay.invalid",
     networkTag: "MONT",
     ...amountsOf(chainIdentifier),
+    contractCalls: { chainIdentifier: "monad-testnet" },
     provider: {
       getTransactionReceipt: async (txHash: string) => {
         const tx = chain.get(txHash);

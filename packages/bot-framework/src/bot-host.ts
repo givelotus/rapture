@@ -2738,6 +2738,18 @@ export class FrankBotHost {
       return undefined;
     }
     try {
+      const attempt = await this.chain.directMessages.attemptOf?.({
+        wallet: instance.wallet,
+        messageId,
+        lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
+      });
+      if (attempt?.paid) {
+        await instance.operations.linkReply(digest, attempt.payloadDigest);
+        return undefined;
+      }
+      const wanted = BigInt(row.reply.stampValue);
+      if (wanted > 0n && this.recoveredReplyValue(instance, row, wanted) === 0n)
+        return "waiting";
       // A long text goes as consecutive text items, the same ones on every send of it.
       const items = outgoingItems([{ type: "text", text }]);
       // Bounded like the poll's other calls: a send that hangs must not hold this peer's lane
@@ -2745,10 +2757,7 @@ export class FrankBotHost {
       // send carries the same message identity, the wallet runs sends one at a time, and it
       // answers the repeat with the first attempt or refuses it while that one is unresolved.
       // Paid only if what it carries is at or above the chain's fee floor right now.
-      const stampValue = await this.atLeastTheFloor(
-        instance,
-        this.recoveredReplyValue(instance, row, BigInt(row.reply.stampValue))
-      );
+      const stampValue = await this.atLeastTheFloor(instance, wanted);
       await bounded(
         this.chain.directMessages.send({
           wallet: instance.wallet,
@@ -2823,6 +2832,7 @@ export class FrankBotHost {
       const held = await messages.attemptOf?.({
         wallet: instance.wallet,
         messageId,
+        lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
       });
       if (!held?.paid) return undefined;
       const end = await messages.endOf?.({

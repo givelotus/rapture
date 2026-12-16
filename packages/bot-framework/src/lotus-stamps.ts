@@ -575,9 +575,10 @@ export async function claimBotIncomingLotusStamps(params: {
     const txid = payment.txHash.replace(/^0x/i, "").toLowerCase();
     const expectedBranchRoot = payment.destinationAddress.replace(/^0x/i, "").toLowerCase();
     const vout = payment.vout ?? 0;
-    if (!await params.lotusWallet.hasConfirmedStampOutput({
+    const output = await params.lotusWallet.confirmedStampOutput({
       branchRoot: expectedBranchRoot, txid, vout, value: payment.valueWei,
-    })) continue;
+    });
+    if (!output) continue;
     const claimed = await params.lotusWallet.claimReceivedStamp({
       network: payment.network,
       sharedPoint,
@@ -586,7 +587,7 @@ export async function claimBotIncomingLotusStamps(params: {
       vout,
       value: payment.valueWei,
       expectedBranchRoot,
-    });
+    }, { record: !output.spent });
     receipts.push({
       address: claimed.branchRoot,
       origin: "stamp",
@@ -595,7 +596,7 @@ export async function claimBotIncomingLotusStamps(params: {
       receivedAmountWei: claimed.value,
       claimedAmountWei: claimed.value,
       transactions: [claimed.txid],
-      spendable: true,
+      spendable: !output.spent,
       discoveredAtMs: Date.now(),
       payloadDigest: params.digest,
     });

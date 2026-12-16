@@ -192,6 +192,7 @@ describe("Game Table Announcements for Topic Discovery", () => {
       const mockBotCtx: Partial<BotContext> = {
         address: "0xPokerBotAddress",
         ...amountsOf("monad-testnet"),
+        contractCalls: { chainIdentifier: "monad-testnet" } as BotContext["contractCalls"],
         publishTopicMessage: mockPublish,
         state: { get: jest.fn(), put: jest.fn() } as any,
         // The announcement is a side task beside the handler; the test waits for it.
@@ -224,6 +225,7 @@ describe("Game Table Announcements for Topic Discovery", () => {
       const mockBotCtx: Partial<BotContext> = {
         address: "0xLiarsDiceBotAddress",
         ...amountsOf("monad-testnet"),
+        contractCalls: { chainIdentifier: "monad-testnet" } as BotContext["contractCalls"],
         publishTopicMessage: mockPublish,
         state: { get: jest.fn(), put: jest.fn() } as any,
         // The announcement is a side task beside the handler; the test waits for it.
