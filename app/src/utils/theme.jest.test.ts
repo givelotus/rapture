@@ -73,28 +73,28 @@ describe('Signet Stone Themes', () => {
       applyTheme()
       expect(document.body.dataset.signetTheme).toBe('brand')
       expect(document.body.style.getPropertyValue('--q-color-background')).toBe(
-        '#F6F0E5',
+        '#FAF7FA',
       )
       expect(document.body.style.getPropertyValue('--q-primary')).toBe(
-        '#805612',
+        '#C93B7C',
       )
       expect(
         document.body.style.getPropertyValue('--q-theme-header-text'),
-      ).toBe('#201C15')
+      ).toBe('#18141E')
       applyTheme('brand', true)
       expect(document.body.style.getPropertyValue('--q-color-background')).toBe(
-        '#0B0F17',
+        '#0B0E14',
       )
       expect(
         document.body.style.getPropertyValue('--q-theme-header-text'),
-      ).toBe('#F6F0E5')
+      ).toBe('#F8FAFC')
       expect(
         document.body.style.getPropertyValue('--q-theme-primary-text'),
-      ).toBe('#E8BC70')
+      ).toBe('#F472B6')
       applyTheme('brand', false)
       expect(
         document.body.style.getPropertyValue('--q-theme-header-text'),
-      ).toBe('#201C15')
+      ).toBe('#18141E')
       applyTheme('carnelian', true)
       expect(document.body.dataset.signetTheme).toBe('carnelian')
       expect(document.body.style.getPropertyValue('--q-primary')).toBe(
