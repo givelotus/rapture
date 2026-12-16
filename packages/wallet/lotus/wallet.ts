@@ -2110,17 +2110,38 @@ export class LotusWallet implements NativeWalletHandle {
     this.paymentCodeScanKey = scanKey;
   }
 
+  private async discoverNextIndex(
+    reader: LotusCoinReader,
+    chain: 0 | 1,
+    from: number
+  ): Promise<number> {
+    let used = from - 1;
+    if (reader.findRootsWithHistory) {
+      let cursor = from;
+      while (cursor <= used + ADDRESS_GAP) {
+        const end = used + ADDRESS_GAP;
+        const roots: string[] = [];
+        for (let index = cursor; index <= end; index++) {
+          roots.push(this.rootAt(chain, index));
+        }
+        const matched = await reader.findRootsWithHistory(roots);
+        for (let i = 0; i < roots.length; i++) {
+          if (matched.has(roots[i]!)) used = cursor + i;
+        }
+        cursor = end + 1;
+      }
+      return used + 1;
+    }
+    for (let index = from; index <= used + ADDRESS_GAP; index++)
+      if (await reader.hasHistory(this.rootAt(chain, index))) used = index;
+    return used + 1;
+  }
+
   private async ensureDiscovered(view?: LotusCoinReader): Promise<void> {
     if (this.discovered) return;
     const reader = view ?? await this.readCoinSnapshot() ?? this.indexer;
-    const next = async (chain: 0 | 1, from: number) => {
-      let used = from - 1;
-      for (let index = from; index <= used + ADDRESS_GAP; index++)
-        if (await reader.hasHistory(this.rootAt(chain, index))) used = index;
-      return used + 1;
-    };
-    const receiveIndex = await next(0, this.state.receiveIndex);
-    const changeIndex = await next(1, this.state.changeIndex);
+    const receiveIndex = await this.discoverNextIndex(reader, 0, this.state.receiveIndex);
+    const changeIndex = await this.discoverNextIndex(reader, 1, this.state.changeIndex);
     await this.exclusive(async () => {
       if (receiveIndex > this.state.receiveIndex || changeIndex > this.state.changeIndex)
         this.persist({
@@ -2165,12 +2186,14 @@ export class LotusWallet implements NativeWalletHandle {
     for (let index = 0; index <= receiveIndex; index++)
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
-    // Re-probe change addresses beyond `changeIndex` so change outputs created by
-    // another paired device are discovered even after initial wallet discovery.
-    while (await reader.hasHistory(this.rootAt(1, changeIndex))) {
-      await read(1, changeIndex);
-      changeIndex += 1;
+    // Re-probe change addresses beyond `changeIndex` (up to ADDRESS_GAP) so change outputs
+    // created by another paired device are discovered even after initial wallet discovery
+    // or across an unused index gap.
+    const discoveredChangeIndex = await this.discoverNextIndex(reader, 1, changeIndex);
+    for (let index = changeIndex; index < discoveredChangeIndex; index++) {
+      await read(1, index);
     }
+    changeIndex = Math.max(changeIndex, discoveredChangeIndex);
     await this.recoverPaymentCodeOutputs(snapshot);
     coins.push(...this.recoveredPaymentCodeCoins);
     // Reconcile claimed incoming stamps against Chronik confirmed index:
