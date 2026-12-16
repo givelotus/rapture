@@ -2850,10 +2850,10 @@ export const rawFrFR = {
     hideCameraButton: 'Masquer la caméra',
     scannerInvalidQr:
       'Code QR d’association invalide. Pointez vers le code QR d’association de l’autre appareil.',
-    manualCodeLabel: 'Code ou lien d’association',
+    manualCodeLabel: 'Lien d’association',
     manualCodeHint:
-      'Collez le code d’association de l’autre appareil, ou saisissez son identifiant de session et son code PIN à 6 chiffres ci-dessous.',
-    pinInputLabel: 'Code PIN à 6 chiffres (si séparé)',
+      'Collez le lien d’association de l’autre appareil, ou saisissez son identifiant de session et son code PIN à 6 chiffres ci-dessous.',
+    pinInputLabel: 'Code PIN à 6 chiffres',
     continueButton: 'Continuer',
     invalidCodeError:
       'Saisissez un code d’association valide (ou l’identifiant de session et le code PIN à 6 chiffres).',

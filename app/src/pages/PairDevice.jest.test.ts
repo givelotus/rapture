@@ -214,14 +214,16 @@ describe('PairDevice (signed-in sender flow)', () => {
     await wrapper.get('[data-test="pair-generate-qr-btn"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[data-test="pair-copy-code-btn"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pair-copy-code-btn"]').exists()).toBe(
+      false,
+    )
     expect(wrapper.find('[data-test="pair-copy-link-btn"]').exists()).toBe(true)
 
     await wrapper.get('[data-test="pair-copy-link-btn"]').trigger('click')
     await flushPromises()
     expect(mockCopyToClipboard).toHaveBeenCalledWith(
       `https://signet.mx/#/pair-device/receive?code=${encodeURIComponent(
-        `${sid}-482910`,
+        `lotus-pair:v1?s=${sid}&p=482910&m=s&r=https%3A%2F%2Frelay.signet.mx`,
       )}`,
     )
     wrapper.unmount()
@@ -244,6 +246,22 @@ describe('PairDevice (signed-in sender flow)', () => {
       enUS.pairDevice.wrongDirectionSendQr,
     )
     expect(mockBackup).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('strips spaces when pasting a formatted 6-digit PIN into the PIN input', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+
+    const sid = '0123456789abcdef0123456789abcdef'
+    await wrapper.get('[data-test="pair-manual-code-input"]').setValue(sid)
+    await wrapper.get('[data-test="pair-manual-pin-input"]').setValue('535 470')
+    await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="pair-confirm-pin"]').text()).toBe('535 470')
     wrapper.unmount()
   })
 
@@ -341,6 +359,9 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
       wrapper.get('[data-test="pair-direction-receive-subtext"]').text(),
     ).toBe(enUS.pairDevice.directionReceiveSubtext)
     expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('111 222')
+    expect(wrapper.find('[data-test="pair-receive-copy-btn"]').exists()).toBe(
+      false,
+    )
     expect(
       wrapper.find('[data-test="pair-receive-copy-link-btn"]').exists(),
     ).toBe(true)

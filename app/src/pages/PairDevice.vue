@@ -214,20 +214,6 @@
                     dense
                     no-caps
                     color="primary"
-                    icon="content_copy"
-                    :label="
-                      copied
-                        ? $t('pairDevice.codeCopied')
-                        : $t('pairDevice.copyCodeButton')
-                    "
-                    data-test="pair-copy-code-btn"
-                    @click="copyManualCode(hostSession.manualCode)"
-                  />
-                  <UiButton
-                    outline
-                    dense
-                    no-caps
-                    color="primary"
                     icon="link"
                     :label="
                       linkCopied
@@ -235,7 +221,7 @@
                         : $t('pairDevice.copyLinkButton')
                     "
                     data-test="pair-copy-link-btn"
-                    @click="copyPairingLink(hostSession.manualCode)"
+                    @click="copyPairingLink(hostSession.qrUri)"
                   />
                 </div>
 
@@ -315,13 +301,13 @@
                 data-test="pair-manual-code-input"
               />
               <UiInput
-                v-model="manualPin"
+                :model-value="manualPin"
                 outlined
                 dense
                 inputmode="numeric"
-                :maxlength="6"
                 :label="$t('pairDevice.pinInputLabel')"
                 data-test="pair-manual-pin-input"
+                @update:model-value="onManualPinInput"
               />
               <div class="row q-gutter-sm pair-manual-actions">
                 <UiButton
@@ -433,7 +419,6 @@ const sending = ref(false)
 const preparingHost = ref(false)
 const phase = ref<CrossDevicePairingPhase>('waiting')
 const errorMessage = ref('')
-const copied = ref(false)
 const linkCopied = ref(false)
 const extensionSyncAvailable = isAccountSyncAvailable()
 
@@ -517,6 +502,13 @@ function acceptTarget(parsed: ParsedPairingCode) {
 
 function onQrScanned(parsed: ParsedPairingCode) {
   acceptTarget(parsed)
+}
+
+function onManualPinInput(value: unknown) {
+  manualPin.value =
+    typeof value === 'string' || typeof value === 'number'
+      ? String(value).replace(/\D/g, '').slice(0, 6)
+      : ''
 }
 
 function submitManualCode() {
@@ -669,18 +661,6 @@ function buildPairingLink(code: string): string {
   const origin =
     protocol === 'https:' ? window.location.origin : 'https://app.rapture.im'
   return `${origin}/#/pair-device/receive?code=${encodeURIComponent(code)}`
-}
-
-async function copyManualCode(code: string) {
-  try {
-    await copyToClipboard(code)
-    copied.value = true
-    setTimeout(() => {
-      copied.value = false
-    }, 2000)
-  } catch {
-    // Ignore clipboard failure in restricted environments
-  }
 }
 
 async function copyPairingLink(code: string) {

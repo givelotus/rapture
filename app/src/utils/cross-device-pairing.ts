@@ -100,13 +100,45 @@ export function isCrossDevicePairingQr(raw: string): boolean {
   })
 }
 
+function unwrapPairingLink(raw: string): { code: string; pin?: string } {
+  const trimmed = raw.trim()
+  if (!/^https?:\/\//i.test(trimmed)) return { code: trimmed }
+  try {
+    const url = new URL(trimmed)
+    const fromSearch = url.searchParams.get('code')?.trim()
+    if (fromSearch) {
+      return {
+        code: fromSearch,
+        pin: url.searchParams.get('pin')?.trim() || undefined,
+      }
+    }
+    const hashQueryIdx = url.hash.indexOf('?')
+    if (hashQueryIdx >= 0) {
+      const hashParams = new URLSearchParams(url.hash.slice(hashQueryIdx + 1))
+      const fromHash = hashParams.get('code')?.trim()
+      if (fromHash) {
+        return {
+          code: fromHash,
+          pin: hashParams.get('pin')?.trim() || undefined,
+        }
+      }
+    }
+  } catch {
+    // Fall through to raw parser
+  }
+  return { code: trimmed }
+}
+
 export function parsePairingCode(
   rawCode: string,
   separatePin?: string,
 ): ParsedPairingCode | null {
-  const parsed = sharedParsePairingCode(rawCode, {
+  const unwrapped = unwrapPairingLink(rawCode)
+  const rawPin = separatePin?.trim() || unwrapped.pin
+  const cleanPin = rawPin ? rawPin.replace(/\D/g, '') : undefined
+  const parsed = sharedParsePairingCode(unwrapped.code, {
     scheme: CROSS_DEVICE_PAIRING_SCHEME,
-    separatePin,
+    separatePin: cleanPin || undefined,
   })
   if (!parsed) return null
   const { scheme: _scheme, ...rest } = parsed

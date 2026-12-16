@@ -137,20 +137,6 @@
                       dense
                       no-caps
                       color="primary"
-                      icon="content_copy"
-                      :label="
-                        copied
-                          ? $t('pairDevice.codeCopied')
-                          : $t('pairDevice.copyCodeButton')
-                      "
-                      data-test="pair-receive-copy-btn"
-                      @click="copyManualCode(qrSession.manualCode)"
-                    />
-                    <UiButton
-                      outline
-                      dense
-                      no-caps
-                      color="primary"
                       icon="link"
                       :label="
                         linkCopied
@@ -270,15 +256,15 @@
                     data-test="pair-receive-manual-code-input"
                   />
                   <UiInput
-                    v-model="manualPin"
+                    :model-value="manualPin"
                     outlined
                     dense
                     class="q-mt-sm"
                     inputmode="numeric"
-                    :maxlength="6"
                     :disabled="connecting || restoring"
                     :label="$t('pairDevice.pinInputLabel')"
                     data-test="pair-receive-manual-pin-input"
+                    @update:model-value="onManualPinInput"
                   />
                   <div class="row items-center q-gutter-sm q-mt-md">
                     <UiButton
@@ -428,7 +414,6 @@ const preparing = ref(false)
 const connecting = ref(false)
 const restoring = ref(false)
 const complete = ref(false)
-const copied = ref(false)
 const linkCopied = ref(false)
 const phase = ref<CrossDevicePairingPhase>('waiting')
 const errorMessage = ref('')
@@ -620,6 +605,13 @@ async function joinWithParsedCode(parsed: ParsedPairingCode) {
   }
 }
 
+function onManualPinInput(value: unknown) {
+  manualPin.value =
+    typeof value === 'string' || typeof value === 'number'
+      ? String(value).replace(/\D/g, '').slice(0, 6)
+      : ''
+}
+
 function submitManualJoin() {
   errorMessage.value = ''
   const parsed = parsePairingCode(manualCode.value, manualPin.value)
@@ -635,18 +627,6 @@ function buildPairingLink(code: string): string {
   const origin =
     protocol === 'https:' ? window.location.origin : 'https://app.rapture.im'
   return `${origin}/#/pair-device?code=${encodeURIComponent(code)}`
-}
-
-async function copyManualCode(code: string) {
-  try {
-    await copyToClipboard(code)
-    copied.value = true
-    setTimeout(() => {
-      copied.value = false
-    }, 2000)
-  } catch {
-    // Ignore clipboard failure
-  }
 }
 
 async function copyPairingLink(code: string) {
