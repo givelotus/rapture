@@ -122,7 +122,7 @@
 <script lang="ts">
 import { computed, defineComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
+import { i18n } from 'src/boot/i18n'
 import {
   deriveGroupInviteKeys,
   groupConversationUuid,
@@ -168,7 +168,9 @@ export default defineComponent({
   setup() {
     const route = useRoute()
     const router = useRouter()
-    const { t } = useI18n()
+    // The app's i18n runs in legacy mode, where useI18n() throws; read the shared instance.
+    const t = (key: string, named?: Record<string, unknown>) =>
+      named ? i18n.global.t(key, named) : i18n.global.t(key)
     const chatStore = useChatStore()
     const brand = getActiveBrand().productName
 
