@@ -11,6 +11,7 @@ import type { EvmExternalDeposit } from '@frank/wallet/chain'
 import {
   buildWalletHistoryGroups,
   loadWalletHistory,
+  mergeChatStampTransfers,
   readWalletDeposits,
   mergedCoins,
   feeOnly,
@@ -1093,4 +1094,124 @@ it('deduplicates a stamp recovery by its actual receipt without claiming the ori
     row.kind === 'received' && row.payment.settledTransactions,
   ).toBeUndefined()
   expect(row.kind === 'received' && row.payment.receivedAmountWei).toBe(30n)
+})
+
+describe('mergeChatStampTransfers', () => {
+  it('merges incoming and outgoing Lotus stamps from replayed relay messages without duplicating wallet sends', () => {
+    const walletRows = [
+      {
+        direction: 'sent' as const,
+        txid: 'aa'.repeat(32),
+        value: 18_523n,
+        fee: 22_576n,
+        recipient: `stamp:${'11'.repeat(32)}`,
+        state: 'confirmed' as const,
+        height: 818,
+        recordedAt: 2_000,
+      },
+    ]
+    const merged = mergeChatStampTransfers(
+      walletRows,
+      [
+        // Incoming faucet stamp (1 tXPI)
+        {
+          outbound: false,
+          status: 'confirmed',
+          serverTime: 1_000,
+          stampPayments: [
+            {
+              network: 'lotus-testnet',
+              txHash: '0x' + 'ff'.repeat(32),
+              destinationAddress: '22'.repeat(32),
+              valueWei: 1_000_000n,
+            },
+          ],
+        },
+        // Duplicate of wallet-owned send (should not duplicate)
+        {
+          outbound: true,
+          status: 'confirmed',
+          serverTime: 2_000,
+          stampPayments: [
+            {
+              network: 'lotus-testnet',
+              txHash: 'aa'.repeat(32),
+              destinationAddress: '11'.repeat(32),
+              valueWei: 18_523n,
+            },
+          ],
+        },
+        // Outgoing stamp sent from another paired device
+        {
+          outbound: true,
+          status: 'confirmed',
+          serverTime: 3_000,
+          stampPayments: [
+            {
+              network: 'lotus-testnet',
+              txHash: 'bb'.repeat(32),
+              destinationAddress: '33'.repeat(32),
+              valueWei: 18_169n,
+            },
+          ],
+        },
+        // Different network (must be ignored)
+        {
+          outbound: true,
+          status: 'confirmed',
+          serverTime: 4_000,
+          stampPayments: [
+            {
+              network: 'monad-testnet',
+              txHash: 'cc'.repeat(32),
+              destinationAddress: '44'.repeat(32),
+              valueWei: 500n,
+            },
+          ],
+        },
+        // Failed message (must be ignored)
+        {
+          outbound: true,
+          status: 'failed',
+          serverTime: 5_000,
+          stampPayments: [
+            {
+              network: 'lotus-testnet',
+              txHash: 'dd'.repeat(32),
+              destinationAddress: '55'.repeat(32),
+              valueWei: 500n,
+            },
+          ],
+        },
+      ],
+      'lotus-testnet',
+    )
+
+    expect(merged).toHaveLength(3)
+    // Wallet-owned row preserved with fee and height
+    expect(merged[0]).toMatchObject({
+      direction: 'sent',
+      txid: 'aa'.repeat(32),
+      fee: 22_576n,
+      height: 818,
+    })
+    // Incoming faucet stamp recovered
+    expect(merged[1]).toEqual({
+      direction: 'received',
+      txid: 'ff'.repeat(32),
+      value: 1_000_000n,
+      state: 'confirmed',
+      recipient: `stamp:${'22'.repeat(32)}`,
+      recordedAt: 1_000,
+    })
+    // Paired-device outgoing stamp recovered
+    expect(merged[2]).toEqual({
+      direction: 'sent',
+      txid: 'bb'.repeat(32),
+      value: 18_169n,
+      state: 'confirmed',
+      recipient: `stamp:${'33'.repeat(32)}`,
+      recordedAt: 3_000,
+    })
+  })
 })
