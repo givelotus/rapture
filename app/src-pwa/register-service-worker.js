@@ -260,7 +260,7 @@ if (typeof window !== 'undefined') {
 }
 
 if (isHttpOrHttpsOrigin) {
-  register('/sw.js', {
+  const swHooks = {
     ready(registration) {
       activeRegistration = registration
       attachRegistrationListeners(registration)
@@ -311,5 +311,41 @@ if (isHttpOrHttpsOrigin) {
     error(error) {
       console.error('Error during service worker registration:', error)
     },
-  })
+  }
+
+  // `register-service-worker` waits on `window.addEventListener('load', ...)` at
+  // module load time, which never resolves when this file is dynamically imported
+  // after `bootstrapApp()` (when `document.readyState === 'complete'`). Register
+  // directly in that case so update polling and toasts still run.
+  if (
+    typeof document !== 'undefined' &&
+    document.readyState === 'complete' &&
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    typeof navigator.serviceWorker.register === 'function'
+  ) {
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then(registration => {
+        swHooks.registered(registration)
+        if (registration.waiting) {
+          swHooks.updated(registration)
+        }
+      })
+      .catch(error => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          swHooks.offline()
+        }
+        swHooks.error(error)
+      })
+    navigator.serviceWorker.ready
+      .then(registration => {
+        swHooks.ready(registration)
+      })
+      .catch(error => {
+        swHooks.error(error)
+      })
+  } else {
+    register('/sw.js', swHooks)
+  }
 }

@@ -433,6 +433,7 @@ const hostSession = ref<{
 let abortController: AbortController | null = null
 let activeClient: RelayPairingClient | null = null
 let activeSessionId: string | null = null
+let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let disposed = false
 
 const phaseLabel = computed(() => {
@@ -456,7 +457,15 @@ const phaseLabel = computed(() => {
   }
 })
 
+function clearAutoRefreshTimer() {
+  if (autoRefreshTimer !== null) {
+    clearTimeout(autoRefreshTimer)
+    autoRefreshTimer = null
+  }
+}
+
 function abortActive() {
+  clearAutoRefreshTimer()
   abortController?.abort()
   abortController = null
   if (activeClient && activeSessionId && phase.value !== 'paired') {
@@ -615,6 +624,20 @@ async function startHostQrSession() {
     }
     preparingHost.value = false
 
+    const refreshDelayMs =
+      Math.max(10, (session.expiresInSecs || 120) - 5) * 1000
+    clearAutoRefreshTimer()
+    autoRefreshTimer = setTimeout(() => {
+      if (
+        !disposed &&
+        !controller.signal.aborted &&
+        mode.value === 'show-qr' &&
+        phase.value === 'waiting'
+      ) {
+        void startHostQrSession()
+      }
+    }, refreshDelayMs)
+
     const result = await sendAccountOverRelay({
       client,
       sessionId: session.sessionId,
@@ -643,8 +666,13 @@ async function startHostQrSession() {
         }
       },
     })
+    clearAutoRefreshTimer()
     if (!disposed && !controller.signal.aborted && !result.ok) {
-      errorMessage.value = phaseLabel.value
+      if (result.phase === 'expired' && mode.value === 'show-qr') {
+        void startHostQrSession()
+      } else {
+        errorMessage.value = phaseLabel.value
+      }
     }
   } catch {
     if (!disposed && !controller.signal.aborted) {

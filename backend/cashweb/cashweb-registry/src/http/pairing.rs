@@ -2,7 +2,7 @@
 //!
 //! Security and privacy invariants:
 //! - Zero disk or database persistence; all state lives in process memory only.
-//! - Sessions expire after [`SESSION_TTL`] (2 minutes) and are purged automatically.
+//! - Sessions expire after [`SESSION_TTL`] (10 minutes) and are purged automatically.
 //! - Active session table is strictly bounded ([`MAX_ACTIVE_SESSIONS`]).
 //! - Each message body is strictly capped at [`MAX_MESSAGE_BYTES`] (32 KiB) before parsing.
 //! - Per-IP sliding-window rate limiting bounds session creation and message traffic.
@@ -28,7 +28,7 @@ use std::{
 use super::hourly_quota::normalize_quota_ip;
 
 /// Ephemeral session time-to-live (2 minutes).
-pub const SESSION_TTL: Duration = Duration::from_secs(120);
+pub const SESSION_TTL: Duration = Duration::from_secs(600);
 /// Maximum concurrent active pairing sessions held in memory.
 pub const MAX_ACTIVE_SESSIONS: usize = 256;
 /// Strict per-message HTTP body cap (32 KiB).
@@ -585,7 +585,7 @@ mod tests {
         let created_json = json_body(created).await;
         let session_id = created_json["session_id"].as_str().unwrap().to_string();
         assert_eq!(session_id.len(), 32);
-        assert_eq!(created_json["expires_in_secs"], 120);
+        assert_eq!(created_json["expires_in_secs"], 600);
 
         // 1. Receiver sends pair-hello
         let post_hello = router
