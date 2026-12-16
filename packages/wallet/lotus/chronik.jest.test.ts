@@ -2,7 +2,7 @@ import { CoreProto, LotusProto } from "@givelotus/chronik-client";
 const { BroadcastTxRequest, BroadcastTxResponse, Error: ChronikError, Tx } = CoreProto;
 
 import { getChainRegistryEntry } from "../chain/chains-registry";
-import { chronikLotusIndexer, LotusBroadcastRefused } from "./chronik";
+import { chronikLotusIndexer, decodeFrozenBranchOutputs, LotusBroadcastRefused } from "./chronik";
 import { fromHex, legacyChronikTxid, signKeyhashPayment } from "./network";
 import { LotusWallet } from "./wallet";
 
@@ -290,4 +290,147 @@ test("LotusWallet batched discovery probes change outputs across a gap during sy
 
   expect(await wallet.getBalance()).toBe(837_200n);
   expect(JSON.parse(record!).changeIndex).toBe(3);
+});
+
+test("listFrozenOutputs decodes TX_STATUS_FROZEN unconfirmed_items and ignores plain unconfirmed mempool outputs", async () => {
+  const root = "cd".repeat(32);
+  const otherRoot = "ef".repeat(32);
+  const frozenTxid = "11".repeat(32);
+  const spentFrozenTxid = "22".repeat(32);
+  const plainUnconfirmedTxid = "33".repeat(32);
+
+  const encodeRecord = (params: {
+    txidHex: string;
+    outIdx: number;
+    value: bigint;
+    branchRoot: string;
+    txStatus: number;
+    hasUnconfirmedSpend?: boolean;
+  }) => {
+    const writer = LotusProto.LotusOutputRecord.encode({
+      txid: fromHex(params.txidHex),
+      outIdx: params.outIdx,
+      flags: 0,
+      value: params.value,
+      hasToken: false,
+      tokenId: new Uint8Array(32),
+      isBurn: false,
+      hasState: false,
+      stateRoot: new Uint8Array(0),
+      branches: [fromHex(params.branchRoot)],
+      paths: [{ indices: [0] }],
+      isLegacy: false,
+      legacyScript: new Uint8Array(0),
+      creation: undefined,
+      spend: undefined,
+    });
+    // Field 17 (varint): tx_status (tag = (17 << 3) | 0 = 136)
+    writer.uint32((17 << 3) | 0).uint32(params.txStatus);
+    if (params.hasUnconfirmedSpend) {
+      // Field 18 (bytes): unconfirmed_spend (tag = (18 << 3) | 2 = 146)
+      writer.uint32((18 << 3) | 2).bytes(new Uint8Array([0x08, 0x01]));
+    }
+    return writer.finish();
+  };
+
+  const encodeBranchMatch = (recordBytes: Uint8Array) => {
+    const writer = LotusProto.BranchMatch.encode({
+      record: undefined,
+      matchingPositions: [0],
+    });
+    // Field 1 (bytes): record (tag = (1 << 3) | 2 = 10)
+    writer.uint32((1 << 3) | 2).bytes(recordBytes);
+    return writer.finish();
+  };
+
+  const responseWriter = LotusProto.BranchQueryResponse.encode({
+    snapshotToken: "",
+    snapshot: undefined,
+    coverage: undefined,
+    items: [],
+    nextCursor: "",
+    exhausted: true,
+    postingReads: 1n,
+    work: 1n,
+  });
+  // Field 9 (bytes): unconfirmed_items (tag = (9 << 3) | 2 = 74)
+  for (const rec of [
+    encodeRecord({ txidHex: frozenTxid, outIdx: 0, value: 28_950n, branchRoot: root, txStatus: 1 }),
+    encodeRecord({
+      txidHex: spentFrozenTxid,
+      outIdx: 1,
+      value: 14_300n,
+      branchRoot: root,
+      txStatus: 1,
+      hasUnconfirmedSpend: true,
+    }),
+    encodeRecord({ txidHex: plainUnconfirmedTxid, outIdx: 0, value: 50_000n, branchRoot: root, txStatus: 0 }),
+    encodeRecord({ txidHex: "44".repeat(32), outIdx: 0, value: 50_000n, branchRoot: otherRoot, txStatus: 1 }),
+  ]) {
+    responseWriter.uint32((9 << 3) | 2).bytes(encodeBranchMatch(rec));
+  }
+  const responseBytes = responseWriter.finish();
+
+  expect(decodeFrozenBranchOutputs(root, responseBytes)).toEqual([
+    { txid: frozenTxid, outIdx: 0, value: 28_950n, height: -1, coinbase: false, spent: false, frozen: true },
+    { txid: spentFrozenTxid, outIdx: 1, value: 14_300n, height: -1, coinbase: false, spent: true, frozen: true },
+  ]);
+
+  const fetch = jest.fn(() => Promise.resolve(protobuf(responseBytes)));
+  const indexer = chronikLotusIndexer({ url: base, fetch });
+  const frozen = await indexer.listFrozenOutputs!(root);
+  expect(frozen).toHaveLength(2);
+  expect(fetch).toHaveBeenCalledWith(
+    `${base}/branches/outputs`,
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+
+test("LotusWallet.confirmedStampOutput accepts a Snowstorm-frozen output when not yet mined", async () => {
+  const chainIdentifier = "lotus-regtest";
+  const checkpoint = { height: 1, hash: "22".repeat(32) };
+  const branchRoot = "ab".repeat(32);
+  const frozenTxid = "55".repeat(32);
+  let record: string | undefined;
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(32).fill(19),
+    indexer: {
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 50,
+      hasHistory: async () => false,
+      findRootsWithHistory: async () => new Set(),
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listFrozenOutputs: async (root) =>
+        root === branchRoot
+          ? [{ txid: frozenTxid, outIdx: 0, value: 28_950n, height: -1, coinbase: false, spent: false, frozen: true }]
+          : [],
+      transactionState: async () => "pending",
+      broadcast: async () => undefined,
+      feeRate: async () => undefined,
+    },
+    storeFor: () => ({
+      load: () => record,
+      save: (value) => { record = value; },
+    }),
+  });
+
+  const found = await wallet.confirmedStampOutput({
+    branchRoot,
+    txid: frozenTxid,
+    vout: 0,
+    value: 28_950n,
+  });
+  expect(found).toEqual({
+    txid: frozenTxid,
+    outIdx: 0,
+    value: 28_950n,
+    height: -1,
+    coinbase: false,
+    spent: false,
+    frozen: true,
+  });
 });
