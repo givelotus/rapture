@@ -2883,7 +2883,7 @@ export const rawFrFR = {
     codeCopied: 'Code d’association copié',
     copyLinkButton: 'Copier le lien d’association',
     linkCopied: 'Lien d’association copié',
-    expiresHint: 'Expire automatiquement après 2 minutes. Usage unique.',
+    expiresHint: 'Se renouvelle automatiquement. Usage unique.',
     regenerateButton: 'Générer un nouveau code',
     statusWaitingForNew: 'En attente du nouvel appareil…',
     statusWaitingForSignedIn: 'En attente de l’appareil connecté…',

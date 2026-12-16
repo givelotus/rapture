@@ -2792,7 +2792,7 @@ export const rawEnUS = {
     codeCopied: 'Pairing code copied',
     copyLinkButton: 'Copy pairing link',
     linkCopied: 'Pairing link copied',
-    expiresHint: 'Expires automatically in 2 minutes. One-time use only.',
+    expiresHint: 'Refreshes automatically. One-time use only.',
     regenerateButton: 'Generate new code',
     statusWaitingForNew: 'Waiting for new device…',
     statusWaitingForSignedIn: 'Waiting for signed-in device…',

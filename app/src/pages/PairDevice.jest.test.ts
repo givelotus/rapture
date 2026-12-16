@@ -448,6 +448,36 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     wrapper.unmount()
   })
 
+  it('auto-regenerates a fresh pairing session when the current session expires', async () => {
+    mockStartSession
+      .mockResolvedValueOnce({
+        sessionId: '11111111111111111111111111111111',
+        pin: '111111',
+        qrUri: 'lotus-pair:v1?s=11111111111111111111111111111111&p=111111&m=r',
+        manualCode: '11111111111111111111111111111111-111111',
+        expiresInSecs: 600,
+      })
+      .mockResolvedValueOnce({
+        sessionId: '22222222222222222222222222222222',
+        pin: '222222',
+        qrUri: 'lotus-pair:v1?s=22222222222222222222222222222222&p=222222&m=r',
+        manualCode: '22222222222222222222222222222222-222222',
+        expiresInSecs: 600,
+      })
+    mockReceiveOverRelay
+      .mockResolvedValueOnce({ ok: false, reason: 'expired' })
+      .mockImplementationOnce(() => new Promise(() => undefined))
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(mockStartSession).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('222 222')
+    wrapper.unmount()
+  })
+
   it('refuses to pair when this device already has an account', async () => {
     mockStatus.status = 'ready'
     mockStatus.account = { id: 'existing' }
