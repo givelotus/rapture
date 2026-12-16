@@ -121,6 +121,16 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
       pin: '482910',
     })
 
+    const link = `https://app.rapture.im/#/pair-device?code=${encodeURIComponent(
+      uri,
+    )}`
+    expect(parsePairingCode(link)).toEqual({
+      sessionId: sampleSid,
+      pin: '482910',
+      host: 'r',
+      relayBaseUrl: 'https://relay.signet.mx',
+    })
+
     expect(formatDisplayPin('482910')).toBe('482 910')
     expect(parsePairingCode('not-a-valid-code')).toBeNull()
     expect(parsePairingCode('https://evil.example/phish')).toBeNull()

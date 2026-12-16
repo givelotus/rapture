@@ -2759,10 +2759,10 @@ export const rawEnUS = {
     hideCameraButton: 'Hide Camera',
     scannerInvalidQr:
       'Not a valid device pairing QR code. Point at the pairing QR on the other device.',
-    manualCodeLabel: 'Pairing code or link',
+    manualCodeLabel: 'Pairing link',
     manualCodeHint:
-      'Paste the pairing code from the other device, or enter its Session ID and 6-digit PIN below.',
-    pinInputLabel: '6-digit PIN (if separate)',
+      'Paste the pairing link from the other device, or enter its Session ID and 6-digit PIN below.',
+    pinInputLabel: '6-digit PIN',
     continueButton: 'Continue',
     invalidCodeError:
       'Enter a valid pairing code (or Session ID plus 6-digit PIN).',
