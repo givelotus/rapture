@@ -55,6 +55,11 @@ export interface LotusCoinReader {
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** True once a confirmed output was ever locked to `root`. */
   hasHistory(root: string): Promise<boolean>;
+  /**
+   * Subset of `roots` that have at least one confirmed output. Optional batch form of
+   * {@link hasHistory} so discovery probes a full gap window in one snapshot request.
+   */
+  findRootsWithHistory?(roots: readonly string[]): Promise<ReadonlySet<string>>;
   /** Every confirmed native output ever locked to exactly `root`, spent or not (History). */
   listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** Height of the tip the confirmed index has reached. */
@@ -251,6 +256,39 @@ export function chronikLotusIndexer(params: {
         const remaining = await session.collectBranchOutputs({ ...query, pageSize: 100 });
         assertView(remaining.snapshot);
         return remaining.items.length > 0;
+      },
+      async findRootsWithHistory(roots) {
+        const unique = [...new Set(roots)];
+        const found = new Set<string>();
+        for (let offset = 0; offset < unique.length; offset += 32) {
+          const chunk = unique.slice(offset, offset + 32);
+          const remaining = new Set(chunk);
+          let cursor = "";
+          const seenCursors = new Set<string>();
+          do {
+            const page = await session.branchOutputs({
+              anyBranch: [...remaining],
+              pageSize: 100,
+              ...(cursor ? { cursor } : {}),
+            });
+            assertView(page.snapshot);
+            for (const { record } of page.items) {
+              for (const branch of record.branches) {
+                if (remaining.has(branch)) {
+                  found.add(branch);
+                  remaining.delete(branch);
+                }
+              }
+            }
+            if (remaining.size === 0 || page.exhausted) break;
+            if (!page.nextCursor || seenCursors.has(page.nextCursor)) {
+              throw new Error("Lotus Chronik returned an invalid history scan cursor");
+            }
+            seenCursors.add(page.nextCursor);
+            cursor = page.nextCursor;
+          } while (cursor);
+        }
+        return found;
       },
       async tipHeight() { return height; },
     };

@@ -29,17 +29,24 @@
       <UiListItem
         v-for="row in rows"
         :key="`${row.direction}:${row.txid}`"
-        class="items-start q-px-none q-py-md"
+        class="native-transfer-row items-start q-px-none"
         data-testid="native-transfer-row"
         :data-direction="row.direction"
         :data-txid="row.txid"
       >
         <template #avatar>
-          <div class="native-transfer-icon">
+          <div
+            class="native-transfer-icon"
+            :class="
+              row.direction === 'sent'
+                ? 'native-transfer-icon--sent'
+                : 'native-transfer-icon--received'
+            "
+          >
             <UiIcon
               :name="row.direction === 'sent' ? 'north_east' : 'south_west'"
               :color="row.direction === 'sent' ? 'primary' : 'positive'"
-              size="24px"
+              size="18px"
               aria-hidden="true"
             />
           </div>
@@ -67,49 +74,55 @@
             </UiBadge>
           </div>
           <template v-if="row.direction === 'sent' && row.recipient">
-            <div class="text-caption native-transfer-muted q-mt-xs">
-              {{ $t('walletHistory.ecashSend.to') }}
+            <div
+              v-if="purposeLabelKey(row.recipient)"
+              class="text-body2 native-transfer-purpose"
+              data-testid="native-transfer-purpose"
+            >
+              {{ $t(purposeLabelKey(row.recipient)!) }}
             </div>
-            <div class="native-transfer-address">
-              <address-text :address="row.recipient" copyable />
+            <div v-else class="native-transfer-recipient">
+              <span class="text-caption native-transfer-muted">
+                {{ $t('walletHistory.ecashSend.to') }}
+              </span>
+              <div class="native-transfer-address">
+                <address-text :address="row.recipient" copyable />
+              </div>
             </div>
           </template>
-          <div v-else class="text-caption native-transfer-muted q-mt-xs">
+          <div v-else class="text-body2 native-transfer-purpose">
             {{ $t('walletHistory.nativeTransfer.received') }}
           </div>
-          <p
-            v-if="row.fee !== undefined"
-            class="text-caption q-mt-xs q-mb-none"
-          >
-            {{
-              $t('walletHistory.fee', {
-                amount: nativeAmount(row.fee),
-                unit: nativeUnit,
-              })
-            }}
-          </p>
-          <p
-            class="text-caption native-transfer-muted q-mt-xs q-mb-none"
-            data-testid="native-transfer-block"
-          >
-            {{
-              row.height !== undefined
-                ? $t('walletHistory.nativeTransfer.inBlock', {
-                    height: row.height,
-                  })
-                : row.state === 'pending'
-                ? $t('walletHistory.notYetInBlock')
-                : ''
-            }}
-          </p>
-          <a
-            v-if="transactionExplorerLink(row.txid, chainIdentifier)"
-            :href="transactionExplorerLink(row.txid, chainIdentifier)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="native-transfer-action text-caption"
-            >{{ $t('walletHistory.details') }}</a
-          >
+          <div class="native-transfer-meta text-caption native-transfer-muted">
+            <span v-if="row.fee !== undefined">
+              {{
+                $t('walletHistory.fee', {
+                  amount: nativeAmount(row.fee),
+                  unit: nativeUnit,
+                })
+              }}
+            </span>
+            <span
+              v-if="row.height !== undefined || row.state === 'pending'"
+              data-testid="native-transfer-block"
+            >
+              {{
+                row.height !== undefined
+                  ? $t('walletHistory.nativeTransfer.inBlock', {
+                      height: row.height,
+                    })
+                  : $t('walletHistory.notYetInBlock')
+              }}
+            </span>
+            <a
+              v-if="transactionExplorerLink(row.txid, chainIdentifier)"
+              :href="transactionExplorerLink(row.txid, chainIdentifier)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="native-transfer-action"
+              >{{ $t('walletHistory.details') }}</a
+            >
+          </div>
         </div>
       </UiListItem>
     </UiList>
@@ -146,6 +159,13 @@ const props = defineProps<{
   ) => string | undefined
 }>()
 
+function purposeLabelKey(recipient: string): string | undefined {
+  if (recipient.startsWith('stamp:')) return 'walletHistory.purpose.stamp'
+  if (recipient.startsWith('forum:')) return 'walletHistory.purpose.forum'
+  if (recipient.startsWith('group:')) return 'walletHistory.purpose.group-write'
+  return undefined
+}
+
 const rows = computed(() =>
   [...props.load.rows].sort((a, b) => {
     if (a.state !== b.state) return a.state === 'pending' ? -1 : 1
@@ -159,36 +179,80 @@ const rows = computed(() =>
 
 <style scoped>
 .native-transfer-group-header {
-  padding: 8px 0;
+  padding: 4px 0 8px;
   color: var(--q-color-text-secondary);
+}
+.native-transfer-row {
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 .native-transfer-muted {
   color: var(--q-color-text-secondary);
 }
 .native-transfer-content {
+  flex: 1 1 auto;
   min-width: 0;
 }
 .native-transfer-icon {
-  min-width: 40px;
-  padding-right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  margin-right: 4px;
+  margin-top: 2px;
+}
+.native-transfer-icon--sent {
+  background: color-mix(in srgb, var(--q-primary) 14%, transparent);
+}
+.native-transfer-icon--received {
+  background: color-mix(in srgb, var(--q-positive) 14%, transparent);
 }
 .native-transfer-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 6px 12px;
 }
 .native-transfer-amount {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+.native-transfer-purpose {
+  margin-top: 2px;
+  color: var(--q-color-text);
+}
+.native-transfer-recipient {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
 }
 .native-transfer-address {
   width: fit-content;
   max-width: 100%;
+}
+.native-transfer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
   margin-top: 4px;
+}
+.native-transfer-meta > :not(:first-child)::before {
+  content: '·';
+  margin-right: 10px;
+  opacity: 0.6;
 }
 .native-transfer-action {
   color: var(--q-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+.native-transfer-action:hover {
   text-decoration: underline;
 }
 </style>

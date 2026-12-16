@@ -311,4 +311,27 @@ describe('Wallet page with Lotus as the main balance', () => {
       swapPanel.find('[data-testid="wallet-native-operations"]').exists(),
     ).toBe(false)
   })
+
+  it('formats stamp recipients cleanly as Message stamp instead of a raw stamp hash', async () => {
+    mockTransfers.mockResolvedValueOnce([
+      {
+        direction: 'sent',
+        txid: 'ee'.repeat(32),
+        value: 18_169n,
+        fee: 22_132n,
+        recipient: `stamp:${'ab'.repeat(32)}`,
+        state: 'confirmed',
+        height: 938,
+        recordedAt: 3_000,
+      },
+    ])
+    const wrapper = mountWallet()
+    await flush()
+    const history = wrapper.getComponent(NativeTransferHistory)
+    const row = history.get('[data-testid="native-transfer-row"]')
+    expect(row.get('[data-testid="native-transfer-purpose"]').text()).toBe(
+      'walletHistory.purpose.stamp',
+    )
+    expect(row.text()).not.toContain('stamp:')
+  })
 })

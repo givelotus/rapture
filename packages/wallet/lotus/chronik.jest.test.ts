@@ -243,3 +243,51 @@ test("a restart keeps the original input claimed when the node already knows the
     fromHex(signed.raw)
   );
 });
+
+test("LotusWallet batched discovery probes change outputs across a gap during sync", async () => {
+  const chainIdentifier = "lotus-regtest";
+  const checkpoint = { height: 1, hash: "22".repeat(32) };
+  const seed = new Uint8Array(32).fill(11);
+  let record: string | undefined;
+  const knownHistory = new Set<string>();
+  const coinsByRoot = new Map<string, readonly { txid: string; outIdx: number; value: bigint; height: number; coinbase: boolean }[]>();
+  let batchCalls = 0;
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed,
+    indexer: {
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 50,
+      hasHistory: async (root) => knownHistory.has(root),
+      findRootsWithHistory: async (roots) => {
+        batchCalls += 1;
+        return new Set(roots.filter((r) => knownHistory.has(r)));
+      },
+      listUnspent: async (root) => coinsByRoot.get(root) ?? [],
+      listOutputs: async (root) => coinsByRoot.get(root) ?? [],
+      transactionState: async () => "unknown",
+      broadcast: async () => undefined,
+      feeRate: async () => undefined,
+    },
+    storeFor: () => ({
+      load: () => record,
+      save: (value) => { record = value; },
+    }),
+  });
+
+  // Initial discovery uses batched lookup (2 calls: receive + change) instead of 42 sequential calls.
+  expect(batchCalls).toBe(2);
+  expect(await wallet.getBalance()).toBe(0n);
+
+  // Another paired device creates a change output at changeIndex 2 (leaving a gap at 0..1).
+  const change2Root = (wallet as unknown as { rootAt(chain: 0 | 1, index: number): string }).rootAt(1, 2);
+  knownHistory.add(change2Root);
+  coinsByRoot.set(change2Root, [
+    { txid: "ab".repeat(32), outIdx: 1, value: 837_200n, height: 48, coinbase: false },
+  ]);
+
+  expect(await wallet.getBalance()).toBe(837_200n);
+  expect(JSON.parse(record!).changeIndex).toBe(3);
+});
