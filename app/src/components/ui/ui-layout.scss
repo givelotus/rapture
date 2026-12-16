@@ -31,6 +31,8 @@
     var(--q-theme-header-text, var(--q-on-primary-color-text))
   );
   box-sizing: border-box;
+  border-bottom: 1px solid
+    var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.2)));
 
   .ui-btn:not([class*='ui-btn--filled-']):not([class*='ui-btn--color-']) {
     color: inherit;
