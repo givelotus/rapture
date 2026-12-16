@@ -48,6 +48,7 @@ import {
 } from '../accounts/evm-wallets'
 import { peekOpenedUtxoWallets } from '../accounts/utxo-wallets'
 import { claimIncomingLotusDmStampsForWallet, wrapDirectMessagesWithLotusPayer } from '../accounts/lotus-payments'
+import { fetchChainBalance } from '../composables/useChainBalance'
 import { createFinancialOperationRecovery } from '../stealth-payments/recovery'
 import { createFinancialEnvelopeRecovery } from '../stealth-payments/financial-envelope-recovery'
 import { captureOutgoingFinancialOperations } from '../stealth-payments/outgoing'
@@ -416,9 +417,21 @@ export function startDirectMessagePolling({
         void claimIncomingLotusDmStampsForWallet({
           wallet,
           message: record,
-        }).catch(err =>
-          console.warn('direct-message lotus stamp claim failed', err),
-        )
+        })
+          .then(claimed => {
+            if (claimed.length === 0) return
+            const networks = new Set(
+              record.stampPayments
+                .map(p => p.network)
+                .filter((n): n is string => typeof n === 'string' && n.startsWith('lotus-')),
+            )
+            for (const network of networks) {
+              void fetchChainBalance(network, true)
+            }
+          })
+          .catch(err =>
+            console.warn('direct-message lotus stamp claim failed', err),
+          )
         if (wrapper !== undefined) {
           wrappers.push(wrapper)
           group.durableCandidates += 1
@@ -599,9 +612,21 @@ export function startDirectMessagePolling({
         void claimIncomingLotusDmStampsForWallet({
           wallet,
           message: record,
-        }).catch(err =>
-          console.warn('direct-message stream lotus stamp claim failed', err),
-        )
+        })
+          .then(claimed => {
+            if (claimed.length === 0) return
+            const networks = new Set(
+              record.stampPayments
+                .map(p => p.network)
+                .filter((n): n is string => typeof n === 'string' && n.startsWith('lotus-')),
+            )
+            for (const network of networks) {
+              void fetchChainBalance(network, true)
+            }
+          })
+          .catch(err =>
+            console.warn('direct-message stream lotus stamp claim failed', err),
+          )
         const wrapper = await toReceivedMessageWrapper(record)
         if (wrapper && !stopped) {
           await chats.receiveMessages([wrapper])

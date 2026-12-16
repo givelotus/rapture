@@ -884,9 +884,9 @@ export default defineComponent({
       document.body.classList.add('resizing-drawer')
 
       const onMouseMove = (moveEvent: MouseEvent) => {
-        const maxWidth = Math.max(260, Math.min(960, window.innerWidth - 120))
+        const maxWidth = Math.max(320, Math.min(960, window.innerWidth - 120))
         const newWidth = Math.round(
-          Math.max(260, Math.min(maxWidth, moveEvent.clientX)),
+          Math.max(320, Math.min(maxWidth, moveEvent.clientX)),
         )
         this.$emit('updateWidth', newWidth)
       }

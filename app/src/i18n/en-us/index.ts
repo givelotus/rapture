@@ -50,7 +50,7 @@ export const rawEnUS = {
     notNow: 'Not now',
     offer: 'Get notified when messages arrive',
     offerHint:
-      'Enable browser notifications now, or later in Settings → Notifications.',
+      'Enable notifications now, or later in Settings → Notifications.',
     contactHint:
       'Each contact’s notification preference is separate from this browser permission.',
     failed:

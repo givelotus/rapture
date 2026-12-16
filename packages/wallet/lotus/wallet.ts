@@ -2140,7 +2140,7 @@ export class LotusWallet implements NativeWalletHandle {
     const tip = await reader.tipHeight();
     const coins: LotusCoin[] = [];
     let receiveIndex = this.state.receiveIndex;
-    const changeIndex = this.state.changeIndex;
+    let changeIndex = this.state.changeIndex;
     const claimedStamps = this.state.claimedStamps ?? [];
     const read = async (chain: 0 | 1, index: number) => {
       const found = await reader.listUnspent(this.rootAt(chain, index));
@@ -2165,6 +2165,12 @@ export class LotusWallet implements NativeWalletHandle {
     for (let index = 0; index <= receiveIndex; index++)
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
+    // Re-probe change addresses beyond `changeIndex` so change outputs created by
+    // another paired device are discovered even after initial wallet discovery.
+    while (await reader.hasHistory(this.rootAt(1, changeIndex))) {
+      await read(1, changeIndex);
+      changeIndex += 1;
+    }
     await this.recoverPaymentCodeOutputs(snapshot);
     coins.push(...this.recoveredPaymentCodeCoins);
     // Reconcile claimed incoming stamps against Chronik confirmed index:
@@ -2212,6 +2218,7 @@ export class LotusWallet implements NativeWalletHandle {
     }
     await this.exclusive(async () => {
       const nextReceiveIndex = Math.max(receiveIndex, this.state.receiveIndex);
+      const nextChangeIndex = Math.max(changeIndex, this.state.changeIndex);
       const nextClaimedStamps =
         spentStampKeys.size > 0
           ? (this.state.claimedStamps ?? []).filter(
@@ -2220,11 +2227,13 @@ export class LotusWallet implements NativeWalletHandle {
           : this.state.claimedStamps;
       if (
         nextReceiveIndex !== this.state.receiveIndex ||
+        nextChangeIndex !== this.state.changeIndex ||
         spentStampKeys.size > 0
       ) {
         this.persist({
           ...this.state,
           receiveIndex: nextReceiveIndex,
+          changeIndex: nextChangeIndex,
           claimedStamps: nextClaimedStamps,
         });
       }
