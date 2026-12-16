@@ -1,25 +1,25 @@
 <template>
   <UiCardSection class="ecash-send-history" data-testid="ecash-send-history">
-    <p v-if="!sends.length && showEmpty" data-testid="ecash-send-empty">
+    <p v-if="!hasActivity && showEmpty" data-testid="ecash-send-empty">
       {{ $t('walletPanel.historyEmpty') }}
     </p>
-    <UiList v-else-if="sends.length" separator>
+    <UiList v-else-if="hasActivity" separator>
       <div class="ecash-send-group-header text-caption text-weight-medium">
         {{ $t('walletHistory.transfers') }}
       </div>
       <UiListItem
         v-for="send in [...sends].reverse()"
         :key="send.operationId"
-        class="items-start q-px-none q-py-md"
+        class="ecash-send-row items-start q-px-none"
         data-testid="ecash-send-row"
         :data-operation-id="send.operationId"
       >
         <template #avatar>
-          <div class="ecash-send-icon">
+          <div class="ecash-send-icon ecash-send-icon--sent">
             <UiIcon
               name="north_east"
               color="primary"
-              size="24px"
+              size="18px"
               aria-hidden="true"
             />
           </div>
@@ -30,7 +30,7 @@
               class="text-weight-bold ecash-send-amount"
               :title="`${nativeAmount(send.valueSats)} ${nativeUnit}`"
             >
-              {{ shortenDisplayAmount(nativeAmount(send.valueSats)) }}
+              -{{ shortenDisplayAmount(nativeAmount(send.valueSats)) }}
               {{ nativeUnit }}
             </div>
             <UiBadge
@@ -42,23 +42,35 @@
               {{ $t(`walletHistory.ecashSend.status.${send.state}`) }}
             </UiBadge>
           </div>
-          <div class="text-caption ecash-send-muted q-mt-xs">
-            {{ $t('walletHistory.ecashSend.to') }}
+          <div class="ecash-send-recipient">
+            <span class="text-caption ecash-send-muted">
+              {{ $t('walletHistory.ecashSend.to') }}
+            </span>
+            <div class="ecash-send-address">
+              <address-text :address="send.recipient" copyable />
+            </div>
           </div>
-          <div class="ecash-send-address">
-            <address-text :address="send.recipient" copyable />
-          </div>
-          <p
+          <div
             v-if="send.state !== 'conflicted'"
-            class="text-caption q-mt-xs q-mb-none"
+            class="ecash-send-meta text-caption ecash-send-muted"
           >
-            {{
-              $t('walletHistory.fee', {
-                amount: nativeAmount(send.feeSats),
-                unit: nativeUnit,
-              })
-            }}
-          </p>
+            <span>
+              {{
+                $t('walletHistory.fee', {
+                  amount: nativeAmount(send.feeSats),
+                  unit: nativeUnit,
+                })
+              }}
+            </span>
+            <a
+              v-if="transactionExplorerLink(send.txid, chainIdentifier)"
+              :href="transactionExplorerLink(send.txid, chainIdentifier)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ecash-send-action"
+              >{{ $t('walletHistory.details') }}</a
+            >
+          </div>
           <template v-else>
             <p
               class="text-caption q-mt-xs q-mb-none"
@@ -82,17 +94,72 @@
               </p>
             </div>
           </template>
-          <a
-            v-if="
-              send.state !== 'conflicted' &&
-              transactionExplorerLink(send.txid, chainIdentifier)
-            "
-            :href="transactionExplorerLink(send.txid, chainIdentifier)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="ecash-send-action text-caption"
-            >{{ $t('walletHistory.details') }}</a
-          >
+        </div>
+      </UiListItem>
+      <UiListItem
+        v-for="row in sortedReceived"
+        :key="`received:${row.txid}`"
+        class="ecash-send-row items-start q-px-none"
+        data-testid="ecash-received-row"
+        :data-txid="row.txid"
+      >
+        <template #avatar>
+          <div class="ecash-send-icon ecash-send-icon--received">
+            <UiIcon
+              name="south_west"
+              color="positive"
+              size="18px"
+              aria-hidden="true"
+            />
+          </div>
+        </template>
+        <div class="ecash-send-content">
+          <div class="ecash-send-heading">
+            <div
+              class="text-weight-bold ecash-send-amount"
+              data-testid="ecash-received-amount"
+              :title="`${nativeAmount(row.value.toString())} ${nativeUnit}`"
+            >
+              +{{ shortenDisplayAmount(nativeAmount(row.value.toString())) }}
+              {{ nativeUnit }}
+            </div>
+            <UiBadge
+              :color="row.state === 'confirmed' ? 'positive' : 'warning'"
+              :class="
+                row.state === 'confirmed' ? 'text-positive' : 'text-warning'
+              "
+              outline
+              data-testid="ecash-received-status"
+            >
+              {{ $t(`walletHistory.nativeTransfer.status.${row.state}`) }}
+            </UiBadge>
+          </div>
+          <div class="text-body2 ecash-send-purpose">
+            {{ $t('walletHistory.nativeTransfer.received') }}
+          </div>
+          <div class="ecash-send-meta text-caption ecash-send-muted">
+            <span v-if="row.height !== undefined">
+              {{
+                $t('walletHistory.nativeTransfer.inBlock', {
+                  height: row.height,
+                })
+              }}
+            </span>
+            <span v-else-if="row.state === 'pending'">
+              {{ $t('walletHistory.notYetInBlock') }}
+            </span>
+            <span v-else-if="row.recordedAt !== undefined">
+              {{ formatTransferTime(row.recordedAt) }}
+            </span>
+            <a
+              v-if="transactionExplorerLink(row.txid, chainIdentifier)"
+              :href="transactionExplorerLink(row.txid, chainIdentifier)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ecash-send-action"
+              >{{ $t('walletHistory.details') }}</a
+            >
+          </div>
         </div>
       </UiListItem>
     </UiList>
@@ -100,7 +167,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
+import type { NativeTransferRecord } from '@frank/wallet/chain'
 import type { EcashSend } from '@frank/wallet/ecash-wallet'
 import {
   UiBadge,
@@ -114,14 +182,15 @@ import AddressText from '../AddressText.vue'
 import { shortenDisplayAmount } from 'src/utils/chain-amount'
 
 /**
- * This device's plain eCash sends, from the eCash wallet's operation journal (`ecashSendsOf`):
- * a derived view. A send another device's spend made impossible reads "Didn't go through" and
- * offers Retry, which sends the same payment again only when the user clicks it.
+ * Plain eCash sends (from the wallet's operation journal `ecashSendsOf`, with retry for
+ * conflicted sends) and incoming eCash receipts (from Chronik receive-address history).
  */
 const props = defineProps<{
   chainIdentifier: string
   /** Oldest first, as the journal records them; shown newest first. */
   sends: readonly EcashSend[]
+  /** Incoming plain eCash receipts read from Chronik. */
+  received?: readonly NativeTransferRecord[]
   /** Say there is nothing yet (no other History rows either). */
   showEmpty: boolean
   nativeUnit: string
@@ -133,6 +202,33 @@ const props = defineProps<{
   /** Retries one conflicted send; resolves when the wallet has handed it to the network. */
   retry: (operationId: string) => Promise<void>
 }>()
+
+const sortedReceived = computed(() =>
+  [...(props.received ?? [])].sort((a, b) => {
+    if (a.state !== b.state) return a.state === 'pending' ? -1 : 1
+    if (
+      a.height !== undefined &&
+      b.height !== undefined &&
+      a.height !== b.height
+    ) {
+      return b.height - a.height
+    }
+    return (b.recordedAt ?? 0) - (a.recordedAt ?? 0)
+  }),
+)
+
+const hasActivity = computed(
+  () => props.sends.length > 0 || sortedReceived.value.length > 0,
+)
+
+function formatTransferTime(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
 
 /** Sends whose retry is under way: one click, one retry. */
 const retrying = reactive(new Set<string>())
@@ -156,36 +252,80 @@ function statusColor(state: EcashSend['state']) {
 
 <style scoped>
 .ecash-send-group-header {
-  padding: 8px 0;
+  padding: 4px 0 8px;
   color: var(--q-color-text-secondary);
+}
+.ecash-send-row {
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 .ecash-send-muted {
   color: var(--q-color-text-secondary);
 }
 .ecash-send-content {
+  flex: 1 1 auto;
   min-width: 0;
 }
 .ecash-send-icon {
-  min-width: 40px;
-  padding-right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  margin-right: 4px;
+  margin-top: 2px;
+}
+.ecash-send-icon--sent {
+  background: color-mix(in srgb, var(--q-primary) 14%, transparent);
+}
+.ecash-send-icon--received {
+  background: color-mix(in srgb, var(--q-positive) 14%, transparent);
 }
 .ecash-send-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 6px 12px;
 }
 .ecash-send-amount {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+.ecash-send-purpose {
+  margin-top: 2px;
+  color: var(--q-color-text);
+}
+.ecash-send-recipient {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
 }
 .ecash-send-address {
   width: fit-content;
   max-width: 100%;
+}
+.ecash-send-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
   margin-top: 4px;
+}
+.ecash-send-meta > :not(:first-child)::before {
+  content: '·';
+  margin-right: 10px;
+  opacity: 0.6;
 }
 .ecash-send-action {
   color: var(--q-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+.ecash-send-action:hover {
   text-decoration: underline;
 }
 </style>

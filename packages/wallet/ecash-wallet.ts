@@ -38,6 +38,7 @@ import {
   nativeTransactionAttemptKey,
   NativeTransactionAttemptStore,
   NativeTransactionSubmissionError,
+  type NativeTransferRecord,
   NativeWalletHandle,
   runNativeTransactionExclusive,
   sameChainTransaction,
@@ -375,6 +376,67 @@ export interface EcashWalletOptions {
  * shared journal under a short canonical-wallet lock; no network wait holds that lock.
  * Native-attempt rows are retained prior obligations, not a second owner for new operations.
  */
+export function ecashOutputScriptHex(address: string): string | undefined {
+  try {
+    const parsed = Address.fromCashAddress(address.toLowerCase());
+    const hash = parsed.hash.toLowerCase();
+    if (!/^[0-9a-f]{40}$/.test(hash)) return undefined;
+    return parsed.type === "p2sh"
+      ? `a914${hash}87`
+      : `76a914${hash}88ac`;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readChronikEcashReceipts(
+  chronik: ChronikClient,
+  addresses: readonly string[],
+  ownTxids: ReadonlySet<string>
+): Promise<readonly NativeTransferRecord[]> {
+  if (typeof chronik.address !== "function" || addresses.length === 0) return [];
+  const scripts = new Set<string>();
+  for (const addr of addresses) {
+    const script = ecashOutputScriptHex(addr);
+    if (script) scripts.add(script);
+  }
+  if (scripts.size === 0) return [];
+  const byTxid = new Map<
+    string,
+    { value: bigint; state: "confirmed" | "pending"; height?: number; recordedAt?: number }
+  >();
+  for (const addr of addresses) {
+    const page = await chronik.address(addr).history(0, 50);
+    for (const tx of page.txs) {
+      const txid = tx.txid.toLowerCase();
+      if (ownTxids.has(txid) || byTxid.has(txid)) continue;
+      let received = 0n;
+      for (const out of tx.outputs) {
+        if (scripts.has(out.outputScript.toLowerCase())) {
+          received += typeof out.sats === "bigint" ? out.sats : BigInt(out.sats);
+        }
+      }
+      if (received <= 0n) continue;
+      const height = tx.block?.height;
+      const tsSec = tx.block?.timestamp ?? tx.timeFirstSeen;
+      byTxid.set(txid, {
+        value: received,
+        state: height !== undefined ? "confirmed" : "pending",
+        ...(height !== undefined ? { height } : {}),
+        ...(tsSec > 0 ? { recordedAt: tsSec * 1000 } : {}),
+      });
+    }
+  }
+  return [...byTxid.entries()].map(([txid, row]) => ({
+    direction: "received" as const,
+    txid,
+    value: row.value,
+    state: row.state,
+    ...(row.height !== undefined ? { height: row.height } : {}),
+    ...(row.recordedAt !== undefined ? { recordedAt: row.recordedAt } : {}),
+  }));
+}
+
 export class EcashWallet implements NativeWalletHandle {
   readonly family = "bitcoin" as const;
   readonly chainIdentifier: string;
@@ -410,7 +472,11 @@ export class EcashWallet implements NativeWalletHandle {
       rawTransactions: ReadonlyArray<string>
     ) => Promise<void>,
     private readonly operationStore: EcashOperationStore,
-    private readonly inputSpender: EcashInputSpender
+    private readonly inputSpender: EcashInputSpender,
+    private readonly readReceipts?: (
+      addresses: readonly string[],
+      ownTxids: ReadonlySet<string>
+    ) => Promise<readonly NativeTransferRecord[]>
   ) {
     this.chainUtxoPool = chainUtxoPool;
     this.networkId = networkId;
@@ -545,7 +611,9 @@ export class EcashWallet implements NativeWalletHandle {
         chronikInputSpender(
           params.chronik,
           ecashFinality(params.networkId, params.finality)
-        )
+        ),
+      (addresses, ownTxids) =>
+        readChronikEcashReceipts(params.chronik, addresses, ownTxids)
     );
     const ledger = wallet.loadLedger();
     await wallet.restoreStealthReceipts();
@@ -558,6 +626,30 @@ export class EcashWallet implements NativeWalletHandle {
     // never broadcast here; parse/affinity failures above remain activation failures.
     await wallet.finishInterruptedSend().catch(() => undefined);
     return wallet;
+  }
+
+  /** Plain incoming receipts to this wallet's receive addresses, excluding own sends. */
+  async getReceivedTransfers(): Promise<readonly NativeTransferRecord[]> {
+    if (!this.readReceipts) return [];
+    const prefix =
+      ECASH_ADDRESS_PREFIXES[canonicalEcashNetworkId(this.networkId as EcashNetworkId)];
+    const maxIndex = Math.max(0, this.backend.receiveIndex);
+    const addresses = new Set<string>([this.primaryAddress]);
+    for (let i = 0; i <= maxIndex; i++) {
+      try {
+        addresses.add(canonicalEcashAddress(this.backend.getReceiveAddress(i), prefix));
+      } catch {
+        // Ignore unparsable backend addresses during best-effort history read.
+      }
+    }
+    const ownTxids = new Set<string>();
+    for (const op of this.getEcashOperations()) {
+      for (const tx of op.transactions) ownTxids.add(tx.txid.toLowerCase());
+      for (const attempt of op.conflictedAttempts ?? []) {
+        ownTxids.add(attempt.txid.toLowerCase());
+      }
+    }
+    return this.readReceipts([...addresses], ownTxids);
   }
 
   getChainUtxoPool(): ChainUtxoPool | undefined {
@@ -1669,6 +1761,8 @@ export interface EcashSends {
   readonly chainIdentifier: string;
   /** This device's plain sends (not swap locks), as recorded; a local read only. */
   sends(): readonly EcashSend[];
+  /** Plain incoming eCash receipts from Chronik receive-address history. */
+  received?(): Promise<readonly NativeTransferRecord[]>;
   /**
    * Sends a conflicted send again: same recipient, amount and fee ceiling, fresh coins. Only on
    * the user's explicit request. Repeating it (a second click, or after a restart) hands the
@@ -1721,6 +1815,7 @@ export function ecashSendsOf(
         .getEcashOperations()
         .filter(plainSend)
         .flatMap((operation) => ecashSendOf(operation) ?? []),
+    received: () => wallet.getReceivedTransfers(),
     async retry(operationId: string) {
       const operation = wallet
         .getEcashOperations()

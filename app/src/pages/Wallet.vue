@@ -664,6 +664,7 @@
                     v-if="ecashSends"
                     :chain-identifier="ecashSends.chainIdentifier"
                     :sends="ecashSends.sends"
+                    :received="ecashSends.received"
                     :show-empty="!historyGroups.length"
                     :native-unit="nativeUnit"
                     :native-amount="nativeAmount"
@@ -807,6 +808,7 @@ import {
   onActiveChainChange,
   getChainRegistryEntry,
   NativeTransactionSubmissionError,
+  type NativeTransferRecord,
 } from '@frank/wallet/chain'
 import {
   resolveChainAdapter,
@@ -1181,6 +1183,7 @@ export default defineComponent({
           chainIdentifier: string
           capability: EcashSends
           sends: readonly EcashSend[]
+          received: readonly NativeTransferRecord[]
         }
       | undefined
     >()
@@ -1343,15 +1346,34 @@ export default defineComponent({
             const sends = ecashSendsOf(wallet)
             if (current && sends?.chainIdentifier === capability.entry.id) {
               nativePresentation.value = utxoChain
-              // Read from the journal each time History is read; the balance refresh is what
-              // asks the network about open sends.
+              // Read from the journal each time History is read, and refresh incoming
+              // Chronik receipts in the background without losing prior rows on error.
+              let ecashLoads = 0
               const read = () => {
-                if (current)
-                  ecashSends.value = {
-                    chainIdentifier: sends.chainIdentifier,
-                    capability: sends,
-                    sends: sends.sends(),
-                  }
+                if (!current) return
+                const load = ++ecashLoads
+                const prevReceived =
+                  ecashSends.value?.chainIdentifier === sends.chainIdentifier
+                    ? ecashSends.value.received
+                    : []
+                ecashSends.value = {
+                  chainIdentifier: sends.chainIdentifier,
+                  capability: sends,
+                  sends: sends.sends(),
+                  received: prevReceived,
+                }
+                void sends
+                  .received?.()
+                  .then(received => {
+                    if (current && load === ecashLoads && ecashSends.value) {
+                      ecashSends.value = {
+                        ...ecashSends.value,
+                        sends: sends.sends(),
+                        received,
+                      }
+                    }
+                  })
+                  .catch(() => undefined)
               }
               reloadHistory = read
               read()
