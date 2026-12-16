@@ -28,12 +28,19 @@
         <UiListItem
           v-for="entry in group.rows"
           :key="entry.id"
-          class="wallet-history-row items-start q-px-none q-py-md"
+          class="wallet-history-row items-start q-px-none"
           data-testid="wallet-activity-item"
           :data-activity-id="entry.id"
         >
           <template #avatar>
-            <div class="wallet-history-icon">
+            <div
+              class="wallet-history-icon"
+              :class="
+                entry.kind === 'received' || entry.kind === 'deposit'
+                  ? 'wallet-history-icon--received'
+                  : 'wallet-history-icon--sent'
+              "
+            >
               <UiIcon
                 :name="
                   entry.kind === 'swap'
@@ -42,8 +49,12 @@
                     ? 'south_west'
                     : 'north_east'
                 "
-                color="primary"
-                size="24px"
+                :color="
+                  entry.kind === 'received' || entry.kind === 'deposit'
+                    ? 'positive'
+                    : 'primary'
+                "
+                size="18px"
                 aria-hidden="true"
               />
             </div>
@@ -810,27 +821,46 @@ function statusBadgeClass(entry: WalletHistoryRow) {
 
 <style scoped>
 .wallet-history-group-header {
-  padding: 8px 0;
+  padding: 4px 0 8px;
   color: var(--q-color-text-secondary);
+}
+.wallet-history-row {
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 .wallet-history-muted {
   color: var(--q-color-text-secondary);
 }
 .wallet-history-content {
+  flex: 1 1 auto;
   min-width: 0;
 }
 .wallet-history-icon {
-  min-width: 40px;
-  padding-right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  margin-right: 4px;
+  margin-top: 2px;
+}
+.wallet-history-icon--sent {
+  background: color-mix(in srgb, var(--q-primary) 14%, transparent);
+}
+.wallet-history-icon--received {
+  background: color-mix(in srgb, var(--q-positive) 14%, transparent);
 }
 .wallet-history-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 6px 12px;
 }
 .wallet-history-amount {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .wallet-history-status {
@@ -855,8 +885,12 @@ function statusBadgeClass(entry: WalletHistoryRow) {
 .wallet-history-action {
   color: var(--q-primary);
   cursor: pointer;
-  text-decoration: underline;
+  text-decoration: none;
+  font-weight: 500;
   text-underline-offset: 2px;
+}
+.wallet-history-action:hover {
+  text-decoration: underline;
 }
 summary.wallet-history-action {
   width: fit-content;

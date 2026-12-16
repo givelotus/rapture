@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
+import type { NativeTransferRecord } from '@frank/wallet/chain'
 import type { EcashSend } from '@frank/wallet/ecash-wallet'
 import EcashSendHistory from './EcashSendHistory.vue'
 import enUS from '../../i18n/en-us'
@@ -30,11 +31,13 @@ const send = (overrides: Partial<EcashSend>): EcashSend => ({
 const mountHistory = (
   sends: readonly EcashSend[],
   retry: (operationId: string) => Promise<void> = jest.fn(),
+  received: readonly NativeTransferRecord[] = [],
 ) =>
   mount(EcashSendHistory, {
     props: {
       chainIdentifier: 'xec-mainnet',
       sends,
+      received,
       showEmpty: true,
       nativeUnit: 'XEC',
       nativeAmount: (value: string) => (Number(value) / 100).toFixed(2),
@@ -121,6 +124,29 @@ describe('EcashSendHistory', () => {
   it('says there is nothing yet when there are no sends', () => {
     const wrapper = mountHistory([])
     expect(wrapper.find('[data-testid="ecash-send-empty"]').exists()).toBe(true)
+  })
+
+  it('shows incoming eCash receipts alongside sends', () => {
+    const wrapper = mountHistory([], jest.fn(), [
+      {
+        direction: 'received',
+        txid: 'cc'.repeat(32),
+        value: 25000n,
+        state: 'confirmed',
+        height: 900100,
+        recordedAt: 2_000,
+      },
+    ])
+    expect(wrapper.find('[data-testid="ecash-send-empty"]').exists()).toBe(
+      false,
+    )
+    const row = wrapper.get('[data-testid="ecash-received-row"]')
+    expect(row.get('[data-testid="ecash-received-amount"]').text()).toContain(
+      '+250 XEC',
+    )
+    expect(row.get('[data-testid="ecash-received-status"]').text()).toBe(
+      'Confirmed',
+    )
   })
 
   it('has every string in French too', () => {
