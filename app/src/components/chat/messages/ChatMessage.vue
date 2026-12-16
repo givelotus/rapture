@@ -1354,7 +1354,7 @@ export default defineComponent({
       }
     },
     // Named hooks into `--q-message-color-sent`/`--q-message-color` (app.scss's own header on
-    // these classes explains the currentColor mechanism) -- was hardcoded to fixed Quasar palette
+    // these classes explains the currentColor mechanism) -- was hardcoded to fixed legacy UI palette
     // swatches ('deep-purple'/'blue-grey-8') that never actually reflected this app's own brand
     // colors, and couldn't be tuned per light/dark mode independently of those swatches.
     bgColor() {

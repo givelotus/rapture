@@ -1,4 +1,4 @@
-// Real Vue/Quasar layout with synthetic store inputs, in a new blank browser profile.
+// Real Vue layout with synthetic store inputs, in a new blank browser profile.
 // node app/test/chat-list-layout-browser.mjs [--source-ref=<revision>]
 // No app server, account, relay, chain or owner browser profile is used.
 import assert from 'node:assert/strict'
@@ -298,7 +298,7 @@ try {
         }
   }
   console.log(
-    'PASS: real Vue/Quasar rows at 200/240/280/360px in mobile and desktop viewports',
+    'PASS: real Vue rows at 200/240/280/360px in mobile and desktop viewports',
   )
 } finally {
   clearTimeout(timeout)

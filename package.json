@@ -2,7 +2,7 @@
   "name": "frank-monorepo",
   "version": "0.0.1",
   "private": true,
-  "description": "Root workspace for Frank: app/ (Quasar/Vue frontend) and packages/* (standalone, Vue/Pinia-free cashweb protocol + Monad wallet client libraries). See PLAN.md's \"monorepo subproject split\" section and ticket #53.",
+  "description": "Root workspace for Frank: app/ (Vue frontend) and packages/* (standalone, Vue/Pinia-free cashweb protocol + Monad wallet client libraries). See PLAN.md's \"monorepo subproject split\" section and ticket #53.",
   "workspaces": [
     "app",
     "packages/*"

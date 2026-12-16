@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 // Regression for #187: every icon-only control must expose a non-empty, localized, distinct
-// accessible name. Real components are mounted with Quasar reduced to plain elements (Quasar's
+// accessible name. Real components are mounted with legacy UI reduced to plain elements (legacy UI's
 // real components render nothing under the SSR build Jest is aliased to), so the assertions see
 // exactly the attributes and text the app puts on each control.
 
@@ -22,7 +22,7 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   }
 }
 import { mount, VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, ref } from 'vue'
+import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 import enUS from 'src/i18n/en-us'
@@ -134,25 +134,7 @@ function makeTranslate(messages: unknown) {
   }
 }
 
-function passthrough(tag: string, extra: Record<string, string> = {}) {
-  return defineComponent({
-    inheritAttrs: true,
-    props: { modelValue: null, label: null },
-    setup(props, { slots }) {
-      return () =>
-        h(tag, extra, [props.label as string | undefined, slots.default?.()])
-    },
-  })
-}
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(name => /^Q[A-Z]/.test(name))
-    .map(name => [name, passthrough('div')]),
-)
-quasarStubs.QBtn = passthrough('button')
 // Menu/tooltip/dialog content is not always-visible UI; keep it out of the accessibility tree.
-quasarStubs.QMenu = passthrough('div', { 'data-testid': 'menu' })
-
 type Mountable = Parameters<typeof mount>[0]
 
 function render(
@@ -169,7 +151,6 @@ function render(
     props: options.props,
     global: {
       directives: { ripple: {}, closePopup: {} },
-      components: quasarStubs,
       provide: { ...options.provide },
       stubs: {
         RouterView: true,

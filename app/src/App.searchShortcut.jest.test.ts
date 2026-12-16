@@ -8,10 +8,10 @@ import AppRuntime from './AppRuntime.vue'
 import LeftDrawer from './components/panels/LeftDrawer.vue'
 import { defineComponent, h, inject, provide } from 'vue'
 
-// Real Quasar components (QLayout, QDrawer, QTabs, QTab, ...). `import 'quasar'` resolves to the
+// Real legacy UI components (QLayout, QDrawer, QTabs, QTab, ...). `import 'legacy UI'` resolves to the
 // SSR server build under this Jest config (moduleNameMapper), whose components render nothing
-// useful, so this file loads Quasar's UMD build directly instead. UMD expects a global Vue and
-// jsdom lacks ResizeObserver (both set in loadQuasar below).
+// useful, so this file loads legacy UI's UMD build directly instead. UMD expects a global Vue and
+// jsdom lacks ResizeObserver (both set in ensureResizeObserver below).
 
 // Stores are plain reactive objects; storeToRefs just needs to turn them into refs.
 jest.mock('pinia', () => ({

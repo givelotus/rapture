@@ -124,7 +124,7 @@ jest.mock('../components/dialogs/RelayConnectDialog.vue', () => ({
   template: '<div />',
 }))
 
-// Records the drawer's v-model (its open state) without Quasar's own resize logic, so what is
+// Records the drawer's v-model (its open state) without legacy UI's own resize logic, so what is
 // under test is exactly what MainLayout hands to it.
 const DrawerStub = defineComponent({
   props: { modelValue: Boolean, breakpoint: Number },
@@ -157,28 +157,6 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
     ? value.replace(/\{(\w+)\}/g, (_m, k: string) => String(params[k]))
     : key
 }
-// Quasar's real components render nothing under the SSR server build Jest is aliased to, so
-// every Q* element becomes a plain element that keeps the attributes/listeners/slots the app
-// puts on it (aria-label, @click, content). QTab keeps its role, QTooltip is always rendered.
-function passthrough(tag: string, extra: Record<string, string> = {}) {
-  return defineComponent({
-    props: { modelValue: null, label: null },
-    setup(props, { slots }) {
-      return () =>
-        h(tag, extra, [props.label as string | undefined, slots.default?.()])
-    },
-  })
-}
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(name => /^Q[A-Z]/.test(name))
-    .map(name => [name, passthrough('div')]),
-)
-quasarStubs.QTab = passthrough('div', { role: 'tab' })
-quasarStubs.QTooltip = passthrough('span', { 'data-testid': 'tooltip' })
-quasarStubs.QBtn = passthrough('button')
-quasarStubs.QDialog = passthrough('div', { 'data-testid': 'dialog' })
-
 const ROUTES = [
   '/chat',
   '/chat/:address',
@@ -218,7 +196,10 @@ async function phone(start: string) {
     global: {
       plugins: [router],
       directives: { ripple: {} },
-      components: { ...quasarStubs, QLayout: LayoutStub, QDrawer: DrawerStub },
+      components: {
+        QLayout: LayoutStub,
+        QDrawer: DrawerStub,
+      },
       stubs: { RouterView: true, UiLayout: LayoutStub, UiDrawer: DrawerStub },
       mocks: {
         $t: translate,

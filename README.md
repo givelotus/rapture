@@ -151,7 +151,7 @@ keccak256(uncompressed_public_key[1:])[12:]
 
 ```text
 frank/
-├── app/                  Quasar/Vue browser and desktop client
+├── app/                  Vue browser and desktop client
 ├── packages/
 │   ├── wallet/           Custody adapters, unified ChainAdapter, journal and sync
 │   ├── cashweb/          Relay/protocol clients, directory discovery and transport records

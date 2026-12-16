@@ -6,7 +6,7 @@ The app provides an origin-verified, anti-supercookie multi-chain dApp provider 
 
 ## 1. Multi-Platform Extension Targets & Runtime Topology
 
-The browser extension (`app/src-bex/`) builds from a unified Quasar/Vite bundle into three Manifest V3 platform targets (`app/src-bex/manifests.ts`, `app/scripts/build-extension.mjs`):
+The browser extension (`app/src-bex/`) builds from a unified Vite bundle into three Manifest V3 platform targets (`app/src-bex/manifests.ts`, `app/scripts/build-extension.mjs`):
 
 | Platform Target | Surface Modes | Content / In-Page Script Injection | Background & Storage Partition |
 | :--- | :--- | :--- | :--- |

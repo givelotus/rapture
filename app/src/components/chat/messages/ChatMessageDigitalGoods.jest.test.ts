@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, ref } from 'vue'
+import { ref } from 'vue'
 
 import enUS from '../../../i18n/en-us'
 import { png } from '../../../utils/image-data-uri.fixtures'
@@ -28,22 +28,6 @@ beforeEach(() => {
   mockStampCurrency.value = monad
 })
 
-function passthrough(tag: string) {
-  return defineComponent({
-    props: { modelValue: null, label: null },
-    setup(props, { slots }) {
-      return () =>
-        h(tag, {}, [props.label as string | undefined, slots.default?.()])
-    },
-  })
-}
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [n, passthrough('div')]),
-)
-quasarStubs.QBtn = passthrough('button')
-
 // Minimal $t over the real en-us messages: {name} placeholders are substituted.
 const $t = (key: string, params: Record<string, unknown> = {}) => {
   const value = key
@@ -56,13 +40,21 @@ const $t = (key: string, params: Record<string, unknown> = {}) => {
 
 const THUMB = png(96, 64)
 
-function render(catalog: any[], paymentNetwork: string | null = mockStampCurrency.value.chainIdentifier) {
+function render(
+  catalog: any[],
+  paymentNetwork: string | null = mockStampCurrency.value.chainIdentifier,
+) {
   return mount(ChatMessageDigitalGoods, {
     props: {
       address: '0xVendor',
-      item: { type: 'digital-goods', action: 'catalog', catalog, ...(paymentNetwork ? { paymentNetwork } : {}) },
+      item: {
+        type: 'digital-goods',
+        action: 'catalog',
+        catalog,
+        ...(paymentNetwork ? { paymentNetwork } : {}),
+      },
     },
-    global: { stubs: quasarStubs, mocks: { $t } },
+    global: { mocks: { $t } },
   })
 }
 
@@ -139,7 +131,7 @@ describe('ChatMessageDigitalGoods catalog thumbnails', () => {
         address: '0x',
         item: { type: 'digital-goods', action: 'catalog', catalog: 'x' } as any,
       },
-      global: { stubs: quasarStubs, mocks: { $t } },
+      global: { mocks: { $t } },
     })
     expect(w.findAll('button')).toHaveLength(0)
   })
@@ -155,17 +147,24 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     return mount(ChatMessageDigitalGoods, {
       props: {
         address: VENDOR,
-        item: { type: 'digital-goods', action: 'catalog', paymentNetwork: 'monad-testnet', catalog: CATALOG },
+        item: {
+          type: 'digital-goods',
+          action: 'catalog',
+          paymentNetwork: 'monad-testnet',
+          catalog: CATALOG,
+        },
         ...extra,
       } as any,
-      global: { stubs: quasarStubs, mocks: { $t } },
+      global: { mocks: { $t } },
     })
   }
   const buyButtons = (w: any) => w.findAll('[data-testid="goods-buy"]')
 
   it('shows the active Lotus price and sends the exact amount the buyer confirmed', async () => {
     mockStampCurrency.value = lotus
-    const w = render([{ itemId: 'a', description: 'Sunset', priceWei: '50000' }])
+    const w = render([
+      { itemId: 'a', description: 'Sunset', priceWei: '50000' },
+    ])
     expect(w.text()).toContain('0.05 tXPI')
     await buyButtons(w)[0].trigger('click')
     expect(w.get('[data-testid="goods-confirm"]').text()).toContain('0.05 tXPI')
@@ -177,7 +176,9 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
 
   it('keeps an earlier price in its original currency after a wallet switch', async () => {
     mockStampCurrency.value = lotus
-    const catalog = [{ itemId: 'a', description: 'Sunset', priceWei: '50000000000000000' }]
+    const catalog = [
+      { itemId: 'a', description: 'Sunset', priceWei: '50000000000000000' },
+    ]
     const outdated = render(catalog, 'monad-testnet')
     expect(outdated.text()).toContain('0.05 MONT')
     expect(buyButtons(outdated)[0].attributes('disabled')).toBe('')
@@ -224,7 +225,14 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
     expect(w.emitted('sendFollowUp')).toEqual([
       [
         {
-          items: [{ type: 'digital-goods', action: 'request', itemId: 'b', paymentNetwork: 'monad-testnet' }],
+          items: [
+            {
+              type: 'digital-goods',
+              action: 'request',
+              itemId: 'b',
+              paymentNetwork: 'monad-testnet',
+            },
+          ],
           stampValueWei: 100000000000000000n,
           stampNetwork: 'monad-testnet',
           settled: expect.any(Function),
@@ -262,7 +270,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
           catalog: [{ itemId: 'x', description: 'Odd', priceWei: '1.5' }],
         },
       } as any,
-      global: { stubs: quasarStubs, mocks: { $t } },
+      global: { mocks: { $t } },
     })
     expect(w.find('[data-testid="goods-buy"]').attributes('disabled')).toBe('')
   })
@@ -312,9 +320,14 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
       attachTo: document.body,
       props: {
         address: VENDOR,
-        item: { type: 'digital-goods', action: 'catalog', paymentNetwork: 'monad-testnet', catalog: CATALOG },
+        item: {
+          type: 'digital-goods',
+          action: 'catalog',
+          paymentNetwork: 'monad-testnet',
+          catalog: CATALOG,
+        },
       } as any,
-      global: { stubs: quasarStubs, mocks: { $t } },
+      global: { mocks: { $t } },
     })
     await buyButtons(w)[0].trigger('click')
     await flushPromises()

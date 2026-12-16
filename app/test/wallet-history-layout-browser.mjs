@@ -1,4 +1,4 @@
-// Real Vue/Quasar history with synthetic read-only operation inputs, in a new blank browser profile.
+// Real Vue history with synthetic read-only operation inputs, in a new blank browser profile.
 // node app/test/wallet-history-layout-browser.mjs
 // No app server, account, relay, chain or owner browser profile is used.
 import assert from 'node:assert/strict'
@@ -250,7 +250,7 @@ try {
       }
   }
   console.log(
-    'PASS: real Vue/Quasar history at 280/320/390/680px, confirmed/partial/unknown, collapsed/expanded',
+    'PASS: real Vue history at 280/320/390/680px, confirmed/partial/unknown, collapsed/expanded',
   )
 } finally {
   clearTimeout(timeout)

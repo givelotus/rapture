@@ -44,44 +44,12 @@ const sampleArticle: ArticlePayload = {
   tags: ['markdown', 'privacy'],
 }
 
-const quasarStubs = {
-  QBadge: {
-    template: '<span class="q-badge-stub"><slot /></span>',
-  },
-  QBtn: {
-    props: ['label', 'icon', 'disable', 'ariaLabel'],
-    emits: ['click'],
-    template:
-      '<button type="button" :disabled="disable" :aria-label="ariaLabel" @click="$emit(\'click\', $event)">{{ label }}<slot /></button>',
-  },
-  QCard: {
-    template: '<div class="q-card-stub"><slot /></div>',
-  },
-  QCardSection: {
-    template: '<div class="q-card-section-stub"><slot /></div>',
-  },
-  QCardActions: {
-    template: '<div class="q-card-actions-stub"><slot /></div>',
-  },
-  QSeparator: {
-    template: '<hr />',
-  },
-  QInput: {
-    props: ['modelValue', 'label', 'placeholder', 'type', 'maxlength'],
-    emits: ['update:modelValue'],
-    template:
-      '<textarea v-if="type === \'textarea\'" :value="modelValue" :placeholder="placeholder" :aria-label="label" @input="$emit(\'update:modelValue\', $event.target.value)" /><input v-else :value="modelValue" :placeholder="placeholder" :aria-label="label" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-  },
-}
-
 function mountCard(
   item: ApplicationMessageItem = toArticleApplicationItem(sampleArticle),
 ) {
   return mount(ChatMessageArticle, {
     props: { item },
-    global: {
-      stubs: quasarStubs,
-    },
+    global: {},
   })
 }
 
@@ -170,7 +138,7 @@ describe('ChatMessageArticle, ArticleReaderPane, and ArticleComposeForm', () => 
   it('supports standalone ArticleReaderPane close via window Escape key', async () => {
     const reader = mount(ArticleReaderPane, {
       props: { article: sampleArticle },
-      global: { stubs: quasarStubs },
+      global: {},
     })
     expect(reader.find('[data-testid="article-reader-pane"]').exists()).toBe(
       true,
@@ -187,7 +155,7 @@ describe('ChatMessageArticle, ArticleReaderPane, and ArticleComposeForm', () => 
         initialArticleId: 'compose-test-01',
         initialAuthorName: 'Satoshi',
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     expect(compose.find('[data-testid="article-compose-form"]').exists()).toBe(
@@ -263,7 +231,7 @@ describe('ChatMessageArticle, ArticleReaderPane, and ArticleComposeForm', () => 
     expect(tagsText).not.toContain('##privacy')
 
     const compose = mount(ArticleComposeForm, {
-      global: { stubs: quasarStubs },
+      global: {},
     })
     expect(
       compose.find('[data-testid="article-compose-toolbar"]').exists(),

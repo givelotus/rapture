@@ -52,7 +52,7 @@ describe('demo launcher', () => {
     const env = Object.fromEntries(
       [...command.matchAll(/\b([A-Z][A-Z0-9_]*)=(\S+)/g)].map(match => [match[1], match[2]]),
     )
-    // The app's own rule for which relay its dev server forwards to (app/quasar.config.js).
+    // The app's own rule for which relay its dev server forwards to (app/vite.config.ts).
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { relayProxyTarget } = require('../../../app/config/relay-dev-proxy.cjs')
     expect(relayProxyTarget(env)).toBe(config.relayUrl)

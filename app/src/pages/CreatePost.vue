@@ -66,7 +66,7 @@
           ]"
           lazy-rules
         />
-        <!-- Ticket feedback (real, direct): the side-by-side Message/Preview split used Quasar's
+        <!-- Ticket feedback (real, direct): the side-by-side Message/Preview split used legacy UI's
         row/col grid (col-md / col-md-6), which breakpoints off the *viewport* width, not this
         card's own width -- so it went side-by-side even when the card itself was narrow, squeezing
         both halves uncomfortably. Stacked vertically instead, always, regardless of viewport. -->

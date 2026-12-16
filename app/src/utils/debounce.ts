@@ -5,7 +5,7 @@ export interface DebouncedFunction<T extends (...args: never[]) => unknown> {
 
 /**
  * Delays invoking `fn` until after `wait` milliseconds have elapsed since the last
- * invocation. Matches Quasar's `debounce(fn, wait, immediate?)` semantics and exposes
+ * invocation. Matches legacy UI's `debounce(fn, wait, immediate?)` semantics and exposes
  * a `.cancel()` method to clear any pending timer.
  */
 export function debounce<T extends (...args: never[]) => unknown>(

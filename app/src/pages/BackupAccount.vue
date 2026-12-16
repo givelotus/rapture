@@ -470,7 +470,7 @@ onBeforeUnmount(clearShares)
 
 .backup-page {
   flex: 1;
-  min-height: 0 !important; // Override Quasar's inline page min-height to allow inner scrolling.
+  min-height: 0 !important; // Override legacy UI's inline page min-height to allow inner scrolling.
   overflow-y: auto;
   padding: 16px;
   min-width: 0;

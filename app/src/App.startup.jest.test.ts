@@ -1019,7 +1019,7 @@ describe('visible read-only startup failure', () => {
     },
   )
 
-  // 2026-10-10, in `quasar dev`: every AVU value "Unavailable" and no price request at all.
+  // 2026-10-10, in `yarn dev:browser`: every AVU value "Unavailable" and no price request at all.
   // The real root, runtime, boot sequence and oracle store, with store actions called the
   // way a development build calls them; only the network call is replaced.
   it('the mounted app asks its relay for the latest oracle feed, and AVU rates follow', async () => {

@@ -300,7 +300,7 @@ migration path) — do not fold into the Monad port.
 
 ### Follow-on: monorepo subproject split (raised 2026-09-26)
 Proposed shape once the current wave (topic client, bot demo) lands:
-- `app/` — the Frank frontend (Quasar/Vue3), unchanged in role.
+- `app/` — the Frank frontend (Vue), unchanged in role.
 - `bot/` — ticket #9's headless Qwen-backed bot demo, as its own subproject
   rather than living inside `app/`.
 - `backend/cashweb` (+ `backend/bitcoinsuite`) — already effectively one
@@ -476,7 +476,7 @@ examples instead of one guess.
 ### M9 — Rewire the UI onto the Monad wallet clients (raised 2026-09-26)
 Everything shipped through M8 (Stamp, POP, topic broadcast, the Qwen bot)
 is verified at the backend/wallet-client layer — real testnet transactions,
-real tests. None of it is wired into the actual Quasar UI: `stores/
+real tests. None of it is wired into the actual UI: `stores/
 chats.ts`, `stores/contacts.ts`, `stores/topics.ts`, `stores/forum.ts`
 still exclusively call the old Lotus `RegistryHandler`/`RelayClient`/
 `Wallet` (`cashweb/registry`, `cashweb/relay`, `cashweb/wallet/index.ts`).

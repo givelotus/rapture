@@ -3,7 +3,7 @@
 // join) and the refund are covered in TableBuyInPanel.jest.test.ts.
 
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 import type { PokerItem } from '@frank/cashweb/types/messages'
 import ChatMessagePoker from './ChatMessagePoker.vue'
@@ -20,46 +20,6 @@ jest.mock('../../../stores/table-locks', () => ({
 jest.mock('../../../games/table-buy-in-session', () => ({
   openTableBuyInSession: () => new Promise(() => undefined),
 }))
-
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [
-      n,
-      defineComponent({
-        setup:
-          (_, { slots }) =>
-          () =>
-            h('div', slots.default?.()),
-      }),
-    ]),
-)
-
-quasarStubs.QBadge = defineComponent({
-  inheritAttrs: false,
-  props: { label: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'span',
-        attrs,
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
-quasarStubs.QBtn = defineComponent({
-  inheritAttrs: false,
-  props: { label: null, disable: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'button',
-        { ...attrs, disabled: !!props.disable },
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
 
 describe('ChatMessagePoker.vue', () => {
   it('renders waiting table, joined players, and triggers join and start actions', async () => {
@@ -102,9 +62,7 @@ describe('ChatMessagePoker.vue', () => {
         item,
         address: '0xCharlie',
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     expect(wrapper.text()).toContain("Texas Hold'em Poker")
@@ -172,9 +130,7 @@ describe('ChatMessagePoker.vue', () => {
         item,
         address: '0xAlice', // It is Alice's turn
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     // Community cards
@@ -260,9 +216,7 @@ describe('ChatMessagePoker.vue', () => {
         item,
         address: '0xAlice',
       },
-      global: {
-        stubs: quasarStubs,
-      },
+      global: {},
     })
 
     const banner = wrapper.find('[data-testid="poker-winners-banner"]')

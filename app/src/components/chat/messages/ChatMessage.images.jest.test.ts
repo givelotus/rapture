@@ -58,7 +58,7 @@ beforeEach(() => {
   })
 })
 
-// Quasar's image as a plain <img>, marked so a picture shown after the text can be told from
+// legacy UI's image as a plain <img>, marked so a picture shown after the text can be told from
 // one shown inside it.
 const QImg = defineComponent({
   props: ['src'],

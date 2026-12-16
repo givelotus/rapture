@@ -6,7 +6,7 @@ import { movingUnseen, navigationPending, onUnseenMove } from './navigation'
  * Where the user had scrolled, kept for each history entry, so that Back and Forward (and a
  * reload) return to the same place in the page, as a browser does for an ordinary site.
  *
- * Frank's pages do not scroll the window: each scrolls in its own element (Quasar's page
+ * Frank's pages do not scroll the window: each scrolls in its own element (legacy UI's page
  * container, a scroll area, a virtual list). So positions are kept per element: each element
  * the user scrolls is recorded under the entry's history position (`history.state.position`)
  * with the route it showed. On Back or Forward the entry's elements are scrolled back, waiting
@@ -23,7 +23,7 @@ import { movingUnseen, navigationPending, onUnseenMove } from './navigation'
  *
  * Positions are kept for the tab (sessionStorage), so a reload finds them.
  *
- * An element is found again by its name: its own `data-scroll-key`, or that of the Quasar scroll
+ * An element is found again by its name: its own `data-scroll-key`, or that of the legacy UI scroll
  * area it scrolls for, or `page` for the one page container on screen. Only an element with
  * none of these falls back to its path of tags from the app's root.
  */

@@ -149,7 +149,7 @@ const compactMidpoint = (compactCutoff + compactWidth) / 2
 // found live): `show-if-above` only forces the drawer open *above* the breakpoint -- below it,
 // visibility is governed by `v-model` alone, and `myDrawerOpen` defaulted to `true`
 // unconditionally, so a page loaded directly at a narrow width (no resize event to trigger
-// Quasar's own breakpoint-crossing logic) showed the drawer open as a permanent overlay,
+// legacy UI's own breakpoint-crossing logic) showed the drawer open as a permanent overlay,
 // squeezing the actual chat/forum content into a sliver instead of collapsing it out of the way.
 const drawerBreakpoint = DRAWER_BREAKPOINT
 
@@ -361,7 +361,7 @@ export default defineComponent({
     // restored, and hand focus back on every narrow-screen close.
     myDrawerOpen(open: boolean, wasOpen: boolean) {
       // Nothing may expose the drawer while Setup's completion lock is active -- not a stray
-      // toggle and not Quasar's own `show-if-above` reopen when a resize crosses the breakpoint.
+      // toggle and not legacy UI's own `show-if-above` reopen when a resize crosses the breakpoint.
       if (open && this.setupNavigationLocked) {
         this.myDrawerOpen = false
         return
@@ -406,7 +406,7 @@ export default defineComponent({
         )
       target?.focus({ preventScroll: true })
     },
-    // Quasar's own Escape handling is a window-level keydown+keyup pair that does not fire while a
+    // legacy UI's own Escape handling is a window-level keydown+keyup pair that does not fire while a
     // rail tab or drawer item has focus in the browser -- exactly where focus now lands on open --
     // so the drawer closes itself on Escape from anywhere inside it.
     closeOverlayOnEscape() {

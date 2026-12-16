@@ -1,5 +1,5 @@
 # Local demo/dev stack: the cashwebd registry/relay talking to real Alchemy-hosted Monad RPC,
-# the Quasar frontend built to talk to both, Apache Kvrocks for RESP CAS, Core NATS for pubsub,
+# the legacy UI frontend built to talk to both, Apache Kvrocks for RESP CAS, Core NATS for pubsub,
 # MinIO for S3 blob storage testing, and the Frank Mail Gateway.
 # Compose auto-loads a `.env` file from this same directory for `${VAR}` substitution below --
 # the repo's existing gitignored `frank/.env` (see `.env.example`) already has everything this needs.
@@ -60,7 +60,7 @@ services:
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
-  # 2. Frontend (Quasar SPA)
+  # 2. Frontend (legacy UI SPA)
   # ---------------------------------------------------------------------------
   frontend:
     build:
@@ -71,7 +71,7 @@ services:
       dockerfile: app/Dockerfile
       args:
         # Ticket #54: QCLI_-prefixed, not plain MONAD_*/CASHWEB_* -- that's the only env var
-        # naming Quasar's own Vite integration actually forwards into import.meta.env (confirmed
+        # naming legacy UI's own Vite integration actually forwards into import.meta.env (confirmed
         # live; see that ticket's commit). The frontend is a static SPA baked at *build* time, so
         # these need to be real build ARGs here, not just present in some .env file the running
         # container reads (unlike the backend service above, a real Rust binary that reads real

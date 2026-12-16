@@ -102,7 +102,7 @@ describe('the main-balance network the host configures', () => {
     })
   })
 
-  it('is a public build setting (Quasar exposes only the allowlist)', () => {
+  it('is a public build setting (legacy UI exposes only the allowlist)', () => {
     expect(BASE_CHAIN_SETTING).toBe('QCLI_FRANK_BASE_CHAIN')
     expect(PUBLIC_CLIENT_ENV.has(`import.meta.env.${BASE_CHAIN_SETTING}`)).toBe(
       true,

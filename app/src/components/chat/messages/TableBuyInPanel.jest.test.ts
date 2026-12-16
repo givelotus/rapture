@@ -8,7 +8,7 @@
  * only the account's notes to self name.
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 import type {
   LiarsDiceItem,
@@ -107,32 +107,6 @@ jest.mock('../../../games/table-buy-in-session', () => ({
   openTableBuyInSession: async () => session,
 }))
 
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [
-      n,
-      defineComponent({
-        setup:
-          (_, { slots }) =>
-          () =>
-            h('div', slots.default?.()),
-      }),
-    ]),
-)
-quasarStubs.QBtn = defineComponent({
-  inheritAttrs: false,
-  props: { label: null, disable: null, loading: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'button',
-        { ...attrs, disabled: !!props.disable },
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
 const pokerTable = (over: Partial<PokerItem> = {}): PokerItem => ({
   type: 'poker',
   tableId: TABLE,
@@ -159,7 +133,7 @@ const diceTable = (over: Partial<LiarsDiceItem> = {}): LiarsDiceItem => ({
 function mountCard(component: any, item: PokerItem | LiarsDiceItem) {
   return mount(component, {
     props: { item, address: BOT },
-    global: { stubs: quasarStubs, mocks: { $t: t } },
+    global: { mocks: { $t: t } },
   })
 }
 type Emitted = {

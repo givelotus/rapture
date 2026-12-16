@@ -33,27 +33,6 @@ function makeItem(
   return toInvoiceApplicationItem(payload)
 }
 
-const quasarStubs = {
-  QBadge: {
-    template: '<span class="q-badge-stub"><slot /></span>',
-  },
-  QBtn: {
-    props: ['label', 'disable', 'loading'],
-    emits: ['click'],
-    template:
-      '<button type="button" :disabled="disable" @click="!disable && $emit(\'click\', $event)">{{ label }}<slot /></button>',
-  },
-  QCardSection: {
-    template: '<div class="q-card-section-stub"><slot /></div>',
-  },
-  QInput: {
-    props: ['modelValue', 'label', 'placeholder', 'disable'],
-    emits: ['update:modelValue'],
-    template:
-      '<input :value="modelValue" :placeholder="placeholder" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-  },
-}
-
 describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
   it('renders invoice request details and open status badge', () => {
     const attemptStore = new InvoiceAttemptStore({ storage: null })
@@ -67,7 +46,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         attemptStore,
         privateTagStore,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     expect(wrapper.find('[data-testid="invoice-card"]').exists()).toBe(true)
@@ -109,7 +88,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         privateTagStore,
         payHandler,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     // Step 1: Click Pay -> opens confirmation box without calling payHandler
@@ -179,7 +158,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         privateTagStore,
         payHandler,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     const blockReason = wrapper.find('[data-testid="invoice-block-reason"]')
@@ -214,7 +193,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         privateTagStore,
         payHandler: failingPayHandler,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     await wrapper.find('[data-testid="invoice-pay-btn"]').trigger('click')
@@ -255,7 +234,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         nativeDecimals: 18,
         privateTagStore,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     await composeWrapper
@@ -293,7 +272,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         attemptStore,
         privateTagStore,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     expect(
@@ -333,7 +312,7 @@ describe('ChatMessageInvoice & InvoiceComposeForm (#679)', () => {
         nativeDecimals: 18,
         privateTagStore,
       },
-      global: { stubs: quasarStubs },
+      global: {},
     })
 
     const expiryInput = composeWrapper.find(

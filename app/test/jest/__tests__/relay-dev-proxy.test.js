@@ -43,7 +43,7 @@ describe('the dev server forwards relay routes to the relay the app is configure
     expect(proxy['/api'].ws).toBe(true)
   })
 
-  it('uses the relay loaded from dotenv by Quasar, with shell settings taking precedence', () => {
+  it('uses the relay loaded from dotenv by legacy UI, with shell settings taking precedence', () => {
     const configEnv = { QCLI_MONAD_RELAY_BASE_URL: 'http://127.0.0.1:28198' }
     expect(relayDevProxy({}, configEnv)['/api'].target).toBe(
       'http://127.0.0.1:28198',

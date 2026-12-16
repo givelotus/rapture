@@ -1,4 +1,4 @@
-// Real Quasar layout regression using a fresh, unfunded browser profile.
+// Real legacy UI layout regression using a fresh, unfunded browser profile.
 // Start the app separately, then: node app/test/welcome-scroll-browser.mjs http://localhost:38659
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'

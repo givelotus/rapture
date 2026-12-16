@@ -29,7 +29,7 @@ export function profileNameError(
   }
 }
 
-/** Quasar input rule: true when the name satisfies Decision #189, otherwise the message. */
+/** legacy UI input rule: true when the name satisfies Decision #189, otherwise the message. */
 export function profileNameRule(value: string, t: Translate): true | string {
   return profileNameError(value, t) ?? true
 }

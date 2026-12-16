@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, reactive } from 'vue'
+import { reactive } from 'vue'
 
 import type { SatoshiDiceItem } from '@frank/cashweb/types/messages'
 import {
@@ -56,78 +56,6 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-function passthrough(tag: string) {
-  return defineComponent({
-    props: { modelValue: null, label: null },
-    emits: ['click'],
-    setup(props, { slots, emit }) {
-      return () =>
-        h(
-          tag,
-          {
-            onClick: () => emit('click'),
-          },
-          [props.label as string | undefined, slots.default?.()],
-        )
-    },
-  })
-}
-
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(n => /^Q[A-Z]/.test(n))
-    .map(n => [
-      n,
-      defineComponent({
-        setup:
-          (_, { slots }) =>
-          () =>
-            h('div', slots.default?.()),
-      }),
-    ]),
-)
-
-quasarStubs.QBadge = defineComponent({
-  inheritAttrs: false,
-  props: { label: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'span',
-        attrs,
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
-quasarStubs.QBtn = defineComponent({
-  inheritAttrs: false,
-  props: { label: null, disable: null },
-  setup:
-    (props, { attrs, slots }) =>
-    () =>
-      h(
-        'button',
-        { ...attrs, disabled: !!props.disable },
-        props.label ? [props.label as string] : slots.default?.(),
-      ),
-})
-
-quasarStubs.QInput = defineComponent({
-  inheritAttrs: false,
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  setup:
-    (props, { attrs, emit }) =>
-    () =>
-      h('input', {
-        ...attrs,
-        value: props.modelValue,
-        onInput: (e: Event) =>
-          emit('update:modelValue', (e.target as HTMLInputElement).value),
-      }),
-})
-
 const secret = '5a'.repeat(32)
 const commitment = diceCommitment(secret)
 const STAKE = 10n ** 16n
@@ -137,11 +65,14 @@ const TEST_FLOOR = 25n * 10n ** 15n
 /** The floor in the lab on 2026-10-26: ten transfers at 102 gwei, 0.02142 MONT. */
 const LAB_FLOOR = 10n * 21_000n * 102_000_000_000n
 
-function mountCard(item: SatoshiDiceItem, floorWei: bigint = TEST_FLOOR, offerNetwork = 'monad-testnet') {
+function mountCard(
+  item: SatoshiDiceItem,
+  floorWei: bigint = TEST_FLOOR,
+  offerNetwork = 'monad-testnet',
+) {
   return mount(ChatMessageDice, {
     props: { item, address: '0x123', offerNetwork },
     global: {
-      stubs: quasarStubs,
       mocks: { $t: t },
       provide: { paymentFloorWei: () => floorWei },
     },
@@ -459,7 +390,9 @@ describe('ChatMessageDice.vue', () => {
       { outbound: false, item: result, paid: payout },
     )
     store.activeConversation.messages[1].stampNetwork = 'lotus-testnet'
-    const line = mountCard(result, TEST_FLOOR, 'lotus-testnet').get('[data-testid="dice-payout"]')
+    const line = mountCard(result, TEST_FLOOR, 'lotus-testnet').get(
+      '[data-testid="dice-payout"]',
+    )
     expect(line.text()).toContain('not been paid in full')
     expect(line.text()).toContain('MONT')
     expect(line.text()).not.toContain('tXPI')
@@ -685,8 +618,13 @@ describe('ChatMessageDice.vue', () => {
       commitment,
     }
     const ownTable = mount(ChatMessageDice, {
-      props: { item: tableItem, address: '0x123', offerNetwork: 'monad-testnet', outbound: true },
-      global: { stubs: quasarStubs, mocks: { $t: t } },
+      props: {
+        item: tableItem,
+        address: '0x123',
+        offerNetwork: 'monad-testnet',
+        outbound: true,
+      },
+      global: { mocks: { $t: t } },
     })
     expect(ownTable.find('[data-testid="dice-own-committed"]').exists()).toBe(
       true,
@@ -713,8 +651,13 @@ describe('ChatMessageDice.vue', () => {
       stampReceivedWei: BigInt(peerRoll.wagerWei!),
     })
     const dealerBubble = mount(ChatMessageDice, {
-      props: { item: peerRoll, address: '0x123', offerNetwork: 'monad-testnet', outbound: false },
-      global: { stubs: quasarStubs, mocks: { $t: t } },
+      props: {
+        item: peerRoll,
+        address: '0x123',
+        offerNetwork: 'monad-testnet',
+        outbound: false,
+      },
+      global: { mocks: { $t: t } },
     })
     expect(dealerBubble.find('[data-testid="dice-peer-bet"]').exists()).toBe(
       true,
@@ -726,7 +669,9 @@ describe('ChatMessageDice.vue', () => {
       { outbound: false, item: duplicate, paid: STAKE },
     )
     const duplicateBubble = mountCard(duplicate)
-    expect(duplicateBubble.find('[data-testid="dice-dealer-pay"]').exists()).toBe(false)
+    expect(
+      duplicateBubble.find('[data-testid="dice-dealer-pay"]').exists(),
+    ).toBe(false)
     duplicateBubble.unmount()
     const payBtn = dealerBubble.find('[data-testid="dice-dealer-pay"]')
     expect(payBtn.exists()).toBe(true)

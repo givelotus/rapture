@@ -93,7 +93,7 @@ export interface StartOptions {
    */
   watchParent?: { pid: number; current?: () => number; intervalMs?: number }
   /**
-   * Whether to launch the Quasar dev server. Default false in startDemo options unless explicitly passed.
+   * Whether to launch the legacy UI dev server. Default false in startDemo options unless explicitly passed.
    */
   startApp?: boolean
   /**
@@ -718,9 +718,8 @@ export async function startDemo(config: DemoConfig, options: StartOptions = {}):
         QCLI_MONAD_STAMP_BURN_ADDRESS: config.stampBurnAddress,
         QCLI_FRANK_DM_DEFAULT_STAMP_AVU: config.defaultStampAvu,
       }
-      const quasarBin = join(REPO_ROOT, 'node_modules', '@quasar', 'app-vite', 'bin', 'quasar.js')
-      const appCommandPath = existsSync(quasarBin) ? process.execPath : 'yarn'
-      const appArgs = existsSync(quasarBin) ? [quasarBin, 'dev'] : ['dev:browser']
+      const appCommandPath = 'yarn'
+      const appArgs = ['dev:browser']
 
       supervisor.start({
         name: 'app',
@@ -820,7 +819,7 @@ export function printSummary(handle: DemoHandle, print: (line: string) => void):
     )
   } else {
     print(
-      `  App URL: ${appUrl}${handle.publicAppUrl ? ` (public: ${handle.publicAppUrl})` : ''}  (the app dev server's port is fixed in app/quasar.config.js)`,
+      `  App URL: ${appUrl}${handle.publicAppUrl ? ` (public: ${handle.publicAppUrl})` : ''}  (the app dev server's port is fixed in app/vite.config.ts)`,
     )
     print('  Start the app in another terminal, from the repo root, with exactly this:')
     for (const line of appCommand(config, handle.publicRelayUrl ?? handle.relayUrl)) print(`    ${line}`)

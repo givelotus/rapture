@@ -418,7 +418,7 @@ const PASSTHROUGH = [
 
 export const TOOLCHAIN_VARS = ['PROTOC', 'CARGO', 'CARGO_HOME', 'CARGO_TARGET_DIR', 'RUSTUP_HOME', 'RUSTUP_TOOLCHAIN'] as const
 
-/** The Quasar dev server's port (`devServer.port` in app/quasar.config.js). */
+/** The legacy UI dev server's port (`devServer.port` in app/vite.config.ts). */
 export const APP_DEV_PORT = 8080
 
 export type BotName =
@@ -476,7 +476,7 @@ export interface DemoConfig {
   stampBurnAddress: string
   /** Wei the faucet sends each new profile (undefined when there is no faucet). */
   faucetAmountWei?: string
-  /** Port the app's dev server serves on (fixed by app/quasar.config.js). */
+  /** Port the app's dev server serves on (fixed by app/vite.config.ts). */
   appPort: number
   mainWalletJson: string
   /** The most this start may draw from the funding wallet; undefined: the operator allowed any amount. */

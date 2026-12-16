@@ -22,7 +22,7 @@ export interface BootstrappedApp {
 
 /**
  * Explicit application bootstrap sequence (C13), matching the exact boot order
- * previously orchestrated by Quasar's implicit boot runner:
+ * previously orchestrated by legacy UI's implicit boot runner:
  *   createRouter -> pinia -> i18n -> axios -> stamp-pricing -> setup-apis
  *   -> direct-messages -> (electron if __APP_MODE__ === 'electron') -> extraBoot
  *   -> app.use(router) -> app.mount('#q-app').

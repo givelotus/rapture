@@ -225,7 +225,7 @@ controls.QDialog = defineComponent({
       props.modelValue ? h('div', slots.default?.()) : null,
 })
 // Like QMenu: `open()` stands for the tap that shows it; v-model and show/hide follow. While
-// shown it is a `.q-menu` in the page and Escape closes it, as Quasar's does.
+// shown it is a `.q-menu` in the page and Escape closes it, as legacy UI's does.
 const QMenuStub = defineComponent({
   name: 'QMenuStub',
   props: {

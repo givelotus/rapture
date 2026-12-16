@@ -29,7 +29,7 @@ function interfaceOwner(path: string, name: string) {
 function sourcePaths(directory: string): string[] {
   return readdirSync(join(root, directory), { withFileTypes: true }).flatMap(
     (entry) => {
-      if (["node_modules", "dist", ".quasar"].includes(entry.name)) return [];
+      if (["node_modules", "dist"].includes(entry.name)) return [];
       const path = join(directory, entry.name);
       return entry.isDirectory()
         ? sourcePaths(path)

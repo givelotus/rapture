@@ -36,10 +36,10 @@ body {
 }
 
 // `q-chat-message`'s `bg-color`/`text-color` props only ever accept a color *name*, turned into a
-// `text-<name>` class applied via Quasar's own currentColor trick (`.q-message-text { background:
+// `text-<name>` class applied via legacy UI's own currentColor trick (`.q-message-text { background:
 // currentColor }` -- see QChatMessage.sass). These four give ChatMessage.vue's `bgColor()`/
 // `textColor()` computed properties named hooks into the CSS custom properties above (which flip
-// per light/dark mode) instead of a fixed Quasar palette swatch. Bubble background and bubble text
+// per light/dark mode) instead of a fixed legacy UI palette swatch. Bubble background and bubble text
 // need separate names (both would otherwise collide on the same "message-sent" class name and end
 // up fighting over the `color` property).
 .text-message-sent {
@@ -61,7 +61,7 @@ body {
   background: var(--q-chat-background);
 }
 
-// Quasar does not define this. The outgoing live region stays in the accessibility
+// legacy UI does not define this. The outgoing live region stays in the accessibility
 // tree and must not paint a second copy of the status (#393).
 .q-sr-only,
 .ui-sr-only {
@@ -78,7 +78,7 @@ body {
 }
 
 // Retry moves focus here instead of the clipped live region (#429).
-// Quasar's .q-message-stamp is opacity .6, and --q-primary matches the sent
+// legacy UI's .q-message-stamp is opacity .6, and --q-primary matches the sent
 // bubble, so that ring composites away. Black still clears 3:1 on both sent
 // bubbles after that composite.
 .outgoing-focus-target:focus-visible {
@@ -289,7 +289,7 @@ body.body--dark {
   opacity: 0.85;
 }
 
-// Holistic viewport clamping: prevent Quasar's layout from ever expanding beyond the viewport,
+// Holistic viewport clamping: prevent legacy UI's layout from ever expanding beyond the viewport,
 // which would otherwise cause the browser window to scroll and push pinned drawers/footers off-screen.
 html,
 body,
@@ -496,7 +496,7 @@ html.frank-keyboard-open {
 
 // ============================================================================
 // Unified Frank Button, Pill & Composer Control Design System
-// Prevents Quasar Material Design 2 defaults (ALL-CAPS text-transform, wrapping
+// Prevents legacy UI Material Design 2 defaults (ALL-CAPS text-transform, wrapping
 // .q-btn__content inside fixed-height pills, and 3px boxy corners) from
 // creating inconsistent button styles or multi-line pill overflow glitches.
 // ============================================================================
@@ -759,7 +759,7 @@ body.body--dark {
   }
 }
 
-// Quasar's dark greys (grey-7 to grey-10) are written for a light page; on the dark page they
+// legacy UI's dark greys (grey-7 to grey-10) are written for a light page; on the dark page they
 // fall below readable contrast. In dark mode they become the light-on-dark secondary text tones.
 body.body--dark {
   .text-grey-7,
@@ -791,7 +791,7 @@ body.body--dark {
   border: 1px solid var(--q-alert-neutral-border, rgba(0, 0, 0, 0.12));
 }
 
-// Ensure SVG path icons rendered by Quasar QIcon always inherit their container's currentColor.
+// Ensure SVG path icons rendered by legacy UI QIcon always inherit their container's currentColor.
 .q-icon > svg {
   fill: currentColor;
 }

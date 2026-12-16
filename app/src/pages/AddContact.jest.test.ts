@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { mount, VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick } from 'vue'
+import { nextTick } from 'vue'
 
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
@@ -162,43 +162,6 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
     : key
 }
 
-// Quasar's real components render nothing under the SSR build Jest is aliased to, so each Q*
-// element becomes a plain element that keeps the attributes/listeners/slots the page puts on it.
-function passthrough(tag: string) {
-  return defineComponent({
-    props: { modelValue: null, label: null },
-    setup(props, { slots }) {
-      return () =>
-        h(tag, [props.label as string | undefined, slots.default?.()])
-    },
-  })
-}
-const QInputStub = defineComponent({
-  props: { modelValue: String },
-  emits: ['update:modelValue'],
-  setup(props, { emit }) {
-    return () =>
-      h('input', {
-        value: props.modelValue,
-        onInput: (e: Event) =>
-          emit('update:modelValue', (e.target as HTMLInputElement).value),
-      })
-  },
-})
-const QBtnStub = defineComponent({
-  props: { label: String, disable: Boolean },
-  setup(props) {
-    return () => h('button', { disabled: props.disable }, props.label)
-  },
-})
-const quasarStubs: Record<string, any> = Object.fromEntries(
-  ([] as string[])
-    .filter(name => /^Q[A-Z]/.test(name))
-    .map(name => [name, passthrough('div')]),
-)
-quasarStubs.QInput = QInputStub
-quasarStubs.QBtn = QBtnStub
-
 function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
@@ -232,7 +195,6 @@ function mountPage(
 ): VueWrapper {
   return mount(AddContact, {
     global: {
-      components: quasarStubs,
       mocks: {
         $t: translate,
         $router: mockRouter,
@@ -1604,7 +1566,6 @@ describe('AddContact latest lookup', () => {
     it('localizes Cancel and Add buttons on /add-contact', () => {
       wrapper = mount(AddContact, {
         global: {
-          components: quasarStubs,
           mocks: {
             $t: translateFr,
             $router: mockRouter,
@@ -1623,7 +1584,6 @@ describe('AddContact latest lookup', () => {
     it('localizes Cancel button on /new-conversation', () => {
       wrapper = mount(AddContact, {
         global: {
-          components: quasarStubs,
           mocks: {
             $t: translateFr,
             $router: mockRouter,
@@ -1642,7 +1602,6 @@ describe('AddContact latest lookup', () => {
     it('localizes KEY_CHANGED and HANDLE_REVOKED blocking warnings in fr-fr', async () => {
       wrapper = mount(AddContact, {
         global: {
-          components: quasarStubs,
           mocks: {
             $t: translateFr,
             $router: mockRouter,

@@ -657,7 +657,7 @@ describe('UiToast and useToast', () => {
 })
 
 describe('ui-overlays.scss z-index and brand token contract', () => {
-  it('sets z-index layers above Quasar 6000, respects mobile bottom-nav clearance, and avoids hardcoded Carnelian/Material colors', () => {
+  it('sets z-index layers above legacy UI 6000, respects mobile bottom-nav clearance, and avoids hardcoded Carnelian/Material colors', () => {
     const scss = fs.readFileSync(
       path.resolve(__dirname, 'ui-overlays.scss'),
       'utf8',

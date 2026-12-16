@@ -1,4 +1,4 @@
-// Real Vue/Quasar/Router toolbar and group page with synthetic store inputs.
+// Real Vue/Router toolbar and group page with synthetic store inputs.
 // node app/src/components/chat/ChatList.group.browser.mjs [--source-ref=<revision>]
 // No app server, account, relay, chain or owner browser profile is used.
 import assert from 'node:assert/strict'
@@ -364,7 +364,7 @@ try {
     '0x1111111111111111111111111111111111111111',
   ])
   console.log(
-    'PASS real Quasar + Router toolbar/form, Screener, cancel and synthetic public-store creation; screenshots: ' +
+    'PASS real legacy UI + Router toolbar/form, Screener, cancel and synthetic public-store creation; screenshots: ' +
       directory,
   )
 } finally {

@@ -1075,7 +1075,7 @@ export default defineComponent({
 .settings-rail-tab {
 }
 
-// Quasar's vertical-tab rule uses `display: block !important` on this internal element, so the
+// legacy UI's vertical-tab rule uses `display: block !important` on this internal element, so the
 // Wallet/Settings tabs' auto margin only consumes the remaining rail height after restoring a column
 // flex context here. Keep short rails scrollable instead of making Settings unreachable.
 .icon-rail :deep(.settings-pin-content) {

@@ -1,5 +1,5 @@
 // Reka UI headless primitives styled with Rapture's Light/Dark theme tokens.
-// Portaled overlays sit cleanly above Quasar's q-dialog (z-index: 6000) during coexistence:
+// Portaled overlays sit cleanly above legacy UI's q-dialog (z-index: 6000) during coexistence:
 //   - UiDialog:  7000 (overlay) / 7001 (content)
 //   - UiSelect:  7100
 //   - UiTooltip: 7200

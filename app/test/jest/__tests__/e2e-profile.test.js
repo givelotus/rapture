@@ -239,7 +239,7 @@ test('ordinary DOM exposes identity and receive address without a session import
   })
 })
 
-test('public identity is read from the actual Quasar native input attribute', async () => {
+test('public identity is read from the actual legacy UI native input attribute', async () => {
   const { helper } = fixture()
   const page = domPage()
   document.body.innerHTML = `<input data-test="identity-address-input" value="${recipient}">

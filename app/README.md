@@ -18,7 +18,7 @@
 
 ### Requirements
 
-- [Quasar](https://quasar.dev/start/pick-quasar-flavour)
+- [Vite](https://vite.dev/)
 
 ### Cloning the Source
 
@@ -60,19 +60,19 @@ You may cross-platform compile to the following targets:
 
 ```bash
 yarn install
-quasar build -m electron -b builder -T {target here}
+yarn build:electron
 ```
 
 Note that one cannot cross-compile to MacOS and that building from Linux to Windows requires [Wine](https://www.winehq.org/).
 
-More information can be found [here](https://www.electron.build/) and [here](https://quasar.dev/quasar-cli/developing-electron-apps/build-commands).
+More information can be found [here](https://www.electron.build/) and [here](https://www.electron.build/configuration/configuration).
 
 ### Android
 
 **Unstable**
 
 ```bash
-quasar build -m capacitor -T android
+# capacitor android target: see the app build scripts
 ```
 
 ### iOS
@@ -80,10 +80,10 @@ quasar build -m capacitor -T android
 **Unstable**
 
 ```bash
-quasar build -m capacitor -T ios
+# capacitor ios target: see the app build scripts
 ```
 
-In order to remote debugging on real ios device, the devtools option in quasar.conf.js should not be 'source-map'. Instead try 'eval-source-map'
+In order to remote debugging on real ios device, the devtools option in `vite.config.ts` should not be 'source-map'. Instead try 'eval-source-map'
 The root cause is that the Safari web inspector disconnects/crashes when the size of any files are too large.
 
 ### Updating the generated protobuf files:

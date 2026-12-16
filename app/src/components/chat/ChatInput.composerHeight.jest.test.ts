@@ -1,5 +1,5 @@
 /** @jest-environment node */
-// The composer's height while typing one line. The textarea is content-sized (Quasar autogrow uses
+// The composer's height while typing one line. The textarea is content-sized (legacy UI autogrow uses
 // CSS `field-sizing: content`). An ancestor of it that is a size container (`container-type:
 // inline-size`) has no intrinsic width, and Chrome sizes the composer footer by laying its content
 // out at that intrinsic width: every typed character wrapped onto its own line there, so the footer

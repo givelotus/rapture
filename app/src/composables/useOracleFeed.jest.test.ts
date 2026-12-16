@@ -71,7 +71,7 @@ describe('the app shell, mounted in a development build', () => {
     else process.env.MONAD_RELAY_BASE_URL = realRelay
   })
 
-  // The bug of 2026-10-10: in `quasar dev` every AVU value was "Unavailable" and no price
+  // The bug of 2026-10-10: in `yarn dev:browser` every AVU value was "Unavailable" and no price
   // request was ever made. Nothing here is replaced but the network call itself.
   it('asks its relay for the latest feed on mount, and the answer becomes the AVU rates', async () => {
     process.env.MONAD_RELAY_BASE_URL = RELAY

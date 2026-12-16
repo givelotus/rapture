@@ -137,7 +137,7 @@ export function breakpointForWidth(width: number): BreakpointName {
 }
 
 /**
- * Reactive viewport breakpoint composable matching Quasar's breakpoint thresholds
+ * Reactive viewport breakpoint composable matching legacy UI's breakpoint thresholds
  * (`sm: 600`, `md: 1024`, `lg: 1440`, `xl: 1920`).
  */
 export function useBreakpoints(): BreakpointsState {

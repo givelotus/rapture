@@ -1,6 +1,6 @@
 {
-  // Quasar generates .quasar/tsconfig.json and framework aliases/types via `yarn quasar prepare`
-  // from app/quasar.config.js. This checked-in browser config retains its strict settings
+  // The legacy toolchain generated its own tsconfig and framework aliases
+  // from app/vite.config.ts. This checked-in browser config retains its strict settings
   // independently; do not copy generated output.
   //
   // `yarn typecheck` checks this project with vue-tsc (scripts/typecheck.ts), which also checks
@@ -8,8 +8,8 @@
   // third-party declarations (workbox's service-worker globals, ts-toolbelt depth limits,
   // vue-router's dual .d.ts/.d.mts entries, builder-util-runtime) do not check under this
   // browser lib set, and those errors are not ours to fix.
-  // Ticket #51 (Vite migration): `@quasar/app-webpack/tsconfig-preset` no longer exists once
-  // app-webpack is uninstalled, and `@quasar/app-vite` ships no equivalent general-purpose preset
+  // Ticket #51 (Vite migration): the legacy webpack preset no longer exists once
+  // app-webpack is uninstalled, and the Vite toolchain ships no equivalent general-purpose preset
   // (only a narrow `.d.ts`-only one). Inlined verbatim from that preset's own content (checked
   // directly from the still-installed copy before removing app-webpack) rather than guessed at,
   // so this is a mechanical translation, not a behavior change.
@@ -34,8 +34,8 @@
     // avoids that; anything imported explicitly (dompurify, ramda, etc.) is unaffected by this
     // list -- it only governs automatic/implicit inclusion.
     "types": ["node", "jest"],
-    // Quasar-defined path aliases (mirrored as Vite `resolve.alias` entries in
-    // `quasar.config.js`'s `extendViteConf`, since Vite -- unlike `@quasar/app-webpack`'s own
+    // Path aliases (mirrored as Vite `resolve.alias` entries in
+    // `vite.config.ts`'s `extendViteConf`, since Vite -- unlike the legacy webpack config's own
     // internal chain -- does not automatically derive its module resolution from tsconfig
     // `paths`; these are two independent mechanisms that both need to agree).
     "paths": {
@@ -59,7 +59,7 @@
     // code (e.g. monad-topic-vote-client.ts's `voteWeightWei < 0n`) uses BigInt literals, which
     // es2017 can't parse (`TS2737`). tsconfig.jest.json was already bumped to es2020 for exactly
     // this reason when ts-jest first hit it, but that fix was scoped to tests only -- the real
-    // webpack dev/prod build (this file) was never updated, so `quasar dev`/`quasar build` have
+    // webpack dev/prod build (this file) was never updated, so `yarn dev:browser`/`yarn build:spa` have
     // been silently broken since those BigInt literals first shipped. No browserslist/target
     // constraint in this repo requires es2017; es2020 matches what jest already proved safe.
     "target": "es2020",

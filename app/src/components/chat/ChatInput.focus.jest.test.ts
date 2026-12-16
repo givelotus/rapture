@@ -3,9 +3,9 @@
 // Ticket #396: the FIRST character typed into the compose box was lost (Safari, macOS).
 // Chromium reproduces the underlying loss (disabled textarea during a send); the Safari-specific
 // mechanism is reasoned, not observed. Real
-// Quasar components (QInput/QBtn/...) in an attached DOM, driving the focus/disable sequence the
-// browser produces. `import 'quasar'` resolves to the SSR build under this Jest config, so the UMD
-// build is loaded directly (same approach as MainLayout.quasar.jest.test.ts).
+// legacy UI components (QInput/QBtn/...) in an attached DOM, driving the focus/disable sequence the
+// browser produces. `import 'legacy UI'` resolves to the SSR build under this Jest config, so the UMD
+// build is loaded directly (same approach as MainLayout.dom.jest.test.ts).
 
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
@@ -35,7 +35,7 @@ const translate = (k: string) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .reduce((o: any, p) => o?.[p], enUS as Record<string, any>) ?? k
 
-function loadQuasar() {
+function ensureResizeObserver() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
   g.ResizeObserver ??= class {
@@ -83,7 +83,7 @@ function mountCompose() {
   const wrapper = mount(Parent, {
     attachTo: host,
     global: {
-      plugins: [loadQuasar()],
+      plugins: [ensureResizeObserver()],
       mocks: { $t: translate },
     },
   })
@@ -186,7 +186,7 @@ describe('ChatInput compose box focus and first character (#396)', () => {
     const w = mount(ChatInput, {
       attachTo: host,
       props: { disable: true, message: 'pending text' },
-      global: { plugins: [loadQuasar()], mocks: { $t: translate } },
+      global: { plugins: [ensureResizeObserver()], mocks: { $t: translate } },
     })
     mounted.push(w as unknown as VueWrapper)
     const box = w.element.querySelector('textarea') as HTMLTextAreaElement
@@ -212,7 +212,7 @@ describe('ChatInput compose box focus and first character (#396)', () => {
     const w = mount(ChatInput, {
       attachTo: host,
       props: { disable: true },
-      global: { plugins: [loadQuasar()], mocks: { $t: translate } },
+      global: { plugins: [ensureResizeObserver()], mocks: { $t: translate } },
     })
     mounted.push(w as unknown as VueWrapper)
     const box = w.element.querySelector('textarea') as HTMLTextAreaElement
@@ -233,7 +233,7 @@ describe('ChatInput compose box focus and first character (#396)', () => {
     const w = mount(ChatInput, {
       attachTo: host,
       props: { disable: true },
-      global: { plugins: [loadQuasar()], mocks: { $t: translate } },
+      global: { plugins: [ensureResizeObserver()], mocks: { $t: translate } },
     })
     mounted.push(w as unknown as VueWrapper)
     const buttons = Array.from(w.element.querySelectorAll('button'))
@@ -397,7 +397,7 @@ function mountWithAttachments(text = '') {
   const wrapper = mount(Parent, {
     attachTo: host,
     global: {
-      plugins: [loadQuasar()],
+      plugins: [ensureResizeObserver()],
       mocks: {
         $t: (key: string, named: Record<string, string> = {}) =>
           String(translate(key)).replace(

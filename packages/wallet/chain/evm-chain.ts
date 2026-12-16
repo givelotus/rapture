@@ -348,10 +348,10 @@ import {
 // Ticket #54 (found live doing real end-to-end GUI testing against a real relay + real Alchemy
 // RPC -- the app silently fell back to `http://127.0.0.1:8545`, breaking every real chain call):
 // `process.env.KEY` is silently always `undefined` in the browser bundle in this
-// `@quasar/app-vite`/Vite 8/Rolldown toolchain -- confirmed a genuine, generic gap (even Vite's
+// the Vite 8/Rolldown toolchain -- confirmed a genuine, generic gap (even Vite's
 // own built-in `process.env.NODE_ENV` has it), not something fixable with a `define` tweak (see
-// `app/quasar.config.js`'s own investigation). `import.meta.env.QCLI_KEY` is the mechanism that
-// actually works under this toolchain (Quasar's own `QCLI_` env-var-prefix convention, confirmed
+// `app/vite.config.ts`'s own investigation). `import.meta.env.QCLI_KEY` is the mechanism that
+// actually works under this toolchain (the legacy toolchain's own `QCLI_` env-var-prefix convention, confirmed
 // live) -- see `./vite-env.ts` for why that logic isn't written directly in this file, and
 // `jest.config.js`'s `moduleNameMapper` for how this package's own tests avoid it entirely.
 function readEnv(key: string): string | undefined {
