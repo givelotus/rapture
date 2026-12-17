@@ -215,7 +215,7 @@ describe("Supported Lotus networks", () => {
   it("takes the pinned testnet identity from the protocol registry", () => {
     // Block one and genesis are pinned in the legacy block API's display order.
     expect(registryTestnetBlock(1).hash).toBe(
-      "00000002ea7ce0549f5ad5546268730e42049f582f1e16dd68e5fe8c9086689b"
+      "000000024ba67bff413d883b6c59bb6239481e55f040c3fe47eab39151bc0868"
     );
     expect(registryTestnetBlock(0).hash).toBe(
       "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150"
@@ -229,8 +229,10 @@ describe("Supported Lotus networks", () => {
     expect(chain.identityProbes).toEqual(registryRow("lotus-testnet").identity_probes);
     expect(Object.isFrozen(chain)).toBe(true);
     expect(lotusChain("testnet")).toBe(chain);
-    // CAIP-2 names the same genesis: its first 16 bytes in digest order.
-    expect(registryRow("lotus-testnet").caip2).toBe(`bip122:${genesis.slice(0, 32)}`);
+    // CAIP-2 names the same genesis: its first 16 bytes in display order.
+    expect(registryRow("lotus-testnet").caip2).toBe(
+      `bip122:${registryTestnetBlock(0).hash.slice(0, 32)}`
+    );
     expect(chain.chainId).toBe(registryRow("lotus-testnet").lotus_signing_chain_id);
     expect(chain.address).toBe(LOTUS_TESTNET.address);
     expect(chain.protocolId).toBe("lotus-testnet");

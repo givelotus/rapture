@@ -35,7 +35,7 @@ test("the registry, not the SDK build, pins the Lotus testnet's blocks", () => {
       kind: "block-hash",
       capability: "chronik",
       height: 1,
-      expected: "00000002ea7ce0549f5ad5546268730e42049f582f1e16dd68e5fe8c9086689b",
+      expected: "000000024ba67bff413d883b6c59bb6239481e55f040c3fe47eab39151bc0868",
     },
     {
       kind: "block-hash",

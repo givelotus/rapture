@@ -261,7 +261,7 @@ blocks, both in the legacy block API's display order:
   `packages/wallet/lotus/network.ts`, which converts it to digest order).
 
 For the currently pinned profile, `caip2` is `bip122:` followed by the first
-16 bytes of the genesis block id in digest order. The `lotus_signing_chain_id`
+16 bytes of the genesis block hash in display order. The `lotus_signing_chain_id`
 is the 32-byte native signing ID in lowercase digest order. The wallet takes
 both the genesis and signing ID from this row. Nakamoto supplies the address
 and transaction encoding rules.
@@ -282,7 +282,7 @@ the registry's display-order probes. The checks are
 `cargo test -p cashweb-config`, `cargo test -p cashweb-registry --lib lotus_testnet`
 and `yarn --cwd packages/wallet test lotus/network.jest lotus/sdk-registry`.
 
-The testnet was reset on 2026-12-14 onto daemon `lotus-v20.0.0-preview.5`.
+The testnet was reset on 2026-12-17 onto daemon `lotus-v20.0.0-preview.10`.
 
 ### Monad regtest
 

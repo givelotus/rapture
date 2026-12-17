@@ -22,7 +22,7 @@ const PUBKEY_B = '03' + '22'.repeat(32)
 const NATIVE_UTXO_ACCOUNTS: readonly MultiChainAccount[] = [
   {
     chain: 'lotus',
-    caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+    caip2: 'bip122:00000003bcd153666757a5cfe795200b',
     address: 'txpi1qexamplelotusaddress',
     publicKeyHex: PUBKEY_A,
     walletName: 'rapture',
@@ -271,7 +271,7 @@ describe('createRaptureCrossChainRpcHandler', () => {
         terms: {
           swapId: 'swap-timelock-1',
           chain: 'lotus',
-          caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+          caip2: 'bip122:00000003bcd153666757a5cfe795200b',
           hashLockHex,
           amountAtoms: '100000000',
           senderAddress: 'txpi1sender',
@@ -296,7 +296,7 @@ describe('createRaptureCrossChainRpcHandler', () => {
         terms: {
           swapId: 'swap-timelock-1',
           chain: 'lotus',
-          caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+          caip2: 'bip122:00000003bcd153666757a5cfe795200b',
           hashLockHex,
           amountAtoms: '100000000',
           senderAddress: 'txpi1sender',
