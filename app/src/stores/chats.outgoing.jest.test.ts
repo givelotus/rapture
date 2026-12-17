@@ -4746,4 +4746,43 @@ describe('persisted application message handoff', () => {
     })
     expect(only(chats)[2]?.stampNetwork).toBe('lotus-regtest')
   })
+
+  it('scopes persisted stampWei overrides to their payment network in both directions (Monad <-> Lotus)', async () => {
+    ;(await durable()).clear()
+    setActivePinia(createPinia())
+    const chats = useChatStore()
+    chats.openDirectConversation(PEER)
+
+    // Monad override (0.02142 MONT = 21_420_000_000_000_000 wei) must never leak into Lotus.
+    chats.setStampWei({
+      address: PEER,
+      stampWei: 21_420_000_000_000_000n,
+      stampNetwork: 'monad-testnet',
+    })
+    expect(chats.getStampWei(PEER, 'monad-testnet')).toBe(
+      21_420_000_000_000_000n,
+    )
+    expect(chats.getStampWei(PEER, 'lotus-testnet')).toBeUndefined()
+
+    // Lotus override (0.0143 tXPI = 14_300 atoms) must never leak back into Monad.
+    chats.setStampWei({
+      address: PEER,
+      stampWei: 14_300n,
+      stampNetwork: 'lotus-testnet',
+    })
+    expect(chats.getStampWei(PEER, 'lotus-testnet')).toBe(14_300n)
+    expect(chats.getStampWei(PEER, 'monad-testnet')).toBeUndefined()
+
+    // Free (0n) is chain-agnostic.
+    chats.setStampWei({ address: PEER, stampWei: 0n })
+    expect(chats.getStampWei(PEER, 'lotus-testnet')).toBe(0n)
+    expect(chats.getStampWei(PEER, 'monad-testnet')).toBe(0n)
+
+    // Legacy persisted override with no stampWeiNetwork is safely ignored.
+    const conv = chats.chats[PEER]!
+    conv.stampWei = '21420000000000000'
+    conv.stampWeiNetwork = undefined
+    expect(chats.getStampWei(PEER, 'lotus-testnet')).toBeUndefined()
+    expect(chats.getStampWei(PEER, 'monad-testnet')).toBeUndefined()
+  })
 })

@@ -492,6 +492,9 @@ export interface Conversation {
   /** The stamp this user chose for this conversation, in the chain's base units, as a decimal
    * string so it is saved with the conversation. Unset: the chain's configured default. */
   stampWei?: string
+  /** Payment network (`chainIdentifier`) that `stampWei` was recorded in; prevents stale overrides
+   * from another chain (e.g. 18-decimal EVM wei vs 6-decimal Lotus atoms) from being misapplied. */
+  stampWeiNetwork?: string
   address: string
   createdAt?: number
   updatedAt?: number
@@ -3607,7 +3610,10 @@ export const useChatStore = defineStore('chats', {
      * chain's configured default. What the peer pays does not change it. Zero is a free message. */
     getStampWei:
       state =>
-      (addressOrId: string): bigint | undefined => {
+      (
+        addressOrId: string,
+        expectedNetwork: string = getActiveStampNetwork(),
+      ): bigint | undefined => {
         let chat: Conversation | undefined = state.conversations?.[addressOrId]
         if (!chat) {
           try {
@@ -3619,7 +3625,11 @@ export const useChatStore = defineStore('chats', {
             chat = undefined
           }
         }
-        return chat?.stampWei === undefined ? undefined : BigInt(chat.stampWei)
+        if (chat?.stampWei === undefined) return undefined
+        const value = BigInt(chat.stampWei)
+        if (value === 0n) return 0n
+        if (chat.stampWeiNetwork !== expectedNetwork) return undefined
+        return value
       },
     getLatestMessage: state => (addressOrId: string) => {
       let chat: Conversation | undefined
@@ -6089,12 +6099,19 @@ export const useChatStore = defineStore('chats', {
     setStampWei({
       address,
       stampWei,
+      stampNetwork,
     }: {
       address: string
       stampWei: bigint | undefined
+      stampNetwork?: string
     }) {
       const chat = this.chats[address] || this.conversations[address]
-      if (chat) chat.stampWei = stampWei?.toString()
+      if (!chat) return
+      chat.stampWei = stampWei?.toString()
+      chat.stampWeiNetwork =
+        stampWei !== undefined && stampWei > 0n
+          ? stampNetwork ?? getActiveStampNetwork()
+          : undefined
     },
     setScreenerStatus(
       addressOrId: string,
