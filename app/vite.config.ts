@@ -333,6 +333,16 @@ export default defineConfig(({ command, mode }) => {
   rawClientEnv['import.meta.env.QCLI_ACCOUNT_SYNC_ORIGIN'] = JSON.stringify(
     activeBrand.accountSyncOrigin ?? '',
   )
+  if (
+    !isDev &&
+    appMode === 'spa' &&
+    activeBrand.id === 'rapture' &&
+    !mergedEnv.QCLI_MONAD_RELAY_BASE_URL
+  ) {
+    rawClientEnv['import.meta.env.QCLI_MONAD_RELAY_BASE_URL'] = JSON.stringify(
+      'https://relay.rapture.im',
+    )
+  }
   const publicClientDefines = filterPublicClientEnv(rawClientEnv, 'client')
 
   const globalPolyfills = nodePolyfills({

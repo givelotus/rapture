@@ -202,6 +202,7 @@ test.each(['en', 'fr'] as const)(
       pending: null,
     })
     const view = render(locale)
+    expect(view.get('.setup-shell').classes()).toContain('no-wrap')
     expect(view.find('[data-test="legacy-recovery"]').exists()).toBe(false)
     expect(view.find('[data-test="new-account"]').exists()).toBe(true)
     expect(view.find('[data-test="restore-account"]').exists()).toBe(true)
