@@ -13,6 +13,7 @@ import {
 } from '../accounts/custody'
 import { getActiveBrand } from '../config/brand'
 import { formatConnectLocale } from '../i18n/cashweb-sign-in'
+import { renderTradePreviewCard, type TradePreview } from './trade-preview'
 
 export function activeConnectBrandName(): string {
   return getActiveBrand().productName
@@ -130,6 +131,7 @@ export function promptConnectApproval(
   options: {
     readonly allowRememberOrigin?: boolean
     readonly brandName?: string
+    readonly tradePreview?: TradePreview
   } = {},
 ): Promise<ApprovalDecision> {
   const doc = root.ownerDocument
@@ -145,6 +147,9 @@ export function promptConnectApproval(
     statement: approval.statement,
     brandName: options.brandName,
   })
+  if (options.tradePreview) {
+    root.append(renderTradePreviewCard(doc, options.tradePreview))
+  }
 
   const hasScopeExpansion = Boolean(
     (approval.requestedChains && approval.requestedChains.length > 0) ||

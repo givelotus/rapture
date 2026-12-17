@@ -14,6 +14,7 @@ import {
   renderConnectStatus,
   type LiveCustodySession,
 } from './approval'
+import type { RaptureCrossChainRpcHandler } from './cross-chain-swaps'
 
 export interface RunWebConnectOptions {
   readonly openSession?: () => Promise<LiveCustodySession>
@@ -21,6 +22,8 @@ export interface RunWebConnectOptions {
   readonly brandName?: string
   readonly brandId?: string
   readonly closeWindow?: () => void
+  /** Optional cross-chain atomic swap / SessionAllowance RPC handler mounted alongside auth. */
+  readonly crossChainHandler?: RaptureCrossChainRpcHandler
 }
 
 export function runWebConnect(
@@ -68,6 +71,7 @@ export function runWebConnect(
   renderConnectStatus(root, locale.waiting, { brandName })
 
   let stopPort: (() => void) | undefined
+  let stopCrossChainPort: (() => void) | undefined
   let session: LiveCustodySession | undefined
   let disposed = false
 
@@ -76,6 +80,7 @@ export function runWebConnect(
     disposed = true
     win.removeEventListener('pagehide', cleanup)
     stopHandshake()
+    stopCrossChainPort?.()
     stopPort?.()
     session?.close()
   }
@@ -92,6 +97,7 @@ export function runWebConnect(
         }
         const grants =
           options.grants ?? storageGrantStore(win.localStorage, brandId)
+        stopCrossChainPort = options.crossChainHandler?.attachToPort(port)
         stopPort = serveAuthPort(port, {
           verifiedOrigin: origin,
           grants,
