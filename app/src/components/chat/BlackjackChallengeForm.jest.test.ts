@@ -21,19 +21,18 @@ jest.mock('../../composables/useBalance', () => ({
     availableSupported: mockAvailableSupported,
   }),
 }))
-const mockEvmCurrency = {
-  kind: 'evm',
-  chainIdentifier: 'monad-testnet',
+const mockEvmChain = {
+  chainId: 'monad-testnet',
   unit: 'MON',
   toDisplayAmount: (n: bigint) => n.toString(),
   fromDisplayAmount: (s: string) => BigInt(s),
 }
-const mockStampCurrency = ref(mockEvmCurrency)
-const mockLotusBalance = ref<bigint | null>(null)
-jest.mock('../../composables/useStampCurrency', () => ({
-  useStampCurrency: () => ({
-    stampCurrency: mockStampCurrency,
-    lotusBalanceAtomic: mockLotusBalance,
+const mockStampChain = ref(mockEvmChain)
+const mockStampBalance = ref<bigint | null>(null)
+jest.mock('../../composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChain,
+    stampBalanceAtomic: mockStampBalance,
   }),
 }))
 const stubs: Record<string, any> = Object.fromEntries(
@@ -95,8 +94,8 @@ const error = (w: ReturnType<typeof mountForm>) =>
 
 describe('BlackjackChallengeForm', () => {
   beforeEach(() => {
-    mockStampCurrency.value = mockEvmCurrency
-    mockLotusBalance.value = null
+    mockStampChain.value = mockEvmChain
+    mockStampBalance.value = null
     mockBalance.value = HAND_FEE_RESERVE_WEI + 40_000n
     mockAvailable.value = HAND_FEE_RESERVE_WEI + 4_000n
     mockAvailableLoaded.value = true

@@ -116,7 +116,7 @@ import { defineComponent, PropType } from 'vue'
 import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { DigitalGoodsItem } from '@frank/cashweb/types/messages'
-import { useStampCurrency } from '../../../composables/useStampCurrency'
+import { useStampChain } from '../../../composables/useStampChain'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
 
 import {
@@ -151,7 +151,7 @@ export default defineComponent({
   },
   emits: ['sendFollowUp'],
   setup() {
-    return { stampCurrency: useStampCurrency().stampCurrency }
+    return { stampChain: useStampChain().stampChain }
   },
   data() {
     return {
@@ -162,7 +162,7 @@ export default defineComponent({
   },
   computed: {
     canBuy(): boolean {
-      return this.item.paymentNetwork === this.stampCurrency.chainIdentifier
+      return this.item.paymentNetwork === this.stampChain.chainId
     },
     shortRecipient(): string {
       return shortAddress(this.address)
@@ -212,7 +212,7 @@ export default defineComponent({
     openConfirm(itemId: string) {
       if (!this.canBuy) return
       this.confirmingItemId = itemId
-      this.confirmingNetwork = this.stampCurrency.chainIdentifier
+      this.confirmingNetwork = this.stampChain.chainId
       this.focusFor('goods-confirm', itemId)
     },
     cancelConfirm(itemId: string) {
@@ -224,7 +224,7 @@ export default defineComponent({
       // One confirmation buys one purchase: close it before anything is sent.
       const network = this.confirmingNetwork
       this.cancelConfirm(entry.itemId)
-      if (!this.canBuy || network !== this.stampCurrency.chainIdentifier) return
+      if (!this.canBuy || network !== this.stampChain.chainId) return
       await this.onBuy(entry)
     },
     // The price comes from an untrusted peer: never throw while rendering.
@@ -235,7 +235,7 @@ export default defineComponent({
         const raw = BigInt(priceWei)
         if (!this.item.paymentNetwork)
           return this.$t('digitalGoods.priceUnavailable')
-        if (this.canBuy) return formatDisplayAmount(this.stampCurrency, raw)
+        if (this.canBuy) return formatDisplayAmount(this.stampChain, raw)
         const chain = getChainRegistryEntry(this.item.paymentNetwork)
         if (!chain || chain.nativeDecimals === null)
           return this.$t('digitalGoods.priceUnavailable')

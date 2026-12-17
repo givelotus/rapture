@@ -23,7 +23,7 @@ import { accountSession } from '../accounts/session'
 ;(global as any).document = { hasFocus: () => true }
 
 import { outgoingMessageId, rehydateChat, useChatStore } from './chats'
-import { getActiveStampNetwork } from '../composables/useStampCurrency'
+import { getActiveStampChainId } from '../composables/useStampChain'
 import {
   outgoingRecoveryFeeReviews,
   refreshOutgoingPaymentSummaries,
@@ -4724,8 +4724,8 @@ describe('persisted application message handoff', () => {
       items: TEXT,
       stampValue: 14_300n,
     })
-    expect(observedPendingNetwork).toBe(getActiveStampNetwork())
-    expect(only(chats)[0]?.stampNetwork).toBe(getActiveStampNetwork())
+    expect(observedPendingNetwork).toBe(getActiveStampChainId())
+    expect(only(chats)[0]?.stampNetwork).toBe(getActiveStampChainId())
 
     // Free sends do not record a stampNetwork.
     await chats.sendMessage({

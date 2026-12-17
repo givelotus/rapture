@@ -362,14 +362,11 @@ import {
 } from 'src/utils/post-editor'
 import { useForumStore } from 'src/stores/forum'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
+import type { ChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import {
-  currentStampCurrency,
-  useStampCurrency,
-} from 'src/composables/useStampCurrency'
-import {
-  createEvmStampCurrencyDescriptor,
-  type StampCurrencyDescriptor,
-} from '../accounts/lotus-payments'
+  getActiveStampChain,
+  useStampChain,
+} from 'src/composables/useStampChain'
 import { activeChain } from '@frank/wallet/chain'
 import type { WalletHandle } from '@frank/wallet/chain'
 import { displayToRawAmount } from 'src/utils/chain-amount'
@@ -414,10 +411,10 @@ export default defineComponent({
       },
     )
     const { topics, getMessage, selectedTopic, historicalForum } = storeToRefs(forum)
-    const { stampCurrency } = useStampCurrency()
+    const { stampChain } = useStampChain()
     return {
       topicStore: useTopicStore(),
-      stampCurrency,
+      stampChain,
       getMessage: getMessage,
       availableTopics: topics,
       selectedTopic,
@@ -463,11 +460,11 @@ export default defineComponent({
       !parentDigest && savedDraft?.topLevelTopicWasEdited && savedDraft.topic
         ? savedDraft.topic
         : forum.selectedTopic
-    const currency = currentStampCurrency()
+    const chain = getActiveStampChain()
     return {
       offering:
         savedDraft?.offering ||
-        currency.toDisplayAmount(currency.defaultTopicVoteValue),
+        chain.toDisplayAmount(chain.defaultTopicVoteAtomic),
       offeringEdited: Boolean(savedDraft?.offering),
       topic: parentDigest
         ? forum.getMessage(parentDigest)?.topic ?? ''
@@ -520,11 +517,11 @@ export default defineComponent({
     this.parentFocusHandoffId = null
   },
   computed: {
-    effectiveStampCurrency(): StampCurrencyDescriptor {
-      return this.stampCurrency ?? createEvmStampCurrencyDescriptor(activeChain)
+    effectiveStampChain(): ChainAdapter {
+      return this.stampChain ?? getActiveStampChain()
     },
     chainUnit(): string {
-      return this.effectiveStampCurrency.unit
+      return this.effectiveStampChain.unit
     },
     currentReservationStatus(): ForumPostReservationStatus | undefined {
       if (!this.activeWallet) return undefined
@@ -657,10 +654,10 @@ export default defineComponent({
     'topic'() {
       this.persistDraft()
     },
-    'effectiveStampCurrency.chainIdentifier'() {
+    'effectiveStampChain.chainId'() {
       if (!this.offeringEdited) {
-        this.offering = this.effectiveStampCurrency.toDisplayAmount(
-          this.effectiveStampCurrency.defaultTopicVoteValue,
+        this.offering = this.effectiveStampChain.toDisplayAmount(
+          this.effectiveStampChain.defaultTopicVoteAtomic,
         )
       }
     },
@@ -724,7 +721,7 @@ export default defineComponent({
       try {
         const str = String(value ?? '').trim()
         if (!str) return invalid
-        const amount = displayToRawAmount(this.effectiveStampCurrency, str)
+        const amount = displayToRawAmount(this.effectiveStampChain, str)
         return (amount > 0n && amount <= 9223372036854775807n) || invalid
       } catch {
         return invalid
@@ -987,7 +984,7 @@ export default defineComponent({
       let submittedOffering: bigint
       try {
         submittedOffering = displayToRawAmount(
-          this.effectiveStampCurrency,
+          this.effectiveStampChain,
           this.offering.toString(),
         )
       } catch (err) {

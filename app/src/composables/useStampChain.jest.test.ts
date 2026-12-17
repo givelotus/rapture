@@ -92,16 +92,16 @@ import {
   setStampChainId,
 } from '../accounts/base-wallet'
 import {
+  readLotusStampBalanceAtomic,
+  resolveActiveLotusStampNetwork,
+} from '../accounts/lotus-payments'
+import {
   getActiveStampChain,
   getActiveStampChainId,
   resetStampChainStateForTest,
   setStampChainStateForTest,
   useStampChain,
 } from './useStampChain'
-import {
-  getActiveStampNetwork,
-  useStampCurrency,
-} from './useStampCurrency'
 
 describe('useStampChain() — single-config ChainAdapter unification', () => {
   const originalFetch = global.fetch
@@ -211,36 +211,103 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
     expect(getPrimaryStampChainId()).toBe('lotus-regtest')
   })
 
-  it('useStampCurrency() delegates cleanly to useStampChain() as a backwards-compatible bridge', () => {
+  it('resetStampChainStateForTest() restores the initial chain ID even after setStampChainStateForTest() or setStampChainId()', () => {
+    const initialChainId = getActiveStampChainId()
+    const alternateChainId: ChainId =
+      initialChainId === 'monad-testnet' ? 'lotus-testnet' : 'monad-testnet'
+
     setStampChainStateForTest({
-      chainId: 'lotus-testnet',
+      chainId: alternateChainId,
       balanceAtomic: 250_000n,
       minimumAtomic: 546n,
+      receiveAddress: TEST_LOTUS_TESTNET_ADDR,
     })
+    expect(getActiveStampChainId()).toBe(alternateChainId)
+    expect(getStampChainId()).toBe(alternateChainId)
+    expect(getPrimaryStampChainId()).toBe(alternateChainId)
 
-    const legacy = useStampCurrency()
-    expect(legacy.isLotusStamp.value).toBe(true)
-    expect(legacy.activeLotusNetwork.value).toBe('lotus-testnet')
-    expect(legacy.lotusBalanceAtomic.value).toBe(250_000n)
-    expect(legacy.stampCurrency.value.unit).toBe('tXPI')
-    expect(legacy.stampCurrency.value.decimals).toBe(6)
-    expect(legacy.stampCurrency.value.minimumStamp).toBe(546n)
-    expect(getActiveStampNetwork()).toBe('lotus-testnet')
+    resetStampChainStateForTest()
+    expect(getActiveStampChainId()).toBe(initialChainId)
+    expect(getStampChainId()).toBe(initialChainId)
+    expect(getPrimaryStampChainId()).toBe(initialChainId)
+    expect(useStampChain().stampBalanceAtomic.value).toBeNull()
+    expect(useStampChain().stampMinimumAtomic.value).toBeUndefined()
+    expect(useStampChain().stampReceiveAddress.value).toBe('')
 
-    setStampChainStateForTest({
-      chainId: 'monad-testnet',
-      balanceAtomic: 5_000_000_000_000_000_000n,
-    })
-
-    expect(legacy.isLotusStamp.value).toBe(false)
-    expect(legacy.activeLotusNetwork.value).toBeNull()
-    expect(legacy.lotusBalanceAtomic.value).toBeNull()
-    expect(legacy.stampCurrency.value.unit).toBe('MONT')
-    expect(legacy.stampCurrency.value.decimals).toBe(18)
-    expect(getActiveStampNetwork()).toBe('monad-testnet')
+    setStampChainId('lotus-regtest')
+    expect(getStampChainId()).toBe('lotus-regtest')
+    resetStampChainStateForTest()
+    expect(getStampChainId()).toBe(initialChainId)
+    expect(getActiveStampChainId()).toBe(initialChainId)
   })
 
-  it('clears stale balance and receive address on last consumer unmount', () => {
+  it('resolves lotus-testnet from GET /chains, prefers configured base wallet on dual-network relays, and reads live Lotus balance', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        chains: [],
+        accepted_payment_networks: ['lotus-testnet'],
+      }),
+    })) as unknown as typeof fetch
+
+    const resolved = await resolveActiveLotusStampNetwork({
+      relayBaseUrl: 'https://relay.rapture.test',
+      mainWalletChainId: 'lotus-testnet',
+    })
+    expect(resolved).toBe('lotus-testnet')
+
+    const balance = await readLotusStampBalanceAtomic('lotus-testnet', {
+      getWallet: async () => ({
+        getBalance: async () => 250_000n,
+      }),
+    })
+    expect(balance).toBe(250_000n)
+
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        chains: [],
+        accepted_payment_networks: ['monad-testnet'],
+      }),
+    })) as unknown as typeof fetch
+
+    const evmOnly = await resolveActiveLotusStampNetwork({
+      relayBaseUrl: 'https://evm-only-relay.test',
+      mainWalletChainId: 'lotus-testnet',
+    })
+    expect(evmOnly).toBeUndefined()
+
+    const dualOptions = {
+      relayBaseUrl: 'https://relay.rapture.test',
+      acceptedPaymentNetworks: ['lotus-testnet', 'monad-testnet'],
+    }
+    await expect(
+      resolveActiveLotusStampNetwork({
+        ...dualOptions,
+        mainWalletChainId: 'lotus-testnet',
+      }),
+    ).resolves.toBe('lotus-testnet')
+    await expect(
+      resolveActiveLotusStampNetwork({
+        ...dualOptions,
+        mainWalletChainId: 'monad-testnet',
+      }),
+    ).resolves.toBeUndefined()
+    await expect(
+      resolveActiveLotusStampNetwork({
+        ...dualOptions,
+        mainWalletChainId: 'monad-testnet',
+        acceptedPaymentNetworks: ['lotus-testnet'],
+      }),
+    ).resolves.toBe('lotus-testnet')
+  })
+
+  it('clears stale balance and receive address on last consumer unmount across account switches', () => {
+    const { accountStatus } = jest.requireMock('../accounts/session') as {
+      accountStatus: { revision: number; status: string }
+    }
     global.fetch = jest.fn(async () => ({
       ok: true,
       json: async () => ({
@@ -259,21 +326,29 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
       },
     })
 
+    accountStatus.revision = 1
     setStampChainStateForTest({
       chainId: 'lotus-testnet',
       balanceAtomic: 500_000n,
       receiveAddress: TEST_LOTUS_TESTNET_ADDR,
     })
 
-    const wrapper = mount(Consumer)
-    expect((wrapper.vm as any).state.stampBalanceAtomic.value).toBe(500_000n)
-    expect((wrapper.vm as any).state.stampReceiveAddress.value).toBe(
+    const wrapperA = mount(Consumer)
+    expect((wrapperA.vm as any).state.stampBalanceAtomic.value).toBe(500_000n)
+    expect((wrapperA.vm as any).state.stampReceiveAddress.value).toBe(
       TEST_LOTUS_TESTNET_ADDR,
     )
 
-    wrapper.unmount()
+    wrapperA.unmount()
     const after = useStampChain()
     expect(after.stampBalanceAtomic.value).toBeNull()
     expect(after.stampReceiveAddress.value).toBe('')
+
+    // Switch account while no consumer is mounted: Account B must never see Account A's balance
+    accountStatus.revision = 2
+    const wrapperB = mount(Consumer)
+    expect((wrapperB.vm as any).state.stampBalanceAtomic.value).toBeNull()
+    wrapperB.unmount()
+    accountStatus.revision = 1
   })
 })

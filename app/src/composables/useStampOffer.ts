@@ -1,16 +1,16 @@
 import { computed } from 'vue'
 import { formatDisplayAmount, registryAmountAdapter } from '../utils/chain-amount'
-import { useStampCurrency } from './useStampCurrency'
+import { useStampChain } from './useStampChain'
 
 /** The offer owns its displayed denomination. The selected Stamp wallet owns any new spend. */
 export function useStampOffer(network: () => string | undefined) {
-  const { stampCurrency, lotusBalanceAtomic } = useStampCurrency()
+  const { stampChain, stampBalanceAtomic } = useStampChain()
   const offerCurrency = computed(() => {
     const id = network()
     return id ? registryAmountAdapter(id) : undefined
   })
   const canPayOffer = computed(
-    () => !!offerCurrency.value && network() === stampCurrency.value.chainIdentifier,
+    () => !!offerCurrency.value && network() === stampChain.value.chainId,
   )
   function formatOfferAmount(raw: string | bigint): string {
     const currency = offerCurrency.value
@@ -21,5 +21,5 @@ export function useStampOffer(network: () => string | undefined) {
       return '—'
     }
   }
-  return { stampCurrency, lotusBalanceAtomic, offerCurrency, canPayOffer, formatOfferAmount }
+  return { stampChain, stampBalanceAtomic, offerCurrency, canPayOffer, formatOfferAmount }
 }

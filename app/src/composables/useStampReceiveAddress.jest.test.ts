@@ -5,10 +5,10 @@ const mockScope = ref<{ paymentNetwork: string } | null>(null)
 const mockSession = reactive({ status: 'ready', revision: 1 })
 const mockGetChainAddress = jest.fn()
 const mockOpenUtxoWallet = jest.fn()
-jest.mock('./useStampCurrency', () => ({
-  useStampCurrency: () => ({
+jest.mock('./useStampChain', () => ({
+  useStampChain: () => ({
     confirmedStampScope: mockScope,
-    stampCurrency: ref({ unit: 'tXPI' }),
+    stampChain: ref({ unit: 'tXPI' }),
   }),
 }))
 jest.mock('../accounts/session', () => ({

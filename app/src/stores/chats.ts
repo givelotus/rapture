@@ -7,7 +7,7 @@ import {
   createOutgoingRecovery,
   type OutgoingRecoveryPorts,
 } from '../messaging/outgoing-recovery'
-import { getActiveStampNetwork } from '../composables/useStampCurrency'
+import { getActiveStampChainId } from '../composables/useStampChain'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
 import {
   isSilentActionOnlyMessage,
@@ -3612,7 +3612,7 @@ export const useChatStore = defineStore('chats', {
       state =>
       (
         addressOrId: string,
-        expectedNetwork: string = getActiveStampNetwork(),
+        expectedNetwork: string = getActiveStampChainId(),
       ): bigint | undefined => {
         let chat: Conversation | undefined = state.conversations?.[addressOrId]
         if (!chat) {
@@ -4607,7 +4607,7 @@ export const useChatStore = defineStore('chats', {
       const resolvedStampNetwork =
         stampNetwork ??
         (stampValue !== undefined && stampValue > 0n
-          ? getActiveStampNetwork()
+          ? getActiveStampChainId()
           : undefined)
       const timestamp = Date.now()
       const pendingMessageId = operationId ?? nextPendingMessageId(timestamp)
@@ -4781,7 +4781,7 @@ export const useChatStore = defineStore('chats', {
             outpoints: [],
             stampValueWei: stampValue,
             ...(stampValue > 0n
-              ? { stampNetwork: getActiveStampNetwork() }
+              ? { stampNetwork: getActiveStampChainId() }
               : {}),
             sealedMessageId: messageId,
             applicationAuthorization: input.applicationAuthorization,
@@ -6110,7 +6110,7 @@ export const useChatStore = defineStore('chats', {
       chat.stampWei = stampWei?.toString()
       chat.stampWeiNetwork =
         stampWei !== undefined && stampWei > 0n
-          ? stampNetwork ?? getActiveStampNetwork()
+          ? stampNetwork ?? getActiveStampChainId()
           : undefined
     },
     setScreenerStatus(

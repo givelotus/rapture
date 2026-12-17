@@ -512,8 +512,9 @@ import BlackjackCards from './BlackjackCards.vue'
 import { UiButton, UiIcon, UiInput } from '../../ui'
 import { outgoingFailureReasonText } from '../../../utils/outgoing-failure'
 import { useChatStore } from '../../../stores/chats'
+import { activeChain } from '@frank/wallet/chain'
 import { useBalance } from '../../../composables/useBalance'
-import { useStampCurrency } from '../../../composables/useStampCurrency'
+import { useStampChain } from '../../../composables/useStampChain'
 import { getOwnCanonicalAddress } from '../../../utils/own-address'
 import {
   chatHandEvents,
@@ -570,8 +571,8 @@ export default defineComponent({
   },
   setup() {
     const { balance: evmBalance } = useBalance()
-    const { stampCurrency, lotusBalanceAtomic } = useStampCurrency()
-    return { evmBalance, stampCurrency, lotusBalanceAtomic }
+    const { stampChain, stampBalanceAtomic } = useStampChain()
+    return { evmBalance, stampChain, stampBalanceAtomic }
   },
   data() {
     return { own: '', sending: false, amount: '', editingBet: false }
@@ -589,24 +590,26 @@ export default defineComponent({
       return this.state?.paymentNetwork ?? itemNetwork ?? this.stampNetwork
     },
     handCurrency() {
-      return this.handNetwork === this.stampCurrency.chainIdentifier
-        ? this.stampCurrency
+      return this.handNetwork === this.stampChain.chainId
+        ? this.stampChain
         : this.handNetwork
         ? registryAmountAdapter(this.handNetwork)
         : undefined
     },
     matchesStampWallet(): boolean {
-      return this.handNetwork === this.stampCurrency.chainIdentifier
+      return this.handNetwork === this.stampChain.chainId
     },
     balance(): bigint | null {
       if (!this.matchesStampWallet) return null
-      return this.stampCurrency.kind === 'lotus'
-        ? this.lotusBalanceAtomic
-        : this.evmBalance
+      return this.stampChain.chainId === activeChain.chainIdentifier
+        ? this.evmBalance
+        : this.stampBalanceAtomic
     },
     feeReserve(): bigint {
       return blackjackFeeReserve(
-        this.stampCurrency.kind,
+        this.stampChain.chainId === activeChain.chainIdentifier
+          ? 'evm'
+          : 'lotus',
         (this.paymentFloorWei as unknown as () => bigint)(),
       )
     },
@@ -952,7 +955,7 @@ export default defineComponent({
           delivery?.failureReason,
           delivery?.detail,
           (key, params) => this.$t(key, params ?? {}),
-          this.handCurrency ?? this.stampCurrency,
+          this.handCurrency ?? this.stampChain,
         ) ?? this.$t('outgoing.reasonError')
       )
     },
@@ -1046,7 +1049,7 @@ export default defineComponent({
     'canAccept': { immediate: true, handler: 'suggestAmount' },
     'canBet': { immediate: true, handler: 'suggestAmount' },
     'balance': 'suggestAmount',
-    'stampCurrency.chainIdentifier'() {
+    'stampChain.chainId'() {
       this.amount = ''
       this.suggestAmount()
     },
@@ -1077,7 +1080,7 @@ export default defineComponent({
         // A bet starts at the table's smallest, never at the most the player could lose. Not
         // known until the payment floor is: nothing is suggested before then.
         if (this.minimumStake > 0n)
-          this.amount = this.stampCurrency.toDisplayAmount(this.betMinimum)
+          this.amount = this.stampChain.toDisplayAmount(this.betMinimum)
         return
       }
       const own = this.canAccept
@@ -1087,7 +1090,7 @@ export default defineComponent({
         : 0n
       const suggested = own < state.maxBetWei ? own : state.maxBetWei
       if (suggested > 0n)
-        this.amount = this.stampCurrency.toDisplayAmount(suggested)
+        this.amount = this.stampChain.toDisplayAmount(suggested)
     },
     moveLabel(move: Move): string {
       return (move === 'double' || move === 'split') && this.state

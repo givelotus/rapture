@@ -79,7 +79,9 @@ function updatePrimaryStampChain(chainId: ChainId): void {
   }
 }
 
-const activeStampChainId = ref<ChainId>(initialStampChainId())
+const INITIAL_STAMP_CHAIN_ID: ChainId = initialStampChainId()
+
+const activeStampChainId = ref<ChainId>(INITIAL_STAMP_CHAIN_ID)
 const stampBalanceAtomic = ref<bigint | null>(null)
 const stampMinimumAtomic = ref<bigint | undefined>(undefined)
 const stampReceiveAddress = ref<string>('')
@@ -271,9 +273,11 @@ async function refreshStampChain(options?: {
     }
 
     const nextChainId: ChainId =
-      acceptedPaymentNetworks.length > 0 &&
-      typeof resolveStampChainIdForRelay === 'function'
-        ? resolveStampChainIdForRelay(acceptedPaymentNetworks)
+      acceptedPaymentNetworks.length > 0
+        ? typeof resolveStampChainIdForRelay === 'function'
+          ? resolveStampChainIdForRelay(acceptedPaymentNetworks)
+          : acceptedPaymentNetworks.find(isCanonicalChainId) ??
+            initialStampChainId()
         : initialStampChainId()
 
     if (activeStampChainId.value !== nextChainId) {
@@ -387,9 +391,8 @@ function release() {
 export function resetStampChainStateForTest(): void {
   refreshGeneration += 1
   inFlightRefresh = null
-  const initial = initialStampChainId()
-  updatePrimaryStampChain(initial)
-  activeStampChainId.value = initial
+  updatePrimaryStampChain(INITIAL_STAMP_CHAIN_ID)
+  activeStampChainId.value = INITIAL_STAMP_CHAIN_ID
   stampBalanceAtomic.value = null
   stampMinimumAtomic.value = undefined
   stampReceiveAddress.value = ''
