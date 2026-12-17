@@ -181,8 +181,12 @@
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
 import { Transaction } from 'ethers'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  createChainAdapter,
+  isCanonicalChainId,
+} from '@frank/wallet/chain/chain-adapter'
 import { resolveChainIdentifier } from '@frank/wallet/chain/chains-registry'
+import { useStampChain } from '../../../composables/useStampChain'
 import { transactionExplorerUrl } from '../../../utils/explorer'
 import { useReceivedPayment } from '../../../composables/useReceivedPayment'
 import { useTranslate } from '../../../composables/useTranslate'
@@ -260,15 +264,17 @@ export default defineComponent({
   },
   setup(props) {
     const $t = useTranslate()
+    const { stampChain } = useStampChain()
     // A payment this wallet sent is not one it received: the wallet is not asked.
     // The user is told, once, when a payment a sender claimed did not arrive.
     const { payment } = useReceivedPayment(
       () => (props.outbound ? undefined : props.ephemeralPubKey),
       undefined,
       known => {
+        const chain = stampChain.value
         const notice = $t('chatMessageStealth.notReceivedNotice', {
-          amount: `${activeChain.toDisplayAmount(known.claimedAmountWei)} ${
-            activeChain.unit
+          amount: `${chain.toDisplayAmount(known.claimedAmountWei)} ${
+            chain.unit
           }`,
         })
         errorNotify(new Error(notice), { safeMessage: notice })
@@ -276,6 +282,7 @@ export default defineComponent({
     )
     return {
       payment,
+      stampChain,
     }
   },
   computed: {
@@ -297,21 +304,20 @@ export default defineComponent({
       return `${tx.slice(0, 8)}...${tx.slice(-6)}`
     },
     networkIdentifier(): string {
-      return this.networkTag || this.chainId || 'monad-testnet'
+      return this.networkTag || this.chainId || this.stampChain.chainId
     },
-    /** The unit the chain registry gives the payment's network; the active chain's when the
+    /** The unit the chain registry gives the payment's network; the active stamp chain's when the
      * item names a network the registry does not know. */
     displayUnit(): string {
       return (
-        resolveChainIdentifier(this.networkIdentifier)?.unit ?? activeChain.unit
+        resolveChainIdentifier(this.networkIdentifier)?.unit ??
+        this.stampChain.unit
       )
     },
     displayChain(): string {
-      const net = this.networkIdentifier.toLowerCase()
-      if (net.includes('sol')) return 'Solana'
-      if (net.includes('ecash') || net.includes('xec')) return 'eCash'
-      if (net.includes('mon')) return 'Monad'
-      return this.networkTag || this.chainId || ''
+      const resolved = resolveChainIdentifier(this.networkIdentifier)
+      if (resolved?.displayName) return resolved.displayName
+      return this.networkTag || this.chainId || this.stampChain.displayName
     },
     /** What the sender stated, exactly where an exact figure exists: the wallet's record of the
      * claim, else the item's exact field, else the item's approximate number. */
@@ -344,7 +350,7 @@ export default defineComponent({
     },
     /** Received: the amount the chain showed. Otherwise: what the sender stated. */
     displayAmount(): string {
-      return activeChain.toDisplayAmount(this.arrivedWei ?? this.statedWei)
+      return this.formatPaymentNumber(this.arrivedWei ?? this.statedWei)
     },
     /** A received payment the chain has not shown: the figure is the sender's claim, and is
      * labelled so. */
@@ -355,10 +361,10 @@ export default defineComponent({
       const arrived = this.arrivedWei
       if (arrived === undefined || arrived === this.statedWei) return ''
       return this.$t('chatMessageStealth.statedAmount', {
-        stated: `${activeChain.toDisplayAmount(this.statedWei)} ${
+        stated: `${this.formatPaymentNumber(this.statedWei)} ${
           this.displayUnit
         }`,
-        actual: `${activeChain.toDisplayAmount(arrived)} ${this.displayUnit}`,
+        actual: `${this.formatPaymentNumber(arrived)} ${this.displayUnit}`,
       }) as string
     },
     title(): string {
@@ -481,13 +487,20 @@ export default defineComponent({
     },
   },
   methods: {
+    formatPaymentNumber(atomic: bigint): string {
+      const chainId = this.paymentChain?.id
+      if (chainId && isCanonicalChainId(chainId)) {
+        return createChainAdapter(chainId).toDisplayAmount(atomic)
+      }
+      return this.stampChain.toDisplayAmount(atomic)
+    },
     /** An amount of the payment's asset, with its unit. */
     formatAmount(atomic: bigint): string {
-      return `${activeChain.toDisplayAmount(atomic)} ${this.displayUnit}`
+      return `${this.formatPaymentNumber(atomic)} ${this.displayUnit}`
     },
-    /** A fee or stamp: paid in the messaging chain's own coin. */
+    /** A fee or stamp: paid in the active stamp chain's own coin. */
     formatNativeAmount(atomic: bigint): string {
-      return `${activeChain.toDisplayAmount(atomic)} ${activeChain.unit}`
+      return `${this.stampChain.toDisplayAmount(atomic)} ${this.stampChain.unit}`
     },
     truncate(hash: string): string {
       return `${hash.slice(0, 8)}...${hash.slice(-6)}`

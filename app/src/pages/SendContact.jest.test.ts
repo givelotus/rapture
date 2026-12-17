@@ -94,6 +94,43 @@ jest.mock('src/composables/useActiveWallet', () => ({
   useActiveWallet: jest.fn(),
 }))
 
+jest.mock('src/composables/useStampChain', () => {
+  const { computed, ref } = require('vue')
+  const adapter = {
+    chainId: 'monad-testnet',
+    family: 'evm',
+    displayName: 'Monad',
+    networkName: 'Monad Testnet',
+    decimals: 18,
+    isTestnet: true,
+    oracleAsset: 'monad',
+    defaultStampAtomic: 0n,
+    defaultTopicVoteAtomic: 0n,
+    unit: 'MON',
+    toDisplayAmount: (raw: bigint) => {
+      const s = raw.toString().padStart(19, '0')
+      return `${s.slice(0, -18)}.${s.slice(-18)}`.replace(/\.?0+$/, '')
+    },
+    fromDisplayAmount: (display: string) => {
+      const [whole, frac = ''] = display.split('.')
+      if (frac.length > 18) throw new Error('too many decimals')
+      return BigInt((whole || '0') + frac.padEnd(18, '0'))
+    },
+  }
+  return {
+    getActiveStampChain: () => adapter,
+    useStampChain: () => ({
+      stampChain: computed(() => adapter),
+      stampBalanceAtomic: ref(null),
+      stampMinimumAtomic: ref(undefined),
+      stampReceiveAddress: ref(''),
+      discoveryResolved: ref(true),
+      confirmedStampScope: ref(null),
+      refresh: jest.fn(async () => adapter),
+    }),
+  }
+})
+
 jest.mock('src/composables/useBalance', () => ({
   useBalance: () => ({
     // The shown balance (with the profile address) and what a contact payment can draw on.

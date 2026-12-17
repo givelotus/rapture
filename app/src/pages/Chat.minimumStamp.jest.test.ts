@@ -26,6 +26,7 @@ jest.mock('../utils/notifications', () => ({
 jest.mock('@frank/wallet/chain', () => {
   const chain = {
     activeChain: {
+      chainIdentifier: 'monad-testnet',
       fromDisplayAmount: (s: string) => BigInt(s),
       toDisplayAmount: (n: bigint) => n.toString(),
       unit: 'MON',
@@ -34,6 +35,37 @@ jest.mock('@frank/wallet/chain', () => {
     },
   }
   return { ...chain, getActiveChain: () => chain.activeChain }
+})
+jest.mock('src/composables/useStampChain', () => {
+  const { computed, ref } = require('vue')
+  const adapter = {
+    chainId: 'monad-testnet',
+    family: 'evm',
+    displayName: 'Monad',
+    networkName: 'Monad Testnet',
+    decimals: 18,
+    isTestnet: true,
+    oracleAsset: 'monad',
+    defaultStampAtomic: 0n,
+    defaultTopicVoteAtomic: 0n,
+    unit: 'MON',
+    fromDisplayAmount: (s: string) => BigInt(s),
+    toDisplayAmount: (n: bigint) => n.toString(),
+  }
+  return {
+    getActiveStampChain: () => adapter,
+    getStampOracleRate: () => undefined,
+    setStampOracleRate: jest.fn(),
+    useStampChain: () => ({
+      stampChain: computed(() => adapter),
+      stampBalanceAtomic: ref(null),
+      stampMinimumAtomic: ref(undefined),
+      stampReceiveAddress: ref(''),
+      discoveryResolved: ref(true),
+      confirmedStampScope: ref(null),
+      refresh: jest.fn(async () => adapter),
+    }),
+  }
 })
 jest.mock('../composables/useActiveWallet', () => ({
   useActiveWallet: jest.fn(),
@@ -55,7 +87,7 @@ const defaultStampQuote = activeChain.directMessages
   .defaultStampQuote as jest.Mock
 
 function fakeThis(over: Record<string, unknown> = {}) {
-  return {
+  const self: Record<string, any> = {
     minimumStampWei: 0n,
     defaultStampWei: 1_000n,
     stampQuoteSequence: 0,
@@ -66,7 +98,16 @@ function fakeThis(over: Record<string, unknown> = {}) {
     },
     getStampAmount: () => '1000',
     ...over,
-  } as Record<string, any>
+  }
+  if (!('effectiveDefaultStampWei' in over)) {
+    Object.defineProperty(self, 'effectiveDefaultStampWei', {
+      configurable: true,
+      get() {
+        return page.computed.effectiveDefaultStampWei.call(self)
+      },
+    })
+  }
+  return self
 }
 
 describe('Chat.vue minimum stamp', () => {
@@ -141,6 +182,7 @@ it('only explicit reset clears a conversation choice; matching the quote stays e
   expect(setStampWei).toHaveBeenLastCalledWith({
     address: '0xPeer',
     stampWei: 1000n,
+    stampNetwork: 'monad-testnet',
   })
   page.methods.resetStampDefault.call(self)
   expect(setStampWei).toHaveBeenLastCalledWith({

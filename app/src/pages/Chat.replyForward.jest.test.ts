@@ -48,7 +48,7 @@ jest.mock('../stores/chats', () => ({
       },
     },
     sendMessage: mockSendMessage,
-    getStampWei: () => 1n,
+    getStampWei: () => mockStampWei,
     readAll: jest.fn(),
   }),
 }))

@@ -450,6 +450,7 @@ import { useChatStore } from 'src/stores/chats'
 import { useMonadWallet } from 'src/utils/clients'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 import { useBalance } from 'src/composables/useBalance'
+import { useStampChain } from 'src/composables/useStampChain'
 import { useContactStore } from 'src/stores/contacts'
 import { useTranslate } from 'src/composables/useTranslate'
 import {
@@ -532,6 +533,7 @@ export default defineComponent({
       availableError,
       availableSupported,
     } = useBalance()
+    const { stampChain, stampMinimumAtomic } = useStampChain()
 
     const search = ref('')
     const selectedContactAddress = ref<string>(
@@ -550,6 +552,11 @@ export default defineComponent({
     // The smallest payment the wallet makes (its `minimumStamp`, the payment floor); zero while
     // it is not known. The wallet refuses less itself; this says so before review.
     const floorWei = ref(0n)
+    const effectiveFloorWei = computed(() =>
+      stampMinimumAtomic.value !== undefined && stampMinimumAtomic.value > 0n
+        ? stampMinimumAtomic.value
+        : floorWei.value,
+    )
     onMounted(async () => {
       if (recoveryMode) {
         requote()
@@ -573,7 +580,7 @@ export default defineComponent({
         ? formattedSpendable.value
         : '',
     )
-    const unit = computed(() => activeChain.unit)
+    const unit = computed(() => stampChain.value.unit)
 
     const allContacts = computed(() => contactStore.getContacts ?? {})
 
@@ -612,7 +619,7 @@ export default defineComponent({
         return undefined
       }
       try {
-        return activeChain.fromDisplayAmount(trimmed)
+        return stampChain.value.fromDisplayAmount(trimmed)
       } catch {
         return undefined
       }
@@ -626,20 +633,24 @@ export default defineComponent({
     )
     const tooLargeText = computed(() =>
       $t('sendContactDialog.tooLarge', {
-        max: activeChain.toDisplayAmount(MAX_STEALTH_ITEM_AMOUNT).slice(0, 4),
-        unit: activeChain.unit,
+        max: stampChain.value
+          .toDisplayAmount(MAX_STEALTH_ITEM_AMOUNT)
+          .slice(0, 4),
+        unit: stampChain.value.unit,
       }),
     )
     /** Below the payment floor: said before review, as a game card does for a stake. */
     const belowFloor = computed(
       () =>
         parsedValue.value !== undefined &&
-        floorWei.value > 0n &&
-        parsedValue.value < floorWei.value,
+        effectiveFloorWei.value > 0n &&
+        parsedValue.value < effectiveFloorWei.value,
     )
     const floorAmount = computed(
       () =>
-        `${activeChain.toDisplayAmount(floorWei.value)} ${activeChain.unit}`,
+        `${stampChain.value.toDisplayAmount(effectiveFloorWei.value)} ${
+          stampChain.value.unit
+        }`,
     )
     const minimumText = computed(() =>
       $t('sendContactDialog.minimum', { amount: floorAmount.value }),
@@ -658,7 +669,7 @@ export default defineComponent({
     })
 
     const display = (wei: bigint) =>
-      `${activeChain.toDisplayAmount(wei)} ${activeChain.unit}`
+      `${stampChain.value.toDisplayAmount(wei)} ${stampChain.value.unit}`
     /** The words for a payment refused because its money is still in an earlier send's
      * change (owner ruling 2026-10-26): not queued; the user tries again in a moment. */
     const tiedUpText = (err: unknown) =>
@@ -719,7 +730,9 @@ export default defineComponent({
             if (request !== feeRequest) return
             recoveryReview.value = review
             selectedContactAddress.value = review.recipientAddress
-            amount.value = activeChain.toDisplayAmount(review.paidContactAtomic)
+            amount.value = stampChain.value.toDisplayAmount(
+              review.paidContactAtomic,
+            )
             quote.value = {
               state: 'known',
               quote: {
@@ -860,7 +873,7 @@ export default defineComponent({
       stampText,
       totalText,
       recoveryMaximumNetworkFees,
-      floorWei,
+      floorWei: effectiveFloorWei,
       belowFloor,
       minimumText,
       belowFloorText,

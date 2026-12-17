@@ -36,6 +36,38 @@ jest.mock('@frank/wallet/chain', () => {
   }
   return { ...chain, getActiveChain: () => chain.activeChain }
 })
+jest.mock('src/composables/useStampChain', () => {
+  const { computed, ref } = require('vue')
+  const { activeChain: mockActiveChain } = require('@frank/wallet/chain')
+  const makeAdapter = () => ({
+    chainId: mockActiveChain.chainIdentifier,
+    family: 'evm',
+    displayName: 'Monad',
+    networkName: 'Monad Testnet',
+    decimals: 18,
+    isTestnet: true,
+    oracleAsset: 'monad',
+    defaultStampAtomic: 0n,
+    defaultTopicVoteAtomic: 0n,
+    unit: mockActiveChain.unit,
+    fromDisplayAmount: (s: string) => mockActiveChain.fromDisplayAmount(s),
+    toDisplayAmount: (n: bigint) => mockActiveChain.toDisplayAmount(n),
+  })
+  return {
+    getActiveStampChain: () => makeAdapter(),
+    getStampOracleRate: () => undefined,
+    setStampOracleRate: jest.fn(),
+    useStampChain: () => ({
+      stampChain: computed(() => makeAdapter()),
+      stampBalanceAtomic: ref(null),
+      stampMinimumAtomic: ref(undefined),
+      stampReceiveAddress: ref(''),
+      discoveryResolved: ref(true),
+      confirmedStampScope: ref(null),
+      refresh: jest.fn(async () => makeAdapter()),
+    }),
+  }
+})
 jest.mock('@frank/wallet/chain/chains-registry', () => {
   const actual = jest.requireActual('@frank/wallet/chain/chains-registry')
   const entries: Record<string, unknown> = {

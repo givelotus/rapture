@@ -1568,6 +1568,7 @@ describe("Chat.vue: the conversation's stamp is the user's own choice", () => {
     expect(self.chatStore.setStampWei).toHaveBeenCalledWith({
       address: 'conv-1',
       stampWei: 0n,
+      stampNetwork: 'monad-testnet',
     })
   })
 
@@ -1577,6 +1578,7 @@ describe("Chat.vue: the conversation's stamp is the user's own choice", () => {
     expect(self.chatStore.setStampWei).toHaveBeenCalledWith({
       address: 'conv-1',
       stampWei: 0n,
+      stampNetwork: 'monad-testnet',
     })
   })
 
