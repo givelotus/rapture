@@ -75,14 +75,21 @@ const minimalArticle: ArticlePayload = {
 function toChildFrames(frames: Uint8Array[]): ChildFrame[] {
   const parsed = validateFrame(
     encodeFrame(
-      { typeId: TYPE_MESSAGE_CONTENT_REVISION, schemaVersion: 1, minReaderVersion: 1 },
+      {
+        typeId: TYPE_MESSAGE_CONTENT_REVISION,
+        schemaVersion: 1,
+        minReaderVersion: 1,
+      },
       new Map<number, string | Uint8Array[]>([
         [0, 'frank'],
         [1, frames],
       ]),
     ),
   )
-  if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION) {
+  if (
+    parsed.kind !== 'parsed' ||
+    parsed.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION
+  ) {
     throw new Error('Expected revision frame')
   }
   return parsed.typed.items
@@ -364,8 +371,12 @@ describe('deterministic safe Markdown parser and HTML renderer', () => {
     expect(html).not.toContain('data:text/html')
     expect(html).not.toContain('vbscript:')
     expect(html).not.toContain('file:')
-    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;')
-    expect(html).toContain('&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot; /&gt;')
+    expect(html).toContain(
+      '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;',
+    )
+    expect(html).toContain(
+      '&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot; /&gt;',
+    )
     expect(html).toContain('Click bad js or bad data or bad vb or bad file.')
     expect(html).toContain('[Image: beacon]')
   })

@@ -412,8 +412,8 @@
                       coldVaultDialogMode === 'remove'
                         ? $t('settings.coldVaultRemoveTitle')
                         : coldVaultEnableOnConfirm
-                        ? $t('settings.coldVaultConfirmTitleAndEnable')
-                        : $t('settings.coldVaultConfirmTitle')
+                          ? $t('settings.coldVaultConfirmTitleAndEnable')
+                          : $t('settings.coldVaultConfirmTitle')
                     }}
                   </UiCardSection>
                   <UiCardSection class="q-pt-none">
@@ -441,8 +441,8 @@
                         coldVaultDialogMode === 'remove'
                           ? $t('settings.coldVaultRemoveBody')
                           : coldVaultEnableOnConfirm
-                          ? $t('settings.coldVaultConfirmBodyAndEnable')
-                          : $t('settings.coldVaultConfirmBody')
+                            ? $t('settings.coldVaultConfirmBodyAndEnable')
+                            : $t('settings.coldVaultConfirmBody')
                       }}
                     </div>
                   </UiCardSection>
@@ -1000,7 +1000,10 @@ export default defineComponent({
     })
 
     if (isExtensionMode.value) {
-      void sendRuntimeMessage<Record<string, any>, any>({
+      void sendRuntimeMessage<
+        Record<string, unknown>,
+        { result?: { launchMode?: string } }
+      >({
         channel: FRANK_DAPP_BRIDGE_CHANNEL,
         type: 'get-launch-mode',
       })
@@ -1021,9 +1024,16 @@ export default defineComponent({
       extensionLaunchMode.value = mode
       extLaunchModeError.value = ''
       extLaunchModeNote.value = ''
-      let res: any
+      type LaunchModeResponse = {
+        result?: { launchMode?: string; openError?: unknown }
+        error?: { message?: string }
+      } | null
+      let res: LaunchModeResponse
       try {
-        res = await sendRuntimeMessage<Record<string, any>, any>({
+        res = await sendRuntimeMessage<
+          Record<string, unknown>,
+          NonNullable<LaunchModeResponse>
+        >({
           channel: FRANK_DAPP_BRIDGE_CHANNEL,
           type: 'set-launch-mode',
           launchMode: mode,
@@ -1171,9 +1181,11 @@ export default defineComponent({
       if (trimmed === current) return
       try {
         settingsStore.setEmailGatewayAddress(trimmed)
-      } catch (err: any) {
+      } catch (err: unknown) {
         emailGatewayError.value =
-          err?.message || 'Invalid Ethereum address format'
+          err instanceof Error && err.message
+            ? err.message
+            : 'Invalid Ethereum address format'
       }
     })
 
@@ -1464,8 +1476,8 @@ export default defineComponent({
         return status === 'available'
           ? 'settings.chainSendReceive'
           : status === 'relay-unavailable'
-          ? 'settings.chainRelayUnavailable'
-          : 'settings.chainUnsupported'
+            ? 'settings.chainRelayUnavailable'
+            : 'settings.chainUnsupported'
       },
       profileAvatar,
       myAddress,

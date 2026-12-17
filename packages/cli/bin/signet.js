@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-/* eslint-disable @typescript-eslint/no-var-requires */
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS CLI entrypoint (package.json is CJS)
 const { spawnSync } = require('child_process')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS CLI entrypoint (package.json is CJS)
 const path = require('path')
 
 // When executed directly, ensure tsx handles TypeScript resolution with tsconfig paths
@@ -24,6 +26,7 @@ if (
   )
   process.exit(result.status ?? 0)
 } else {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS CLI entrypoint (package.json is CJS)
   const { main } = require('../src/index.ts')
   if (main) {
     main().catch(err => {

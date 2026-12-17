@@ -76,10 +76,10 @@ export function attachPiniaWalletStorageBridge<T = unknown>(
           typeof raw === 'bigint'
             ? raw
             : typeof raw === 'string'
-            ? BigInt(raw)
-            : typeof raw === 'number'
-            ? BigInt(raw)
-            : 0n
+              ? BigInt(raw)
+              : typeof raw === 'number'
+                ? BigInt(raw)
+                : 0n
         if (onBalanceChange) {
           onBalanceChange(event.walletId, balanceBig)
         }

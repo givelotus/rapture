@@ -1,8 +1,4 @@
-import {
-  FrankCodecError,
-  defaultContext,
-  validateFrame,
-} from '../src'
+import { FrankCodecError, defaultContext, validateFrame } from '../src'
 import {
   M,
   T3C,
@@ -17,7 +13,11 @@ import {
   fr,
   NET,
 } from '../fixtures/builders'
-import { ACCOUNT_REF, KEY_TYPE, TYPE_DIRECT_MESSAGE_DELIVERY } from '../src/constants'
+import {
+  ACCOUNT_REF,
+  KEY_TYPE,
+  TYPE_DIRECT_MESSAGE_DELIVERY,
+} from '../src/constants'
 
 const ctx = defaultContext()
 
@@ -40,13 +40,18 @@ describe('Type 10 delivery: recipient identity P and DLEQ proof co-location (#94
     })
     const res = validateFrame(frame, ctx)
     expect(res.kind).toBe('parsed')
-    if (res.kind !== 'parsed' || res.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY) {
+    if (
+      res.kind !== 'parsed' ||
+      res.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+    ) {
       throw new Error('expected parsed Type 10 delivery')
     }
 
     expect(res.typed.recipient).toBeDefined()
     expect(res.typed.recipient?.keyType).toBe(KEY_TYPE.secp256k1)
-    expect(res.typed.recipient?.keyBytes).toEqual(recipientAcct.get(ACCOUNT_REF.keyBytes))
+    expect(res.typed.recipient?.keyBytes).toEqual(
+      recipientAcct.get(ACCOUNT_REF.keyBytes),
+    )
     expect(res.typed.dleqProof).toBeDefined()
     expect(res.typed.dleqProof).toEqual(dleqProof)
     expect(res.typed.payments.length).toBe(2)
@@ -56,7 +61,10 @@ describe('Type 10 delivery: recipient identity P and DLEQ proof co-location (#94
     const frame = deliveryFrame()
     const res = validateFrame(frame, ctx)
     expect(res.kind).toBe('parsed')
-    if (res.kind !== 'parsed' || res.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY) {
+    if (
+      res.kind !== 'parsed' ||
+      res.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+    ) {
       throw new Error('expected parsed Type 10 delivery')
     }
 
@@ -251,7 +259,10 @@ describe('Type 10 delivery: recipient identity P and DLEQ proof co-location (#94
     })
     const goodRes = validateFrame(goodFrame, ctx)
     expect(goodRes.kind).toBe('parsed')
-    if (goodRes.kind === 'parsed' && goodRes.typed?.type === TYPE_DIRECT_MESSAGE_DELIVERY) {
+    if (
+      goodRes.kind === 'parsed' &&
+      goodRes.typed?.type === TYPE_DIRECT_MESSAGE_DELIVERY
+    ) {
       expect(goodRes.typed.payments.length).toBe(3)
       expect(goodRes.typed.payments[0].childIndex).toBe(0)
       expect(goodRes.typed.payments[1].childIndex).toBe(1)
@@ -290,7 +301,10 @@ describe('Type 10 delivery: recipient identity P and DLEQ proof co-location (#94
     const frame = fr(TYPE_DIRECT_MESSAGE_DELIVERY, payload)
     const res = validateFrame(frame, ctx)
     expect(res.kind).toBe('parsed')
-    if (res.kind === 'parsed' && res.typed?.type === TYPE_DIRECT_MESSAGE_DELIVERY) {
+    if (
+      res.kind === 'parsed' &&
+      res.typed?.type === TYPE_DIRECT_MESSAGE_DELIVERY
+    ) {
       expect(res.typed.unknownFields.size).toBe(0)
     }
 

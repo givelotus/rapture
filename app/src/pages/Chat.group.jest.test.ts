@@ -70,7 +70,7 @@ jest.mock('../utils/own-address', () => ({
 
 import { TextDecoder, TextEncoder } from 'util'
 Object.assign(globalThis, { TextEncoder, TextDecoder })
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const ChatPage = require('./Chat.vue').default
 const { useChatStore, setConversationIdSalt } = require('../stores/chats')
 const { conversationIdSalt } = require('@frank/cashweb/relay/conversation-id')

@@ -90,18 +90,17 @@ export function evmCoinDistribution(gasPriceWei: bigint): EvmCoinDistribution {
 }
 
 /** The origins of the shared spending pool: what the band counts and a merge may move. */
-export const EVM_POOL_COIN_ORIGINS: ReadonlySet<EvmCoinListOrigin> = new Set<EvmCoinListOrigin>([
-  'stealth',
-  'stamp',
-  'change',
-  'deterministic',
-])
+export const EVM_POOL_COIN_ORIGINS: ReadonlySet<EvmCoinListOrigin> =
+  new Set<EvmCoinListOrigin>(['stealth', 'stamp', 'change', 'deterministic'])
 
 export function isPoolCoin(
   coin: Pick<EvmListCoin, 'origin' | 'valueWei'>,
   distribution: EvmCoinDistribution,
 ): boolean {
-  return EVM_POOL_COIN_ORIGINS.has(coin.origin) && coin.valueWei >= distribution.floorWei
+  return (
+    EVM_POOL_COIN_ORIGINS.has(coin.origin) &&
+    coin.valueWei >= distribution.floorWei
+  )
 }
 
 /** The pool coins among `coins` (the list's live unspent coins), less those of `excluded`
@@ -111,8 +110,9 @@ export function countPoolCoins(
   distribution: EvmCoinDistribution,
   excluded: ReadonlySet<string> = new Set(),
 ): number {
-  return coins.filter(coin => !excluded.has(coin.account) && isPoolCoin(coin, distribution))
-    .length
+  return coins.filter(
+    coin => !excluded.has(coin.account) && isPoolCoin(coin, distribution),
+  ).length
 }
 
 /**
@@ -136,9 +136,14 @@ export class EvmChangeBand {
     /** The residuals of the set's sources, in planning order. */
     residualsWei: readonly bigint[],
   ) {
-    this.left = distribution === undefined ? Infinity : distribution.maxCoins - otherPoolCoins
+    this.left =
+      distribution === undefined
+        ? Infinity
+        : distribution.maxCoins - otherPoolCoins
     this.floorWei = distribution?.floorWei ?? 0n
-    this.sourcesLeft = residualsWei.filter(residual => this.leaves(residual)).length
+    this.sourcesLeft = residualsWei.filter(residual =>
+      this.leaves(residual),
+    ).length
   }
 
   /** Whether a source with this residual leaves a pool coin behind. */
@@ -149,7 +154,8 @@ export class EvmChangeBand {
   /** The most change coins the next source (with this residual) may make, given what else
    * limits it (`base`). */
   allowance(base: number, residualWei: bigint, atLeastOne = false): number {
-    if (base < 1 || this.left === Infinity || !this.leaves(residualWei)) return base
+    if (base < 1 || this.left === Infinity || !this.leaves(residualWei))
+      return base
     const room = this.left - Math.max(0, this.sourcesLeft - 1)
     return Math.max(atLeastOne ? 1 : 0, Math.min(base, room))
   }
@@ -173,8 +179,15 @@ export class EvmChangeBand {
 }
 
 /** Whether a merge may take this coin now: never one listed within the confirmation depth. */
-function settledEnough(coin: EvmListCoin, head: number, distribution: EvmCoinDistribution): boolean {
-  return coin.listedInBlock === undefined || head - coin.listedInBlock >= distribution.confirmationBlocks
+function settledEnough(
+  coin: EvmListCoin,
+  head: number,
+  distribution: EvmCoinDistribution,
+): boolean {
+  return (
+    coin.listedInBlock === undefined ||
+    head - coin.listedInBlock >= distribution.confirmationBlocks
+  )
 }
 
 /** Newest first: by the block the coin was listed in, then by change allocation order. */
@@ -206,7 +219,10 @@ export function planEvmCoinMerge(params: {
   const pool = params.coins.filter(coin => isPoolCoin(coin, distribution))
   if (pool.length <= distribution.maxCoins) return undefined
   const kept = new Set(
-    [...pool].sort(newestFirst).slice(0, distribution.keepNewestCoins).map(coin => coin.account),
+    [...pool]
+      .sort(newestFirst)
+      .slice(0, distribution.keepNewestCoins)
+      .map(coin => coin.account),
   )
   // The wallet's largest pool coin is never merged either: a merge is for the small coins
   // stamps and payouts leave, and while it is on its way its coins are its own. Without this the
@@ -215,15 +231,26 @@ export function planEvmCoinMerge(params: {
   // ones, and the newest coins left free could not pay a 0.08568 MON payout). Other sends keep
   // an input that pays them while a merge is pending (AGENTS.md §3).
   const largest = [...pool].sort((a, b) =>
-    a.valueWei > b.valueWei ? -1 : a.valueWei < b.valueWei ? 1 : a.account.localeCompare(b.account),
+    a.valueWei > b.valueWei
+      ? -1
+      : a.valueWei < b.valueWei
+        ? 1
+        : a.account.localeCompare(b.account),
   )[0]
   if (largest) kept.add(largest.account)
   const candidates = pool
     .filter(
-      coin => !kept.has(coin.account) && settledEnough(coin, head, distribution) && params.movable(coin),
+      coin =>
+        !kept.has(coin.account) &&
+        settledEnough(coin, head, distribution) &&
+        params.movable(coin),
     )
     .sort((a, b) =>
-      a.valueWei < b.valueWei ? -1 : a.valueWei > b.valueWei ? 1 : a.account.localeCompare(b.account),
+      a.valueWei < b.valueWei
+        ? -1
+        : a.valueWei > b.valueWei
+          ? 1
+          : a.account.localeCompare(b.account),
     )
   // n coins merged leave pool - n + 1.
   const needed = pool.length - distribution.mergeDownToCoins + 1

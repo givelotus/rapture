@@ -109,8 +109,8 @@ export default defineComponent({
             error instanceof ContactPaymentNotSettledError
               ? `heldContactPayments.notSettled.${error.reason}`
               : error instanceof UnsupportedContactPaymentRecordError
-              ? 'heldContactPayments.olderVersion'
-              : 'heldContactPayments.finishFailed',
+                ? 'heldContactPayments.olderVersion'
+                : 'heldContactPayments.finishFailed',
         })
       } finally {
         busy.value = ''

@@ -399,8 +399,8 @@ test.each([
         field === 'messageId'
           ? '11111111-1111-4111-8111-111111111111'
           : field === 'recipientPublicKey'
-          ? toHex(alice.compressedPubKey)
-          : '00',
+            ? toHex(alice.compressedPubKey)
+            : '00',
     }
     owner.getOutgoingApplicationMessage = async () =>
       broken as NegotiationRecord
@@ -410,9 +410,8 @@ test.each([
 )
 
 test('real outgoing capacity refuses before signer and retains all prior authorizations', async () => {
-  const { numberedClaim } = await import(
-    '@frank/cashweb/relay/storage/outgoing-application-intent.testutil'
-  )
+  const { numberedClaim } =
+    await import('@frank/cashweb/relay/storage/outgoing-application-intent.testutil')
   for (let i = 0; i < 128; i++)
     await storage.claimOutgoingApplicationMessage({
       ...numberedClaim(i),

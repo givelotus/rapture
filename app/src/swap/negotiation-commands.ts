@@ -78,7 +78,7 @@ export function negotiationUnavailable(): string {
   return recovery?.state === 'ready' ||
     (recovery?.state === 'scanning' && recovery.coverage !== undefined)
     ? ''
-    : recovery?.state ?? 'restoring'
+    : (recovery?.state ?? 'restoring')
 }
 /** The conversation, ordered parties [self, peer] and policy of a new offer; no swapId yet. */
 export type OfferBase = Omit<NegotiationContext, 'swapId'>

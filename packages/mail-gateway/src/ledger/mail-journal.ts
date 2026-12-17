@@ -61,10 +61,10 @@
  * `synchronous = FULL` (the defaults; the ledger sets no pragma). A committed
  * operation survives power loss; an uncommitted one is absent after reopen.
  */
-import * as crypto from 'node:crypto';
-import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
-import { PROTOCOL_CHAINS } from '@frank/wallet/chain/chains-registry';
-import { parseMessageId } from '../rfc/message-headers';
+import * as crypto from 'node:crypto'
+import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite'
+import { PROTOCOL_CHAINS } from '@frank/wallet/chain/chains-registry'
+import { parseMessageId } from '../rfc/message-headers'
 import {
   FRANK_INBOUND_REJECT_REASONS,
   FrankInboundRecord,
@@ -76,11 +76,14 @@ import {
   OutboundJobRecord,
   OutboundJobState,
   StoredMailBytes,
-} from '../types';
-import type { CreditLedger } from './credit-ledger';
-import { MailJournalMigrationError, migrateMailJournalFormat8 } from './mail-journal-format8-migration';
-import { isOperationalLocalPart } from '../mailbox/operational-local-parts';
-import { isValidWkdHash, wkdHashLocalPart } from '../wkd/wkd';
+} from '../types'
+import type { CreditLedger } from './credit-ledger'
+import {
+  MailJournalMigrationError,
+  migrateMailJournalFormat8,
+} from './mail-journal-format8-migration'
+import { isOperationalLocalPart } from '../mailbox/operational-local-parts'
+import { isValidWkdHash, wkdHashLocalPart } from '../wkd/wkd'
 import type {
   FrankInboundRow,
   FrankSendRow,
@@ -89,7 +92,7 @@ import type {
   MailMessageRow,
   MailThreadRow,
   OutboundJobRow,
-} from './schema';
+} from './schema'
 
 /**
  * The journal's on-disk format. SQLite only: Postgres is not supported for
@@ -109,7 +112,7 @@ import type {
  * Identifier comparison is byte-exact: every key column is TEXT under SQLite's
  * default BINARY collation.
  */
-export const MAIL_JOURNAL_FORMAT = 9;
+export const MAIL_JOURNAL_FORMAT = 9
 
 export const MAIL_JOURNAL_TABLES = [
   'mail_journal_meta',
@@ -120,7 +123,7 @@ export const MAIL_JOURNAL_TABLES = [
   'frank_send',
   'frank_inbound',
   'outbound_job',
-] as const;
+] as const
 
 const MAIL_JOURNAL_DDL = `
   CREATE TABLE mail_journal_meta (
@@ -246,70 +249,70 @@ const MAIL_JOURNAL_DDL = `
     FOREIGN KEY (sender_local_part) REFERENCES issued_mailbox(local_part)
   );
   CREATE INDEX idx_outbound_job_due ON outbound_job(state, next_attempt_at);
-`;
+`
 
 /** How long an admitted mail may stay `held`, unpaid, before it can be expired: 72 hours. */
-export const INBOUND_HOLD_TTL_MS = 72 * 60 * 60 * 1000;
+export const INBOUND_HOLD_TTL_MS = 72 * 60 * 60 * 1000
 
 /** The journal cannot be opened on this database. Nothing was created, repaired or reset. */
 export class MailJournalOpenError extends Error {
   constructor(message: string) {
-    super(message);
-    this.name = 'MailJournalOpenError';
+    super(message)
+    this.name = 'MailJournalOpenError'
   }
 }
 
 /** A value was refused at the journal boundary. Nothing was written. It is a caller error, not retryable. */
 export class MailJournalArgumentError extends Error {
   constructor(message: string) {
-    super(message);
-    this.name = 'MailJournalArgumentError';
+    super(message)
+    this.name = 'MailJournalArgumentError'
   }
 }
 
 /** The stored row does not allow the requested step. Nothing was written. */
 export class MailJournalStateError extends Error {
   constructor(message: string) {
-    super(message);
-    this.name = 'MailJournalStateError';
+    super(message)
+    this.name = 'MailJournalStateError'
   }
 }
 
 export interface MailJournalOptions {
   /** Registry `id` of the gateway wallet's network (docs/protocol/chains/v1.json), e.g. `monad-testnet`. */
-  readonly chainIdentifier: string;
+  readonly chainIdentifier: string
   /** The gateway's own Frank account, lowercase `0x` + 40 hex. */
-  readonly gatewayAccount: string;
+  readonly gatewayAccount: string
   /** Lowercase mail domain of this gateway. It names the reserved identifier namespaces. */
-  readonly gatewayDomain: string;
+  readonly gatewayDomain: string
   /** Clock for every time the journal stores or compares (`created_at`, `expires_at`). Defaults to `Date.now`. */
-  readonly now?: () => number;
+  readonly now?: () => number
 }
 
 export interface AdmitInboundEmailInput {
-  readonly scopeAccount: string;
+  readonly scopeAccount: string
   /** Mail key of the DATA bytes. It is the row key: the same key is the same mail. */
-  readonly mailKey: string;
+  readonly mailKey: string
   /** Exact stamp intended when this delivery is accepted; retained while held. */
-  readonly stampValue: string;
+  readonly stampValue: string
   /** Envelope recipient for an issued mailbox. Part of the caller's delivery key. */
-  readonly mailboxLocalPart?: string;
+  readonly mailboxLocalPart?: string
   /** Immutable conversation assignment of the issued mailbox, including while held. */
-  readonly conversationId?: string;
+  readonly conversationId?: string
   /** Canonical RFC-content key for echo detection when mailKey includes an envelope recipient. */
-  readonly echoMailKey?: string;
+  readonly echoMailKey?: string
   /**
    * The sole valid ID of the `Message-ID` header; undefined when absent or `bad_message_id`.
    * The journal derives the stored identifier: this value, or `noMessageIdFor(mailKey)` when
    * it is undefined or lies in a namespace reserved for identifiers this gateway generates.
    */
-  readonly messageIdHeader?: string;
+  readonly messageIdHeader?: string
   /** The credit principal: the single `From` address, lowercased. */
-  readonly senderEmail: string;
+  readonly senderEmail: string
   /** SHA-256 of the DATA bytes, lowercase hex. */
-  readonly dataSha256: string;
+  readonly dataSha256: string
   /** Inline bytes must hash to `dataSha256`; a blob must be stored under `dataSha256`. */
-  readonly raw: StoredMailBytes;
+  readonly raw: StoredMailBytes
 }
 
 export type AdmitInboundEmailResult =
@@ -319,102 +322,119 @@ export type AdmitInboundEmailResult =
    * again over its expired row.
    */
   | {
-      readonly kind: 'admitted';
-      readonly email: InboundEmailRecord;
-      readonly revived: boolean;
+      readonly kind: 'admitted'
+      readonly email: InboundEmailRecord
+      readonly revived: boolean
     }
   /** This exact mail is stored and has not expired. Its row was not written. */
   | { readonly kind: 'duplicate'; readonly email: InboundEmailRecord }
   /** The scope's own outbound mail coming back unchanged. Stored once as `echo`; never relayed. */
-  | { readonly kind: 'echo'; readonly email: InboundEmailRecord; readonly revived: boolean };
+  | {
+      readonly kind: 'echo'
+      readonly email: InboundEmailRecord
+      readonly revived: boolean
+    }
 
 export interface RelayInboundEmailInput {
-  readonly scopeAccount: string;
-  readonly mailKey: string;
+  readonly scopeAccount: string
+  readonly mailKey: string
   /** Explicitly issued mailbox conversation. It overrides unrelated RFC reply headers. */
-  readonly conversationId?: string;
+  readonly conversationId?: string
   /** Value the gateway will stamp the send with, as decimal text. */
-  readonly stampValue: string;
+  readonly stampValue: string
   /** First valid ID of `In-Reply-To`, if any. */
-  readonly inReplyTo?: string;
+  readonly inReplyTo?: string
   /** Valid IDs of `References`, in header order. */
-  readonly references?: readonly string[];
+  readonly references?: readonly string[]
 }
 
 export interface RelayInboundEmailResult {
   /** False when this mail was already relayed: the stored rows are returned and nothing was written. */
-  readonly created: boolean;
-  readonly email: InboundEmailRecord;
-  readonly slot: FrankSendRecord;
-  readonly message: MailMessageRecord;
+  readonly created: boolean
+  readonly email: InboundEmailRecord
+  readonly slot: FrankSendRecord
+  readonly message: MailMessageRecord
 }
 
 interface FrankMessageBase {
-  readonly payloadDigest: string;
-  readonly receivedTimeMs: number;
+  readonly payloadDigest: string
+  readonly receivedTimeMs: number
   /** The stamp the message carried, as decimal text. It is the message's whole budget. */
-  readonly stampValue: string;
+  readonly stampValue: string
 }
 
 export type RecordFrankMessageInput =
   | (FrankMessageBase & {
-      readonly outcome: 'bridged';
-      readonly scopeAccount: string;
-      readonly frankMessageId: string;
-      readonly conversationId: string;
+      readonly outcome: 'bridged'
+      readonly scopeAccount: string
+      readonly frankMessageId: string
+      readonly conversationId: string
       /** The Message-ID the author chose for the email. */
-      readonly rfcMessageId: string;
+      readonly rfcMessageId: string
       /** Item key of the decoded email item. */
-      readonly itemKey: string;
+      readonly itemKey: string
       /** Mail key of the rendered RFC 5322 email bytes. */
-      readonly mailKey: string;
-      readonly inReplyTo?: string;
+      readonly mailKey: string
+      readonly inReplyTo?: string
       /** Reply allowances to cover from the budget: `wanted` units of `unit` each, as many as the stamp covers. */
-      readonly replyAllowance?: { readonly unit: string; readonly wanted: number };
+      readonly replyAllowance?: {
+        readonly unit: string
+        readonly wanted: number
+      }
     })
   | (FrankMessageBase & {
-      readonly outcome: 'rejected';
-      readonly reason: FrankInboundRejectReason;
-      readonly scopeAccount?: string;
-      readonly frankMessageId?: string;
-      readonly conversationId?: string;
+      readonly outcome: 'rejected'
+      readonly reason: FrankInboundRejectReason
+      readonly scopeAccount?: string
+      readonly frankMessageId?: string
+      readonly conversationId?: string
     })
-  | (FrankMessageBase & { readonly outcome: 'quarantined'; readonly scopeAccount?: string });
+  | (FrankMessageBase & {
+      readonly outcome: 'quarantined'
+      readonly scopeAccount?: string
+    })
 
 export type RecordFrankMessageResult =
   | {
-      readonly kind: 'bridged';
-      readonly inbound: FrankInboundRecord;
-      readonly message: MailMessageRecord;
+      readonly kind: 'bridged'
+      readonly inbound: FrankInboundRecord
+      readonly message: MailMessageRecord
       /** True when this message opened the conversation in this scope. */
-      readonly threadCreated: boolean;
+      readonly threadCreated: boolean
       /** Reply allowances the stamp covered; already debited. */
-      readonly allowancesCovered: number;
+      readonly allowancesCovered: number
     }
-  | { readonly kind: 'rejected' | 'quarantined'; readonly inbound: FrankInboundRecord }
+  | {
+      readonly kind: 'rejected' | 'quarantined'
+      readonly inbound: FrankInboundRecord
+    }
   /** This payload digest was recorded before. Nothing was written; grant nothing again. */
   | { readonly kind: 'duplicate'; readonly inbound: FrankInboundRecord }
   /**
    * The same authored email under a new seal. `inbound` is this seal's row, written `resealed`
    * with nothing spent; `message` is the first message's. No second email, job or allowance.
    */
-  | { readonly kind: 'same_message'; readonly inbound: FrankInboundRecord; readonly message: MailMessageRecord };
+  | {
+      readonly kind: 'same_message'
+      readonly inbound: FrankInboundRecord
+      readonly message: MailMessageRecord
+    }
 
 export interface AddOutboundJobInput {
-  readonly scopeAccount: string;
+  readonly scopeAccount: string
   /** `message.mailKey` from this unit's `bridged` result: the key of its `mail_message` row. */
-  readonly mailKey: string;
-  readonly recipientEmail: string;
+  readonly mailKey: string
+  readonly recipientEmail: string
   /** Issued alias for this exact scoped conversation; replies return through it. */
-  readonly senderLocalPart: string;
-  readonly signedRfc822: StoredMailBytes;
-  readonly nextAttemptAtMs: number;
+  readonly senderLocalPart: string
+  readonly signedRfc822: StoredMailBytes
+  readonly nextAttemptAtMs: number
 }
 
 export type AddOutboundJobResult =
   | { readonly kind: 'created' | 'existing'; readonly job: OutboundJobRecord }
   /** A job with this key holds different bytes. It was left as it is and nothing was written. */
-  | { readonly kind: 'key_taken'; readonly job: OutboundJobRecord };
+  | { readonly kind: 'key_taken'; readonly job: OutboundJobRecord }
 
 /**
  * A notice names only what failed. Its scope, its conversation and the message whose stamp
@@ -422,69 +442,85 @@ export type AddOutboundJobResult =
  * and `unit` the price debited for it; the journal does not compare the two.
  */
 export type StageNoticeInput =
-  | { readonly sourceKind: 'bounce'; readonly jobId: number; readonly stampValue: string; readonly unit: string }
-  | { readonly sourceKind: 'reject'; readonly payloadDigest: string; readonly stampValue: string; readonly unit: string };
+  | {
+      readonly sourceKind: 'bounce'
+      readonly jobId: number
+      readonly stampValue: string
+      readonly unit: string
+    }
+  | {
+      readonly sourceKind: 'reject'
+      readonly payloadDigest: string
+      readonly stampValue: string
+      readonly unit: string
+    }
 
 export type StageNoticeResult =
   | { readonly kind: 'created' | 'existing'; readonly slot: FrankSendRecord }
   /** The message's remaining budget is below one unit. No slot, no debit. */
-  | { readonly kind: 'uncovered' };
+  | { readonly kind: 'uncovered' }
 
 export type LinkFrankSendResult =
   | { readonly kind: 'linked'; readonly slot: FrankSendRecord }
   /** Another slot holds this digest. The slot is now `held` (`digest_conflict`), never delivered. */
-  | { readonly kind: 'held'; readonly slot: FrankSendRecord };
+  | { readonly kind: 'held'; readonly slot: FrankSendRecord }
 
-const SCOPE_ACCOUNT = /^0x[0-9a-f]{40}$/;
-const FRANK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const HEX_64 = /^[0-9a-f]{64}$/;
-const HEX_32 = /^[0-9a-f]{32}$/;
-const DECIMAL = /^(0|[1-9][0-9]{0,77})$/;
-const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const SCOPE_ACCOUNT = /^0x[0-9a-f]{40}$/
+const FRANK_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const HEX_64 = /^[0-9a-f]{64}$/
+const HEX_32 = /^[0-9a-f]{32}$/
+const DECIMAL = /^(0|[1-9][0-9]{0,77})$/
+const DOMAIN =
+  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
 // Printable ASCII with one or more `@`, no space; the recipient grammar itself is the ingest stage's.
-const ADDRESS = /^[\x21-\x7e]+@[\x21-\x7e]+$/;
-const MAILBOX_LOCAL_PART = /^[a-z0-9][a-z0-9_-]{2,31}$/;
+const ADDRESS = /^[\x21-\x7e]+@[\x21-\x7e]+$/
+const MAILBOX_LOCAL_PART = /^[a-z0-9][a-z0-9_-]{2,31}$/
 
-const NO_MESSAGE_ID_LABEL = 'no-message-id';
+const NO_MESSAGE_ID_LABEL = 'no-message-id'
 
 function refuse(what: string): never {
-  throw new MailJournalArgumentError(`Mail journal refused ${what}`);
+  throw new MailJournalArgumentError(`Mail journal refused ${what}`)
 }
 
 function requireMatch(label: string, value: unknown, pattern: RegExp): string {
-  if (typeof value !== 'string' || !pattern.test(value)) refuse(`${label}: not in the required form`);
-  return value as string;
+  if (typeof value !== 'string' || !pattern.test(value))
+    refuse(`${label}: not in the required form`)
+  return value as string
 }
 
 function requireMailboxLocalPart(value: unknown): string {
-  if (typeof value !== 'string') refuse('mailbox local part: not a string');
-  const canonical = (value as string).trim().toLowerCase();
-  if (!MAILBOX_LOCAL_PART.test(canonical) || isOperationalLocalPart(canonical)) {
-    refuse('mailbox local part: invalid or reserved');
+  if (typeof value !== 'string') refuse('mailbox local part: not a string')
+  const canonical = (value as string).trim().toLowerCase()
+  if (
+    !MAILBOX_LOCAL_PART.test(canonical) ||
+    isOperationalLocalPart(canonical)
+  ) {
+    refuse('mailbox local part: invalid or reserved')
   }
-  return canonical;
+  return canonical
 }
 
 function requireHeldMessageId(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 128) {
-    refuse('heldMessageId: empty or too long');
+    refuse('heldMessageId: empty or too long')
   }
-  return value as string;
+  return value as string
 }
 
 function requireTime(label: string, value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    refuse(`${label}: not a non-negative integer of milliseconds`);
+    refuse(`${label}: not a non-negative integer of milliseconds`)
   }
-  return value as number;
+  return value as number
 }
 
 /** The value itself must be one whole valid Message-ID, by the landed header module's grammar. */
 function requireRfcId(label: string, value: unknown): string {
   if (typeof value !== 'string' || parseMessageId(value) !== value) {
-    refuse(`${label}: not a valid Message-ID`);
+    refuse(`${label}: not a valid Message-ID`)
   }
-  return value as string;
+  return value as string
 }
 
 function requireAddress(label: string, value: unknown): string {
@@ -494,43 +530,47 @@ function requireAddress(label: string, value: unknown): string {
     value !== value.toLowerCase() ||
     !ADDRESS.test(value)
   ) {
-    refuse(`${label}: not a lowercase address`);
+    refuse(`${label}: not a lowercase address`)
   }
-  return value as string;
+  return value as string
 }
 
 function sha256Hex(bytes: Uint8Array): string {
-  return crypto.createHash('sha256').update(bytes).digest('hex');
+  return crypto.createHash('sha256').update(bytes).digest('hex')
 }
 
 function requireStoredBytes(label: string, value: StoredMailBytes): string {
-  if (value?.kind === 'inline' && value.bytes instanceof Uint8Array) return sha256Hex(value.bytes);
-  if (value?.kind === 'blob') return requireMatch(`${label}.sha256`, value.sha256, HEX_64);
-  return refuse(`${label}: neither inline bytes nor a blob key`);
+  if (value?.kind === 'inline' && value.bytes instanceof Uint8Array)
+    return sha256Hex(value.bytes)
+  if (value?.kind === 'blob')
+    return requireMatch(`${label}.sha256`, value.sha256, HEX_64)
+  return refuse(`${label}: neither inline bytes nor a blob key`)
 }
 
 function encodeStoredBytes(value: StoredMailBytes): Uint8Array | string {
-  return value.kind === 'inline' ? value.bytes : `blob://${value.sha256}`;
+  return value.kind === 'inline' ? value.bytes : `blob://${value.sha256}`
 }
 
 /** Bytes are stored as a BLOB and a blob pointer as TEXT, so mail bytes can never be read as a pointer. */
 function decodeStoredBytes(value: Uint8Array | string): StoredMailBytes {
   return typeof value === 'string'
     ? { kind: 'blob', sha256: value.slice('blob://'.length) }
-    : { kind: 'inline', bytes: value };
+    : { kind: 'inline', bytes: value }
 }
 
 function storedDigest(value: Uint8Array | string): string {
-  return typeof value === 'string' ? value.slice('blob://'.length) : sha256Hex(value);
+  return typeof value === 'string'
+    ? value.slice('blob://'.length)
+    : sha256Hex(value)
 }
 
 function randomFrankId(): string {
-  const h = crypto.randomBytes(16).toString('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  const h = crypto.randomBytes(16).toString('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
 function optional<T>(value: T | null): T | undefined {
-  return value === null ? undefined : value;
+  return value === null ? undefined : value
 }
 
 function toThread(row: MailThreadRow): MailThreadRecord {
@@ -539,7 +579,7 @@ function toThread(row: MailThreadRow): MailThreadRecord {
     conversationId: row.conversation_id,
     origin: row.origin,
     createdAtMs: row.created_at,
-  };
+  }
 }
 
 function toMessage(row: MailMessageRow): MailMessageRecord {
@@ -554,7 +594,7 @@ function toMessage(row: MailMessageRow): MailMessageRecord {
     direction: row.direction,
     inReplyTo: optional(row.in_reply_to),
     createdAtMs: row.created_at,
-  };
+  }
 }
 
 function toInboundEmail(row: InboundEmailRow): InboundEmailRecord {
@@ -572,7 +612,7 @@ function toInboundEmail(row: InboundEmailRow): InboundEmailRecord {
     heldMessageId: optional(row.held_message_id),
     expiresAtMs: optional(row.expires_at),
     createdAtMs: row.created_at,
-  };
+  }
 }
 
 function toSlot(row: FrankSendRow): FrankSendRecord {
@@ -591,7 +631,7 @@ function toSlot(row: FrankSendRow): FrankSendRecord {
     nextCallAtMs: optional(row.next_call_at),
     holdReason: optional(row.hold_reason),
     createdAtMs: row.created_at,
-  };
+  }
 }
 
 function toFrankInbound(row: FrankInboundRow): FrankInboundRecord {
@@ -606,21 +646,21 @@ function toFrankInbound(row: FrankInboundRow): FrankInboundRecord {
     spent: row.spent,
     disposition: row.disposition,
     reason: optional(row.reason),
-  };
+  }
 }
 
 /** A job row with the facts its `mail_message` row owns. */
 type OutboundJobJoinedRow = OutboundJobRow & {
-  rfc_message_id: string;
-  frank_message_id: string;
-  conversation_id: string;
-  payload_digest: string;
-};
+  rfc_message_id: string
+  frank_message_id: string
+  conversation_id: string
+  payload_digest: string
+}
 
 const JOB_SELECT = `
   SELECT j.*, m.rfc_message_id, m.frank_message_id, m.conversation_id, m.payload_digest
     FROM outbound_job j
-    JOIN mail_message m ON m.scope_account = j.scope_account AND m.mail_key = j.mail_key`;
+    JOIN mail_message m ON m.scope_account = j.scope_account AND m.mail_key = j.mail_key`
 
 function toJob(row: OutboundJobJoinedRow): OutboundJobRecord {
   return {
@@ -642,25 +682,30 @@ function toJob(row: OutboundJobJoinedRow): OutboundJobRecord {
     nextAttemptAtMs: row.next_attempt_at,
     lastError: optional(row.last_error),
     createdAtMs: row.created_at,
-  };
+  }
 }
 
 export class MailJournal {
-  readonly chainIdentifier: string;
-  readonly gatewayAccount: string;
-  readonly gatewayDomain: string;
+  readonly chainIdentifier: string
+  readonly gatewayAccount: string
+  readonly gatewayDomain: string
   /** Set when this open migrated a format-8 journal: where the pre-migration copy is, and the rows carried over. */
-  readonly format8Migration?: { readonly backupPath: string; readonly rows: Readonly<Record<string, number>> };
+  readonly format8Migration?: {
+    readonly backupPath: string
+    readonly rows: Readonly<Record<string, number>>
+  }
 
-  private readonly ledger: CreditLedger;
-  private readonly db: DatabaseSync;
-  private readonly now: () => number;
-  private readonly statements = new Map<string, StatementSync>();
+  private readonly ledger: CreditLedger
+  private readonly db: DatabaseSync
+  private readonly now: () => number
+  private readonly statements = new Map<string, StatementSync>()
 
   /** A credit decision and journal transition are atomic only on this exact connection. */
   assertCreditLedger(ledger: CreditLedger): void {
     if (ledger !== this.ledger) {
-      throw new MailJournalStateError('Mail journal and credit ledger use different connections');
+      throw new MailJournalStateError(
+        'Mail journal and credit ledger use different connections',
+      )
     }
   }
 
@@ -682,38 +727,56 @@ export class MailJournal {
    *   locking mode it read are restored and the file lock it took is released.
    */
   constructor(ledger: CreditLedger, options: MailJournalOptions) {
-    const db = ledger.sqlite;
+    const db = ledger.sqlite
     if (!db) {
       throw new MailJournalOpenError(
-        'The mail journal needs the SQLite ledger. Postgres is not supported for the mail gateway.'
-      );
+        'The mail journal needs the SQLite ledger. Postgres is not supported for the mail gateway.',
+      )
     }
-    this.ledger = ledger;
-    this.db = db;
-    this.now = options.now ?? Date.now;
+    this.ledger = ledger
+    this.db = db
+    this.now = options.now ?? Date.now
     // An own-property test on the registry itself. Not `getChainRegistryEntry`: it resolves
     // aliases, and an alias must never be stored. Not a plain index: `constructor` would pass.
-    const chainIdentifier: unknown = options.chainIdentifier;
-    if (typeof chainIdentifier !== 'string' || !Object.hasOwn(PROTOCOL_CHAINS, chainIdentifier)) {
-      refuse('chainIdentifier: not a canonical network identifier of the protocol chain registry');
+    const chainIdentifier: unknown = options.chainIdentifier
+    if (
+      typeof chainIdentifier !== 'string' ||
+      !Object.hasOwn(PROTOCOL_CHAINS, chainIdentifier)
+    ) {
+      refuse(
+        'chainIdentifier: not a canonical network identifier of the protocol chain registry',
+      )
     }
-    this.chainIdentifier = chainIdentifier as string;
-    this.gatewayAccount = requireMatch('gatewayAccount', options.gatewayAccount, SCOPE_ACCOUNT);
-    this.gatewayDomain = requireMatch('gatewayDomain', options.gatewayDomain, DOMAIN);
-    const probe = '0'.repeat(64);
-    requireRfcId('gatewayDomain (too long for a synthetic Message-ID)', this.noMessageIdFor(probe));
+    this.chainIdentifier = chainIdentifier as string
+    this.gatewayAccount = requireMatch(
+      'gatewayAccount',
+      options.gatewayAccount,
+      SCOPE_ACCOUNT,
+    )
+    this.gatewayDomain = requireMatch(
+      'gatewayDomain',
+      options.gatewayDomain,
+      DOMAIN,
+    )
+    const probe = '0'.repeat(64)
+    requireRfcId(
+      'gatewayDomain (too long for a synthetic Message-ID)',
+      this.noMessageIdFor(probe),
+    )
 
     const pragma = (name: string): string | number =>
-      Object.values(db.prepare(`PRAGMA ${name}`).get() as Record<string, string | number>)[0];
-    const busyTimeoutBefore = Number(pragma('busy_timeout'));
-    const lockingModeBefore = String(pragma('locking_mode'));
+      Object.values(
+        db.prepare(`PRAGMA ${name}`).get() as Record<string, string | number>,
+      )[0]
+    const busyTimeoutBefore = Number(pragma('busy_timeout'))
+    const lockingModeBefore = String(pragma('locking_mode'))
 
-    db.exec('PRAGMA busy_timeout = 5000');
+    db.exec('PRAGMA busy_timeout = 5000')
     // Under the exclusive locking mode the write transaction below takes the file
     // lock and the connection keeps it until it is closed.
-    db.exec('PRAGMA locking_mode = EXCLUSIVE');
+    db.exec('PRAGMA locking_mode = EXCLUSIVE')
     try {
-      let migration;
+      let migration
       try {
         migration = migrateMailJournalFormat8(db, {
           format9Ddl: MAIL_JOURNAL_DDL,
@@ -722,74 +785,84 @@ export class MailJournal {
           gatewayAccount: this.gatewayAccount,
           gatewayDomain: this.gatewayDomain,
           now: this.now,
-        });
+        })
       } catch (err) {
-        if (err instanceof MailJournalMigrationError) throw new MailJournalOpenError(err.message);
-        throw err;
+        if (err instanceof MailJournalMigrationError)
+          throw new MailJournalOpenError(err.message)
+        throw err
       }
-      if (migration.migrated) this.format8Migration = { backupPath: migration.backupPath, rows: migration.rows };
-      ledger.atomic(() => this.openOrCreate());
+      if (migration.migrated)
+        this.format8Migration = {
+          backupPath: migration.backupPath,
+          rows: migration.rows,
+        }
+      ledger.atomic(() => this.openOrCreate())
     } catch (err) {
       try {
-        db.exec(`PRAGMA busy_timeout = ${busyTimeoutBefore}`);
+        db.exec(`PRAGMA busy_timeout = ${busyTimeoutBefore}`)
         if (lockingModeBefore !== 'exclusive') {
-          db.exec('PRAGMA locking_mode = NORMAL');
+          db.exec('PRAGMA locking_mode = NORMAL')
           // Leaving the exclusive mode releases nothing until the file is next accessed, so
           // without this read the connection would keep the write lock it took above.
-          db.prepare('SELECT COUNT(*) FROM sqlite_master').get();
+          db.prepare('SELECT COUNT(*) FROM sqlite_master').get()
         }
       } catch {
         // The refusal is the error the caller needs.
       }
-      throw err;
+      throw err
     }
   }
 
   private openOrCreate(): void {
     const present = this.all<{ name: string }>(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${MAIL_JOURNAL_TABLES.map(() => '?').join(', ')})`,
-      ...MAIL_JOURNAL_TABLES
-    ).map((row) => row.name);
+      ...MAIL_JOURNAL_TABLES,
+    ).map(row => row.name)
 
     if (present.length === 0) {
-      this.db.exec(MAIL_JOURNAL_DDL);
+      this.db.exec(MAIL_JOURNAL_DDL)
       this.run(
         'INSERT INTO mail_journal_meta (id, format, chain_identifier, gateway_account, gateway_domain) VALUES (1, ?, ?, ?, ?)',
         MAIL_JOURNAL_FORMAT,
         this.chainIdentifier,
         this.gatewayAccount,
-        this.gatewayDomain
-      );
-      return;
+        this.gatewayDomain,
+      )
+      return
     }
 
     const reset =
-      'Nothing was changed. Archive this database together with the gateway wallet stores and start a new one, or run the build that wrote it.';
+      'Nothing was changed. Archive this database together with the gateway wallet stores and start a new one, or run the build that wrote it.'
     const metas = present.includes('mail_journal_meta')
       ? this.all<MailJournalMetaRow>('SELECT * FROM mail_journal_meta')
-      : [];
+      : []
     if (metas.length !== 1) {
       throw new MailJournalOpenError(
-        `Mail journal tables exist (${present.join(', ')}) but the format marker is missing. ${reset}`
-      );
+        `Mail journal tables exist (${present.join(', ')}) but the format marker is missing. ${reset}`,
+      )
     }
-    const meta = metas[0];
+    const meta = metas[0]
     if (meta.format !== MAIL_JOURNAL_FORMAT) {
       throw new MailJournalOpenError(
-        `Mail journal format ${String(meta.format)} is not supported; this build reads format ${MAIL_JOURNAL_FORMAT} only. ${reset}`
-      );
+        `Mail journal format ${String(meta.format)} is not supported; this build reads format ${MAIL_JOURNAL_FORMAT} only. ${reset}`,
+      )
     }
-    const missing = MAIL_JOURNAL_TABLES.filter((name) => !present.includes(name));
+    const missing = MAIL_JOURNAL_TABLES.filter(name => !present.includes(name))
     if (missing.length > 0) {
-      throw new MailJournalOpenError(`Mail journal is missing tables (${missing.join(', ')}). ${reset}`);
+      throw new MailJournalOpenError(
+        `Mail journal is missing tables (${missing.join(', ')}). ${reset}`,
+      )
     }
-    if (meta.chain_identifier !== this.chainIdentifier || meta.gateway_account !== this.gatewayAccount ||
-      meta.gateway_domain !== this.gatewayDomain) {
+    if (
+      meta.chain_identifier !== this.chainIdentifier ||
+      meta.gateway_account !== this.gatewayAccount ||
+      meta.gateway_domain !== this.gatewayDomain
+    ) {
       throw new MailJournalOpenError(
         `Mail journal belongs to chain ${meta.chain_identifier}, gateway account ${meta.gateway_account}, ` +
           `and domain ${meta.gateway_domain}; not ${this.chainIdentifier}, ${this.gatewayAccount}, ` +
-          `and ${this.gatewayDomain}. ${reset}`
-      );
+          `and ${this.gatewayDomain}. ${reset}`,
+      )
     }
   }
 
@@ -799,7 +872,7 @@ export class MailJournal {
 
   /** Synthetic identifier of a mail with no usable Message-ID. The same on every retry of the same mail. */
   noMessageIdFor(mailKey: string): string {
-    return `<${requireMatch('mailKey', mailKey, HEX_64)}@${NO_MESSAGE_ID_LABEL}.${this.gatewayDomain}>`;
+    return `<${requireMatch('mailKey', mailKey, HEX_64)}@${NO_MESSAGE_ID_LABEL}.${this.gatewayDomain}>`
   }
 
   /**
@@ -808,8 +881,10 @@ export class MailJournal {
    * as a claim from outside; the caller treats it as unusable.
    */
   isReservedMessageId(rfcMessageId: string): boolean {
-    const rhs = rfcMessageId.slice(rfcMessageId.lastIndexOf('@') + 1, -1).toLowerCase();
-    return rhs === `${NO_MESSAGE_ID_LABEL}.${this.gatewayDomain}`;
+    const rhs = rfcMessageId
+      .slice(rfcMessageId.lastIndexOf('@') + 1, -1)
+      .toLowerCase()
+    return rhs === `${NO_MESSAGE_ID_LABEL}.${this.gatewayDomain}`
   }
 
   // -------------------------------------------------------------------------
@@ -818,11 +893,13 @@ export class MailJournal {
 
   /** One read. Undefined until a cursor was stored. */
   frankCursor(): { cursorMs?: number; incompleteFloorMs?: number } {
-    const meta = this.get<MailJournalMetaRow>('SELECT * FROM mail_journal_meta WHERE id = 1')!;
+    const meta = this.get<MailJournalMetaRow>(
+      'SELECT * FROM mail_journal_meta WHERE id = 1',
+    )!
     return {
       cursorMs: optional(meta.frank_cursor_ms),
       incompleteFloorMs: optional(meta.frank_incomplete_floor_ms),
-    };
+    }
   }
 
   /**
@@ -830,18 +907,19 @@ export class MailJournal {
    * reported incomplete, if any. A cursor past that floor is refused.
    */
   setFrankCursor(cursorMs: number, incompleteFloorMs?: number): void {
-    requireTime('cursorMs', cursorMs);
+    requireTime('cursorMs', cursorMs)
     if (incompleteFloorMs !== undefined) {
-      requireTime('incompleteFloorMs', incompleteFloorMs);
-      if (cursorMs > incompleteFloorMs) refuse('cursorMs: past the incomplete floor');
+      requireTime('incompleteFloorMs', incompleteFloorMs)
+      if (cursorMs > incompleteFloorMs)
+        refuse('cursorMs: past the incomplete floor')
     }
     this.ledger.atomic(() => {
       this.run(
         'UPDATE mail_journal_meta SET frank_cursor_ms = ?, frank_incomplete_floor_ms = ? WHERE id = 1',
         cursorMs,
-        incompleteFloorMs ?? null
-      );
-    });
+        incompleteFloorMs ?? null,
+      )
+    })
   }
 
   // -------------------------------------------------------------------------
@@ -849,16 +927,23 @@ export class MailJournal {
   // -------------------------------------------------------------------------
 
   /** Only rows explicitly issued by this journal can resolve inbound SMTP recipients. */
-  issuedMailbox(localPart: string): { scopeAccount: string; conversationId?: string } | undefined {
-    const canonical = requireMailboxLocalPart(localPart);
-    const row = this.get<{ scope_account: string; conversation_id: string | null }>(
+  issuedMailbox(
+    localPart: string,
+  ): { scopeAccount: string; conversationId?: string } | undefined {
+    const canonical = requireMailboxLocalPart(localPart)
+    const row = this.get<{
+      scope_account: string
+      conversation_id: string | null
+    }>(
       'SELECT scope_account, conversation_id FROM issued_mailbox WHERE local_part = ?',
-      canonical
-    );
-    return row && {
-      scopeAccount: row.scope_account,
-      ...(row.conversation_id ? { conversationId: row.conversation_id } : {}),
-    };
+      canonical,
+    )
+    return (
+      row && {
+        scopeAccount: row.scope_account,
+        ...(row.conversation_id ? { conversationId: row.conversation_id } : {}),
+      }
+    )
   }
 
   /**
@@ -867,70 +952,101 @@ export class MailJournal {
    */
   issuedMailboxByWkdHash(
     hu: string,
-  ): { localPart: string; scopeAccount: string; conversationId?: string } | undefined {
-    const normalizedHu = typeof hu === 'string' ? hu.trim().toLowerCase() : '';
-    if (!isValidWkdHash(normalizedHu)) return undefined;
-    const rows = this.all<{ local_part: string; scope_account: string; conversation_id: string | null }>(
+  ):
+    | { localPart: string; scopeAccount: string; conversationId?: string }
+    | undefined {
+    const normalizedHu = typeof hu === 'string' ? hu.trim().toLowerCase() : ''
+    if (!isValidWkdHash(normalizedHu)) return undefined
+    const rows = this.all<{
+      local_part: string
+      scope_account: string
+      conversation_id: string | null
+    }>(
       'SELECT local_part, scope_account, conversation_id FROM issued_mailbox ORDER BY created_at ASC, local_part ASC',
-    );
+    )
     for (const row of rows) {
       if (wkdHashLocalPart(row.local_part) === normalizedHu) {
         return {
           localPart: row.local_part,
           scopeAccount: row.scope_account,
-          ...(row.conversation_id ? { conversationId: row.conversation_id } : {}),
-        };
+          ...(row.conversation_id
+            ? { conversationId: row.conversation_id }
+            : {}),
+        }
       }
       if (wkdHashLocalPart(row.scope_account) === normalizedHu) {
         return {
           localPart: row.scope_account,
           scopeAccount: row.scope_account,
-        };
+        }
       }
       if (wkdHashLocalPart(`u.${row.scope_account}`) === normalizedHu) {
         return {
           localPart: `u.${row.scope_account}`,
           scopeAccount: row.scope_account,
-        };
+        }
       }
     }
-    return undefined;
+    return undefined
   }
 
   /** Explicit, immutable issuance. Repeating the same assignment is safe; changing its owner is refused. */
-  issueMailbox(input: { localPart: string; scopeAccount: string; conversationId?: string }): void {
-    const localPart = requireMailboxLocalPart(input.localPart);
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-    const conversation = input.conversationId === undefined
-      ? null
-      : requireMatch('conversationId', input.conversationId, FRANK_ID);
+  issueMailbox(input: {
+    localPart: string
+    scopeAccount: string
+    conversationId?: string
+  }): void {
+    const localPart = requireMailboxLocalPart(input.localPart)
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
+    const conversation =
+      input.conversationId === undefined
+        ? null
+        : requireMatch('conversationId', input.conversationId, FRANK_ID)
     this.ledger.atomic(() => {
-      const existing = this.get<{ scope_account: string; conversation_id: string | null }>(
+      const existing = this.get<{
+        scope_account: string
+        conversation_id: string | null
+      }>(
         'SELECT scope_account, conversation_id FROM issued_mailbox WHERE local_part = ?',
-        localPart
-      );
+        localPart,
+      )
       if (existing) {
-        if (existing.scope_account !== scope || existing.conversation_id !== conversation) {
-          throw new MailJournalStateError('Mailbox local part is already issued to another owner or conversation');
+        if (
+          existing.scope_account !== scope ||
+          existing.conversation_id !== conversation
+        ) {
+          throw new MailJournalStateError(
+            'Mailbox local part is already issued to another owner or conversation',
+          )
         }
-        return;
+        return
       }
       this.run(
         'INSERT INTO issued_mailbox (local_part, scope_account, conversation_id, created_at) VALUES (?, ?, ?, ?)',
-        localPart, scope, conversation, this.now()
-      );
-    });
+        localPart,
+        scope,
+        conversation,
+        this.now(),
+      )
+    })
   }
 
-  findMailThread(scopeAccount: string, conversationId: string): MailThreadRecord | undefined {
-    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT);
-    requireMatch('conversationId', conversationId, FRANK_ID);
+  findMailThread(
+    scopeAccount: string,
+    conversationId: string,
+  ): MailThreadRecord | undefined {
+    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT)
+    requireMatch('conversationId', conversationId, FRANK_ID)
     const row = this.get<MailThreadRow>(
       'SELECT * FROM mail_thread WHERE scope_account = ? AND conversation_id = ?',
       scopeAccount,
-      conversationId
-    );
-    return row && toThread(row);
+      conversationId,
+    )
+    return row && toThread(row)
   }
 
   /**
@@ -939,35 +1055,49 @@ export class MailJournal {
    * (`rfc_message_id`, `frank_message_id`, or `frank.<conversationId>.<frankMessageId>`).
    */
   findConversationByThreadHeaders(input: {
-    readonly scopeAccount: string;
-    readonly inReplyTo?: string;
-    readonly references?: readonly string[];
+    readonly scopeAccount: string
+    readonly inReplyTo?: string
+    readonly references?: readonly string[]
   }): string | undefined {
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
     const inReplyTo =
-      input.inReplyTo === undefined ? undefined : parseMessageId(input.inReplyTo.trim());
+      input.inReplyTo === undefined
+        ? undefined
+        : parseMessageId(input.inReplyTo.trim())
     const references = (input.references ?? [])
-      .map((id) => (typeof id === 'string' ? parseMessageId(id.trim()) : undefined))
-      .filter((id): id is string => id !== undefined);
-    const parent = this.resolveParent(scope, inReplyTo, references);
-    return parent?.conversation_id;
+      .map(id =>
+        typeof id === 'string' ? parseMessageId(id.trim()) : undefined,
+      )
+      .filter((id): id is string => id !== undefined)
+    const parent = this.resolveParent(scope, inReplyTo, references)
+    return parent?.conversation_id
   }
 
   /**
    * The message stored under this mail key in this scope. Never returns another scope's row.
    */
-  findMailMessage(scopeAccount: string, mailKey: string): MailMessageRecord | undefined {
-    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT);
-    requireMatch('mailKey', mailKey, HEX_64);
-    const row = this.messageRow(scopeAccount, mailKey);
-    return row && toMessage(row);
+  findMailMessage(
+    scopeAccount: string,
+    mailKey: string,
+  ): MailMessageRecord | undefined {
+    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT)
+    requireMatch('mailKey', mailKey, HEX_64)
+    const row = this.messageRow(scopeAccount, mailKey)
+    return row && toMessage(row)
   }
 
-  findInboundEmail(scopeAccount: string, mailKey: string): InboundEmailRecord | undefined {
-    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT);
-    requireMatch('mailKey', mailKey, HEX_64);
-    const row = this.inboundEmailRow(scopeAccount, mailKey);
-    return row && toInboundEmail(row);
+  findInboundEmail(
+    scopeAccount: string,
+    mailKey: string,
+  ): InboundEmailRecord | undefined {
+    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT)
+    requireMatch('mailKey', mailKey, HEX_64)
+    const row = this.inboundEmailRow(scopeAccount, mailKey)
+    return row && toInboundEmail(row)
   }
 
   /**
@@ -975,45 +1105,64 @@ export class MailJournal {
    * is now: a purchase reads it to learn whether the mail is still `held`
    * (release it) or `expired` (add the credits, release nothing). One read.
    */
-  findInboundEmailByHeldMessage(heldMessageId: string): InboundEmailRecord | undefined {
-    requireHeldMessageId(heldMessageId);
-    const row = this.get<InboundEmailRow>('SELECT * FROM inbound_email WHERE held_message_id = ?', heldMessageId);
-    return row && toInboundEmail(row);
+  findInboundEmailByHeldMessage(
+    heldMessageId: string,
+  ): InboundEmailRecord | undefined {
+    requireHeldMessageId(heldMessageId)
+    const row = this.get<InboundEmailRow>(
+      'SELECT * FROM inbound_email WHERE held_message_id = ?',
+      heldMessageId,
+    )
+    return row && toInboundEmail(row)
   }
 
   /**
    * Resolves an inbound email by its 64-hex `mail_key` or `held_message_id` for the `/pay/:mailKey`
    * payment portal and `/onboard/claim/:claimToken` endpoint.
    */
-  findInboundEmailByKey(mailKeyOrHeldId: string): InboundEmailRecord | undefined {
-    const trimmed = typeof mailKeyOrHeldId === 'string' ? mailKeyOrHeldId.trim() : '';
-    if (!trimmed) return undefined;
+  findInboundEmailByKey(
+    mailKeyOrHeldId: string,
+  ): InboundEmailRecord | undefined {
+    const trimmed =
+      typeof mailKeyOrHeldId === 'string' ? mailKeyOrHeldId.trim() : ''
+    if (!trimmed) return undefined
     if (HEX_64.test(trimmed.toLowerCase())) {
       const byKey = this.get<InboundEmailRow>(
         'SELECT * FROM inbound_email WHERE mail_key = ? ORDER BY created_at DESC LIMIT 1',
         trimmed.toLowerCase(),
-      );
-      if (byKey) return toInboundEmail(byKey);
+      )
+      if (byKey) return toInboundEmail(byKey)
     }
     const byHeld = this.get<InboundEmailRow>(
       'SELECT * FROM inbound_email WHERE held_message_id = ? LIMIT 1',
       trimmed,
-    );
-    return byHeld && toInboundEmail(byHeld);
+    )
+    return byHeld && toInboundEmail(byHeld)
   }
 
   /** Sender history, not balance or a derived recipient cache, determines first admission. */
   hasInboundSender(senderEmail: string): boolean {
-    return Boolean(this.get<{ found: number }>(
-      'SELECT 1 AS found FROM inbound_email WHERE sender_email = ? LIMIT 1',
-      senderEmail.toLowerCase().trim(),
-    ));
+    return Boolean(
+      this.get<{ found: number }>(
+        'SELECT 1 AS found FROM inbound_email WHERE sender_email = ? LIMIT 1',
+        senderEmail.toLowerCase().trim(),
+      ),
+    )
   }
 
   /** Derived delivered-first-send view; no competing welcome or balance state is persisted here. */
-  listFirstDeliveredInboundEmails(limit = 100, afterSlotId = 0): Array<{ slotId: number; email: InboundEmailRecord }> {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000 ||
-        !Number.isSafeInteger(afterSlotId) || afterSlotId < 0) refuse('Invalid first-send page');
+  listFirstDeliveredInboundEmails(
+    limit = 100,
+    afterSlotId = 0,
+  ): Array<{ slotId: number; email: InboundEmailRecord }> {
+    if (
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 1000 ||
+      !Number.isSafeInteger(afterSlotId) ||
+      afterSlotId < 0
+    )
+      refuse('Invalid first-send page')
     return this.all<InboundEmailRow & { slot_id: number }>(
       `SELECT e.*, s.slot_id FROM inbound_email e JOIN frank_send s
          ON s.source_kind = 'inbound_email' AND s.source_key = e.scope_account || ':' || e.mail_key
@@ -1021,105 +1170,141 @@ export class MailJournal {
          SELECT 1 FROM inbound_email prior JOIN frank_send ps
            ON ps.source_kind = 'inbound_email' AND ps.source_key = prior.scope_account || ':' || prior.mail_key
          WHERE prior.sender_email = e.sender_email AND ps.slot_id < s.slot_id)
-       ORDER BY s.slot_id LIMIT ?`, afterSlotId, limit,
-    ).map((row) => ({ slotId: row.slot_id, email: toInboundEmail(row) }));
+       ORDER BY s.slot_id LIMIT ?`,
+      afterSlotId,
+      limit,
+    ).map(row => ({ slotId: row.slot_id, email: toInboundEmail(row) }))
   }
 
   isInboundEmailDelivered(email: InboundEmailRecord): boolean {
-    return this.slotBySource('inbound_email', `${email.scopeAccount}:${email.mailKey}`)?.state === 'delivered';
+    return (
+      this.slotBySource(
+        'inbound_email',
+        `${email.scopeAccount}:${email.mailKey}`,
+      )?.state === 'delivered'
+    )
   }
 
   /** Bounded, stable page for a host to revisit authenticated mail after credit arrives. */
-  listHeldInboundEmails(limit = 100, after?: { scopeAccount: string; mailKey: string }): InboundEmailRecord[] {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) refuse('limit: not an integer from 1 to 1000');
-    const scope = after === undefined ? '' : requireMatch('after.scopeAccount', after.scopeAccount, SCOPE_ACCOUNT);
-    const key = after === undefined ? '' : requireMatch('after.mailKey', after.mailKey, HEX_64);
+  listHeldInboundEmails(
+    limit = 100,
+    after?: { scopeAccount: string; mailKey: string },
+  ): InboundEmailRecord[] {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
+      refuse('limit: not an integer from 1 to 1000')
+    const scope =
+      after === undefined
+        ? ''
+        : requireMatch('after.scopeAccount', after.scopeAccount, SCOPE_ACCOUNT)
+    const key =
+      after === undefined
+        ? ''
+        : requireMatch('after.mailKey', after.mailKey, HEX_64)
     return this.all<InboundEmailRow>(
       `SELECT * FROM inbound_email WHERE disposition = 'held' AND expires_at > ?
          AND (scope_account > ? OR (scope_account = ? AND mail_key > ?))
        ORDER BY scope_account, mail_key LIMIT ?`,
-      this.now(), scope, scope, key, limit
-    ).map(toInboundEmail);
+      this.now(),
+      scope,
+      scope,
+      key,
+      limit,
+    ).map(toInboundEmail)
   }
 
   /** One atomic credit debit and original-slot creation for a previously held mail. */
-  releaseHeldInboundEmail(input: Omit<RelayInboundEmailInput, 'stampValue'>): RelayInboundEmailResult | undefined {
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-    const key = requireMatch('mailKey', input.mailKey, HEX_64);
+  releaseHeldInboundEmail(
+    input: Omit<RelayInboundEmailInput, 'stampValue'>,
+  ): RelayInboundEmailResult | undefined {
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
+    const key = requireMatch('mailKey', input.mailKey, HEX_64)
     return this.ledger.atomic(() => {
-      const row = this.inboundEmailRow(scope, key);
-      if (!row || row.disposition !== 'held') return undefined;
+      const row = this.inboundEmailRow(scope, key)
+      if (!row || row.disposition !== 'held') return undefined
       if (row.expires_at === null || row.expires_at <= this.now()) {
-        this.expireHeldRow(row);
-        return undefined;
+        this.expireHeldRow(row)
+        return undefined
       }
-      if (!this.ledger.consumeCredit(row.sender_email, scope)) return undefined;
-      return this.relayInboundEmail({ ...input, stampValue: row.stamp_value });
-    });
+      if (!this.ledger.consumeCredit(row.sender_email, scope)) return undefined
+      return this.relayInboundEmail({ ...input, stampValue: row.stamp_value })
+    })
   }
 
   findFrankInbound(payloadDigest: string): FrankInboundRecord | undefined {
-    requireMatch('payloadDigest', payloadDigest, HEX_64);
-    const row = this.frankInboundRow(payloadDigest);
-    return row && toFrankInbound(row);
+    requireMatch('payloadDigest', payloadDigest, HEX_64)
+    const row = this.frankInboundRow(payloadDigest)
+    return row && toFrankInbound(row)
   }
 
   findFrankSend(slotId: number): FrankSendRecord | undefined {
-    const row = this.get<FrankSendRow>('SELECT * FROM frank_send WHERE slot_id = ?', slotId);
-    return row && toSlot(row);
+    const row = this.get<FrankSendRow>(
+      'SELECT * FROM frank_send WHERE slot_id = ?',
+      slotId,
+    )
+    return row && toSlot(row)
   }
 
   findOutboundJob(jobId: number): OutboundJobRecord | undefined {
-    const row = this.get<OutboundJobJoinedRow>(`${JOB_SELECT} WHERE j.job_id = ?`, jobId);
-    return row && toJob(row);
+    const row = this.get<OutboundJobJoinedRow>(
+      `${JOB_SELECT} WHERE j.job_id = ?`,
+      jobId,
+    )
+    return row && toJob(row)
   }
 
   /** Slots not yet delivered and not held: the backlog the intake stage bounds. */
   countWaitingFrankSends(): number {
     return this.get<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM frank_send WHERE state IN ('staged', 'sending', 'linked')"
-    )!.n;
+      "SELECT COUNT(*) AS n FROM frank_send WHERE state IN ('staged', 'sending', 'linked')",
+    )!.n
   }
 
   /** Pending send slots in stable order for a host recovery pass. Never mutates them. */
   listUnfinishedFrankSends(limit = 100, afterSlotId = 0): FrankSendRecord[] {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
-      refuse('limit: not an integer from 1 to 1000');
+      refuse('limit: not an integer from 1 to 1000')
     }
     if (!Number.isSafeInteger(afterSlotId) || afterSlotId < 0) {
-      refuse('afterSlotId: not a non-negative integer');
+      refuse('afterSlotId: not a non-negative integer')
     }
     return this.all<FrankSendRow>(
       "SELECT * FROM frank_send WHERE state IN ('staged', 'sending', 'linked') AND slot_id > ? ORDER BY slot_id LIMIT ?",
       afterSlotId,
-      limit
-    ).map(toSlot);
+      limit,
+    ).map(toSlot)
   }
 
   /** Conversations a Frank user opened in this scope at or after `sinceMs`: the quota's count. */
   countFrankRootsSince(scopeAccount: string, sinceMs: number): number {
-    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT);
-    requireTime('sinceMs', sinceMs);
+    requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT)
+    requireTime('sinceMs', sinceMs)
     return this.get<{ n: number }>(
       "SELECT COUNT(*) AS n FROM mail_thread WHERE scope_account = ? AND origin = 'frank' AND created_at >= ?",
       scopeAccount,
-      sinceMs
-    )!.n;
+      sinceMs,
+    )!.n
   }
 
   countOutboundJobs(state: OutboundJobState): number {
-    return this.get<{ n: number }>('SELECT COUNT(*) AS n FROM outbound_job WHERE state = ?', state)!.n;
+    return this.get<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM outbound_job WHERE state = ?',
+      state,
+    )!.n
   }
 
   /** Pending jobs due at `nowMs`, oldest due first. */
   listDueOutboundJobs(nowMs: number, limit: number): OutboundJobRecord[] {
-    requireTime('nowMs', nowMs);
-    requireTime('limit', limit);
+    requireTime('nowMs', nowMs)
+    requireTime('limit', limit)
     return this.all<OutboundJobJoinedRow>(
       `${JOB_SELECT} WHERE j.state = 'pending' AND j.next_attempt_at <= ? ORDER BY j.next_attempt_at, j.job_id LIMIT ?`,
       nowMs,
-      limit
-    ).map(toJob);
+      limit,
+    ).map(toJob)
   }
 
   // -------------------------------------------------------------------------
@@ -1149,47 +1334,77 @@ export class MailJournal {
    *    link, and its original `created_at`.
    */
   admitInboundEmail(input: AdmitInboundEmailInput): AdmitInboundEmailResult {
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64);
-    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL);
-    const mailboxLocalPart = input.mailboxLocalPart === undefined ? null
-      : requireMatch('mailboxLocalPart', input.mailboxLocalPart, /^(?:[a-z0-9][a-z0-9_-]{2,31}|(?:u\.)?0x[0-9a-f]{40})$/);
-    const conversationId = input.conversationId === undefined ? null
-      : requireMatch('conversationId', input.conversationId, FRANK_ID);
-    const echoMailKey = input.echoMailKey === undefined ? mailKey
-      : requireMatch('echoMailKey', input.echoMailKey, HEX_64);
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
+    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64)
+    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL)
+    const mailboxLocalPart =
+      input.mailboxLocalPart === undefined
+        ? null
+        : requireMatch(
+            'mailboxLocalPart',
+            input.mailboxLocalPart,
+            /^(?:[a-z0-9][a-z0-9_-]{2,31}|(?:u\.)?0x[0-9a-f]{40})$/,
+          )
+    const conversationId =
+      input.conversationId === undefined
+        ? null
+        : requireMatch('conversationId', input.conversationId, FRANK_ID)
+    const echoMailKey =
+      input.echoMailKey === undefined
+        ? mailKey
+        : requireMatch('echoMailKey', input.echoMailKey, HEX_64)
     const header =
-      input.messageIdHeader === undefined ? undefined : requireRfcId('messageIdHeader', input.messageIdHeader);
+      input.messageIdHeader === undefined
+        ? undefined
+        : requireRfcId('messageIdHeader', input.messageIdHeader)
     const rfcId =
-      header === undefined || this.isReservedMessageId(header) ? this.noMessageIdFor(mailKey) : header;
-    const sender = requireAddress('senderEmail', input.senderEmail);
-    const dataSha256 = requireMatch('dataSha256', input.dataSha256, HEX_64);
+      header === undefined || this.isReservedMessageId(header)
+        ? this.noMessageIdFor(mailKey)
+        : header
+    const sender = requireAddress('senderEmail', input.senderEmail)
+    const dataSha256 = requireMatch('dataSha256', input.dataSha256, HEX_64)
     if (requireStoredBytes('raw', input.raw) !== dataSha256) {
-      refuse('raw: the bytes or blob key do not match dataSha256');
+      refuse('raw: the bytes or blob key do not match dataSha256')
     }
 
     return this.ledger.atomic((): AdmitInboundEmailResult => {
-      const now = this.now();
-      let stored = this.inboundEmailRow(scope, mailKey);
-      if (stored && stored.disposition === 'held' && stored.expires_at !== null && stored.expires_at <= now) {
-        this.expireHeldRow(stored);
-        stored = this.inboundEmailRow(scope, mailKey);
+      const now = this.now()
+      let stored = this.inboundEmailRow(scope, mailKey)
+      if (
+        stored &&
+        stored.disposition === 'held' &&
+        stored.expires_at !== null &&
+        stored.expires_at <= now
+      ) {
+        this.expireHeldRow(stored)
+        stored = this.inboundEmailRow(scope, mailKey)
       }
 
-      if (stored && (stored.mailbox_local_part !== mailboxLocalPart || stored.conversation_id !== conversationId))
-        throw new MailJournalStateError('Inbound delivery key has a different mailbox assignment');
-      if (stored && stored.disposition !== 'expired') return { kind: 'duplicate', email: toInboundEmail(stored) };
+      if (
+        stored &&
+        (stored.mailbox_local_part !== mailboxLocalPart ||
+          stored.conversation_id !== conversationId)
+      )
+        throw new MailJournalStateError(
+          'Inbound delivery key has a different mailbox assignment',
+        )
+      if (stored && stored.disposition !== 'expired')
+        return { kind: 'duplicate', email: toInboundEmail(stored) }
 
       // Mail key against mail key. An outbound row's item key is never consulted here.
       const echo =
         this.get<{ n: number }>(
           "SELECT 1 AS n FROM mail_message WHERE scope_account = ? AND mail_key = ? AND direction = 'frank_to_email' LIMIT 1",
           scope,
-          echoMailKey
-        ) !== undefined;
+          echoMailKey,
+        ) !== undefined
 
-      const disposition = echo ? 'echo' : 'held';
-      const expiresAt = echo ? null : now + INBOUND_HOLD_TTL_MS;
+      const disposition = echo ? 'echo' : 'held'
+      const expiresAt = echo ? null : now + INBOUND_HOLD_TTL_MS
       if (stored) {
         this.run(
           `UPDATE inbound_email
@@ -1204,8 +1419,8 @@ export class MailJournal {
           disposition,
           expiresAt,
           scope,
-          mailKey
-        );
+          mailKey,
+        )
       } else {
         this.run(
           `INSERT INTO inbound_email
@@ -1222,13 +1437,15 @@ export class MailJournal {
           encodeStoredBytes(input.raw),
           disposition,
           expiresAt,
-          now
-        );
+          now,
+        )
       }
-      const email = toInboundEmail(this.inboundEmailRow(scope, mailKey)!);
-      const revived = stored !== undefined;
-      return echo ? { kind: 'echo', email, revived } : { kind: 'admitted', email, revived };
-    });
+      const email = toInboundEmail(this.inboundEmailRow(scope, mailKey)!)
+      const revived = stored !== undefined
+      return echo
+        ? { kind: 'echo', email, revived }
+        : { kind: 'admitted', email, revived }
+    })
   }
 
   /**
@@ -1241,19 +1458,24 @@ export class MailJournal {
    * relayed mail can expire.
    */
   expireInboundEmails(limit: number): { expired: number; more: boolean } {
-    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
-      refuse('limit: not an integer from 1 to 1000');
+    if (
+      typeof limit !== 'number' ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 1000
+    ) {
+      refuse('limit: not an integer from 1 to 1000')
     }
     return this.ledger.atomic(() => {
       const due = this.all<InboundEmailRow>(
         "SELECT * FROM inbound_email WHERE disposition = 'held' AND expires_at <= ? ORDER BY expires_at, rowid LIMIT ?",
         this.now(),
-        limit + 1
-      );
-      const batch = due.slice(0, limit);
-      for (const row of batch) this.expireHeldRow(row);
-      return { expired: batch.length, more: due.length > limit };
-    });
+        limit + 1,
+      )
+      const batch = due.slice(0, limit)
+      for (const row of batch) this.expireHeldRow(row)
+      return { expired: batch.length, more: due.length > limit }
+    })
   }
 
   /**
@@ -1262,30 +1484,44 @@ export class MailJournal {
    * ID, a mail that is not `held`, or an ID another mail is linked to (now or
    * before it expired) is refused: one purchase must release one mail.
    */
-  holdInboundEmail(scopeAccount: string, mailKey: string, heldMessageId: string): InboundEmailRecord {
-    const scope = requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT);
-    requireMatch('mailKey', mailKey, HEX_64);
-    requireHeldMessageId(heldMessageId);
+  holdInboundEmail(
+    scopeAccount: string,
+    mailKey: string,
+    heldMessageId: string,
+  ): InboundEmailRecord {
+    const scope = requireMatch('scopeAccount', scopeAccount, SCOPE_ACCOUNT)
+    requireMatch('mailKey', mailKey, HEX_64)
+    requireHeldMessageId(heldMessageId)
     return this.ledger.atomic(() => {
-      const row = this.inboundEmailRow(scope, mailKey);
-      if (!row) throw new MailJournalStateError('No inbound email with this scope and mail key');
-      if (row.held_message_id === heldMessageId) return toInboundEmail(row);
+      const row = this.inboundEmailRow(scope, mailKey)
+      if (!row)
+        throw new MailJournalStateError(
+          'No inbound email with this scope and mail key',
+        )
+      if (row.held_message_id === heldMessageId) return toInboundEmail(row)
       if (row.disposition !== 'held' || row.held_message_id !== null) {
         throw new MailJournalStateError(
-          `Inbound email is ${row.disposition}${row.held_message_id === null ? '' : ' under another held message'}; not changed`
-        );
+          `Inbound email is ${row.disposition}${row.held_message_id === null ? '' : ' under another held message'}; not changed`,
+        )
       }
-      if (this.get('SELECT 1 AS n FROM inbound_email WHERE held_message_id = ?', heldMessageId)) {
-        throw new MailJournalStateError('Another inbound email is linked to this held message; not changed');
+      if (
+        this.get(
+          'SELECT 1 AS n FROM inbound_email WHERE held_message_id = ?',
+          heldMessageId,
+        )
+      ) {
+        throw new MailJournalStateError(
+          'Another inbound email is linked to this held message; not changed',
+        )
       }
       this.run(
         'UPDATE inbound_email SET held_message_id = ? WHERE scope_account = ? AND mail_key = ?',
         heldMessageId,
         scope,
-        mailKey
-      );
-      return toInboundEmail(this.inboundEmailRow(scope, mailKey)!);
-    });
+        mailKey,
+      )
+      return toInboundEmail(this.inboundEmailRow(scope, mailKey)!)
+    })
   }
 
   /**
@@ -1303,51 +1539,85 @@ export class MailJournal {
    *   not the clock: a mail still `held` is relayed whatever its `expires_at`.
    */
   relayInboundEmail(input: RelayInboundEmailInput): RelayInboundEmailResult {
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64);
-    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL);
-    const issuedConversationId = input.conversationId === undefined
-      ? undefined : requireMatch('conversationId', input.conversationId, FRANK_ID);
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
+    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64)
+    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL)
+    const issuedConversationId =
+      input.conversationId === undefined
+        ? undefined
+        : requireMatch('conversationId', input.conversationId, FRANK_ID)
     const inReplyTo =
-      input.inReplyTo === undefined ? undefined : requireRfcId('inReplyTo', input.inReplyTo);
-    const references = (input.references ?? []).map((id, i) => requireRfcId(`references[${i}]`, id));
-    const sourceKey = `${scope}:${mailKey}`;
+      input.inReplyTo === undefined
+        ? undefined
+        : requireRfcId('inReplyTo', input.inReplyTo)
+    const references = (input.references ?? []).map((id, i) =>
+      requireRfcId(`references[${i}]`, id),
+    )
+    const sourceKey = `${scope}:${mailKey}`
 
     return this.ledger.atomic((): RelayInboundEmailResult => {
-      const email = this.inboundEmailRow(scope, mailKey);
-      if (!email) throw new MailJournalStateError('No inbound email with this scope and mail key');
+      const email = this.inboundEmailRow(scope, mailKey)
+      if (!email)
+        throw new MailJournalStateError(
+          'No inbound email with this scope and mail key',
+        )
       if (stampValue !== email.stamp_value)
-        throw new MailJournalStateError('Inbound send stamp differs from admitted intent');
-      if (issuedConversationId && email.conversation_id && issuedConversationId !== email.conversation_id)
-        throw new MailJournalStateError('Issued mailbox conversation differs from stored inbound email');
+        throw new MailJournalStateError(
+          'Inbound send stamp differs from admitted intent',
+        )
+      if (
+        issuedConversationId &&
+        email.conversation_id &&
+        issuedConversationId !== email.conversation_id
+      )
+        throw new MailJournalStateError(
+          'Issued mailbox conversation differs from stored inbound email',
+        )
 
-      const existing = this.slotBySource('inbound_email', sourceKey);
+      const existing = this.slotBySource('inbound_email', sourceKey)
       if (existing) {
-        const message = this.messageRow(scope, mailKey);
-        if (!message || message.direction !== 'email_to_frank' || message.frank_message_id !== existing.frank_message_id) {
-          throw new MailJournalStateError('Send slot has no mail_message row');
+        const message = this.messageRow(scope, mailKey)
+        if (
+          !message ||
+          message.direction !== 'email_to_frank' ||
+          message.frank_message_id !== existing.frank_message_id
+        ) {
+          throw new MailJournalStateError('Send slot has no mail_message row')
         }
         return {
           created: false,
           email: toInboundEmail(email),
           slot: toSlot(existing),
           message: toMessage(message),
-        };
+        }
       }
       if (email.disposition !== 'held') {
-        throw new MailJournalStateError(`Inbound email is ${email.disposition}; it cannot be relayed`);
+        throw new MailJournalStateError(
+          `Inbound email is ${email.disposition}; it cannot be relayed`,
+        )
       }
       if (this.messageRow(scope, mailKey)) {
-        throw new MailJournalStateError('Another message is stored under this mail key in this scope');
+        throw new MailJournalStateError(
+          'Another message is stored under this mail key in this scope',
+        )
       }
 
-      const resolvedParent = this.resolveParent(scope, inReplyTo, references);
-      const assignedConversationId = email.conversation_id ?? issuedConversationId;
-      const parent = assignedConversationId && resolvedParent?.conversation_id !== assignedConversationId
-        ? undefined : resolvedParent;
-      const frankMessageId = randomFrankId();
-      const conversationId = assignedConversationId ?? parent?.conversation_id ?? frankMessageId;
-      const now = this.now();
+      const resolvedParent = this.resolveParent(scope, inReplyTo, references)
+      const assignedConversationId =
+        email.conversation_id ?? issuedConversationId
+      const parent =
+        assignedConversationId &&
+        resolvedParent?.conversation_id !== assignedConversationId
+          ? undefined
+          : resolvedParent
+      const frankMessageId = randomFrankId()
+      const conversationId =
+        assignedConversationId ?? parent?.conversation_id ?? frankMessageId
+      const now = this.now()
 
       this.run(
         `INSERT INTO frank_send
@@ -1358,8 +1628,8 @@ export class MailJournal {
         scope,
         conversationId,
         stampValue,
-        now
-      );
+        now,
+      )
       this.insertMessage({
         scope_account: scope,
         mail_key: mailKey,
@@ -1371,29 +1641,35 @@ export class MailJournal {
         direction: 'email_to_frank',
         in_reply_to: inReplyTo ?? null,
         created_at: now,
-      });
-      if (!this.get('SELECT 1 AS n FROM mail_thread WHERE scope_account = ? AND conversation_id = ?', scope, conversationId)) {
+      })
+      if (
+        !this.get(
+          'SELECT 1 AS n FROM mail_thread WHERE scope_account = ? AND conversation_id = ?',
+          scope,
+          conversationId,
+        )
+      ) {
         this.run(
           "INSERT INTO mail_thread (scope_account, conversation_id, origin, created_at) VALUES (?, ?, 'email', ?)",
           scope,
           conversationId,
-          now
-        );
+          now,
+        )
       }
       this.run(
         'UPDATE inbound_email SET disposition = ?, expires_at = NULL WHERE scope_account = ? AND mail_key = ?',
         email.held_message_id === null ? 'relay' : 'released',
         scope,
-        mailKey
-      );
+        mailKey,
+      )
 
       return {
         created: true,
         email: toInboundEmail(this.inboundEmailRow(scope, mailKey)!),
         slot: toSlot(this.slotBySource('inbound_email', sourceKey)!),
         message: toMessage(this.messageRow(scope, mailKey)!),
-      };
-    });
+      }
+    })
   }
 
   // -------------------------------------------------------------------------
@@ -1421,34 +1697,44 @@ export class MailJournal {
    * records such a message as `rejected`.
    */
   recordFrankMessage(input: RecordFrankMessageInput): RecordFrankMessageResult {
-    const digest = requireMatch('payloadDigest', input.payloadDigest, HEX_64);
-    const receivedTime = requireTime('receivedTimeMs', input.receivedTimeMs);
-    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL);
+    const digest = requireMatch('payloadDigest', input.payloadDigest, HEX_64)
+    const receivedTime = requireTime('receivedTimeMs', input.receivedTimeMs)
+    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL)
 
     if (input.outcome !== 'bridged') {
       const scope =
         input.scopeAccount === undefined
           ? null
-          : requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-      let frankMessageId: string | null = null;
-      let conversationId: string | null = null;
-      let reason: string | null = null;
+          : requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT)
+      let frankMessageId: string | null = null
+      let conversationId: string | null = null
+      let reason: string | null = null
       if (input.outcome === 'rejected') {
-        if (!FRANK_INBOUND_REJECT_REASONS.includes(input.reason)) refuse('reason: not a known rejection reason');
-        reason = input.reason;
+        if (!FRANK_INBOUND_REJECT_REASONS.includes(input.reason))
+          refuse('reason: not a known rejection reason')
+        reason = input.reason
         if (input.frankMessageId !== undefined) {
-          frankMessageId = requireMatch('frankMessageId', input.frankMessageId, FRANK_ID);
+          frankMessageId = requireMatch(
+            'frankMessageId',
+            input.frankMessageId,
+            FRANK_ID,
+          )
         }
         if (input.conversationId !== undefined) {
-          conversationId = requireMatch('conversationId', input.conversationId, FRANK_ID);
+          conversationId = requireMatch(
+            'conversationId',
+            input.conversationId,
+            FRANK_ID,
+          )
         }
       } else if (input.outcome !== 'quarantined') {
-        refuse('outcome: not bridged, rejected or quarantined');
+        refuse('outcome: not bridged, rejected or quarantined')
       }
-      const outcome = input.outcome;
+      const outcome = input.outcome
       return this.ledger.atomic((): RecordFrankMessageResult => {
-        const stored = this.frankInboundRow(digest);
-        if (stored) return { kind: 'duplicate', inbound: toFrankInbound(stored) };
+        const stored = this.frankInboundRow(digest)
+        if (stored)
+          return { kind: 'duplicate', inbound: toFrankInbound(stored) }
         this.insertFrankInbound({
           payload_digest: digest,
           scope_account: scope,
@@ -1460,37 +1746,59 @@ export class MailJournal {
           spent: '0',
           disposition: outcome,
           reason,
-        });
-        return { kind: outcome, inbound: toFrankInbound(this.frankInboundRow(digest)!) };
-      });
+        })
+        return {
+          kind: outcome,
+          inbound: toFrankInbound(this.frankInboundRow(digest)!),
+        }
+      })
     }
 
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-    const frankMessageId = requireMatch('frankMessageId', input.frankMessageId, FRANK_ID);
-    const conversationId = requireMatch('conversationId', input.conversationId, FRANK_ID);
-    const rfcId = requireRfcId('rfcMessageId', input.rfcMessageId);
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
+    const frankMessageId = requireMatch(
+      'frankMessageId',
+      input.frankMessageId,
+      FRANK_ID,
+    )
+    const conversationId = requireMatch(
+      'conversationId',
+      input.conversationId,
+      FRANK_ID,
+    )
+    const rfcId = requireRfcId('rfcMessageId', input.rfcMessageId)
     if (this.isReservedMessageId(rfcId)) {
-      refuse('rfcMessageId: it is in a namespace reserved for identifiers this gateway generates');
+      refuse(
+        'rfcMessageId: it is in a namespace reserved for identifiers this gateway generates',
+      )
     }
-    const itemKey = requireMatch('itemKey', input.itemKey, HEX_64);
-    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64);
+    const itemKey = requireMatch('itemKey', input.itemKey, HEX_64)
+    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64)
     const inReplyTo =
-      input.inReplyTo === undefined ? undefined : requireRfcId('inReplyTo', input.inReplyTo);
-    let unit = 0n;
-    let wanted = 0;
+      input.inReplyTo === undefined
+        ? undefined
+        : requireRfcId('inReplyTo', input.inReplyTo)
+    let unit = 0n
+    let wanted = 0
     if (input.replyAllowance !== undefined) {
-      unit = BigInt(requireMatch('replyAllowance.unit', input.replyAllowance.unit, DECIMAL));
-      wanted = input.replyAllowance.wanted;
-      if (unit <= 0n) refuse('replyAllowance.unit: must be positive');
-      if (!Number.isInteger(wanted) || wanted < 0 || wanted > 3) refuse('replyAllowance.wanted: not 0 to 3');
+      unit = BigInt(
+        requireMatch('replyAllowance.unit', input.replyAllowance.unit, DECIMAL),
+      )
+      wanted = input.replyAllowance.wanted
+      if (unit <= 0n) refuse('replyAllowance.unit: must be positive')
+      if (!Number.isInteger(wanted) || wanted < 0 || wanted > 3)
+        refuse('replyAllowance.wanted: not 0 to 3')
     }
 
     return this.ledger.atomic((): RecordFrankMessageResult => {
-      const stored = this.frankInboundRow(digest);
-      if (stored) return { kind: 'duplicate', inbound: toFrankInbound(stored) };
+      const stored = this.frankInboundRow(digest)
+      if (stored) return { kind: 'duplicate', inbound: toFrankInbound(stored) }
 
       // Item key against item key only. A row's mail key is never consulted here.
-      const first = this.messageRowByItemKey(scope, itemKey);
+      const first = this.messageRowByItemKey(scope, itemKey)
       if (first) {
         this.insertFrankInbound({
           payload_digest: digest,
@@ -1503,24 +1811,24 @@ export class MailJournal {
           spent: '0',
           disposition: 'resealed',
           reason: null,
-        });
+        })
         return {
           kind: 'same_message',
           inbound: toFrankInbound(this.frankInboundRow(digest)!),
           message: toMessage(first),
-        };
+        }
       }
 
       if (this.messageRow(scope, mailKey)) {
         throw new MailJournalStateError(
-          'A different message is stored under this mail key in this scope; nothing was written'
-        );
+          'A different message is stored under this mail key in this scope; nothing was written',
+        )
       }
 
-      const budget = BigInt(stampValue);
-      let covered = 0;
-      while (covered < wanted && unit * BigInt(covered + 1) <= budget) covered++;
-      const now = this.now();
+      const budget = BigInt(stampValue)
+      let covered = 0
+      while (covered < wanted && unit * BigInt(covered + 1) <= budget) covered++
+      const now = this.now()
 
       this.insertFrankInbound({
         payload_digest: digest,
@@ -1533,7 +1841,7 @@ export class MailJournal {
         spent: (unit * BigInt(covered)).toString(),
         disposition: 'bridged',
         reason: null,
-      });
+      })
       this.insertMessage({
         scope_account: scope,
         mail_key: mailKey,
@@ -1545,14 +1853,14 @@ export class MailJournal {
         direction: 'frank_to_email',
         in_reply_to: inReplyTo ?? null,
         created_at: now,
-      });
+      })
       const threadCreated =
         this.run(
           "INSERT OR IGNORE INTO mail_thread (scope_account, conversation_id, origin, created_at) VALUES (?, ?, 'frank', ?)",
           scope,
           conversationId,
-          now
-        ) === 1;
+          now,
+        ) === 1
 
       return {
         kind: 'bridged',
@@ -1560,8 +1868,8 @@ export class MailJournal {
         message: toMessage(this.messageRow(scope, mailKey)!),
         threadCreated,
         allowancesCovered: covered,
-      };
-    });
+      }
+    })
   }
 
   /**
@@ -1579,28 +1887,41 @@ export class MailJournal {
    * to the same recipient.
    */
   addOutboundJob(input: AddOutboundJobInput): AddOutboundJobResult {
-    const scope = requireMatch('scopeAccount', input.scopeAccount, SCOPE_ACCOUNT);
-    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64);
-    const recipient = requireAddress('recipientEmail', input.recipientEmail);
-    const senderLocalPart = requireMailboxLocalPart(input.senderLocalPart);
-    const digest = requireStoredBytes('signedRfc822', input.signedRfc822);
-    const nextAttemptAt = requireTime('nextAttemptAtMs', input.nextAttemptAtMs);
+    const scope = requireMatch(
+      'scopeAccount',
+      input.scopeAccount,
+      SCOPE_ACCOUNT,
+    )
+    const mailKey = requireMatch('mailKey', input.mailKey, HEX_64)
+    const recipient = requireAddress('recipientEmail', input.recipientEmail)
+    const senderLocalPart = requireMailboxLocalPart(input.senderLocalPart)
+    const digest = requireStoredBytes('signedRfc822', input.signedRfc822)
+    const nextAttemptAt = requireTime('nextAttemptAtMs', input.nextAttemptAtMs)
 
     return this.ledger.atomic((): AddOutboundJobResult => {
-      const message = this.messageRow(scope, mailKey);
+      const message = this.messageRow(scope, mailKey)
       if (message?.direction !== 'frank_to_email') {
-        throw new MailJournalStateError('No bridged message under this mail key in this scope');
+        throw new MailJournalStateError(
+          'No bridged message under this mail key in this scope',
+        )
       }
-      const issued = this.issuedMailbox(senderLocalPart);
-      if (issued?.scopeAccount !== scope || issued.conversationId !== message.conversation_id) {
-        throw new MailJournalStateError('Outbound sender must be an issued alias for this conversation');
+      const issued = this.issuedMailbox(senderLocalPart)
+      if (
+        issued?.scopeAccount !== scope ||
+        issued.conversationId !== message.conversation_id
+      ) {
+        throw new MailJournalStateError(
+          'Outbound sender must be an issued alias for this conversation',
+        )
       }
-      const key = [scope, mailKey, recipient] as const;
-      const select = `${JOB_SELECT} WHERE j.scope_account = ? AND j.mail_key = ? AND j.recipient_email = ?`;
-      const stored = this.get<OutboundJobJoinedRow>(select, ...key);
+      const key = [scope, mailKey, recipient] as const
+      const select = `${JOB_SELECT} WHERE j.scope_account = ? AND j.mail_key = ? AND j.recipient_email = ?`
+      const stored = this.get<OutboundJobJoinedRow>(select, ...key)
       if (stored) {
-        const same = storedDigest(stored.signed_rfc822) === digest && stored.sender_local_part === senderLocalPart;
-        return { kind: same ? 'existing' : 'key_taken', job: toJob(stored) };
+        const same =
+          storedDigest(stored.signed_rfc822) === digest &&
+          stored.sender_local_part === senderLocalPart
+        return { kind: same ? 'existing' : 'key_taken', job: toJob(stored) }
       }
       this.run(
         `INSERT INTO outbound_job
@@ -1612,46 +1933,68 @@ export class MailJournal {
         crypto.randomBytes(16).toString('hex'),
         encodeStoredBytes(input.signedRfc822),
         nextAttemptAt,
-        this.now()
-      );
-      return { kind: 'created', job: toJob(this.get<OutboundJobJoinedRow>(select, ...key)!) };
-    });
+        this.now(),
+      )
+      return {
+        kind: 'created',
+        job: toJob(this.get<OutboundJobJoinedRow>(select, ...key)!),
+      }
+    })
   }
 
   /** Persist the externally visible send attempt before handing bytes to any provider. */
   claimOutboundJob(jobId: number): OutboundJobRecord {
     return this.ledger.atomic(() => {
-      const job = this.jobRow(jobId);
+      const job = this.jobRow(jobId)
       if (job.state !== 'pending')
-        throw new MailJournalStateError(`Outbound job ${jobId} is ${job.state}; it cannot be claimed again`);
-      this.run("UPDATE outbound_job SET state = 'submitting', submission_started_at = ? WHERE job_id = ?", this.now(), job.job_id);
-      return toJob(this.jobRow(jobId));
-    });
+        throw new MailJournalStateError(
+          `Outbound job ${jobId} is ${job.state}; it cannot be claimed again`,
+        )
+      this.run(
+        "UPDATE outbound_job SET state = 'submitting', submission_started_at = ? WHERE job_id = ?",
+        this.now(),
+        job.job_id,
+      )
+      return toJob(this.jobRow(jobId))
+    })
   }
 
   /** `submitting` → `sent` after the provider confirms acceptance. */
   markOutboundJobSent(jobId: number): OutboundJobRecord {
-    return this.moveJob(jobId, 'sent', ['submitting'], (job) =>
-      this.run("UPDATE outbound_job SET state = 'sent', attempts = attempts + 1 WHERE job_id = ?", job.job_id)
-    );
+    return this.moveJob(jobId, 'sent', ['submitting'], job =>
+      this.run(
+        "UPDATE outbound_job SET state = 'sent', attempts = attempts + 1 WHERE job_id = ?",
+        job.job_id,
+      ),
+    )
   }
 
   /** Positive provider evidence settles an ambiguous SMTP attempt without resending it. */
-  confirmOutboundJobAccepted(jobId: number, providerEmailId: string): OutboundJobRecord {
-    const id = requireMatch('providerEmailId', providerEmailId, /^[a-zA-Z0-9-]{1,128}$/);
+  confirmOutboundJobAccepted(
+    jobId: number,
+    providerEmailId: string,
+  ): OutboundJobRecord {
+    const id = requireMatch(
+      'providerEmailId',
+      providerEmailId,
+      /^[a-zA-Z0-9-]{1,128}$/,
+    )
     return this.ledger.atomic(() => {
-      const job = this.jobRow(jobId);
+      const job = this.jobRow(jobId)
       if (job.state !== 'submitting' && job.state !== 'uncertain') {
-        if (job.state === 'sent' && job.provider_email_id === id) return toJob(job);
-        throw new MailJournalStateError(`Outbound job ${jobId} is ${job.state}; provider acceptance cannot change it`);
+        if (job.state === 'sent' && job.provider_email_id === id)
+          return toJob(job)
+        throw new MailJournalStateError(
+          `Outbound job ${jobId} is ${job.state}; provider acceptance cannot change it`,
+        )
       }
       this.run(
         "UPDATE outbound_job SET state = 'sent', provider_email_id = ?, attempts = CASE WHEN state = 'submitting' THEN attempts + 1 ELSE attempts END WHERE job_id = ?",
         id,
-        jobId
-      );
-      return toJob(this.jobRow(jobId));
-    });
+        jobId,
+      )
+      return toJob(this.jobRow(jobId))
+    })
   }
 
   /**
@@ -1659,48 +2002,62 @@ export class MailJournal {
    * time and the error. One transaction. Not repeat-safe by itself: each call
    * is one attempt.
    */
-  deferOutboundJob(jobId: number, nextAttemptAtMs: number, error: string): OutboundJobRecord {
-    requireTime('nextAttemptAtMs', nextAttemptAtMs);
+  deferOutboundJob(
+    jobId: number,
+    nextAttemptAtMs: number,
+    error: string,
+  ): OutboundJobRecord {
+    requireTime('nextAttemptAtMs', nextAttemptAtMs)
     return this.ledger.atomic(() => {
-      const job = this.jobRow(jobId);
+      const job = this.jobRow(jobId)
       if (job.state !== 'submitting') {
-        throw new MailJournalStateError(`Outbound job ${jobId} is ${job.state}; not changed`);
+        throw new MailJournalStateError(
+          `Outbound job ${jobId} is ${job.state}; not changed`,
+        )
       }
       this.run(
         "UPDATE outbound_job SET state = 'pending', attempts = attempts + 1, next_attempt_at = ?, last_error = ?, submission_started_at = NULL WHERE job_id = ?",
         nextAttemptAtMs,
         String(error),
-        jobId
-      );
-      return toJob(this.jobRow(jobId));
-    });
+        jobId,
+      )
+      return toJob(this.jobRow(jobId))
+    })
   }
 
   /** `submitting` → `failed` after explicit permanent provider rejection. */
   markOutboundJobFailed(jobId: number, error: string): OutboundJobRecord {
-    return this.moveJob(jobId, 'failed', ['submitting'], (job) =>
+    return this.moveJob(jobId, 'failed', ['submitting'], job =>
       this.run(
         "UPDATE outbound_job SET state = 'failed', attempts = attempts + 1, last_error = ? WHERE job_id = ?",
         String(error),
-        job.job_id
-      )
-    );
+        job.job_id,
+      ),
+    )
   }
 
   /** Ambiguous outcome: never automatically retry this job, even after a restart. */
   markOutboundJobUncertain(jobId: number, error: string): OutboundJobRecord {
-    return this.moveJob(jobId, 'uncertain', ['submitting'], (job) =>
-      this.run("UPDATE outbound_job SET state = 'uncertain', attempts = attempts + 1, last_error = ? WHERE job_id = ?", String(error), job.job_id)
-    );
+    return this.moveJob(jobId, 'uncertain', ['submitting'], job =>
+      this.run(
+        "UPDATE outbound_job SET state = 'uncertain', attempts = attempts + 1, last_error = ? WHERE job_id = ?",
+        String(error),
+        job.job_id,
+      ),
+    )
   }
 
   /** Operator reconciliation queue; `submitting` includes crashes during provider calls. */
   listUncertainOutboundJobs(limit = 100, afterJobId = 0): OutboundJobRecord[] {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) refuse('limit: not an integer from 1 to 1000');
-    if (!Number.isSafeInteger(afterJobId) || afterJobId < 0) refuse('afterJobId: not a nonnegative integer');
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
+      refuse('limit: not an integer from 1 to 1000')
+    if (!Number.isSafeInteger(afterJobId) || afterJobId < 0)
+      refuse('afterJobId: not a nonnegative integer')
     return this.all<OutboundJobJoinedRow>(
-      `${JOB_SELECT} WHERE j.state IN ('submitting', 'uncertain') AND j.job_id > ? ORDER BY j.job_id LIMIT ?`, afterJobId, limit
-    ).map(toJob);
+      `${JOB_SELECT} WHERE j.state IN ('submitting', 'uncertain') AND j.job_id > ? ORDER BY j.job_id LIMIT ?`,
+      afterJobId,
+      limit,
+    ).map(toJob)
   }
 
   /**
@@ -1709,15 +2066,27 @@ export class MailJournal {
    * already `bounced` or `failed` is returned unchanged.
    */
   markOutboundJobBounced(bounceToken: string): OutboundJobRecord | undefined {
-    if (typeof bounceToken !== 'string' || !HEX_32.test(bounceToken)) return undefined;
+    if (typeof bounceToken !== 'string' || !HEX_32.test(bounceToken))
+      return undefined
     return this.ledger.atomic(() => {
-      const job = this.get<OutboundJobRow>('SELECT * FROM outbound_job WHERE bounce_token = ?', bounceToken);
-      if (!job) return undefined;
-      if (job.state === 'pending' || job.state === 'submitting' || job.state === 'uncertain' || job.state === 'sent') {
-        this.run("UPDATE outbound_job SET state = 'bounced' WHERE job_id = ?", job.job_id);
+      const job = this.get<OutboundJobRow>(
+        'SELECT * FROM outbound_job WHERE bounce_token = ?',
+        bounceToken,
+      )
+      if (!job) return undefined
+      if (
+        job.state === 'pending' ||
+        job.state === 'submitting' ||
+        job.state === 'uncertain' ||
+        job.state === 'sent'
+      ) {
+        this.run(
+          "UPDATE outbound_job SET state = 'bounced' WHERE job_id = ?",
+          job.job_id,
+        )
       }
-      return toJob(this.jobRow(job.job_id));
-    });
+      return toJob(this.jobRow(job.job_id))
+    })
   }
 
   // -------------------------------------------------------------------------
@@ -1746,68 +2115,100 @@ export class MailJournal {
    * - Otherwise the debit and the slot, together.
    */
   stageNotice(input: StageNoticeInput): StageNoticeResult {
-    const sourceKind: unknown = input?.sourceKind;
-    if (sourceKind !== 'bounce' && sourceKind !== 'reject') refuse('sourceKind: not a notice');
-    let jobId = 0;
-    let rejectedDigest = '';
+    const sourceKind: unknown = input?.sourceKind
+    if (sourceKind !== 'bounce' && sourceKind !== 'reject')
+      refuse('sourceKind: not a notice')
+    let jobId = 0
+    let rejectedDigest = ''
     if (input.sourceKind === 'bounce') {
-      if (typeof input.jobId !== 'number' || !Number.isSafeInteger(input.jobId) || input.jobId < 1) {
-        refuse('jobId: not a positive integer');
+      if (
+        typeof input.jobId !== 'number' ||
+        !Number.isSafeInteger(input.jobId) ||
+        input.jobId < 1
+      ) {
+        refuse('jobId: not a positive integer')
       }
-      jobId = input.jobId;
+      jobId = input.jobId
     } else {
-      rejectedDigest = requireMatch('payloadDigest', input.payloadDigest, HEX_64);
+      rejectedDigest = requireMatch(
+        'payloadDigest',
+        input.payloadDigest,
+        HEX_64,
+      )
     }
-    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL);
-    const unit = BigInt(requireMatch('unit', input.unit, DECIMAL));
-    if (unit <= 0n) refuse('unit: must be positive');
+    const stampValue = requireMatch('stampValue', input.stampValue, DECIMAL)
+    const unit = BigInt(requireMatch('unit', input.unit, DECIMAL))
+    if (unit <= 0n) refuse('unit: must be positive')
 
     return this.ledger.atomic((): StageNoticeResult => {
-      let sourceKey: string;
-      let scope: string;
-      let conversationId: string | null;
-      let cover: FrankInboundRow;
+      let sourceKey: string
+      let scope: string
+      let conversationId: string | null
+      let cover: FrankInboundRow
 
       if (input.sourceKind === 'bounce') {
-        const job = this.jobRow(jobId);
+        const job = this.jobRow(jobId)
         if (job.state !== 'failed' && job.state !== 'bounced') {
-          throw new MailJournalStateError(`Outbound job ${jobId} is ${job.state}; it has not failed, so it gets no notice`);
+          throw new MailJournalStateError(
+            `Outbound job ${jobId} is ${job.state}; it has not failed, so it gets no notice`,
+          )
         }
-        const message = this.messageRow(job.scope_account, job.mail_key);
-        if (message?.direction !== 'frank_to_email' || message.payload_digest === null) {
-          throw new MailJournalStateError(`Outbound job ${jobId} has no outbound message row`);
+        const message = this.messageRow(job.scope_account, job.mail_key)
+        if (
+          message?.direction !== 'frank_to_email' ||
+          message.payload_digest === null
+        ) {
+          throw new MailJournalStateError(
+            `Outbound job ${jobId} has no outbound message row`,
+          )
         }
-        const bridged = this.frankInboundRow(message.payload_digest);
-        if (bridged?.disposition !== 'bridged' || bridged.scope_account !== job.scope_account) {
-          throw new MailJournalStateError(`Outbound job ${jobId} has no bridged Frank message in its scope`);
+        const bridged = this.frankInboundRow(message.payload_digest)
+        if (
+          bridged?.disposition !== 'bridged' ||
+          bridged.scope_account !== job.scope_account
+        ) {
+          throw new MailJournalStateError(
+            `Outbound job ${jobId} has no bridged Frank message in its scope`,
+          )
         }
-        sourceKey = String(jobId);
-        scope = job.scope_account;
-        conversationId = message.conversation_id;
-        cover = bridged;
+        sourceKey = String(jobId)
+        scope = job.scope_account
+        conversationId = message.conversation_id
+        cover = bridged
       } else {
-        const rejected = this.frankInboundRow(rejectedDigest);
-        if (!rejected) throw new MailJournalStateError('No recorded Frank message with this payload digest');
+        const rejected = this.frankInboundRow(rejectedDigest)
+        if (!rejected)
+          throw new MailJournalStateError(
+            'No recorded Frank message with this payload digest',
+          )
         if (rejected.disposition !== 'rejected') {
-          throw new MailJournalStateError(`The Frank message is ${rejected.disposition}, not rejected; it gets no notice`);
+          throw new MailJournalStateError(
+            `The Frank message is ${rejected.disposition}, not rejected; it gets no notice`,
+          )
         }
         if (rejected.scope_account === null) {
-          throw new MailJournalStateError('The rejected Frank message has no scope, so there is nobody to notify');
+          throw new MailJournalStateError(
+            'The rejected Frank message has no scope, so there is nobody to notify',
+          )
         }
-        sourceKey = rejectedDigest;
-        scope = rejected.scope_account;
-        conversationId = rejected.conversation_id;
-        cover = rejected;
+        sourceKey = rejectedDigest
+        scope = rejected.scope_account
+        conversationId = rejected.conversation_id
+        cover = rejected
       }
 
-      const existing = this.slotBySource(input.sourceKind, sourceKey);
-      if (existing) return { kind: 'existing', slot: toSlot(existing) };
+      const existing = this.slotBySource(input.sourceKind, sourceKey)
+      if (existing) return { kind: 'existing', slot: toSlot(existing) }
 
-      const spent = BigInt(cover.spent) + unit;
-      if (spent > BigInt(cover.budget)) return { kind: 'uncovered' };
+      const spent = BigInt(cover.spent) + unit
+      if (spent > BigInt(cover.budget)) return { kind: 'uncovered' }
 
-      const frankMessageId = randomFrankId();
-      this.run('UPDATE frank_inbound SET spent = ? WHERE payload_digest = ?', spent.toString(), cover.payload_digest);
+      const frankMessageId = randomFrankId()
+      this.run(
+        'UPDATE frank_inbound SET spent = ? WHERE payload_digest = ?',
+        spent.toString(),
+        cover.payload_digest,
+      )
       this.run(
         `INSERT INTO frank_send
            (source_kind, source_key, frank_message_id, scope_account, conversation_id, stamp_value, state, created_at)
@@ -1818,17 +2219,23 @@ export class MailJournal {
         scope,
         conversationId ?? frankMessageId,
         stampValue,
-        this.now()
-      );
-      return { kind: 'created', slot: toSlot(this.slotBySource(input.sourceKind, sourceKey)!) };
-    });
+        this.now(),
+      )
+      return {
+        kind: 'created',
+        slot: toSlot(this.slotBySource(input.sourceKind, sourceKey)!),
+      }
+    })
   }
 
   /** `staged` → `sending`, written before the wallet is entered. One transaction. Already `sending`: nothing written. */
   markFrankSendSending(slotId: number): FrankSendRecord {
     return this.moveSlot(slotId, 'sending', ['staged'], () =>
-      this.run("UPDATE frank_send SET state = 'sending' WHERE slot_id = ?", slotId)
-    );
+      this.run(
+        "UPDATE frank_send SET state = 'sending' WHERE slot_id = ?",
+        slotId,
+      ),
+    )
   }
 
   /**
@@ -1841,34 +2248,47 @@ export class MailJournal {
    *   digest is never replaced.
    */
   linkFrankSend(slotId: number, payloadDigest: string): LinkFrankSendResult {
-    const digest = requireMatch('payloadDigest', payloadDigest, HEX_64);
+    const digest = requireMatch('payloadDigest', payloadDigest, HEX_64)
     return this.ledger.atomic((): LinkFrankSendResult => {
-      const slot = this.slotRow(slotId);
-      if (slot.payload_digest === digest) return { kind: 'linked', slot: toSlot(slot) };
+      const slot = this.slotRow(slotId)
+      if (slot.payload_digest === digest)
+        return { kind: 'linked', slot: toSlot(slot) }
       if (slot.state === 'held' && slot.hold_reason === 'digest_conflict') {
-        return { kind: 'held', slot: toSlot(slot) };
+        return { kind: 'held', slot: toSlot(slot) }
       }
       if (slot.payload_digest !== null || slot.state !== 'sending') {
-        throw new MailJournalStateError(`Send slot ${slotId} is ${slot.state}; its digest was not changed`);
+        throw new MailJournalStateError(
+          `Send slot ${slotId} is ${slot.state}; its digest was not changed`,
+        )
       }
-      const other = this.get<FrankSendRow>('SELECT * FROM frank_send WHERE payload_digest = ?', digest);
+      const other = this.get<FrankSendRow>(
+        'SELECT * FROM frank_send WHERE payload_digest = ?',
+        digest,
+      )
       if (other) {
         this.run(
           "UPDATE frank_send SET state = 'held', hold_reason = 'digest_conflict' WHERE slot_id = ?",
-          slotId
-        );
-        return { kind: 'held', slot: toSlot(this.slotRow(slotId)) };
+          slotId,
+        )
+        return { kind: 'held', slot: toSlot(this.slotRow(slotId)) }
       }
-      this.run("UPDATE frank_send SET state = 'linked', payload_digest = ? WHERE slot_id = ?", digest, slotId);
-      return { kind: 'linked', slot: toSlot(this.slotRow(slotId)) };
-    });
+      this.run(
+        "UPDATE frank_send SET state = 'linked', payload_digest = ? WHERE slot_id = ?",
+        digest,
+        slotId,
+      )
+      return { kind: 'linked', slot: toSlot(this.slotRow(slotId)) }
+    })
   }
 
   /** `linked` → `delivered`. One transaction. Already `delivered`: nothing written. */
   markFrankSendDelivered(slotId: number): FrankSendRecord {
     return this.moveSlot(slotId, 'delivered', ['linked'], () =>
-      this.run("UPDATE frank_send SET state = 'delivered' WHERE slot_id = ?", slotId)
-    );
+      this.run(
+        "UPDATE frank_send SET state = 'delivered' WHERE slot_id = ?",
+        slotId,
+      ),
+    )
   }
 
   /**
@@ -1877,11 +2297,15 @@ export class MailJournal {
    */
   holdFrankSend(slotId: number, reason: string): FrankSendRecord {
     if (typeof reason !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(reason)) {
-      refuse('reason: not a short lowercase label');
+      refuse('reason: not a short lowercase label')
     }
     return this.moveSlot(slotId, 'held', ['staged', 'sending', 'linked'], () =>
-      this.run("UPDATE frank_send SET state = 'held', hold_reason = ? WHERE slot_id = ?", reason, slotId)
-    );
+      this.run(
+        "UPDATE frank_send SET state = 'held', hold_reason = ? WHERE slot_id = ?",
+        reason,
+        slotId,
+      ),
+    )
   }
 
   // -------------------------------------------------------------------------
@@ -1892,131 +2316,147 @@ export class MailJournal {
   private resolveParent(
     scope: string,
     inReplyTo: string | undefined,
-    references: readonly string[]
+    references: readonly string[],
   ): MailMessageRow | undefined {
     if (inReplyTo !== undefined) {
-      const row = this.findParentMessage(scope, inReplyTo);
-      if (row) return row;
+      const row = this.findParentMessage(scope, inReplyTo)
+      if (row) return row
     }
     for (let i = references.length - 1; i >= 0; i--) {
-      const row = this.findParentMessage(scope, references[i]);
-      if (row) return row;
+      const row = this.findParentMessage(scope, references[i])
+      if (row) return row
     }
-    return undefined;
+    return undefined
   }
 
-  private findParentMessage(scope: string, candidateId: string): MailMessageRow | undefined {
+  private findParentMessage(
+    scope: string,
+    candidateId: string,
+  ): MailMessageRow | undefined {
     const exact = this.get<MailMessageRow>(
       'SELECT * FROM mail_message WHERE scope_account = ? AND rfc_message_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 1',
       scope,
       candidateId,
-    );
-    if (exact) return exact;
+    )
+    if (exact) return exact
 
     const inner =
       candidateId.startsWith('<') && candidateId.endsWith('>')
         ? candidateId.slice(1, -1)
-        : candidateId;
-    const atIndex = inner.lastIndexOf('@');
-    if (atIndex <= 0) return undefined;
-    const localPart = inner.slice(0, atIndex).toLowerCase();
+        : candidateId
+    const atIndex = inner.lastIndexOf('@')
+    if (atIndex <= 0) return undefined
+    const localPart = inner.slice(0, atIndex).toLowerCase()
 
     if (FRANK_ID.test(localPart)) {
       const byFrankId = this.get<MailMessageRow>(
         'SELECT * FROM mail_message WHERE scope_account = ? AND frank_message_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 1',
         scope,
         localPart,
-      );
-      if (byFrankId) return byFrankId;
+      )
+      if (byFrankId) return byFrankId
       const byConvId = this.get<MailMessageRow>(
         'SELECT * FROM mail_message WHERE scope_account = ? AND conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
         scope,
         localPart,
-      );
-      if (byConvId) return byConvId;
+      )
+      if (byConvId) return byConvId
     }
 
     const compositeMatch = localPart.match(
       /^frank\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/,
-    );
+    )
     if (compositeMatch) {
-      const convId = compositeMatch[1];
-      const msgId = compositeMatch[2];
+      const convId = compositeMatch[1]
+      const msgId = compositeMatch[2]
       if (msgId) {
         const byFrankId = this.get<MailMessageRow>(
           'SELECT * FROM mail_message WHERE scope_account = ? AND frank_message_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 1',
           scope,
           msgId,
-        );
-        if (byFrankId) return byFrankId;
+        )
+        if (byFrankId) return byFrankId
       }
       const byConvId = this.get<MailMessageRow>(
         'SELECT * FROM mail_message WHERE scope_account = ? AND conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
         scope,
         convId,
-      );
-      if (byConvId) return byConvId;
+      )
+      if (byConvId) return byConvId
     }
 
-    return undefined;
+    return undefined
   }
 
   private moveJob(
     jobId: number,
     to: OutboundJobState,
     from: readonly OutboundJobState[],
-    write: (job: OutboundJobRow) => unknown
+    write: (job: OutboundJobRow) => unknown,
   ): OutboundJobRecord {
     return this.ledger.atomic(() => {
-      const job = this.jobRow(jobId);
-      if (job.state === to) return toJob(job);
+      const job = this.jobRow(jobId)
+      if (job.state === to) return toJob(job)
       if (!from.includes(job.state)) {
-        throw new MailJournalStateError(`Outbound job ${jobId} is ${job.state}; it cannot become ${to}`);
+        throw new MailJournalStateError(
+          `Outbound job ${jobId} is ${job.state}; it cannot become ${to}`,
+        )
       }
-      write(job);
-      return toJob(this.jobRow(jobId));
-    });
+      write(job)
+      return toJob(this.jobRow(jobId))
+    })
   }
 
   private moveSlot(
     slotId: number,
     to: FrankSendRow['state'],
     from: readonly FrankSendRow['state'][],
-    write: () => unknown
+    write: () => unknown,
   ): FrankSendRecord {
     return this.ledger.atomic(() => {
-      const slot = this.slotRow(slotId);
-      if (slot.state === to) return toSlot(slot);
+      const slot = this.slotRow(slotId)
+      if (slot.state === to) return toSlot(slot)
       if (!from.includes(slot.state)) {
-        throw new MailJournalStateError(`Send slot ${slotId} is ${slot.state}; it cannot become ${to}`);
+        throw new MailJournalStateError(
+          `Send slot ${slotId} is ${slot.state}; it cannot become ${to}`,
+        )
       }
-      write();
-      return toSlot(this.slotRow(slotId));
-    });
+      write()
+      return toSlot(this.slotRow(slotId))
+    })
   }
 
-  private messageRow(scope: string, mailKey: string): MailMessageRow | undefined {
+  private messageRow(
+    scope: string,
+    mailKey: string,
+  ): MailMessageRow | undefined {
     return this.get<MailMessageRow>(
       'SELECT * FROM mail_message WHERE scope_account = ? AND mail_key = ?',
       scope,
-      mailKey
-    );
+      mailKey,
+    )
   }
 
-  private messageRowByItemKey(scope: string, itemKey: string): MailMessageRow | undefined {
+  private messageRowByItemKey(
+    scope: string,
+    itemKey: string,
+  ): MailMessageRow | undefined {
     return this.get<MailMessageRow>(
       "SELECT * FROM mail_message WHERE scope_account = ? AND item_key = ? AND direction = 'frank_to_email'",
       scope,
-      itemKey
-    );
+      itemKey,
+    )
   }
 
-  private inboundEmailRow(scope: string, mailKey: string): InboundEmailRow | undefined {
+  private inboundEmailRow(
+    scope: string,
+    mailKey: string,
+  ): InboundEmailRow | undefined {
     return this.get<InboundEmailRow>(
       'SELECT * FROM inbound_email WHERE scope_account = ? AND mail_key = ?',
       scope,
-      mailKey
-    );
+      mailKey,
+    )
   }
 
   /**
@@ -2030,34 +2470,48 @@ export class MailJournal {
     const changed = this.run(
       "UPDATE inbound_email SET disposition = 'expired', raw = NULL WHERE scope_account = ? AND mail_key = ? AND disposition = 'held'",
       row.scope_account,
-      row.mail_key
-    );
-    if (changed !== 1) throw new MailJournalStateError('Inbound email is no longer held; it was not expired');
-    if (row.held_message_id !== null) this.ledger.expireHeldMessage(row.held_message_id);
+      row.mail_key,
+    )
+    if (changed !== 1)
+      throw new MailJournalStateError(
+        'Inbound email is no longer held; it was not expired',
+      )
+    if (row.held_message_id !== null)
+      this.ledger.expireHeldMessage(row.held_message_id)
   }
 
   private frankInboundRow(payloadDigest: string): FrankInboundRow | undefined {
-    return this.get<FrankInboundRow>('SELECT * FROM frank_inbound WHERE payload_digest = ?', payloadDigest);
+    return this.get<FrankInboundRow>(
+      'SELECT * FROM frank_inbound WHERE payload_digest = ?',
+      payloadDigest,
+    )
   }
 
   private slotBySource(kind: string, key: string): FrankSendRow | undefined {
     return this.get<FrankSendRow>(
       'SELECT * FROM frank_send WHERE source_kind = ? AND source_key = ?',
       kind,
-      key
-    );
+      key,
+    )
   }
 
   private slotRow(slotId: number): FrankSendRow {
-    const row = this.get<FrankSendRow>('SELECT * FROM frank_send WHERE slot_id = ?', slotId);
-    if (!row) throw new MailJournalStateError(`No send slot ${String(slotId)}`);
-    return row;
+    const row = this.get<FrankSendRow>(
+      'SELECT * FROM frank_send WHERE slot_id = ?',
+      slotId,
+    )
+    if (!row) throw new MailJournalStateError(`No send slot ${String(slotId)}`)
+    return row
   }
 
   private jobRow(jobId: number): OutboundJobJoinedRow {
-    const row = this.get<OutboundJobJoinedRow>(`${JOB_SELECT} WHERE j.job_id = ?`, jobId);
-    if (!row) throw new MailJournalStateError(`No outbound job ${String(jobId)}`);
-    return row;
+    const row = this.get<OutboundJobJoinedRow>(
+      `${JOB_SELECT} WHERE j.job_id = ?`,
+      jobId,
+    )
+    if (!row)
+      throw new MailJournalStateError(`No outbound job ${String(jobId)}`)
+    return row
   }
 
   /** The only writer of `mail_message`. A plain INSERT: a taken key throws and the unit rolls back. */
@@ -2076,8 +2530,8 @@ export class MailJournal {
       row.conversation_id,
       row.direction,
       row.in_reply_to,
-      row.created_at
-    );
+      row.created_at,
+    )
   }
 
   private insertFrankInbound(row: FrankInboundRow): void {
@@ -2095,29 +2549,29 @@ export class MailJournal {
       row.budget,
       row.spent,
       row.disposition,
-      row.reason
-    );
+      row.reason,
+    )
   }
 
   private statement(sql: string): StatementSync {
-    let stmt = this.statements.get(sql);
+    let stmt = this.statements.get(sql)
     if (!stmt) {
-      stmt = this.db.prepare(sql);
-      this.statements.set(sql, stmt);
+      stmt = this.db.prepare(sql)
+      this.statements.set(sql, stmt)
     }
-    return stmt;
+    return stmt
   }
 
   private get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
-    return this.statement(sql).get(...params) as T | undefined;
+    return this.statement(sql).get(...params) as T | undefined
   }
 
   private all<T>(sql: string, ...params: SQLInputValue[]): T[] {
-    return this.statement(sql).all(...params) as T[];
+    return this.statement(sql).all(...params) as T[]
   }
 
   /** Returns the number of rows changed. */
   private run(sql: string, ...params: SQLInputValue[]): number {
-    return Number(this.statement(sql).run(...params).changes);
+    return Number(this.statement(sql).run(...params).changes)
   }
 }

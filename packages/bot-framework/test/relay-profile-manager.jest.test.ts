@@ -171,9 +171,9 @@ describe('RelayProfileManager', () => {
     ;(
       monadIdentity.registerMonadIdentityCbor as jest.Mock
     ).mockRejectedValueOnce(new Error('CBOR unsupported'))
-    ;(
-      monadIdentity.registerMonadIdentity as jest.Mock
-    ).mockResolvedValueOnce({})
+    ;(monadIdentity.registerMonadIdentity as jest.Mock).mockResolvedValueOnce(
+      {},
+    )
 
     await RelayProfileManager.registerProfile({
       relayBaseUrl: 'https://relay.example.com',
@@ -238,8 +238,12 @@ describe('RelayProfileManager', () => {
     })
 
     it('a taken or unreachable username is reported and the profile is still registered', async () => {
-      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-      ;(monadIdentity.fetchMonadProfile as jest.Mock).mockResolvedValue(undefined)
+      const warn = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined)
+      ;(monadIdentity.fetchMonadProfile as jest.Mock).mockResolvedValue(
+        undefined,
+      )
       for (const code of ['taken', 'unreachable'] as const) {
         ;(claimUsername as jest.Mock).mockRejectedValueOnce(
           new UsernameError(code),

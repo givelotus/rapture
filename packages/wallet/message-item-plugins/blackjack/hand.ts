@@ -21,20 +21,17 @@
  * follows what it can cover), so the app bets only on a chat's newest offer, and a dealer may
  * still return a bet outside its limits as they stand when it deals (`refundBetStep`).
  */
-import { BLACKJACK_PAYMENT_NETWORK, isBlackjackPaymentNetwork } from './payment-network'
-import { STAMP_OFFER_NETWORK, isStampOfferNetwork, readStampOfferNetwork } from '../stamp-offer-network'
-import type { BlackjackHandV3Item } from '@frank/codec'
-
-import { Card, handValue } from './deck'
 import {
-  CHAIN_LENGTH,
-  drawCard,
-  entropyChain,
-  linkAt,
-  linksUpTo,
-  verifyLink,
-  type OpenedLink,
-} from './entropy'
+  BLACKJACK_PAYMENT_NETWORK,
+  isBlackjackPaymentNetwork,
+} from './payment-network'
+import {
+  STAMP_OFFER_NETWORK,
+  isStampOfferNetwork,
+  readStampOfferNetwork,
+} from '../stamp-offer-network'
+
+import { entropyChain } from './entropy'
 import {
   applyHandEvent,
   dealerStep,
@@ -114,13 +111,19 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 export const DEALER_COVER_MULTIPLE = 4n
 
 /** The largest max bet a dealer with this spendable balance may offer or accept. */
-export function maxDealerBetWei(spendableWei: bigint, reserveWei: bigint): bigint {
+export function maxDealerBetWei(
+  spendableWei: bigint,
+  reserveWei: bigint,
+): bigint {
   const free = spendableWei - reserveWei
   return free > 0n ? free / DEALER_COVER_MULTIPLE : 0n
 }
 
 /** The largest max bet a challenging player may name: what they can actually send. */
-export function maxPlayerBetWei(spendableWei: bigint, reserveWei: bigint): bigint {
+export function maxPlayerBetWei(
+  spendableWei: bigint,
+  reserveWei: bigint,
+): bigint {
   const free = spendableWei - reserveWei
   return free > 0n ? free : 0n
 }
@@ -139,7 +142,9 @@ export function commitmentOf(seed: string): string {
 
 /** Who must send the hand's next message, if anyone. A side that withholds a link is the side
  * named here for as long as the hand does not move. */
-export function awaitedRole(state: HandState | undefined): HandRole | undefined {
+export function awaitedRole(
+  state: HandState | undefined,
+): HandRole | undefined {
   switch (state?.phase) {
     case 'challenged':
     case 'awaiting_deal':
@@ -175,7 +180,9 @@ export function buildBet(
 
 /** The dealer's way out before dealing (for example when it can no longer cover the hand):
  * return the accepted bet. The stamp of this message is the bet. */
-export function refundBetStep(state: HandState | undefined): DealerStep | undefined {
+export function refundBetStep(
+  state: HandState | undefined,
+): DealerStep | undefined {
   if (state?.phase !== 'awaiting_deal' || !state.betDigest) return undefined
   return {
     item: { ...chained(state), action: 'refund', ref: state.betDigest },
@@ -200,7 +207,10 @@ export function refundShortfallWei(state: HandState): bigint {
 }
 
 /** The role an address plays in a hand, if any. */
-export function roleOf(state: HandState, address: string): HandRole | undefined {
+export function roleOf(
+  state: HandState,
+  address: string,
+): HandRole | undefined {
   if (same(state.dealer, address)) return 'dealer'
   if (same(state.player, address)) return 'player'
   return undefined
@@ -361,11 +371,19 @@ export function soleHandItem(
   if (hand.length !== 1 || !isGameId(hand[0].gameId)) return undefined
   const item = hand[0]
   if (item.action !== 'challenge' && item.action !== 'accept') return item
-  if (items.some(sibling => sibling.type === 'unsupported' &&
-    'itemType' in sibling &&
-    (sibling.itemType === STAMP_OFFER_NETWORK || sibling.itemType === BLACKJACK_PAYMENT_NETWORK)
-  )) return undefined
-  const networks = items.filter(item => isStampOfferNetwork(item) || isBlackjackPaymentNetwork(item))
+  if (
+    items.some(
+      sibling =>
+        sibling.type === 'unsupported' &&
+        'itemType' in sibling &&
+        (sibling.itemType === STAMP_OFFER_NETWORK ||
+          sibling.itemType === BLACKJACK_PAYMENT_NETWORK),
+    )
+  )
+    return undefined
+  const networks = items.filter(
+    item => isStampOfferNetwork(item) || isBlackjackPaymentNetwork(item),
+  )
   if (networks.length === 0) return item
   if (networks.length !== 1) return undefined
   try {

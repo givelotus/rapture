@@ -54,14 +54,7 @@
 </template>
 
 <script lang="ts">
-import {
-  computed,
-  defineComponent,
-  onBeforeUnmount,
-  provide,
-  ref,
-  watch,
-} from 'vue'
+import { defineComponent, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 
@@ -141,7 +134,13 @@ function isExtensionSurface(): boolean {
 async function syncActivePersonaToExtension() {
   if (!isBrowserExtensionRuntime()) return
   try {
-    const wallet = (await accountSession.getWallet()) as any
+    const wallet = (await accountSession.getWallet()) as
+      | {
+          chainIdentifier?: string
+          getBalanceObservation?: () => Promise<{ value?: bigint } | undefined>
+          getBalance?: () => Promise<bigint | undefined>
+        }
+      | undefined
     // The default shared persona is a hardened custody derivation; only its address leaves.
     const personas = await accountSession.createDappPersonaSigner()
     const [address] = await personas.addresses([{ kind: 'shared', slot: 0 }])
@@ -164,8 +163,10 @@ async function syncActivePersonaToExtension() {
       // Ignore balance observation failure during initial boot
     }
 
-    const chainIdentifier = wallet.chainIdentifier
-    const entry = getChainRegistryEntry(chainIdentifier)
+    const chainIdentifier = wallet?.chainIdentifier
+    const entry = chainIdentifier
+      ? getChainRegistryEntry(chainIdentifier)
+      : undefined
     const chainIdHex =
       entry?.family === 'evm' && entry.nativeChainId !== undefined
         ? '0x' + BigInt(entry.nativeChainId).toString(16)
@@ -327,7 +328,7 @@ export default defineComponent({
             const nostrMsg = m as {
               type: 'nostr-get-public-key' | 'nostr-sign-event'
               scope?: { mode: 'shared' } | { mode: 'site'; origin: string }
-              event?: any
+              event?: Parameters<typeof accountSession.signNostrEvent>[1]
             }
             if (!nostrMsg.scope) {
               return {
@@ -347,6 +348,12 @@ export default defineComponent({
                       error instanceof Error ? error.message : String(error),
                   },
                 }))
+            }
+            if (!nostrMsg.event) {
+              return {
+                ok: false,
+                error: { code: -32602, message: 'Missing Nostr event.' },
+              }
             }
             return accountSession
               .signNostrEvent(nostrMsg.scope, nostrMsg.event)
@@ -629,7 +636,8 @@ export default defineComponent({
         ? chatStore.getSortedChatOrder
         : Object.values(chatStore.conversations ?? {})
       const unreadConv = sorted.find(
-        (conv: any) => conv && (conv.totalUnreadMessages ?? 0) > 0 && conv.id,
+        (conv: { totalUnreadMessages?: number; id?: string } | undefined) =>
+          conv && (conv.totalUnreadMessages ?? 0) > 0 && conv.id,
       )
       const targetId = unreadConv?.id || sorted[0]?.id
       if (targetId && typeof chatStore.setActiveConversation === 'function') {
@@ -661,8 +669,8 @@ export default defineComponent({
         typeof payload.conversationId === 'string' && payload.conversationId
           ? payload.conversationId
           : tag && tag !== 'frank-blind-wakeup-sync'
-          ? chatStore.messages?.[tag]?.conversationId
-          : undefined
+            ? chatStore.messages?.[tag]?.conversationId
+            : undefined
 
       if (
         tag &&

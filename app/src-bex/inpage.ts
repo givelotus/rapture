@@ -30,14 +30,16 @@ export interface FrankSolanaWalletStandard {
     readonly chains: readonly string[]
     readonly features: readonly string[]
   }[]
-  readonly features: Record<string, any>
+  readonly features: Record<string, unknown>
 }
 
 // Wallet Standard requires a base64 data URI; the EIP-6963 icon uses a URI-encoded SVG.
 const FRANK_SOLANA_ICON =
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxMTE4MjciLz48dGV4dCB4PSIzMiIgeT0iNDMiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjMyIiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iIzEwYjk4MSI+RjwvdGV4dD48L3N2Zz4='
 
-export type ProviderEventListener = (...args: any[]) => void
+export type ProviderEventListener = (...args: unknown[]) => void
+
+type InpageWindow = Window & Record<string, unknown>
 
 export const FRANK_EIP6963_INFO: Eip6963ProviderInfo = {
   uuid: 'b7e3c9c0-1709-4f7a-9b4a-5369676e6574',
@@ -55,7 +57,7 @@ export class FrankInpageProvider {
   private listeners = new Map<string, Set<ProviderEventListener>>()
   private pending = new Map<
     string,
-    { resolve: (value: any) => void; reject: (reason?: any) => void }
+    { resolve: (value: unknown) => void; reject: (reason?: unknown) => void }
   >()
   private requestCounter = 0
   private win: Window
@@ -100,7 +102,7 @@ export class FrankInpageProvider {
     }
 
     if (data.type === 'provider-privacy-config') {
-      const w = this.win as Window & Record<string, any>
+      const w = this.win as unknown as InpageWindow
       if (
         data.announceMode === 'always' ||
         data.announceMode === 'connected-only' ||
@@ -121,7 +123,7 @@ export class FrankInpageProvider {
       if (data.event === 'accountsChanged' && Array.isArray(data.payload)) {
         this.selectedAddress =
           typeof data.payload[0] === 'string' ? data.payload[0] : null
-        ;(this.win as Window & Record<string, any>).__FRANK_ORIGIN_APPROVED__ =
+        ;(this.win as unknown as InpageWindow).__FRANK_ORIGIN_APPROVED__ =
           Boolean(this.selectedAddress)
       } else if (
         data.event === 'chainChanged' &&
@@ -145,7 +147,10 @@ export class FrankInpageProvider {
 
     const id = `frank-rpc-${++this.requestCounter}-${Date.now()}`
     const result = await new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
+      this.pending.set(id, {
+        resolve: value => resolve(value as T),
+        reject,
+      })
       this.win.postMessage(
         {
           channel: FRANK_DAPP_BRIDGE_CHANNEL,
@@ -168,7 +173,7 @@ export class FrankInpageProvider {
     ) {
       const prevAddress = this.selectedAddress
       this.selectedAddress = typeof result[0] === 'string' ? result[0] : null
-      ;(this.win as Window & Record<string, any>).__FRANK_ORIGIN_APPROVED__ =
+      ;(this.win as unknown as InpageWindow).__FRANK_ORIGIN_APPROVED__ =
         Boolean(this.selectedAddress)
       if (args.method === 'eth_requestAccounts' && this.selectedAddress) {
         this.emit('connect', { chainId: this.chainId ?? '0x279f' })
@@ -183,9 +188,10 @@ export class FrankInpageProvider {
       args.method === 'wallet_switchEthereumChain' ||
       args.method === 'wallet_addEthereumChain'
     ) {
-      const rawChainId = Array.isArray(args.params)
-        ? (args.params[0] as any)?.chainId
-        : (args.params as any)?.chainId
+      const firstParam = Array.isArray(args.params)
+        ? (args.params[0] as { chainId?: unknown } | undefined)
+        : (args.params as { chainId?: unknown } | undefined)
+      const rawChainId = firstParam?.chainId
       if (
         typeof rawChainId === 'string' &&
         /^0x[0-9a-fA-F]+$/.test(rawChainId.trim())
@@ -222,7 +228,7 @@ export class FrankInpageProvider {
     return this.removeListener(event, listener)
   }
 
-  public emit(event: string, ...args: any[]): boolean {
+  public emit(event: string, ...args: unknown[]): boolean {
     const set = this.listeners.get(event)
     if (!set || set.size === 0) return false
     for (const fn of Array.from(set)) {
@@ -239,16 +245,20 @@ export class FrankInpageProvider {
 }
 
 export function isIsolatedExtensionWorld(
-  scope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  scope: Record<string, unknown> = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as Record<string, unknown>)
     : {},
 ): boolean {
-  const browserId = scope?.browser?.runtime?.id
-  if (typeof browserId === 'string' && browserId.length > 0) {
+  const browserRuntime = (
+    scope?.browser as { runtime?: { id?: unknown } } | undefined
+  )?.runtime
+  if (typeof browserRuntime?.id === 'string' && browserRuntime.id.length > 0) {
     return true
   }
-  const chromeId = scope?.chrome?.runtime?.id
-  if (typeof chromeId === 'string' && chromeId.length > 0) {
+  const chromeRuntime = (
+    scope?.chrome as { runtime?: { id?: unknown } } | undefined
+  )?.runtime
+  if (typeof chromeRuntime?.id === 'string' && chromeRuntime.id.length > 0) {
     return true
   }
   return false
@@ -256,14 +266,19 @@ export function isIsolatedExtensionWorld(
 
 export type DappProviderAnnounceMode = 'always' | 'connected-only' | 'stealth'
 
-export function generateEphemeralUuidV4(win?: Record<string, any>): string {
+export function generateEphemeralUuidV4(win?: Record<string, unknown>): string {
+  const winCrypto = win?.crypto as { randomUUID?: () => string } | undefined
+  const globalCrypto =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as unknown as { crypto?: { randomUUID?: () => string } })
+          .crypto
+      : undefined
   const randUuidFn =
-    typeof win?.crypto?.randomUUID === 'function'
-      ? win.crypto.randomUUID.bind(win.crypto)
-      : typeof globalThis !== 'undefined' &&
-        typeof (globalThis as any).crypto?.randomUUID === 'function'
-      ? (globalThis as any).crypto.randomUUID.bind((globalThis as any).crypto)
-      : null
+    typeof winCrypto?.randomUUID === 'function'
+      ? winCrypto.randomUUID.bind(winCrypto)
+      : typeof globalCrypto?.randomUUID === 'function'
+        ? globalCrypto.randomUUID.bind(globalCrypto)
+        : null
   if (randUuidFn) {
     try {
       return randUuidFn()
@@ -279,7 +294,7 @@ export function generateEphemeralUuidV4(win?: Record<string, any>): string {
 }
 
 export function shouldAnnounceEip6963Provider(
-  winOrMode: (Window & Record<string, any>) | DappProviderAnnounceMode,
+  winOrMode: InpageWindow | DappProviderAnnounceMode,
   explicitOriginApproved?: boolean,
 ): boolean {
   let mode: DappProviderAnnounceMode = 'always'
@@ -287,14 +302,18 @@ export function shouldAnnounceEip6963Provider(
   if (typeof winOrMode === 'string') {
     mode = winOrMode
   } else if (winOrMode && typeof winOrMode === 'object') {
+    const privacyConfig = winOrMode.__FRANK_PRIVACY_CONFIG__ as
+      | { announceMode?: DappProviderAnnounceMode; originApproved?: boolean }
+      | undefined
     mode =
-      winOrMode.__FRANK_ANNOUNCE_MODE__ ??
-      winOrMode.__FRANK_PRIVACY_CONFIG__?.announceMode ??
+      (winOrMode.__FRANK_ANNOUNCE_MODE__ as
+        DappProviderAnnounceMode | undefined) ??
+      privacyConfig?.announceMode ??
       'always'
     originApproved = Boolean(
       winOrMode.__FRANK_ORIGIN_APPROVED__ ??
-        winOrMode.__FRANK_PRIVACY_CONFIG__?.originApproved ??
-        explicitOriginApproved,
+      privacyConfig?.originApproved ??
+      explicitOriginApproved,
     )
   }
   if (mode === 'always') return true
@@ -312,7 +331,7 @@ export function announceEip6963Provider(
   provider: FrankInpageProvider,
   uuidOverride?: string,
 ): Eip6963ProviderDetail {
-  const w = win as Window & Record<string, any>
+  const w = win as unknown as InpageWindow
   const resolvedUuid =
     uuidOverride ||
     (typeof w?.__FRANK_EIP6963_INSTANCE_UUID__ === 'string' &&
@@ -341,9 +360,9 @@ export function announceEip6963Provider(
 }
 
 export function installInpageProvider(
-  win: Window & Record<string, any> = typeof window !== 'undefined'
-    ? (window as Window & Record<string, any>)
-    : ({} as any),
+  win: InpageWindow = typeof window !== 'undefined'
+    ? (window as unknown as InpageWindow)
+    : ({} as InpageWindow),
 ): FrankInpageProvider | null {
   if (!win || typeof win.addEventListener !== 'function') {
     return null
@@ -355,7 +374,13 @@ export function installInpageProvider(
   // null when crossing into the main page world, crashing EIP-6963 consumers
   // (e.g. Uniswap/wagmi evaluating event.detail.info).
   if (isIsolatedExtensionWorld(win)) {
-    const api = win.browser?.runtime?.id ? win.browser : win.chrome
+    const browserApi = win.browser as
+      | { runtime?: { id?: string; getURL?: (path: string) => string } }
+      | undefined
+    const chromeApi = win.chrome as
+      | { runtime?: { id?: string; getURL?: (path: string) => string } }
+      | undefined
+    const api = browserApi?.runtime?.id ? browserApi : chromeApi
     const scriptUrl =
       typeof api?.runtime?.getURL === 'function'
         ? String(api.runtime.getURL('inpage.js'))
@@ -419,17 +444,19 @@ export function installInpageProvider(
 
 /** Register a Wallet Standard provider backed by real Solana account requests. */
 export function installSolanaWalletStandard(
-  win: Window & Record<string, any>,
+  win: InpageWindow,
   provider: FrankInpageProvider,
 ): FrankSolanaWalletStandard {
   const existing = win.__FRANK_SOLANA_WALLET__ as
-    | FrankSolanaWalletStandard
-    | undefined
+    FrankSolanaWalletStandard | undefined
   if (existing) {
     registerSolanaWallet(win, existing)
     return existing
   }
-  const account = (raw: any) => ({
+  const account = (raw: {
+    address: unknown
+    publicKey: ArrayLike<number>
+  }) => ({
     address: String(raw.address),
     publicKey: new Uint8Array(raw.publicKey),
     chains: ['solana:mainnet', 'solana:devnet'],
@@ -457,7 +484,10 @@ export function installSolanaWalletStandard(
     'standard:connect': {
       version: '1.0.0',
       connect: async () => {
-        const result = await provider.request<any>({ method: 'solana_connect' })
+        const result = await provider.request<{
+          address: string
+          publicKey: number[]
+        }>({ method: 'solana_connect' })
         setAccounts([account(result)])
         return { accounts }
       },
@@ -483,10 +513,15 @@ export function installSolanaWalletStandard(
     },
     'solana:signMessage': {
       version: '1.0.0',
-      signMessage: async (...inputs: any[]) => {
+      signMessage: async (
+        ...inputs: Array<{
+          message: Uint8Array
+          account?: { address?: string }
+        }>
+      ) => {
         const results = []
         for (const input of inputs) {
-          const signature = await provider.request<any>({
+          const signature = await provider.request<{ signature: number[] }>({
             method: 'solana_signMessage',
             params: {
               message: Array.from(input.message),
@@ -505,17 +540,25 @@ export function installSolanaWalletStandard(
     'solana:signTransaction': {
       version: '1.0.0',
       supportedTransactionVersions: ['legacy', 0],
-      signTransaction: async (...inputs: any[]) => {
+      signTransaction: async (
+        ...inputs: Array<{
+          transaction: Uint8Array
+          account?: { address?: string }
+          chain?: string
+        }>
+      ) => {
         const results = []
         for (const input of inputs) {
-          const transaction = await provider.request<any>({
-            method: 'solana_signTransaction',
-            params: {
-              transaction: Array.from(input.transaction),
-              account: input.account?.address,
-              chain: input.chain,
+          const transaction = await provider.request<{ transaction: number[] }>(
+            {
+              method: 'solana_signTransaction',
+              params: {
+                transaction: Array.from(input.transaction),
+                account: input.account?.address,
+                chain: input.chain,
+              },
             },
-          })
+          )
           results.push({
             signedTransaction: new Uint8Array(transaction.transaction),
             account: input.account,
@@ -528,7 +571,13 @@ export function installSolanaWalletStandard(
     'solana:signAndSendTransaction': {
       version: '1.0.0',
       supportedTransactionVersions: ['legacy', 0],
-      signAndSendTransaction: async (...inputs: any[]) => {
+      signAndSendTransaction: async (
+        ...inputs: Array<{
+          transaction: Uint8Array
+          account?: { address?: string }
+          chain?: string
+        }>
+      ) => {
         const results = []
         for (const input of inputs) {
           const signature = await provider.request<string>({
@@ -567,7 +616,7 @@ export function installSolanaWalletStandard(
 }
 
 function registerSolanaWallet(
-  win: Window & Record<string, any>,
+  win: InpageWindow,
   wallet: FrankSolanaWalletStandard,
 ) {
   const register = () => {
@@ -589,13 +638,12 @@ function registerSolanaWallet(
         }>
       ).detail
       const current = win.__FRANK_SOLANA_WALLET__ as
-        | FrankSolanaWalletStandard
-        | undefined
+        FrankSolanaWalletStandard | undefined
       if (current) api?.register?.(current)
     })
   }
 }
 
 if (typeof window !== 'undefined') {
-  installInpageProvider(window as Window & Record<string, any>)
+  installInpageProvider(window as unknown as InpageWindow)
 }

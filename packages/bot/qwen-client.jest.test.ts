@@ -112,7 +112,7 @@ it('preserves unicode and SSE frames split at every byte boundary', async () => 
   const wire = Buffer.from(
     ': comment\r\n\r\n' + completion('Hello 👋 Shammah!') + done,
   )
-  respond([...wire].map((byte) => Buffer.from([byte])))
+  respond([...wire].map(byte => Buffer.from([byte])))
   expect(await client().chat(messages)).toEqual({
     content: 'Hello 👋 Shammah!',
     reasoning: '',
@@ -222,7 +222,7 @@ it('does not carry a failed call prefix into a later call', async () => {
   expect((await sameClient.chat(messages)).content).toBe('Hey Shammah!')
 })
 
-it.each(['corrupt', [], null])('rejects nonobject delta %j', async (delta) => {
+it.each(['corrupt', [], null])('rejects nonobject delta %j', async delta => {
   respond([
     Buffer.from(
       completion('Hey Shamm') +

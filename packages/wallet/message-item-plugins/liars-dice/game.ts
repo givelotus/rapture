@@ -113,7 +113,11 @@ export function joinGame(
   if (state.players.length >= state.maxPlayers) {
     return { success: false, error: 'Table is full' }
   }
-  if (state.players.some(p => p.address.toLowerCase() === playerAddress.toLowerCase())) {
+  if (
+    state.players.some(
+      p => p.address.toLowerCase() === playerAddress.toLowerCase(),
+    )
+  ) {
     return { success: false, error: 'Player already joined' }
   }
 
@@ -155,8 +159,15 @@ function recomputeRoundDice(state: LiarsDiceGameState) {
   state.cupCommits = state.cupCommits ?? {}
   state.cupSalts = state.cupSalts ?? {}
 
-  if (Object.keys(seedsMap).length === activePlayers.length && activePlayers.length > 0) {
-    state.jointSeed = deriveJointDiceSeed(state.serverSeed, seedsMap, activeOrder)
+  if (
+    Object.keys(seedsMap).length === activePlayers.length &&
+    activePlayers.length > 0
+  ) {
+    state.jointSeed = deriveJointDiceSeed(
+      state.serverSeed,
+      seedsMap,
+      activeOrder,
+    )
     for (const p of activePlayers) {
       const key = p.address.toLowerCase()
       p.currentDice = derivePlayerDice(
@@ -185,7 +196,10 @@ export function startNextRound(
 ): { success: boolean; error?: string } {
   const activePlayers = state.players.filter(p => !p.eliminated)
   if (activePlayers.length < 2) {
-    return { success: false, error: 'Need at least 2 active players to start a round' }
+    return {
+      success: false,
+      error: 'Need at least 2 active players to start a round',
+    }
   }
 
   const sSeed = newServerSeed ?? generateSeed()
@@ -195,7 +209,10 @@ export function startNextRound(
     const key = player.address.toLowerCase()
     const providedSeed = playerSeeds?.[player.address] ?? playerSeeds?.[key]
     if (providedSeed !== undefined) {
-      if (player.seedCommit && stripHex(player.seedCommit) !== commitSeed(providedSeed)) {
+      if (
+        player.seedCommit &&
+        stripHex(player.seedCommit) !== commitSeed(providedSeed)
+      ) {
         return {
           success: false,
           error: `Seed for player ${player.address} does not match committed hash`,
@@ -234,7 +251,8 @@ export function setPlayerRoundCommit(
   commit: string,
 ): { success: boolean; error?: string } {
   const player = state.players.find(
-    p => p.address.toLowerCase() === playerAddress.toLowerCase() && !p.eliminated,
+    p =>
+      p.address.toLowerCase() === playerAddress.toLowerCase() && !p.eliminated,
   )
   if (!player) {
     return { success: false, error: 'Player not found or eliminated' }
@@ -254,7 +272,8 @@ export function setPlayerRoundSecret(
   seed: string,
 ): { success: boolean; error?: string } {
   const player = state.players.find(
-    p => p.address.toLowerCase() === playerAddress.toLowerCase() && !p.eliminated,
+    p =>
+      p.address.toLowerCase() === playerAddress.toLowerCase() && !p.eliminated,
   )
   if (!player) {
     return { success: false, error: 'Player not found or eliminated' }
@@ -266,12 +285,18 @@ export function setPlayerRoundSecret(
   player.seedCommit = player.seedCommit ?? commitSeed(seed)
   recomputeRoundDice(state)
   if (!player.currentDice) {
-    player.currentDice = derivePlayerDice(state.serverSeed, seed, player.diceCount)
+    player.currentDice = derivePlayerDice(
+      state.serverSeed,
+      seed,
+      player.diceCount,
+    )
   }
   return { success: true }
 }
 
-export function getActivePlayer(state: LiarsDiceGameState): PlayerState | undefined {
+export function getActivePlayer(
+  state: LiarsDiceGameState,
+): PlayerState | undefined {
   if (state.status !== 'round_active') return undefined
   return state.players[state.turnIndex]
 }
@@ -326,11 +351,20 @@ export function applyChallenge(
     return { success: false, error: 'Round is not in active bidding state' }
   }
   if (!state.currentBid) {
-    return { success: false, error: 'Cannot call Liar before an opening bid has been made' }
+    return {
+      success: false,
+      error: 'Cannot call Liar before an opening bid has been made',
+    }
   }
   const active = getActivePlayer(state)
-  if (!active || active.address.toLowerCase() !== challengerAddress.toLowerCase()) {
-    return { success: false, error: `It is not ${challengerAddress}'s turn to challenge` }
+  if (
+    !active ||
+    active.address.toLowerCase() !== challengerAddress.toLowerCase()
+  ) {
+    return {
+      success: false,
+      error: `It is not ${challengerAddress}'s turn to challenge`,
+    }
   }
 
   // Ensure all active players have their committed seeds and dice derived
@@ -347,7 +381,10 @@ export function applyChallenge(
         player.seed = generateSeed()
         player.seedCommit = commitSeed(player.seed)
         needsRecompute = true
-      } else if (player.seedCommit && stripHex(player.seedCommit) !== commitSeed(player.seed)) {
+      } else if (
+        player.seedCommit &&
+        stripHex(player.seedCommit) !== commitSeed(player.seed)
+      ) {
         return {
           success: false,
           error: `Revealed seed for ${player.address} does not match commitment`,
@@ -369,13 +406,20 @@ export function applyChallenge(
     }
   }
 
-  const { totalCount, wildAces } = countMatchingDice(allCups, state.currentBid.face)
+  const { totalCount, wildAces } = countMatchingDice(
+    allCups,
+    state.currentBid.face,
+  )
   const bidQuantity = state.currentBid.quantity
   // If actual matching dice >= bid: bidder was truthful, challenger loses 1 die
   // If actual matching dice < bid: bidder was lying, bidder loses 1 die
   const challengerWon = totalCount < bidQuantity
-  const loserAddress = challengerWon ? state.currentBid.bidder : challengerAddress
-  const loser = state.players.find(p => p.address.toLowerCase() === loserAddress.toLowerCase())!
+  const loserAddress = challengerWon
+    ? state.currentBid.bidder
+    : challengerAddress
+  const loser = state.players.find(
+    p => p.address.toLowerCase() === loserAddress.toLowerCase(),
+  )!
 
   loser.diceCount -= 1
   if (loser.diceCount <= 0) {
@@ -475,7 +519,11 @@ export function verifyLiarsDiceReveal(
   const cupCommitsByAddr = new Map<string, string>()
   const cupSaltsByAddr = new Map<string, string>()
 
-  if ('status' in params && Array.isArray(params.players) && typeof params.players[0] === 'object') {
+  if (
+    'status' in params &&
+    Array.isArray(params.players) &&
+    typeof params.players[0] === 'object'
+  ) {
     const gameState = params as LiarsDiceGameState
     for (const p of gameState.players) {
       const key = p.address.toLowerCase()
@@ -523,7 +571,9 @@ export function verifyLiarsDiceReveal(
       p.players.forEach((addr, idx) => {
         const key = addr.toLowerCase()
         const count =
-          p.diceCounts?.[idx] ?? revealedByAddr.get(key)?.length ?? DEFAULT_DICE_PER_PLAYER
+          p.diceCounts?.[idx] ??
+          revealedByAddr.get(key)?.length ??
+          DEFAULT_DICE_PER_PLAYER
         if (count > 0) {
           diceCountByAddr.set(key, count)
         }
@@ -630,16 +680,16 @@ export function verifyLiarsDiceReveal(
     'challengeResult' in params
       ? params.challengeResult
       : 'lastResolution' in params && params.lastResolution
-      ? {
-          bidQuantity: params.lastResolution.bid.quantity,
-          bidFace: params.lastResolution.bid.face,
-          actualCount: params.lastResolution.totalMatchingDice,
-          wildAcesCount: params.lastResolution.wildAcesCount,
-          challengerWon: params.lastResolution.challengerWon,
-          loserAddress: params.lastResolution.loserAddress,
-          eliminated: params.lastResolution.eliminated,
-        }
-      : undefined
+        ? {
+            bidQuantity: params.lastResolution.bid.quantity,
+            bidFace: params.lastResolution.bid.face,
+            actualCount: params.lastResolution.totalMatchingDice,
+            wildAcesCount: params.lastResolution.wildAcesCount,
+            challengerWon: params.lastResolution.challengerWon,
+            loserAddress: params.lastResolution.loserAddress,
+            eliminated: params.lastResolution.eliminated,
+          }
+        : undefined
 
   if (challengeResult) {
     const { totalCount, wildAces } = countMatchingDice(
@@ -658,19 +708,26 @@ export function verifyLiarsDiceReveal(
     }
     const expectedChallengerWon = totalCount < challengeResult.bidQuantity
     if (challengeResult.challengerWon !== expectedChallengerWon) {
-      return invalidLiarsDice('Challenge outcome (challengerWon) does not match dice count')
+      return invalidLiarsDice(
+        'Challenge outcome (challengerWon) does not match dice count',
+      )
     }
     const bid = 'currentBid' in params ? params.currentBid : undefined
     const challenger =
       'challenger' in params
         ? params.challenger
         : 'lastResolution' in params
-        ? params.lastResolution?.challenger
-        : undefined
+          ? params.lastResolution?.challenger
+          : undefined
     if (bid && challenger) {
       const expectedLoser = expectedChallengerWon ? bid.bidder : challenger
-      if (challengeResult.loserAddress.toLowerCase() !== expectedLoser.toLowerCase()) {
-        return invalidLiarsDice('Challenge loserAddress does not match resolution')
+      if (
+        challengeResult.loserAddress.toLowerCase() !==
+        expectedLoser.toLowerCase()
+      ) {
+        return invalidLiarsDice(
+          'Challenge loserAddress does not match resolution',
+        )
       }
     }
   }
@@ -683,7 +740,7 @@ export type LiarsDiceMessageEnvelope =
   | {
       senderAddress?: string
       peerAddress?: string
-      items: ReadonlyArray<any>
+      items: ReadonlyArray<unknown>
     }
 
 export interface FoldedLiarsDiceState extends LiarsDiceGameState {
@@ -697,15 +754,20 @@ function extractLiarsDiceItems(
   item: LiarsDiceItem
   senderAddress?: string
 }> {
-  const out: Array<{ item: any; senderAddress?: string }> = []
+  const out: Array<{ item: LiarsDiceItem; senderAddress?: string }> = []
   for (const msg of messages) {
     if ('type' in msg && msg.type === 'liars-dice') {
       out.push({ item: msg })
     } else if ('items' in msg && Array.isArray(msg.items)) {
       const sender = msg.senderAddress ?? msg.peerAddress
       for (const it of msg.items) {
-        if (it && it.type === 'liars-dice') {
-          out.push({ item: it, senderAddress: sender })
+        if (
+          typeof it === 'object' &&
+          it !== null &&
+          'type' in it &&
+          (it as { type?: unknown }).type === 'liars-dice'
+        ) {
+          out.push({ item: it as LiarsDiceItem, senderAddress: sender })
         }
       }
     }
@@ -753,7 +815,8 @@ export function foldLiarsDiceState(
       const existing = state.players.find(
         p => p.address.toLowerCase() === addr.toLowerCase(),
       )
-      const count = item.diceCounts?.[idx] ?? existing?.diceCount ?? state.dicePerPlayer
+      const count =
+        item.diceCounts?.[idx] ?? existing?.diceCount ?? state.dicePerPlayer
       if (!existing) {
         state.players.push({
           address: addr,
@@ -791,7 +854,12 @@ export function foldLiarsDiceState(
 
     if (item.action === 'join') {
       syncPlayersFromItem(item)
-      if (senderAddress && !state.players.some(p => p.address.toLowerCase() === senderAddress.toLowerCase())) {
+      if (
+        senderAddress &&
+        !state.players.some(
+          p => p.address.toLowerCase() === senderAddress.toLowerCase(),
+        )
+      ) {
         joinGame(state, senderAddress)
       }
       if (item.potWei) {
@@ -905,7 +973,8 @@ export function foldLiarsDiceState(
         const norm = stripHex(item.serverCommit)
         if (state.serverCommit && state.serverCommit !== norm) {
           commitmentTampered = true
-          commitmentTamperReason = 'Showdown serverCommit does not match round_start serverCommit'
+          commitmentTamperReason =
+            'Showdown serverCommit does not match round_start serverCommit'
         } else if (!state.serverCommit) {
           state.serverCommit = norm
         }
@@ -960,13 +1029,14 @@ export function foldLiarsDiceState(
         const loser = state.players.find(
           p => p.address.toLowerCase() === cr.loserAddress.toLowerCase(),
         )
-        const loserRemaining = item.diceCounts && item.players
-          ? item.diceCounts[
-              item.players.findIndex(
-                a => a.toLowerCase() === cr.loserAddress.toLowerCase(),
-              )
-            ] ?? Math.max(0, (loser?.diceCount ?? 1) - 1)
-          : Math.max(0, (loser?.diceCount ?? 1) - 1)
+        const loserRemaining =
+          item.diceCounts && item.players
+            ? (item.diceCounts[
+                item.players.findIndex(
+                  a => a.toLowerCase() === cr.loserAddress.toLowerCase(),
+                )
+              ] ?? Math.max(0, (loser?.diceCount ?? 1) - 1))
+            : Math.max(0, (loser?.diceCount ?? 1) - 1)
 
         state.lastResolution = {
           bid,

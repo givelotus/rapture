@@ -92,7 +92,7 @@ export class QwenClient {
       | undefined
     let end: (error: Error) => void = () => undefined
     const ended = new Promise<never>((_, reject) => {
-      end = (error) => {
+      end = error => {
         reject(error)
         controller.abort()
         stream?.destroy?.(error)
@@ -117,7 +117,7 @@ export class QwenClient {
     try {
       return await Promise.race([
         ended,
-        this.stream(messages, controller.signal, (opened) => {
+        this.stream(messages, controller.signal, opened => {
           stream = opened
           // The limit passed while the response was arriving: nothing reads this stream.
           if (controller.signal.aborted) stream.destroy?.()
@@ -138,7 +138,7 @@ export class QwenClient {
       method: 'post',
       url: `${this.endpoint}/chat/completions`,
       headers: {
-        Authorization: `Bearer ${this.apiKey}`,
+        'Authorization': `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json',
       },
       data: {
@@ -202,11 +202,11 @@ export class QwenClient {
           return fail('Qwen stream contained no choices or usage event')
         if (
           !Array.isArray(parsed.choices) ||
-          parsed.choices.some((item) => !item || typeof item !== 'object')
+          parsed.choices.some(item => !item || typeof item !== 'object')
         )
           return fail('Qwen stream contained invalid choices')
         if (!parsed.choices.length) return
-        const choice = parsed.choices.find((item) => (item.index ?? 0) === 0)
+        const choice = parsed.choices.find(item => (item.index ?? 0) === 0)
         if (!choice) return
         const delta = choice.delta
         if (

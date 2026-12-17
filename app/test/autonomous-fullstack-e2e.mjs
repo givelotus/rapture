@@ -264,7 +264,9 @@ async function until(expression, timeoutMs = 25000, description = '') {
     try {
       const val = await evaluate(`!!(${expression})`)
       if (val === true) return true
-    } catch {}
+    } catch {
+      // Retry until the condition evaluates cleanly or times out.
+    }
     await new Promise(r => setTimeout(r, 200))
   }
   throw new Error(
@@ -420,7 +422,7 @@ async function scenario(name, body) {
     const detail = await body()
     results.push([name, 'PASS', detail ?? ''])
     console.log(`✅ ${name}: ${detail ?? ''}`)
-  } catch (err) {
+  } catch {
     results.push([
       name,
       'FAIL',
@@ -794,7 +796,7 @@ async function financialScenarios(funds) {
     await captureScreenshot('02_wallet_new_user.png')
     const spendable = await funds.spendable()
     const owned = await funds.owned()
-    let note = `wallet page shows "${shown}"${
+    const note = `wallet page shows "${shown}"${
       appeared ? '' : ' (nothing arrived within 60 s of creating the account)'
     }; owned ${owned} wei; available ${spendable} wei`
     if (spendable < 100000000000000000n) {
@@ -1148,14 +1150,16 @@ async function run() {
       process.exitCode = 1
     }
     console.log(process.exitCode ? '\nE2E FAILED' : '\nE2E OK')
-  } catch (err) {
+  } catch {
     console.error('❌ E2E TEST RUNNER ERROR: private error body omitted')
     if (frontendErrors.length) console.error('Frontend errors:', frontendErrors)
     if (networkFailures.length)
       console.error('Network failures:', networkFailures)
     try {
       await captureScreenshot('failure_state.png')
-    } catch {}
+    } catch {
+      // Ignore screenshot failure during error teardown.
+    }
     process.exitCode = 1
   } finally {
     await finishSelectedScenario(selectedScenario, async () => {

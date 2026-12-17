@@ -28,8 +28,9 @@ import {
 } from '@vue/compiler-sfc'
 
 const require = createRequire(import.meta.url)
-const { chromium } = require(process.env.STEALTH_SHEET_PLAYWRIGHT ||
-  'playwright')
+const { chromium } = require(
+  process.env.STEALTH_SHEET_PLAYWRIGHT || 'playwright',
+)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const argument = name =>
   process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)

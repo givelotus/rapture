@@ -333,7 +333,6 @@ export function approvalSteps(params: {
   return steps
 }
 
-
 /**
  * What a confirmed swap paid and delivered, from the transaction's own logs.
  *

@@ -17,7 +17,14 @@ import { fixedStampDefault } from '../oracle/stamp-policy.testutil'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { computeAddress, getBytes, hexlify, Transaction } from 'ethers'
+import * as ethers from 'ethers'
+import {
+  computeAddress,
+  getBytes,
+  hexlify,
+  JsonRpcProvider,
+  Transaction,
+} from 'ethers'
 import { decodeDirectMessageCryptoContext, toHex } from '@frank/codec'
 import {
   restoreCanonicalRequest,
@@ -33,9 +40,9 @@ import {
   installCanonicalDirectory,
   prepareMonadRevisionZeroExport,
   type CanonicalDirectory,
-} from "./evm-chain";
-import type { EvmChainConfig } from "./evm-chain-config";
-import type { EvmChainWalletHandle } from "../evm-wallet-handle";
+} from './evm-chain'
+import type { EvmChainConfig } from './evm-chain-config'
+import type { EvmChainWalletHandle } from '../evm-wallet-handle'
 import {
   EVM_TRANSACTION_SET_SOURCE_ORDER,
   type EvmTransactionSetPolicy,
@@ -72,7 +79,8 @@ export const mailboxes = new Map<string, InboxRecord[]>()
 export const providerRequests: string[] = []
 export const chainHttpRequests: string[] = []
 /** Raw transactions the wallet's provider broadcast itself (a native send), mined at once. */
-export const providerBroadcasts: { from: string; to: string; value: bigint }[] = []
+export const providerBroadcasts: { from: string; to: string; value: bigint }[] =
+  []
 /**
  * OPT-IN provider stand-ins. A suite that sends native transactions through the wallet's own
  * provider calls `useProviderStandIns()` (in `beforeEach`) so `broadcastTransaction` and
@@ -136,7 +144,10 @@ export const offlineChain = {
   /** The payment members of `operation` the wallet broadcast before the relay stored the message
    * carrying them: always empty under the broadcast rule (persist, submit, then broadcast). */
   paymentsBroadcastEarly(operation: {
-    members: readonly { signed?: { transactionHash: string }; transactionSet?: { role: string } }[]
+    members: readonly {
+      signed?: { transactionHash: string }
+      transactionSet?: { role: string }
+    }[]
   }): string[] {
     return operation.members
       .filter(member => member.transactionSet?.role === 'payment')
@@ -145,8 +156,9 @@ export const offlineChain = {
   },
   /** Puts a signed transfer in a block, once: moves its value and consumes its nonce. */
   mine(raw: string): string {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const tx = require('ethers').Transaction.from(raw)
+    const tx = Transaction.from(raw)
+    if (!tx.hash || !tx.to || !tx.from)
+      throw new Error('incomplete transaction')
     if (this.mined.has(tx.hash)) return tx.hash
     const to = tx.to.toLowerCase(),
       from = tx.from.toLowerCase()
@@ -168,23 +180,29 @@ export const offlineChain = {
 
 export function offlineProviderModule() {
   const actual = jest.requireActual('../evm-provider')
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const ethers = require('ethers')
   return {
     ...actual,
     createMonadJsonRpcProvider: () => {
-      const provider = new ethers.JsonRpcProvider(
-        'http://127.0.0.1:1',
-        10143n,
-        {
-          staticNetwork: true,
-          cacheTimeout: -1,
-        },
-      )
-      provider._perform = async (request: {
-        method: string
-        address?: string
-      }) => {
+      const provider = new JsonRpcProvider('http://127.0.0.1:1', 10143n, {
+        staticNetwork: true,
+        cacheTimeout: -1,
+      })
+      ;(
+        provider as unknown as {
+          _perform: (request: {
+            method: string
+            address?: string
+            transaction?: {
+              from?: string
+              to?: string
+              data?: string
+              value?: string
+            }
+            hash?: string
+            signedTransaction?: string
+          }) => Promise<unknown>
+        }
+      )._perform = async (request: { method: string; address?: string }) => {
         providerRequests.push(request.method)
         if (request.method === 'getBalance')
           return mockBalances.get(request.address!.toLowerCase()) ?? 0n
@@ -192,38 +210,46 @@ export function offlineProviderModule() {
           const raw = (request as unknown as { signedTransaction: string })
             .signedTransaction
           const tx = ethers.Transaction.from(raw)
+          const txHash = tx.hash!
           offlineChain.walletBroadcasts.push(raw)
-          if (!offlineChain.relayStored.has(tx.hash.toLowerCase()))
-            offlineChain.broadcastBeforeStore.add(tx.hash.toLowerCase())
+          if (!offlineChain.relayStored.has(txHash.toLowerCase()))
+            offlineChain.broadcastBeforeStore.add(txHash.toLowerCase())
           if (offlineChain.nodeDown || offlineChain.broadcastDown)
             throw new Error('node unreachable')
-          if (offlineChain.mined.has(tx.hash)) throw new Error('already known')
+          if (offlineChain.mined.has(txHash)) throw new Error('already known')
           if (offlineChain.refuseNext) {
             offlineChain.refuseNext = false
-            offlineChain.refused.add(tx.hash)
+            offlineChain.refused.add(txHash)
           }
-          if (offlineChain.refused.has(tx.hash))
+          if (offlineChain.refused.has(txHash))
             throw Object.assign(new Error('could not coalesce error'), {
               code: 'UNKNOWN_ERROR',
-              error: { code: -32000, message: 'Signer had insufficient balance' },
+              error: {
+                code: -32000,
+                message: 'Signer had insufficient balance',
+              },
             })
           offlineChain.mine(raw)
           providerBroadcasts.push({
-            from: tx.from.toLowerCase(),
-            to: tx.to.toLowerCase(),
+            from: tx.from!.toLowerCase(),
+            to: tx.to!.toLowerCase(),
             value: tx.value,
           })
-          return tx.hash
+          return txHash
         }
         if (request.method === 'getTransactionReceipt') {
           if (offlineChain.nodeDown) throw new Error('node unreachable')
           const hash = (request as unknown as { hash: string }).hash
           const from = offlineChain.mined.get(hash)
           if (from === undefined) return null
-          const tx = ethers.Transaction.from(offlineChain.signedTransactions.get(hash))
+          const tx = ethers.Transaction.from(
+            offlineChain.signedTransactions.get(hash),
+          )
           return {
             transactionHash: hash,
-            transactionIndex: ethers.toQuantity([...offlineChain.mined.keys()].indexOf(hash)),
+            transactionIndex: ethers.toQuantity(
+              [...offlineChain.mined.keys()].indexOf(hash),
+            ),
             blockHash: '0x' + '11'.repeat(32),
             blockNumber: '0x1',
             from,
@@ -235,7 +261,7 @@ export function offlineProviderModule() {
             logs: [],
             logsBloom: '0x' + '00'.repeat(256),
             status: offlineChain.reverted.has(hash) ? '0x0' : '0x1',
-            type: ethers.toQuantity(tx.type),
+            type: ethers.toQuantity(tx.type ?? 0),
           }
         }
         if (request.method === 'getBlockNumber') return 1
@@ -251,7 +277,7 @@ export function offlineProviderModule() {
             value: ethers.toQuantity(tx.value),
             nonce: ethers.toQuantity(tx.nonce),
             chainId: ethers.toQuantity(tx.chainId),
-            type: ethers.toQuantity(tx.type),
+            type: ethers.toQuantity(tx.type ?? 0),
             hash,
             // Mining already recovered and checked the sender of these exact bytes.
             from: offlineChain.mined.get(hash),
@@ -259,10 +285,12 @@ export function offlineProviderModule() {
             gas: ethers.toQuantity(tx.gasLimit),
             blockHash: '0x' + '11'.repeat(32),
             blockNumber: '0x1',
-            transactionIndex: ethers.toQuantity([...offlineChain.mined.keys()].indexOf(hash)),
-            v: ethers.toQuantity(tx.signature.networkV ?? tx.signature.v),
-            r: tx.signature.r,
-            s: tx.signature.s,
+            transactionIndex: ethers.toQuantity(
+              [...offlineChain.mined.keys()].indexOf(hash),
+            ),
+            v: ethers.toQuantity(tx.signature!.networkV ?? tx.signature!.v),
+            r: tx.signature!.r,
+            s: tx.signature!.s,
           }
         }
         if (request.method === 'getTransactionCount') {
@@ -300,28 +328,61 @@ export function offlineProviderModule() {
           return ethers.toQuantity((await provider.getNetwork()).chainId)
         }
         if (method === 'eth_getBlockByNumber') {
-          if (params[1] !== false) throw new Error('offline fixture supports hash-only blocks')
-          if (!['0x1', 'latest', 'finalized'].includes(String(params[0]))) return null
-          const block = await provider.getBlock(params[0])
-          return block === null ? null : { hash: block.hash, number: ethers.toQuantity(block.number),
-            timestamp: ethers.toQuantity(block.timestamp), transactions: block.transactions }
+          if (params[1] !== false)
+            throw new Error('offline fixture supports hash-only blocks')
+          if (!['0x1', 'latest', 'finalized'].includes(String(params[0])))
+            return null
+          const block = await provider.getBlock(params[0] as ethers.BlockTag)
+          return block === null
+            ? null
+            : {
+                hash: block.hash,
+                number: ethers.toQuantity(block.number),
+                timestamp: ethers.toQuantity(block.timestamp),
+                transactions: block.transactions,
+              }
         }
         if (method === 'eth_getTransactionByHash') {
-          const tx = await provider.getTransaction(params[0])
-          return tx === null ? null : {
-            hash: tx.hash, from: tx.from, to: tx.to, input: tx.data,
-            value: ethers.toQuantity(tx.value), chainId: ethers.toQuantity(tx.chainId),
-            type: ethers.toQuantity(tx.type), nonce: ethers.toQuantity(tx.nonce), gas: ethers.toQuantity(tx.gasLimit),
-            blockHash: tx.blockHash, blockNumber: tx.blockNumber === null ? null : ethers.toQuantity(tx.blockNumber),
-            transactionIndex: tx.index === undefined ? null : ethers.toQuantity(tx.index),
-            v: ethers.toQuantity(tx.signature.networkV ?? tx.signature.v), r: tx.signature.r, s: tx.signature.s,
-          }
+          const tx = await provider.getTransaction(String(params[0]))
+          return tx === null
+            ? null
+            : {
+                hash: tx.hash,
+                from: tx.from,
+                to: tx.to,
+                input: tx.data,
+                value: ethers.toQuantity(tx.value),
+                chainId: ethers.toQuantity(tx.chainId),
+                type: ethers.toQuantity(tx.type),
+                nonce: ethers.toQuantity(tx.nonce),
+                gas: ethers.toQuantity(tx.gasLimit),
+                blockHash: tx.blockHash,
+                blockNumber:
+                  tx.blockNumber === null
+                    ? null
+                    : ethers.toQuantity(tx.blockNumber),
+                transactionIndex:
+                  tx.index === undefined ? null : ethers.toQuantity(tx.index),
+                v: ethers.toQuantity(tx.signature.networkV ?? tx.signature.v),
+                r: tx.signature.r,
+                s: tx.signature.s,
+              }
         }
         if (method === 'eth_getTransactionReceipt') {
-          const receipt = await provider.getTransactionReceipt(params[0])
-          return receipt === null ? null : { transactionHash: receipt.hash, from: receipt.from, to: receipt.to,
-            blockHash: receipt.blockHash, blockNumber: ethers.toQuantity(receipt.blockNumber),
-            transactionIndex: ethers.toQuantity(receipt.index), status: ethers.toQuantity(receipt.status) }
+          const receipt = await provider.getTransactionReceipt(
+            String(params[0]),
+          )
+          return receipt === null
+            ? null
+            : {
+                transactionHash: receipt.hash,
+                from: receipt.from,
+                to: receipt.to,
+                blockHash: receipt.blockHash,
+                blockNumber: ethers.toQuantity(receipt.blockNumber),
+                transactionIndex: ethers.toQuantity(receipt.index),
+                status: ethers.toQuantity(receipt.status ?? 0),
+              }
         }
         throw new Error(`unexpected raw provider call ${method}`)
       }
@@ -332,18 +393,19 @@ export function offlineProviderModule() {
 
 /** Offline chain: a submitted transfer is mined at once and moves its value. */
 export function offlineHttpModule() {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const ethers = require('ethers')
   return {
     ...jest.requireActual('../evm-http'),
     MonadHttpClient: class {
       async submitRawTransaction(raw: string) {
         chainHttpRequests.push('submitRawTransaction')
-        const tx = ethers.Transaction.from(raw)
+        const tx = Transaction.from(raw)
+        if (!tx.hash || !tx.to || !tx.from)
+          throw new Error('incomplete transaction')
         const to = tx.to.toLowerCase()
         const newlyMined = !offlineChain.mined.has(tx.hash)
         offlineChain.mine(raw)
-        if (newlyMined) mockFunded.push({ from: tx.from.toLowerCase(), to, value: tx.value })
+        if (newlyMined)
+          mockFunded.push({ from: tx.from.toLowerCase(), to, value: tx.value })
         return tx.hash
       }
       async getTransactionReceipt(hash: string) {
@@ -368,11 +430,13 @@ export function offlineMailboxModule() {
   })
   return {
     ...jest.requireActual('@frank/cashweb/relay/mailbox-client'),
-    fetchCanonicalMailboxPage: jest.fn(async (auth: { subject: string; sinceMs?: number }) => ({
-      records: (mailboxes.get(auth.subject) ?? [])
-        .filter(record => record.timestampMs >= (auth.sinceMs ?? 0))
-        .map(record => ({ ...record, direction: 'in' as const })),
-    })),
+    fetchCanonicalMailboxPage: jest.fn(
+      async (auth: { subject: string; sinceMs?: number }) => ({
+        records: (mailboxes.get(auth.subject) ?? [])
+          .filter(record => record.timestampMs >= (auth.sinceMs ?? 0))
+          .map(record => ({ ...record, direction: 'in' as const })),
+      }),
+    ),
     fetchCanonicalInboxPage: jest.fn(getInbox),
     fetchCanonicalRecoveryPage: jest.fn(async () => ({ records: [] })),
   }
@@ -500,7 +564,7 @@ export async function fixture(overrides: Partial<EvmChainConfig> = {}) {
       await held.opened
     }
     if (
-      (url !== RELAY + '/api/v1/message') ||
+      url !== RELAY + '/api/v1/message' ||
       (init.method !== 'POST' && init.method !== 'PUT')
     )
       throw new Error(`unexpected relay request ${init.method} ${url}`)
@@ -514,13 +578,18 @@ export async function fixture(overrides: Partial<EvmChainConfig> = {}) {
     // kept apart: it is in neither `requests` nor the mailbox under test.
     const toSelf =
       selfSubject !== undefined &&
-      toHex(decodeDirectMessageCryptoContext(restored.parts.context).recipient.keyBytes) ===
-        selfSubject
-    if (toSelf) selfNotes.push({ body, contentType: init.headers['Content-Type'] })
+      toHex(
+        decodeDirectMessageCryptoContext(restored.parts.context).recipient
+          .keyBytes,
+      ) === selfSubject
+    if (toSelf)
+      selfNotes.push({ body, contentType: init.headers['Content-Type'] })
     else requests.push({ body, contentType: init.headers['Content-Type'] })
     if (phase === 'delivered')
       for (const raw of restored.parts.transactions)
-        offlineChain.relayStored.add(Transaction.from(hexlify(raw)).hash!.toLowerCase())
+        offlineChain.relayStored.add(
+          Transaction.from(hexlify(raw)).hash!.toLowerCase(),
+        )
     // A relay that stores a message broadcasts its payments, once each.
     if (phase === 'delivered' && offlineChain.relayBroadcasts)
       for (const raw of restored.parts.transactions) {

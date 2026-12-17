@@ -14,6 +14,7 @@ import { getActiveBrand } from '../src/config/brand'
 import {
   FRANK_DAPP_APPROVALS_CHANGED,
   FRANK_DAPP_BRIDGE_CHANNEL,
+  type ExtensionRuntimeScope,
   onRuntimeMessage,
   sendRuntimeMessage,
 } from './runtime-adapter'
@@ -282,7 +283,9 @@ function approvalReview(request: PendingDappApproval): string {
     if (/^eth_signTypedData(?:_v[34])?$/.test(request.method)) {
       const raw = params[1]
       const data =
-        typeof raw === 'string' ? JSON.parse(raw) : (raw as Record<string, any>)
+        typeof raw === 'string'
+          ? (JSON.parse(raw) as Record<string, unknown>)
+          : (raw as Record<string, unknown>)
       if (
         !data ||
         typeof data !== 'object' ||
@@ -395,7 +398,8 @@ function approvalReview(request: PendingDappApproval): string {
         request.method === 'solana_connect'
           ? `Solana mainnet-beta and devnet (${productName} supports both networks)`
           : String(
-              (request.params as any)?.chain ?? 'Solana network not specified',
+              (request.params as Record<string, unknown> | undefined)?.chain ??
+                'Solana network not specified',
             )
       }`,
     ]
@@ -450,7 +454,7 @@ export interface ApprovalPage {
 export function mountApprovalPage(
   root: HTMLElement,
   options: {
-    globalScope?: Record<string, any>
+    globalScope?: ExtensionRuntimeScope
     closeWindow?: () => void
   } = {},
 ): ApprovalPage {
@@ -800,7 +804,8 @@ export function mountApprovalPage(
       const failureContext = [
         request.chainFamily === 'solana'
           ? `Chain: ${String(
-              (request.params as any)?.chain ?? 'Solana network not specified',
+              (request.params as Record<string, unknown> | undefined)?.chain ??
+                'Solana network not specified',
             )}`
           : `Chain: ${nativeChain(request)?.name ?? 'Unknown EVM chain'}`,
         request.chainFamily === 'solana'

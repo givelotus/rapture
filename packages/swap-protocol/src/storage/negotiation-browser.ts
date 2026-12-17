@@ -61,7 +61,7 @@ function transaction<T>(
       reject(
         failed
           ? failure
-          : tx.error ?? new Error('Negotiation transaction aborted'),
+          : (tx.error ?? new Error('Negotiation transaction aborted')),
       )
     tx.onerror = () => {
       /* Abort/completion is the acknowledgment boundary. */

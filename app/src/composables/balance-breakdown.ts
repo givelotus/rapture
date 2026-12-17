@@ -3,11 +3,7 @@
  * of received holdings already in that total; it is never added again. Payment availability
  * comes from the wallet's strict capability, never these presentation rows. */
 export type BalanceBreakdownRowId =
-  | 'main'
-  | 'profile'
-  | 'received'
-  | 'other'
-  | 'tooSmall'
+  'main' | 'profile' | 'received' | 'other' | 'tooSmall'
 
 export interface BalanceBreakdownRow {
   readonly id: BalanceBreakdownRowId

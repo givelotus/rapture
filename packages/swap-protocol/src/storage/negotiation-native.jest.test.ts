@@ -7,7 +7,6 @@ import { inspectNegotiationJournalRecord } from '../negotiation-journal'
 import { createNativeNegotiationJournalStore } from './negotiation-native'
 import {
   COVERAGE_KEY,
-  bind,
   BINDING_KEY,
   type OwnedNegotiationJournalStore,
 } from './negotiation-common'
@@ -293,14 +292,15 @@ it('rejects a lost write acknowledgment, poisons queued work and reopens origina
     gate = new Promise<void>(resolve => {
       release = resolve
     })
-  jest
-    .spyOn(prototype, 'batch')
-    .mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
-      await original.apply(this, args)
-      entered()
-      await gate
-      throw new Error('lost durable write acknowledgment')
-    })
+  jest.spyOn(prototype, 'batch').mockImplementationOnce(async function (
+    this: unknown,
+    ...args: unknown[]
+  ) {
+    await original.apply(this, args)
+    entered()
+    await gate
+    throw new Error('lost durable write acknowledgment')
+  })
   const admission = journal.admit(events.offer)
   await committed
   const queued = store.read(journal.rowKey)
@@ -410,12 +410,12 @@ it.each(corruptCoverage)(
         operation === 'list'
           ? reopened.listRecords()
           : operation === 'coverage'
-          ? reopened.readCoverage('monad-testnet')
-          : operation === 'row'
-          ? reopened.read(row.key)
-          : operation === 'coverage-cas'
-          ? reopened.compareAndSwapCoverage('monad-testnet', undefined, 0)
-          : reopened.compareAndSwap(row.key, row.raw, row.raw),
+            ? reopened.readCoverage('monad-testnet')
+            : operation === 'row'
+              ? reopened.read(row.key)
+              : operation === 'coverage-cas'
+                ? reopened.compareAndSwapCoverage('monad-testnet', undefined, 0)
+                : reopened.compareAndSwap(row.key, row.raw, row.raw),
       ).rejects.toThrow()
       await reopened.close()
     }
@@ -429,12 +429,13 @@ it('reconciles ambiguous coverage acknowledgment after a synchronous real Level 
   const store = await owned(),
     prototype = require('levelup').prototype,
     original = prototype.batch
-  jest
-    .spyOn(prototype, 'batch')
-    .mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
-      await original.apply(this, args)
-      throw new Error('lost coverage acknowledgment')
-    })
+  jest.spyOn(prototype, 'batch').mockImplementationOnce(async function (
+    this: unknown,
+    ...args: unknown[]
+  ) {
+    await original.apply(this, args)
+    throw new Error('lost coverage acknowledgment')
+  })
   await expect(
     store.compareAndSwapCoverage('monad-testnet', undefined, 7),
   ).rejects.toThrow('acknowledgment')

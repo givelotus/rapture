@@ -1326,6 +1326,7 @@ async fn put_group_message_impl(
 /// The answer to a write the host holds: its original receipt and the payment that funded it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupWriteReceipt {
+    /// The stored group message receipt.
     #[serde(flatten)]
     pub message: StoredGroupMessage,
     /// `0x`-prefixed lowercase hex Keccak256 of the signed transaction recorded as this write's
@@ -4038,7 +4039,7 @@ mod tests {
         let (joiner_sk, joiner_pk) = keypair(25);
         let gid_bytes = derive_group_id(&founder_pk);
         let group_id = hex::encode(gid_bytes);
-        let mut admins = vec![founder_pk, co_pk];
+        let mut admins = [founder_pk, co_pk];
         admins.sort();
         let admin_pubkeys: Vec<String> = admins.iter().map(hex::encode).collect();
         let read_token_0 = hex::encode([7u8; 32]);

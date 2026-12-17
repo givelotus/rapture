@@ -346,7 +346,9 @@ export default defineComponent({
       return DICE_UNICODE[face] ?? `${face}`
     }
 
-    const { formatOfferAmount: displayAmount } = useStampOffer(() => props.offerNetwork)
+    const { formatOfferAmount: displayAmount } = useStampOffer(
+      () => props.offerNetwork,
+    )
 
     const isTurn = (playerAddr: string): boolean => {
       return props.item.activePlayer?.toLowerCase() === playerAddr.toLowerCase()

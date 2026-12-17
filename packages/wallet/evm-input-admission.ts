@@ -1,5 +1,11 @@
 import { recordWalletFailure } from './wallet-failure'
-import { getAddress, hexlify, keccak256, toUtf8Bytes, Transaction } from 'ethers'
+import {
+  getAddress,
+  hexlify,
+  keccak256,
+  toUtf8Bytes,
+  Transaction,
+} from 'ethers'
 import type { MonadSubAccountPool } from './evm-account-pool'
 import type { MonadChangePool } from './evm-change-pool'
 import type {
@@ -25,9 +31,7 @@ import {
   type CanonicalJournalIntent,
   type CanonicalJournalAttempt,
 } from './storage/stamp-attempt-journal'
-import {
-  type TopicOperationJournal,
-} from './storage/topic-operation-journal'
+import { type TopicOperationJournal } from './storage/topic-operation-journal'
 
 /** Runtime lifetime identity; possession is checked against the composing owner's live set. */
 export interface WalletOperationLifetime {
@@ -139,8 +143,12 @@ export class EvmInputAdmissionError extends Error {
   ) {
     super(`evm-input-admission:${reason}`)
     this.name = 'EvmInputAdmissionError'
-    recordWalletFailure(this, reason === 'conflicting-authorization'
-      ? { diagnosis: 'admission-conflict' } : { retryVeto: 'admission' })
+    recordWalletFailure(
+      this,
+      reason === 'conflicting-authorization'
+        ? { diagnosis: 'admission-conflict' }
+        : { retryVeto: 'admission' },
+    )
   }
 }
 export type NativeJournalReader = Pick<
@@ -274,7 +282,10 @@ class AdmissionOwner implements EvmInputAdmission {
     const size = (key.length + JSON.stringify(result).length) * 2
     // Preserve the verified prefix on saturation, avoiding scan-driven eviction churn.
     // Oversized/new entries still validate normally; they simply are not retained.
-    if (this.transactions.size < 4096 && this.transactionCacheBytes + size <= 8 * 1024 * 1024) {
+    if (
+      this.transactions.size < 4096 &&
+      this.transactionCacheBytes + size <= 8 * 1024 * 1024
+    ) {
       this.transactions.set(key, result)
       this.transactionCacheBytes += size
     }
@@ -305,16 +316,17 @@ class AdmissionOwner implements EvmInputAdmission {
       holdsPair = true,
     ) => {
       const transaction = bytes === null ? null : this.tx(bytes, sender)
-      const resources: EvmHeldResource[] = transaction && holdsPair
-        ? [
-            {
-              kind: 'pair',
-              address: transaction.sender,
-              nonce: transaction.nonce,
-            },
-            ...extra,
-          ]
-        : extra
+      const resources: EvmHeldResource[] =
+        transaction && holdsPair
+          ? [
+              {
+                kind: 'pair',
+                address: transaction.sender,
+                nonce: transaction.nonce,
+              },
+              ...extra,
+            ]
+          : extra
       claims.push({
         provenance,
         authorization,
@@ -325,25 +337,34 @@ class AdmissionOwner implements EvmInputAdmission {
       })
     }
     for (const row of o.native.list()) {
-      if (row.cancelled || o.native.archivedRecoveryAuthority(row.operationId) === 'observe-only') continue
+      if (
+        row.cancelled ||
+        o.native.archivedRecoveryAuthority(row.operationId) === 'observe-only'
+      )
+        continue
       row.members.forEach((m, index) => {
         const recovery = nativeMemberNeedsOwnMoveRecovery(m)
-        const unresolved = recovery ? true : nativeMemberAbandoned(m)
-          ? false
-          : m.dependencies.length
-          ? m.observation.state !== 'included-success' &&
-            // A transaction-set member mined and reverted (nonce consumed, fee paid, value not
-            // moved) is decided: it holds its address no longer, and the account is listed
-            // again at what the chain shows (the journal's own `canSelect` agrees). Before, a
-            // revert held the account for ever: Send max and swap funding left it out. A
-            // nonce taken by another transaction (superseded) keeps its address held here
-            // until its set settles (`abandonTakenMembers`), as before.
-            !(row.kind === 'transaction-set' && m.observation.state === 'included-revert')
-          : m.observation.state !== 'included-success' &&
-            m.observation.state !== 'included-revert' &&
-            // Its nonce went to another transaction: it holds its address no longer (the
-            // journal's own `canSelect` says the same).
-            !nativeMemberEnded(m)
+        const unresolved = recovery
+          ? true
+          : nativeMemberAbandoned(m)
+            ? false
+            : m.dependencies.length
+              ? m.observation.state !== 'included-success' &&
+                // A transaction-set member mined and reverted (nonce consumed, fee paid, value not
+                // moved) is decided: it holds its address no longer, and the account is listed
+                // again at what the chain shows (the journal's own `canSelect` agrees). Before, a
+                // revert held the account for ever: Send max and swap funding left it out. A
+                // nonce taken by another transaction (superseded) keeps its address held here
+                // until its set settles (`abandonTakenMembers`), as before.
+                !(
+                  row.kind === 'transaction-set' &&
+                  m.observation.state === 'included-revert'
+                )
+              : m.observation.state !== 'included-success' &&
+                m.observation.state !== 'included-revert' &&
+                // Its nonce went to another transaction: it holds its address no longer (the
+                // journal's own `canSelect` says the same).
+                !nativeMemberEnded(m)
         add(
           {
             kind: 'native',
@@ -431,7 +452,9 @@ class AdmissionOwner implements EvmInputAdmission {
     for (const row of o.topic.getRetainedLegacy?.() ?? []) {
       const source =
         o.pool.getRecord(row.leaseIndex) ??
-        o.pool.terminalCheckpoints().find(record => record.index === row.leaseIndex)
+        o.pool
+          .terminalCheckpoints()
+          .find(record => record.index === row.leaseIndex)
       if (!source || address(source.address) !== address(row.senderAddress))
         invalid()
       add(
@@ -452,11 +475,32 @@ class AdmissionOwner implements EvmInputAdmission {
     // Forum payloads link to the native journal; they never own a second nonce/pool claim.
     for (const row of o.topic.getAll()) {
       if (row.construction) continue
-      const native = o.native.list().find(candidate => candidate.preparationId === `evm-transaction-set:${row.transactionSetOperationId}`)
-      const payments = native?.members.filter(member => member.transactionSet?.role === 'payment')
+      const native = o.native
+        .list()
+        .find(
+          candidate =>
+            candidate.preparationId ===
+            `evm-transaction-set:${row.transactionSetOperationId}`,
+        )
+      const payments = native?.members.filter(
+        member => member.transactionSet?.role === 'payment',
+      )
       // An absent active row needs an exact reference validated against durable history.
-      if (!native && !this.validatedTopicReferences.has(topicReferenceKey(row))) invalid()
-      if (native && (native.kind !== 'transaction-set' || native.intendedValueWei !== row.intendedValueWei || !payments || payments.length !== row.rawTransactions.length || payments.some((member, index) => member.signed?.rawTransaction !== row.rawTransactions[index] || member.source.address !== row.funders[index]?.toLowerCase()))) invalid()
+      if (!native && !this.validatedTopicReferences.has(topicReferenceKey(row)))
+        invalid()
+      if (
+        native &&
+        (native.kind !== 'transaction-set' ||
+          native.intendedValueWei !== row.intendedValueWei ||
+          !payments ||
+          payments.length !== row.rawTransactions.length ||
+          payments.some(
+            (member, index) =>
+              member.signed?.rawTransaction !== row.rawTransactions[index] ||
+              member.source.address !== row.funders[index]?.toLowerCase(),
+          ))
+      )
+        invalid()
     }
     const poolAuthorities = new Map<number, Claim[]>()
     for (const claim of claims) {
@@ -467,10 +511,10 @@ class AdmissionOwner implements EvmInputAdmission {
             ? evidence.source.index
             : undefined
           : evidence.kind === 'canonical-intent' ||
-            evidence.kind === 'canonical-attempt' ||
-            evidence.kind === 'retained-topic'
-          ? evidence.poolIndex
-          : undefined
+              evidence.kind === 'canonical-attempt' ||
+              evidence.kind === 'retained-topic'
+            ? evidence.poolIndex
+            : undefined
       if (index !== undefined) {
         const rows = poolAuthorities.get(index) ?? []
         rows.push(claim)
@@ -711,11 +755,11 @@ class AdmissionOwner implements EvmInputAdmission {
               ? 'invalid-provenance'
               : error.reason
             : (error instanceof EvmNativeJournalError &&
-                error.code === 'uncertain') ||
-              (error instanceof CanonicalAttemptJournalError &&
-                error.code === 'corrupt')
-            ? 'uncertain-owner'
-            : 'invalid-provenance',
+                  error.code === 'uncertain') ||
+                (error instanceof CanonicalAttemptJournalError &&
+                  error.code === 'corrupt')
+              ? 'uncertain-owner'
+              : 'invalid-provenance',
         held: 'binding',
       })
     }
@@ -980,13 +1024,15 @@ export function captureNativeInputSelection(
   lifetime: WalletOperationLifetime,
 ): (source: string, nonce: number) => boolean {
   const snapshot = admission.inspect(lifetime)
-  if (snapshot.status !== 'ready') throw new EvmInputAdmissionError(snapshot.reason)
+  if (snapshot.status !== 'ready')
+    throw new EvmInputAdmissionError(snapshot.reason)
   const heldAddresses = new Set<string>()
   const heldPairs = new Set<string>()
   for (const obligation of snapshot.obligations)
     for (const resource of obligation.resources) {
       if (resource.kind === 'address') heldAddresses.add(resource.address)
-      if (resource.kind === 'pair') heldPairs.add(`${resource.address}:${resource.nonce}`)
+      if (resource.kind === 'pair')
+        heldPairs.add(`${resource.address}:${resource.nonce}`)
     }
   return (source, nonce) => {
     const account = address(source)
@@ -1045,27 +1091,56 @@ export function nativeAdmissionJournal(
     owner.mutate(lifetime, operation)
   return {
     ...nativeJournalReader(journal, owner.owners.topic),
-    activateArchivedOwnMoves: input => mutation(async () => {
-      const original = await journal.readArchivedOperation(input.operationId)
-      if (!original) throw new EvmInputAdmissionError('invalid-provenance')
-      if (!input.terminalEvidence) owner.check(original.members.flatMap(member =>
-        nativeMemberNeedsOwnMoveRecovery(member) ? [
-          {kind: 'pair' as const, address: member.source.address, nonce: Transaction.from(member.unsignedTransaction).nonce},
-          {kind: 'address' as const, address: member.source.address},
-        ] : []), `native:${original.operationId}`)
-      return journal.activateArchivedOwnMoves(input)
-    }),
-    archiveCompleted: (id, receipt) => mutation(async () => {
-      owner.validatedTopicReferences = await validateNativeTopicReferences(journal, owner.owners.topic)
-      return journal.archiveCompleted(id, receipt)
-    }),
-    authorizeTransactionSet: (id, expected) => mutation(() => journal.authorizeTransactionSet(id, expected)),
-    appendTransactionSet: (id, stage, members, signed) => mutation(async () => {
-      const row = journal.get(id)
-      owner.check(members.map(member => ({ kind: 'pair' as const, address: member.source.address, nonce: Transaction.from(member.unsignedTransaction).nonce })), `native:${id}`)
-      if (row.kind !== 'transaction-set') throw new EvmInputAdmissionError('invalid-provenance')
-      return journal.appendTransactionSet(id, stage, members, signed)
-    }),
+    activateArchivedOwnMoves: input =>
+      mutation(async () => {
+        const original = await journal.readArchivedOperation(input.operationId)
+        if (!original) throw new EvmInputAdmissionError('invalid-provenance')
+        if (!input.terminalEvidence)
+          owner.check(
+            original.members.flatMap(member =>
+              nativeMemberNeedsOwnMoveRecovery(member)
+                ? [
+                    {
+                      kind: 'pair' as const,
+                      address: member.source.address,
+                      nonce: Transaction.from(member.unsignedTransaction).nonce,
+                    },
+                    {
+                      kind: 'address' as const,
+                      address: member.source.address,
+                    },
+                  ]
+                : [],
+            ),
+            `native:${original.operationId}`,
+          )
+        return journal.activateArchivedOwnMoves(input)
+      }),
+    archiveCompleted: (id, receipt) =>
+      mutation(async () => {
+        owner.validatedTopicReferences = await validateNativeTopicReferences(
+          journal,
+          owner.owners.topic,
+        )
+        return journal.archiveCompleted(id, receipt)
+      }),
+    authorizeTransactionSet: (id, expected) =>
+      mutation(() => journal.authorizeTransactionSet(id, expected)),
+    appendTransactionSet: (id, stage, members, signed) =>
+      mutation(async () => {
+        const row = journal.get(id)
+        owner.check(
+          members.map(member => ({
+            kind: 'pair' as const,
+            address: member.source.address,
+            nonce: Transaction.from(member.unsignedTransaction).nonce,
+          })),
+          `native:${id}`,
+        )
+        if (row.kind !== 'transaction-set')
+          throw new EvmInputAdmissionError('invalid-provenance')
+        return journal.appendTransactionSet(id, stage, members, signed)
+      }),
     refreshPreparation: id =>
       mutation(async () => {
         const row = await journal.refreshPreparation(id)
@@ -1099,7 +1174,8 @@ export function nativeAdmissionJournal(
       mutation(() => journal.markTransactionSetInventoryApplied(id, index)),
     cancelUnsigned: id => mutation(() => journal.cancelUnsigned(id)),
     discardUnexposed: id => mutation(() => journal.discardUnexposed(id)),
-    discardRefusedBeforeBroadcast: id => mutation(() => journal.discardRefusedBeforeBroadcast(id)),
+    discardRefusedBeforeBroadcast: id =>
+      mutation(() => journal.discardRefusedBeforeBroadcast(id)),
     recordResigned: (id, index, raw) =>
       mutation(async () => {
         owner.checkNative(id)
@@ -1120,10 +1196,17 @@ export function nativeAdmissionJournal(
     },
     recordObservation: (...args) =>
       mutation(() => {
-        const member = journal.get(args[0].operationId).members[args[0].memberIndex]
-        if (member && nativeMemberNeedsOwnMoveRecovery(member) && args[2] &&
-            args[1].state !== 'included-success' && args[1].state !== 'included-revert' &&
-            args[2].nonce <= Transaction.from(member.unsignedTransaction).nonce)
+        const member = journal.get(args[0].operationId).members[
+          args[0].memberIndex
+        ]
+        if (
+          member &&
+          nativeMemberNeedsOwnMoveRecovery(member) &&
+          args[2] &&
+          args[1].state !== 'included-success' &&
+          args[1].state !== 'included-revert' &&
+          args[2].nonce <= Transaction.from(member.unsignedTransaction).nonce
+        )
           owner.checkNative(args[0].operationId)
         return journal.recordObservation(...args)
       }),
@@ -1402,8 +1485,19 @@ export function validateEvmInputAdmission(admission: EvmInputAdmission): void {
   }
 }
 
-function topicReferenceKey(row: ReturnType<TopicOperationJournal['getAll']>[number]): string {
-  return keccak256(toUtf8Bytes(JSON.stringify([row.transactionSetOperationId, row.intendedValueWei, row.rawTransactions, row.funders])))
+function topicReferenceKey(
+  row: ReturnType<TopicOperationJournal['getAll']>[number],
+): string {
+  return keccak256(
+    toUtf8Bytes(
+      JSON.stringify([
+        row.transactionSetOperationId,
+        row.intendedValueWei,
+        row.rawTransactions,
+        row.funders,
+      ]),
+    ),
+  )
 }
 
 /** Validate payload references without materializing completed history in the admission view. */
@@ -1414,13 +1508,26 @@ export async function validateNativeTopicReferences(
   const validated = new Set<string>()
   for (const row of topic.getAll()) {
     if (row.construction) continue
-    const operation = await native.refreshPreparation(`evm-transaction-set:${row.transactionSetOperationId}`)
-    const payments = operation?.members.filter(member => member.transactionSet?.role === 'payment')
-    if (!operation || operation.cancelled || operation.kind !== 'transaction-set' ||
-        operation.intendedValueWei !== row.intendedValueWei || !payments ||
-        payments.length !== row.rawTransactions.length || payments.some((member, index) =>
+    const operation = await native.refreshPreparation(
+      `evm-transaction-set:${row.transactionSetOperationId}`,
+    )
+    const payments = operation?.members.filter(
+      member => member.transactionSet?.role === 'payment',
+    )
+    if (
+      !operation ||
+      operation.cancelled ||
+      operation.kind !== 'transaction-set' ||
+      operation.intendedValueWei !== row.intendedValueWei ||
+      !payments ||
+      payments.length !== row.rawTransactions.length ||
+      payments.some(
+        (member, index) =>
           member.signed?.rawTransaction !== row.rawTransactions[index] ||
-          member.source.address !== row.funders[index]?.toLowerCase())) invalid()
+          member.source.address !== row.funders[index]?.toLowerCase(),
+      )
+    )
+      invalid()
     validated.add(topicReferenceKey(row))
   }
   return validated

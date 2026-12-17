@@ -16,7 +16,9 @@ export function parseEnvFile(text: string): Record<string, string> {
   text.split(/\r?\n/).forEach((rawLine, i) => {
     const line = rawLine.trim()
     if (line === '' || line.startsWith('#')) return
-    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line)
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(
+      line,
+    )
     if (!match) {
       throw new EnvFileError(`line ${i + 1} is not KEY=value`)
     }
@@ -24,7 +26,8 @@ export function parseEnvFile(text: string): Record<string, string> {
     const quote = value[0]
     if (quote === '"' || quote === "'") {
       const end = value.indexOf(quote, 1)
-      if (end === -1) throw new EnvFileError(`line ${i + 1} has an unterminated quote`)
+      if (end === -1)
+        throw new EnvFileError(`line ${i + 1} has an unterminated quote`)
       value = value.slice(1, end)
     } else {
       // Unquoted: an inline comment starts at whitespace + #.

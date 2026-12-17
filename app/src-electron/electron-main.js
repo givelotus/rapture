@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable no-unused-vars */
+
 import {
   app,
   BrowserWindow,
@@ -16,7 +16,6 @@ import fs from 'fs'
 import Badge from 'electron-windows-badge'
 
 const currentDir = fileURLToPath(new URL('.', import.meta.url))
-const __dirname = currentDir
 
 // Enable single instance lock
 const isSingleInstance = app.requestSingleInstanceLock()
@@ -83,7 +82,7 @@ async function createWindow() {
     icon: nativeIcon,
     useContentSize: true,
     webPreferences: {
-      preload: path.resolve(__dirname, 'electron-preload.cjs'),
+      preload: path.resolve(currentDir, 'electron-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

@@ -63,7 +63,7 @@ it('preserves the established UTF-8 capacity envelope for every operation kind a
     ['transaction-set', plan('transaction-set')],
     ['contract', plan('contract', 1, 1)],
     ['large-contract', plan('contract', 1, 65400)],
-    ...[0, 2000, 4000].map((padding) => {
+    ...[0, 2000, 4000].map(padding => {
       const input = plan('contract', 1, 64)
       input.record = {
         kind: 'swap',
@@ -112,11 +112,11 @@ it('preserves the established UTF-8 capacity envelope for every operation kind a
   }
   // Captured from the prior persisted-envelope implementation; this is a format invariant.
   expect(capacities).toEqual({
-    contract: 1634,
+    'contract': 1634,
     'large-contract': 263248,
-    legacy: 1628,
+    'legacy': 1628,
     'many-native': 83154,
-    native: 1628,
+    'native': 1628,
     'record-0': 2270,
     'record-2000': 4270,
     'record-4000': 6270,

@@ -1,9 +1,7 @@
 import type { SwapResult } from './index'
 
 export type Stage0CustodyMode =
-  | 'adaptor'
-  | 'hashlock-or-program'
-  | 'native-atomic'
+  'adaptor' | 'hashlock-or-program' | 'native-atomic'
 
 export type Stage0Phase =
   | 'negotiation'

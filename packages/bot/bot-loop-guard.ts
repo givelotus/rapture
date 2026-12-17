@@ -29,8 +29,7 @@ import {
   isBotAccount,
   isBotProfileSignedPayload,
 } from '@frank/wallet/evm-identity'
-import __pb_signed_payload_payload_pb from '@frank/cashweb/signed_payload/payload_pb'
-const { SignedPayload } = __pb_signed_payload_payload_pb
+import type { SignedPayload } from '@frank/cashweb/signed_payload/payload_pb'
 
 export const DEFAULT_MAX_REPLIES_PER_PEER = 20
 export const DEFAULT_REPLY_WINDOW_MS = 60 * 60 * 1000
@@ -38,10 +37,7 @@ const BOT_LOOKUP_TTL_MS = 5 * 60 * 1000
 const SWEEP_THRESHOLD = 1000
 
 export type PeerBlockReason =
-  | 'self'
-  | 'denylisted'
-  | 'bot-profile'
-  | 'lookup-failed'
+  'self' | 'denylisted' | 'bot-profile' | 'lookup-failed'
 
 export interface BotLoopGuardOptions {
   selfAddress: string

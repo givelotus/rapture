@@ -13,9 +13,9 @@
 //! Two transaction shapes are supported, covering the overwhelming majority of what any modern
 //! EVM wallet produces:
 //! - **Legacy** (`raw_tx[0] >= 0xc0`, a bare RLP list of 9 items: `[nonce, gasPrice, gasLimit, to,
-//!   value, data, v, r, s]`), both pre-[EIP-155] (`v = 27/28`) and post-[EIP-155] (`v = {0,1} + 35
-//!   + 2 * chainId`, which folds the chain ID into the signing preimage to prevent cross-chain
-//!   replay).
+//!   value, data, v, r, s]`), both pre-[EIP-155] (`v = 27/28`) and post-[EIP-155]
+//!   (`v = {0,1} + 35 + 2 * chainId`, which folds the chain ID into the signing preimage to
+//!   prevent cross-chain replay).
 //! - **[EIP-1559]** (`raw_tx[0] == 0x02`, an [EIP-2718] typed transaction: the type byte followed
 //!   by an RLP list of 12 items: `[chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit,
 //!   to, value, data, accessList, yParity, r, s]`).

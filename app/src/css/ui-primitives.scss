@@ -254,7 +254,9 @@ body.body--dark[data-signet-theme] {
   color: var(--q-color-text-secondary, rgba(31, 22, 18, 0.74));
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 
   &:hover {
     background-color: var(--ui-surface-subtle);
@@ -329,7 +331,9 @@ body.body--dark[data-signet-theme] {
   background-color: var(--ui-surface-muted);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 
   &[data-state='checked'] {
     background-color: var(--q-primary, #c8431e);
@@ -401,7 +405,9 @@ body.body--dark[data-signet-theme] {
   color: var(--q-color-text, #1f1612);
   font-size: 0.875rem;
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
 
   &:hover:not(:disabled) {
     border-color: var(--ui-border-strong);

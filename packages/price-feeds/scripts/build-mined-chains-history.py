@@ -63,6 +63,7 @@ Regenerate (from packages/price-feeds):
     <YYYY-MM-DD they were downloaded> > src/historical/mined-chains-monthly.json
 Check: npx jest --runInBand historical
 """
+
 import calendar
 import datetime
 import json
@@ -70,35 +71,42 @@ import os
 import re
 import sys
 
-BLOCKCHAIR = 'https://api.blockchair.com/%s/blocks?a=month,count(),avg(difficulty),sum(generation),sum(generation_usd),sum(fee_total),sum(difficulty)'
+BLOCKCHAIR = "https://api.blockchair.com/%s/blocks?a=month,count(),avg(difficulty),sum(generation),sum(generation_usd),sum(fee_total),sum(difficulty)"
 # Feed chain id, Blockchair name, base units per coin, first month used and why.
 BLOCKCHAIR_CHAINS = [
-    ('ltc-mainnet', 'litecoin', 1e8, '2013-11', 'first full month of Kraken LTCUSD candles', 'LTCUSD'),
-    ('doge-mainnet', 'dogecoin', 1e8, '2020-01', 'first full month of Kraken XDGUSD candles', 'XDGUSD'),
-    ('bch-mainnet', 'bitcoin-cash', 1e8, '2017-09', 'first full month after the chain split of 1 August 2017', 'BCHUSD'),
-    ('xec-mainnet', 'ecash', 1e2, '2020-12', 'first full month after the chain split of 15 November 2020', None),
+    ("ltc-mainnet", "litecoin", 1e8, "2013-11", "first full month of Kraken LTCUSD candles", "LTCUSD"),
+    ("doge-mainnet", "dogecoin", 1e8, "2020-01", "first full month of Kraken XDGUSD candles", "XDGUSD"),
+    (
+        "bch-mainnet",
+        "bitcoin-cash",
+        1e8,
+        "2017-09",
+        "first full month after the chain split of 1 August 2017",
+        "BCHUSD",
+    ),
+    ("xec-mainnet", "ecash", 1e2, "2020-12", "first full month after the chain split of 15 November 2020", None),
 ]
 MONERO_RANDOMX_HEIGHT = 1978433
 MONERO_V2_HEIGHT = 1009827
-MONERO_MONEY_SUPPLY = 2 ** 64 - 1
+MONERO_MONEY_SUPPLY = 2**64 - 1
 MONERO_TAIL_ATOMIC = 600_000_000_000
 MONERO_ATOMIC = 1e12
 
 
 def significant(value, digits=7):
-    return float('%.*g' % (digits, value))
+    return float(f"{value:.{digits}g}")
 
 
 def month_of(timestamp):
-    return datetime.datetime.fromtimestamp(timestamp, datetime.timezone.utc).strftime('%Y-%m')
+    return datetime.datetime.fromtimestamp(timestamp, datetime.UTC).strftime("%Y-%m")
 
 
 def kraken_monthly(directory, pair):
-    with open(os.path.join(directory, 'kraken-%s.json' % pair)) as handle:
+    with open(os.path.join(directory, f"kraken-{pair}.json")) as handle:
         kraken = json.load(handle)
-    if kraken.get('error'):
-        sys.exit('kraken-%s.json: %s' % (pair, kraken['error']))
-    candles = next(v for k, v in kraken['result'].items() if k != 'last')
+    if kraken.get("error"):
+        sys.exit("kraken-{}.json: {}".format(pair, kraken["error"]))
+    candles = next(v for k, v in kraken["result"].items() if k != "last")
     weeks = {}
     for candle in candles:
         vwap = float(candle[5])
@@ -108,46 +116,48 @@ def kraken_monthly(directory, pair):
 
 
 def blockchair_chain(directory, name, unit, first_month, download_month, pair):
-    rows_path = os.path.join(directory, 'blockchair-%s.json' % name)
-    stats_path = os.path.join(directory, 'blockchair-%s-stats.json' % name)
+    rows_path = os.path.join(directory, f"blockchair-{name}.json")
+    stats_path = os.path.join(directory, f"blockchair-{name}-stats.json")
     if not (os.path.exists(rows_path) and os.path.exists(stats_path)):
         return None
     with open(rows_path) as handle:
-        rows = json.load(handle)['data']
+        rows = json.load(handle)["data"]
     with open(stats_path) as handle:
-        circulation = float(json.load(handle)['data']['circulation'])
+        circulation = float(json.load(handle)["data"]["circulation"])
     prices = kraken_monthly(directory, pair) if pair else None
-    rows.sort(key=lambda row: row['month'])
-    if rows[-1]['month'] != download_month:
-        sys.exit('%s: the last row is not the download month' % name)
+    rows.sort(key=lambda row: row["month"])
+    if rows[-1]["month"] != download_month:
+        sys.exit(f"{name}: the last row is not the download month")
     monthly = []
     minted_after = 0.0
     for row in reversed(rows):
-        if row['month'] != download_month and row['month'] >= first_month:
-            generation = float(row['sum(generation)'])
+        if row["month"] != download_month and row["month"] >= first_month:
+            generation = float(row["sum(generation)"])
             # Fail closed on obsolete source files: no silently assumed zero fees.
-            if 'sum(fee_total)' not in row or 'sum(difficulty)' not in row:
-                sys.exit('%s: download fee_total and difficulty work sums before regeneration' % name)
-            fees = float(row['sum(fee_total)'])
-            work = float(row['sum(difficulty)']) * 2 ** 32
-            year, month = map(int, row['month'].split('-'))
+            if "sum(fee_total)" not in row or "sum(difficulty)" not in row:
+                sys.exit(f"{name}: download fee_total and difficulty work sums before regeneration")
+            fees = float(row["sum(fee_total)"])
+            work = float(row["sum(difficulty)"]) * 2**32
+            year, month = map(int, row["month"].split("-"))
             window_seconds = calendar.monthrange(year, month)[1] * 86400
             if fees < 0 or not (work > 0):
-                sys.exit('%s: invalid fee or work observation' % name)
-            usd = float(row['sum(generation_usd)'])
-            blocks = float(row['count()'])
-            price = prices.get(row['month'], 0) if prices else (usd / (generation / unit) if generation > 0 else 0)
+                sys.exit(f"{name}: invalid fee or work observation")
+            usd = float(row["sum(generation_usd)"])
+            blocks = float(row["count()"])
+            price = prices.get(row["month"], 0) if prices else (usd / (generation / unit) if generation > 0 else 0)
             if generation > 0 and price > 0 and blocks > 0:
-                monthly.append([
-                    row['month'],
-                    significant(price),
-                    significant(float(row['avg(difficulty)']), 9),
-                    significant(generation / unit / blocks),
-                    significant((circulation - minted_after) / unit, 9),
-                    significant(work / window_seconds, 12),
-                    significant((generation + fees) / unit / window_seconds, 12),
-                ])
-        minted_after += float(row['sum(generation)'])
+                monthly.append(
+                    [
+                        row["month"],
+                        significant(price),
+                        significant(float(row["avg(difficulty)"]), 9),
+                        significant(generation / unit / blocks),
+                        significant((circulation - minted_after) / unit, 9),
+                        significant(work / window_seconds, 12),
+                        significant((generation + fees) / unit / window_seconds, 12),
+                    ]
+                )
+        minted_after += float(row["sum(generation)"])
     monthly.reverse()
     return monthly
 
@@ -169,39 +179,45 @@ def monero_emission(heights):
 
 
 def monero(directory, download_month):
-    headers_path = os.path.join(directory, 'monero-headers.json')
-    kraken_path = os.path.join(directory, 'kraken-XMRUSD.json')
+    headers_path = os.path.join(directory, "monero-headers.json")
+    kraken_path = os.path.join(directory, "kraken-XMRUSD.json")
     if not (os.path.exists(headers_path) and os.path.exists(kraken_path)):
         return None, None
     with open(headers_path) as handle:
         sampled = json.load(handle)
-    prices = kraken_monthly(directory, 'XMRUSD')
-    headers = [h for h in sampled['headers'] if h['height'] >= MONERO_RANDOMX_HEIGHT]
-    emission = monero_emission([h['height'] for h in headers])
+    prices = kraken_monthly(directory, "XMRUSD")
+    headers = [h for h in sampled["headers"] if h["height"] >= MONERO_RANDOMX_HEIGHT]
+    emission = monero_emission([h["height"] for h in headers])
     months = {}
     for header in headers:
-        months.setdefault(month_of(header['timestamp']), []).append(header)
+        months.setdefault(month_of(header["timestamp"]), []).append(header)
     monthly = []
     for month in sorted(months):
         samples = months[month]
         if month == download_month or len(samples) < 3 or month not in prices:
             continue
-        mean = lambda values: sum(values) / len(values)
-        monthly.append([
-            month,
-            significant(prices[month]),
-            significant(mean([float(h['difficulty']) for h in samples]), 9),
-            significant(mean([emission[h['height']][0] for h in samples])),
-            significant(mean([emission[h['height']][1] for h in samples]), 9),
-            None, None,
-        ])
-    return monthly, sampled.get('node', '')
+
+        def mean(values):
+            return sum(values) / len(values)
+
+        monthly.append(
+            [
+                month,
+                significant(prices[month]),
+                significant(mean([float(h["difficulty"]) for h in samples]), 9),
+                significant(mean([emission[h["height"]][0] for h in samples])),
+                significant(mean([emission[h["height"]][1] for h in samples]), 9),
+                None,
+                None,
+            ]
+        )
+    return monthly, sampled.get("node", "")
 
 
 def main():
     directory, retrieved = sys.argv[1], sys.argv[2]
-    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', retrieved):
-        sys.exit('second argument: the date the source files were downloaded, YYYY-MM-DD')
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", retrieved):
+        sys.exit("second argument: the date the source files were downloaded, YYYY-MM-DD")
     download_month = retrieved[:7]
     chains = {}
     for chain_id, name, unit, first_month, why, pair in BLOCKCHAIR_CHAINS:
@@ -209,31 +225,44 @@ def main():
         if monthly is None:
             continue
         chains[chain_id] = {
-            'source': 'Difficulty, subsidy and coins: Blockchair block aggregates by month (coins in existence from Blockchair /stats on the retrieval date less later issuance). Price: %s.' % ('Kraken %s weekly candles (volume-weighted average), monthly mean' % pair if pair else "Blockchair's dollar value of the coins minted in the month divided by the coins minted"),
-            'sourceUrl': BLOCKCHAIR % name,
-            'firstMonth': '%s: %s' % (first_month, why),
-            'monthly': monthly,
+            "source": "Difficulty, subsidy and coins: Blockchair block aggregates by month (coins in existence from Blockchair /stats on the retrieval date less later issuance). Price: %s."
+            % (
+                f"Kraken {pair} weekly candles (volume-weighted average), monthly mean"
+                if pair
+                else "Blockchair's dollar value of the coins minted in the month divided by the coins minted"
+            ),
+            "sourceUrl": BLOCKCHAIR % name,
+            "firstMonth": f"{first_month}: {why}",
+            "monthly": monthly,
         }
     monthly, node = monero(directory, download_month)
     if monthly is not None:
-        chains['xmr-mainnet'] = {
-            'source': 'Difficulty: every 5,000th block header from a public Monero node (%s), monthly mean of the samples. Subsidy and coins: consensus rule get_block_reward. Price: Kraken XMRUSD weekly candles (volume-weighted average), monthly mean.' % node,
-            'sourceUrl': 'https://api.kraken.com/0/public/OHLC?pair=XMRUSD&interval=10080',
-            'firstMonth': '2019-12: first full month after RandomX activated (block 1978433, 30 November 2019)',
-            'monthly': monthly,
+        chains["xmr-mainnet"] = {
+            "source": f"Difficulty: every 5,000th block header from a public Monero node ({node}), monthly mean of the samples. Subsidy and coins: consensus rule get_block_reward. Price: Kraken XMRUSD weekly candles (volume-weighted average), monthly mean.",
+            "sourceUrl": "https://api.kraken.com/0/public/OHLC?pair=XMRUSD&interval=10080",
+            "firstMonth": "2019-12: first full month after RandomX activated (block 1978433, 30 November 2019)",
+            "monthly": monthly,
         }
     json.dump(
         {
-            'columns': ['month', 'priceUsd', 'difficulty', 'subsidyCoinsPerBlock', 'circulatingCoins', 'hashrate', 'minerRevenueCoinsPerSecond'],
-            'retrieved': retrieved,
-            'chains': chains,
+            "columns": [
+                "month",
+                "priceUsd",
+                "difficulty",
+                "subsidyCoinsPerBlock",
+                "circulatingCoins",
+                "hashrate",
+                "minerRevenueCoinsPerSecond",
+            ],
+            "retrieved": retrieved,
+            "chains": chains,
         },
         sys.stdout,
         indent=None,
-        separators=(',', ':'),
+        separators=(",", ":"),
     )
-    sys.stdout.write('\n')
+    sys.stdout.write("\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

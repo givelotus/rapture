@@ -31,10 +31,17 @@ import { formatEther, parseEther, Transaction, Wallet } from 'ethers'
 import { deriveDomainRoot } from '@frank/domain-roots'
 import { MonadChangeKeyring } from '@frank/wallet/secp256k1-hd-keyring'
 import { evmCoinDistribution } from '@frank/wallet/evm-coin-distribution'
-import { EvmMergeTargets, evmMergeAnchor, EVM_MERGE_TARGET_BASE } from '@frank/wallet/evm-merge-targets'
+import {
+  EvmMergeTargets,
+  evmMergeAnchor,
+  EVM_MERGE_TARGET_BASE,
+} from '@frank/wallet/evm-merge-targets'
 import { classifyEvmOperation } from '@frank/wallet/chain/evm-native-operation-status'
 import { checkStampOnChain } from '../two-wallets'
-import { MONAD_REGTEST_CHAIN, MONAD_REGTEST_MIN_STAMP_WEI } from './monad-regtest'
+import {
+  MONAD_REGTEST_CHAIN,
+  MONAD_REGTEST_MIN_STAMP_WEI,
+} from './monad-regtest'
 import { monadOf, openMonadWallet, returnToFaucet } from './monad-wallets'
 import { startRegtestStack } from './regtest-stack'
 
@@ -48,15 +55,20 @@ async function main(): Promise<boolean> {
   // money reaches it, so a crash cannot strand funds: FRANK_LIVECHECK_KEYS_FILE, else a file
   // under the system temp folder. Removed only once everything in it is back at the faucet.
   const keysFile =
-    process.env.FRANK_LIVECHECK_KEYS_FILE ?? join(tmpdir(), 'frank-livecheck-keys', `consolidation-${Date.now()}.json`)
-  const saved: { accountRoots: Record<string, string>; keys: string[] } = { accountRoots: {}, keys: coinKeys }
+    process.env.FRANK_LIVECHECK_KEYS_FILE ??
+    join(tmpdir(), 'frank-livecheck-keys', `consolidation-${Date.now()}.json`)
+  const saved: { accountRoots: Record<string, string>; keys: string[] } = {
+    accountRoots: {},
+    keys: coinKeys,
+  }
   const saveKeys = () => {
     mkdirSync(dirname(keysFile), { recursive: true, mode: 0o700 })
     writeFileSync(keysFile, JSON.stringify(saved, null, 2), { mode: 0o600 })
   }
   const saveRoot = (label: string) => {
     const file = join(stack.stateDir, 'wallets', label, 'account-root.hex')
-    if (existsSync(file)) saved.accountRoots[label] = readFileSync(file, 'utf8').trim()
+    if (existsSync(file))
+      saved.accountRoots[label] = readFileSync(file, 'utf8').trim()
     saveKeys()
   }
   const problems: string[] = []
@@ -69,11 +81,15 @@ async function main(): Promise<boolean> {
     const gasPrice = BigInt(await monad.provider.send('eth_gasPrice', []))
     const distribution = evmCoinDistribution(gasPrice)
     const stampWei =
-      distribution.floorWei > MONAD_REGTEST_MIN_STAMP_WEI ? distribution.floorWei : MONAD_REGTEST_MIN_STAMP_WEI
+      distribution.floorWei > MONAD_REGTEST_MIN_STAMP_WEI
+        ? distribution.floorWei
+        : MONAD_REGTEST_MIN_STAMP_WEI
     console.log(
       `${coinCount} coins of ${formatEther(coinWei)} MON; floor ${formatEther(distribution.floorWei)} MON, band top ${distribution.maxCoins}, merge down to ${distribution.mergeDownToCoins}`,
     )
-    const recipient = await openMonadWallet(stack, 'recipient', { stampValueWei: stampWei })
+    const recipient = await openMonadWallet(stack, 'recipient', {
+      stampValueWei: stampWei,
+    })
     saveRoot('recipient')
 
     // The account root first, so the coins are on the wallet's change branch before it opens.
@@ -81,8 +97,12 @@ async function main(): Promise<boolean> {
     const dir = join(stack.stateDir, 'wallets', label)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const accountRoot = randomBytes(32)
-    writeFileSync(join(dir, 'account-root.hex'), accountRoot.toString('hex'), { mode: 0o600 })
-    const change = MonadChangeKeyring.fromDomainRoot(deriveDomainRoot(Uint8Array.from(accountRoot), 'evm-wallet'))
+    writeFileSync(join(dir, 'account-root.hex'), accountRoot.toString('hex'), {
+      mode: 0o600,
+    })
+    const change = MonadChangeKeyring.fromDomainRoot(
+      deriveDomainRoot(Uint8Array.from(accountRoot), 'evm-wallet'),
+    )
     accountRoot.fill(0)
     const coins: string[] = []
     for (let index = 0; index < coinCount; index++) {
@@ -99,7 +119,10 @@ async function main(): Promise<boolean> {
     for (const account of coins)
       for (let attempt = 1; ; attempt++)
         try {
-          await monad.fund(account, account === largest ? 2n * coinWei : coinWei)
+          await monad.fund(
+            account,
+            account === largest ? 2n * coinWei : coinWei,
+          )
           break
         } catch (error) {
           if (attempt >= 5) throw error
@@ -107,7 +130,9 @@ async function main(): Promise<boolean> {
         }
     await monad.mine(distribution.confirmationBlocks + 6)
 
-    const wallet = await openMonadWallet(stack, label, { stampValueWei: stampWei })
+    const wallet = await openMonadWallet(stack, label, {
+      stampValueWei: stampWei,
+    })
     const held = async (account: string) => monad.provider.getBalance(account)
 
     // 1. Idle: merge.
@@ -120,63 +145,148 @@ async function main(): Promise<boolean> {
       await monad.mine(1)
       first = await wallet.handle.maintainCoins!()
     }
-    check(first.outcome === 'merged', `an idle maintenance step merges (${JSON.stringify(first, (_, v) => (typeof v === 'bigint' ? v.toString() : v))})`)
+    check(
+      first.outcome === 'merged',
+      `an idle maintenance step merges (${JSON.stringify(first, (_, v) => (typeof v === 'bigint' ? v.toString() : v))})`,
+    )
     if (first.outcome !== 'merged') throw new Error('no merge')
     // Every coin but the newest 4 and the largest, as far as the band needs.
-    const expectedMerged = Math.min(coinCount - distribution.mergeDownToCoins + 1, coinCount - distribution.keepNewestCoins - 1)
-    check(first.coins === expectedMerged, `it merges ${expectedMerged} coins (merged ${first.coins})`)
-    check(!coins.includes(first.target), 'into a fresh change account, not one of the coins')
+    const expectedMerged = Math.min(
+      coinCount - distribution.mergeDownToCoins + 1,
+      coinCount - distribution.keepNewestCoins - 1,
+    )
+    check(
+      first.coins === expectedMerged,
+      `it merges ${expectedMerged} coins (merged ${first.coins})`,
+    )
+    check(
+      !coins.includes(first.target),
+      'into a fresh change account, not one of the coins',
+    )
     // The target is derived from the coins merged: anyone holding the account's keys computes it
     // from the merge's anchor alone (another device, a restored one). Its key is kept for the sweep.
     {
-      const row = wallet.handle.getNativeOperations!().find(item => item.preparationId === `evm-transaction-set:${first.operationId}`)!
-      check(row.members.every(member => member.source.address.toLowerCase() !== largest), 'it does not merge the largest coin')
-      const anchor = evmMergeAnchor(row.members.map(member => ({ account: member.source.address, nonce: Transaction.from(member.unsignedTransaction).nonce })))
-      const derived = new EvmMergeTargets(MONAD_REGTEST_CHAIN, change).targetFor(anchor)
+      const row = wallet.handle.getNativeOperations!().find(
+        item =>
+          item.preparationId === `evm-transaction-set:${first.operationId}`,
+      )!
+      check(
+        row.members.every(
+          member => member.source.address.toLowerCase() !== largest,
+        ),
+        'it does not merge the largest coin',
+      )
+      const anchor = evmMergeAnchor(
+        row.members.map(member => ({
+          account: member.source.address,
+          nonce: Transaction.from(member.unsignedTransaction).nonce,
+        })),
+      )
+      const derived = new EvmMergeTargets(
+        MONAD_REGTEST_CHAIN,
+        change,
+      ).targetFor(anchor)
       coinKeys.push(change.deriveChangeAccount(derived.changeIndex).privateKey)
       saveKeys()
-      check(derived.account === first.target && derived.changeIndex >= EVM_MERGE_TARGET_BASE,
-        `the target is the account derived from the merge's coins, in the change branch's reserved half (index ${derived.changeIndex})`)
+      check(
+        derived.account === first.target &&
+          derived.changeIndex >= EVM_MERGE_TARGET_BASE,
+        `the target is the account derived from the merge's coins, in the change branch's reserved half (index ${derived.changeIndex})`,
+      )
     }
 
     // 2. Straight after, while the merge is on its way: a paid message.
-    const digest = await wallet.send(recipient.address, [{ type: 'text', text: 'sent during a merge' }], stampWei, 180_000)
-    const got = await recipient.receive(message => message.payloadDigest === digest, 60_000)
+    const digest = await wallet.send(
+      recipient.address,
+      [{ type: 'text', text: 'sent during a merge' }],
+      stampWei,
+      180_000,
+    )
+    const got = await recipient.receive(
+      message => message.payloadDigest === digest,
+      60_000,
+    )
     const unpaid = await checkStampOnChain(monad.provider, got, stampWei)
-    check(unpaid === undefined, `a paid message sent during the merge is delivered and its stamp paid${unpaid ? ` (${unpaid})` : ''}`)
+    check(
+      unpaid === undefined,
+      `a paid message sent during the merge is delivered and its stamp paid${unpaid ? ` (${unpaid})` : ''}`,
+    )
 
     // 3. Tick as the app does (`startOutgoingReconciliation`): reconcile messages, look again at
     // the wallet's own broadcast transfers, and when nothing is pending take one maintenance
     // step. Until the merge has landed and its fresh account is listed.
     const mergeRow = () =>
-      wallet.handle.getNativeOperations!().find(item => item.preparationId === `evm-transaction-set:${first.operationId}`)
-    let again: Awaited<ReturnType<NonNullable<typeof wallet.handle.maintainCoins>>> = first
+      wallet.handle.getNativeOperations!().find(
+        item =>
+          item.preparationId === `evm-transaction-set:${first.operationId}`,
+      )
+    let again: Awaited<
+      ReturnType<NonNullable<typeof wallet.handle.maintainCoins>>
+    > = first
     let ticks = 0
-    for (const deadline = Date.now() + 240_000; Date.now() < deadline; ) {
+    for (const deadline = Date.now() + 240_000; Date.now() < deadline;) {
       ticks++
-      await wallet.chain.directMessages.reconcileAttempts({ wallet: wallet.handle, payloadDigests: [] })
+      await wallet.chain.directMessages.reconcileAttempts({
+        wallet: wallet.handle,
+        payloadDigests: [],
+      })
       await wallet.handle.reobserveNativeOperations?.()
       again = await wallet.handle.maintainCoins!()
-      if (again.outcome === 'idle' && (await wallet.handle.getNativeOperations!()).every(item => item.cancelled || item.members.every(member => member.observation.state === 'included-success' || member.observation.state === 'included-revert' || member.signed === null))) break
+      if (
+        again.outcome === 'idle' &&
+        (await wallet.handle.getNativeOperations!()).every(
+          item =>
+            item.cancelled ||
+            item.members.every(
+              member =>
+                member.observation.state === 'included-success' ||
+                member.observation.state === 'included-revert' ||
+                member.signed === null,
+            ),
+        )
+      )
+        break
       await new Promise(resolve => setTimeout(resolve, 2000))
     }
-    console.log(`  merge members: ${mergeRow()?.members.map(member => member.observation.state).join(' ')}`)
+    console.log(
+      `  merge members: ${mergeRow()
+        ?.members.map(member => member.observation.state)
+        .join(' ')}`,
+    )
     const row = mergeRow()
-    check(row !== undefined && classifyEvmOperation(row.preparationId).purpose === 'consolidation', 'History names the merge a consolidation')
+    check(
+      row !== undefined &&
+        classifyEvmOperation(row.preparationId).purpose === 'consolidation',
+      'History names the merge a consolidation',
+    )
     const receipts = await Promise.all(
-      (row?.members ?? []).map(member => monad.provider.getTransactionReceipt(member.signed!.transactionHash)),
+      (row?.members ?? []).map(member =>
+        monad.provider.getTransactionReceipt(member.signed!.transactionHash),
+      ),
     )
     check(
-      receipts.length === first.coins && receipts.every(receipt => receipt?.status === 1),
+      receipts.length === first.coins &&
+        receipts.every(receipt => receipt?.status === 1),
       `after ${ticks} tick(s) every move of the merge succeeded (${receipts.map(receipt => receipt?.status ?? 'missing').join(', ')})`,
     )
     const moved = BigInt(first.coins) * (coinWei - distribution.moveFeeWei)
     const targetHeld = await held(first.target)
-    check(targetHeld === moved, `the fresh account holds every merged coin less its move fee (${formatEther(targetHeld)} of ${formatEther(moved)} MON)`)
-    const left = (await Promise.all(coins.map(held))).filter(value => value >= distribution.floorWei).length
+    check(
+      targetHeld === moved,
+      `the fresh account holds every merged coin less its move fee (${formatEther(targetHeld)} of ${formatEther(moved)} MON)`,
+    )
+    const left = (await Promise.all(coins.map(held))).filter(
+      value => value >= distribution.floorWei,
+    ).length
     const pool = left + (targetHeld >= distribution.floorWei ? 1 : 0)
-    check(pool <= distribution.maxCoins, `the pool is back inside the band: ${pool} coins of at least the floor (top ${distribution.maxCoins})`)
-    check(again.outcome === 'idle', `the next maintenance step does nothing (${again.outcome})`)
+    check(
+      pool <= distribution.maxCoins,
+      `the pool is back inside the band: ${pool} coins of at least the floor (top ${distribution.maxCoins})`,
+    )
+    check(
+      again.outcome === 'idle',
+      `the next maintenance step does nothing (${again.outcome})`,
+    )
     await wallet.close()
     await recipient.close()
   } finally {
@@ -193,23 +303,41 @@ async function main(): Promise<boolean> {
         const value = await monad.provider.getBalance(signer.address)
         if (value <= 2n * fee) continue
         try {
-          const tx = await signer.sendTransaction({ type: 0, to: monad.faucetAddress, value: value - fee, gasLimit: 21_000n, gasPrice })
+          const tx = await signer.sendTransaction({
+            type: 0,
+            to: monad.faucetAddress,
+            value: value - fee,
+            gasLimit: 21_000n,
+            gasPrice,
+          })
           if ((await tx.wait(1, 120_000))?.status === 1) swept += value - fee
         } catch {
           /* returnToFaucet below tries the wallet's accounts again */
         }
       }
-      if (swept > 0n) console.log(`returned ${formatEther(swept)} MON from the funded coins and the merge's account to the faucet`)
+      if (swept > 0n)
+        console.log(
+          `returned ${formatEther(swept)} MON from the funded coins and the merge's account to the faucet`,
+        )
     } catch {
       /* returnToFaucet below */
     }
     try {
       const { returnedWei, leftWei, unswept } = await returnToFaucet(stack)
-      console.log(`returned ${formatEther(returnedWei)} MON to the faucet; ${formatEther(leftWei)} MON left as dust or unsweepable`)
+      console.log(
+        `returned ${formatEther(returnedWei)} MON to the faucet; ${formatEther(leftWei)} MON left as dust or unsweepable`,
+      )
       // The saved keys go only once nothing worth a transfer is left on them.
       const monad = monadOf(stack)
-      const fee = 21_000n * BigInt(await monad.provider.send('eth_gasPrice', []))
-      const left = (await Promise.all(coinKeys.map(key => monad.provider.getBalance(new Wallet(key).address)))).filter(value => value > 2n * fee)
+      const fee =
+        21_000n * BigInt(await monad.provider.send('eth_gasPrice', []))
+      const left = (
+        await Promise.all(
+          coinKeys.map(key =>
+            monad.provider.getBalance(new Wallet(key).address),
+          ),
+        )
+      ).filter(value => value > 2n * fee)
       if (unswept === 0 && left.length === 0) stack.fundsReturned()
       if (left.length === 0 && leftWei === 0n) rmSync(keysFile, { force: true })
       else console.log(`keys kept in ${keysFile}: funds are still on them`)
@@ -217,7 +345,11 @@ async function main(): Promise<boolean> {
       await stack.stop()
     }
   }
-  console.log(problems.length === 0 ? 'Monad coin consolidation check: OK' : `Monad coin consolidation check: FAILED (${problems.length})`)
+  console.log(
+    problems.length === 0
+      ? 'Monad coin consolidation check: OK'
+      : `Monad coin consolidation check: FAILED (${problems.length})`,
+  )
   return problems.length === 0
 }
 

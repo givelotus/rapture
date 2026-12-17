@@ -82,9 +82,7 @@ describe('ElectrumClient', () => {
       const scriptHex = '76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac'
       const hashFromHex = toElectrumScriptHash(scriptHex)
       const hashFrom0xHex = toElectrumScriptHash('0x' + scriptHex)
-      const hashFromBuffer = toElectrumScriptHash(
-        Buffer.from(scriptHex, 'hex'),
-      )
+      const hashFromBuffer = toElectrumScriptHash(Buffer.from(scriptHex, 'hex'))
       const hashFromUint8 = toElectrumScriptHash(
         Uint8Array.from(Buffer.from(scriptHex, 'hex')),
       )
@@ -382,7 +380,9 @@ describe('ElectrumClient', () => {
 
       // Wait for first ping to be sent
       await new Promise(resolve => setTimeout(resolve, 30))
-      const pingSent = ws.sentMessages.some(m => JSON.parse(m).method === 'server.ping')
+      const pingSent = ws.sentMessages.some(
+        m => JSON.parse(m).method === 'server.ping',
+      )
       expect(pingSent).toBe(true)
     })
   })

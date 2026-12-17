@@ -31,7 +31,12 @@ function row(id: string, extra: Partial<Row> = {}): Row {
     recipientSubject: '02' + 'ab'.repeat(32),
     request: { body: '0a0b', contentType: 'multipart/form-data; boundary=x' },
     payments: [
-      { index: 3, address: '0x' + '0a'.repeat(20), rawTx: '0x02', state: 'pending' },
+      {
+        index: 3,
+        address: '0x' + '0a'.repeat(20),
+        rawTx: '0x02',
+        state: 'pending',
+      },
     ],
     otherTransactions: [],
     createdAt: 1_700_000_000_000,
@@ -75,7 +80,6 @@ async function rawEntries(location: string): Promise<Array<[string, string]>> {
   const database = level(join(location, NAMESPACE))
   const entries: Array<[string, string]> = []
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for await (const [key, value] of database.iterator({}) as any)
       entries.push([key, value])
   } finally {
@@ -157,7 +161,10 @@ describe('LevelOutgoingMessageStore: the durable record of sent messages', () =>
 
   it('refuses a record it does not understand, naming the development reset, and holds no handle', async () => {
     const old = level(join(location, NAMESPACE))
-    await old.put(key('attempt-a'), JSON.stringify({ ...row('attempt-a'), version: 0 }))
+    await old.put(
+      key('attempt-a'),
+      JSON.stringify({ ...row('attempt-a'), version: 0 }),
+    )
     await old.close()
 
     await expect(LevelOutgoingMessageStore.open(location)).rejects.toThrow(
@@ -343,7 +350,7 @@ describe('LevelOutgoingMessageStore: the durable record of sent messages', () =>
     await expect(store.put(row('attempt-b'))).rejects.toBe(failure)
     await expect(store.put({ ...kept, outcome: 'dead' })).rejects.toBe(failure)
 
-    expect(put.mock.calls.map((call) => call[2])).toEqual([
+    expect(put.mock.calls.map(call => call[2])).toEqual([
       { sync: true },
       { sync: true },
     ])
@@ -358,9 +365,9 @@ describe('LevelOutgoingMessageStore: the durable record of sent messages', () =>
     await legacy.put(key('attempt-a'), 'not-json')
     await legacy.close()
 
-    await expect(LevelOutgoingMessageStore.open(location)).rejects.toBeInstanceOf(
-      SyntaxError,
-    )
+    await expect(
+      LevelOutgoingMessageStore.open(location),
+    ).rejects.toBeInstanceOf(SyntaxError)
 
     const repair = level(join(location, NAMESPACE))
     await repair.put(key('attempt-a'), JSON.stringify(row('attempt-a')))
@@ -372,9 +379,11 @@ describe('LevelOutgoingMessageStore: the durable record of sent messages', () =>
   it('persists original combined binding and reviewed recovery fee without writes at reopen', async () => {
     const store = await open()
     const recovery: Row = {
-      ...sharedRow('recovery'), originalCombinedOperationId: 'contact-original',
-      paymentOperationId: 'application-original', stampRecoveryFeeCeiling: '100',
-      construction: {...sharedRow('recovery').construction!, maxFeeWei: '40'},
+      ...sharedRow('recovery'),
+      originalCombinedOperationId: 'contact-original',
+      paymentOperationId: 'application-original',
+      stampRecoveryFeeCeiling: '100',
+      construction: { ...sharedRow('recovery').construction!, maxFeeWei: '40' },
     }
     await store.put(recovery)
     await close(store)
@@ -386,19 +395,37 @@ describe('LevelOutgoingMessageStore: the durable record of sent messages', () =>
   })
 
   it.each([
-    {paymentOperationId: undefined}, {originalCombinedOperationId: 'stamp-recovery'},
-    {stampRecoveryFeeCeiling: '-1'}, {stampRecoveryFeeCeiling: 100},
-    {outcome: 'dead'}, {transactionSetOperationId: 'unrelated'},
-    {construction: {...sharedRow('recovery').construction!, maxFeeWei: '101'}},
-  ])('rejects inconsistent original-payment recovery metadata %j', async invalid => {
-    const store = await open()
-    const recovery = JSON.parse(JSON.stringify({
-      ...sharedRow('recovery'), originalCombinedOperationId: 'contact-original',
-      paymentOperationId: 'application-original', stampRecoveryFeeCeiling: '100',
-      construction: {...sharedRow('recovery').construction!, maxFeeWei: '40'}, ...invalid,
-    })) as Row
-    await expect(store.put(recovery)).rejects.toThrow()
-    expect(store.all()).toEqual([])
-  })
-
+    { paymentOperationId: undefined },
+    { originalCombinedOperationId: 'stamp-recovery' },
+    { stampRecoveryFeeCeiling: '-1' },
+    { stampRecoveryFeeCeiling: 100 },
+    { outcome: 'dead' },
+    { transactionSetOperationId: 'unrelated' },
+    {
+      construction: {
+        ...sharedRow('recovery').construction!,
+        maxFeeWei: '101',
+      },
+    },
+  ])(
+    'rejects inconsistent original-payment recovery metadata %j',
+    async invalid => {
+      const store = await open()
+      const recovery = JSON.parse(
+        JSON.stringify({
+          ...sharedRow('recovery'),
+          originalCombinedOperationId: 'contact-original',
+          paymentOperationId: 'application-original',
+          stampRecoveryFeeCeiling: '100',
+          construction: {
+            ...sharedRow('recovery').construction!,
+            maxFeeWei: '40',
+          },
+          ...invalid,
+        }),
+      ) as Row
+      await expect(store.put(recovery)).rejects.toThrow()
+      expect(store.all()).toEqual([])
+    },
+  )
 })

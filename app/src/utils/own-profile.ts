@@ -85,11 +85,11 @@ function storedProfileOf(published: ProfileInfo): StoredProfile {
 function hasContent(profile: StoredProfile): boolean {
   return Boolean(
     profile.name ||
-      profile.username ||
-      profile.bio ||
-      profile.location ||
-      profile.avatar ||
-      (profile.links && profile.links.length > 0),
+    profile.username ||
+    profile.bio ||
+    profile.location ||
+    profile.avatar ||
+    (profile.links && profile.links.length > 0),
   )
 }
 

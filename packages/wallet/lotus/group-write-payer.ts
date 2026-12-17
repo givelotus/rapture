@@ -17,40 +17,40 @@ import {
   groupWriteBurnCommitment,
   groupWriteRelayStampCommitment,
   type GroupWritePaymentWire,
-} from "@frank/cashweb/groups/group-write-payment";
+} from '@frank/cashweb/groups/group-write-payment'
 
-import { lotusCommitmentOutput, lotusPaymentOutputs } from "./commitment";
-import { fromHex, toHex, type LotusOutputSpec } from "./network";
-import { type LotusWallet } from "./wallet";
+import { lotusCommitmentOutput, lotusPaymentOutputs } from './commitment'
+import { fromHex, toHex, type LotusOutputSpec } from './network'
+import { type LotusWallet } from './wallet'
 
 export interface BuildLotusGroupWriteBurnParams {
-  readonly wallet: LotusWallet;
+  readonly wallet: LotusWallet
   /** 32-byte group id (64-char hex). */
-  readonly groupIdHex: string;
-  readonly epoch: number;
+  readonly groupIdHex: string
+  readonly epoch: number
   /** 32-byte envelope signing digest. */
-  readonly signingDigest: Uint8Array;
+  readonly signingDigest: Uint8Array
   /** Burn amount in Lotus atoms (must be `> 0n`). */
-  readonly burnAtoms: bigint;
+  readonly burnAtoms: bigint
   /** Optional maximum network fee in atoms. */
-  readonly maxFeeAtoms?: bigint;
+  readonly maxFeeAtoms?: bigint
   /** Whether to broadcast immediately via Chronik (default `false`; relay verifies & broadcasts). */
-  readonly broadcast?: boolean;
+  readonly broadcast?: boolean
   /** Skip pre-sync when chaining rapid group writes off local unconfirmed change. */
-  readonly skipSync?: boolean;
+  readonly skipSync?: boolean
 }
 
 export interface LotusGroupWriteBurnResult {
-  readonly network: string;
-  readonly txid: string;
-  readonly txhash: string;
-  readonly raw: string;
-  readonly rawBytes: Uint8Array;
-  readonly feeAtoms: bigint;
-  readonly commitment: Uint8Array;
-  readonly commitmentHex: string;
-  readonly burnAtoms: bigint;
-  readonly wire: GroupWritePaymentWire;
+  readonly network: string
+  readonly txid: string
+  readonly txhash: string
+  readonly raw: string
+  readonly rawBytes: Uint8Array
+  readonly feeAtoms: bigint
+  readonly commitment: Uint8Array
+  readonly commitmentHex: string
+  readonly burnAtoms: bigint
+  readonly wire: GroupWritePaymentWire
 }
 
 /**
@@ -58,25 +58,27 @@ export interface LotusGroupWriteBurnResult {
  * payload (`{ network, raw_transaction }`) for `PUT /api/v1/groups/:group_id/messages`.
  */
 export async function buildLotusGroupWriteBurn(
-  params: BuildLotusGroupWriteBurnParams
+  params: BuildLotusGroupWriteBurnParams,
 ): Promise<LotusGroupWriteBurnResult> {
   if (params.burnAtoms <= 0n)
-    throw new RangeError(`Lotus group write burn ${params.burnAtoms} must be positive`);
+    throw new RangeError(
+      `Lotus group write burn ${params.burnAtoms} must be positive`,
+    )
 
-  const network = params.wallet.chainIdentifier;
+  const network = params.wallet.chainIdentifier
   const commitment = groupWriteBurnCommitment({
     network,
     groupIdHex: params.groupIdHex,
     epoch: params.epoch,
     signingDigest: params.signingDigest,
-  });
-  const commitmentHex = toHex(commitment);
+  })
+  const commitmentHex = toHex(commitment)
 
   const burnOutput = {
     ...lotusCommitmentOutput(commitment),
     value: params.burnAtoms,
-  };
-  const outputs: readonly LotusOutputSpec[] = [burnOutput];
+  }
+  const outputs: readonly LotusOutputSpec[] = [burnOutput]
 
   const signed = await params.wallet.signCustomTransaction({
     outputs,
@@ -85,7 +87,7 @@ export async function buildLotusGroupWriteBurn(
     broadcast: params.broadcast ?? false,
     ...(params.maxFeeAtoms !== undefined ? { maxFee: params.maxFeeAtoms } : {}),
     ...(params.skipSync ? { skipSync: true } : {}),
-  });
+  })
 
   return {
     network,
@@ -101,42 +103,42 @@ export async function buildLotusGroupWriteBurn(
       network,
       raw_transaction: signed.raw,
     },
-  };
+  }
 }
 
 export interface BuildLotusGroupRelayStampParams {
-  readonly wallet: LotusWallet;
+  readonly wallet: LotusWallet
   /** Hosting relay's canonical origin (e.g. `https://relay.example`). */
-  readonly hostOrigin: string;
+  readonly hostOrigin: string
   /** 32-byte group id (64-char hex). */
-  readonly groupIdHex: string;
-  readonly epoch: number;
+  readonly groupIdHex: string
+  readonly epoch: number
   /** 32-byte envelope signing digest. */
-  readonly signingDigest: Uint8Array;
+  readonly signingDigest: Uint8Array
   /** Hosting relay's 32-byte Lotus branch root (64-char hex or 32-byte Uint8Array). */
-  readonly payeeBranchRoot: string | Uint8Array;
+  readonly payeeBranchRoot: string | Uint8Array
   /** Admission stamp amount in Lotus atoms (at least the current minimum payment). */
-  readonly stampAtoms: bigint;
+  readonly stampAtoms: bigint
   /** Optional maximum network fee in atoms. */
-  readonly maxFeeAtoms?: bigint;
+  readonly maxFeeAtoms?: bigint
   /** Whether to broadcast immediately via Chronik (default `false`; relay verifies & broadcasts). */
-  readonly broadcast?: boolean;
+  readonly broadcast?: boolean
   /** Skip pre-sync when chaining right after `buildLotusGroupWriteBurn`. */
-  readonly skipSync?: boolean;
+  readonly skipSync?: boolean
 }
 
 export interface LotusGroupRelayStampResult {
-  readonly network: string;
-  readonly txid: string;
-  readonly txhash: string;
-  readonly raw: string;
-  readonly rawBytes: Uint8Array;
-  readonly feeAtoms: bigint;
-  readonly commitment: Uint8Array;
-  readonly commitmentHex: string;
-  readonly payeeBranchRootHex: string;
-  readonly stampAtoms: bigint;
-  readonly wire: GroupWritePaymentWire;
+  readonly network: string
+  readonly txid: string
+  readonly txhash: string
+  readonly raw: string
+  readonly rawBytes: Uint8Array
+  readonly feeAtoms: bigint
+  readonly commitment: Uint8Array
+  readonly commitmentHex: string
+  readonly payeeBranchRootHex: string
+  readonly stampAtoms: bigint
+  readonly wire: GroupWritePaymentWire
 }
 
 /**
@@ -144,30 +146,31 @@ export interface LotusGroupRelayStampResult {
  * Completely separate from the protocol-level burn transaction (`buildLotusGroupWriteBurn`).
  */
 export async function buildLotusGroupRelayStamp(
-  params: BuildLotusGroupRelayStampParams
+  params: BuildLotusGroupRelayStampParams,
 ): Promise<LotusGroupRelayStampResult> {
-  if (params.stampAtoms <= 0n) throw new RangeError("Enter a stamp amount greater than zero");
+  if (params.stampAtoms <= 0n)
+    throw new RangeError('Enter a stamp amount greater than zero')
   const payeeBranchRootHex =
-    typeof params.payeeBranchRoot === "string"
+    typeof params.payeeBranchRoot === 'string'
       ? params.payeeBranchRoot.toLowerCase()
-      : toHex(params.payeeBranchRoot);
-  fromHex(payeeBranchRootHex, 32);
+      : toHex(params.payeeBranchRoot)
+  fromHex(payeeBranchRootHex, 32)
 
-  const network = params.wallet.chainIdentifier;
+  const network = params.wallet.chainIdentifier
   const commitment = groupWriteRelayStampCommitment({
     network,
     hostOrigin: params.hostOrigin,
     groupIdHex: params.groupIdHex,
     epoch: params.epoch,
     signingDigest: params.signingDigest,
-  });
-  const commitmentHex = toHex(commitment);
+  })
+  const commitmentHex = toHex(commitment)
 
   const outputs: readonly LotusOutputSpec[] = lotusPaymentOutputs({
     recipientRoot: payeeBranchRootHex,
     value: params.stampAtoms,
     commitment,
-  });
+  })
 
   const signed = await params.wallet.signCustomTransaction({
     outputs,
@@ -176,7 +179,7 @@ export async function buildLotusGroupRelayStamp(
     broadcast: params.broadcast ?? false,
     ...(params.maxFeeAtoms !== undefined ? { maxFee: params.maxFeeAtoms } : {}),
     ...(params.skipSync ? { skipSync: true } : {}),
-  });
+  })
 
   return {
     network,
@@ -193,5 +196,5 @@ export async function buildLotusGroupRelayStamp(
       network,
       raw_transaction: signed.raw,
     },
-  };
+  }
 }

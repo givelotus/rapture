@@ -4,7 +4,7 @@
 import { Encodable, encodeCanonical } from '../src/cbor'
 import { ErrorCategory, ErrorStage } from '../src/errors'
 import { contentHash } from '../src/hash'
-import { KNOWN_TYPES, SupportedSchema, validateFrame } from '../src/validate'
+import { SupportedSchema, validateFrame } from '../src/validate'
 import {
   M,
   NET,
@@ -82,7 +82,6 @@ import {
   TYPE_DIRECTORY_ATTESTATION,
   TYPE_DIRECTORY_STATEMENT,
   TYPE_ENCRYPTED_MESSAGE_CONTENT,
-  TYPE_FORUM_OPERATION_STATUS,
   TYPE_FORUM_VIEW,
   TYPE_KEY_TRANSITION_STATEMENT,
   TYPE_MAILBOX_CHECKPOINT,
@@ -3032,7 +3031,7 @@ const t6 = (
   convId: Uint8Array | null = bytesOf(16, 8),
   convName?: string,
 ) => {
-  const entries: [number, any][] = [
+  const entries: [number, Encodable][] = [
     [ENCRYPTED_MESSAGE_CONTENT.network, NET],
     [ENCRYPTED_MESSAGE_CONTENT.messageId, id],
     [ENCRYPTED_MESSAGE_CONTENT.revisionFrame, rev8Frame()],

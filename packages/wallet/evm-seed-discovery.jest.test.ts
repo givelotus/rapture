@@ -3,8 +3,7 @@ import { discoverSeedBranch } from './evm-seed-discovery'
 /** The walk itself: which indices it reads and where it stops. Chain state is a table here;
  * the anvil suite (`chain/evm-seed-restore.anvil.jest.test.ts`) runs it against a real node. */
 function chainOf(state: Record<number, { nonce?: number; balance?: bigint }>) {
-  const address = (index: number) =>
-    '0x' + index.toString(16).padStart(40, '0')
+  const address = (index: number) => '0x' + index.toString(16).padStart(40, '0')
   const byAddress = new Map(
     Object.entries(state).map(([index, value]) => [
       address(Number(index)),
@@ -17,7 +16,8 @@ function chainOf(state: Record<number, { nonce?: number; balance?: bigint }>) {
       read.push(parseInt(account, 16))
       return byAddress.get(account)?.nonce ?? 0
     },
-    getBalance: async (account: string) => byAddress.get(account)?.balance ?? 0n,
+    getBalance: async (account: string) =>
+      byAddress.get(account)?.balance ?? 0n,
   }
   return { address, provider: provider as never, read }
 }
@@ -49,7 +49,11 @@ describe('seed branch discovery', () => {
   })
 
   it('reads every unknown index below the high-water mark and skips the ones it owns', async () => {
-    const chain = chainOf({ 20: { balance: 2n }, 37: { balance: 3n }, 41: { balance: 4n } })
+    const chain = chainOf({
+      20: { balance: 2n },
+      37: { balance: 3n },
+      41: { balance: 4n },
+    })
     const found = await discoverSeedBranch({
       provider: chain.provider,
       addressOf: chain.address,

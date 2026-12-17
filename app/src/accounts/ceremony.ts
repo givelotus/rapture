@@ -320,9 +320,10 @@ export function createAccountCeremony() {
     async beginNew(threshold: 2 | 3, count: 3 | 5) {
       cancel()
       await capture()
-      if (
-        !((threshold === 2 && count === 3) || (threshold === 3 && count === 5))
-      )
+      if (!(
+        (threshold === 2 && count === 3) ||
+        (threshold === 3 && count === 5)
+      ))
         throw new Error('Select a backup policy')
       const randomBuffers: Uint8Array[] = []
       const randomBytes = (length: number) => {

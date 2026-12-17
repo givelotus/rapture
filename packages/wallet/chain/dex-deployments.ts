@@ -37,7 +37,12 @@ for (const [chainIdentifier, entry] of Object.entries(PROTOCOL_CHAINS)) {
   // A Solana entry's fee is checked where Solana addresses are understood (solana-swap).
   for (const venue of dex) {
     if (!isEvmDexEntry(venue)) continue
-    if (!Object.prototype.hasOwnProperty.call(EVM_DEX_CARRIES_INTERFACE_FEE, venue.adapter))
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        EVM_DEX_CARRIES_INTERFACE_FEE,
+        venue.adapter,
+      )
+    )
       throw new Error(`${chainIdentifier} lists an unknown EVM dex adapter`)
     if (venue.interfaceFee) {
       if (!EVM_DEX_CARRIES_INTERFACE_FEE[venue.adapter])
@@ -80,7 +85,10 @@ export function listEvmSwapVenues(
     .map(venue =>
       venue.interfaceFee === undefined && configuredFee !== undefined
         ? // Only an adapter that carries a fee is still listed here.
-          (Object.freeze({ ...venue, interfaceFee: configuredFee }) as EvmDexEntry)
+          (Object.freeze({
+            ...venue,
+            interfaceFee: configuredFee,
+          }) as EvmDexEntry)
         : venue,
     )
 }

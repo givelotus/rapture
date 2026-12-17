@@ -10,7 +10,6 @@ import {
   commitSeed,
   deriveJointPokerSeed,
   derivePokerDeck,
-  formatCard,
   generatePokerSeed,
   sha256Hex,
   verifyHoleCardsCommitment,
@@ -19,13 +18,7 @@ import { evaluate7CardHand, type HandEvaluation } from './evaluator'
 import type { PokerItem } from '@frank/cashweb/types/messages'
 
 export type PokerStreet =
-  | 'waiting'
-  | 'preflop'
-  | 'flop'
-  | 'turn'
-  | 'river'
-  | 'showdown'
-  | 'settled'
+  'waiting' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'settled'
 
 export type PokerAction = 'check' | 'call' | 'bet' | 'raise' | 'fold' | 'all_in'
 
@@ -132,7 +125,9 @@ export function joinPokerTable(
   if (state.players.length >= state.maxPlayers) {
     return { success: false, error: 'Table is full' }
   }
-  if (state.players.some(p => p.address.toLowerCase() === address.toLowerCase())) {
+  if (
+    state.players.some(p => p.address.toLowerCase() === address.toLowerCase())
+  ) {
     return { success: false, error: 'Player already at table' }
   }
 
@@ -187,7 +182,10 @@ export function setPokerPlayerSeed(
   }
   const computedCommit = commitSeed(seed)
   if (player.seedCommit && stripHex(player.seedCommit) !== computedCommit) {
-    return { success: false, error: 'Player seed does not match committed hash' }
+    return {
+      success: false,
+      error: 'Player seed does not match committed hash',
+    }
   }
   player.seed = seed
   player.seedCommit = player.seedCommit ?? computedCommit
@@ -217,7 +215,10 @@ export function startNewHand(
 ): { success: boolean; error?: string } {
   const eligible = state.players.filter(p => p.chips > 0)
   if (eligible.length < 2) {
-    return { success: false, error: 'Need at least 2 players with chips to start a hand' }
+    return {
+      success: false,
+      error: 'Need at least 2 players with chips to start a hand',
+    }
   }
 
   const sSeed = serverSeed ?? generatePokerSeed()
@@ -303,7 +304,6 @@ export function startNewHand(
   }
 
   // Determine SB and BB positions
-  const n = state.players.length
   let sbIdx: number
   let bbIdx: number
 
@@ -392,7 +392,8 @@ function advanceStreet(state: PokerGameState) {
   // Deal community cards
   // Preflop dealt 2 * active cards. Burn 1 card before flop/turn/river
   const dealtSoFar = state.players.filter(p => p.holeCards[0] !== -1).length * 2
-  const burnedCards = state.street === 'flop' ? 1 : state.street === 'turn' ? 2 : 3
+  const burnedCards =
+    state.street === 'flop' ? 1 : state.street === 'turn' ? 2 : 3
   const boardStart = dealtSoFar + burnedCards + state.boardCards.length
   for (let i = 0; i < nextCardCount; i++) {
     state.boardCards.push(state.deck[boardStart + i])
@@ -402,7 +403,9 @@ function advanceStreet(state: PokerGameState) {
   state.activePlayerIndex = nextActiveIndex(state, state.dealerIndex)
 
   // If remaining players are all-in, automatically advance to next street
-  const canAct = state.players.filter(p => !p.folded && !p.isAllIn && p.chips > 0)
+  const canAct = state.players.filter(
+    p => !p.folded && !p.isAllIn && p.chips > 0,
+  )
   if (canAct.length <= 1) {
     if (state.street !== 'showdown' && state.street !== 'settled') {
       advanceStreet(state)
@@ -416,12 +419,19 @@ export function applyPlayerAction(
   action: PokerAction,
   amount?: number,
 ): { success: boolean; error?: string } {
-  if (state.street === 'waiting' || state.street === 'showdown' || state.street === 'settled') {
+  if (
+    state.street === 'waiting' ||
+    state.street === 'showdown' ||
+    state.street === 'settled'
+  ) {
     return { success: false, error: 'No active betting round' }
   }
 
   const activePlayer = state.players[state.activePlayerIndex]
-  if (!activePlayer || activePlayer.address.toLowerCase() !== playerAddress.toLowerCase()) {
+  if (
+    !activePlayer ||
+    activePlayer.address.toLowerCase() !== playerAddress.toLowerCase()
+  ) {
     return { success: false, error: `It is not ${playerAddress}'s turn to act` }
   }
 
@@ -436,7 +446,10 @@ export function applyPlayerAction(
 
     case 'check': {
       if (activePlayer.currentStreetBet < state.currentBet) {
-        return { success: false, error: 'Cannot check when facing a bet; must call or raise' }
+        return {
+          success: false,
+          error: 'Cannot check when facing a bet; must call or raise',
+        }
       }
       activePlayer.hasActedThisStreet = true
       break
@@ -460,11 +473,17 @@ export function applyPlayerAction(
 
     case 'bet': {
       if (state.currentBet > 0) {
-        return { success: false, error: 'A bet has already been made; use raise' }
+        return {
+          success: false,
+          error: 'A bet has already been made; use raise',
+        }
       }
       const betAmt = amount ?? state.bigBlind
       if (betAmt < state.bigBlind) {
-        return { success: false, error: `Minimum bet is big blind (${state.bigBlind})` }
+        return {
+          success: false,
+          error: `Minimum bet is big blind (${state.bigBlind})`,
+        }
       }
       if (betAmt > activePlayer.chips) {
         return { success: false, error: 'Cannot bet more chips than you have' }
@@ -486,7 +505,10 @@ export function applyPlayerAction(
       }
       const minTotal = state.currentBet + state.minRaise
       const targetBet = amount ?? minTotal
-      if (targetBet < minTotal && targetBet < activePlayer.currentStreetBet + activePlayer.chips) {
+      if (
+        targetBet < minTotal &&
+        targetBet < activePlayer.currentStreetBet + activePlayer.chips
+      ) {
         return { success: false, error: `Minimum raise to is ${minTotal}` }
       }
       const additionalChips = targetBet - activePlayer.currentStreetBet
@@ -705,7 +727,9 @@ export function verifyPokerShowdown(
       const commit = commitsRecord[key]
       const seed = seedsRecord[key]
       if (!commit || !seed) {
-        return invalidPoker(`Missing seed or commitment for player ${p.address}`)
+        return invalidPoker(
+          `Missing seed or commitment for player ${p.address}`,
+        )
       }
       if (commitSeed(seed) !== stripHex(commit)) {
         return invalidPoker(
@@ -746,14 +770,19 @@ export function verifyPokerShowdown(
     const expectedHole: [number, number] = [deck[deckIdx++], deck[deckIdx++]]
     dealtPlayersCount++
 
-    const commit = holeCardCommits[key] ?? (p.holeCardsCommit ? stripHex(p.holeCardsCommit) : undefined)
+    const commit =
+      holeCardCommits[key] ??
+      (p.holeCardsCommit ? stripHex(p.holeCardsCommit) : undefined)
     const salt =
       holeCardSalts[key] ??
       p.holeCardsSalt ??
       sha256Hex(`poker-salt:${jointSeed}:${key}:${handNumber}`)
 
     const revealedHole =
-      p.holeCards && p.holeCards.length === 2 && p.holeCards[0] !== -1 && p.holeCards[1] !== -1
+      p.holeCards &&
+      p.holeCards.length === 2 &&
+      p.holeCards[0] !== -1 &&
+      p.holeCards[1] !== -1
         ? p.holeCards
         : undefined
 
@@ -790,7 +819,11 @@ export function verifyPokerShowdown(
     if (boardCards.length >= 3) {
       // Flop: burn 1 card, deal 3
       const flopStart = dealtSoFar + 1
-      expectedBoard.push(deck[flopStart], deck[flopStart + 1], deck[flopStart + 2])
+      expectedBoard.push(
+        deck[flopStart],
+        deck[flopStart + 1],
+        deck[flopStart + 2],
+      )
     }
     if (boardCards.length >= 4) {
       // Turn: burn 1 card (at dealtSoFar + 4), deal 1 (at dealtSoFar + 5)
@@ -809,15 +842,25 @@ export function verifyPokerShowdown(
   }
 
   const surviving = players.filter(p => !p.folded)
-  if (surviving.length > 1 && boardCards.length === 5 && params.winners && params.winners.length > 0) {
+  if (
+    surviving.length > 1 &&
+    boardCards.length === 5 &&
+    params.winners &&
+    params.winners.length > 0
+  ) {
     const evaluations = surviving.map(p => ({
       address: p.address.toLowerCase(),
-      evalResult: evaluate7CardHand([...(p.holeCards as number[]), ...boardCards]),
+      evalResult: evaluate7CardHand([
+        ...(p.holeCards as number[]),
+        ...boardCards,
+      ]),
     }))
     evaluations.sort((a, b) => b.evalResult.score - a.evalResult.score)
     const topScore = evaluations[0].evalResult.score
     const expectedWinners = new Set(
-      evaluations.filter(e => e.evalResult.score === topScore).map(e => e.address),
+      evaluations
+        .filter(e => e.evalResult.score === topScore)
+        .map(e => e.address),
     )
     const announcedWinners = new Set(
       params.winners.map(w => w.address.toLowerCase()),
@@ -826,7 +869,9 @@ export function verifyPokerShowdown(
       expectedWinners.size !== announcedWinners.size ||
       [...expectedWinners].some(w => !announcedWinners.has(w))
     ) {
-      return invalidPoker('Announced showdown winners do not match evaluated hands')
+      return invalidPoker(
+        'Announced showdown winners do not match evaluated hands',
+      )
     }
   }
 
@@ -838,7 +883,7 @@ export type PokerMessageEnvelope =
   | {
       senderAddress?: string
       peerAddress?: string
-      items: ReadonlyArray<any>
+      items: ReadonlyArray<unknown>
     }
 
 export interface FoldedPokerState extends PokerGameState {
@@ -852,15 +897,20 @@ function extractPokerItems(
   item: PokerItem
   senderAddress?: string
 }> {
-  const out: Array<{ item: any; senderAddress?: string }> = []
+  const out: Array<{ item: PokerItem; senderAddress?: string }> = []
   for (const msg of messages) {
     if ('type' in msg && msg.type === 'poker') {
       out.push({ item: msg })
     } else if ('items' in msg && Array.isArray(msg.items)) {
       const sender = msg.senderAddress ?? msg.peerAddress
       for (const it of msg.items) {
-        if (it && it.type === 'poker') {
-          out.push({ item: it, senderAddress: sender })
+        if (
+          typeof it === 'object' &&
+          it !== null &&
+          'type' in it &&
+          (it as { type?: unknown }).type === 'poker'
+        ) {
+          out.push({ item: it as PokerItem, senderAddress: sender })
         }
       }
     }
@@ -939,7 +989,11 @@ export function foldPokerState(
     if (item.action === 'join') {
       if (item.players && item.players.length > 0) {
         for (const pv of item.players) {
-          if (!state.players.some(p => p.address.toLowerCase() === pv.address.toLowerCase())) {
+          if (
+            !state.players.some(
+              p => p.address.toLowerCase() === pv.address.toLowerCase(),
+            )
+          ) {
             joinPokerTable(state, pv.address, pv.chips)
           }
         }
@@ -1028,7 +1082,10 @@ export function foldPokerState(
       for (const [k, v] of Object.entries(item.playerCommits)) {
         const key = k.toLowerCase()
         const normalized = stripHex(v)
-        if (state.playerCommits?.[key] && state.playerCommits[key] !== normalized) {
+        if (
+          state.playerCommits?.[key] &&
+          state.playerCommits[key] !== normalized
+        ) {
           commitmentTampered = true
           commitmentTamperReason = `Conflicting commitment for player ${k}`
         } else {
@@ -1041,7 +1098,10 @@ export function foldPokerState(
       for (const [k, v] of Object.entries(item.holeCardCommits)) {
         const key = k.toLowerCase()
         const normalized = stripHex(v)
-        if (state.holeCardCommits?.[key] && state.holeCardCommits[key] !== normalized) {
+        if (
+          state.holeCardCommits?.[key] &&
+          state.holeCardCommits[key] !== normalized
+        ) {
           commitmentTampered = true
           commitmentTamperReason = `Conflicting hole card commitment for player ${k}`
         } else {
@@ -1183,4 +1243,3 @@ export function foldPokerState(
 
   return state
 }
-

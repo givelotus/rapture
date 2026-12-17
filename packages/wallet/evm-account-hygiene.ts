@@ -17,10 +17,7 @@ import {
   HygieneStats,
   SweepResult,
 } from './account-hygiene'
-import {
-  MonadChangeKeyring,
-  changeAccountPath,
-} from './secp256k1-hd-keyring'
+import { MonadChangeKeyring, changeAccountPath } from './secp256k1-hd-keyring'
 import { MonadHdKeyring } from './secp256k1-hd-keyring'
 import { MonadAccountTxSigner, MonadTxSubmitter } from './evm-account-tx'
 import { estimateDustThresholdWei } from './evm-change-pool'

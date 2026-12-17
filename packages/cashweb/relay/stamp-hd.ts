@@ -1,7 +1,4 @@
-import {
-  privateKeyFromSecretBytes,
-  type HdPrivateNode,
-} from '@frank/nakamoto'
+import { privateKeyFromSecretBytes, type HdPrivateNode } from '@frank/nakamoto'
 
 import { stampParentSecret } from './stamp-parent'
 

@@ -310,17 +310,13 @@ function roleOwner(
           ],
         ],
       ]),
-
     )
     const evidence = verifyCachedEvidence(attestation, owned.network)
     if (
       !sameBytes(evidence.statementFrame.frame, statement) ||
       evidence.statement.revision !== revision ||
       !sameBytes(evidence.statement.subject.keyBytes, auth.compressedPoint) ||
-      !sameBytes(
-        evidence.statement.stampKey.keyBytes,
-        stamp.compressedPoint,
-      ) ||
+      !sameBytes(evidence.statement.stampKey.keyBytes, stamp.compressedPoint) ||
       !sameBytes(
         evidence.statement.preview.messageDhKey.keyBytes,
         message.compressedPoint,
@@ -334,9 +330,7 @@ function roleOwner(
       networkTag: owned.networkTag,
       network: owned.network,
       chainId: owned.chainId,
-      authAddress: computeAddress(
-        hexlify(auth.compressedPoint),
-      ).toLowerCase(),
+      authAddress: computeAddress(hexlify(auth.compressedPoint)).toLowerCase(),
       auth,
       message,
       stamp,
@@ -791,21 +785,29 @@ export function evmWalletPoolBindingId(
   chainIdentifier: string,
   nativeChainId: bigint,
 ): string {
-  const branch = (descriptor: { path: string; publicKey: Uint8Array; chainCode: Uint8Array }) => ({
+  const branch = (descriptor: {
+    path: string
+    publicKey: Uint8Array
+    chainCode: Uint8Array
+  }) => ({
     path: descriptor.path,
     publicKey: hexlify(descriptor.publicKey),
     chainCode: hexlify(descriptor.chainCode),
   })
-  return sha256(toUtf8Bytes(JSON.stringify({
-    version: 1,
-    domain: 'frank-evm-pool-binding-v1',
-    registry: DERIVATION_REGISTRY_ID,
-    chainIdentifier,
-    nativeChainId: nativeChainId.toString(),
-    mainAddress: material.mainAccount.address.toLowerCase(),
-    spend: branch(material.keyring.publicBranchDescriptor()),
-    change: branch(material.changeKeyring.publicBranchDescriptor()),
-  })))
+  return sha256(
+    toUtf8Bytes(
+      JSON.stringify({
+        version: 1,
+        domain: 'frank-evm-pool-binding-v1',
+        registry: DERIVATION_REGISTRY_ID,
+        chainIdentifier,
+        nativeChainId: nativeChainId.toString(),
+        mainAddress: material.mainAccount.address.toLowerCase(),
+        spend: branch(material.keyring.publicBranchDescriptor()),
+        change: branch(material.changeKeyring.publicBranchDescriptor()),
+      }),
+    ),
+  )
 }
 
 function snapshot<P extends DomainPurpose>(
@@ -1104,19 +1106,17 @@ const REVISION_ZERO_FIELDS = [
 function copyEntryInput(
   input: PublicRevisionZeroInput,
 ): PublicRevisionZeroInput {
-  if (
-    !(
-      (input.networkTag === 'MONT' &&
-        input.network === 'monad-testnet' &&
-        input.chainId === 10143n) ||
-      (input.networkTag === 'MON1' &&
-        input.network === 'monad-mainnet' &&
-        input.chainId === 143n) ||
-      (input.networkTag === 'MONR' &&
-        input.network === 'monad-regtest' &&
-        input.chainId === 20143n)
-    )
-  )
+  if (!(
+    (input.networkTag === 'MONT' &&
+      input.network === 'monad-testnet' &&
+      input.chainId === 10143n) ||
+    (input.networkTag === 'MON1' &&
+      input.network === 'monad-mainnet' &&
+      input.chainId === 143n) ||
+    (input.networkTag === 'MONR' &&
+      input.network === 'monad-regtest' &&
+      input.chainId === 20143n)
+  ))
     throw new Error('canonical-rev0:network')
   const issuedAt = revisionZeroTime(input.issuedAt),
     expiresAt = revisionZeroTime(input.expiresAt),

@@ -1,5 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import type { JsonFragment } from 'ethers'
 import solc from 'solc'
 
 const contractsDir = path.resolve(__dirname, '../contracts')
@@ -19,10 +20,15 @@ export interface CompilerInfo {
 export interface ContractArtifact {
   contractName: string
   sourceName: string
-  abi: any[]
+  abi: JsonFragment[]
   bytecode: string
   deployedBytecode: string
   compiler: CompilerInfo
+}
+
+interface SolcDiagnostic {
+  severity: string
+  formattedMessage: string
 }
 
 /** Compiles every `.sol` file in `sourceDirs` together and returns the artifacts by contract name. */
@@ -32,7 +38,8 @@ export function compileSolidity(
   const sources: Record<string, { content: string }> = {}
   for (const dir of sourceDirs) {
     for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.sol'))) {
-      if (sources[file]) throw new Error(`Duplicate Solidity file name: ${file}`)
+      if (sources[file])
+        throw new Error(`Duplicate Solidity file name: ${file}`)
       sources[file] = { content: fs.readFileSync(path.join(dir, file), 'utf8') }
     }
   }
@@ -51,11 +58,13 @@ export function compileSolidity(
   }
 
   const output = JSON.parse(solc.compile(JSON.stringify(input)))
-  const errors = (output.errors ?? []).filter((e: any) => e.severity === 'error')
+  const errors = ((output.errors ?? []) as SolcDiagnostic[]).filter(
+    e => e.severity === 'error',
+  )
   if (errors.length > 0) {
     throw new Error(
       `Solidity compilation failed:\n${errors
-        .map((e: any) => e.formattedMessage)
+        .map(e => e.formattedMessage)
         .join('\n')}`,
     )
   }

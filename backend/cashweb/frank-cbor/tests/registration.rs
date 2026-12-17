@@ -1328,7 +1328,7 @@ fn directory_statement_account_type_and_bot_role_round_trip() {
             subject: &subj,
             revision: 100,
             timestamp: &ts,
-            relays: &[relay.clone()],
+            relays: std::slice::from_ref(&relay),
             expiry: None,
             recovery: None,
             stamp_key: Some(&subj),

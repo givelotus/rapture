@@ -1,11 +1,17 @@
-import { createCooperativeBatchYielder, DEFAULT_YIELD_BUDGET_MS } from '../chain/event-loop-yield'
+import {
+  createCooperativeBatchYielder,
+  DEFAULT_YIELD_BUDGET_MS,
+} from '../chain/event-loop-yield'
 import level, { type LevelDB } from 'level'
 import { join } from 'path'
 import { keccak256, toUtf8Bytes, Transaction } from 'ethers'
 import { PROTOCOL_CHAINS } from '../chain/chains-registry'
 import { runNativeTransactionExclusive } from '../chain/chain-wallet'
 import { durableBatch, durablePut, openDurableLevel } from './level-durability'
-import { validateTransactionSetGraph, type UnsignedTransactionFacts } from './evm-transaction-set-graph'
+import {
+  validateTransactionSetGraph,
+  type UnsignedTransactionFacts,
+} from './evm-transaction-set-graph'
 import { recordSignedTransactionSender } from '../evm-signed-sender'
 import { isResigningOf, MAX_SIGNINGS } from '../chain/evm-refused-resign'
 import { isCancellationOf } from '../chain/evm-contract-cancel'
@@ -114,10 +120,19 @@ export function nativeMemberEnded(member: {
 
 /** Active recovery obligation from an earlier insufficient-balance abandonment. Exposed own
  * bytes can execute after a deposit; this does not change immutable history validation. */
-export function nativeMemberNeedsOwnMoveRecovery(member: Pick<EvmNativeMember,
-  'signed' | 'exposed' | 'observation' | 'transactionSet'>): boolean {
-  return member.signed !== null && member.exposed && nativeMemberAbandoned(member) &&
-    (member.transactionSet?.role === 'change' || member.transactionSet?.role === 'funding')
+export function nativeMemberNeedsOwnMoveRecovery(
+  member: Pick<
+    EvmNativeMember,
+    'signed' | 'exposed' | 'observation' | 'transactionSet'
+  >,
+): boolean {
+  return (
+    member.signed !== null &&
+    member.exposed &&
+    nativeMemberAbandoned(member) &&
+    (member.transactionSet?.role === 'change' ||
+      member.transactionSet?.role === 'funding')
+  )
 }
 
 /** Every signing of a member, newest first: `signed`, then its earlier signings. */
@@ -147,7 +162,11 @@ export function landedSigning(member: {
 
 /** A canonical account observation must confirm consumption before its residual can be applied. */
 function terminalInventoryEvidence(member: EvmNativeMember): boolean {
-  if (member.signed !== null && member.account !== null && nativeMemberAbandoned(member))
+  if (
+    member.signed !== null &&
+    member.account !== null &&
+    nativeMemberAbandoned(member)
+  )
     return true
   return (
     member.signed !== null &&
@@ -185,10 +204,7 @@ export interface EvmNativeInclusionContradiction {
  * tokens the call moves; the call may carry no value (an approval, or a swap that pays a token).
  */
 export type EvmNativeOperationKind =
-  | 'native'
-  | 'legacy'
-  | 'contract'
-  | 'transaction-set'
+  'native' | 'legacy' | 'contract' | 'transaction-set'
 export interface EvmTransactionSetMember {
   /** Durable checkpoint of terminal inventory application, independent of payment success. */
   inventoryApplied?: true
@@ -265,9 +281,7 @@ export interface EvmNativeMember extends EvmNativeMemberPlan {
  * `table-htlc-record` item for a game table's buy-in lock, refund or payout (`table-htlc`).
  */
 export type EvmContractCallRecord =
-  | EvmSwapCallRecord
-  | EvmHtlcCallRecord
-  | EvmTableHtlcCallRecord
+  EvmSwapCallRecord | EvmHtlcCallRecord | EvmTableHtlcCallRecord
 
 /** A swap's record: amounts as decimal strings in each asset's smallest unit. */
 export interface EvmSwapCallRecord {
@@ -302,8 +316,13 @@ export interface EvmHtlcCallRecord {
   swapId: string
   lockId: string
 }
-export const EVM_TABLE_HTLC_CALL_ACTIONS = ['lock', 'refund', 'distribute'] as const
-export type EvmTableHtlcCallAction = (typeof EVM_TABLE_HTLC_CALL_ACTIONS)[number]
+export const EVM_TABLE_HTLC_CALL_ACTIONS = [
+  'lock',
+  'refund',
+  'distribute',
+] as const
+export type EvmTableHtlcCallAction =
+  (typeof EVM_TABLE_HTLC_CALL_ACTIONS)[number]
 /** The most locks one table distributes: a table seats at most 16 players. */
 export const MAX_TABLE_HTLC_LOCKS = 16
 
@@ -339,7 +358,9 @@ function validateRecord(value: unknown, kind: unknown): EvmContractCallRecord {
   }
   if ((value as { kind?: unknown }).kind === 'table-htlc') {
     const row = object(value, ['kind', 'action', 'game', 'tableId', 'lockIds'])
-    if (!(EVM_TABLE_HTLC_CALL_ACTIONS as readonly unknown[]).includes(row.action))
+    if (
+      !(EVM_TABLE_HTLC_CALL_ACTIONS as readonly unknown[]).includes(row.action)
+    )
       fail()
     if (
       typeof row.game !== 'string' ||
@@ -466,28 +487,47 @@ export interface EvmNativeCompletionReceipt {
 }
 
 /** Pins the exact validated snapshot, including observations and the complete signed graph. */
-export function evmNativeOperationDigest(operation: EvmNativeOperation): string {
+export function evmNativeOperationDigest(
+  operation: EvmNativeOperation,
+): string {
   return keccak256(toUtf8Bytes(JSON.stringify(operation)))
 }
 
 function validateCompletionReceipt(value: unknown): EvmNativeCompletionReceipt {
-  const receipt = object(value, ['expectedOperationHash', 'ownerReference', 'sync', 'delivery', 'dependencies'])
+  const receipt = object(value, [
+    'expectedOperationHash',
+    'ownerReference',
+    'sync',
+    'delivery',
+    'dependencies',
+  ])
   hash(receipt.expectedOperationHash)
-  if (typeof receipt.ownerReference !== 'string' || !receipt.ownerReference.length ||
-      receipt.ownerReference.length > 1024 ||
-      !['complete', 'not-required'].includes(receipt.sync as string) ||
-      !['complete', 'not-required'].includes(receipt.delivery as string) ||
-      receipt.dependencies !== 'complete') fail()
+  if (
+    typeof receipt.ownerReference !== 'string' ||
+    !receipt.ownerReference.length ||
+    receipt.ownerReference.length > 1024 ||
+    !['complete', 'not-required'].includes(receipt.sync as string) ||
+    !['complete', 'not-required'].includes(receipt.delivery as string) ||
+    receipt.dependencies !== 'complete'
+  )
+    fail()
   return clone(receipt) as unknown as EvmNativeCompletionReceipt
 }
 
 function completedForHistory(row: EvmNativeOperation): boolean {
   // The original cancellation validator proves these bytes were never exposed and removed
   // signed members. The exact cancelled tombstone remains authoritative in history.
-  if (row.cancelled) return row.members.every(member => !member.signed && !member.exposed)
+  if (row.cancelled)
+    return row.members.every(member => !member.signed && !member.exposed)
   // Other operation kinds need their owner's completion contract before they can retire.
-  return row.kind === 'transaction-set' && row.members.every(member =>
-    terminalInventoryEvidence(member) && member.transactionSet?.inventoryApplied === true)
+  return (
+    row.kind === 'transaction-set' &&
+    row.members.every(
+      member =>
+        terminalInventoryEvidence(member) &&
+        member.transactionSet?.inventoryApplied === true,
+    )
+  )
 }
 
 export interface EvmNativePlan {
@@ -515,12 +555,7 @@ export type EvmNativeValidation =
 export class EvmNativeJournalError extends Error {
   constructor(
     readonly code:
-      | 'invalid'
-      | 'binding'
-      | 'capacity'
-      | 'conflict'
-      | 'closed'
-      | 'uncertain',
+      'invalid' | 'binding' | 'capacity' | 'conflict' | 'closed' | 'uncertain',
     readonly validation?: EvmNativeValidation,
   ) {
     super(`EVM native operation journal: ${code}`)
@@ -576,8 +611,7 @@ function hash(value: unknown): asserts value is string {
   if (typeof value !== 'string' || !HASH.test(value)) fail()
 }
 function address(value: unknown): asserts value is string {
-  if (typeof value !== 'string' || !/^0x[0-9a-f]{40}$/.test(value))
-    fail()
+  if (typeof value !== 'string' || !/^0x[0-9a-f]{40}$/.test(value)) fail()
 }
 function point(value: unknown): asserts value is string {
   if (
@@ -592,7 +626,9 @@ function clone<T>(value: T): T {
 function encodedBytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value))
 }
-export function nativeMaximumFee(tx: Pick<Transaction, 'gasLimit' | 'maxFeePerGas' | 'gasPrice'>): bigint {
+export function nativeMaximumFee(
+  tx: Pick<Transaction, 'gasLimit' | 'maxFeePerGas' | 'gasPrice'>,
+): bigint {
   const fee = tx.gasLimit * (tx.maxFeePerGas ?? tx.gasPrice ?? 0n)
   if (fee > UINT_MAX) fail()
   return fee
@@ -604,12 +640,12 @@ function validateSource(value: unknown): EvmNativeSource {
     kind === 'main' || kind === 'coin'
       ? ['kind', 'address']
       : kind === 'identity'
-      ? ['kind', 'address', 'identityPublicKey']
-      : kind === 'spend' || kind === 'change'
-      ? ['kind', 'address', 'index']
-      : kind === 'identity-stealth-v1'
-      ? ['kind', 'address', 'identityPublicKey', 'ephemeralPublicKey']
-      : fail()
+        ? ['kind', 'address', 'identityPublicKey']
+        : kind === 'spend' || kind === 'change'
+          ? ['kind', 'address', 'index']
+          : kind === 'identity-stealth-v1'
+            ? ['kind', 'address', 'identityPublicKey', 'ephemeralPublicKey']
+            : fail()
   const row = object(value, keys)
   address(row.address)
   if ('index' in row) {
@@ -644,7 +680,8 @@ function validateObservation(value: unknown): EvmNativeObservation {
   const state = (value as { state?: unknown }).state
   if (state === 'unknown' || state === 'missing' || state === 'pending')
     object(value, ['state'])
-  else if (state === 'abandoned') integer(object(value, ['state', 'blockNumber']).blockNumber)
+  else if (state === 'abandoned')
+    integer(object(value, ['state', 'blockNumber']).blockNumber)
   else if (state === 'included-success' || state === 'included-revert') {
     const row = object(value, [
       'state',
@@ -761,12 +798,19 @@ class NativeSignatureValidationCache {
     const maximumBytes = 8 * 1024 * 1024
     // Retain the verified prefix when full. Evicting during ordered full-journal scans
     // would thrash the entire cache once history exceeds its capacity.
-    if (this.entries.size + this.unsignedFacts.size >= 4096 || this.bytes + bytes > maximumBytes) return
+    if (
+      this.entries.size + this.unsignedFacts.size >= 4096 ||
+      this.bytes + bytes > maximumBytes
+    )
+      return
     this.entries.add(key)
     this.bytes += bytes
   }
 
-  unsigned(value: unknown, binding: EvmNativeBinding): UnsignedTransactionFacts {
+  unsigned(
+    value: unknown,
+    binding: EvmNativeBinding,
+  ): UnsignedTransactionFacts {
     // Binding and exact durable bytes participate in the key. Only immutable fields
     // are retained; Transaction instances expose setters and must not be cached.
     if (typeof value !== 'string') fail()
@@ -774,11 +818,21 @@ class NativeSignatureValidationCache {
     const cached = this.unsignedFacts.get(key)
     if (cached) return cached
     const tx = unsigned(value, binding)
-    const facts = Object.freeze({ nonce: tx.nonce, to: tx.to, data: tx.data,
-      value: tx.value, gasLimit: tx.gasLimit, gasPrice: tx.gasPrice,
-      maxFeePerGas: tx.maxFeePerGas })
-    const bytes = (key.length + facts.data.length + (facts.to?.length ?? 0)) * 2 + 256
-    if (this.entries.size + this.unsignedFacts.size < 4096 && this.bytes + bytes <= 8 * 1024 * 1024) {
+    const facts = Object.freeze({
+      nonce: tx.nonce,
+      to: tx.to,
+      data: tx.data,
+      value: tx.value,
+      gasLimit: tx.gasLimit,
+      gasPrice: tx.gasPrice,
+      maxFeePerGas: tx.maxFeePerGas,
+    })
+    const bytes =
+      (key.length + facts.data.length + (facts.to?.length ?? 0)) * 2 + 256
+    if (
+      this.entries.size + this.unsignedFacts.size < 4096 &&
+      this.bytes + bytes <= 8 * 1024 * 1024
+    ) {
       this.unsignedFacts.set(key, facts)
       this.bytes += bytes
     }
@@ -796,7 +850,9 @@ class NativeSignatureValidationCache {
 // adding a timer for every four members; foreground sends must not inherit the
 // background decoder's typing backoff.
 function validationYielder(background = false) {
-  return createCooperativeBatchYielder(MAX_MEMBERS, DEFAULT_YIELD_BUDGET_MS, { foreground: !background })
+  return createCooperativeBatchYielder(MAX_MEMBERS, DEFAULT_YIELD_BUDGET_MS, {
+    foreground: !background,
+  })
 }
 
 async function validateRow(
@@ -825,13 +881,21 @@ async function validateRow(
     'cancelled',
     'reservedBytes',
     ...(hasPreparationId ? ['preparationId'] : []),
-    ...('transactionSetStages' in (value as object) ? ['transactionSetStages'] : []),
-    ...('submissionAuthorized' in (value as object) ? ['submissionAuthorized'] : []),
+    ...('transactionSetStages' in (value as object)
+      ? ['transactionSetStages']
+      : []),
+    ...('submissionAuthorized' in (value as object)
+      ? ['submissionAuthorized']
+      : []),
     ...(hasRecord ? ['record'] : []),
     ...(hasSubmissionPolicy ? ['submissionPolicy'] : []),
     ...(hasDeadline ? ['deadline'] : []),
   ])
-  if ('submissionAuthorized' in row && (row.submissionAuthorized !== true || row.kind !== 'transaction-set')) fail()
+  if (
+    'submissionAuthorized' in row &&
+    (row.submissionAuthorized !== true || row.kind !== 'transaction-set')
+  )
+    fail()
   if (
     hasPreparationId &&
     (typeof row.preparationId !== 'string' ||
@@ -950,23 +1014,26 @@ async function validateRow(
       )
         fail()
       const rawTransaction = signed.rawTransaction
-      signatures.validate([
-        source.address,
-        member.unsignedTransaction as string,
-        rawTransaction,
-        signed.transactionHash as string,
-      ], () => {
-        const parsed = Transaction.from(rawTransaction)
-        if (
-          !parsed.isSigned() ||
-          parsed.serialized !== signed.rawTransaction ||
-          parsed.unsignedSerialized !== member.unsignedTransaction ||
-          parsed.from?.toLowerCase() !== source.address ||
-          parsed.hash !== signed.transactionHash
-        )
-          fail('invalid', 'signature')
-        recordSignedTransactionSender(rawTransaction, parsed.from!)
-      })
+      signatures.validate(
+        [
+          source.address,
+          member.unsignedTransaction as string,
+          rawTransaction,
+          signed.transactionHash as string,
+        ],
+        () => {
+          const parsed = Transaction.from(rawTransaction)
+          if (
+            !parsed.isSigned() ||
+            parsed.serialized !== signed.rawTransaction ||
+            parsed.unsignedSerialized !== member.unsignedTransaction ||
+            parsed.from?.toLowerCase() !== source.address ||
+            parsed.hash !== signed.transactionHash
+          )
+            fail('invalid', 'signature')
+          recordSignedTransactionSender(rawTransaction, parsed.from!)
+        },
+      )
     } else if (member.exposed || member.syncApplied) fail()
     if ('earlierSignings' in member)
       validateEarlierSignings(member, source.address)
@@ -1092,7 +1159,10 @@ function validateEarlierSignings(
   for (const value of earlier) {
     const signing = object(value, ['rawTransaction', 'transactionHash'])
     hash(signing.transactionHash)
-    if (typeof signing.rawTransaction !== 'string' || signing.rawTransaction.length > MAX_UNSIGNED + 256)
+    if (
+      typeof signing.rawTransaction !== 'string' ||
+      signing.rawTransaction.length > MAX_UNSIGNED + 256
+    )
       fail()
     let parsed: Transaction
     try {
@@ -1109,7 +1179,9 @@ function validateEarlierSignings(
       fail('invalid', 'signature')
     chain.push(parsed)
   }
-  chain.push(Transaction.from((member.signed as EvmNativeSigning).rawTransaction))
+  chain.push(
+    Transaction.from((member.signed as EvmNativeSigning).rawTransaction),
+  )
   for (let i = 1; i < chain.length; i++)
     if (!isResigningOf(chain[i - 1]!, chain[i]!)) fail()
 }
@@ -1125,8 +1197,12 @@ function validateCancellation(
   const signing = object(given, [
     'rawTransaction',
     'transactionHash',
-    ...(given && typeof given === 'object' && 'included' in given ? ['included'] : []),
-    ...(given && typeof given === 'object' && 'syncApplied' in given ? ['syncApplied'] : []),
+    ...(given && typeof given === 'object' && 'included' in given
+      ? ['included']
+      : []),
+    ...(given && typeof given === 'object' && 'syncApplied' in given
+      ? ['syncApplied']
+      : []),
   ])
   hash(signing.transactionHash)
   if ('included' in signing) {
@@ -1142,9 +1218,15 @@ function validateCancellation(
     uint(included.feeWei)
   }
   // Delivered to the other devices only once it was seen in a block.
-  if ('syncApplied' in signing && (signing.syncApplied !== true || !('included' in signing)))
+  if (
+    'syncApplied' in signing &&
+    (signing.syncApplied !== true || !('included' in signing))
+  )
     fail()
-  if (typeof signing.rawTransaction !== 'string' || signing.rawTransaction.length > 1024)
+  if (
+    typeof signing.rawTransaction !== 'string' ||
+    signing.rawTransaction.length > 1024
+  )
     fail()
   let parsed: Transaction
   try {
@@ -1159,7 +1241,9 @@ function validateCancellation(
     parsed.hash !== signing.transactionHash
   )
     fail('invalid', 'signature')
-  const call = Transaction.from((member.signed as EvmNativeSigning).rawTransaction)
+  const call = Transaction.from(
+    (member.signed as EvmNativeSigning).rawTransaction,
+  )
   if (!isCancellationOf(call, parsed, source)) fail()
 }
 
@@ -1171,7 +1255,6 @@ function validateTransactionSet(
   parse: (bytes: string) => UnsignedTransactionFacts,
 ): void {
   validateTransactionSetGraph(members, intended, stages, () => fail(), parse)
-
 }
 
 export interface EvmNativeCapture {
@@ -1188,9 +1271,15 @@ export class EvmNativeOperationJournal {
    * durable rows (another tab may have written them); a row whose bytes are unchanged is the
    * same validated row, so only rows that changed are validated again. Rows held here are never
    * mutated: readers get clones. */
-  private validatedTexts = new Map<string, { text: string; row: EvmNativeOperation }>()
+  private validatedTexts = new Map<
+    string,
+    { text: string; row: EvmNativeOperation }
+  >()
   private recoveries = new Map<string, ArchivedOwnMoveCurrent>()
-  private readonly ephemeralRecovered = new Map<string, ArchivedOwnMoveCurrent>()
+  private readonly ephemeralRecovered = new Map<
+    string,
+    ArchivedOwnMoveCurrent
+  >()
   private readonly ephemeralRecoveryConsumed = new Map<string, string>()
   private nextSequence = 1
   private archivedCount = 0
@@ -1205,7 +1294,10 @@ export class EvmNativeOperationJournal {
   /** The JSON text of each row held here, so a reader's copy is one parse. */
   private readonly rowTexts = new WeakMap<EvmNativeOperation, string>()
   /** Test-only backing storage. Production history stays on disk, never in a hot map. */
-  private readonly ephemeralHistory = new Map<string, { row: EvmNativeOperation; receipt: EvmNativeCompletionReceipt }>()
+  private readonly ephemeralHistory = new Map<
+    string,
+    { row: EvmNativeOperation; receipt: EvmNativeCompletionReceipt }
+  >()
   private readonly ephemeralPreparations = new Map<string, string>()
   private readonly ephemeralConsumed = new Map<string, string>()
   private lifecycle: 'closed' | 'open' | 'uncertain' = 'closed'
@@ -1274,37 +1366,61 @@ export class EvmNativeOperationJournal {
     if (!this.database) return
     const initialize = mode === 'open'
     const manifestText = await this.stored('manifest')
-    if (mode === 'read' && manifestText !== undefined && manifestText === this.loadedManifest) return
+    if (
+      mode === 'read' &&
+      manifestText !== undefined &&
+      manifestText === this.loadedManifest
+    )
+      return
     const rows = new Map<string, EvmNativeOperation>()
-    const validated = new Map<string, { text: string; row: EvmNativeOperation }>()
+    const validated = new Map<
+      string,
+      { text: string; row: EvmNativeOperation }
+    >()
     const recoveries = new Map<string, ArchivedOwnMoveCurrent>()
     const yielder = validationYielder()
-    const manifest: unknown = manifestText === undefined ? undefined : JSON.parse(manifestText)
+    const manifest: unknown =
+      manifestText === undefined ? undefined : JSON.parse(manifestText)
     // Only active rows participate in recovery scans. Completed history is read through
     // bounded indexed lookups; opening never materializes lifetime history.
-    for await (const [key, value] of this.database.iterator({ gte: 'operation:', lt: 'operation;' })) {
-      const name = String(key), text = String(value)
+    for await (const [key, value] of this.database.iterator({
+      gte: 'operation:',
+      lt: 'operation;',
+    })) {
+      const name = String(key),
+        text = String(value)
       if (Buffer.byteLength(text) > MAX_ROW) fail('capacity')
       const known = this.validatedTexts.get(name)
       const parsed: unknown = JSON.parse(text)
       let row: EvmNativeOperation
-      if (typeof parsed === 'object' && parsed !== null && 'recordKind' in parsed) {
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'recordKind' in parsed
+      ) {
         const recovery = this.validateRecovery(parsed)
         row = await this.materializeRecovery(recovery)
         recoveries.set(row.operationId, recovery)
-      } else row = known?.text === text
-        ? known.row
-        : await validateRow(parsed, this.binding, this.signatures, yielder)
-      if (name !== `operation:${row.operationId}` || rows.has(row.operationId)) fail()
+      } else
+        row =
+          known?.text === text
+            ? known.row
+            : await validateRow(parsed, this.binding, this.signatures, yielder)
+      if (name !== `operation:${row.operationId}` || rows.has(row.operationId))
+        fail()
       rows.set(row.operationId, row)
       validated.set(name, { text, row })
     }
     let nextSequence = 1
     let revision: number | undefined
     if (manifest !== undefined) {
-      const m = object(manifest, ['version', 'binding', 'nextSequence',
+      const m = object(manifest, [
+        'version',
+        'binding',
+        'nextSequence',
         ...('archivedCount' in (manifest as object) ? ['archivedCount'] : []),
-        ...('revision' in (manifest as object) ? ['revision'] : [])])
+        ...('revision' in (manifest as object) ? ['revision'] : []),
+      ])
       if (m.version !== 1) fail()
       if (
         JSON.stringify(validateBinding(m.binding)) !==
@@ -1315,13 +1431,15 @@ export class EvmNativeOperationJournal {
       if (m.nextSequence < 1) fail()
       nextSequence = m.nextSequence
       if (m.archivedCount !== undefined) integer(m.archivedCount)
-      this.archivedCount = m.archivedCount === undefined ? 0 : m.archivedCount as number
+      this.archivedCount =
+        m.archivedCount === undefined ? 0 : (m.archivedCount as number)
       if (m.revision !== undefined) {
         integer(m.revision)
         revision = m.revision
       }
     } else if (rows.size || !initialize) fail()
-    if (rows.size - recoveries.size + this.archivedCount !== nextSequence - 1) fail()
+    if (rows.size - recoveries.size + this.archivedCount !== nextSequence - 1)
+      fail()
     const pairs = new Set<string>(),
       preparations = new Set<string>()
     for (const row of rows.values()) {
@@ -1331,12 +1449,16 @@ export class EvmNativeOperationJournal {
         if (preparations.has(row.preparationId)) fail('conflict')
         preparations.add(row.preparationId)
       }
-      if (!row.cancelled && recoveries.get(row.operationId)?.authority !== 'observe-only')
+      if (
+        !row.cancelled &&
+        recoveries.get(row.operationId)?.authority !== 'observe-only'
+      )
         for (const member of row.members) {
           // Given up on chain evidence: its nonce is free for the account's next coin.
           if (nativeMemberAbandoned(member)) continue
           const pair = `${member.source.address}:${
-            this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce
+            this.signatures.unsigned(member.unsignedTransaction, this.binding)
+              .nonce
           }`
           if (pairs.has(pair)) fail('conflict')
           pairs.add(pair)
@@ -1393,12 +1515,22 @@ export class EvmNativeOperationJournal {
       }),
     )
   }
-  private assertHistoryRead(context: { database: LevelDB | undefined; token: object }): void {
+  private assertHistoryRead(context: {
+    database: LevelDB | undefined
+    token: object
+  }): void {
     this.assertOpen()
-    if (this.closing || context.token !== this.openToken || context.database !== this.database)
+    if (
+      this.closing ||
+      context.token !== this.openToken ||
+      context.database !== this.database
+    )
       fail('closed')
   }
-  private async stored(key: string, context?: { database: LevelDB | undefined; token: object }): Promise<string | undefined> {
+  private async stored(
+    key: string,
+    context?: { database: LevelDB | undefined; token: object },
+  ): Promise<string | undefined> {
     if (context) this.assertHistoryRead(context)
     const database = context ? context.database : this.database
     if (!database) return undefined
@@ -1422,128 +1554,281 @@ export class EvmNativeOperationJournal {
     return `consumed:${account}:${nonce}`
   }
 
-  private async readArchived(id: string, background = false, context?: { database: LevelDB | undefined; token: object }): Promise<EvmNativeOperation | undefined> {
+  private async readArchived(
+    id: string,
+    background = false,
+    context?: { database: LevelDB | undefined; token: object },
+  ): Promise<EvmNativeOperation | undefined> {
     if (context) this.assertHistoryRead(context)
     const database = context ? context.database : this.database
     const memory = database ? undefined : this.ephemeralHistory.get(id)
-    const text = database ? await this.stored(`history:${id}`, context) : memory && JSON.stringify(memory.row)
+    const text = database
+      ? await this.stored(`history:${id}`, context)
+      : memory && JSON.stringify(memory.row)
     if (text === undefined) return undefined
-    const row = await validateRow(JSON.parse(text) as unknown, this.binding, this.signatures, validationYielder(background), context ? () => this.assertHistoryRead(context) : undefined)
+    const row = await validateRow(
+      JSON.parse(text) as unknown,
+      this.binding,
+      this.signatures,
+      validationYielder(background),
+      context ? () => this.assertHistoryRead(context) : undefined,
+    )
     if (row.operationId !== id || !completedForHistory(row)) fail()
-    const receiptText = database ? await this.stored(`completion:${id}`, context) : memory && JSON.stringify(memory.receipt)
+    const receiptText = database
+      ? await this.stored(`completion:${id}`, context)
+      : memory && JSON.stringify(memory.receipt)
     if (receiptText === undefined) fail()
     const receipt = validateCompletionReceipt(JSON.parse(receiptText))
     if (receipt.expectedOperationHash !== evmNativeOperationDigest(row)) fail()
     if (row.preparationId !== undefined) {
-      const indexed = database ? await this.stored(`preparation:${row.preparationId}`, context) : this.ephemeralPreparations.get(row.preparationId)
+      const indexed = database
+        ? await this.stored(`preparation:${row.preparationId}`, context)
+        : this.ephemeralPreparations.get(row.preparationId)
       if (indexed !== id) fail()
     }
     if (!row.cancelled)
       // An abandoned member never used its nonce: another operation may hold that pair.
-      for (const member of row.members.filter(member => !nativeMemberAbandoned(member))) {
-        const key = this.pairKey(member.source.address, this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce)
-        const indexed = database ? await this.stored(key, context) : this.ephemeralConsumed.get(key)
+      for (const member of row.members.filter(
+        member => !nativeMemberAbandoned(member),
+      )) {
+        const key = this.pairKey(
+          member.source.address,
+          this.signatures.unsigned(member.unsignedTransaction, this.binding)
+            .nonce,
+        )
+        const indexed = database
+          ? await this.stored(key, context)
+          : this.ephemeralConsumed.get(key)
         if (indexed !== id) fail()
       }
     if (context) this.assertHistoryRead(context)
     return clone(row)
   }
 
-  private async consumedBy(account: string, nonce: number): Promise<string | undefined> {
+  private async consumedBy(
+    account: string,
+    nonce: number,
+  ): Promise<string | undefined> {
     const key = this.pairKey(account, nonce)
-    const indexed = this.database ? await this.stored(key) : this.ephemeralConsumed.get(key)
-    const id = indexed ?? (this.database ? await this.stored(`recovery-${key}`) : this.ephemeralRecoveryConsumed.get(key))
+    const indexed = this.database
+      ? await this.stored(key)
+      : this.ephemeralConsumed.get(key)
+    const id =
+      indexed ??
+      (this.database
+        ? await this.stored(`recovery-${key}`)
+        : this.ephemeralRecoveryConsumed.get(key))
     if (id === undefined) return undefined
     this.operationId(id)
     const row = await this.readArchived(id)
-    if (!row || row.cancelled || !row.members.some(member =>
-      member.source.address === account && this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce === nonce)) fail()
-    const member = row.members.find(member => member.source.address === account &&
-      this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce === nonce)!
+    if (
+      !row ||
+      row.cancelled ||
+      !row.members.some(
+        member =>
+          member.source.address === account &&
+          this.signatures.unsigned(member.unsignedTransaction, this.binding)
+            .nonce === nonce,
+      )
+    )
+      fail()
+    const member = row.members.find(
+      member =>
+        member.source.address === account &&
+        this.signatures.unsigned(member.unsignedTransaction, this.binding)
+          .nonce === nonce,
+    )!
     if (nativeMemberAbandoned(member)) {
       const later = await this.readCurrentCompleted(id)
-      const decided = later?.members.find(member => member.source.address === account &&
-        this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce === nonce)
-      if (!decided || !(decided.observation.state === 'included-success' ||
-          decided.observation.state === 'included-revert' || nativeMemberSuperseded(decided))) fail()
+      const decided = later?.members.find(
+        member =>
+          member.source.address === account &&
+          this.signatures.unsigned(member.unsignedTransaction, this.binding)
+            .nonce === nonce,
+      )
+      if (
+        !decided ||
+        !(
+          decided.observation.state === 'included-success' ||
+          decided.observation.state === 'included-revert' ||
+          nativeMemberSuperseded(decided)
+        )
+      )
+        fail()
     }
     return id
   }
 
-  private validateRecovery(value: unknown, completed = false): ArchivedOwnMoveCurrent {
-    const raw = object(value, ['version', 'recordKind', 'operationId', 'originalOperationHash', 'revision', 'authority', 'members',
-      ...(typeof value === 'object' && value !== null && 'currentCompletion' in value ? ['currentCompletion'] : [])])
-    if (raw.version !== 1 || raw.recordKind !== 'archived-own-move-current' ||
-        (raw.authority !== 'claimed' && raw.authority !== 'observe-only')) fail()
-    this.operationId(raw.operationId as string); hash(raw.originalOperationHash); integer(raw.revision)
-    if (!Array.isArray(raw.members) || raw.members.length === 0 || raw.members.length > MAX_MEMBERS) fail()
+  private validateRecovery(
+    value: unknown,
+    completed = false,
+  ): ArchivedOwnMoveCurrent {
+    const raw = object(value, [
+      'version',
+      'recordKind',
+      'operationId',
+      'originalOperationHash',
+      'revision',
+      'authority',
+      'members',
+      ...(typeof value === 'object' &&
+      value !== null &&
+      'currentCompletion' in value
+        ? ['currentCompletion']
+        : []),
+    ])
+    if (
+      raw.version !== 1 ||
+      raw.recordKind !== 'archived-own-move-current' ||
+      (raw.authority !== 'claimed' && raw.authority !== 'observe-only')
+    )
+      fail()
+    this.operationId(raw.operationId as string)
+    hash(raw.originalOperationHash)
+    integer(raw.revision)
+    if (
+      !Array.isArray(raw.members) ||
+      raw.members.length === 0 ||
+      raw.members.length > MAX_MEMBERS
+    )
+      fail()
     let previous = -1
     for (const value of raw.members) {
-      const member = object(value, ['memberIndex', 'signedTransactionHash', 'observation', 'account', 'syncApplied',
-        ...(typeof value === 'object' && value !== null && 'inventoryApplied' in value ? ['inventoryApplied'] : [])])
-      integer(member.memberIndex); hash(member.signedTransactionHash)
-      if ((member.memberIndex as number) <= previous || typeof member.syncApplied !== 'boolean' ||
-          (member.inventoryApplied !== undefined && member.inventoryApplied !== true)) fail()
+      const member = object(value, [
+        'memberIndex',
+        'signedTransactionHash',
+        'observation',
+        'account',
+        'syncApplied',
+        ...(typeof value === 'object' &&
+        value !== null &&
+        'inventoryApplied' in value
+          ? ['inventoryApplied']
+          : []),
+      ])
+      integer(member.memberIndex)
+      hash(member.signedTransactionHash)
+      if (
+        (member.memberIndex as number) <= previous ||
+        typeof member.syncApplied !== 'boolean' ||
+        (member.inventoryApplied !== undefined &&
+          member.inventoryApplied !== true)
+      )
+        fail()
       previous = member.memberIndex as number
-      validateObservation(member.observation); validateAccount(member.account)
+      validateObservation(member.observation)
+      validateAccount(member.account)
     }
     if (completed !== (raw.currentCompletion !== undefined)) fail()
-    if (raw.currentCompletion !== undefined) validateCompletionReceipt(raw.currentCompletion)
+    if (raw.currentCompletion !== undefined)
+      validateCompletionReceipt(raw.currentCompletion)
     return clone(raw) as unknown as ArchivedOwnMoveCurrent
   }
 
-  private async materializeRecovery(recovery: ArchivedOwnMoveCurrent): Promise<EvmNativeOperation> {
+  private async materializeRecovery(
+    recovery: ArchivedOwnMoveCurrent,
+  ): Promise<EvmNativeOperation> {
     const original = await this.readArchived(recovery.operationId)
-    if (!original || original.cancelled || original.kind !== 'transaction-set' ||
-        evmNativeOperationDigest(original) !== recovery.originalOperationHash) fail('conflict')
-    const eligible = original.members.flatMap((member, index) => nativeMemberNeedsOwnMoveRecovery(member) ? [index] : [])
+    if (
+      !original ||
+      original.cancelled ||
+      original.kind !== 'transaction-set' ||
+      evmNativeOperationDigest(original) !== recovery.originalOperationHash
+    )
+      fail('conflict')
+    const eligible = original.members.flatMap((member, index) =>
+      nativeMemberNeedsOwnMoveRecovery(member) ? [index] : [],
+    )
     if (eligible.length !== recovery.members.length) fail()
     for (const [at, fact] of recovery.members.entries()) {
       const member = original.members[fact.memberIndex]
-      if (eligible[at] !== fact.memberIndex || !member?.signed || member.signed.transactionHash !== fact.signedTransactionHash) fail()
-      member.observation = clone(fact.observation); member.account = clone(fact.account)
+      if (
+        eligible[at] !== fact.memberIndex ||
+        !member?.signed ||
+        member.signed.transactionHash !== fact.signedTransactionHash
+      )
+        fail()
+      member.observation = clone(fact.observation)
+      member.account = clone(fact.account)
       member.syncApplied = fact.syncApplied
       delete member.transactionSet!.inventoryApplied
       if (fact.inventoryApplied) member.transactionSet!.inventoryApplied = true
-      if (recovery.authority === 'observe-only' && !(member.observation.state === 'included-success' ||
-          member.observation.state === 'included-revert' || nativeMemberSuperseded(member))) fail('conflict')
+      if (
+        recovery.authority === 'observe-only' &&
+        !(
+          member.observation.state === 'included-success' ||
+          member.observation.state === 'included-revert' ||
+          nativeMemberSuperseded(member)
+        )
+      )
+        fail('conflict')
     }
     const current = await validateRow(original, this.binding, this.signatures)
-    if (recovery.currentCompletion && (!completedForHistory(current) ||
-        evmNativeOperationDigest(current) !== recovery.currentCompletion.expectedOperationHash)) fail('conflict')
+    if (
+      recovery.currentCompletion &&
+      (!completedForHistory(current) ||
+        evmNativeOperationDigest(current) !==
+          recovery.currentCompletion.expectedOperationHash)
+    )
+      fail('conflict')
     return current
   }
 
-  private async recoveryFromCurrent(prior: ArchivedOwnMoveCurrent, current: EvmNativeOperation): Promise<ArchivedOwnMoveCurrent> {
+  private async recoveryFromCurrent(
+    prior: ArchivedOwnMoveCurrent,
+    current: EvmNativeOperation,
+  ): Promise<ArchivedOwnMoveCurrent> {
     const next = clone(prior)
     if (next.revision >= Number.MAX_SAFE_INTEGER) fail('capacity')
     next.revision++
     for (const fact of next.members) {
       const member = current.members[fact.memberIndex]!
-      fact.observation = clone(member.observation); fact.account = clone(member.account)
+      fact.observation = clone(member.observation)
+      fact.account = clone(member.account)
       fact.syncApplied = member.syncApplied
       delete fact.inventoryApplied
       if (member.transactionSet?.inventoryApplied) fact.inventoryApplied = true
     }
     // Whitelist enforcement: materialization must reproduce every field, including unchanged
     // signing history and noneligible members. A mutation cannot edit the immutable graph.
-    if (JSON.stringify(await this.materializeRecovery(next)) !== JSON.stringify(current)) fail('conflict')
+    if (
+      JSON.stringify(await this.materializeRecovery(next)) !==
+      JSON.stringify(current)
+    )
+      fail('conflict')
     return next
   }
 
-  private async readRecoveryCompletion(id: string): Promise<ArchivedOwnMoveCurrent> {
-    const value = this.database ? await this.stored(`recovered:${id}`) : undefined
-    const recovery = value === undefined ? this.ephemeralRecovered.get(id) : this.validateRecovery(JSON.parse(value), true)
-    if (!recovery?.currentCompletion || recovery.operationId !== id) fail('conflict')
+  private async readRecoveryCompletion(
+    id: string,
+  ): Promise<ArchivedOwnMoveCurrent> {
+    const value = this.database
+      ? await this.stored(`recovered:${id}`)
+      : undefined
+    const recovery =
+      value === undefined
+        ? this.ephemeralRecovered.get(id)
+        : this.validateRecovery(JSON.parse(value), true)
+    if (!recovery?.currentCompletion || recovery.operationId !== id)
+      fail('conflict')
     return recovery
   }
 
-  private async readCurrentCompleted(id: string): Promise<EvmNativeOperation | undefined> {
-    if (this.database ? await this.stored(`recovered:${id}`) === undefined : !this.ephemeralRecovered.has(id)) return undefined
+  private async readCurrentCompleted(
+    id: string,
+  ): Promise<EvmNativeOperation | undefined> {
+    if (
+      this.database
+        ? (await this.stored(`recovered:${id}`)) === undefined
+        : !this.ephemeralRecovered.has(id)
+    )
+      return undefined
     return this.materializeRecovery(await this.readRecoveryCompletion(id))
   }
 
-  archivedRecoveryAuthority(id: string): 'claimed' | 'observe-only' | undefined {
+  archivedRecoveryAuthority(
+    id: string,
+  ): 'claimed' | 'observe-only' | undefined {
     this.assertOpen()
     return this.recoveries.get(id)?.authority
   }
@@ -1553,60 +1838,139 @@ export class EvmNativeOperationJournal {
     return this.exclusive(() => this.coordinated(() => this.readArchived(id)))
   }
 
-  activateArchivedOwnMoves(input: ArchivedOwnMoveRecoveryInput): Promise<EvmNativeOperation> {
+  activateArchivedOwnMoves(
+    input: ArchivedOwnMoveRecoveryInput,
+  ): Promise<EvmNativeOperation> {
     const frozen = clone(input)
-    return this.exclusive(() => this.coordinated(async () => {
-      await this.reloadRows('write')
-      const original = await this.readArchived(frozen.operationId)
-      if (!original || original.cancelled || original.kind !== 'transaction-set' ||
-          evmNativeOperationDigest(original) !== frozen.expectedOriginalOperationHash) fail('conflict')
-      const existing = this.rows.get(original.operationId) ?? await this.readCurrentCompleted(original.operationId)
-      if (existing) return clone(existing)
-      const eligible = original.members.flatMap((member, index) => nativeMemberNeedsOwnMoveRecovery(member) ? [index] : [])
-      if (!eligible.length || (frozen.terminalEvidence && frozen.terminalEvidence.length !== eligible.length)) fail('conflict')
-      const recovery: ArchivedOwnMoveCurrent = {version: 1, recordKind: 'archived-own-move-current',
-        operationId: original.operationId, originalOperationHash: frozen.expectedOriginalOperationHash,
-        revision: 1, authority: frozen.terminalEvidence ? 'observe-only' : 'claimed',
-        members: eligible.map(index => {
-          const member = original.members[index]!
-          const evidence = frozen.terminalEvidence?.find(value => value.memberIndex === index)
-          if (frozen.terminalEvidence && (!evidence || evidence.signedTransactionHash !== member.signed!.transactionHash)) fail('conflict')
-          return {memberIndex: index, signedTransactionHash: member.signed!.transactionHash,
-            observation: clone(evidence?.observation ?? member.observation), account: clone(evidence?.account ?? member.account), syncApplied: false}
-        })}
-      if (!frozen.terminalEvidence)
-        for (const index of eligible) {
-          const address = original.members[index]!.source.address
-          for (const other of this.rows.values())
-            if (other.operationId !== original.operationId && !other.cancelled && other.members.some(member =>
-                member.source.address === address && (nativeMemberNeedsOwnMoveRecovery(member) ||
-                  (!nativeMemberEnded(member) && member.observation.state !== 'included-success' && member.observation.state !== 'included-revert')))) fail('conflict')
+    return this.exclusive(() =>
+      this.coordinated(async () => {
+        await this.reloadRows('write')
+        const original = await this.readArchived(frozen.operationId)
+        if (
+          !original ||
+          original.cancelled ||
+          original.kind !== 'transaction-set' ||
+          evmNativeOperationDigest(original) !==
+            frozen.expectedOriginalOperationHash
+        )
+          fail('conflict')
+        const existing =
+          this.rows.get(original.operationId) ??
+          (await this.readCurrentCompleted(original.operationId))
+        if (existing) return clone(existing)
+        const eligible = original.members.flatMap((member, index) =>
+          nativeMemberNeedsOwnMoveRecovery(member) ? [index] : [],
+        )
+        if (
+          !eligible.length ||
+          (frozen.terminalEvidence &&
+            frozen.terminalEvidence.length !== eligible.length)
+        )
+          fail('conflict')
+        const recovery: ArchivedOwnMoveCurrent = {
+          version: 1,
+          recordKind: 'archived-own-move-current',
+          operationId: original.operationId,
+          originalOperationHash: frozen.expectedOriginalOperationHash,
+          revision: 1,
+          authority: frozen.terminalEvidence ? 'observe-only' : 'claimed',
+          members: eligible.map(index => {
+            const member = original.members[index]!
+            const evidence = frozen.terminalEvidence?.find(
+              value => value.memberIndex === index,
+            )
+            if (
+              frozen.terminalEvidence &&
+              (!evidence ||
+                evidence.signedTransactionHash !==
+                  member.signed!.transactionHash)
+            )
+              fail('conflict')
+            return {
+              memberIndex: index,
+              signedTransactionHash: member.signed!.transactionHash,
+              observation: clone(evidence?.observation ?? member.observation),
+              account: clone(evidence?.account ?? member.account),
+              syncApplied: false,
+            }
+          }),
         }
-      const current = await this.materializeRecovery(recovery)
-      if (this.rows.size >= this.maxRecords || [...this.rows.values()].reduce((sum, row) => sum + row.reservedBytes, 0) + current.reservedBytes > this.maxBytes) fail('capacity')
-      const text = JSON.stringify(recovery), manifest = JSON.stringify({...this.manifest(), revision: this.revision + 1})
-      try {
-        if (this.database) await durableBatch(this.database, [
-          {type: 'put', key: `operation:${original.operationId}`, value: text},
-          {type: 'put', key: 'manifest', value: manifest},
-        ])
-      } catch (error) { this.lifecycle = 'uncertain'; throw error }
-      this.recoveries.set(original.operationId, recovery)
-      this.committed(original.operationId, text, current, manifest)
-      return clone(current)
-    }))
+        if (!frozen.terminalEvidence)
+          for (const index of eligible) {
+            const address = original.members[index]!.source.address
+            for (const other of this.rows.values())
+              if (
+                other.operationId !== original.operationId &&
+                !other.cancelled &&
+                other.members.some(
+                  member =>
+                    member.source.address === address &&
+                    (nativeMemberNeedsOwnMoveRecovery(member) ||
+                      (!nativeMemberEnded(member) &&
+                        member.observation.state !== 'included-success' &&
+                        member.observation.state !== 'included-revert')),
+                )
+              )
+                fail('conflict')
+          }
+        const current = await this.materializeRecovery(recovery)
+        if (
+          this.rows.size >= this.maxRecords ||
+          [...this.rows.values()].reduce(
+            (sum, row) => sum + row.reservedBytes,
+            0,
+          ) +
+            current.reservedBytes >
+            this.maxBytes
+        )
+          fail('capacity')
+        const text = JSON.stringify(recovery),
+          manifest = JSON.stringify({
+            ...this.manifest(),
+            revision: this.revision + 1,
+          })
+        try {
+          if (this.database)
+            await durableBatch(this.database, [
+              {
+                type: 'put',
+                key: `operation:${original.operationId}`,
+                value: text,
+              },
+              { type: 'put', key: 'manifest', value: manifest },
+            ])
+        } catch (error) {
+          this.lifecycle = 'uncertain'
+          throw error
+        }
+        this.recoveries.set(original.operationId, recovery)
+        this.committed(original.operationId, text, current, manifest)
+        return clone(current)
+      }),
+    )
   }
 
-  private async findPreparation(preparationId: string): Promise<EvmNativeOperation | undefined> {
-    const active = [...this.rows.values()].find(row => row.preparationId === preparationId)
-    const id = this.database ? await this.stored(`preparation:${preparationId}`) : this.ephemeralPreparations.get(preparationId)
+  private async findPreparation(
+    preparationId: string,
+  ): Promise<EvmNativeOperation | undefined> {
+    const active = [...this.rows.values()].find(
+      row => row.preparationId === preparationId,
+    )
+    const id = this.database
+      ? await this.stored(`preparation:${preparationId}`)
+      : this.ephemeralPreparations.get(preparationId)
     if (active) {
-      if (id !== undefined && (!this.recoveries.has(active.operationId) || id !== active.operationId)) fail('conflict')
+      if (
+        id !== undefined &&
+        (!this.recoveries.has(active.operationId) || id !== active.operationId)
+      )
+        fail('conflict')
       return this.copy(active)
     }
     if (id === undefined) return undefined
     this.operationId(id)
-    const row = await this.readCurrentCompleted(id) ?? await this.readArchived(id)
+    const row =
+      (await this.readCurrentCompleted(id)) ?? (await this.readArchived(id))
     if (!row || row.preparationId !== preparationId) fail()
     return row
   }
@@ -1615,32 +1979,50 @@ export class EvmNativeOperationJournal {
    * available separately through readArchivedOperation/historyPage. Corruption fails visibly. */
   readOperation(id: string): Promise<EvmNativeOperation | undefined> {
     this.operationId(id)
-    return this.exclusive(() => this.coordinated(async () => {
-      await this.reloadRows('read')
-      const active = this.rows.get(id)
-      if (active) return this.copy(active)
-      const archived = await this.readCurrentCompleted(id) ?? await this.readArchived(id)
-      if (!archived && parseInt(id.split(':')[1]!, 16) < this.nextSequence) fail()
-      return archived
-    }))
+    return this.exclusive(() =>
+      this.coordinated(async () => {
+        await this.reloadRows('read')
+        const active = this.rows.get(id)
+        if (active) return this.copy(active)
+        const archived =
+          (await this.readCurrentCompleted(id)) ?? (await this.readArchived(id))
+        if (!archived && parseInt(id.split(':')[1]!, 16) < this.nextSequence)
+          fail()
+        return archived
+      }),
+    )
   }
 
   /** Bounded exact-history enumeration. The cursor is an exclusive operation ID. */
-  historyPage(input: { after?: string; limit: number; background?: boolean; memberBudget?: number }): Promise<{ operations: EvmNativeOperation[]; next?: string }> {
+  historyPage(input: {
+    after?: string
+    limit: number
+    background?: boolean
+    memberBudget?: number
+  }): Promise<{ operations: EvmNativeOperation[]; next?: string }> {
     const { after, limit, background = false, memberBudget } = input
-    if (memberBudget !== undefined && (!Number.isSafeInteger(memberBudget) || memberBudget < 1 || memberBudget > MAX_MEMBERS)) fail('capacity')
+    if (
+      memberBudget !== undefined &&
+      (!Number.isSafeInteger(memberBudget) ||
+        memberBudget < 1 ||
+        memberBudget > MAX_MEMBERS)
+    )
+      fail('capacity')
     integer(limit)
     if (limit < 1 || limit > 100) fail('capacity')
     if (after !== undefined) this.operationId(after)
     // History and its indexes are immutable and committed atomically. Background
     // validation may yield for input without retaining current mutation authority.
-    const context = background ? { database: this.database, token: this.openToken } : undefined
+    const context = background
+      ? { database: this.database, token: this.openToken }
+      : undefined
     if (context) this.assertHistoryRead(context)
     const readPage = async () => {
       if (context) this.assertHistoryRead(context)
       const database = context ? context.database : this.database
       const operations: EvmNativeOperation[] = []
-      let bytes = 0, members = 0
+      let bytes = 0,
+        members = 0
       const append = async (id: string): Promise<boolean> => {
         const row = await this.readArchived(id, background, context)
         if (!row) fail()
@@ -1656,8 +2038,11 @@ export class EvmNativeOperationJournal {
         // Finish the bounded iterator before any cooperative validation wait. In
         // particular, Close must not wait on an iterator suspended by input backoff.
         for await (const [key] of database.iterator({
-          ...(after === undefined ? { gte: 'history:' } : { gt: `history:${after}` }),
-          lt: 'history;', limit: limit + 1,
+          ...(after === undefined
+            ? { gte: 'history:' }
+            : { gt: `history:${after}` }),
+          lt: 'history;',
+          limit: limit + 1,
         })) {
           if (context) this.assertHistoryRead(context)
           ids.push(String(key).slice('history:'.length))
@@ -1671,130 +2056,239 @@ export class EvmNativeOperationJournal {
       }
       if (context) this.assertHistoryRead(context)
       for (const id of ids) {
-        if (!await append(id) || (background && (operations.length >= limit ||
-            (memberBudget !== undefined && members >= memberBudget))))
+        if (
+          !(await append(id)) ||
+          (background &&
+            (operations.length >= limit ||
+              (memberBudget !== undefined && members >= memberBudget)))
+        )
           return { operations, next: operations.at(-1)!.operationId }
       }
       if (context) this.assertHistoryRead(context)
       return { operations }
     }
-    return background ? readPage().then(page => { this.assertHistoryRead(context!); return page }) : this.exclusive(() => this.coordinated(readPage))
+    return background
+      ? readPage().then(page => {
+          this.assertHistoryRead(context!)
+          return page
+        })
+      : this.exclusive(() => this.coordinated(readPage))
   }
 
   /** Retire local recovery state only after the composing owner durably finishes every
    * delivery, sync and external dependency obligation. The row itself is never rewritten.
    * One Level batch commits history, indexes and active retirement; external steps remain
    * separately checkpointed and may have had partial effects before this call. */
-  archiveCompleted(id: string, input: EvmNativeCompletionReceipt): Promise<void> {
+  archiveCompleted(
+    id: string,
+    input: EvmNativeCompletionReceipt,
+  ): Promise<void> {
     this.operationId(id)
     const receipt = validateCompletionReceipt(input)
-    return this.exclusive(() => this.coordinated(async () => {
-      await this.reloadRows('write')
-      const row = this.rows.get(id)
-      const recovery = this.recoveries.get(id)
-      if (row && recovery) {
-        if (row.members.some(nativeMemberNeedsOwnMoveRecovery) ||
-            !completedForHistory(row) || evmNativeOperationDigest(row) !== receipt.expectedOperationHash) fail('conflict')
-        const completed = { ...recovery, currentCompletion: receipt }
-        const consumed: {key: string; shadow: boolean}[] = []
-        for (const fact of recovery.members) {
-          const member = row.members[fact.memberIndex]!, nonce = Transaction.from(member.unsignedTransaction).nonce
-          if (await this.consumedBy(member.source.address, nonce)) continue
-          // Preserve a newer operation's eventual immutable consumed-owner index. A separate
-          // later-evidence index is needed only while such an existing same-pair owner exists.
-          const competing = [...this.rows.values()].some(other => other.operationId !== id && !other.cancelled &&
-            other.members.some(candidate => candidate.source.address === member.source.address &&
-              Transaction.from(candidate.unsignedTransaction).nonce === nonce))
-          consumed.push({key: `${competing ? 'recovery-' : ''}${this.pairKey(member.source.address, nonce)}`, shadow: competing})
-        }
-        const manifest = JSON.stringify({ ...this.manifest(), revision: this.revision + 1 })
-        try {
-          if (this.database) await durableBatch(this.database, [
-            {type: 'put', key: `recovered:${id}`, value: JSON.stringify(completed)},
-            ...consumed.map(({key}) => ({type: 'put' as const, key, value: id})),
-            {type: 'del', key: `operation:${id}`},
-            {type: 'put', key: 'manifest', value: manifest},
-          ])
-          else {
-            this.ephemeralRecovered.set(id, completed)
-            for (const {key, shadow} of consumed)
-              (shadow ? this.ephemeralRecoveryConsumed : this.ephemeralConsumed).set(shadow ? key.slice('recovery-'.length) : key, id)
+    return this.exclusive(() =>
+      this.coordinated(async () => {
+        await this.reloadRows('write')
+        const row = this.rows.get(id)
+        const recovery = this.recoveries.get(id)
+        if (row && recovery) {
+          if (
+            row.members.some(nativeMemberNeedsOwnMoveRecovery) ||
+            !completedForHistory(row) ||
+            evmNativeOperationDigest(row) !== receipt.expectedOperationHash
+          )
+            fail('conflict')
+          const completed = { ...recovery, currentCompletion: receipt }
+          const consumed: { key: string; shadow: boolean }[] = []
+          for (const fact of recovery.members) {
+            const member = row.members[fact.memberIndex]!,
+              nonce = Transaction.from(member.unsignedTransaction).nonce
+            if (await this.consumedBy(member.source.address, nonce)) continue
+            // Preserve a newer operation's eventual immutable consumed-owner index. A separate
+            // later-evidence index is needed only while such an existing same-pair owner exists.
+            const competing = [...this.rows.values()].some(
+              other =>
+                other.operationId !== id &&
+                !other.cancelled &&
+                other.members.some(
+                  candidate =>
+                    candidate.source.address === member.source.address &&
+                    Transaction.from(candidate.unsignedTransaction).nonce ===
+                      nonce,
+                ),
+            )
+            consumed.push({
+              key: `${competing ? 'recovery-' : ''}${this.pairKey(member.source.address, nonce)}`,
+              shadow: competing,
+            })
           }
-        } catch (error) { this.lifecycle = 'uncertain'; throw error }
-        this.rows.delete(id); this.recoveries.delete(id); this.validatedTexts.delete(`operation:${id}`)
-        row.members.forEach((_, index) => this.captures.delete(`${id}:${index}`))
-        this.revision++; if (this.database) this.loadedManifest = manifest
-        return
-      }
-      if (!row) {
-        const recovered = await this.readCurrentCompleted(id)
-        if (recovered) {
-          const previous = await this.readRecoveryCompletion(id)
-          if (JSON.stringify(previous.currentCompletion) !== JSON.stringify(receipt)) fail('conflict')
+          const manifest = JSON.stringify({
+            ...this.manifest(),
+            revision: this.revision + 1,
+          })
+          try {
+            if (this.database)
+              await durableBatch(this.database, [
+                {
+                  type: 'put',
+                  key: `recovered:${id}`,
+                  value: JSON.stringify(completed),
+                },
+                ...consumed.map(({ key }) => ({
+                  type: 'put' as const,
+                  key,
+                  value: id,
+                })),
+                { type: 'del', key: `operation:${id}` },
+                { type: 'put', key: 'manifest', value: manifest },
+              ])
+            else {
+              this.ephemeralRecovered.set(id, completed)
+              for (const { key, shadow } of consumed)
+                (shadow
+                  ? this.ephemeralRecoveryConsumed
+                  : this.ephemeralConsumed
+                ).set(shadow ? key.slice('recovery-'.length) : key, id)
+            }
+          } catch (error) {
+            this.lifecycle = 'uncertain'
+            throw error
+          }
+          this.rows.delete(id)
+          this.recoveries.delete(id)
+          this.validatedTexts.delete(`operation:${id}`)
+          row.members.forEach((_, index) =>
+            this.captures.delete(`${id}:${index}`),
+          )
+          this.revision++
+          if (this.database) this.loadedManifest = manifest
           return
         }
-        const archived = await this.readArchived(id)
-        if (!archived || evmNativeOperationDigest(archived) !== receipt.expectedOperationHash) fail('conflict')
-        const previous = this.database
-          ? JSON.parse((await this.stored(`completion:${id}`))!) as unknown
-          : this.ephemeralHistory.get(id)!.receipt
-        if (JSON.stringify(previous) !== JSON.stringify(receipt)) fail('conflict')
-        return
-      }
-      if (row.members.some(nativeMemberNeedsOwnMoveRecovery) ||
-          evmNativeOperationDigest(row) !== receipt.expectedOperationHash || !completedForHistory(row)) fail('conflict')
-      if (await this.readArchived(id)) fail('conflict')
-      const operations: Parameters<typeof durableBatch>[1][number][] = [
-        { type: 'put', key: `history:${id}`, value: JSON.stringify(row) },
-        { type: 'put', key: `completion:${id}`, value: JSON.stringify(receipt) },
-        { type: 'del', key: `operation:${id}` },
-      ]
-      const manifest = JSON.stringify({ ...this.manifest(), archivedCount: this.archivedCount + 1, revision: this.revision + 1 })
-      operations.push({ type: 'put', key: 'manifest', value: manifest })
-      if (row.preparationId !== undefined) {
-        const previous = this.database ? await this.stored(`preparation:${row.preparationId}`) : this.ephemeralPreparations.get(row.preparationId)
-        if (previous !== undefined) fail('conflict')
-        operations.push({ type: 'put', key: `preparation:${row.preparationId}`, value: id })
-      }
-      // An abandoned member never used its nonce: the pair stays free for the next coin.
-      if (!row.cancelled)
-        for (const member of row.members.filter(member => !nativeMemberAbandoned(member))) {
-          const nonce = this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce
-          const pair = this.pairKey(member.source.address, nonce)
-          const previous = this.database ? await this.stored(pair) : this.ephemeralConsumed.get(pair)
+        if (!row) {
+          const recovered = await this.readCurrentCompleted(id)
+          if (recovered) {
+            const previous = await this.readRecoveryCompletion(id)
+            if (
+              JSON.stringify(previous.currentCompletion) !==
+              JSON.stringify(receipt)
+            )
+              fail('conflict')
+            return
+          }
+          const archived = await this.readArchived(id)
+          if (
+            !archived ||
+            evmNativeOperationDigest(archived) !== receipt.expectedOperationHash
+          )
+            fail('conflict')
+          const previous = this.database
+            ? (JSON.parse((await this.stored(`completion:${id}`))!) as unknown)
+            : this.ephemeralHistory.get(id)!.receipt
+          if (JSON.stringify(previous) !== JSON.stringify(receipt))
+            fail('conflict')
+          return
+        }
+        if (
+          row.members.some(nativeMemberNeedsOwnMoveRecovery) ||
+          evmNativeOperationDigest(row) !== receipt.expectedOperationHash ||
+          !completedForHistory(row)
+        )
+          fail('conflict')
+        if (await this.readArchived(id)) fail('conflict')
+        const operations: Parameters<typeof durableBatch>[1][number][] = [
+          { type: 'put', key: `history:${id}`, value: JSON.stringify(row) },
+          {
+            type: 'put',
+            key: `completion:${id}`,
+            value: JSON.stringify(receipt),
+          },
+          { type: 'del', key: `operation:${id}` },
+        ]
+        const manifest = JSON.stringify({
+          ...this.manifest(),
+          archivedCount: this.archivedCount + 1,
+          revision: this.revision + 1,
+        })
+        operations.push({ type: 'put', key: 'manifest', value: manifest })
+        if (row.preparationId !== undefined) {
+          const previous = this.database
+            ? await this.stored(`preparation:${row.preparationId}`)
+            : this.ephemeralPreparations.get(row.preparationId)
           if (previous !== undefined) fail('conflict')
-          // A linked later-consumption fact is not this operation's immutable archive owner.
-          // Preserve it, but allow the already existing newer owner to finish its own history.
-          await this.consumedBy(member.source.address, nonce)
-          operations.push({ type: 'put', key: pair, value: id })
+          operations.push({
+            type: 'put',
+            key: `preparation:${row.preparationId}`,
+            value: id,
+          })
         }
-      try {
-        if (this.database) await durableBatch(this.database, operations)
-        else {
-          this.ephemeralHistory.set(id, { row: clone(row), receipt: clone(receipt) })
-          if (row.preparationId !== undefined) this.ephemeralPreparations.set(row.preparationId, id)
-          if (!row.cancelled)
-            for (const member of row.members.filter(member => !nativeMemberAbandoned(member)))
-              this.ephemeralConsumed.set(this.pairKey(member.source.address, this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce), id)
+        // An abandoned member never used its nonce: the pair stays free for the next coin.
+        if (!row.cancelled)
+          for (const member of row.members.filter(
+            member => !nativeMemberAbandoned(member),
+          )) {
+            const nonce = this.signatures.unsigned(
+              member.unsignedTransaction,
+              this.binding,
+            ).nonce
+            const pair = this.pairKey(member.source.address, nonce)
+            const previous = this.database
+              ? await this.stored(pair)
+              : this.ephemeralConsumed.get(pair)
+            if (previous !== undefined) fail('conflict')
+            // A linked later-consumption fact is not this operation's immutable archive owner.
+            // Preserve it, but allow the already existing newer owner to finish its own history.
+            await this.consumedBy(member.source.address, nonce)
+            operations.push({ type: 'put', key: pair, value: id })
+          }
+        try {
+          if (this.database) await durableBatch(this.database, operations)
+          else {
+            this.ephemeralHistory.set(id, {
+              row: clone(row),
+              receipt: clone(receipt),
+            })
+            if (row.preparationId !== undefined)
+              this.ephemeralPreparations.set(row.preparationId, id)
+            if (!row.cancelled)
+              for (const member of row.members.filter(
+                member => !nativeMemberAbandoned(member),
+              ))
+                this.ephemeralConsumed.set(
+                  this.pairKey(
+                    member.source.address,
+                    this.signatures.unsigned(
+                      member.unsignedTransaction,
+                      this.binding,
+                    ).nonce,
+                  ),
+                  id,
+                )
+          }
+        } catch (error) {
+          this.lifecycle = 'uncertain'
+          throw error
         }
-      } catch (error) {
-        this.lifecycle = 'uncertain'
-        throw error
-      }
-      this.rows.delete(id)
-      this.validatedTexts.delete(`operation:${id}`)
-      this.revision++
-      if (this.database) this.loadedManifest = manifest
-      // Successful retirement ends only this operation's observation fences. Keep all
-      // tokens on uncertain writes, and preserve captures belonging to active operations.
-      row.members.forEach((_, index) => this.captures.delete(`${id}:${index}`))
-      this.archivedCount++
-    }))
+        this.rows.delete(id)
+        this.validatedTexts.delete(`operation:${id}`)
+        this.revision++
+        if (this.database) this.loadedManifest = manifest
+        // Successful retirement ends only this operation's observation fences. Keep all
+        // tokens on uncertain writes, and preserve captures belonging to active operations.
+        row.members.forEach((_, index) =>
+          this.captures.delete(`${id}:${index}`),
+        )
+        this.archivedCount++
+      }),
+    )
   }
 
   /** A row this instance validated and durably wrote, with the manifest written beside it: the
    * rows held here are what that manifest names, and those exact bytes need no validation again. */
-  private committed(id: string, text: string, row: EvmNativeOperation, manifest: string): void {
+  private committed(
+    id: string,
+    text: string,
+    row: EvmNativeOperation,
+    manifest: string,
+  ): void {
     this.rows.set(id, row)
     this.rowTexts.set(row, this.recoveries.has(id) ? JSON.stringify(row) : text)
     this.revision++
@@ -1804,7 +2298,9 @@ export class EvmNativeOperationJournal {
   }
   /** A reader's own copy of a row held here; held rows are never mutated. */
   private copy(row: EvmNativeOperation): EvmNativeOperation {
-    return JSON.parse(this.rowTexts.get(row) ?? JSON.stringify(row)) as EvmNativeOperation
+    return JSON.parse(
+      this.rowTexts.get(row) ?? JSON.stringify(row),
+    ) as EvmNativeOperation
   }
   private manifest() {
     return {
@@ -1854,8 +2350,14 @@ export class EvmNativeOperationJournal {
       if (row.cancelled) continue
       for (const m of row.members)
         // Given up on chain evidence: it holds neither its nonce nor its account.
-        if (m.source.address === address && (!nativeMemberAbandoned(m) || nativeMemberNeedsOwnMoveRecovery(m))) {
-          if (this.signatures.unsigned(m.unsignedTransaction, this.binding).nonce === nonce)
+        if (
+          m.source.address === address &&
+          (!nativeMemberAbandoned(m) || nativeMemberNeedsOwnMoveRecovery(m))
+        ) {
+          if (
+            this.signatures.unsigned(m.unsignedTransaction, this.binding)
+              .nonce === nonce
+          )
             return false
           // The dependency leader retains its provisional value across foreign nonce advances.
           if (
@@ -1960,7 +2462,9 @@ export class EvmNativeOperationJournal {
             .padStart(16, '0')}`,
           binding: this.binding,
           kind: frozen.kind,
-          ...(frozen.transactionSetStages ? { transactionSetStages: frozen.transactionSetStages } : {}),
+          ...(frozen.transactionSetStages
+            ? { transactionSetStages: frozen.transactionSetStages }
+            : {}),
           ...(frozen.preparationId === undefined
             ? {}
             : { preparationId: frozen.preparationId }),
@@ -1997,7 +2501,9 @@ export class EvmNativeOperationJournal {
           cancelled: false,
           reservedBytes: 0,
           ...(frozen.record ? { record: frozen.record } : {}),
-          ...(frozen.deadline === undefined ? {} : { deadline: frozen.deadline }),
+          ...(frozen.deadline === undefined
+            ? {}
+            : { deadline: frozen.deadline }),
         }
         row.reservedBytes = reservation(row)
         const validated = await validateRow(row, this.binding, this.signatures)
@@ -2009,16 +2515,25 @@ export class EvmNativeOperationJournal {
           fail('capacity')
         for (const m of row.members)
           if (
-            (await this.consumedBy(m.source.address, this.signatures.unsigned(m.unsignedTransaction, this.binding).nonce)) !== undefined ||
+            (await this.consumedBy(
+              m.source.address,
+              this.signatures.unsigned(m.unsignedTransaction, this.binding)
+                .nonce,
+            )) !== undefined ||
             !this.canSelect(
               m.source.address,
-              this.signatures.unsigned(m.unsignedTransaction, this.binding).nonce,
+              this.signatures.unsigned(m.unsignedTransaction, this.binding)
+                .nonce,
             )
           )
             fail('conflict')
         const nextSequence = this.nextSequence + 1
         const text = JSON.stringify(validated)
-        const manifest = JSON.stringify({ ...this.manifest(), nextSequence, revision: this.revision + 1 })
+        const manifest = JSON.stringify({
+          ...this.manifest(),
+          nextSequence,
+          revision: this.revision + 1,
+        })
         try {
           if (this.database)
             await durableBatch(this.database, [
@@ -2035,15 +2550,40 @@ export class EvmNativeOperationJournal {
       }),
     )
   }
-  authorizeTransactionSet(id: string, expectedRawTransactions?: readonly string[]): Promise<EvmNativeOperation> {
-    const expected = expectedRawTransactions === undefined ? undefined : [...expectedRawTransactions].sort()
+  authorizeTransactionSet(
+    id: string,
+    expectedRawTransactions?: readonly string[],
+  ): Promise<EvmNativeOperation> {
+    const expected =
+      expectedRawTransactions === undefined
+        ? undefined
+        : [...expectedRawTransactions].sort()
     return this.mutate(id, row => {
-      if (row.kind !== 'transaction-set' || row.cancelled || row.members.some(member => !member.signed)) fail('conflict')
-      if (expected && JSON.stringify(expected) !== JSON.stringify(row.members.map(member => member.signed!.rawTransaction).sort())) fail('conflict')
+      if (
+        row.kind !== 'transaction-set' ||
+        row.cancelled ||
+        row.members.some(member => !member.signed)
+      )
+        fail('conflict')
+      if (
+        expected &&
+        JSON.stringify(expected) !==
+          JSON.stringify(
+            row.members.map(member => member.signed!.rawTransaction).sort(),
+          )
+      )
+        fail('conflict')
       if (row.submissionAuthorized) return false
       row.submissionAuthorized = true
       row.reservedBytes = reservation(row)
-      if ([...this.rows.values()].filter(other => !other.cancelled && other.operationId !== id).reduce((sum, other) => sum + other.reservedBytes, 0) + row.reservedBytes > this.maxBytes) fail('capacity')
+      if (
+        [...this.rows.values()]
+          .filter(other => !other.cancelled && other.operationId !== id)
+          .reduce((sum, other) => sum + other.reservedBytes, 0) +
+          row.reservedBytes >
+        this.maxBytes
+      )
+        fail('capacity')
     })
   }
 
@@ -2055,51 +2595,127 @@ export class EvmNativeOperationJournal {
   ): Promise<EvmNativeOperation> {
     const input = clone({ stage, members, signedTransactions })
     return this.mutate(id, async row => {
-      if (row.kind !== 'transaction-set' || row.cancelled || row.submissionAuthorized || !input.stage.stageId ||
-          row.members.some(member => member.exposed || !member.signed || nativeMemberSuperseded(member) || !['unknown', 'missing'].includes(member.observation.state))) fail('conflict')
-      const known = row.transactionSetStages?.find(item => item.stageId === input.stage.stageId)
+      if (
+        row.kind !== 'transaction-set' ||
+        row.cancelled ||
+        row.submissionAuthorized ||
+        !input.stage.stageId ||
+        row.members.some(
+          member =>
+            member.exposed ||
+            !member.signed ||
+            nativeMemberSuperseded(member) ||
+            !['unknown', 'missing'].includes(member.observation.state),
+        )
+      )
+        fail('conflict')
+      const known = row.transactionSetStages?.find(
+        item => item.stageId === input.stage.stageId,
+      )
       if (known) {
-        if (JSON.stringify(known) !== JSON.stringify(input.stage) ||
-            JSON.stringify(row.members.slice(known.startIndex, known.startIndex + known.memberCount).map(member => member.signed!.rawTransaction)) !== JSON.stringify(input.signedTransactions)) fail('conflict')
+        if (
+          JSON.stringify(known) !== JSON.stringify(input.stage) ||
+          JSON.stringify(
+            row.members
+              .slice(known.startIndex, known.startIndex + known.memberCount)
+              .map(member => member.signed!.rawTransaction),
+          ) !== JSON.stringify(input.signedTransactions)
+        )
+          fail('conflict')
         return false
       }
-      if (!row.transactionSetStages || input.stage.startIndex !== row.members.length ||
-          input.stage.memberCount !== input.members.length || !input.members.length ||
-          input.members.length !== input.signedTransactions.length) fail('conflict')
+      if (
+        !row.transactionSetStages ||
+        input.stage.startIndex !== row.members.length ||
+        input.stage.memberCount !== input.members.length ||
+        !input.members.length ||
+        input.members.length !== input.signedTransactions.length
+      )
+        fail('conflict')
       for (const member of input.members)
-        if (await this.consumedBy(member.source.address, this.signatures.unsigned(member.unsignedTransaction, this.binding).nonce)) fail('conflict')
+        if (
+          await this.consumedBy(
+            member.source.address,
+            this.signatures.unsigned(member.unsignedTransaction, this.binding)
+              .nonce,
+          )
+        )
+          fail('conflict')
       for (const member of input.members)
         for (const other of this.rows.values())
-          if (other.operationId !== id && !other.cancelled && other.members.some(candidate =>
-              candidate.source.address === member.source.address &&
-              !nativeMemberEnded(candidate) &&
-              candidate.observation.state !== 'included-success' && candidate.observation.state !== 'included-revert')) fail('conflict')
+          if (
+            other.operationId !== id &&
+            !other.cancelled &&
+            other.members.some(
+              candidate =>
+                candidate.source.address === member.source.address &&
+                !nativeMemberEnded(candidate) &&
+                candidate.observation.state !== 'included-success' &&
+                candidate.observation.state !== 'included-revert',
+            )
+          )
+            fail('conflict')
       row.transactionSetStages.push(input.stage)
-      row.members.push(...input.members.map((member, index) => ({
-        ...member, signed: { rawTransaction: input.signedTransactions[index]!, transactionHash: keccak256(input.signedTransactions[index]!) },
-        exposed: false, observation: { state: 'unknown' as const }, account: null, syncApplied: false,
-      })))
-      row.maximumFeeWei = row.members.reduce((sum, member) => sum + nativeMaximumFee(this.signatures.unsigned(member.unsignedTransaction, this.binding)), 0n).toString()
+      row.members.push(
+        ...input.members.map((member, index) => ({
+          ...member,
+          signed: {
+            rawTransaction: input.signedTransactions[index]!,
+            transactionHash: keccak256(input.signedTransactions[index]!),
+          },
+          exposed: false,
+          observation: { state: 'unknown' as const },
+          account: null,
+          syncApplied: false,
+        })),
+      )
+      row.maximumFeeWei = row.members
+        .reduce(
+          (sum, member) =>
+            sum +
+            nativeMaximumFee(
+              this.signatures.unsigned(
+                member.unsignedTransaction,
+                this.binding,
+              ),
+            ),
+          0n,
+        )
+        .toString()
       row.reservedBytes = reservation(row)
-      if (row.members.length > MAX_MEMBERS || [...this.rows.values()].filter(other => !other.cancelled && other.operationId !== id).reduce((sum, other) => sum + other.reservedBytes, 0) + row.reservedBytes > this.maxBytes) fail('capacity')
+      if (
+        row.members.length > MAX_MEMBERS ||
+        [...this.rows.values()]
+          .filter(other => !other.cancelled && other.operationId !== id)
+          .reduce((sum, other) => sum + other.reservedBytes, 0) +
+          row.reservedBytes >
+          this.maxBytes
+      )
+        fail('capacity')
     })
   }
 
   private async mutate(
     id: string,
-    change: (row: EvmNativeOperation) => void | boolean | Promise<void | boolean>,
+    change: (
+      row: EvmNativeOperation,
+    ) => void | boolean | Promise<void | boolean>,
   ): Promise<EvmNativeOperation> {
     return this.exclusive(() =>
       this.coordinated(async () => {
         // Mutation owns only its changed fields; the current durable row owns all other facts.
         await this.reloadRows('write')
         const row = this.get(id)
-        if (await change(row) === false) return row
+        if ((await change(row)) === false) return row
         const validated = await validateRow(row, this.binding, this.signatures)
         const recovery = this.recoveries.get(id)
-        const nextRecovery = recovery && await this.recoveryFromCurrent(recovery, validated)
+        const nextRecovery =
+          recovery && (await this.recoveryFromCurrent(recovery, validated))
         const text = JSON.stringify(nextRecovery ?? validated)
-        const manifest = JSON.stringify({ ...this.manifest(), revision: this.revision + 1 })
+        const manifest = JSON.stringify({
+          ...this.manifest(),
+          revision: this.revision + 1,
+        })
         try {
           if (this.database)
             await durableBatch(this.database, [
@@ -2162,7 +2778,9 @@ export class EvmNativeOperationJournal {
         m.observation.state === 'included-success' ||
         m.observation.state === 'included-revert' ||
         nativeMemberSuperseded(m) ||
-        memberSignings(m).some(signing => signing.rawTransaction === rawTransaction) ||
+        memberSignings(m).some(
+          signing => signing.rawTransaction === rawTransaction,
+        ) ||
         (m.earlierSignings?.length ?? 0) + 2 > MAX_SIGNINGS
       )
         fail('conflict')
@@ -2214,10 +2832,17 @@ export class EvmNativeOperationJournal {
       if (
         !parsed.isSigned() ||
         parsed.from?.toLowerCase() !== m.source.address ||
-        !isCancellationOf(Transaction.from(m.signed.rawTransaction), parsed, m.source.address)
+        !isCancellationOf(
+          Transaction.from(m.signed.rawTransaction),
+          parsed,
+          m.source.address,
+        )
       )
         fail('conflict')
-      m.cancellation = { rawTransaction: parsed.serialized, transactionHash: parsed.hash! }
+      m.cancellation = {
+        rawTransaction: parsed.serialized,
+        transactionHash: parsed.hash!,
+      }
       row.reservedBytes = reservation(row)
       if (row.reservedBytes > MAX_ROW) fail('capacity')
     })
@@ -2238,7 +2863,12 @@ export class EvmNativeOperationJournal {
   ): Promise<EvmNativeOperation> {
     return this.mutate(id, row => {
       const m = row.members[index]
-      if (row.kind !== 'contract' || row.cancelled || !m?.cancellation || !nativeMemberSuperseded(m))
+      if (
+        row.kind !== 'contract' ||
+        row.cancelled ||
+        !m?.cancellation ||
+        !nativeMemberSuperseded(m)
+      )
         fail('conflict')
       const recorded = m.cancellation.included
       if (
@@ -2249,7 +2879,8 @@ export class EvmNativeOperationJournal {
         recorded.feeWei === included.feeWei
       )
         return false
-      if (recorded && recorded.feeWei !== included.feeWei) delete m.cancellation.syncApplied
+      if (recorded && recorded.feeWei !== included.feeWei)
+        delete m.cancellation.syncApplied
       m.cancellation.included = {
         blockHash: included.blockHash,
         blockNumber: included.blockNumber,
@@ -2272,7 +2903,8 @@ export class EvmNativeOperationJournal {
       const m = row.members[index]
       if (!m?.cancellation?.included) fail('conflict')
       if (m.cancellation.syncApplied) return false
-      if (feeWei !== undefined && feeWei !== m.cancellation.included.feeWei) return false
+      if (feeWei !== undefined && feeWei !== m.cancellation.included.feeWei)
+        return false
       m.cancellation.syncApplied = true
       row.reservedBytes = reservation(row)
       if (row.reservedBytes > MAX_ROW) fail('capacity')
@@ -2297,8 +2929,15 @@ export class EvmNativeOperationJournal {
         )
       )
         fail('conflict')
-      if (row.kind === 'transaction-set' && m.dependencies.some(index =>
-          row.members[index]!.source.address !== m.source.address && row.members[index]!.observation.state !== 'included-success')) fail('conflict')
+      if (
+        row.kind === 'transaction-set' &&
+        m.dependencies.some(
+          index =>
+            row.members[index]!.source.address !== m.source.address &&
+            row.members[index]!.observation.state !== 'included-success',
+        )
+      )
+        fail('conflict')
       if (
         row.kind === 'transaction-set' &&
         m.transactionSet?.predecessorWaitBlocks !== undefined &&
@@ -2332,14 +2971,20 @@ export class EvmNativeOperationJournal {
   }
   /** `feeWei`: the fee the delivered note stated; a note sent before a reorganisation changed
    * the recorded fee marks nothing, the corrected note being still owed. */
-  markSyncApplied(id: string, index: number, feeWei?: string): Promise<EvmNativeOperation> {
+  markSyncApplied(
+    id: string,
+    index: number,
+    feeWei?: string,
+  ): Promise<EvmNativeOperation> {
     return this.mutate(id, row => {
       const m = row.members[index]
       // An included send; for a contract call, also one that reverted: its fee was paid.
       if (
         !m ||
         (m.observation.state !== 'included-success' &&
-          !(row.kind === 'contract' && m.observation.state === 'included-revert'))
+          !(
+            row.kind === 'contract' && m.observation.state === 'included-revert'
+          ))
       )
         fail('conflict')
       if (feeWei !== undefined && feeWei !== m.observation.feeWei) return false
@@ -2359,7 +3004,17 @@ export class EvmNativeOperationJournal {
    */
   discardUnexposed(id: string): Promise<EvmNativeOperation> {
     return this.mutate(id, row => {
-      if (row.submissionAuthorized || row.members.some(m => m.exposed || (row.kind === 'transaction-set' && (nativeMemberSuperseded(m) || !['unknown', 'missing'].includes(m.observation.state))))) fail('conflict')
+      if (
+        row.submissionAuthorized ||
+        row.members.some(
+          m =>
+            m.exposed ||
+            (row.kind === 'transaction-set' &&
+              (nativeMemberSuperseded(m) ||
+                !['unknown', 'missing'].includes(m.observation.state))),
+        )
+      )
+        fail('conflict')
       for (const m of row.members) {
         m.signed = null
         m.observation = { state: 'unknown' }
@@ -2380,10 +3035,11 @@ export class EvmNativeOperationJournal {
       if (
         row.kind !== 'transaction-set' ||
         row.cancelled ||
-        row.members.some(m =>
-          (m.exposed && m.transactionSet?.role !== 'payment') ||
-          nativeMemberSuperseded(m) ||
-          !['unknown', 'missing'].includes(m.observation.state),
+        row.members.some(
+          m =>
+            (m.exposed && m.transactionSet?.role !== 'payment') ||
+            nativeMemberSuperseded(m) ||
+            !['unknown', 'missing'].includes(m.observation.state),
         )
       )
         fail('conflict')
@@ -2419,7 +3075,8 @@ export class EvmNativeOperationJournal {
       validateObservation(observation),
     )
     const frozenAccount = checked('account', () => validateAccount(account))
-    const frozenExpected = expectedMember === undefined ? undefined : clone(expectedMember)
+    const frozenExpected =
+      expectedMember === undefined ? undefined : clone(expectedMember)
     const frozenContradiction =
       contradiction &&
       checked('observation', () => {
@@ -2443,31 +3100,61 @@ export class EvmNativeOperationJournal {
       // A retained active own move is restored only from the exact snapshot read before RPC.
       // A concurrent inclusion, capture or ownership change must win over stale recovery.
       const recovering = nativeMemberNeedsOwnMoveRecovery(m)
-      if ((this.recoveries.has(row.operationId) || (frozenExpected && nativeMemberSuperseded(frozenExpected))) &&
-          (!frozenExpected || JSON.stringify(m) !== JSON.stringify(frozenExpected))) return false
-      if (recovering || (frozenExpected && nativeMemberNeedsOwnMoveRecovery(frozenExpected))) {
-        if (!frozenExpected || JSON.stringify(m) !== JSON.stringify(frozenExpected) ||
-            frozenObservation.state === 'unknown' || frozenAccount === null) return false
-        if (recovering && frozenObservation.state !== 'abandoned' &&
-            frozenObservation.state !== 'included-success' && frozenObservation.state !== 'included-revert' &&
-            frozenAccount.nonce <= Transaction.from(m.unsignedTransaction).nonce)
+      if (
+        (this.recoveries.has(row.operationId) ||
+          (frozenExpected && nativeMemberSuperseded(frozenExpected))) &&
+        (!frozenExpected ||
+          JSON.stringify(m) !== JSON.stringify(frozenExpected))
+      )
+        return false
+      if (
+        recovering ||
+        (frozenExpected && nativeMemberNeedsOwnMoveRecovery(frozenExpected))
+      ) {
+        if (
+          !frozenExpected ||
+          JSON.stringify(m) !== JSON.stringify(frozenExpected) ||
+          frozenObservation.state === 'unknown' ||
+          frozenAccount === null
+        )
+          return false
+        if (
+          recovering &&
+          frozenObservation.state !== 'abandoned' &&
+          frozenObservation.state !== 'included-success' &&
+          frozenObservation.state !== 'included-revert' &&
+          frozenAccount.nonce <= Transaction.from(m.unsignedTransaction).nonce
+        )
           for (const other of this.rows.values())
-            if (other.operationId !== row.operationId && !other.cancelled && other.members.some(candidate =>
-              candidate.source.address === m.source.address &&
-              (nativeMemberNeedsOwnMoveRecovery(candidate) ||
-                (!nativeMemberEnded(candidate) && candidate.observation.state !== 'included-success' &&
-                  candidate.observation.state !== 'included-revert')))) fail('conflict')
+            if (
+              other.operationId !== row.operationId &&
+              !other.cancelled &&
+              other.members.some(
+                candidate =>
+                  candidate.source.address === m.source.address &&
+                  (nativeMemberNeedsOwnMoveRecovery(candidate) ||
+                    (!nativeMemberEnded(candidate) &&
+                      candidate.observation.state !== 'included-success' &&
+                      candidate.observation.state !== 'included-revert')),
+              )
+            )
+              fail('conflict')
       }
       // Giving up signed bytes requires the exact member inspected before asynchronous chain
       // reads. Exposure or inclusion may have advanced while those reads were pending. Compare
       // under this same durable mutation; a separate read followed by a write would race again.
-      if (frozenObservation.state === 'abandoned' &&
-          (frozenExpected === undefined || JSON.stringify(m) !== JSON.stringify(frozenExpected) ||
-            m.observation.state === 'included-success' || m.observation.state === 'included-revert'))
+      if (
+        frozenObservation.state === 'abandoned' &&
+        (frozenExpected === undefined ||
+          JSON.stringify(m) !== JSON.stringify(frozenExpected) ||
+          m.observation.state === 'included-success' ||
+          m.observation.state === 'included-revert')
+      )
         return false
       // Given up on chain evidence: only a receipt (it landed after all) replaces that.
       if (
-        nativeMemberAbandoned(m) && !recovering &&
+        nativeMemberAbandoned(m) &&
+        !recovering &&
         frozenObservation.state !== 'included-success' &&
         frozenObservation.state !== 'included-revert' &&
         frozenObservation.state !== 'abandoned'
@@ -2483,12 +3170,14 @@ export class EvmNativeOperationJournal {
       // `pending`: a node behind, or one that does not serve the transaction): only fresh
       // canonical evidence that its block was replaced lets it go.
       const wasIncluded =
-        m.observation.state === 'included-success' || m.observation.state === 'included-revert'
+        m.observation.state === 'included-success' ||
+        m.observation.state === 'included-revert'
       const stillIncluded =
         frozenObservation.state === 'included-success' ||
         frozenObservation.state === 'included-revert'
       if (
-        ((frozenObservation.state === 'unknown' && m.observation.state !== 'unknown') ||
+        ((frozenObservation.state === 'unknown' &&
+          m.observation.state !== 'unknown') ||
           (row.kind === 'contract' && wasIncluded && !stillIncluded)) &&
         !(
           frozenContradiction &&
@@ -2529,7 +3218,10 @@ export class EvmNativeOperationJournal {
           'feeWei' in frozenObservation &&
           before.feeWei !== frozenObservation.feeWei) ||
         (frozenObservation.state !== 'included-success' &&
-          !(row.kind === 'contract' && frozenObservation.state === 'included-revert'))
+          !(
+            row.kind === 'contract' &&
+            frozenObservation.state === 'included-revert'
+          ))
       )
         m.syncApplied = false
       // The call itself in a block, or the call's nonce seen free by a read at or after the

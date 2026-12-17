@@ -1,9 +1,21 @@
-import type { DomainPurpose, DomainRoot, DERIVATION_REGISTRY_ID, RECOVERY_FORMAT_ID } from '@frank/domain-roots'
+import type {
+  DomainPurpose,
+  DomainRoot,
+  DERIVATION_REGISTRY_ID,
+  RECOVERY_FORMAT_ID,
+} from '@frank/domain-roots'
 import { BIP39_RECOVERY_FORMAT, BIP39_DERIVATION } from '@frank/domain-roots'
 export { BIP39_RECOVERY_FORMAT, BIP39_DERIVATION }
 
-
-export type VaultErrorCode = 'invalid-input' | 'unavailable' | 'closed' | 'locked' | 'corrupt' | 'conflict' | 'capacity' | 'storage-failed'
+export type VaultErrorCode =
+  | 'invalid-input'
+  | 'unavailable'
+  | 'closed'
+  | 'locked'
+  | 'corrupt'
+  | 'conflict'
+  | 'capacity'
+  | 'storage-failed'
 
 export class VaultError extends Error {
   constructor(readonly code: VaultErrorCode) {
@@ -16,7 +28,8 @@ export class VaultError extends Error {
 export interface VaultContext {
   readonly accountId: string
   readonly creationId: string
-  readonly recoveryFormat: typeof RECOVERY_FORMAT_ID | typeof BIP39_RECOVERY_FORMAT
+  readonly recoveryFormat:
+    typeof RECOVERY_FORMAT_ID | typeof BIP39_RECOVERY_FORMAT
   readonly registry: typeof DERIVATION_REGISTRY_ID | typeof BIP39_DERIVATION
   readonly purposes: readonly DomainPurpose[]
   readonly custodyEpoch: number
@@ -44,7 +57,10 @@ export interface PreviewVault {
    * Store the secret selected by the authenticated recovery format: a 32-byte Codex32
    * account root or the exact 64-byte historical BIP39 PBKDF2 seed. They are never converted.
    */
-  stage(intent: VaultWriteIntent, accountRoot: Uint8Array): Promise<VaultReceipt>
+  stage(
+    intent: VaultWriteIntent,
+    accountRoot: Uint8Array,
+  ): Promise<VaultReceipt>
   /**
    * Caller-owned roots for every purpose in the registry today, derived in memory from the
    * stored account root. Nothing is written. A record from before account roots were kept
@@ -59,7 +75,9 @@ export interface PreviewVault {
   openAccountRoot(receipt: VaultReceipt): Promise<Uint8Array | null>
   /** Exact historical PBKDF2 seed, never an HKDF domain root; null for Codex32 accounts. */
   openBip39Seed(receipt: VaultReceipt): Promise<Uint8Array | null>
-  reconcile(receipt: VaultReceipt): Promise<'committed' | 'absent' | 'superseded' | 'removed'>
+  reconcile(
+    receipt: VaultReceipt,
+  ): Promise<'committed' | 'absent' | 'superseded' | 'removed'>
   remove(receipt: VaultReceipt): Promise<void>
   /** Cancel a known pending write, even before its initial stage commits. No roots required. */
   discardIntent(intent: VaultWriteIntent): Promise<void>

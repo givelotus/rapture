@@ -19,8 +19,8 @@ function tie(a: MessageWithReplies, b: MessageWithReplies): number {
   return a.payloadDigest < b.payloadDigest
     ? -1
     : a.payloadDigest > b.payloadDigest
-    ? 1
-    : 0
+      ? 1
+      : 0
 }
 function compareWeight(a: MessageWithReplies, b: MessageWithReplies): number {
   const x = BigInt(a.voteWeightWei),

@@ -365,8 +365,14 @@ export default defineComponent({
       }))
     },
     formattedTotal(): string {
-      const network = this.stampPayments[0]?.network ?? activeChain.chainIdentifier
-      if (this.stampPayments.some(payment => (payment.network ?? activeChain.chainIdentifier) !== network))
+      const network =
+        this.stampPayments[0]?.network ?? activeChain.chainIdentifier
+      if (
+        this.stampPayments.some(
+          payment =>
+            (payment.network ?? activeChain.chainIdentifier) !== network,
+        )
+      )
         return translateMessage('transactionDialog.valueUnavailable')
       const total = this.stampPayments.reduce(
         (sum, payment) => sum + payment.valueWei,

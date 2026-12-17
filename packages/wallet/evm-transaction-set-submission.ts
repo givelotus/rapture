@@ -37,7 +37,10 @@ function assertMember(
     actual.gasLimit !== expected.gasLimit ||
     actual.predecessor?.account !== expected.predecessor?.account ||
     actual.predecessor?.nonce !== expected.predecessor?.nonce ||
-    signedTransactionSender(actual.rawTransaction, transaction)?.toLowerCase() !== actual.sourceAccount.toLowerCase() ||
+    signedTransactionSender(
+      actual.rawTransaction,
+      transaction,
+    )?.toLowerCase() !== actual.sourceAccount.toLowerCase() ||
     transaction.to?.toLowerCase() !== actual.destination.toLowerCase() ||
     transaction.nonce !== actual.nonce ||
     transaction.value !== actual.valueWei ||
@@ -88,11 +91,15 @@ function assertComplete(
 
 /** Chain settlement and the durable inventory projection are separate completion facts. True
  * while the member is undecided on the chain or its decision is not yet in the coin list. */
-export function transactionSetMemberNeedsRecovery(member: EvmNativeMember): boolean {
-  return nativeMemberNeedsOwnMoveRecovery(member) || member.transactionSet?.inventoryApplied !== true || (
-    member.observation.state !== 'included-success' &&
-    member.observation.state !== 'included-revert' &&
-    !nativeMemberEnded(member)
+export function transactionSetMemberNeedsRecovery(
+  member: EvmNativeMember,
+): boolean {
+  return (
+    nativeMemberNeedsOwnMoveRecovery(member) ||
+    member.transactionSet?.inventoryApplied !== true ||
+    (member.observation.state !== 'included-success' &&
+      member.observation.state !== 'included-revert' &&
+      !nativeMemberEnded(member))
   )
 }
 
@@ -120,14 +127,15 @@ export function createEvmTransactionSetSubmission(options: {
     const failed = operation.members.filter(
       member =>
         member.observation.state === 'included-revert' ||
-        (nativeMemberEnded(member) && !nativeMemberNeedsOwnMoveRecovery(member)),
+        (nativeMemberEnded(member) &&
+          !nativeMemberNeedsOwnMoveRecovery(member)),
     )
     const pending = operation.members.filter(transactionSetMemberNeedsRecovery)
     const status = pending.length
       ? 'pending'
       : failed.length
-      ? 'failed'
-      : 'confirmed'
+        ? 'failed'
+        : 'confirmed'
     return {
       operationId: id,
       chainIdentifier: operation.binding.chainIdentifier,
@@ -145,7 +153,8 @@ export function createEvmTransactionSetSubmission(options: {
     const operation = await row(id)
     if (!operation.submissionAuthorized)
       throw new Error('Transaction set has not been authorized for submission')
-    if (!operation.members.some(transactionSetMemberNeedsRecovery)) return report(id)
+    if (!operation.members.some(transactionSetMemberNeedsRecovery))
+      return report(id)
     // Members a reverted funding move stranded are never handed out; they are given up (only
     // those that never left the wallet), so the set closes and their accounts are free again.
     const settleStranded = () =>
@@ -187,8 +196,8 @@ export function createEvmTransactionSetSubmission(options: {
       submissionUncertain
         ? 'submission-uncertain'
         : observationUnavailable
-        ? 'observation-unavailable'
-        : 'dependency-pending',
+          ? 'observation-unavailable'
+          : 'dependency-pending',
     )
   }
   // One recovery attempt per operation at a time. Host polls may tick faster than a pass
@@ -215,7 +224,11 @@ export function createEvmTransactionSetSubmission(options: {
       const expected = await options.preparer.readTransactionSet(id)
       const operation = await row(id)
       assertComplete(prepared, expected, operation)
-      if (operation.submissionAuthorized && !operation.members.some(transactionSetMemberNeedsRecovery)) return report(id)
+      if (
+        operation.submissionAuthorized &&
+        !operation.members.some(transactionSetMemberNeedsRecovery)
+      )
+        return report(id)
       // Atomic journal comparison rejects any concurrent append between validation and this write.
       await options.preparer.authorizeSubmission(
         id,
@@ -240,7 +253,9 @@ export function createEvmTransactionSetSubmission(options: {
       // Per operation, an attempt already in flight is joined rather than duplicated.
       return Promise.all(
         operations.map(operation => {
-          const id = operation.preparationId!.slice('evm-transaction-set:'.length)
+          const id = operation.preparationId!.slice(
+            'evm-transaction-set:'.length,
+          )
           return running.get(id) ?? track(id, resume(id))
         }),
       )

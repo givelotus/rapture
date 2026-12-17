@@ -55,8 +55,8 @@ function compareTime(a: Timestamp, b: Timestamp): number {
   return a.seconds < b.seconds
     ? -1
     : a.seconds > b.seconds
-    ? 1
-    : a.nanoseconds - b.nanoseconds
+      ? 1
+      : a.nanoseconds - b.nanoseconds
 }
 interface BrowserForumResponse {
   ok: boolean
@@ -102,10 +102,13 @@ async function browserRequest(
     .join('&')
   const started = clock()
   let timedOut = false
-  const timeout = setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, Math.max(1, remaining))
+  const timeout = setTimeout(
+    () => {
+      timedOut = true
+      controller.abort()
+    },
+    Math.max(1, remaining),
+  )
   let response: BrowserForumResponse | undefined
   let reader:
     | ReturnType<NonNullable<BrowserForumResponse['body']>['getReader']>

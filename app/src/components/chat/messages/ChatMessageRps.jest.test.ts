@@ -164,7 +164,7 @@ describe('ChatMessageRps.vue', () => {
       expect(
         wrapper.get(`[data-testid="rps-${move}"]`).attributes('disabled'),
       ).toBeDefined()
-      // A move asked for anyway is refused, and the toast says why.
+    // A move asked for anyway is refused, and the toast says why.
     ;(wrapper.vm as any).chooseMove('paper')
     expect(wrapper.emitted('sendFollowUp')).toBeUndefined()
     expect(notified.map(error => error.message)).toEqual([why])

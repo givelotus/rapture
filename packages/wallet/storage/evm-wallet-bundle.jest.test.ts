@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'fs'
+import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import level from 'level'
@@ -11,7 +11,11 @@ import { MonadChangePool } from '../evm-change-pool'
 import { SubAccountLeaseManager } from '../evm-account-lease'
 import { LevelSubAccountPoolStore } from './level-sub-account-pool-store'
 import { LevelChangePoolStore } from './level-change-pool-store'
-import { type OutgoingTopicOperation, type RetainedTopicOperation, TOPIC_OPERATION_KEY_PREFIX } from './topic-operation-journal'
+import {
+  type OutgoingTopicOperation,
+  type RetainedTopicOperation,
+  TOPIC_OPERATION_KEY_PREFIX,
+} from './topic-operation-journal'
 import { LevelTopicOperationJournal } from './topic-operation-journal'
 import { EvmNativeOperationJournal } from './evm-native-operation-journal'
 import { LevelCanonicalStampAttemptJournal } from './stamp-attempt-journal'
@@ -303,28 +307,55 @@ describe('MonadWalletPersistenceBundle', () => {
 })
 
 async function retainedForumRows(): Promise<RetainedTopicOperation[]> {
-  return Promise.all(([undefined, 'protobuf', 'cbor'] as const).map(async (writeFormat, index) => {
-    const signer = new Wallet(MonadHdKeyring.fromMnemonic(TEST_MNEMONIC).deriveSubAccount(index).privateKey)
-    const rawTx = await signer.signTransaction({
-      chainId: 10143, nonce: 1, to: '0x000000000000000000000000000000000000dEaD',
-      value: 7n, gasLimit: 21_000n, gasPrice: 1n,
-    })
-    return {
-      version: 1, kind: 'post', requestBytes: [255, index],
-      ...(writeFormat ? { writeFormat } : {}), leaseIndex: index,
-      senderAddress: signer.address, rawTx, txHash: Transaction.from(rawTx).hash!,
-      valueWei: '7', direction: 'up', payloadHashHex: 'ab'.repeat(32),
-    } satisfies RetainedTopicOperation
-  })).then(rows => rows.sort((a, b) => a.txHash.localeCompare(b.txHash)))
+  return Promise.all(
+    ([undefined, 'protobuf', 'cbor'] as const).map(
+      async (writeFormat, index) => {
+        const signer = new Wallet(
+          MonadHdKeyring.fromMnemonic(TEST_MNEMONIC).deriveSubAccount(index)
+            .privateKey,
+        )
+        const rawTx = await signer.signTransaction({
+          chainId: 10143,
+          nonce: 1,
+          to: '0x000000000000000000000000000000000000dEaD',
+          value: 7n,
+          gasLimit: 21_000n,
+          gasPrice: 1n,
+        })
+        return {
+          version: 1,
+          kind: 'post',
+          requestBytes: [255, index],
+          ...(writeFormat ? { writeFormat } : {}),
+          leaseIndex: index,
+          senderAddress: signer.address,
+          rawTx,
+          txHash: Transaction.from(rawTx).hash!,
+          valueWei: '7',
+          direction: 'up',
+          payloadHashHex: 'ab'.repeat(32),
+        } satisfies RetainedTopicOperation
+      },
+    ),
+  ).then(rows => rows.sort((a, b) => a.txHash.localeCompare(b.txHash)))
 }
 
 /** Historical data is seeded on disk; the current writer intentionally accepts only v2. */
-async function seedRetainedForumRows(location: string, rows: RetainedTopicOperation[]) {
+async function seedRetainedForumRows(
+  location: string,
+  rows: RetainedTopicOperation[],
+) {
   const db = level(join(location, 'wallet-manifest'))
   try {
     for (const row of rows)
-      await db.put(`${TOPIC_OPERATION_KEY_PREFIX}${row.kind}:${row.txHash.slice(2)}`, JSON.stringify(row), { sync: true })
-  } finally { await db.close() }
+      await db.put(
+        `${TOPIC_OPERATION_KEY_PREFIX}${row.kind}:${row.txHash.slice(2)}`,
+        JSON.stringify(row),
+        { sync: true },
+      )
+  } finally {
+    await db.close()
+  }
 }
 
 // Historical topic authority is a reference even when no runtime supports its request bytes.
@@ -340,7 +371,8 @@ describe('Forum retention-only journal obligations', () => {
       })
       bundle.pool.ensureSize(4)
       const rows = await retainedForumRows()
-      for (const row of rows) bundle.leaseManager.acquireForIndex(row.leaseIndex)
+      for (const row of rows)
+        bundle.leaseManager.acquireForIndex(row.leaseIndex)
       await bundle.pool.flush()
       const prior = JSON.stringify(rows)
       await bundle.close()
@@ -349,7 +381,9 @@ describe('Forum retention-only journal obligations', () => {
         location,
         seed: { mnemonic: TEST_MNEMONIC },
       })
-      expect(JSON.stringify(bundle.topicOperationJournal.getRetainedLegacy!())).toBe(prior)
+      expect(
+        JSON.stringify(bundle.topicOperationJournal.getRetainedLegacy!()),
+      ).toBe(prior)
       expect(() => bundle!.assertNoOrphanedLeases()).not.toThrow()
       // All three historical formats pin their indices even when already terminal.
       for (let index = 0; index < 4; index++) {
@@ -391,7 +425,9 @@ describe('Forum retention-only journal obligations', () => {
       await bundle.pool.flush()
       expect(await bundle.compactTerminalAccounts(8)).toBe(1)
       expect(bundle.pool.getRecord(3)).toBeUndefined()
-      expect(JSON.stringify(bundle.topicOperationJournal.getRetainedLegacy!())).toBe(prior)
+      expect(
+        JSON.stringify(bundle.topicOperationJournal.getRetainedLegacy!()),
+      ).toBe(prior)
       expect(bundle.pool.records().map(r => r.status)).toEqual([
         'retired',
         'retired',
@@ -402,7 +438,9 @@ describe('Forum retention-only journal obligations', () => {
         location,
         seed: { mnemonic: TEST_MNEMONIC },
       })
-      expect(JSON.stringify(bundle.topicOperationJournal.getRetainedLegacy!())).toBe(prior)
+      expect(
+        JSON.stringify(bundle.topicOperationJournal.getRetainedLegacy!()),
+      ).toBe(prior)
       expect(bundle.pool.records().map(r => r.status)).toEqual([
         'retired',
         'retired',
@@ -452,18 +490,44 @@ describe('existing-pool private topic owner', () => {
       for (let reopened = 0; reopened < 2; reopened++) {
         owner = await openExistingPoolMonadTopicOwner(params)
         const held = rows[0]!
-        expect(owner.nativeJournal!.canSelect(held.senderAddress.toLowerCase(), 1)).toBe(false)
+        expect(
+          owner.nativeJournal!.canSelect(held.senderAddress.toLowerCase(), 1),
+        ).toBe(false)
         const free = params.pool.getRecord(3)!
-        expect(owner.nativeJournal!.canSelect(free.address.toLowerCase(), 0)).toBe(true)
+        expect(
+          owner.nativeJournal!.canSelect(free.address.toLowerCase(), 0),
+        ).toBe(true)
         await owner.runLifetime(async lifetime => {
           const plan = (index: number, nonce: number) => ({
-            kind: 'native' as const, recipient: '0x' + '12'.repeat(20), intendedValueWei: '7',
-            members: [{ source: { kind: 'spend' as const, index, address: params.pool.getRecord(index)!.address.toLowerCase() },
-              dependencies: [], unsignedTransaction: Transaction.from({ chainId: 10143, nonce,
-                to: '0x' + '12'.repeat(20), value: 7n, gasLimit: 21_000n, gasPrice: 1n }).unsignedSerialized }],
+            kind: 'native' as const,
+            recipient: '0x' + '12'.repeat(20),
+            intendedValueWei: '7',
+            members: [
+              {
+                source: {
+                  kind: 'spend' as const,
+                  index,
+                  address: params.pool.getRecord(index)!.address.toLowerCase(),
+                },
+                dependencies: [],
+                unsignedTransaction: Transaction.from({
+                  chainId: 10143,
+                  nonce,
+                  to: '0x' + '12'.repeat(20),
+                  value: 7n,
+                  gasLimit: 21_000n,
+                  gasPrice: 1n,
+                }).unsignedSerialized,
+              },
+            ],
           })
-          const journal = nativeAdmissionJournal(owner!.inputAdmission, lifetime)
-          await expect(journal.prepare(plan(held.leaseIndex, 1))).rejects.toThrow('conflicting-authorization')
+          const journal = nativeAdmissionJournal(
+            owner!.inputAdmission,
+            lifetime,
+          )
+          await expect(
+            journal.prepare(plan(held.leaseIndex, 1)),
+          ).rejects.toThrow('conflicting-authorization')
           const independent = await journal.prepare(plan(3, 0))
           await journal.cancelUnsigned(independent.operationId)
         })
@@ -792,14 +856,18 @@ describe('existing-pool private topic owner', () => {
         writeFormat: 'forum-cbor',
         requestBytes: [],
         transactionSetOperationId: id,
-        construction: { burnAddress: '0x000000000000000000000000000000000000dEaD' },
+        construction: {
+          burnAddress: '0x000000000000000000000000000000000000dEaD',
+        },
         funders: [],
         rawTransactions: [],
         transactionSetHash: '',
         intendedValueWei: '1000',
         valueWei: '1000',
         direction: 'up',
-        targetPayloadHashHex: id.endsWith('a') ? 'aa'.repeat(32) : 'bb'.repeat(32),
+        targetPayloadHashHex: id.endsWith('a')
+          ? 'aa'.repeat(32)
+          : 'bb'.repeat(32),
       }) as OutgoingTopicOperation
     let owner = await openExistingPoolMonadTopicOwner(params)
     try {
@@ -811,15 +879,23 @@ describe('existing-pool private topic owner', () => {
         owner.topicOperationJournal.put(intent('forum-b')),
       ])
       expect(
-        owner.topicOperationJournal.getAll().map(row => row.transactionSetOperationId).sort(),
+        owner.topicOperationJournal
+          .getAll()
+          .map(row => row.transactionSetOperationId)
+          .sort(),
       ).toEqual(['forum-a', 'forum-b'])
       await owner.close()
       owner = await openExistingPoolMonadTopicOwner(params)
       expect(
-        owner.topicOperationJournal.getAll().map(row => row.transactionSetOperationId).sort(),
+        owner.topicOperationJournal
+          .getAll()
+          .map(row => row.transactionSetOperationId)
+          .sort(),
       ).toEqual(['forum-a', 'forum-b'])
       await owner.topicOperationJournal.delete(
-        owner.topicOperationJournal.getAll().find(row => row.transactionSetOperationId === 'forum-a')!,
+        owner.topicOperationJournal
+          .getAll()
+          .find(row => row.transactionSetOperationId === 'forum-a')!,
       )
       expect(owner.topicOperationJournal.getAll()).toHaveLength(1)
     } finally {
@@ -866,11 +942,22 @@ describe('existing-pool private topic owner', () => {
       finish = resolve
     })
     const row: OutgoingTopicOperation = {
-      version: 2, kind: 'post', writeFormat: 'forum-cbor', requestBytes: [],
-      transactionSetOperationId: 'close-drain', funders: [], rawTransactions: [],
-      transactionSetHash: '', intendedValueWei: '7', valueWei: '7', direction: 'up',
+      version: 2,
+      kind: 'post',
+      writeFormat: 'forum-cbor',
+      requestBytes: [],
+      transactionSetOperationId: 'close-drain',
+      funders: [],
+      rawTransactions: [],
+      transactionSetHash: '',
+      intendedValueWei: '7',
+      valueWei: '7',
+      direction: 'up',
       payloadHashHex: 'cd'.repeat(32),
-      construction: { burnAddress: '0x000000000000000000000000000000000000dEaD', postFrameHex: 'ff' },
+      construction: {
+        burnAddress: '0x000000000000000000000000000000000000dEaD',
+        postFrameHex: 'ff',
+      },
     }
 
     const operation = owner.runOperation(async () => {

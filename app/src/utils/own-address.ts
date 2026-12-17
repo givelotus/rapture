@@ -115,7 +115,10 @@ export async function isOwnAddress(address: string): Promise<boolean> {
 export async function resolveOwnAddresses(): Promise<string[]> {
   try {
     const { useActiveWallet } = await import('src/composables/useActiveWallet')
-    let wallet: any
+    let wallet: Awaited<ReturnType<typeof useActiveWallet>> & {
+      pool?: { records?: () => Iterable<{ address?: unknown }> }
+      changePool?: { records?: () => Iterable<{ address?: unknown }> }
+    }
     try {
       wallet = await useActiveWallet()
     } catch {
@@ -139,11 +142,16 @@ export async function resolveOwnAddresses(): Promise<string[]> {
           }
         }
       } else if (typeof addr === 'object' && addr !== null) {
-        if ('raw' in addr && typeof (addr as any).raw === 'string') {
-          addAddress((addr as any).raw)
+        if (
+          'raw' in addr &&
+          typeof (addr as { raw?: unknown }).raw === 'string'
+        ) {
+          addAddress((addr as { raw: string }).raw)
         }
         try {
-          const formatted = activeChain.formatAddress(addr as any)
+          const formatted = activeChain.formatAddress(
+            addr as Parameters<typeof activeChain.formatAddress>[0],
+          )
           if (formatted) set.add(formatted)
         } catch {
           // ignore
@@ -268,7 +276,7 @@ export function isKnownOwnAddress(
     typeof ownAddresses === 'object' &&
     ownAddresses !== null &&
     'value' in ownAddresses
-      ? (ownAddresses as any).value
+      ? (ownAddresses as { value: unknown }).value
       : ownAddresses
 
   if (!Array.isArray(list)) return false

@@ -268,7 +268,9 @@
                         :sender-address="message.senderAddress"
                       />
                       <chat-message-blackjack
-                        v-else-if="item.type == 'blackjack-hand' && blackjackItem"
+                        v-else-if="
+                          item.type == 'blackjack-hand' && blackjackItem
+                        "
                         :item="blackjackItem"
                         :address="address"
                         :stamp-network="messageStampNetwork"
@@ -482,7 +484,10 @@
 
 <script lang="ts">
 import { soleHandItem } from '@frank/wallet/message-item-plugins/blackjack/hand'
-import { isStampOfferNetwork, stampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-offer-network'
+import {
+  isStampOfferNetwork,
+  stampOfferNetwork,
+} from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import { isBlackjackPaymentNetwork } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { isWakeupCapabilitySidecar } from '@frank/wallet/message-item-plugins/contact-card/plugin'
 import { computed, defineComponent, PropType } from 'vue'
@@ -915,8 +920,8 @@ export default defineComponent({
       const message = groupWrite
         ? this.$t('outgoing.discardGroupWriteConfirmMessage')
         : this.message.status === 'error'
-        ? this.$t('outgoing.discardFailedConfirmMessage')
-        : this.$t('outgoing.discardConfirmMessage')
+          ? this.$t('outgoing.discardFailedConfirmMessage')
+          : this.$t('outgoing.discardConfirmMessage')
 
       this.confirmDialog = {
         title: this.$t('outgoing.discardConfirmTitle'),
@@ -980,12 +985,12 @@ export default defineComponent({
         typeof this.editedText === 'string'
           ? this.editedText
           : this.displayedItems.find(entry => entry.item.type === 'text')?.item
-              .type === 'text'
-          ? (
-              this.displayedItems.find(entry => entry.item.type === 'text')!
-                .item as { text: string }
-            ).text
-          : ''
+                .type === 'text'
+            ? (
+                this.displayedItems.find(entry => entry.item.type === 'text')!
+                  .item as { text: string }
+              ).text
+            : ''
       this.$emit('editClicked', {
         payloadDigest: this.payloadDigest,
         text: current,
@@ -1084,7 +1089,8 @@ export default defineComponent({
      * one text. */
     displayedItems(): { item: MessageItem; index: number }[] {
       return joinConsecutiveTextItemsIndexed(this.message.items).filter(
-        ({ item }) => !isBlackjackPaymentNetwork(item) && !isStampOfferNetwork(item),
+        ({ item }) =>
+          !isBlackjackPaymentNetwork(item) && !isStampOfferNetwork(item),
       )
     },
     // This message's pictures that passed vetting, by position among its image items.
@@ -1265,8 +1271,10 @@ export default defineComponent({
       return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString()
     },
     messageStampNetwork(): string | undefined {
-      return this.message.stampNetwork ??
+      return (
+        this.message.stampNetwork ??
         this.message.stampPayments?.find(payment => payment.network)?.network
+      )
     },
     offerNetwork(): string | undefined {
       return stampOfferNetwork(this.message.items, [
@@ -1283,7 +1291,8 @@ export default defineComponent({
         : activeChain
     },
     stampAmount() {
-      if (this.message.stampValueWei === 0n && !this.messageStampNetwork) return ''
+      if (this.message.stampValueWei === 0n && !this.messageStampNetwork)
+        return ''
       if (this.message.stampValueWei !== undefined) {
         if (!this.stampAmountAdapter) return ''
         const amount = formatDisplayAmount(
@@ -1322,7 +1331,8 @@ export default defineComponent({
     },
     /** Every digit of the stamp, shown on hover; the bubble shows the shortened amount. */
     stampAmountExact(): string {
-      if (this.message.stampValueWei === 0n && !this.messageStampNetwork) return ''
+      if (this.message.stampValueWei === 0n && !this.messageStampNetwork)
+        return ''
       if (this.message.stampValueWei !== undefined)
         return this.stampAmountAdapter
           ? formatRawAmount(this.stampAmountAdapter, this.message.stampValueWei)
@@ -1448,7 +1458,9 @@ export default defineComponent({
   font-size: 12px;
   line-height: 1.3;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
 }
 .chat-reaction-pill:hover {
   border-color: var(--q-primary);

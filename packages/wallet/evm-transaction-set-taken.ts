@@ -59,7 +59,10 @@ export type TakenSetProvider = Pick<
 
 /** What the chain showed about who used each superseded member's nonce, per provider. Process
  * memory: a decided answer (deep enough) does not change, so each is searched for once. */
-const consumersOf = new WeakMap<object, Map<string, { by: 'this' | 'another'; blockNumber: number }>>()
+const consumersOf = new WeakMap<
+  object,
+  Map<string, { by: 'this' | 'another'; blockNumber: number }>
+>()
 
 /**
  * The members of `operation` whose nonce a different transaction used, at least
@@ -89,9 +92,13 @@ export async function takenMembers(
         member.account!.blockNumber,
       )
       if (!found) continue
-      if (head - found.blockNumber + 1 >= EVM_FAILURE_CONFIRMATIONS) consumers.set(key, found)
+      if (head - found.blockNumber + 1 >= EVM_FAILURE_CONFIRMATIONS)
+        consumers.set(key, found)
     }
-    if (found.by === 'another' && head - found.blockNumber + 1 >= EVM_FAILURE_CONFIRMATIONS)
+    if (
+      found.by === 'another' &&
+      head - found.blockNumber + 1 >= EVM_FAILURE_CONFIRMATIONS
+    )
       taken.set(index, found.blockNumber)
   }
   return taken
@@ -122,7 +129,12 @@ export async function abandonTakenMembers(params: {
   const none = { taken: [], abandoned: [] }
   try {
     const operation = await authority.readOperation(operationId)
-    if (!operation || operation.cancelled || operation.kind !== 'transaction-set') return none
+    if (
+      !operation ||
+      operation.cancelled ||
+      operation.kind !== 'transaction-set'
+    )
+      return none
     if (!operation.members.some(nativeMemberSuperseded)) return none
     const head = await provider.getBlockNumber()
     const taken = await takenMembers(provider, operation, head)
@@ -157,11 +169,16 @@ export async function abandonTakenMembers(params: {
         continue
       }
       const withdrawn =
-        params.withdrawPayments === true && member.transactionSet?.role === 'payment'
-      const standsOnTaken = member.dependencies.some(dependency => taken.has(dependency))
+        params.withdrawPayments === true &&
+        member.transactionSet?.role === 'payment'
+      const standsOnTaken = member.dependencies.some(dependency =>
+        taken.has(dependency),
+      )
       // What stands on a member given up can never land: its nonce comes after one the wallet
       // lists again for its next coin, or its account is funded by a move that never happens.
-      const standsOnGiven = member.dependencies.some(dependency => given.has(dependency))
+      const standsOnGiven = member.dependencies.some(dependency =>
+        given.has(dependency),
+      )
       // A payment the relay may hold is the exception (see the file comment): it stays.
       const payment = member.transactionSet?.role === 'payment'
       const give =
@@ -180,7 +197,12 @@ export async function abandonTakenMembers(params: {
         operationId,
         index,
         { state: 'abandoned', blockNumber: takenAt },
-        { blockHash: block.hash, blockNumber: head, nonce, balanceWei: atHead.toString() },
+        {
+          blockHash: block.hash,
+          blockNumber: head,
+          nonce,
+          balanceWei: atHead.toString(),
+        },
         operation.members[index]!,
       )
       // A newer exposure/observation invalidates this plan and everything downstream of it.
@@ -190,13 +212,20 @@ export async function abandonTakenMembers(params: {
     }
     if (committed.length > 0)
       console.warn(
-        `[evm-transaction-set] ${operationId}: another transaction used the nonce of ${[...taken.keys()]
+        `[evm-transaction-set] ${operationId}: another transaction used the nonce of ${[
+          ...taken.keys(),
+        ]
           .map(index => operation.members[index]!.signed!.transactionHash)
-          .join(', ')}; ${committed.length} transaction(s) of the set that stood on it can never land and are given up: their accounts are listed again at what the chain shows.`,
+          .join(
+            ', ',
+          )}; ${committed.length} transaction(s) of the set that stood on it can never land and are given up: their accounts are listed again at what the chain shows.`,
       )
     return { taken: [...taken.keys()], abandoned: committed }
   } catch (error) {
-    console.warn(`[evm-transaction-set] ${operationId}: could not read whether its transactions were taken; looked at again later:`, error)
+    console.warn(
+      `[evm-transaction-set] ${operationId}: could not read whether its transactions were taken; looked at again later:`,
+      error,
+    )
     return none
   }
 }
@@ -224,12 +253,20 @@ export async function abandonUnfundedMembers(params: {
   const { authority, provider, operationId } = params
   try {
     const operation = await authority.readOperation(operationId)
-    if (!operation || operation.cancelled || operation.kind !== 'transaction-set') return []
+    if (
+      !operation ||
+      operation.cancelled ||
+      operation.kind !== 'transaction-set'
+    )
+      return []
     const revertedAt = (index: number): number | undefined => {
       const observation = operation.members[index]!.observation
-      return observation.state === 'included-revert' ? observation.blockNumber : undefined
+      return observation.state === 'included-revert'
+        ? observation.blockNumber
+        : undefined
     }
-    if (!operation.members.some((_, index) => revertedAt(index) !== undefined)) return []
+    if (!operation.members.some((_, index) => revertedAt(index) !== undefined))
+      return []
     const given = new Set<number>()
     const abandon: number[] = []
     let evidenceBlock = 0
@@ -238,7 +275,8 @@ export async function abandonUnfundedMembers(params: {
         given.add(index)
         continue
       }
-      if (member.exposed || landed(member) || nativeMemberEnded(member)) continue
+      if (member.exposed || landed(member) || nativeMemberEnded(member))
+        continue
       // A reverted move from another account was to fund this one. (A reverted predecessor on
       // the same account still consumed its nonce: what comes after it can land.)
       const unfundedAt = member.dependencies.flatMap(dependency =>
@@ -246,7 +284,10 @@ export async function abandonUnfundedMembers(params: {
           ? (revertedAt(dependency) ?? [])
           : [],
       )
-      if (unfundedAt.length === 0 && !member.dependencies.some(dependency => given.has(dependency)))
+      if (
+        unfundedAt.length === 0 &&
+        !member.dependencies.some(dependency => given.has(dependency))
+      )
         continue
       evidenceBlock = Math.max(evidenceBlock, ...unfundedAt)
       given.add(index)
@@ -297,9 +338,14 @@ export async function abandonUnfundedMembers(params: {
 }
 
 /** Every payment of the set (of `stageId`, when given) has ended without landing. */
-export function paymentsEnded(operation: EvmNativeOperation, stageId?: string): boolean {
-  const payments = operation.members.filter(member =>
-    member.transactionSet?.role === 'payment' &&
-    (stageId === undefined || member.transactionSet.stageId === stageId))
+export function paymentsEnded(
+  operation: EvmNativeOperation,
+  stageId?: string,
+): boolean {
+  const payments = operation.members.filter(
+    member =>
+      member.transactionSet?.role === 'payment' &&
+      (stageId === undefined || member.transactionSet.stageId === stageId),
+  )
   return payments.length > 0 && payments.every(nativeMemberEnded)
 }

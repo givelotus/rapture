@@ -239,9 +239,16 @@ export function useAccountSyncSender() {
           throw new Error('Sync offer failed')
         extensionView.value = { pin: response.result.pin, status: 'waiting' }
         clearExpiry()
-        expiry = setTimeout(() => {
-          extensionView.value = { pin: '', status: 'expired' }
-        }, Math.max(0, (response.result.expiresAt ?? Date.now() + SYNC_PAIRING_TTL_MS) - Date.now()))
+        expiry = setTimeout(
+          () => {
+            extensionView.value = { pin: '', status: 'expired' }
+          },
+          Math.max(
+            0,
+            (response.result.expiresAt ?? Date.now() + SYNC_PAIRING_TTL_MS) -
+              Date.now(),
+          ),
+        )
       }
     } catch {
       if (current(token)) error.value = t('accountSync.failed')

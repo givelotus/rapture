@@ -48,8 +48,8 @@ export function selectStampAccounts(params: {
       a.capacityWei === b.capacityWei
         ? a.index - b.index
         : a.capacityWei < b.capacityWei
-        ? -1
-        : 1,
+          ? -1
+          : 1,
     )
   if (accounts.length > maxTransactions) {
     // The largest N accounts maximize the capacity available under a hard transaction-count cap.
@@ -60,8 +60,8 @@ export function selectStampAccounts(params: {
         a.capacityWei === b.capacityWei
           ? a.index - b.index
           : a.capacityWei < b.capacityWei
-          ? -1
-          : 1,
+            ? -1
+            : 1,
       )
   }
   const totalCapacity = accounts.reduce(

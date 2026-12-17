@@ -22,8 +22,8 @@
                   item.value === 'identity'
                     ? 'qr_code_2'
                     : item.value === 'receive'
-                    ? 'account_balance_wallet'
-                    : 'person'
+                      ? 'account_balance_wallet'
+                      : 'person'
                 "
                 size="20px"
               />
@@ -963,7 +963,9 @@ export default defineComponent({
 
 .profile-link-row {
   display: grid;
-  grid-template-columns: minmax(112px, 1.1fr) minmax(0, 2fr) minmax(0, 1.1fr) auto;
+  grid-template-columns:
+    minmax(112px, 1.1fr) minmax(0, 2fr) minmax(0, 1.1fr)
+    auto;
   gap: 8px;
   align-items: center;
   width: 100%;

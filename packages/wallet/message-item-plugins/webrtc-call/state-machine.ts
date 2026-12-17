@@ -95,9 +95,7 @@ function isTerminalPhase(phase: WebRtcCallPhase): boolean {
   return TERMINAL_PHASES.has(phase)
 }
 
-function redactIfTerminal(
-  state: FoldedWebRtcCallState,
-): FoldedWebRtcCallState {
+function redactIfTerminal(state: FoldedWebRtcCallState): FoldedWebRtcCallState {
   if (state.securityError && !state.failureReason) {
     state.failureReason = state.securityError
   }
@@ -241,14 +239,14 @@ export function foldWebRtcCallState(
   const callerAddress =
     inviteEvent.senderAddress?.trim() ||
     (isOutgoing
-      ? options?.localAddress?.trim() ?? 'local'
-      : options?.peerAddress?.trim() ?? 'peer')
+      ? (options?.localAddress?.trim() ?? 'local')
+      : (options?.peerAddress?.trim() ?? 'peer'))
 
   let calleeAddress =
     inviteEvent.recipientAddress?.trim() ||
     (isOutgoing
-      ? options?.peerAddress?.trim() ?? ''
-      : options?.localAddress?.trim() ?? '')
+      ? (options?.peerAddress?.trim() ?? '')
+      : (options?.localAddress?.trim() ?? ''))
 
   if (!calleeAddress) {
     const oppositeEvent = events.find(e => {
@@ -331,10 +329,7 @@ export function foldWebRtcCallState(
   )
 
   function isFromCaller(ev: ExtractedCallEvent): boolean {
-    if (
-      inviteEvent!.outbound !== undefined &&
-      ev.outbound !== undefined
-    ) {
+    if (inviteEvent!.outbound !== undefined && ev.outbound !== undefined) {
       return ev.outbound === inviteEvent!.outbound
     }
     const senderNorm = normalizeAddress(ev.senderAddress)
@@ -345,10 +340,7 @@ export function foldWebRtcCallState(
   }
 
   function isFromCallee(ev: ExtractedCallEvent): boolean {
-    if (
-      inviteEvent!.outbound !== undefined &&
-      ev.outbound !== undefined
-    ) {
+    if (inviteEvent!.outbound !== undefined && ev.outbound !== undefined) {
       return ev.outbound !== inviteEvent!.outbound
     }
     const senderNorm = normalizeAddress(ev.senderAddress)

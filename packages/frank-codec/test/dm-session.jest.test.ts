@@ -272,9 +272,9 @@ describe('opaque DM structural continuation', () => {
     expect(session.completeAuthenticatedContent(c).content.typeId).toBe(
       TYPE_ENCRYPTED_MESSAGE_CONTENT,
     )
-    expect(outcome(() => finish(r, new Uint8Array(MAX_GENERAL_FRAME_BYTES + 1)))).toBe(
-      'resource@1',
-    )
+    expect(
+      outcome(() => finish(r, new Uint8Array(MAX_GENERAL_FRAME_BYTES + 1))),
+    ).toBe('resource@1')
     expect(
       outcome(() =>
         beginDirectMessageValidation(

@@ -721,9 +721,8 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
   })
 
   it('scans persona slots in batches the relay accepts, so a slot past the first batch is still found', async () => {
-    const { discoverUsedPersonasOnChain } = await import(
-      './DappBridgePanel.vue'
-    )
+    const { discoverUsedPersonasOnChain } =
+      await import('./DappBridgePanel.vue')
     // The app scans eleven slots (0..10): 22 calls, over the relay's default batch limit.
     const slotAddresses = Array.from(
       { length: 11 },
@@ -773,9 +772,8 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
   })
 
   it('automatically discovers used burner personas on-chain and provides a dropdown selector', async () => {
-    const { discoverUsedPersonasOnChain } = await import(
-      './DappBridgePanel.vue'
-    )
+    const { discoverUsedPersonasOnChain } =
+      await import('./DappBridgePanel.vue')
 
     const slotAddresses = Array.from(
       { length: 11 },

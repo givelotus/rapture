@@ -1,4 +1,3 @@
-/* eslint-env node */
 // Test-only wrapper around @vue/vue3-jest. Jest runs SFCs as CommonJS, where
 // `import.meta` is a syntax error, so any SFC that uses Vite's
 // `new URL(..., import.meta.url)` asset idiom (e.g. pages/Setup.vue) could not

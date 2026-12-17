@@ -499,9 +499,7 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         ["api", "v1", "vault", "passkey-envelope", _] => {
             Cow::Borrowed("/api/v1/vault/passkey-envelope/:backup_id")
         }
-        _ if segments.iter().any(|segment| *segment == "vault") => {
-            Cow::Borrowed("/api/v1/vault/*redacted")
-        }
+        _ if segments.contains(&"vault") => Cow::Borrowed("/api/v1/vault/*redacted"),
         ["api", "v1", "push", "vapid-public-key"] => Cow::Borrowed("/api/v1/push/vapid-public-key"),
         ["api", "v1", "topics"] => Cow::Borrowed("/api/v1/topics"),
         ["api", "v1", "topics", "vote"] => Cow::Borrowed("/api/v1/topics/vote"),
@@ -526,15 +524,11 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         ["api", "v1", "pairing", "sessions", _, "messages"] => {
             Cow::Borrowed("/api/v1/pairing/sessions/:session_id/messages")
         }
-        _ if segments.iter().any(|segment| *segment == "pairing") => {
-            Cow::Borrowed("/api/v1/pairing/*redacted")
-        }
+        _ if segments.contains(&"pairing") => Cow::Borrowed("/api/v1/pairing/*redacted"),
         // Unknown paths under this namespace are fail-closed. Routers may percent-decode
         // or normalize segments differently than this logging middleware, so no
         // chain-rpc-shaped miss is allowed to copy attacker-controlled path text to logs.
-        _ if segments.iter().any(|segment| *segment == "chain-rpc") => {
-            Cow::Borrowed("/api/v1/chain-rpc/*redacted")
-        }
+        _ if segments.contains(&"chain-rpc") => Cow::Borrowed("/api/v1/chain-rpc/*redacted"),
         // Never log an unclassified raw path: percent-encoding and case variants can disguise
         // credential-bearing route segments from a literal matcher.
         _ => Cow::Borrowed("/*redacted"),

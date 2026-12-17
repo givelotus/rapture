@@ -30,8 +30,8 @@ import { transactionSetFinancialCompletionReceipt } from './evm-operation-comple
 const saved = JSON.parse(
   readFileSync(
     join(__dirname, 'fixtures/archived-own-move/baseline-lifecycle.json'),
-    'utf8'
-  )
+    'utf8',
+  ),
 )
 const original = saved.originalOperation as EvmNativeOperation
 let location: string
@@ -43,7 +43,7 @@ const input = {
 }
 async function open(
   observeOwnedRecoveryTarget?: EvmTransactionSetPreparerOptions['observeOwnedRecoveryTarget'],
-  overrides: Partial<EvmTransactionSetPreparerOptions> = {}
+  overrides: Partial<EvmTransactionSetPreparerOptions> = {},
 ) {
   journal = new EvmNativeOperationJournal({
     location,
@@ -68,9 +68,9 @@ async function open(
       maxChangeOutputs: 1,
       head: 100,
     }),
-    deriveChange: (index) => {
+    deriveChange: index => {
       const signer = new Wallet(
-        '0x' + (400 + index).toString(16).padStart(64, '0')
+        '0x' + (400 + index).toString(16).padStart(64, '0'),
       )
       return {
         account: signer.address.toLowerCase(),
@@ -113,8 +113,8 @@ beforeEach(async () => {
       value: original.operationId,
     },
     ...original.members
-      .filter((m) => m.observation.state !== 'abandoned')
-      .map((m) => ({
+      .filter(m => m.observation.state !== 'abandoned')
+      .map(m => ({
         type: 'put' as const,
         key: `consumed:${m.source.address}:${
           Transaction.from(m.unsignedTransaction).nonce
@@ -139,7 +139,7 @@ test('same-ID sparse current facts reopen without copying or rewriting immutable
   expect(journal.list()).toHaveLength(1)
   expect(
     journal.get(original.operationId).members[1]!.transactionSet!
-      .inventoryApplied
+      .inventoryApplied,
   ).toBeUndefined()
   expect(journal.canSelect(original.members[1]!.source.address, 1)).toBe(false)
   const capture = journal.beginCapture(original.operationId, 1)
@@ -150,18 +150,18 @@ test('same-ID sparse current facts reopen without copying or rewriting immutable
       evidence.observation,
       evidence.account,
       undefined,
-      journal.get(original.operationId).members[1]
-    )
+      journal.get(original.operationId).members[1],
+    ),
   ).toBe(true)
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    original
+    original,
   )
   await journal.Close()
   await store.close()
   w = await open()
   expect(journal.list()).toHaveLength(1)
   expect(journal.get(original.operationId).members[1]!.observation.state).toBe(
-    'included-success'
+    'included-success',
   )
   expect((await journal.historyPage({ limit: 100 })).operations).toEqual([
     original,
@@ -171,8 +171,8 @@ test('same-ID sparse current facts reopen without copying or rewriting immutable
     journal.checkpointSigned(
       original.operationId,
       1,
-      original.members[0]!.signed!.rawTransaction
-    )
+      original.members[0]!.signed!.rawTransaction,
+    ),
   ).rejects.toThrow()
   expect(journal.get(original.operationId)).toEqual(current)
   await journal.markTransactionSetInventoryApplied(original.operationId, 1)
@@ -180,17 +180,17 @@ test('same-ID sparse current facts reopen without copying or rewriting immutable
   const completed = journal.get(original.operationId)
   await journal.archiveCompleted(
     original.operationId,
-    transactionSetFinancialCompletionReceipt(completed)!
+    transactionSetFinancialCompletionReceipt(completed)!,
   )
   expect(journal.list()).toEqual([])
   expect(
     evmNativeOperationDigest(
-      (await journal.readArchivedOperation(original.operationId))!
-    )
+      (await journal.readArchivedOperation(original.operationId))!,
+    ),
   ).toBe(input.expectedOriginalOperationHash)
   expect(
     (await journal.readOperation(original.operationId))!.members[1]!.observation
-      .state
+      .state,
   ).toBe('included-success')
   await journal.Close()
   await store.close()
@@ -198,7 +198,7 @@ test('same-ID sparse current facts reopen without copying or rewriting immutable
   expect(journal.list()).toEqual([])
   expect(
     (await journal.readOperation(original.operationId))!.members[1]!.observation
-      .state
+      .state,
   ).toBe('included-success')
 })
 
@@ -211,7 +211,7 @@ test('missing source custody is observable and installs no current authority', a
   })
   expect(journal.list()).toEqual([])
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    original
+    original,
   )
 })
 
@@ -221,7 +221,7 @@ test('newer native reservation blocks replay acquisition, and observe-only facts
     await w.coins.put({ ...coin, valueWei: BigInt(coin.valueWei) })
   const source = original.members[1]!.source.address
   const key = saved.retainedInventory.find(
-    (coin: { account: string }) => coin.account === source
+    (coin: { account: string }) => coin.account === source,
   ).privateKey
   await w.coins.put({
     account: source,
@@ -252,15 +252,15 @@ test('newer native reservation blocks replay acquisition, and observe-only facts
     terminalEvidence: [evidence],
   })
   expect(journal.archivedRecoveryAuthority(original.operationId)).toBe(
-    'observe-only'
+    'observe-only',
   )
   await expect(
     w.preparer.recordObservation(
       original.preparationId!.slice('evm-transaction-set:'.length),
       1,
       evidence.observation,
-      evidence.account
-    )
+      evidence.account,
+    ),
   ).rejects.toThrow('conflict')
   expect(w.coins.all()).toEqual(before)
   expect(w.preparer.getOperation('newer')).toEqual(newer)
@@ -271,15 +271,15 @@ test('newer native reservation blocks replay acquisition, and observe-only facts
       { state: 'pending' },
       evidence.account,
       undefined,
-      journal.get(original.operationId).members[1]
-    )
+      journal.get(original.operationId).members[1],
+    ),
   ).rejects.toThrow()
   expect(journal.get(original.operationId)).toEqual(current)
   await journal.Close()
   await store.close()
   await open()
   expect(journal.archivedRecoveryAuthority(original.operationId)).toBe(
-    'observe-only'
+    'observe-only',
   )
   expect(journal.get(newer.operationId)).toEqual(newer)
 })
@@ -298,8 +298,8 @@ test('stale restoration loses to a newer inclusion and noneligible historical fa
       evidence.observation,
       evidence.account,
       undefined,
-      expected
-    )
+      expected,
+    ),
   ).toBe(true)
   const included = journal.get(original.operationId)
   expect(
@@ -308,8 +308,8 @@ test('stale restoration loses to a newer inclusion and noneligible historical fa
       { state: 'pending' },
       evidence.account,
       undefined,
-      expected
-    )
+      expected,
+    ),
   ).toBe(false)
   expect(journal.get(original.operationId)).toEqual(included)
   await expect(
@@ -321,12 +321,12 @@ test('stale restoration loses to a newer inclusion and noneligible historical fa
       },
       evidence.account,
       undefined,
-      journal.get(original.operationId).members[0]
-    )
+      journal.get(original.operationId).members[0],
+    ),
   ).rejects.toThrow('conflict')
   expect(journal.get(original.operationId)).toEqual(included)
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    original
+    original,
   )
 })
 
@@ -338,31 +338,30 @@ test('a committed activation interrupted before inventory checkpoint reopens wit
     .spyOn(w.coins, 'checkpointTransactionSetReservations')
     .mockRejectedValueOnce(new Error('interrupted after sparse commit'))
   await expect(w.preparer.recoverArchivedOwnMoves(input)).rejects.toThrow(
-    'interrupted'
+    'interrupted',
   )
   checkpoint.mockRestore()
-  expect(journal.list().map((row) => row.operationId)).toEqual([
+  expect(journal.list().map(row => row.operationId)).toEqual([
     original.operationId,
   ])
   await journal.Close()
   await store.close()
   w = await open()
   expect(w.preparer.isSourceReserved(original.members[1]!.source.address)).toBe(
-    true
+    true,
   )
   const before = await journal.readArchivedOperation(original.operationId)
   expect((await w.preparer.recoverArchivedOwnMoves(input)).status).toBe(
-    'active'
+    'active',
   )
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    before
+    before,
   )
 })
 
 test('soft background member limits continue every immutable page without skipping or duplicating IDs', async () => {
-  const { transactionSetCancellationReceipt } = await import(
-    './evm-operation-completion'
-  )
+  const { transactionSetCancellationReceipt } =
+    await import('./evm-operation-completion')
   const w = await open()
   for (let n = 2; n <= 5; n++) {
     const key = new Wallet('0x' + (600 + n).toString(16).padStart(64, '0'))
@@ -385,7 +384,7 @@ test('soft background member limits continue every immutable page without skippi
     const row = w.preparer.getOperation(logicalId)!
     await journal.archiveCompleted(
       row.operationId,
-      transactionSetCancellationReceipt(row)
+      transactionSetCancellationReceipt(row),
     )
   }
   const ids: string[] = []
@@ -398,14 +397,14 @@ test('soft background member limits continue every immutable page without skippi
       ...(after ? { after } : {}),
     })
     expect(page.operations.length).toBeLessThanOrEqual(1)
-    ids.push(...page.operations.map((row) => row.operationId))
+    ids.push(...page.operations.map(row => row.operationId))
     after = page.next
   } while (after)
   expect(ids).toEqual(
     Array.from(
       { length: 5 },
-      (_, n) => `evm-native-v1:${(n + 1).toString(16).padStart(16, '0')}`
-    )
+      (_, n) => `evm-native-v1:${(n + 1).toString(16).padStart(16, '0')}`,
+    ),
   )
   expect(journal.list()).toEqual([])
 })
@@ -425,7 +424,7 @@ test('background history validation uses the existing active-input backoff', asy
     delays: number[] = []
   const timerDescriptor = Object.getOwnPropertyDescriptor(
     globalThis,
-    'setTimeout'
+    'setTimeout',
   )!
   Object.defineProperty(globalThis, 'setTimeout', {
     configurable: true,
@@ -459,7 +458,7 @@ test('missing target observer leaves durable projection debt; retry after an inv
   const logical = original.preparationId!.slice('evm-transaction-set:'.length),
     evidence = saved.laterCanonicalEvidence
   const destination = Transaction.from(
-    original.members[1]!.unsignedTransaction
+    original.members[1]!.unsignedTransaction,
   ).to!.toLowerCase()
   await expect(
     w.preparer.recordObservation(
@@ -467,15 +466,13 @@ test('missing target observer leaves durable projection debt; retry after an inv
       1,
       evidence.observation,
       evidence.account,
-      journal.get(original.operationId).members[1]
-    )
+      journal.get(original.operationId).members[1],
+    ),
   ).rejects.toThrow('Archived target observation capability required')
-  expect(w.coins.all().filter((coin) => coin.account === destination)).toEqual(
-    []
-  )
+  expect(w.coins.all().filter(coin => coin.account === destination)).toEqual([])
   expect(
     journal.get(original.operationId).members[1]!.transactionSet!
-      .inventoryApplied
+      .inventoryApplied,
   ).toBeUndefined()
   await journal.Close()
   await store.close()
@@ -497,7 +494,7 @@ test('missing target observer leaves durable projection debt; retry after an inv
   const checkpoint = jest
     .spyOn(journal, 'markTransactionSetInventoryApplied')
     .mockRejectedValueOnce(
-      new Error('interrupted after actual target inventory')
+      new Error('interrupted after actual target inventory'),
     )
   await expect(
     w.preparer.recordObservation(
@@ -505,13 +502,13 @@ test('missing target observer leaves durable projection debt; retry after an inv
       1,
       evidence.observation,
       evidence.account,
-      journal.get(original.operationId).members[1]
-    )
+      journal.get(original.operationId).members[1],
+    ),
   ).rejects.toThrow('interrupted')
   checkpoint.mockRestore()
   expect(
     journal.get(original.operationId).members[1]!.transactionSet!
-      .inventoryApplied
+      .inventoryApplied,
   ).toBeUndefined()
   await journal.Close()
   await store.close()
@@ -521,30 +518,29 @@ test('missing target observer leaves durable projection debt; retry after an inv
     1,
     evidence.observation,
     evidence.account,
-    journal.get(original.operationId).members[1]
+    journal.get(original.operationId).members[1],
   )
   expect(
     journal.get(original.operationId).members[1]!.transactionSet!
-      .inventoryApplied
+      .inventoryApplied,
   ).toBe(true)
   expect(
-    w.coins.liveUnspent().filter((coin) => coin.account === destination)
+    w.coins.liveUnspent().filter(coin => coin.account === destination),
   ).toEqual([expect.objectContaining({ nonce: 3, valueWei: 765432n })])
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    original
+    original,
   )
 })
 
 test('held target RPC owns no source lock or send queue and newer source evidence invalidates the old checkpoint', async () => {
   let reached!: () => void, release!: () => void
-  const started = new Promise<void>((resolve) => {
+  const started = new Promise<void>(resolve => {
       reached = resolve
     }),
-    held = new Promise<void>((resolve) => {
+    held = new Promise<void>(resolve => {
       release = resolve
     })
-  let w: Awaited<ReturnType<typeof open>>
-  w = await open(async (target) => {
+  const w: Awaited<ReturnType<typeof open>> = await open(async target => {
     reached()
     await held
     await w.coins.put({
@@ -567,7 +563,7 @@ test('held target RPC owns no source lock or send queue and newer source evidenc
     1,
     evidence.observation,
     evidence.account,
-    journal.get(original.operationId).members[1]
+    journal.get(original.operationId).members[1],
   )
   await started
   const spare = new Wallet('0x' + (888).toString(16).padStart(64, '0'))
@@ -596,27 +592,27 @@ test('held target RPC owns no source lock or send queue and newer source evidenc
     evidence.observation,
     newerAccount,
     undefined,
-    journal.get(original.operationId).members[1]
+    journal.get(original.operationId).members[1],
   )
   release()
   await pending
   expect(
     journal.get(original.operationId).members[1]!.transactionSet!
-      .inventoryApplied
+      .inventoryApplied,
   ).toBeUndefined()
   expect(journal.get(original.operationId).members[1]!.account).toEqual(
-    newerAccount
+    newerAccount,
   )
   await w.preparer.recordObservation(
     logical,
     1,
     evidence.observation,
     newerAccount,
-    journal.get(original.operationId).members[1]
+    journal.get(original.operationId).members[1],
   )
   expect(
     journal.get(original.operationId).members[1]!.transactionSet!
-      .inventoryApplied
+      .inventoryApplied,
   ).toBe(true)
   expect(w.preparer.getOperation('disjoint-during-target')).toBeDefined()
 })
@@ -625,7 +621,7 @@ test('later consumption uses a separate evidence index only to preserve an exist
   let w: Awaited<ReturnType<typeof open>>
   const observe: NonNullable<
     EvmTransactionSetPreparerOptions['observeOwnedRecoveryTarget']
-  > = async (target) => {
+  > = async target => {
     await w.coins.put({
       account: target.account,
       privateKey: target.privateKey,
@@ -641,7 +637,7 @@ test('later consumption uses a separate evidence index only to preserve an exist
     await w.coins.put({ ...coin, valueWei: BigInt(coin.valueWei) })
   const source = original.members[1]!.source.address
   const key = saved.retainedInventory.find(
-    (coin: { account: string }) => coin.account === source
+    (coin: { account: string }) => coin.account === source,
   ).privateKey
   await w.coins.put({
     account: source,
@@ -669,7 +665,7 @@ test('later consumption uses a separate evidence index only to preserve an exist
     'newer-history-owner',
     0,
     { state: 'missing' },
-    evidence.account
+    evidence.account,
   )
   const logical = original.preparationId!.slice('evm-transaction-set:'.length)
   await w.preparer.recordObservation(
@@ -677,40 +673,42 @@ test('later consumption uses a separate evidence index only to preserve an exist
     1,
     evidence.observation,
     evidence.account,
-    journal.get(original.operationId).members[1]
+    journal.get(original.operationId).members[1],
   )
   await journal.markSyncApplied(original.operationId, 1)
   await journal.archiveCompleted(
     original.operationId,
-    transactionSetFinancialCompletionReceipt(journal.get(original.operationId))!
+    transactionSetFinancialCompletionReceipt(
+      journal.get(original.operationId),
+    )!,
   )
   await journal.Close()
   await store.close()
   const before = level(join(location, 'evm-native-operations-v1'))
   expect(await before.get(`recovery-consumed:${source}:1`)).toBe(
-    original.operationId
+    original.operationId,
   )
   await expect(before.get(`consumed:${source}:1`)).rejects.toMatchObject({
     notFound: true,
   })
   expect(await before.get(`history:${original.operationId}`)).toBe(
-    JSON.stringify(original)
+    JSON.stringify(original),
   )
   expect(await before.get(`completion:${original.operationId}`)).toBe(
-    JSON.stringify(saved.originalCompletion)
+    JSON.stringify(saved.originalCompletion),
   )
   await before.close()
   w = await open(observe)
   await journal.archiveCompleted(
     newer.operationId,
-    transactionSetFinancialCompletionReceipt(journal.get(newer.operationId))!
+    transactionSetFinancialCompletionReceipt(journal.get(newer.operationId))!,
   )
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    original
+    original,
   )
   expect(
     (await journal.readArchivedOperation(newer.operationId))!.members[0]!
-      .observation.state
+      .observation.state,
   ).toBe('missing')
   await expect(
     journal.prepare({
@@ -732,7 +730,7 @@ test('later consumption uses a separate evidence index only to preserve an exist
           }).unsignedSerialized,
         },
       ],
-    })
+    }),
   ).rejects.toThrow('conflict')
 })
 
@@ -750,8 +748,8 @@ test('a later pending RPC cannot replace current inclusion even with a newly acq
       { state: 'pending' },
       pendingAccount,
       undefined,
-      first
-    )
+      first,
+    ),
   ).toBe(true)
   const preRpc = journal.get(original.operationId).members[1]!
   expect(
@@ -760,8 +758,8 @@ test('a later pending RPC cannot replace current inclusion even with a newly acq
       evidence.observation,
       evidence.account,
       undefined,
-      preRpc
-    )
+      preRpc,
+    ),
   ).toBe(true)
   const included = journal.get(original.operationId)
   // The late observer acquires its mutation capture only now; the original pre-RPC member,
@@ -772,24 +770,23 @@ test('a later pending RPC cannot replace current inclusion even with a newly acq
       { state: 'pending' },
       pendingAccount,
       undefined,
-      preRpc
-    )
+      preRpc,
+    ),
   ).toBe(false)
   expect(journal.get(original.operationId)).toEqual(included)
 })
 
 test.each([false, true])(
   'held background history yield does not block disjoint prepare; close=%s rejects the captured read',
-  async (closeRead) => {
-    const { setEventLoopYieldForTesting } = await import(
-      './chain/event-loop-yield'
-    )
+  async closeRead => {
+    const { setEventLoopYieldForTesting } =
+      await import('./chain/event-loop-yield')
     const w = await open()
     let release!: () => void, reached!: () => void
-    const held = new Promise<void>((resolve) => {
+    const held = new Promise<void>(resolve => {
       release = resolve
     })
-    const entered = new Promise<void>((resolve) => {
+    const entered = new Promise<void>(resolve => {
       reached = resolve
     })
     let first = true,
@@ -832,8 +829,8 @@ test.each([false, true])(
       await expect(
         Promise.race([
           prepare.then(() => 'prepared'),
-          new Promise((resolve) => setTimeout(() => resolve('blocked'), 500)),
-        ])
+          new Promise(resolve => setTimeout(() => resolve('blocked'), 500)),
+        ]),
       ).resolves.toBe('prepared')
       const closed = closeRead ? journal.Close() : undefined
       await Promise.resolve()
@@ -844,8 +841,8 @@ test.each([false, true])(
       } else
         expect(
           ((await read) as { operations: EvmNativeOperation[] }).operations.map(
-            (row) => row.operationId
-          )
+            row => row.operationId,
+          ),
         ).toEqual([original.operationId])
     } finally {
       release()
@@ -853,12 +850,12 @@ test.each([false, true])(
       now.mockRestore()
       setEventLoopYieldForTesting(null)
     }
-  }
+  },
 )
 
 test.each(['before-observe', 'after-projection', 'close-during-observe'])(
   'terminal observe-only recovery projects through lifecycle/submission and completion across %s',
-  async (cut) => {
+  async cut => {
     let w = await open()
     for (const coin of saved.retainedInventory)
       await w.coins.put({ ...coin, valueWei: BigInt(coin.valueWei) })
@@ -883,10 +880,10 @@ test.each(['before-observe', 'after-projection', 'close-during-observe'])(
     }
     if (cut === 'before-observe') await reopen()
     let entered!: () => void, release!: () => void
-    const held = new Promise<void>((resolve) => {
+    const held = new Promise<void>(resolve => {
       release = resolve
     })
-    const reached = new Promise<void>((resolve) => {
+    const reached = new Promise<void>(resolve => {
       entered = resolve
     })
     let hold = cut === 'close-during-observe'
@@ -928,7 +925,7 @@ test.each(['before-observe', 'after-projection', 'close-during-observe'])(
       w = await open()
       expect(
         journal.get(original.operationId).members[1]!.transactionSet!
-          .inventoryApplied
+          .inventoryApplied,
       ).not.toBe(true)
     }
     const record = jest.spyOn(w.preparer, 'recordObservation')
@@ -943,19 +940,19 @@ test.each(['before-observe', 'after-projection', 'close-during-observe'])(
     expect(
       w.coins
         .liveUnspent()
-        .some((coin) => coin.account === member.source.address)
+        .some(coin => coin.account === member.source.address),
     ).toBe(false)
     const reports = await submission().reconcileAuthorized()
     expect(reports).toHaveLength(1)
     expect(reports[0]!.status).not.toBe('pending')
-    expect(record.mock.calls.filter((call) => call[1] === 1)).toHaveLength(1)
-    expect(record.mock.calls.find((call) => call[1] === 1)?.slice(2)).toEqual([
+    expect(record.mock.calls.filter(call => call[1] === 1)).toHaveLength(1)
+    expect(record.mock.calls.find(call => call[1] === 1)?.slice(2)).toEqual([
       { state: 'missing' },
       account,
       expect.objectContaining({ account, observation: { state: 'missing' } }),
     ])
     expect(journal.get(original.operationId).members[1]!.account).toEqual(
-      account
+      account,
     )
     if (cut === 'after-projection') await reopen()
     await lifecycle().observe(logical, provider)
@@ -964,14 +961,14 @@ test.each(['before-observe', 'after-projection', 'close-during-observe'])(
     expect(
       w.coins
         .liveUnspent()
-        .find((coin) => coin.account === member.source.address)
+        .find(coin => coin.account === member.source.address),
     ).toMatchObject({
       nonce: account.nonce,
       valueWei: BigInt(account.balanceWei),
       state: 'unspent',
     })
     const completion = transactionSetFinancialCompletionReceipt(
-      journal.get(original.operationId)
+      journal.get(original.operationId),
     )
     expect(completion).toBeDefined()
     await journal.archiveCompleted(original.operationId, completion!)
@@ -979,17 +976,16 @@ test.each(['before-observe', 'after-projection', 'close-during-observe'])(
     expect(await submission().reconcileAuthorized()).toEqual([])
     expect(journal.list()).toEqual([])
     expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-      original
+      original,
     )
     expect(
-      (await journal.readOperation(original.operationId))!.members[1]!.account
+      (await journal.readOperation(original.operationId))!.members[1]!.account,
     ).toEqual(account)
     expect(
-      w.coins
-        .liveUnspent()
-        .find((coin) => coin.account === member.source.address)?.nonce
+      w.coins.liveUnspent().find(coin => coin.account === member.source.address)
+        ?.nonce,
     ).toBe(account.nonce)
-  }
+  },
 )
 
 test('ordinary superseded projection loses to a newer inclusion while its lifecycle RPC is held', async () => {
@@ -1022,13 +1018,13 @@ test('ordinary superseded projection loses to a newer inclusion while its lifecy
   await journal.recordObservation(
     journal.beginCapture(row.operationId, 0),
     { state: 'missing' },
-    account
+    account,
   )
   let entered!: () => void, release!: () => void
-  const reached = new Promise<void>((resolve) => {
+  const reached = new Promise<void>(resolve => {
       entered = resolve
     }),
-    held = new Promise<void>((resolve) => {
+    held = new Promise<void>(resolve => {
       release = resolve
     })
   let first = true
@@ -1072,25 +1068,25 @@ test('ordinary superseded projection loses to a newer inclusion while its lifecy
         transactionIndex: 0,
         feeWei: '1',
       },
-      newer
+      newer,
     )
   } finally {
     release()
   }
   await observing
   expect(journal.get(row.operationId).members[0]!.observation.state).toBe(
-    'included-success'
+    'included-success',
   )
   expect(journal.get(row.operationId).members[0]!.account).toEqual(newer)
   expect(
-    journal.get(row.operationId).members[0]!.transactionSet!.inventoryApplied
+    journal.get(row.operationId).members[0]!.transactionSet!.inventoryApplied,
   ).not.toBe(true)
   expect(rpc.broadcastTransaction).not.toHaveBeenCalled()
 })
 
 test.each([12345n, -12345n])(
   'delayed terminal projection preserves actual newer same-nonce sync balance change %s across restart',
-  async (delta) => {
+  async delta => {
     let w = await open()
     for (const coin of saved.retainedInventory)
       await w.coins.put({ ...coin, valueWei: BigInt(coin.valueWei) })
@@ -1098,7 +1094,7 @@ test.each([12345n, -12345n])(
       account = saved.laterCanonicalEvidence.account,
       address = member.source.address
     const custody = saved.retainedInventory.find(
-      (coin: { account: string }) => coin.account === address
+      (coin: { account: string }) => coin.account === address,
     )!
     let balance = BigInt(account.balanceWei),
       head = account.blockNumber
@@ -1111,7 +1107,7 @@ test.each([12345n, -12345n])(
       getBalance: jest.fn(async (_address: string, at?: number | string) =>
         typeof at === 'number' && at < head
           ? BigInt(account.balanceWei)
-          : balance
+          : balance,
       ),
       broadcastTransaction: jest.fn(),
     }
@@ -1174,33 +1170,33 @@ test.each([12345n, -12345n])(
         operations: () => journal.list(),
       })
       expect((await submission.reconcileAuthorized())[0]!.status).not.toBe(
-        'pending'
+        'pending',
       )
       await lifecycle.observe(
         original.preparationId!.slice('evm-transaction-set:'.length),
-        provider
+        provider,
       )
       expect(w.coins.get(address, account.nonce)).toEqual(fresh)
       expect(journal.get(original.operationId).members[1]!.account).toEqual(
-        account
+        account,
       )
       expect(
         journal.get(original.operationId).members[1]!.transactionSet!
-          .inventoryApplied
+          .inventoryApplied,
       ).toBe(true)
       const before = rpc.getBalance.mock.calls.length
       await sync.refresh()
       expect(rpc.getBalance).toHaveBeenCalledTimes(before)
       expect(
-        w.coins.liveUnspent().find((coin) => coin.account === address)?.valueWei
+        w.coins.liveUnspent().find(coin => coin.account === address)?.valueWei,
       ).toBe(balance)
       const completion = transactionSetFinancialCompletionReceipt(
-        journal.get(original.operationId)
+        journal.get(original.operationId),
       )
       expect(completion).toBeDefined()
       await journal.archiveCompleted(original.operationId, completion!)
       expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-        original
+        original,
       )
       expect(rpc.broadcastTransaction).not.toHaveBeenCalled()
       await sync.stop()
@@ -1213,7 +1209,7 @@ test.each([12345n, -12345n])(
     } finally {
       await sync.stop()
     }
-  }
+  },
 )
 
 test('retained terminal projection with a safely abandoned sibling preserves real-sync funds visibility and rejects premature construction', async () => {
@@ -1254,7 +1250,7 @@ test('retained terminal projection with a safely abandoned sibling preserves rea
     sourceAccounts: [address],
   })
   const row = w.preparer.getOperation(logical)!
-  expect(row.members.map((member) => member.transactionSet!.role)).toEqual([
+  expect(row.members.map(member => member.transactionSet!.role)).toEqual([
     'payment',
     'change',
   ])
@@ -1279,7 +1275,7 @@ test('retained terminal projection with a safely abandoned sibling preserves rea
     })
   try {
     await expect(
-      w.preparer.recordObservation(logical, 0, { state: 'missing' }, account)
+      w.preparer.recordObservation(logical, 0, { state: 'missing' }, account),
     ).rejects.toThrow('cut after terminal commit')
   } finally {
     cut.mockRestore()
@@ -1306,17 +1302,17 @@ test('retained terminal projection with a safely abandoned sibling preserves rea
           provider: takenRpc as unknown as TakenSetProvider,
           operationId: logical,
         })
-      ).abandoned
+      ).abandoned,
     ).toContain(1)
   } finally {
     warning.mockRestore()
   }
   expect(journal.get(row.operationId).members[1]!.exposed).toBe(false)
   expect(
-    journal.get(row.operationId).members[1]!.transactionSet!.inventoryApplied
+    journal.get(row.operationId).members[1]!.transactionSet!.inventoryApplied,
   ).toBe(true)
   expect(
-    journal.get(row.operationId).members[0]!.transactionSet!.inventoryApplied
+    journal.get(row.operationId).members[0]!.transactionSet!.inventoryApplied,
   ).not.toBe(true)
   const rpc = {
     getTransactionReceipt: async () => null,
@@ -1366,17 +1362,17 @@ test('retained terminal projection with a safely abandoned sibling preserves rea
     kdf: () => new Wallet('0x' + (1000).toString(16).padStart(64, '0')).address,
   }
   await expect(w.preparer.constructTransactionSet(request)).rejects.toThrow(
-    EvmTransactionSetInsufficientFundsError
+    EvmTransactionSetInsufficientFundsError,
   )
   expect(w.coins.get(address, 1)).toEqual(fresh)
   expect(journal.get(row.operationId).members[0]!.account).toEqual(account)
   expect(
-    journal.get(row.operationId).members[0]!.transactionSet!.inventoryApplied
+    journal.get(row.operationId).members[0]!.transactionSet!.inventoryApplied,
   ).toBe(true)
 
   expect(w.preparer.getOperation(request.operationId)).toBeUndefined()
   const completion = transactionSetFinancialCompletionReceipt(
-    journal.get(row.operationId)
+    journal.get(row.operationId),
   )
   expect(completion).toBeDefined()
   await journal.archiveCompleted(row.operationId, completion!)
@@ -1387,10 +1383,10 @@ test('retained terminal projection with a safely abandoned sibling preserves rea
   await expect(w.preparer.constructTransactionSet(request)).rejects.toThrow()
   head = 19
   expect(
-    (await w.preparer.constructTransactionSet(request)).bundle.length
+    (await w.preparer.constructTransactionSet(request)).bundle.length,
   ).toBeGreaterThan(0)
   expect(rpc.broadcastTransaction).not.toHaveBeenCalled()
   expect(await journal.readArchivedOperation(original.operationId)).toEqual(
-    original
+    original,
   )
 })

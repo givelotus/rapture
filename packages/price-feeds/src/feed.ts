@@ -255,8 +255,7 @@ export function parseOracleFeed(value: unknown): OracleFeed | undefined {
  * the electricity window), a few kilobytes. A range is asked for only by a chart.
  */
 export type FeedRequest =
-  | { latest: true }
-  | { since: number; until: number; step: number }
+  { latest: true } | { since: number; until: number; step: number }
 
 export const ORACLE_FEED_PATH = '/api/v1/oracle/feed'
 

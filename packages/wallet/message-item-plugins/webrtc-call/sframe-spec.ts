@@ -51,10 +51,7 @@ export interface SFrameHeaderResult {
 }
 
 export type SFrameEpochTransitionReason =
-  | 'initial'
-  | 'member_joined'
-  | 'member_left'
-  | 'key_rotation'
+  'initial' | 'member_joined' | 'member_left' | 'key_rotation'
 
 export interface VerifySFrameEpochTransitionParams {
   currentEpoch: number
@@ -71,7 +68,9 @@ export interface SFrameEpochTransitionValidation {
   reason?: string
 }
 
-function normalizeSecretBytes(secret: Uint8Array | string | undefined): Uint8Array {
+function normalizeSecretBytes(
+  secret: Uint8Array | string | undefined,
+): Uint8Array {
   if (secret instanceof Uint8Array) {
     if (secret.byteLength < 16) {
       throw new RangeError('SFrame epoch secret must be at least 16 bytes')
@@ -122,7 +121,9 @@ export function deriveSFrameEpochKey(
     params.epoch < 0 ||
     params.epoch > SFRAME_MAX_EPOCH
   ) {
-    throw new RangeError(`SFrame epoch must be an integer 0..${SFRAME_MAX_EPOCH}`)
+    throw new RangeError(
+      `SFrame epoch must be an integer 0..${SFRAME_MAX_EPOCH}`,
+    )
   }
   const senderAddress = params.senderAddress?.trim()
   if (!senderAddress) {
@@ -175,13 +176,7 @@ export function deriveSFrameEpochKey(
     baseKeyInfo,
     SFRAME_AES_GCM_KEY_BYTES,
   )
-  const salt = hkdf(
-    sha256,
-    secretBytes,
-    hkdfSalt,
-    saltInfo,
-    SFRAME_SALT_BYTES,
-  )
+  const salt = hkdf(sha256, secretBytes, hkdfSalt, saltInfo, SFRAME_SALT_BYTES)
 
   return {
     callId,
@@ -217,7 +212,9 @@ export function buildSFrameHeader(
     params.epoch < 0 ||
     params.epoch > SFRAME_MAX_EPOCH
   ) {
-    throw new RangeError(`SFrame epoch must be an integer 0..${SFRAME_MAX_EPOCH}`)
+    throw new RangeError(
+      `SFrame epoch must be an integer 0..${SFRAME_MAX_EPOCH}`,
+    )
   }
 
   const keyId =
@@ -333,7 +330,11 @@ export function verifySFrameEpochTransition(
   const nextHash =
     params.nextSecretHash ?? hashSecretIfProvided(params.nextEpochSecret)
 
-  if (prevHash !== undefined && nextHash !== undefined && prevHash === nextHash) {
+  if (
+    prevHash !== undefined &&
+    nextHash !== undefined &&
+    prevHash === nextHash
+  ) {
     return { valid: false, reason: 'epoch_secret_not_rotated' }
   }
 

@@ -865,12 +865,7 @@ export default defineComponent({
     // (signed-out: no tabs rendered) the list is just content, so no dangling aria-labelledby.
     panelAttrs(
       name:
-        | 'settings'
-        | 'chats'
-        | 'contacts'
-        | 'wallet'
-        | 'dapp-bridge'
-        | 'forum',
+        'settings' | 'chats' | 'contacts' | 'wallet' | 'dapp-bridge' | 'forum',
     ) {
       if (!this.$status.setup) return {}
       return {
@@ -953,9 +948,9 @@ export default defineComponent({
         typeof window !== 'undefined' &&
         Boolean(
           window.location?.search?.includes('extMode=') ||
-            /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
-              window.location?.protocol || '',
-            ),
+          /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
+            window.location?.protocol || '',
+          ),
         )
       )
     },
@@ -985,7 +980,9 @@ export default defineComponent({
   border-radius: 0;
   margin: 0;
   min-height: 38px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .topic-avatar-section {

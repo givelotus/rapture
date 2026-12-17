@@ -1,6 +1,13 @@
-import { createCooperativeBatchYielder, isUserActivelyTyping, setEventLoopYieldForTesting } from './event-loop-yield'
+import {
+  createCooperativeBatchYielder,
+  isUserActivelyTyping,
+  setEventLoopYieldForTesting,
+} from './event-loop-yield'
 
-afterEach(() => { setEventLoopYieldForTesting(null); jest.restoreAllMocks() })
+afterEach(() => {
+  setEventLoopYieldForTesting(null)
+  jest.restoreAllMocks()
+})
 
 it('avoids timers for cheap foreground work while retaining the background batch policy', async () => {
   jest.spyOn(performance, 'now').mockReturnValue(0)
@@ -19,20 +26,34 @@ it('foreground typing yields a real host turn without the background typing dela
   const originalTimer = globalThis.setTimeout
   const delays: Array<number | undefined> = []
   const events = new EventTarget()
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: events })
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: events,
+  })
   try {
     isUserActivelyTyping()
     events.dispatchEvent(new Event('keydown'))
     expect(isUserActivelyTyping()).toBe(true)
     // A jest spy is deliberately treated as a fake timer by the production helper.
     // This plain forwarding wrapper records delays while retaining real host turns.
-    globalThis.setTimeout = ((handler: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+    globalThis.setTimeout = ((
+      handler: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
       delays.push(delay)
       return originalTimer(handler, delay, ...args)
     }) as typeof setTimeout
     let hostRan = false
-    const host = new Promise<void>(resolve => setTimeout(() => { hostRan = true; resolve() }, 0))
-    const foreground = createCooperativeBatchYielder(64, 8, { foreground: true })
+    const host = new Promise<void>(resolve =>
+      setTimeout(() => {
+        hostRan = true
+        resolve()
+      }, 0),
+    )
+    const foreground = createCooperativeBatchYielder(64, 8, {
+      foreground: true,
+    })
     await foreground.maybeYield(true)
     expect(hostRan).toBe(true)
     expect(delays.at(-1)).toBe(0)

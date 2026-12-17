@@ -11,12 +11,12 @@ import {
 
 export function initRecipientAssetPaymentPlugin(
   registry: MessageItemRegistry,
-  capabilities: MessageItemPluginCapabilities
+  capabilities: MessageItemPluginCapabilities,
 ): void {
   requirePluginCapabilities('stealth-asset', capabilities)
   registry.register<RecipientAssetPaymentItem>({
     type: 'stealth-asset',
-    hydrate: (raw) => raw,
+    hydrate: raw => raw,
     previewText: () => 'Stealth payment',
     encode: encodeRecipientAssetPaymentItem,
     decode: decodeRecipientAssetPaymentItem,

@@ -5,7 +5,6 @@ import type {
   Message as MessageMsg,
   MessagePage as MessagePageMsg,
   MessageSet as MessageSetMsg,
-  Profile as ProfileMsg,
   PayloadEntry,
 } from './relay_pb'
 const { Payload, Message, MessagePage, MessageSet, Profile } = __pb_relay_pb
@@ -79,7 +78,11 @@ import type { Payment } from '../bip70/paymentrequest_pb'
 import WebSocket from 'isomorphic-ws'
 import { MessageStore } from './storage/storage'
 import { Wallet, type WalletTransaction } from '../legacy-wallet'
-import { Utxo, utxoPrivateKeyFromSecret, type UtxoPrivateKey } from '../types/utxo'
+import {
+  Utxo,
+  utxoPrivateKeyFromSecret,
+  type UtxoPrivateKey,
+} from '../types/utxo'
 import { pAll } from './pAll'
 import {
   routeWalletSyncItem,
@@ -574,7 +577,7 @@ export class RelayClient extends ReadOnlyRelayClient {
                   txId: transaction.txid,
                   satoshis: transaction.outputs[vout].satoshis,
                   outputIndex: vout,
-                } as UIStampOutput),
+                }) as UIStampOutput,
             )
           })
           .flat(1),
@@ -814,7 +817,11 @@ export class RelayClient extends ReadOnlyRelayClient {
         continue
       }
 
-      if (kind === 'wallet-sync' || kind === 'payment-transfer' || kind === 'text') {
+      if (
+        kind === 'wallet-sync' ||
+        kind === 'payment-transfer' ||
+        kind === 'text'
+      ) {
         try {
           const entryData = entry.getBody()
           const rawText =
@@ -827,7 +834,8 @@ export class RelayClient extends ReadOnlyRelayClient {
             for (const item of syncItems) {
               if (
                 item &&
-                (item.type === 'wallet-sync' || item.type === 'payment-transfer')
+                (item.type === 'wallet-sync' ||
+                  item.type === 'payment-transfer')
               ) {
                 const resolver = this.walletResolver ?? {
                   getWalletForChain: () => this.wallet,

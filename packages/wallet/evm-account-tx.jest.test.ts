@@ -47,7 +47,7 @@ function makeStubProvider(
     staticNetwork: true,
     cacheTimeout: -1,
   })
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   ;(provider as any)._perform = perform
   return provider
 }
@@ -212,7 +212,6 @@ describe('MonadAccountTxSigner', () => {
           httpClient: makeMockHttpClient(),
         })
         await expect(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           signer.buildAndSignCall(RECIPIENT, 0n, data as any, {
             nonce: 0,
             gasLimit: 21000n,
@@ -239,15 +238,10 @@ describe('MonadAccountTxSigner', () => {
         httpClient: makeMockHttpClient(),
       })
       const commitment = '0x' + 'ff'.repeat(38) // 38 bytes
-      const signed = await signer.buildAndSignCall(
-        RECIPIENT,
-        1n,
-        commitment,
-        {
-          maxFeePerGas: 1_000_000_000n,
-          maxPriorityFeePerGas: 1_000_000_000n,
-        },
-      )
+      const signed = await signer.buildAndSignCall(RECIPIENT, 1n, commitment, {
+        maxFeePerGas: 1_000_000_000n,
+        maxPriorityFeePerGas: 1_000_000_000n,
+      })
       // 21000n base + 38 * 16n + 10000n = 31608n
       expect(signed.gasLimit).toBe(31608n)
       expect(signed.data).toBe(commitment)
@@ -266,15 +260,10 @@ describe('MonadAccountTxSigner', () => {
         httpClient: makeMockHttpClient(),
       })
       await expect(
-        signer.buildAndSignCall(
-          RECIPIENT,
-          1n,
-          '0x1234',
-          {
-            maxFeePerGas: 1_000_000_000n,
-            maxPriorityFeePerGas: 1_000_000_000n,
-          },
-        ),
+        signer.buildAndSignCall(RECIPIENT, 1n, '0x1234', {
+          maxFeePerGas: 1_000_000_000n,
+          maxPriorityFeePerGas: 1_000_000_000n,
+        }),
       ).rejects.toThrow('network timeout')
     })
 

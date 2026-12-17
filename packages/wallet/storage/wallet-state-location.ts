@@ -43,9 +43,12 @@ export function walletStateLocation(params: {
   readonly owner: string
 }): string {
   const { base, chainIdentifier, owner } = params
-  if (base.trim().length === 0) throw new Error('Wallet state base must not be empty')
+  if (base.trim().length === 0)
+    throw new Error('Wallet state base must not be empty')
   if (getChainRegistryEntry(chainIdentifier)?.id !== chainIdentifier)
-    throw new Error(`Wallet state requires a canonical network, not ${JSON.stringify(chainIdentifier)}`)
+    throw new Error(
+      `Wallet state requires a canonical network, not ${JSON.stringify(chainIdentifier)}`,
+    )
   if (!/^[0-9a-z]+(?:-[0-9a-z]+)*$/i.test(owner))
     throw new Error('Wallet state owner must be a plain name')
   return `${base}-${chainIdentifier}-${owner}`
@@ -97,8 +100,7 @@ export async function findEarlierWalletState(
       )
     }
     // Keep Node's filesystem module outside browser bundles.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { existsSync } = require('fs') as typeof import('fs')
+    const { existsSync } = await import('fs')
     return locations.filter(location => existsSync(location))
   } catch {
     return []
@@ -151,10 +153,8 @@ export async function findWalletStateNetworks(
     }
     if (globals.window !== undefined) return undefined
     // Keep Node's filesystem modules outside browser bundles.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { existsSync, readdirSync } = require('fs') as typeof import('fs')
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { basename, dirname } = require('path') as typeof import('path')
+    const { existsSync, readdirSync } = await import('fs')
+    const { basename, dirname } = await import('path')
     const directory = dirname(base)
     if (!existsSync(directory)) return new Set()
     return present(readdirSync(directory), basename(base))

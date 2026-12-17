@@ -275,7 +275,7 @@ export async function fetchSwapTokenBalances(
       decimals: decoded[i].decimals,
       amount: native
         ? lamports
-        : decodeTokenAccount(tokenAccounts[i])?.amount ?? 0n,
+        : (decodeTokenAccount(tokenAccounts[i])?.amount ?? 0n),
       native,
     }
   })

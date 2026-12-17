@@ -1,18 +1,14 @@
 const path = require('path')
 const fs = require('fs')
-const crypto = require('crypto')
+const { createHash } = require('crypto')
 const esbuild = require('esbuild')
 const root = path.resolve(__dirname, '../../..')
 const packageRoot = path.resolve(__dirname, '..')
-const corpus = require(path.join(
-  root,
-  'docs/protocol/cbor/vectors/directory-admission.json',
-))
-const source = fs.readFileSync(path.join(root, corpus.source.path))
-if (
-  crypto.createHash('sha256').update(source).digest('hex') !==
-  corpus.source.sha256
+const corpus = require(
+  path.join(root, 'docs/protocol/cbor/vectors/directory-admission.json'),
 )
+const source = fs.readFileSync(path.join(root, corpus.source.path))
+if (createHash('sha256').update(source).digest('hex') !== corpus.source.sha256)
   throw new Error('published directory vector SHA-256 mismatch')
 async function build(kind) {
   return esbuild.build({

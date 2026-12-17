@@ -55,7 +55,10 @@ function encodeKeyRecord(record: Record<number, string>): Map<number, string> {
   return map
 }
 
-function decodeKeyRecord(raw: FrankValue, field: string): Record<number, string> {
+function decodeKeyRecord(
+  raw: FrankValue,
+  field: string,
+): Record<number, string> {
   if (!(raw instanceof Map)) {
     throw new TypeError(`Expected CBOR map for ${field}`)
   }
@@ -70,7 +73,9 @@ function decodeKeyRecord(raw: FrankValue, field: string): Record<number, string>
   return out
 }
 
-function encodeMentalPokerMap(payload: MentalPokerPayload): Map<number, Encodable> {
+function encodeMentalPokerMap(
+  payload: MentalPokerPayload,
+): Map<number, Encodable> {
   const map = new Map<number, Encodable>([
     [CBOR_KEY_SCHEMA_VERSION, payload.schemaVersion ?? 1],
     [CBOR_KEY_HAND_ID, payload.handId],
@@ -114,17 +119,23 @@ function encodeMentalPokerMap(payload: MentalPokerPayload): Map<number, Encodabl
 
 function decodeMentalPokerMap(decoded: FrankValue): MentalPokerPayload {
   if (!(decoded instanceof Map)) {
-    throw new TypeError('Expected canonical CBOR map for mental-poker-v1 payload')
+    throw new TypeError(
+      'Expected canonical CBOR map for mental-poker-v1 payload',
+    )
   }
   for (const key of decoded.keys()) {
     if (typeof key !== 'bigint' || key < 0n || key > 13n) {
-      throw new TypeError(`Unexpected CBOR key in mental-poker-v1: ${String(key)}`)
+      throw new TypeError(
+        `Unexpected CBOR key in mental-poker-v1: ${String(key)}`,
+      )
     }
   }
 
   const rawSchemaVersion = decoded.get(BigInt(CBOR_KEY_SCHEMA_VERSION))
   if (rawSchemaVersion !== undefined && rawSchemaVersion !== 1n) {
-    throw new TypeError(`Unsupported mental-poker-v1 schemaVersion: ${String(rawSchemaVersion)}`)
+    throw new TypeError(
+      `Unsupported mental-poker-v1 schemaVersion: ${String(rawSchemaVersion)}`,
+    )
   }
 
   const candidate: Record<string, unknown> = {
@@ -179,7 +190,9 @@ function decodeMentalPokerMap(decoded: FrankValue): MentalPokerPayload {
   return readMentalPokerPayload(candidate)
 }
 
-export function encodeMentalPokerPayload(payload: MentalPokerPayload): Uint8Array {
+export function encodeMentalPokerPayload(
+  payload: MentalPokerPayload,
+): Uint8Array {
   const validated = readMentalPokerPayload(payload)
   return encodeCanonical(encodeMentalPokerMap(validated))
 }
@@ -189,7 +202,9 @@ export function decodeMentalPokerPayload(
   context?: MessageItemDecodeContext,
 ): MentalPokerPayload {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
-    throw new TypeError('Expected non-empty Uint8Array for mental-poker-v1 payload')
+    throw new TypeError(
+      'Expected non-empty Uint8Array for mental-poker-v1 payload',
+    )
   }
   const budget = context?.budget ?? standaloneItemBudget()
   const decoded = budget.decodeCbor(bytes, MENTAL_POKER_PLUGIN_ID)
@@ -253,7 +268,8 @@ function unwrapPayload(
 }
 
 export interface MentalPokerItemPluginContract
-  extends ApplicationItemPlugin<MentalPokerPayload>,
+  extends
+    ApplicationItemPlugin<MentalPokerPayload>,
     Omit<
       MessageItemPlugin<ApplicationMessageItem, MentalPokerPayload>,
       'encode' | 'decode' | 'previewText' | 'hydrate'
@@ -269,9 +285,7 @@ export interface MentalPokerItemPluginContract
     bytes: Uint8Array,
     context?: MessageItemDecodeContext,
   ): MentalPokerPayload
-  hydrate(
-    raw: ApplicationMessageItem | MentalPokerPayload,
-  ): MentalPokerPayload
+  hydrate(raw: ApplicationMessageItem | MentalPokerPayload): MentalPokerPayload
 }
 
 export const mentalPokerPlugin: MentalPokerItemPluginContract = {
@@ -279,7 +293,9 @@ export const mentalPokerPlugin: MentalPokerItemPluginContract = {
   type: MENTAL_POKER_PLUGIN_ID,
   itemType: MENTAL_POKER_ITEM_TYPE,
   read: readMentalPokerPayload,
-  hydrate(raw: ApplicationMessageItem | MentalPokerPayload): MentalPokerPayload {
+  hydrate(
+    raw: ApplicationMessageItem | MentalPokerPayload,
+  ): MentalPokerPayload {
     return unwrapPayload(raw)
   },
   buildSummary(input: MentalPokerPayload | ApplicationMessageItem): string {

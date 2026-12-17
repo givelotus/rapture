@@ -229,7 +229,11 @@ async function fixture(valueWei = 1700000n) {
     ])
     return {
       data: encodeFrame(
-        { typeId: TYPE_FORUM_OPERATION_STATUS, schemaVersion: 1, minReaderVersion: 1 },
+        {
+          typeId: TYPE_FORUM_OPERATION_STATUS,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
         payload as never,
       ),
       headers: { 'content-type': 'application/cbor' },
@@ -291,7 +295,7 @@ test('public post writes a schema2 post submission with all burns, parent and ex
       method: 'put',
       headers: {
         'Content-Type': 'application/cbor',
-        Accept: 'application/cbor',
+        'Accept': 'application/cbor',
       },
     })
     expect(f.bundle.topicOperationJournal.getAll()).toEqual([])

@@ -42,12 +42,14 @@ describe('TransactionDialog', () => {
     const txHash = 'ab'.repeat(32)
     const wrapper = mount(TransactionDialog, {
       props: {
-        stampPayments: [{
-          txHash,
-          network: 'lotus-testnet',
-          destinationAddress: 'txpi1recipient',
-          valueWei: 50_000n,
-        }],
+        stampPayments: [
+          {
+            txHash,
+            network: 'lotus-testnet',
+            destinationAddress: 'txpi1recipient',
+            valueWei: 50_000n,
+          },
+        ],
       },
       global: {
         mocks: { $t: translator(enUS) },
@@ -56,7 +58,13 @@ describe('TransactionDialog', () => {
     })
     expect(wrapper.get('.stamp-summary-card').text()).toContain('0.05 tXPI')
     expect(wrapper.text().match(/0\.05 tXPI/g)).toHaveLength(2)
-    expect(wrapper.get(`a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`).text()).toBe(txHash)
+    expect(
+      wrapper
+        .get(
+          `a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`,
+        )
+        .text(),
+    ).toBe(txHash)
   })
 
   it('renders external explorer link when explorer is available', () => {

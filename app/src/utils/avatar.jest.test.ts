@@ -2,7 +2,6 @@
 import { png as sourcePng } from './image-data-uri.fixtures'
 import {
   MAX_AVATAR_BYTES,
-  MAX_AVATAR_DIMENSION,
   isAvatarTooLarge,
   calculateTargetDimensions,
   resizeImageToCanvas,
@@ -166,7 +165,7 @@ describe('avatar resizing and compression utilities', () => {
         fillStyle: '',
       })) as any
 
-      const mockToDataUrl = jest.fn((format: string) => {
+      const mockToDataUrl = jest.fn((_format: string) => {
         return 'data:image/webp;base64,' + 'M'.repeat(1500)
       })
       HTMLCanvasElement.prototype.toDataURL = mockToDataUrl

@@ -190,8 +190,7 @@ export default defineComponent({
       // myDrawerOpen watcher not to also restore for that same close.
       pendingRestore: null as { opener: HTMLElement | null } | null,
       pendingRestoreTimer: undefined as
-        | ReturnType<typeof setTimeout>
-        | undefined,
+        ReturnType<typeof setTimeout> | undefined,
       viewportSyncTimers: [] as ReturnType<typeof setTimeout>[],
       ownedClose: false,
       // Background layout children this component marked `inert` for the open overlay; only these
@@ -606,8 +605,7 @@ export default defineComponent({
     isExtensionPopup(): boolean {
       const routeQueryMode = (
         this.$router?.currentRoute?.value?.query as
-          | Record<string, unknown>
-          | undefined
+          Record<string, unknown> | undefined
       )?.extMode
       if (
         routeQueryMode === 'popup' ||

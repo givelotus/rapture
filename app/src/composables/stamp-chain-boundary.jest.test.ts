@@ -23,7 +23,10 @@ function walkSourceFiles(dir: string, out: string[] = []): string[] {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walkSourceFiles(full, out)
-    } else if (entry.isFile() && SOURCE_EXTENSIONS.has(path.extname(entry.name))) {
+    } else if (
+      entry.isFile() &&
+      SOURCE_EXTENSIONS.has(path.extname(entry.name))
+    ) {
       out.push(full)
     }
   }
@@ -43,7 +46,10 @@ describe('Stamp Chain Unification boundary guard', () => {
     const forbidden = [
       { label: 'isLotusStamp', pattern: /\bisLotusStamp\b/ },
       { label: 'useStampCurrency', pattern: /\buseStampCurrency\b/ },
-      { label: 'StampCurrencyDescriptor', pattern: /\bStampCurrencyDescriptor\b/ },
+      {
+        label: 'StampCurrencyDescriptor',
+        pattern: /\bStampCurrencyDescriptor\b/,
+      },
     ]
     const violations: string[] = []
 
@@ -92,7 +98,10 @@ describe('Stamp Chain Unification boundary guard', () => {
   it('flipping QCLI_FRANK_BASE_CHAIN / setStampChainId between lotus-testnet, lotus-mainnet, and monad-testnet yields valid ChainAdapters with distinct metadata', () => {
     const cases: ReadonlyArray<{
       readonly chainId: ChainId
-      readonly messaging: { readonly chainIdentifier: string; readonly isTestnet: boolean }
+      readonly messaging: {
+        readonly chainIdentifier: string
+        readonly isTestnet: boolean
+      }
       readonly expectedUnit: string
       readonly expectedDecimals: number
       readonly expectedDisplayName: string
@@ -150,9 +159,9 @@ describe('Stamp Chain Unification boundary guard', () => {
       expect(adapter.fromDisplayAmount('1')).toBe(
         10n ** BigInt(entry.expectedDecimals),
       )
-      expect(adapter.toDisplayAmount(10n ** BigInt(entry.expectedDecimals))).toBe(
-        '1',
-      )
+      expect(
+        adapter.toDisplayAmount(10n ** BigInt(entry.expectedDecimals)),
+      ).toBe('1')
       return adapter
     })
 

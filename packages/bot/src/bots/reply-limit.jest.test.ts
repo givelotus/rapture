@@ -7,8 +7,8 @@ import {
   DEFAULT_MAX_REPLIES_PER_PEER,
   GAME_MAX_REPLIES_PER_PEER,
   type FrankBotDefinition,
-} from "@frank/bot-framework";
-import { BOT_ROLE_GAME } from "@frank/codec";
+} from '@frank/bot-framework'
+import { BOT_ROLE_GAME } from '@frank/codec'
 import {
   BlackjackDealerBot,
   ChatRoomBot,
@@ -18,7 +18,7 @@ import {
   RpsBot,
   SatoshiDiceBot,
   VendorBot,
-} from "./index";
+} from './index'
 
 const bots: FrankBotDefinition[] = [
   new BlackjackDealerBot(),
@@ -27,17 +27,17 @@ const bots: FrankBotDefinition[] = [
   new RaffleBot(),
   new ChatRoomBot(),
   new FaucetBot(),
-  new QwenBot({ config: { mode: "stub" } }),
+  new QwenBot({ config: { mode: 'stub' } }),
   new VendorBot({ catalogItems: [] }),
-];
+]
 
-describe("reply budget per peer declared by each bot", () => {
-  it("is the game budget of 300 an hour for every game bot, and the default of 20 for the rest", () => {
-    expect(DEFAULT_MAX_REPLIES_PER_PEER).toBe(20);
-    expect(GAME_MAX_REPLIES_PER_PEER).toBe(300);
+describe('reply budget per peer declared by each bot', () => {
+  it('is the game budget of 300 an hour for every game bot, and the default of 20 for the rest', () => {
+    expect(DEFAULT_MAX_REPLIES_PER_PEER).toBe(20)
+    expect(GAME_MAX_REPLIES_PER_PEER).toBe(300)
     const declared = Object.fromEntries(
-      bots.map((bot) => [bot.id, bot.maxRepliesPerPeer])
-    );
+      bots.map(bot => [bot.id, bot.maxRepliesPerPeer]),
+    )
     expect(declared).toEqual({
       blackjack: 300,
       rps: 300,
@@ -47,10 +47,10 @@ describe("reply budget per peer declared by each bot", () => {
       faucet: undefined,
       qwen: undefined,
       vendor: undefined,
-    });
+    })
     for (const bot of bots)
       expect(bot.maxRepliesPerPeer !== undefined).toBe(
-        bot.getProfile().botRole === BOT_ROLE_GAME
-      );
-  });
-});
+        bot.getProfile().botRole === BOT_ROLE_GAME,
+      )
+  })
+})

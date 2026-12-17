@@ -28,17 +28,11 @@ import {
   computeSettlementPayout,
 } from '../message-item-plugins/blackjack/escrow'
 import {
-  buildAccept,
   buildBet,
   buildChallenge,
   dealerStep,
-  handView,
-  playerMoves,
   playerStep,
   seedFromBytes,
-  type HandItem,
-  type HandRole,
-  type HandState,
 } from '../message-item-plugins/blackjack/hand'
 import { Transaction } from 'ethers'
 
@@ -64,14 +58,21 @@ jest.mock('../message-item-plugins/blackjack/entropy', () => {
 })
 
 function deckStarting(...first: number[]): number[] {
-  return [...first, ...Array.from({ length: 52 }, (_, i) => i).filter(c => !first.includes(c))]
+  return [
+    ...first,
+    ...Array.from({ length: 52 }, (_, i) => i).filter(c => !first.includes(c)),
+  ]
 }
 
 const RESERVE = 10n ** 16n
 let games = 0
 let seedCounter = 0
 const freshSeed = () =>
-  seedFromBytes(new Uint8Array(32).fill(0).map((_, i) => (i === 0 ? ++seedCounter : i * 7) & 255))
+  seedFromBytes(
+    new Uint8Array(32)
+      .fill(0)
+      .map((_, i) => (i === 0 ? ++seedCounter : i * 7) & 255),
+  )
 
 describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
   jest.setTimeout(60_000)
@@ -123,24 +124,36 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     expect(escrowAddress).toBe(dealerEscrow.getEscrowAddress())
 
     // --- Phase 2: Escrow Funding on Chain ---
-    const playerReceiveAddress = (await playerSeat.wallet.getReceiveAddress()).raw
-    const dealerReceiveAddress = (await dealerSeat.wallet.getReceiveAddress()).raw
+    const playerReceiveAddress = (await playerSeat.wallet.getReceiveAddress())
+      .raw
+    const dealerReceiveAddress = (await dealerSeat.wallet.getReceiveAddress())
+      .raw
 
     const funding = computeEscrowFunding(WAGER)
     // Transfer player deposit into escrowAddress
     const playerBalBefore = await playerSeat.wallet.getBalance()
-    mockBalances.set(playerReceiveAddress.toLowerCase(), playerBalBefore - funding.playerDepositWei)
+    mockBalances.set(
+      playerReceiveAddress.toLowerCase(),
+      playerBalBefore - funding.playerDepositWei,
+    )
     mockBalances.set(escrowAddress.toLowerCase(), funding.playerDepositWei)
 
     // Transfer dealer cover into escrowAddress
-    const dealerBalBefore = mockBalances.get(dealerReceiveAddress.toLowerCase()) ?? START_BALANCE
-    mockBalances.set(dealerReceiveAddress.toLowerCase(), dealerBalBefore - funding.dealerCoverWei)
+    const dealerBalBefore =
+      mockBalances.get(dealerReceiveAddress.toLowerCase()) ?? START_BALANCE
+    mockBalances.set(
+      dealerReceiveAddress.toLowerCase(),
+      dealerBalBefore - funding.dealerCoverWei,
+    )
     mockBalances.set(
       escrowAddress.toLowerCase(),
-      (mockBalances.get(escrowAddress.toLowerCase()) ?? 0n) + funding.dealerCoverWei,
+      (mockBalances.get(escrowAddress.toLowerCase()) ?? 0n) +
+        funding.dealerCoverWei,
     )
 
-    expect(mockBalances.get(escrowAddress.toLowerCase())).toBe(funding.totalEscrowWei)
+    expect(mockBalances.get(escrowAddress.toLowerCase())).toBe(
+      funding.totalEscrowWei,
+    )
 
     // --- Phase 3: Play Hand via Shared Entropy ---
     const dealerSeed = freshSeed()
@@ -193,7 +206,7 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     expect(payout.playerPayoutWei).toBe(WAGER * 2n)
 
     // Both parties construct the settlement transaction paying the player from escrowAddress
-    const settlementTx = playerEscrow.createSettlementTx({
+    playerEscrow.createSettlementTx({
       to: playerReceiveAddress,
       valueWei: payout.playerPayoutWei,
       nonce: 0,
@@ -221,7 +234,8 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
 
     // --- Phase 5: Broadcast to Chain & Verify On-Chain Settlement ---
     // Submit raw signed transaction through the wallet's Monad HTTP client
-    const txHash = await playerSeat.wallet.httpClient.submitRawTransaction(rawSignedTx)
+    const txHash =
+      await playerSeat.wallet.httpClient.submitRawTransaction(rawSignedTx)
 
     expect(txHash).toMatch(/^0x[a-fA-F0-9]{64}$/)
 
@@ -234,8 +248,11 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     const playerBalAfter = await playerSeat.wallet.getBalance()
     expect(playerBalAfter).toBeGreaterThan(playerBalBefore)
     expect(playerBalAfter).toBeLessThanOrEqual(
-      playerBalBefore - funding.playerDepositWei + payout.playerPayoutWei
-        + playerSeat.totalReceived() - playerSeat.paid.reduce((sum, value) => sum + value, 0n),
+      playerBalBefore -
+        funding.playerDepositWei +
+        payout.playerPayoutWei +
+        playerSeat.totalReceived() -
+        playerSeat.paid.reduce((sum, value) => sum + value, 0n),
     )
 
     // Verify decoded transaction fields from broadcast
@@ -250,7 +267,6 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     mockScriptedDeck = deckStarting(9, 35, 6, 22)
 
     const gameId = (++games).toString(16).padStart(32, '0')
-    const playerSeat = alice
     const dealerSeat = bob
 
     const playerEscrow = new BlackjackEscrowParty({
@@ -278,10 +294,12 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
 
     const escrowAddress = playerEscrow.getEscrowAddress()
     const funding = computeEscrowFunding(WAGER)
-    const dealerReceiveAddress = (await dealerSeat.wallet.getReceiveAddress()).raw
+    const dealerReceiveAddress = (await dealerSeat.wallet.getReceiveAddress())
+      .raw
 
     mockBalances.set(escrowAddress.toLowerCase(), funding.totalEscrowWei)
-    const dealerBalBefore = mockBalances.get(dealerReceiveAddress.toLowerCase()) ?? START_BALANCE
+    const dealerBalBefore =
+      mockBalances.get(dealerReceiveAddress.toLowerCase()) ?? START_BALANCE
 
     const payout = computeSettlementPayout({
       outcome: 'dealer_win',
@@ -314,11 +332,14 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     }
 
     const rawSignedTx = playerEscrow.getSignedRawTx()
-    const txHash = await dealerSeat.wallet.httpClient.submitRawTransaction(rawSignedTx)
+    const txHash =
+      await dealerSeat.wallet.httpClient.submitRawTransaction(rawSignedTx)
 
     expect(txHash).toMatch(/^0x[a-fA-F0-9]{64}$/)
     expect(mockBalances.get(escrowAddress.toLowerCase())).toBe(0n)
-    expect(mockBalances.get(dealerReceiveAddress.toLowerCase())).toBe(dealerBalBefore + funding.totalEscrowWei)
+    expect(mockBalances.get(dealerReceiveAddress.toLowerCase())).toBe(
+      dealerBalBefore + funding.totalEscrowWei,
+    )
   })
 
   it('settles a player win directly to a one-time DKSAP stealth address, indexed in player stealthKeyring', async () => {
@@ -425,10 +446,13 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     }
 
     const rawSignedTx = playerEscrow.getSignedRawTx()
-    const txHash = await playerSeat.wallet.httpClient.submitRawTransaction(rawSignedTx)
+    const txHash =
+      await playerSeat.wallet.httpClient.submitRawTransaction(rawSignedTx)
 
     expect(txHash).toMatch(/^0x[a-fA-F0-9]{64}$/)
-    expect(mockBalances.get(stealthPayout.stealthAddress.toLowerCase())).toBe(payout.playerPayoutWei)
+    expect(mockBalances.get(stealthPayout.stealthAddress.toLowerCase())).toBe(
+      payout.playerPayoutWei,
+    )
 
     // Player registers/indexes the stealth payout into stealthKeyring
     const stealthRecord = await registerEscrowStealthPayout({
@@ -440,12 +464,18 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
       networkTag: 'MONT',
     })
 
-    expect(stealthRecord.address.toLowerCase()).toBe(stealthPayout.stealthAddress.toLowerCase())
+    expect(stealthRecord.address.toLowerCase()).toBe(
+      stealthPayout.stealthAddress.toLowerCase(),
+    )
     // Recorded as a coin: pending, and worth nothing, until the chain has been read.
-    const recorded = playerSeat.wallet
-      .getReceivedPayments!()
-      .find(p => p.address === stealthPayout.stealthAddress.toLowerCase())
-    expect(recorded).toMatchObject({ status: 'pending', amountWei: 0n, spendable: false })
+    const recorded = playerSeat.wallet.getReceivedPayments!().find(
+      p => p.address === stealthPayout.stealthAddress.toLowerCase(),
+    )
+    expect(recorded).toMatchObject({
+      status: 'pending',
+      amountWei: 0n,
+      spendable: false,
+    })
 
     // The node shows the payout transaction included (this suite's provider stub answers no
     // receipts by itself).
@@ -471,15 +501,16 @@ describe('Blackjack with 2-party threshold ECDSA escrow settlement', () => {
     // Reading the balance is only an observation: it settles no receipt. The coin is still
     // pending until the wallet's own received-payments pass reads the chain for it.
     expect(
-      playerSeat.wallet
-        .getReceivedPayments!()
-        .find(p => p.address === stealthPayout.stealthAddress.toLowerCase()),
+      playerSeat.wallet.getReceivedPayments!().find(
+        p => p.address === stealthPayout.stealthAddress.toLowerCase(),
+      ),
     ).toMatchObject({ status: 'pending', amountWei: 0n, spendable: false })
 
     // Player can spend from this stealth account directly without sweeping, once that pass
     // has read the money at the address.
-    const spendable = (await playerSeat.wallet.refreshReceivedPayments!())
-      .find(p => p.address === stealthPayout.stealthAddress.toLowerCase())
+    const spendable = (await playerSeat.wallet.refreshReceivedPayments!()).find(
+      p => p.address === stealthPayout.stealthAddress.toLowerCase(),
+    )
     expect(spendable).toMatchObject({
       status: 'received',
       amountWei: payout.playerPayoutWei,

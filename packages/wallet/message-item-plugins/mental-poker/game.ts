@@ -10,7 +10,11 @@
  * - Index 7: Turn card
  * - Index 8: River card
  */
-import type { ApplicationMessageItem, Message, MessageItem } from '@frank/cashweb/types/messages'
+import type {
+  ApplicationMessageItem,
+  Message,
+  MessageItem,
+} from '@frank/cashweb/types/messages'
 import { formatCard } from '../poker/deck'
 import {
   assertValidEncryptedDeck,
@@ -35,7 +39,9 @@ export const FLOP_CARD_INDICES = Object.freeze([4, 5, 6] as const)
 export const TURN_CARD_INDICES = Object.freeze([7] as const)
 export const RIVER_CARD_INDICES = Object.freeze([8] as const)
 export const ALL_BOARD_INDICES = Object.freeze([4, 5, 6, 7, 8] as const)
-export const ALL_SHOWDOWN_INDICES = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8] as const)
+export const ALL_SHOWDOWN_INDICES = Object.freeze([
+  0, 1, 2, 3, 4, 5, 6, 7, 8,
+] as const)
 
 export type MentalPokerAction =
   | 'challenge'
@@ -48,13 +54,7 @@ export type MentalPokerAction =
 export type MentalPokerBetSubAction = 'check' | 'call' | 'raise' | 'fold'
 
 export type MentalPokerStreet =
-  | 'locking'
-  | 'preflop'
-  | 'flop'
-  | 'turn'
-  | 'river'
-  | 'showdown'
-  | 'complete'
+  'locking' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'complete'
 
 export interface MentalPokerPayload {
   schemaVersion?: 1
@@ -176,12 +176,16 @@ export function normalizeRevealedKeyMap(
     (Object.getPrototypeOf(raw) !== Object.prototype &&
       Object.getPrototypeOf(raw) !== null)
   ) {
-    throw new TypeError(`${field} must be a plain object mapping card indices to hex scalars`)
+    throw new TypeError(
+      `${field} must be a plain object mapping card indices to hex scalars`,
+    )
   }
   const out: Record<number, string> = {}
   const entries = Object.entries(raw as Record<string, unknown>)
   if (entries.length > DECK_SIZE) {
-    throw new RangeError(`${field} cannot contain more than ${DECK_SIZE} entries`)
+    throw new RangeError(
+      `${field} cannot contain more than ${DECK_SIZE} entries`,
+    )
   }
   for (const [k, v] of entries) {
     if (!/^(0|[1-9][0-9]*)$/.test(k)) {
@@ -191,7 +195,10 @@ export function normalizeRevealedKeyMap(
     if (!Number.isInteger(idx) || idx < 0 || idx >= DECK_SIZE) {
       throw new RangeError(`${field} index ${idx} out of range 0..51`)
     }
-    if (typeof v !== 'string' || !/^[0-9a-fA-F]{1,64}$/.test(v.replace(/^0x/i, ''))) {
+    if (
+      typeof v !== 'string' ||
+      !/^[0-9a-fA-F]{1,64}$/.test(v.replace(/^0x/i, ''))
+    ) {
       throw new TypeError(`${field}[${idx}] must be a hex scalar string`)
     }
     out[idx] = v.replace(/^0x/i, '').toLowerCase().padStart(64, '0')
@@ -201,11 +208,15 @@ export function normalizeRevealedKeyMap(
 
 function validatePointArraySyntax(raw: unknown, field: string): string[] {
   if (!Array.isArray(raw) || raw.length !== DECK_SIZE) {
-    throw new TypeError(`${field} must be an array of ${DECK_SIZE} compressed secp256k1 points`)
+    throw new TypeError(
+      `${field} must be an array of ${DECK_SIZE} compressed secp256k1 points`,
+    )
   }
   return raw.map((pt, idx) => {
     if (!isValidCompressedPointHex(pt)) {
-      throw new TypeError(`${field}[${idx}] must be a valid 33-byte compressed secp256k1 point`)
+      throw new TypeError(
+        `${field}[${idx}] must be a valid 33-byte compressed secp256k1 point`,
+      )
     }
     return pt.toLowerCase()
   })
@@ -248,11 +259,19 @@ export function readMentalPokerPayload(value: unknown): MentalPokerPayload {
   const raw = value as Record<string, unknown>
 
   if (raw.schemaVersion !== undefined && raw.schemaVersion !== 1) {
-    throw new TypeError(`Unsupported mental-poker-v1 schemaVersion: ${String(raw.schemaVersion)}`)
+    throw new TypeError(
+      `Unsupported mental-poker-v1 schemaVersion: ${String(raw.schemaVersion)}`,
+    )
   }
 
-  if (typeof raw.handId !== 'string' || raw.handId.trim().length === 0 || raw.handId.length > 128) {
-    throw new TypeError('mental-poker-v1 handId must be a non-empty string (<= 128 chars)')
+  if (
+    typeof raw.handId !== 'string' ||
+    raw.handId.trim().length === 0 ||
+    raw.handId.length > 128
+  ) {
+    throw new TypeError(
+      'mental-poker-v1 handId must be a non-empty string (<= 128 chars)',
+    )
   }
 
   const action = raw.action
@@ -282,14 +301,18 @@ export function readMentalPokerPayload(value: unknown): MentalPokerPayload {
 
   if (raw.stakeWei !== undefined) {
     if (!isDecimalWeiString(raw.stakeWei)) {
-      throw new TypeError('mental-poker-v1 stakeWei must be a non-negative decimal wei string')
+      throw new TypeError(
+        'mental-poker-v1 stakeWei must be a non-negative decimal wei string',
+      )
     }
     result.stakeWei = raw.stakeWei
   }
 
   if (raw.amountWei !== undefined) {
     if (!isDecimalWeiString(raw.amountWei)) {
-      throw new TypeError('mental-poker-v1 amountWei must be a non-negative decimal wei string')
+      throw new TypeError(
+        'mental-poker-v1 amountWei must be a non-negative decimal wei string',
+      )
     }
     result.amountWei = raw.amountWei
   }
@@ -305,13 +328,22 @@ export function readMentalPokerPayload(value: unknown): MentalPokerPayload {
   }
 
   if (raw.revealedKeysA !== undefined) {
-    result.revealedKeysA = normalizeRevealedKeyMap(raw.revealedKeysA, 'revealedKeysA')
+    result.revealedKeysA = normalizeRevealedKeyMap(
+      raw.revealedKeysA,
+      'revealedKeysA',
+    )
   }
   if (raw.revealedKeysB !== undefined) {
-    result.revealedKeysB = normalizeRevealedKeyMap(raw.revealedKeysB, 'revealedKeysB')
+    result.revealedKeysB = normalizeRevealedKeyMap(
+      raw.revealedKeysB,
+      'revealedKeysB',
+    )
   }
   if (raw.revealedKeys !== undefined) {
-    result.revealedKeys = normalizeRevealedKeyMap(raw.revealedKeys, 'revealedKeys')
+    result.revealedKeys = normalizeRevealedKeyMap(
+      raw.revealedKeys,
+      'revealedKeys',
+    )
   }
 
   if (raw.subAction !== undefined) {
@@ -321,7 +353,9 @@ export function readMentalPokerPayload(value: unknown): MentalPokerPayload {
       raw.subAction !== 'raise' &&
       raw.subAction !== 'fold'
     ) {
-      throw new TypeError(`Invalid mental-poker-v1 subAction: ${String(raw.subAction)}`)
+      throw new TypeError(
+        `Invalid mental-poker-v1 subAction: ${String(raw.subAction)}`,
+      )
     }
     result.subAction = raw.subAction
   }
@@ -332,7 +366,9 @@ export function readMentalPokerPayload(value: unknown): MentalPokerPayload {
       raw.winnerRole !== 'accepter' &&
       raw.winnerRole !== 'split'
     ) {
-      throw new TypeError(`Invalid mental-poker-v1 winnerRole: ${String(raw.winnerRole)}`)
+      throw new TypeError(
+        `Invalid mental-poker-v1 winnerRole: ${String(raw.winnerRole)}`,
+      )
     }
     result.winnerRole = raw.winnerRole
   }
@@ -354,15 +390,21 @@ export function readMentalPokerPayload(value: unknown): MentalPokerPayload {
       throw new TypeError('mental-poker-v1 lock_and_deal requires deckZ')
     }
     if (!result.revealedKeysA) {
-      throw new TypeError('mental-poker-v1 lock_and_deal requires revealedKeysA')
+      throw new TypeError(
+        'mental-poker-v1 lock_and_deal requires revealedKeysA',
+      )
     }
   } else if (action === 'unlock_hole_cards') {
     if (!result.revealedKeysB) {
-      throw new TypeError('mental-poker-v1 unlock_hole_cards requires revealedKeysB')
+      throw new TypeError(
+        'mental-poker-v1 unlock_hole_cards requires revealedKeysB',
+      )
     }
   } else if (action === 'bet_action') {
     if (!result.subAction && !result.revealedKeys) {
-      throw new TypeError('mental-poker-v1 bet_action requires subAction or revealedKeys')
+      throw new TypeError(
+        'mental-poker-v1 bet_action requires subAction or revealedKeys',
+      )
     }
   }
 
@@ -399,7 +441,11 @@ function oppositeRole(role: MentalPokerRole): MentalPokerRole {
 function normalizeMessageList(
   messages: readonly (MentalPokerPayload | MentalPokerMessageInput | Message)[],
   viewerRole: MentalPokerRole,
-): Array<{ payload: MentalPokerPayload; actorHint?: MentalPokerRole; stampValueWei?: bigint }> {
+): Array<{
+  payload: MentalPokerPayload
+  actorHint?: MentalPokerRole
+  stampValueWei?: bigint
+}> {
   const normalized: Array<{
     payload: MentalPokerPayload
     actorHint?: MentalPokerRole
@@ -427,7 +473,8 @@ function normalizeMessageList(
     const stampValueWei =
       typeof wrapper.stampValueWei === 'bigint'
         ? wrapper.stampValueWei
-        : typeof wrapper.stampValueWei === 'string' && isDecimalWeiString(wrapper.stampValueWei)
+        : typeof wrapper.stampValueWei === 'string' &&
+            isDecimalWeiString(wrapper.stampValueWei)
           ? BigInt(wrapper.stampValueWei)
           : undefined
 
@@ -472,7 +519,9 @@ function normalizeMessageList(
   return normalized
 }
 
-function indicesForNextStreet(currentStreet: MentalPokerStreet): readonly number[] {
+function indicesForNextStreet(
+  currentStreet: MentalPokerStreet,
+): readonly number[] {
   if (currentStreet === 'preflop') return FLOP_CARD_INDICES
   if (currentStreet === 'flop') return TURN_CARD_INDICES
   if (currentStreet === 'turn') return RIVER_CARD_INDICES
@@ -499,7 +548,8 @@ export function foldMentalPokerState(
   viewerSecrets?: MentalPokerSecrets,
 ): FoldedMentalPokerState {
   const list = normalizeMessageList(messages, viewerRole)
-  const handId = list[0]?.payload.handId ?? viewerSecrets?.handId ?? 'unknown-hand'
+  const handId =
+    list[0]?.payload.handId ?? viewerSecrets?.handId ?? 'unknown-hand'
 
   const state: FoldedMentalPokerState = {
     handId,
@@ -541,14 +591,23 @@ export function foldMentalPokerState(
     }
   }
 
-  const recordKey = (role: MentalPokerRole, idx: number, scalarHex: string): void => {
+  const recordKey = (
+    role: MentalPokerRole,
+    idx: number,
+    scalarHex: string,
+  ): void => {
     if (!isValidScalarHex(scalarHex)) {
-      flagCheating(`Invalid scalar hex revealed by ${role} for card index ${idx}`)
+      flagCheating(
+        `Invalid scalar hex revealed by ${role} for card index ${idx}`,
+      )
       return
     }
-    const target = role === 'challenger' ? state.revealedKeysA : state.revealedKeysB
+    const target =
+      role === 'challenger' ? state.revealedKeysA : state.revealedKeysB
     if (target[idx] && target[idx] !== scalarHex) {
-      flagCheating(`Conflicting scalar revealed by ${role} for card index ${idx}`)
+      flagCheating(
+        `Conflicting scalar revealed by ${role} for card index ${idx}`,
+      )
       return
     }
     target[idx] = scalarHex
@@ -585,12 +644,16 @@ export function foldMentalPokerState(
 
       const card = decryptLockedCard(state.deckZ[idx], kA, kB)
       if (card === null) {
-        flagCheating(`Key verification failed at deck index ${idx}: unlocked point is not a canonical card`)
+        flagCheating(
+          `Key verification failed at deck index ${idx}: unlocked point is not a canonical card`,
+        )
         continue
       }
       const prevIdx = seenCardValues.get(card)
       if (prevIdx !== undefined && prevIdx !== idx) {
-        flagCheating(`Duplicate decrypted card ${formatCard(card)} at indices ${prevIdx} and ${idx}`)
+        flagCheating(
+          `Duplicate decrypted card ${formatCard(card)} at indices ${prevIdx} and ${idx}`,
+        )
         continue
       }
       seenCardValues.set(card, idx)
@@ -649,7 +712,11 @@ export function foldMentalPokerState(
     // Community cards (4, 5, 6, 7, 8) in order as unlocked by BOTH players
     const board: number[] = []
     if (
-      haveBothKeysForIndices(FLOP_CARD_INDICES, state.revealedKeysA, state.revealedKeysB) &&
+      haveBothKeysForIndices(
+        FLOP_CARD_INDICES,
+        state.revealedKeysA,
+        state.revealedKeysB,
+      ) &&
       FLOP_CARD_INDICES.every(i => state.decryptedByIndex[i] !== undefined)
     ) {
       board.push(
@@ -658,12 +725,20 @@ export function foldMentalPokerState(
         state.decryptedByIndex[6],
       )
       if (
-        haveBothKeysForIndices(TURN_CARD_INDICES, state.revealedKeysA, state.revealedKeysB) &&
+        haveBothKeysForIndices(
+          TURN_CARD_INDICES,
+          state.revealedKeysA,
+          state.revealedKeysB,
+        ) &&
         state.decryptedByIndex[7] !== undefined
       ) {
         board.push(state.decryptedByIndex[7])
         if (
-          haveBothKeysForIndices(RIVER_CARD_INDICES, state.revealedKeysA, state.revealedKeysB) &&
+          haveBothKeysForIndices(
+            RIVER_CARD_INDICES,
+            state.revealedKeysA,
+            state.revealedKeysB,
+          ) &&
           state.decryptedByIndex[8] !== undefined
         ) {
           board.push(state.decryptedByIndex[8])
@@ -683,7 +758,11 @@ export function foldMentalPokerState(
     // Check if we were waiting on keys for the next street and now have both players' keys
     while (
       awaitingKeyIndices.length > 0 &&
-      haveBothKeysForIndices(awaitingKeyIndices, state.revealedKeysA, state.revealedKeysB)
+      haveBothKeysForIndices(
+        awaitingKeyIndices,
+        state.revealedKeysA,
+        state.revealedKeysB,
+      )
     ) {
       if (state.street === 'preflop') {
         state.street = 'flop'
@@ -712,7 +791,11 @@ export function foldMentalPokerState(
     // Also allow direct street advancement if keys for flop/turn/river/showdown were attached
     if (
       state.street === 'showdown' ||
-      haveBothKeysForIndices(ALL_SHOWDOWN_INDICES, state.revealedKeysA, state.revealedKeysB)
+      haveBothKeysForIndices(
+        ALL_SHOWDOWN_INDICES,
+        state.revealedKeysA,
+        state.revealedKeysB,
+      )
     ) {
       if (
         state.challengerHoleCards.length === 2 &&
@@ -824,10 +907,7 @@ export function foldMentalPokerState(
 
     if (payload.action === 'bet_action') {
       const actor: MentalPokerRole =
-        payload.actor ??
-        actorHint ??
-        state.turnRole ??
-        'challenger'
+        payload.actor ?? actorHint ?? state.turnRole ?? 'challenger'
 
       if (payload.revealedKeysA) {
         for (const [k, v] of Object.entries(payload.revealedKeysA)) {
@@ -869,7 +949,8 @@ export function foldMentalPokerState(
           } else {
             state.accepterCommittedWei += totalContribution
           }
-          state.potWei = state.challengerCommittedWei + state.accepterCommittedWei
+          state.potWei =
+            state.challengerCommittedWei + state.accepterCommittedWei
           state.pendingCallWei = raiseAmount
           state.turnRole = oppositeRole(actor)
           streetCheckCount = 0
@@ -883,7 +964,8 @@ export function foldMentalPokerState(
           } else {
             state.accepterCommittedWei += callAmount
           }
-          state.potWei = state.challengerCommittedWei + state.accepterCommittedWei
+          state.potWei =
+            state.challengerCommittedWei + state.accepterCommittedWei
           state.pendingCallWei = 0n
           awaitingKeyIndices = indicesForNextStreet(state.street)
           streetCheckCount = 0
@@ -940,18 +1022,24 @@ export function foldMentalPokerState(
   if (awaitingKeyIndices.length > 0 && !state.cheatingDetected) {
     const ownRevealed =
       viewerRole === 'challenger' ? state.revealedKeysA : state.revealedKeysB
-    state.pendingViewerKeyRevealIndices = awaitingKeyIndices.filter(
-      idx => {
-        // Viewer never needs to re-reveal the opponent's hole cards at showdown since they were already revealed in lock_and_deal / unlock_hole_cards
-        if (viewerRole === 'challenger' && (idx === 2 || idx === 3) && ownRevealed[idx]) {
-          return false
-        }
-        if (viewerRole === 'accepter' && (idx === 0 || idx === 1) && ownRevealed[idx]) {
-          return false
-        }
-        return !ownRevealed[idx]
-      },
-    )
+    state.pendingViewerKeyRevealIndices = awaitingKeyIndices.filter(idx => {
+      // Viewer never needs to re-reveal the opponent's hole cards at showdown since they were already revealed in lock_and_deal / unlock_hole_cards
+      if (
+        viewerRole === 'challenger' &&
+        (idx === 2 || idx === 3) &&
+        ownRevealed[idx]
+      ) {
+        return false
+      }
+      if (
+        viewerRole === 'accepter' &&
+        (idx === 0 || idx === 1) &&
+        ownRevealed[idx]
+      ) {
+        return false
+      }
+      return !ownRevealed[idx]
+    })
   }
 
   return state

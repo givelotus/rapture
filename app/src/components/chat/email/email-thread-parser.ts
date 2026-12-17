@@ -85,8 +85,8 @@ export function extractPartyFromRaw(
     ...(explicitName
       ? { name: explicitName }
       : parsedFromAddr.name
-      ? { name: parsedFromAddr.name }
-      : {}),
+        ? { name: parsedFromAddr.name }
+        : {}),
   }
 }
 
@@ -215,10 +215,13 @@ export function parseEmailCardsFromMessages(params: {
 
   for (const msg of messages) {
     const emailItem = msg.items?.find(it => it.type === 'email') as
-      | EmailItem
-      | undefined
+      EmailItem | undefined
+    const legacyMsg = msg as ChatMessage & {
+      localTime?: number
+      failureReason?: string
+    }
     const timestamp =
-      msg.serverTime || msg.receivedTime || (msg as any).localTime || 0
+      msg.serverTime || msg.receivedTime || legacyMsg.localTime || 0
     const formattedDate = formatConversationTimestamp(timestamp)
     const isUnread =
       !msg.outbound &&
@@ -250,16 +253,23 @@ export function parseEmailCardsFromMessages(params: {
         isOutbound: msg.outbound,
         isUnread,
         status: msg.status,
-        ...(msg.delivery?.failureReason || (msg as any).failureReason
+        ...(msg.delivery?.failureReason || legacyMsg.failureReason
           ? {
               failureReason:
-                msg.delivery?.failureReason || (msg as any).failureReason,
+                msg.delivery?.failureReason || legacyMsg.failureReason,
             }
           : {}),
         attachments: emailItem.attachments,
         rawEmail: emailItem,
         isDkimVerified: Boolean(
-          (emailItem as any).dkim || (emailItem as any).dkimVerified,
+          (emailItem as EmailItem & { dkim?: unknown; dkimVerified?: unknown })
+            .dkim ||
+          (
+            emailItem as EmailItem & {
+              dkim?: unknown
+              dkimVerified?: unknown
+            }
+          ).dkimVerified,
         ),
       })
     } else {
@@ -287,10 +297,10 @@ export function parseEmailCardsFromMessages(params: {
         isOutbound: msg.outbound,
         isUnread,
         status: msg.status,
-        ...(msg.delivery?.failureReason || (msg as any).failureReason
+        ...(msg.delivery?.failureReason || legacyMsg.failureReason
           ? {
               failureReason:
-                msg.delivery?.failureReason || (msg as any).failureReason,
+                msg.delivery?.failureReason || legacyMsg.failureReason,
             }
           : {}),
       })

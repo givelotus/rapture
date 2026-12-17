@@ -74,7 +74,11 @@ export interface StoredMessage {
    * transaction set that pays it, written here before that set is built, so a payment is paid
    * again once at most. `state` is what the chain shows of that set's payment.
    */
-  repayments?: { payment: number; operationId: string; state: 'pending' | 'spent' | 'reverted' }[]
+  repayments?: {
+    payment: number
+    operationId: string
+    state: 'pending' | 'spent' | 'reverted'
+  }[]
   /** A stamp stage inside an already prepared same-wallet payment operation. */
   transactionSetStageId?: string
   paymentOperationId?: string
@@ -158,7 +162,10 @@ export interface OutgoingMessageStore {
   lotusStampRoutes(): ReadonlyMap<string, LotusStampRoute>
   bindLotusStamp(messageId: string, route: LotusStampRoute): Promise<void>
   lotusStampRequest(messageId: string): Promise<LotusStampRequest | undefined>
-  setLotusStampRequest(messageId: string, request?: LotusStampRequest): Promise<void>
+  setLotusStampRequest(
+    messageId: string,
+    request?: LotusStampRequest,
+  ): Promise<void>
   /** The sealed envelope of an unpaid message that was handed to the relay and is not known to
    * have been delivered, by message ID. Host-bound envelopes also retain terminal receipts.
    * Kept so that sending the same message again sends the
@@ -166,9 +173,14 @@ export interface OutgoingMessageStore {
    * in `all()`: it stands for no payment. */
   unpaid(messageId: string): UnpaidEnvelope | undefined
   /** Read-only linear lookup of host-bound free envelopes; no second recovery index. */
-  unpaidByDigest(payloadDigest: string): (UnpaidEnvelope & { messageId: string }) | undefined
+  unpaidByDigest(
+    payloadDigest: string,
+  ): (UnpaidEnvelope & { messageId: string }) | undefined
   /** `undefined` drops the record. */
-  setUnpaid(messageId: string, envelope: UnpaidEnvelope | undefined): Promise<void>
+  setUnpaid(
+    messageId: string,
+    envelope: UnpaidEnvelope | undefined,
+  ): Promise<void>
   /** Delivered sealed envelopes whose note to self is still owed, by message ID. */
   owedSelfCopies(): (UnpaidEnvelope & { messageId: string })[]
   /** Delivered sealed envelopes whose note to self can never be sent, by message ID. */
@@ -210,9 +222,11 @@ function validateLotusStampRoute(
     !/^[0-9a-f]{32}$/.test(messageId) ||
     !/^[a-z0-9-]{1,64}$/.test(route.network) ||
     (route.digest !== undefined && !/^[0-9a-f]{64}$/.test(route.digest)) ||
-    (previous && (route.network !== previous.network ||
-      (previous.digest !== undefined && route.digest !== previous.digest)))
-  ) throw new Error('Invalid original payment wallet binding')
+    (previous &&
+      (route.network !== previous.network ||
+        (previous.digest !== undefined && route.digest !== previous.digest)))
+  )
+    throw new Error('Invalid original payment wallet binding')
 }
 
 export class MemoryOutgoingMessageStore implements OutgoingMessageStore {
@@ -220,7 +234,10 @@ export class MemoryOutgoingMessageStore implements OutgoingMessageStore {
   lotusStampRoutes(): ReadonlyMap<string, LotusStampRoute> {
     return this.lotusRoutes
   }
-  async bindLotusStamp(messageId: string, route: LotusStampRoute): Promise<void> {
+  async bindLotusStamp(
+    messageId: string,
+    route: LotusStampRoute,
+  ): Promise<void> {
     validateLotusStampRoute(messageId, route, this.lotusRoutes.get(messageId))
     this.lotusRoutes.set(messageId, { ...route })
   }
@@ -259,9 +276,12 @@ export class MemoryOutgoingMessageStore implements OutgoingMessageStore {
       .filter(([, envelope]) => envelope.selfCopyFailed !== undefined)
       .map(([messageId, envelope]) => ({ ...envelope, messageId }))
   }
-  unpaidByDigest(payloadDigest: string): (UnpaidEnvelope & { messageId: string }) | undefined {
-    const found = [...this.envelopes.entries()].find(([, envelope]) =>
-      envelope.hostBound && envelope.digest === payloadDigest)
+  unpaidByDigest(
+    payloadDigest: string,
+  ): (UnpaidEnvelope & { messageId: string }) | undefined {
+    const found = [...this.envelopes.entries()].find(
+      ([, envelope]) => envelope.hostBound && envelope.digest === payloadDigest,
+    )
     return found ? { ...found[1], messageId: found[0] } : undefined
   }
   async setUnpaid(messageId: string, envelope: UnpaidEnvelope | undefined) {
@@ -295,8 +315,8 @@ async function oldLinkStateExists(location: string): Promise<boolean> {
         database => database.name === `level-js-${name}`,
       )
     // Keep Node's filesystem module outside browser bundles.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    return (require('fs') as typeof import('fs')).existsSync(name)
+    const fs = await import('fs')
+    return fs.existsSync(name)
   } catch {
     return false
   }
@@ -310,7 +330,10 @@ async function oldLinkStateExists(location: string): Promise<boolean> {
  * whether the notice was given.
  */
 export async function noticeOldLinkState(location: string): Promise<boolean> {
-  if (oldLinkStateNoticed.has(location) || !(await oldLinkStateExists(location)))
+  if (
+    oldLinkStateNoticed.has(location) ||
+    !(await oldLinkStateExists(location))
+  )
     return false
   oldLinkStateNoticed.add(location)
   console.warn(
@@ -326,7 +349,10 @@ export async function noticeOldLinkState(location: string): Promise<boolean> {
 
 /** The payment operation of a shared-set stamp after its payment was built again `rebuilds`
  * times: the first is `stamp-<message ID>` itself. */
-export function sharedStampOperationId(stampId: string, rebuilds: number): string {
+export function sharedStampOperationId(
+  stampId: string,
+  rebuilds: number,
+): string {
   return rebuilds === 0 ? stampId : `${stampId}-r${rebuilds}`
 }
 
@@ -338,23 +364,34 @@ export function validateSharedStoredMessage(row: StoredMessage): void {
     row.version !== 2 ||
     typeof row.transactionSetOperationId !== 'string' ||
     (replaced !== undefined &&
-      (row.transactionSetStageId !== undefined || !Array.isArray(replaced) || replaced.length === 0 ||
+      (row.transactionSetStageId !== undefined ||
+        !Array.isArray(replaced) ||
+        replaced.length === 0 ||
         replaced.some((id, n) => id !== sharedStampOperationId(stampId, n)))) ||
     (row.transactionSetStageId === undefined
-      ? row.transactionSetOperationId !== sharedStampOperationId(stampId, replaced?.length ?? 0) ||
-        (row.paymentOperationId !== undefined && row.originalCombinedOperationId === undefined)
-      : row.transactionSetStageId !== `stamp-${row.consumerId.slice('frank-dm:'.length)}` ||
-        typeof row.paymentOperationId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(row.paymentOperationId)) ||
+      ? row.transactionSetOperationId !==
+          sharedStampOperationId(stampId, replaced?.length ?? 0) ||
+        (row.paymentOperationId !== undefined &&
+          row.originalCombinedOperationId === undefined)
+      : row.transactionSetStageId !==
+          `stamp-${row.consumerId.slice('frank-dm:'.length)}` ||
+        typeof row.paymentOperationId !== 'string' ||
+        !/^[a-zA-Z0-9_-]{1,128}$/.test(row.paymentOperationId)) ||
     (row.originalCombinedOperationId !== undefined &&
-      (row.transactionSetStageId !== undefined || typeof row.paymentOperationId !== 'string' ||
+      (row.transactionSetStageId !== undefined ||
+        typeof row.paymentOperationId !== 'string' ||
         row.outcome === 'dead' ||
         !/^[a-zA-Z0-9_-]{1,128}$/.test(row.paymentOperationId) ||
-        typeof row.originalCombinedOperationId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(row.originalCombinedOperationId) ||
+        typeof row.originalCombinedOperationId !== 'string' ||
+        !/^[a-zA-Z0-9_-]{1,128}$/.test(row.originalCombinedOperationId) ||
         row.originalCombinedOperationId === row.transactionSetOperationId ||
-        replaced?.includes(row.originalCombinedOperationId) || row.stampRecoveryFeeCeiling === undefined)) ||
-    (row.stampRecoveryFeeCeiling !== undefined && (row.originalCombinedOperationId === undefined ||
-      typeof row.stampRecoveryFeeCeiling !== 'string' ||
-      !/^(0|[1-9][0-9]{0,77})$/.test(row.stampRecoveryFeeCeiling) || BigInt(row.stampRecoveryFeeCeiling) >= 1n << 256n)) ||
+        replaced?.includes(row.originalCombinedOperationId) ||
+        row.stampRecoveryFeeCeiling === undefined)) ||
+    (row.stampRecoveryFeeCeiling !== undefined &&
+      (row.originalCombinedOperationId === undefined ||
+        typeof row.stampRecoveryFeeCeiling !== 'string' ||
+        !/^(0|[1-9][0-9]{0,77})$/.test(row.stampRecoveryFeeCeiling) ||
+        BigInt(row.stampRecoveryFeeCeiling) >= 1n << 256n)) ||
     !/^[0-9a-f]{64}$/i.test(row.digest) ||
     !/^[0-9a-f]{66}$/i.test(row.recipientSubject) ||
     !Array.isArray(row.payments) ||
@@ -367,11 +404,15 @@ export function validateSharedStoredMessage(row: StoredMessage): void {
     !/^(?:[0-9a-f]{2})+$/i.test(intent.context) ||
     typeof intent.amountWei !== 'string' ||
     !/^[1-9][0-9]*$/.test(intent.amountWei) ||
-    (intent.maxFeeWei !== undefined && (row.originalCombinedOperationId === undefined ||
-      typeof intent.maxFeeWei !== 'string' ||
-      !/^(0|[1-9][0-9]{0,77})$/.test(intent.maxFeeWei) || BigInt(intent.maxFeeWei) > BigInt(row.stampRecoveryFeeCeiling!))) ||
-    (intent.minimumPaymentWei !== undefined && (typeof intent.minimumPaymentWei !== 'string' ||
-      !/^[0-9]+$/.test(intent.minimumPaymentWei) || BigInt(intent.minimumPaymentWei) > BigInt(intent.amountWei))) ||
+    (intent.maxFeeWei !== undefined &&
+      (row.originalCombinedOperationId === undefined ||
+        typeof intent.maxFeeWei !== 'string' ||
+        !/^(0|[1-9][0-9]{0,77})$/.test(intent.maxFeeWei) ||
+        BigInt(intent.maxFeeWei) > BigInt(row.stampRecoveryFeeCeiling!))) ||
+    (intent.minimumPaymentWei !== undefined &&
+      (typeof intent.minimumPaymentWei !== 'string' ||
+        !/^[0-9]+$/.test(intent.minimumPaymentWei) ||
+        BigInt(intent.minimumPaymentWei) > BigInt(intent.amountWei))) ||
     typeof intent.boundary !== 'string' ||
     !/^frank-[0-9a-f]{48}$/i.test(intent.boundary)
   )
@@ -382,28 +423,46 @@ export function validateSharedStoredMessage(row: StoredMessage): void {
       !/^0x[0-9a-f]+$/i.test(payment.rawTx) ||
       typeof payment.address !== 'string' ||
       !['coin', 'pool', 'main', 'identity'].includes(payment.source) ||
-      !['pending', 'spent', 'reverted', 'failed', 'unsent'].includes(payment.state)
+      !['pending', 'spent', 'reverted', 'failed', 'unsent'].includes(
+        payment.state,
+      )
     )
       throw new Error('Invalid shared transaction-set sent-message payment')
-  if (row.request &&
-      (typeof row.request.body !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(row.request.body) ||
-       typeof row.request.contentType !== 'string'))
+  if (
+    row.request &&
+    (typeof row.request.body !== 'string' ||
+      !/^(?:[0-9a-f]{2})+$/i.test(row.request.body) ||
+      typeof row.request.contentType !== 'string')
+  )
     throw new Error('Invalid shared transaction-set sent-message request')
   if (
-    (row.request === undefined && row.outcome !== 'delivered' &&
+    (row.request === undefined &&
+      row.outcome !== 'delivered' &&
       (row.payments.length !== 0 || row.otherTransactions.length !== 0)) ||
     (row.outcome === 'delivered' && row.payments.length === 0) ||
     (row.request !== undefined && row.payments.length === 0) ||
-    (row.repayments !== undefined && (row.outcome !== 'delivered' || !Array.isArray(row.repayments) ||
-      row.repayments.some((repayment, at) =>
-        !Number.isSafeInteger(repayment.payment) || repayment.payment < 0 ||
-        repayment.payment >= row.payments.length ||
-        row.repayments!.findIndex(other => other.payment === repayment.payment) !== at ||
-        repayment.operationId !== `stamp-${row.consumerId.slice('frank-dm:'.length)}-p${repayment.payment}` ||
-        !['pending', 'spent', 'reverted'].includes(repayment.state)))) ||
-    (row.tiedUpWei !== undefined && (row.reason !== 'funds_tied_up' || row.outcome !== 'dead' ||
-      typeof row.tiedUpWei !== 'string' || !/^[0-9]+$/.test(row.tiedUpWei))) ||
-    !Number.isSafeInteger(row.createdAt) || row.createdAt < 0
+    (row.repayments !== undefined &&
+      (row.outcome !== 'delivered' ||
+        !Array.isArray(row.repayments) ||
+        row.repayments.some(
+          (repayment, at) =>
+            !Number.isSafeInteger(repayment.payment) ||
+            repayment.payment < 0 ||
+            repayment.payment >= row.payments.length ||
+            row.repayments!.findIndex(
+              other => other.payment === repayment.payment,
+            ) !== at ||
+            repayment.operationId !==
+              `stamp-${row.consumerId.slice('frank-dm:'.length)}-p${repayment.payment}` ||
+            !['pending', 'spent', 'reverted'].includes(repayment.state),
+        ))) ||
+    (row.tiedUpWei !== undefined &&
+      (row.reason !== 'funds_tied_up' ||
+        row.outcome !== 'dead' ||
+        typeof row.tiedUpWei !== 'string' ||
+        !/^[0-9]+$/.test(row.tiedUpWei))) ||
+    !Number.isSafeInteger(row.createdAt) ||
+    row.createdAt < 0
   )
     throw new Error('Inconsistent shared transaction-set sent-message state')
 }
@@ -413,20 +472,34 @@ export class LevelOutgoingMessageStore implements OutgoingMessageStore {
   lotusStampRoutes(): ReadonlyMap<string, LotusStampRoute> {
     return this.lotusRoutes
   }
-  async bindLotusStamp(messageId: string, route: LotusStampRoute): Promise<void> {
+  async bindLotusStamp(
+    messageId: string,
+    route: LotusStampRoute,
+  ): Promise<void> {
     validateLotusStampRoute(messageId, route, this.lotusRoutes.get(messageId))
-    await durablePut(this.db, LOTUS_STAMP_PREFIX + messageId, JSON.stringify(route))
+    await durablePut(
+      this.db,
+      LOTUS_STAMP_PREFIX + messageId,
+      JSON.stringify(route),
+    )
     this.lotusRoutes.set(messageId, { ...route })
   }
-  async lotusStampRequest(messageId: string): Promise<LotusStampRequest | undefined> {
+  async lotusStampRequest(
+    messageId: string,
+  ): Promise<LotusStampRequest | undefined> {
     try {
-      return JSON.parse(await this.db.get(LOTUS_REQUEST_PREFIX + messageId)) as LotusStampRequest
+      return JSON.parse(
+        await this.db.get(LOTUS_REQUEST_PREFIX + messageId),
+      ) as LotusStampRequest
     } catch (error) {
       if ((error as { notFound?: boolean }).notFound) return undefined
       throw error
     }
   }
-  async setLotusStampRequest(messageId: string, request?: LotusStampRequest): Promise<void> {
+  async setLotusStampRequest(
+    messageId: string,
+    request?: LotusStampRequest,
+  ): Promise<void> {
     const key = LOTUS_REQUEST_PREFIX + messageId
     if (request) await durablePut(this.db, key, JSON.stringify(request))
     else await durableDelete(this.db, key)
@@ -459,9 +532,10 @@ export class LevelOutgoingMessageStore implements OutgoingMessageStore {
         // Older v1 records carried only recipient payments. Hydration supplies the
         // derived empty change list in memory without rewriting durable state. New v2
         // rows are validated as written so a missing field cannot masquerade as no change.
-        const row = parsed.version === 1
-          ? { ...parsed, otherTransactions: parsed.otherTransactions ?? [] }
-          : parsed
+        const row =
+          parsed.version === 1
+            ? { ...parsed, otherTransactions: parsed.otherTransactions ?? [] }
+            : parsed
         if (![1, 2].includes(row.version) || row.consumerId !== key)
           throw new Error(
             `Unsupported sent-message record in ${OUTGOING_MESSAGE_NAMESPACE}. Development reset: close the wallet and delete that directory (it holds no keys).`,
@@ -506,14 +580,21 @@ export class LevelOutgoingMessageStore implements OutgoingMessageStore {
       .filter(([, envelope]) => envelope.selfCopyFailed !== undefined)
       .map(([messageId, envelope]) => ({ ...envelope, messageId }))
   }
-  unpaidByDigest(payloadDigest: string): (UnpaidEnvelope & { messageId: string }) | undefined {
-    const found = [...this.envelopes.entries()].find(([, envelope]) =>
-      envelope.hostBound && envelope.digest === payloadDigest)
+  unpaidByDigest(
+    payloadDigest: string,
+  ): (UnpaidEnvelope & { messageId: string }) | undefined {
+    const found = [...this.envelopes.entries()].find(
+      ([, envelope]) => envelope.hostBound && envelope.digest === payloadDigest,
+    )
     return found ? { ...found[1], messageId: found[0] } : undefined
   }
   async setUnpaid(messageId: string, envelope: UnpaidEnvelope | undefined) {
     if (envelope) {
-      await durablePut(this.db, UNPAID_PREFIX + messageId, JSON.stringify(envelope))
+      await durablePut(
+        this.db,
+        UNPAID_PREFIX + messageId,
+        JSON.stringify(envelope),
+      )
       this.envelopes.set(messageId, { ...envelope })
     } else if (this.envelopes.has(messageId)) {
       await durableDelete(this.db, UNPAID_PREFIX + messageId)

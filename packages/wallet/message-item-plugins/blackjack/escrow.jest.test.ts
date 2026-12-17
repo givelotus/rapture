@@ -109,8 +109,12 @@ describe('Blackjack joint escrow with threshold ECDSA', () => {
 
       expect(playerEscrowAddress).toMatch(/^0x[a-fA-F0-9]{40}$/)
       expect(playerEscrowAddress).toBe(dealerEscrowAddress)
-      expect(playerEscrowAddress.toLowerCase()).not.toBe(playerWallet.address.toLowerCase())
-      expect(playerEscrowAddress.toLowerCase()).not.toBe(dealerWallet.address.toLowerCase())
+      expect(playerEscrowAddress.toLowerCase()).not.toBe(
+        playerWallet.address.toLowerCase(),
+      )
+      expect(playerEscrowAddress.toLowerCase()).not.toBe(
+        dealerWallet.address.toLowerCase(),
+      )
     })
 
     it('cooperatively signs a settlement transaction that recovers to joint escrow address', () => {
@@ -127,7 +131,7 @@ describe('Blackjack joint escrow with threshold ECDSA', () => {
 
       // 2. Prepare settlement tx (paying player who won)
       const payoutWei = WAGER * 2n
-      const settlementTx = player.createSettlementTx({
+      player.createSettlementTx({
         to: playerWallet.address,
         valueWei: payoutWei,
         nonce: 0,

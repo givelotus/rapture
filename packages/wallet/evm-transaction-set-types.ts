@@ -86,8 +86,7 @@ export interface EvmTransactionSetPolicy {
   readonly changeGasLimit: bigint
   /** True only for exact intrinsic gas, or a chain that charges the gas limit. */
   readonly paymentFeeIsExact:
-    | boolean
-    | ((destination: string, calldata: string) => boolean)
+    boolean | ((destination: string, calldata: string) => boolean)
   readonly dustWei: bigint
   readonly radix: number
   readonly jitterBps: number
@@ -143,7 +142,9 @@ export interface EvmTransactionSetPreparerOptions {
   readonly journal: EvmTransactionSetJournal
   /** Called only after cancellation inventory cleanup is durable. Composition retains
    * independent durable derivation ownership before it retires the tombstone. */
-  readonly onCancellationCheckpoint?: (operation: EvmNativeOperation) => Promise<void>
+  readonly onCancellationCheckpoint?: (
+    operation: EvmNativeOperation,
+  ) => Promise<void>
   readonly canSelectCoin?: (coin: EvmListCoin) => boolean
   /** A payment of a set was seen included. Synchronous, no I/O: composition marks the
    * destination for a chain read when it is one of the wallet's own fresh accounts. */
@@ -151,12 +152,17 @@ export interface EvmTransactionSetPreparerOptions {
   /** The fresh account a background merge's set moves its coins to (`evm-merge-targets.ts`,
    * derived from the coins the set spends), with its key; undefined for every other set.
    * Derivation only; target state is observed through observeMergeTarget after settlement. */
-  readonly mergeTarget?: (row: EvmNativeOperation) => EvmChangeDestination | undefined
+  readonly mergeTarget?: (
+    row: EvmNativeOperation,
+  ) => EvmChangeDestination | undefined
   /** Registers owned target discovery and observes current chain state through the inventory
    * owner. Rejects incomplete observation so settlement can retry after interruption. */
   readonly observeMergeTarget?: (target: EvmChangeDestination) => Promise<void>
   /** Archived own outputs require actual current destination state, not a receipt-value coin. */
-  readonly observeOwnedRecoveryTarget?: (target: EvmChangeDestination, minimumBlock: number) => Promise<void>
+  readonly observeOwnedRecoveryTarget?: (
+    target: EvmChangeDestination,
+    minimumBlock: number,
+  ) => Promise<void>
   /** Synchronous cached observation check, only after insufficient selection. Never performs
    * RPC or changes reservations; throws the retained observation error when funding is unknown. */
   readonly assertFundingObserved?: () => void
@@ -216,7 +222,9 @@ export class FundsInPendingSendError extends EvmTransactionSetInsufficientFundsE
 
 /** The tied-up refusal itself, or the one a wrapping refusal recorded as its cause (a stamp
  * refusal wraps it). Identity lookups only, as `describeWalletFailure`. */
-export function fundsInPendingSend(error: unknown): FundsInPendingSendError | undefined {
+export function fundsInPendingSend(
+  error: unknown,
+): FundsInPendingSendError | undefined {
   if (error instanceof FundsInPendingSendError) return error
   const { cause } = describeWalletFailure(error)
   return cause instanceof FundsInPendingSendError ? cause : undefined

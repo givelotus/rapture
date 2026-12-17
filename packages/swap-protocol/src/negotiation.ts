@@ -288,8 +288,8 @@ function policy(value: NegotiationPairPolicy): NegotiationPairPolicy {
     value?.name === TESTNET_NEGOTIATION_POLICY.name
       ? TESTNET_NEGOTIATION_POLICY
       : value?.name === REGTEST_PROOF_NEGOTIATION_POLICY.name
-      ? REGTEST_PROOF_NEGOTIATION_POLICY
-      : undefined
+        ? REGTEST_PROOF_NEGOTIATION_POLICY
+        : undefined
   if (
     !expected ||
     value.xecChainIdentifier !== expected.xecChainIdentifier ||

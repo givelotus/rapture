@@ -76,7 +76,7 @@ describe('the table buy-in lock store', () => {
         senderAddress: sender,
         copartyAddress: coparty,
         message: { items: [item(), { type: 'text', text: 'hi' }] },
-      } as unknown as ReceivedMessageWrapper)
+      }) as unknown as ReceivedMessageWrapper
     expect(ownTableHtlcRecords(row(own, own), own)).toEqual([item()])
     expect(ownTableHtlcRecords(row('0x' + 'bb'.repeat(20), own), own)).toEqual(
       [],

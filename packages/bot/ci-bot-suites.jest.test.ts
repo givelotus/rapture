@@ -7,16 +7,21 @@ const workflow = readFileSync(
   join(__dirname, '..', '..', '.github', 'workflows', 'app-lint-and-test.yml'),
   'utf8',
 )
-const botJob = workflow.split('\n  bot-demo-suites:\n')[1]?.split(/^  \S/m)[0] ?? ''
-const commands = botJob.split('\n').filter(line =>
-  line.includes('yarn workspace @frank/bot test'),
+const botJob =
+  workflow.split('\n  bot-demo-suites:\n')[1]?.split(/^ {2}\S/m)[0] ?? ''
+const commands = botJob
+  .split('\n')
+  .filter(line => line.includes('yarn workspace @frank/bot test'))
+const named = commands.flatMap(
+  line => line.match(/[\w./-]+\.jest\.test\.ts/g) ?? [],
 )
-const named = commands.flatMap(line => line.match(/[\w./-]+\.jest\.test\.ts/g) ?? [])
 
 describe('the bot suites hosted CI names', () => {
   it('runs the launcher and complete framework suites', () => {
     expect(commands.some(line => /\bdemo\//.test(line))).toBe(true)
-    expect(botJob).toContain('yarn workspace @frank/bot-framework test --ci --runInBand')
+    expect(botJob).toContain(
+      'yarn workspace @frank/bot-framework test --ci --runInBand',
+    )
   })
 
   it.each(named)('%s exists', name => {

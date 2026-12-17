@@ -129,18 +129,23 @@ export default defineComponent({
     }
   },
   computed: {
-    activeChainId(): string { return activeChain.chainIdentifier },
+    activeChainId(): string {
+      return activeChain.chainIdentifier
+    },
     buyInText(): string {
-      return this.buyInWei
-        ? this.formatOfferAmount(this.buyInWei)
-        : ''
+      return this.buyInWei ? this.formatOfferAmount(this.buyInWei) : ''
     },
     lockOpen(): boolean {
       return this.state.lock?.state === 'open'
     },
     showJoin(): boolean {
-      if (!this.escrow || !this.buyInWei || this.seated ||
-          this.offerNetwork !== activeChain.chainIdentifier) return false
+      if (
+        !this.escrow ||
+        !this.buyInWei ||
+        this.seated ||
+        this.offerNetwork !== activeChain.chainIdentifier
+      )
+        return false
       // A lock that is no longer open cannot seat anyone.
       if (this.state.lock && this.state.lock.state !== 'open') return false
       return (

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Copy one test executable emitted by the current successful Cargo invocation."""
+
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 def select_executable(artifacts):

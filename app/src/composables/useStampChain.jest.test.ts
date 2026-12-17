@@ -23,11 +23,13 @@ const mockGetStampReceiveAddress = jest.fn(async (chainId?: ChainId) => {
   if (chainId === 'lotus-regtest') return TEST_LOTUS_REGTEST_ADDR
   return TEST_EVM_ADDR
 })
-const mockGetStampWallet = jest.fn(async (chainId: ChainId = 'lotus-testnet') => {
-  const adapter = createChainAdapter(chainId)
-  const seed = new Uint8Array(32).fill(7)
-  return adapter.createWallet({ root: { seed }, accountIndex: 0 })
-})
+const mockGetStampWallet = jest.fn(
+  async (chainId: ChainId = 'lotus-testnet') => {
+    const adapter = createChainAdapter(chainId)
+    const seed = new Uint8Array(32).fill(7)
+    return adapter.createWallet({ root: { seed }, accountIndex: 0 })
+  },
+)
 const mockPeekWallet = jest.fn(() => undefined)
 
 jest.mock('../accounts/session', () => ({
@@ -69,7 +71,9 @@ jest.mock('@frank/wallet/chain', () => {
     defaultTopicVoteValue: 10n ** 16n,
     fromDisplayAmount: (s: string) => parseBaseUnit(s, 18),
     toDisplayAmount: (n: bigint) => formatBaseUnit(n, 18),
-    nativeTransfers: { getBalance: jest.fn(async () => 42_000_000_000_000_000n) },
+    nativeTransfers: {
+      getBalance: jest.fn(async () => 42_000_000_000_000_000n),
+    },
   }
   return {
     ...actualAdapter,
@@ -129,11 +133,7 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
       }),
     })) as unknown as typeof fetch
 
-    const {
-      stampChain,
-      stampReceiveAddress,
-      refresh,
-    } = useStampChain()
+    const { stampChain, stampReceiveAddress, refresh } = useStampChain()
 
     await refresh()
 
@@ -149,7 +149,9 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
     expect(stampChain.value.toDisplayAmount(10_000n)).toBe('0.01')
     expect(stampChain.value.fromDisplayAmount('0.01')).toBe(10_000n)
     expect(stampReceiveAddress.value).toBe(TEST_LOTUS_TESTNET_ADDR)
-    expect(stampChain.value.isValidAddress(stampReceiveAddress.value)).toBe(true)
+    expect(stampChain.value.isValidAddress(stampReceiveAddress.value)).toBe(
+      true,
+    )
     expect(getPrimaryStampChainId()).toBe('lotus-testnet')
     expect(getStampChainId()).toBe('lotus-testnet')
     expect(getStampChainAdapter().chainId).toBe('lotus-testnet')
@@ -173,7 +175,9 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
     expect(stampChain.value.toDisplayAmount(10n ** 16n)).toBe('0.01')
     expect(stampChain.value.fromDisplayAmount('0.01')).toBe(10n ** 16n)
     expect(stampReceiveAddress.value).toBe(TEST_EVM_ADDR)
-    expect(stampChain.value.isValidAddress(stampReceiveAddress.value)).toBe(true)
+    expect(stampChain.value.isValidAddress(stampReceiveAddress.value)).toBe(
+      true,
+    )
     expect(getPrimaryStampChainId()).toBe('monad-testnet')
     expect(getStampChainId()).toBe('monad-testnet')
     expect(getActiveStampChain().chainId).toBe('monad-testnet')
@@ -181,11 +185,22 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
   })
 
   it('resolves stampChainId from explicit config and relay accepted_payment_networks', () => {
-    const testnetMessaging = { chainIdentifier: 'monad-testnet', isTestnet: true }
-    expect(resolveStampChainId('lotus-testnet', testnetMessaging, 'rapture')).toBe('lotus-testnet')
-    expect(resolveStampChainId('monad-testnet', testnetMessaging, 'rapture')).toBe('monad-testnet')
-    expect(resolveStampChainId('lotus-regtest', testnetMessaging, 'rapture')).toBe('lotus-regtest')
-    expect(resolveStampChainId(undefined, testnetMessaging, 'rapture')).toBe('lotus-testnet')
+    const testnetMessaging = {
+      chainIdentifier: 'monad-testnet',
+      isTestnet: true,
+    }
+    expect(
+      resolveStampChainId('lotus-testnet', testnetMessaging, 'rapture'),
+    ).toBe('lotus-testnet')
+    expect(
+      resolveStampChainId('monad-testnet', testnetMessaging, 'rapture'),
+    ).toBe('monad-testnet')
+    expect(
+      resolveStampChainId('lotus-regtest', testnetMessaging, 'rapture'),
+    ).toBe('lotus-regtest')
+    expect(resolveStampChainId(undefined, testnetMessaging, 'rapture')).toBe(
+      'lotus-testnet',
+    )
 
     expect(
       resolveStampChainIdForRelay(['monad-testnet'], {

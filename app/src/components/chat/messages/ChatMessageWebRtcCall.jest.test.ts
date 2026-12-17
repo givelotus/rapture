@@ -1089,7 +1089,7 @@ describe('ChatMessageWebRtcCall & WebRtcCallSessionController (#464, #466, #468)
           x: 0,
           y: 0,
           toJSON: () => ({}),
-        } as DOMRect)
+        }) as DOMRect
       document.body.appendChild(fakeDrawer)
 
       const wrapper = mountCallCard({

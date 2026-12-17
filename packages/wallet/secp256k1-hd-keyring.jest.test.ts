@@ -184,4 +184,3 @@ describe('Backwards Compatibility with MonadHdKeyring & MonadChangeKeyring', () 
     expect(changeAccountPath(3)).toBe("m/44'/60'/0'/1/3")
   })
 })
-

@@ -102,12 +102,12 @@ beforeEach(() => {
         ? 'monad-testnet'
         : 'monad-mainnet'
       : wallet === 'solana'
-      ? 'solana-devnet'
-      : wallet === 'hyperliquid'
-      ? isTestnet
-        ? 'hyperliquid-testnet'
-        : 'hyperliquid-mainnet'
-      : undefined,
+        ? 'solana-devnet'
+        : wallet === 'hyperliquid'
+          ? isTestnet
+            ? 'hyperliquid-testnet'
+            : 'hyperliquid-mainnet'
+          : undefined,
   )
 })
 

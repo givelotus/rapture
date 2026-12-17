@@ -56,13 +56,13 @@ export interface NegotiationJournalSnapshot {
   readonly reduction: NegotiationReduction
 }
 export type NegotiationJournalErrorCode =
-  | 'invalid-input'
-  | 'corrupt-record'
-  | 'capacity'
-  | 'contention'
+  'invalid-input' | 'corrupt-record' | 'capacity' | 'contention'
 export class NegotiationJournalError extends Error {
   readonly name = 'NegotiationJournalError'
-  constructor(readonly code: NegotiationJournalErrorCode, detail: string) {
+  constructor(
+    readonly code: NegotiationJournalErrorCode,
+    detail: string,
+  ) {
     super(detail)
   }
 }
@@ -388,8 +388,7 @@ class JournalBinding {
   }
 }
 
-export interface NegotiationJournalInspection
-  extends NegotiationJournalSnapshot {
+export interface NegotiationJournalInspection extends NegotiationJournalSnapshot {
   readonly rowKey: string
   readonly owner: NegotiationJournalOwner
   readonly context: NegotiationContext

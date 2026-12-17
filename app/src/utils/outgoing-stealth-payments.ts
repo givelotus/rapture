@@ -216,8 +216,8 @@ async function chainStatusOf(
       ...(receipt === null
         ? { state: 'pending' as const }
         : receipt.status === 1
-        ? { state: 'landed' as const }
-        : { state: 'failed' as const, failure: 'reverted' as const }),
+          ? { state: 'landed' as const }
+          : { state: 'failed' as const, failure: 'reverted' as const }),
     })
   }
   if (!any) return undefined
@@ -227,10 +227,10 @@ async function chainStatusOf(
       landed.length === members.length
         ? 'succeeded'
         : landed.length > 0
-        ? 'partial'
-        : members.every(member => member.state === 'failed')
-        ? 'failed'
-        : 'pending',
+          ? 'partial'
+          : members.every(member => member.state === 'failed')
+            ? 'failed'
+            : 'pending',
     intendedAmountAtomic: members.reduce(
       (sum, member) => sum + member.recipientAmountAtomic,
       0n,
@@ -372,8 +372,8 @@ export async function refreshOutgoingStealthPayments(
       items.length !== 1
         ? undefined
         : items[0]!.type === 'stealth'
-        ? stealthItemTransfers(items[0]!)
-        : items[0]!.transfers
+          ? stealthItemTransfers(items[0]!)
+          : items[0]!.transfers
     if (transfers?.length) transfersOf.set(digest, transfers)
     if (items.length === 1 && items[0]!.type === 'stealth')
       contactKeyOf.set(digest, items[0]!.ephemeralPubKey ?? '')

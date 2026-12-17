@@ -823,8 +823,8 @@ export default defineComponent({
       const amountIn =
         result.status === 'reverted' || result.status === 'cancelled'
           ? 0n
-          : (result.status === 'confirmed' ? result.amountIn : undefined) ??
-            q.amountIn
+          : ((result.status === 'confirmed' ? result.amountIn : undefined) ??
+            q.amountIn)
       const fee = readableTokenAmount(totalFeeWei, nativeDecimals)
       const params = {
         amount: exactTokenAmount(amountIn, q.tokenIn.decimals),
@@ -838,8 +838,8 @@ export default defineComponent({
           result.status === 'reverted' || result.status === 'cancelled'
             ? 'swap.resultPaidFeeOnly'
             : q.tokenIn.address === null
-            ? 'swap.resultPaidSame'
-            : 'swap.resultPaidOther',
+              ? 'swap.resultPaidSame'
+              : 'swap.resultPaidOther',
         params,
       }
     }
@@ -862,8 +862,8 @@ export default defineComponent({
       return ppm >= IMPACT_BAD_PPM
         ? 'text-negative'
         : ppm >= IMPACT_WARN_PPM
-        ? 'text-warning'
-        : 'text-positive'
+          ? 'text-warning'
+          : 'text-positive'
     })
 
     let quoteSequence = 0
@@ -1190,17 +1190,17 @@ export default defineComponent({
               feeWei: result.totalFeeWei.toString(),
             }
           : result.status === 'cancelled'
-          ? {
-              // The cancellation's own fee, as every other device reads it from the chain.
-              status: 'cancelled',
-              feeWei: result.feeWei.toString(),
-              reason: 'cancelled',
-            }
-          : {
-              status: 'failed',
-              feeWei: result.totalFeeWei.toString(),
-              reason: result.reason ?? 'reverted',
-            },
+            ? {
+                // The cancellation's own fee, as every other device reads it from the chain.
+                status: 'cancelled',
+                feeWei: result.feeWei.toString(),
+                reason: 'cancelled',
+              }
+            : {
+                status: 'failed',
+                feeWei: result.totalFeeWei.toString(),
+                reason: result.reason ?? 'reverted',
+              },
       )
     }
     /** This device's own swaps, straight from the wallet's journal: in the history at once,
@@ -1404,12 +1404,12 @@ export default defineComponent({
       return stage === 'recovering'
         ? 'swap.progressRecovering'
         : stage === 'consolidating'
-        ? 'swap.progressConsolidating'
-        : stage === 'approving'
-        ? 'swap.progressApproving'
-        : stage === 'submitted'
-        ? 'swap.progressSubmitted'
-        : 'swap.progressSigning'
+          ? 'swap.progressConsolidating'
+          : stage === 'approving'
+            ? 'swap.progressApproving'
+            : stage === 'submitted'
+              ? 'swap.progressSubmitted'
+              : 'swap.progressSigning'
     })
     const progressParams = computed(() =>
       progress.value?.stage === 'approving'
@@ -1449,8 +1449,8 @@ export default defineComponent({
         unavailable.value === 'error'
           ? 'swap.unavailableError'
           : unavailable.value === 'no-wallet'
-          ? 'swap.unavailableWallet'
-          : 'swap.unavailableNetwork',
+            ? 'swap.unavailableWallet'
+            : 'swap.unavailableNetwork',
       ),
       phase,
       outcome,
@@ -1458,26 +1458,26 @@ export default defineComponent({
         outcome.value?.status === 'confirmed'
           ? 'check_circle'
           : outcome.value?.status === 'reverted' ||
-            outcome.value?.status === 'cancelled'
-          ? 'cancel'
-          : 'schedule',
+              outcome.value?.status === 'cancelled'
+            ? 'cancel'
+            : 'schedule',
       ),
       resultColor: computed(() =>
         outcome.value?.status === 'confirmed'
           ? 'positive'
           : outcome.value?.status === 'reverted' ||
-            outcome.value?.status === 'cancelled'
-          ? 'negative'
-          : 'warning',
+              outcome.value?.status === 'cancelled'
+            ? 'negative'
+            : 'warning',
       ),
       resultTitleKey: computed(() =>
         outcome.value?.status === 'confirmed'
           ? 'swap.resultConfirmed'
           : outcome.value?.status === 'reverted'
-          ? 'swap.resultReverted'
-          : outcome.value?.status === 'cancelled'
-          ? 'swap.resultCancelled'
-          : 'swap.resultPending',
+            ? 'swap.resultReverted'
+            : outcome.value?.status === 'cancelled'
+              ? 'swap.resultCancelled'
+              : 'swap.resultPending',
       ),
       resultDetailKey: computed(() => {
         const o = outcome.value
@@ -1491,10 +1491,10 @@ export default defineComponent({
         return o.reason === 'slippage'
           ? 'swap.resultRevertedSlippage'
           : o.reason === 'deadline'
-          ? 'swap.resultRevertedDeadline'
-          : o.reason === 'token-transfer-failed'
-          ? 'swap.resultRevertedTokenTransfer'
-          : 'swap.resultRevertedOther'
+            ? 'swap.resultRevertedDeadline'
+            : o.reason === 'token-transfer-failed'
+              ? 'swap.resultRevertedTokenTransfer'
+              : 'swap.resultRevertedOther'
       }),
       resultDetailParams: computed(() => ({
         asset: outcome.value?.toSymbol ?? '',
@@ -1588,8 +1588,8 @@ export default defineComponent({
         amount.value === undefined
           ? 'swap.enterAmount'
           : insufficient.value
-          ? 'swap.errorInsufficientBalance'
-          : 'swap.review',
+            ? 'swap.errorInsufficientBalance'
+            : 'swap.review',
       ),
       actionParams: computed(() => ({
         asset: payToken.value ? symbolOf(payToken.value) : '',
@@ -1609,7 +1609,9 @@ export default defineComponent({
 }
 .swap-card {
   border-radius: 12px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .swap-card--error {
   border-color: var(--q-negative, #c10015) !important;
@@ -1633,7 +1635,10 @@ export default defineComponent({
   border-radius: 8px;
   padding: 2px 8px;
   min-height: 48px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
 }
 .body--dark .swap-amount-box {
   background: rgba(255, 255, 255, 0.04);

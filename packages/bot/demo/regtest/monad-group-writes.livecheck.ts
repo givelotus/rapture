@@ -57,7 +57,11 @@ import { bytesToHex, groupWritePaymentPlan } from '../../../cashweb/groups'
 import { MONAD_REGTEST_CHAIN, MONAD_REGTEST_CHAIN_ID } from './monad-regtest'
 import { findWallets, TRANSFER_GAS } from '../funds'
 import { describeRanges } from './chain-reach'
-import { accountsOutsideTheKeys, monadOf, openMonadWallet } from './monad-wallets'
+import {
+  accountsOutsideTheKeys,
+  monadOf,
+  openMonadWallet,
+} from './monad-wallets'
 import { deliverPaidGroupWrite } from '../../../group-messaging/groups/write-payment'
 import type { StoredGroupWritePayment } from '../../../cashweb/groups/group-write-payment'
 import { type RegtestStack, startRegtestStack } from './regtest-stack'
@@ -79,18 +83,21 @@ async function put(
   payment: { network: string; raw_transaction: string } | undefined,
   upstream?: string,
 ): Promise<Answer> {
-  const response = await fetch(`${relayUrl}/api/v1/groups/${groupId}/messages`, {
-    method: 'PUT',
-    headers: {
-      'content-type': 'application/json',
-      ...(upstream ? { 'x-group-upstream-relay': upstream } : {}),
+  const response = await fetch(
+    `${relayUrl}/api/v1/groups/${groupId}/messages`,
+    {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        ...(upstream ? { 'x-group-upstream-relay': upstream } : {}),
+      },
+      body: JSON.stringify({
+        group_id: groupId,
+        ...envelope,
+        ...(payment ? { payment } : {}),
+      }),
     },
-    body: JSON.stringify({
-      group_id: groupId,
-      ...envelope,
-      ...(payment ? { payment } : {}),
-    }),
-  })
+  )
   return {
     status: response.status,
     disposition: response.headers.get('x-group-append-disposition'),
@@ -128,45 +135,74 @@ async function main() {
  * swept; this run's key files go one by one as their sweeps land. Cleanup always runs: a failed
  * sweep is reported, never thrown past `stop()`.
  */
-async function returnFunds(stack: RegtestStack, keys: SolonetKeyRun, payees: Set<string>): Promise<void> {
+async function returnFunds(
+  stack: RegtestStack,
+  keys: SolonetKeyRun,
+  payees: Set<string>,
+): Promise<void> {
   try {
     const monad = monadOf(stack)
     const rpcUrl = monad.rpcUrl
     // The writer wallet's accounts, found from the keys in the stack's state directory.
-    const accounts = (await findWallets(stack.stateDir)).flatMap(wallet => wallet.accounts)
-    const walletKeys = accounts.flatMap(account => (account.privateKey ? [account.privateKey] : []))
+    const accounts = (await findWallets(stack.stateDir)).flatMap(
+      wallet => wallet.accounts,
+    )
+    const walletKeys = accounts.flatMap(account =>
+      account.privateKey ? [account.privateKey] : [],
+    )
     const wallets = await sweepKeysExactly(rpcUrl, walletKeys)
     const own = await keys.sweep(rpcUrl)
     const unswept = [...wallets.report.unswept, ...own.unswept]
     // The found keys are checked against the chain, as `returnToFaucet` does.
     const found = new Set([
-      ...accounts.flatMap(account => (account.privateKey ? [account.address.toLowerCase()] : [])),
+      ...accounts.flatMap(account =>
+        account.privateKey ? [account.address.toLowerCase()] : [],
+      ),
       ...keys.addresses,
     ])
-    const dust = 2n * TRANSFER_GAS * BigInt(await monad.provider.send('eth_gasPrice', []))
-    const { missed, missing } = await accountsOutsideTheKeys(monad, found, dust, payees)
+    const dust =
+      2n * TRANSFER_GAS * BigInt(await monad.provider.send('eth_gasPrice', []))
+    const { missed, missing } = await accountsOutsideTheKeys(
+      monad,
+      found,
+      dust,
+      payees,
+    )
     for (const { address, held } of missed) {
-      console.warn(`${address} received money from this run's accounts and holds ${held} wei, but its key is not among those found`)
+      console.warn(
+        `${address} received money from this run's accounts and holds ${held} wei, but its key is not among those found`,
+      )
       unswept.push(address)
     }
     if (missing.length > 0) {
-      console.warn(`the node no longer has ${describeRanges(missing)}; where this run's money went there is unknown`)
+      console.warn(
+        `the node no longer has ${describeRanges(missing)}; where this run's money went there is unknown`,
+      )
       unswept.push(describeRanges(missing))
     }
     console.log(
       `swept ${wallets.report.returnedWei + own.returnedWei} wei back to the faucet${
-        unswept.length > 0 ? `; ${unswept.length} accounts still hold funds: ${unswept.join(', ')}` : ''
+        unswept.length > 0
+          ? `; ${unswept.length} accounts still hold funds: ${unswept.join(', ')}`
+          : ''
       }`,
     )
     if (unswept.length === 0) stack.fundsReturned()
   } catch (err) {
     console.error('the sweep back to the faucet failed:', err)
   } finally {
-    await stack.stop().catch(err => console.error('the stack did not stop cleanly:', err))
+    await stack
+      .stop()
+      .catch(err => console.error('the stack did not stop cleanly:', err))
   }
 }
 
-async function check(stack: RegtestStack, keys: SolonetKeyRun, startedAt: number, payees: Set<string>): Promise<void> {
+async function check(
+  stack: RegtestStack,
+  keys: SolonetKeyRun,
+  startedAt: number,
+  payees: Set<string>,
+): Promise<void> {
   {
     const [hostUrl, otherUrl] = stack.relayUrls as [string, string]
     const monad = monadOf(stack)
@@ -395,7 +431,11 @@ async function check(stack: RegtestStack, keys: SolonetKeyRun, startedAt: number
     const otherDevice = await sign(plan, { value: plan.amountWei + 1n })
     assert.notEqual(otherDevice.hash, paid.hash)
     const fromOtherDevice = await put(hostUrl, id, envelope, wire(otherDevice))
-    assert.equal(fromOtherDevice.status, 200, JSON.stringify(fromOtherDevice.body))
+    assert.equal(
+      fromOtherDevice.status,
+      200,
+      JSON.stringify(fromOtherDevice.body),
+    )
     assert.equal(fromOtherDevice.disposition, 'existing')
     assert.deepEqual(fromOtherDevice.body, direct.body)
     console.log(

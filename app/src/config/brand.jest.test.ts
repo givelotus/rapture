@@ -13,7 +13,7 @@ import zlib from 'zlib'
 import { EXTENSION_ICONS } from '../../src-bex/manifests'
 import { rawEnUS } from '../i18n/en-us'
 import { rawFrFR } from '../i18n/fr-fr'
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const cjsBrand = require('../../config/brand.cjs')
 
 describe('Multi-brand whitebox configuration', () => {
@@ -193,7 +193,7 @@ function topLeftAlpha(png: Buffer): number {
   expect(png.readUInt8(24)).toBe(8) // bit depth
   expect(png.readUInt8(25)).toBe(6) // colour type RGBA
   const idat: Buffer[] = []
-  for (let off = 8; off < png.length; ) {
+  for (let off = 8; off < png.length;) {
     const len = png.readUInt32BE(off)
     if (png.toString('ascii', off + 4, off + 8) === 'IDAT') {
       idat.push(png.subarray(off + 8, off + 8 + len))

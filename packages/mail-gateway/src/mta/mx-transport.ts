@@ -1,11 +1,11 @@
-import * as dns from 'node:dns';
-import * as net from 'node:net';
+import * as dns from 'node:dns'
+import * as net from 'node:net'
 
 export interface MxDeliveryOptions {
-  readonly heloDomain: string;
-  readonly defaultPort?: number;
-  readonly timeoutMs?: number;
-  readonly resolveMxFn?: (domain: string) => Promise<dns.MxRecord[]>;
+  readonly heloDomain: string
+  readonly defaultPort?: number
+  readonly timeoutMs?: number
+  readonly resolveMxFn?: (domain: string) => Promise<dns.MxRecord[]>
 }
 
 /**
@@ -20,48 +20,57 @@ export interface MxDeliveryOptions {
  *   ended, timed out or went out of step before a reply answered it. The
  *   server may or may not have taken the message.
  */
-export type MxDeliveryOutcome = 'accepted' | 'refused' | 'ambiguous';
+export type MxDeliveryOutcome = 'accepted' | 'refused' | 'ambiguous'
 
 export interface MxDeliveryResult {
   /** True exactly when the outcome is `accepted`. */
-  readonly success: boolean;
+  readonly success: boolean
   /** Always set by `MxDirectTransport`. */
-  readonly outcome?: MxDeliveryOutcome;
-  readonly mxHost?: string;
-  readonly responseCode?: number;
-  readonly responseMessage?: string;
-  readonly error?: string;
+  readonly outcome?: MxDeliveryOutcome
+  readonly mxHost?: string
+  readonly responseCode?: number
+  readonly responseMessage?: string
+  readonly error?: string
 }
 
-const MAX_ADDRESS_LENGTH = 254;
-const MAX_REPLY_LENGTH = 64 * 1024;
+const MAX_ADDRESS_LENGTH = 254
+const MAX_REPLY_LENGTH = 64 * 1024
 
-const CR = 0x0d;
-const LF = 0x0a;
-const DOT = 0x2e;
+const CR = 0x0d
+const LF = 0x0a
+const DOT = 0x2e
 
 const ENVELOPE_ADDRESS_PATTERN =
-  /^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+  /^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
 
 const HELO_HOSTNAME_PATTERN =
-  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
-const HELO_ADDRESS_LITERAL_PATTERN = /^\[(?:[0-9.]{7,15}|ipv6:[0-9a-f:.]{2,45})\]$/;
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/
+const HELO_ADDRESS_LITERAL_PATTERN =
+  /^\[(?:[0-9.]{7,15}|ipv6:[0-9a-f:.]{2,45})\]$/
 
 /** An address that may be written between the angle brackets of MAIL FROM or RCPT TO. */
 export function isEnvelopeAddress(address: string): boolean {
-  if (address.length > MAX_ADDRESS_LENGTH || !ENVELOPE_ADDRESS_PATTERN.test(address)) {
-    return false;
+  if (
+    address.length > MAX_ADDRESS_LENGTH ||
+    !ENVELOPE_ADDRESS_PATTERN.test(address)
+  ) {
+    return false
   }
-  const localPart = address.slice(0, address.indexOf('@'));
-  return !localPart.startsWith('.') && !localPart.endsWith('.') && !localPart.includes('..');
+  const localPart = address.slice(0, address.indexOf('@'))
+  return (
+    !localPart.startsWith('.') &&
+    !localPart.endsWith('.') &&
+    !localPart.includes('..')
+  )
 }
 
 /** A host name or address literal that may follow EHLO. Expects lower case. */
 function isHeloName(name: string): boolean {
   return (
     name.length <= 255 &&
-    (HELO_HOSTNAME_PATTERN.test(name) || HELO_ADDRESS_LITERAL_PATTERN.test(name))
-  );
+    (HELO_HOSTNAME_PATTERN.test(name) ||
+      HELO_ADDRESS_LITERAL_PATTERN.test(name))
+  )
 }
 
 /**
@@ -74,55 +83,55 @@ function isHeloName(name: string): boolean {
  */
 export function encodeMessageData(raw: Uint8Array): Buffer {
   // Each input byte produces at most two output bytes, plus a final CRLF.
-  const out = Buffer.allocUnsafe(raw.length * 2 + 2);
-  let written = 0;
-  let atLineStart = true;
+  const out = Buffer.allocUnsafe(raw.length * 2 + 2)
+  let written = 0
+  let atLineStart = true
 
   const endLine = () => {
-    out[written++] = CR;
-    out[written++] = LF;
-    atLineStart = true;
-  };
+    out[written++] = CR
+    out[written++] = LF
+    atLineStart = true
+  }
 
   for (let i = 0; i < raw.length; i++) {
-    const byte = raw[i];
+    const byte = raw[i]
     if (byte === CR) {
-      if (raw[i + 1] === LF) i++;
-      endLine();
-      continue;
+      if (raw[i + 1] === LF) i++
+      endLine()
+      continue
     }
     if (byte === LF) {
-      endLine();
-      continue;
+      endLine()
+      continue
     }
     if (atLineStart && byte === DOT) {
-      out[written++] = DOT;
+      out[written++] = DOT
     }
-    atLineStart = false;
-    out[written++] = byte;
+    atLineStart = false
+    out[written++] = byte
   }
 
   if (!atLineStart || written === 0) {
-    endLine();
+    endLine()
   }
-  return out.subarray(0, written);
+  return out.subarray(0, written)
 }
 
 function refusedBeforeConnecting(error: string): MxDeliveryResult {
-  return { success: false, outcome: 'refused', error };
+  return { success: false, outcome: 'refused', error }
 }
 
 export class MxDirectTransport {
-  private readonly heloDomain: string;
-  private readonly defaultPort: number;
-  private readonly timeoutMs: number;
-  private readonly resolveMxFn: (domain: string) => Promise<dns.MxRecord[]>;
+  private readonly heloDomain: string
+  private readonly defaultPort: number
+  private readonly timeoutMs: number
+  private readonly resolveMxFn: (domain: string) => Promise<dns.MxRecord[]>
 
   constructor(options: MxDeliveryOptions) {
-    this.heloDomain = options.heloDomain.toLowerCase();
-    this.defaultPort = options.defaultPort ?? 25;
-    this.timeoutMs = options.timeoutMs ?? 30_000;
-    this.resolveMxFn = options.resolveMxFn ?? dns.promises.resolveMx;
+    this.heloDomain = options.heloDomain.toLowerCase()
+    this.defaultPort = options.defaultPort ?? 25
+    this.timeoutMs = options.timeoutMs ?? 30_000
+    this.resolveMxFn = options.resolveMxFn ?? dns.promises.resolveMx
   }
 
   /**
@@ -131,19 +140,23 @@ export class MxDirectTransport {
    */
   async resolveMxHosts(domain: string): Promise<string[]> {
     try {
-      const records = await this.resolveMxFn(domain);
+      const records = await this.resolveMxFn(domain)
       if (records && records.length > 0) {
-        const sorted = [...records].sort((a, b) => a.priority - b.priority);
+        const sorted = [...records].sort((a, b) => a.priority - b.priority)
         const hosts = sorted
-          .map((rec) => (typeof rec.exchange === 'string' ? rec.exchange.trim().replace(/\.+$/, '') : ''))
-          .filter((host) => host.length > 0);
+          .map(rec =>
+            typeof rec.exchange === 'string'
+              ? rec.exchange.trim().replace(/\.+$/, '')
+              : '',
+          )
+          .filter(host => host.length > 0)
         // RFC 7505: a null MX (`0 .` or empty exchange) explicitly states the domain accepts no mail.
-        return hosts;
+        return hosts
       }
     } catch {
       // RFC 5321 fallback: if no MX record found, fallback directly to domain A/AAAA record
     }
-    return [domain];
+    return [domain]
   }
 
   /**
@@ -156,49 +169,49 @@ export class MxDirectTransport {
    * message, so no further host is contacted.
    */
   async deliver(params: {
-    fromAddress: string;
-    toAddress: string;
-    rawRfc822: Uint8Array;
+    fromAddress: string
+    toAddress: string
+    rawRfc822: Uint8Array
   }): Promise<MxDeliveryResult> {
     if (!isHeloName(this.heloDomain)) {
       return refusedBeforeConnecting(
-        `Invalid EHLO name: ${JSON.stringify(this.heloDomain)}`
-      );
+        `Invalid EHLO name: ${JSON.stringify(this.heloDomain)}`,
+      )
     }
     if (!isEnvelopeAddress(params.fromAddress)) {
       return refusedBeforeConnecting(
-        `Invalid envelope sender address: ${JSON.stringify(params.fromAddress)}`
-      );
+        `Invalid envelope sender address: ${JSON.stringify(params.fromAddress)}`,
+      )
     }
     if (!isEnvelopeAddress(params.toAddress)) {
       return refusedBeforeConnecting(
-        `Invalid envelope recipient address: ${JSON.stringify(params.toAddress)}`
-      );
+        `Invalid envelope recipient address: ${JSON.stringify(params.toAddress)}`,
+      )
     }
-    const messageData = encodeMessageData(params.rawRfc822);
+    const messageData = encodeMessageData(params.rawRfc822)
 
-    const toDomain = params.toAddress.slice(params.toAddress.indexOf('@') + 1);
-    const mxHosts = await this.resolveMxHosts(toDomain);
+    const toDomain = params.toAddress.slice(params.toAddress.indexOf('@') + 1)
+    const mxHosts = await this.resolveMxHosts(toDomain)
     if (mxHosts.length === 0) {
       return refusedBeforeConnecting(
-        `Domain ${toDomain} publishes a null MX record (RFC 7505) and does not accept mail`
-      );
+        `Domain ${toDomain} publishes a null MX record (RFC 7505) and does not accept mail`,
+      )
     }
     let lastResult: MxDeliveryResult = {
       success: false,
       outcome: 'refused',
       error: `All MX hosts for ${toDomain} failed delivery: No MX hosts could be reached`,
-    };
+    }
 
     for (const host of mxHosts) {
-      let result: MxDeliveryResult;
+      let result: MxDeliveryResult
       try {
         result = await this.deliverToMxHost({
           mxHost: host,
           fromAddress: params.fromAddress,
           toAddress: params.toAddress,
           messageData,
-        });
+        })
       } catch (err: unknown) {
         // Thrown while opening the connection: nothing was written.
         result = {
@@ -206,15 +219,15 @@ export class MxDirectTransport {
           outcome: 'refused',
           mxHost: host,
           error: err instanceof Error ? err.message : String(err),
-        };
+        }
       }
       if (result.outcome !== 'refused') {
-        return result;
+        return result
       }
-      lastResult = result;
+      lastResult = result
     }
 
-    return lastResult;
+    return lastResult
   }
 
   /**
@@ -222,23 +235,24 @@ export class MxDirectTransport {
    * the previous one has been read in full.
    */
   private deliverToMxHost(params: {
-    mxHost: string;
-    fromAddress: string;
-    toAddress: string;
-    messageData: Buffer;
+    mxHost: string
+    fromAddress: string
+    toAddress: string
+    messageData: Buffer
   }): Promise<MxDeliveryResult> {
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       const socket = net.createConnection({
         host: params.mxHost,
         port: this.defaultPort,
-      });
-      socket.setEncoding('utf8');
+      })
+      socket.setEncoding('utf8')
 
-      let buffer = '';
-      let stage: 'GREETING' | 'EHLO' | 'MAIL' | 'RCPT' | 'DATA' | 'BODY' = 'GREETING';
-      let continuationCode: string | undefined;
-      let messageDataWritten = false;
-      let settled = false;
+      let buffer = ''
+      let stage: 'GREETING' | 'EHLO' | 'MAIL' | 'RCPT' | 'DATA' | 'BODY' =
+        'GREETING'
+      let continuationCode: string | undefined
+      let messageDataWritten = false
+      let settled = false
 
       /**
        * Ends the session without acceptance. A 4xx or 5xx reply is a refusal
@@ -246,128 +260,134 @@ export class MxDirectTransport {
        * has been written, and ambiguous afterwards.
        */
       const stop = (error: string, reply?: { code: number; text: string }) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(sessionDeadline);
-        socket.destroy();
+        if (settled) return
+        settled = true
+        clearTimeout(sessionDeadline)
+        socket.destroy()
         resolve({
           success: false,
           outcome: reply || !messageDataWritten ? 'refused' : 'ambiguous',
           mxHost: params.mxHost,
-          ...(reply ? { responseCode: reply.code, responseMessage: reply.text } : {}),
+          ...(reply
+            ? { responseCode: reply.code, responseMessage: reply.text }
+            : {}),
           error,
-        });
-      };
+        })
+      }
 
       const sessionDeadline = setTimeout(() => {
-        stop('Connection timed out');
-      }, this.timeoutMs);
-      sessionDeadline.unref?.();
+        stop('Connection timed out')
+      }, this.timeoutMs)
+      sessionDeadline.unref?.()
 
       const handleReply = (code: number, text: string) => {
         if (code >= 400 && code <= 599) {
-          stop(`SMTP error ${code}: ${text}`, { code, text });
-          return;
+          stop(`SMTP error ${code}: ${text}`, { code, text })
+          return
         }
-        const expected = stage === 'DATA' ? code === 354 : code >= 200 && code <= 299;
+        const expected =
+          stage === 'DATA' ? code === 354 : code >= 200 && code <= 299
         if (!expected) {
-          stop(`Unexpected SMTP reply ${code} at ${stage}`);
-          return;
+          stop(`Unexpected SMTP reply ${code} at ${stage}`)
+          return
         }
         if (stage !== 'BODY' && buffer.length > 0) {
           // The next command has not been written yet, so nothing can answer it.
-          stop(`Unexpected data after the SMTP reply at ${stage}`);
-          return;
+          stop(`Unexpected data after the SMTP reply at ${stage}`)
+          return
         }
 
         switch (stage) {
           case 'GREETING':
-            stage = 'EHLO';
-            socket.write(`EHLO ${this.heloDomain}\r\n`);
-            break;
+            stage = 'EHLO'
+            socket.write(`EHLO ${this.heloDomain}\r\n`)
+            break
 
           case 'EHLO':
-            stage = 'MAIL';
-            socket.write(`MAIL FROM:<${params.fromAddress}>\r\n`);
-            break;
+            stage = 'MAIL'
+            socket.write(`MAIL FROM:<${params.fromAddress}>\r\n`)
+            break
 
           case 'MAIL':
-            stage = 'RCPT';
-            socket.write(`RCPT TO:<${params.toAddress}>\r\n`);
-            break;
+            stage = 'RCPT'
+            socket.write(`RCPT TO:<${params.toAddress}>\r\n`)
+            break
 
           case 'RCPT':
-            stage = 'DATA';
-            socket.write('DATA\r\n');
-            break;
+            stage = 'DATA'
+            socket.write('DATA\r\n')
+            break
 
           case 'DATA':
-            stage = 'BODY';
-            messageDataWritten = true;
-            socket.write(params.messageData);
-            socket.write('.\r\n');
-            break;
+            stage = 'BODY'
+            messageDataWritten = true
+            socket.write(params.messageData)
+            socket.write('.\r\n')
+            break
 
           case 'BODY':
             // This reply answers the end of the message data and decides the
             // result. QUIT is a courtesy; its reply is not waited for.
-            settled = true;
-            clearTimeout(sessionDeadline);
+            settled = true
+            clearTimeout(sessionDeadline)
             resolve({
               success: true,
               outcome: 'accepted',
               mxHost: params.mxHost,
               responseCode: code,
               responseMessage: text,
-            });
-            socket.end('QUIT\r\n');
-            break;
+            })
+            socket.end('QUIT\r\n')
+            break
         }
-      };
+      }
 
       socket.setTimeout(this.timeoutMs, () => {
-        stop('Connection timed out');
-        socket.destroy();
-      });
+        stop('Connection timed out')
+        socket.destroy()
+      })
 
-      socket.on('error', (err) => {
-        stop(err.message);
-      });
+      socket.on('error', err => {
+        stop(err.message)
+      })
 
       socket.on('close', () => {
-        stop('Connection closed before the server replied');
-      });
+        stop('Connection closed before the server replied')
+      })
 
       socket.on('data', (chunk: string) => {
-        if (settled) return;
-        buffer += chunk;
+        if (settled) return
+        buffer += chunk
         if (buffer.length > MAX_REPLY_LENGTH) {
-          stop('SMTP reply too long');
-          return;
+          stop('SMTP reply too long')
+          return
         }
 
         while (!settled) {
-          const lineEnd = buffer.indexOf('\n');
-          if (lineEnd === -1) break;
-          const line = buffer.slice(0, lineEnd).replace(/\r$/, '');
-          buffer = buffer.slice(lineEnd + 1);
+          const lineEnd = buffer.indexOf('\n')
+          if (lineEnd === -1) break
+          const line = buffer.slice(0, lineEnd).replace(/\r$/, '')
+          buffer = buffer.slice(lineEnd + 1)
 
-          const match = line.match(/^(\d{3})(?:([ -])(.*))?$/);
-          if (!match || (continuationCode !== undefined && match[1] !== continuationCode)) {
-            stop(`Malformed SMTP reply at ${stage}`);
-            return;
+          const match = line.match(/^(\d{3})(?:([ -])(.*))?$/)
+          if (
+            !match ||
+            (continuationCode !== undefined && match[1] !== continuationCode)
+          ) {
+            stop(`Malformed SMTP reply at ${stage}`)
+            return
           }
 
           // A multi-line reply (e.g. 250-SIZE) ends with its first "code SP" line.
           if (match[2] === '-') {
-            continuationCode = match[1];
-            continue;
+            continuationCode = match[1]
+            continue
           }
-          continuationCode = undefined;
+          continuationCode = undefined
 
-          handleReply(parseInt(match[1], 10), match[3] || '');
+          handleReply(parseInt(match[1], 10), match[3] || '')
         }
-      });
-    });
+      })
+    })
   }
 }

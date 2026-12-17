@@ -63,12 +63,16 @@ describe('table HTLC preimage derivation (frank/table-htlc-preimage/v1)', () => 
       expect(a).toHaveLength(32)
       expect(hex(a)).toBe(PINNED.account0.pokerA)
       expect(
-        hex(two.canonicalRoles!.tablePreimage({ game: 'poker', tableId: tableA })),
+        hex(
+          two.canonicalRoles!.tablePreimage({ game: 'poker', tableId: tableA }),
+        ),
       ).toBe(PINNED.account0.pokerA)
       // A fresh copy each time: wiping one does not change the next.
       a.fill(0)
       expect(
-        hex(one.canonicalRoles!.tablePreimage({ game: 'poker', tableId: tableA })),
+        hex(
+          one.canonicalRoles!.tablePreimage({ game: 'poker', tableId: tableA }),
+        ),
       ).toBe(PINNED.account0.pokerA)
     } finally {
       one.dispose()
@@ -123,7 +127,9 @@ describe('table HTLC preimage derivation (frank/table-htlc-preimage/v1)', () => 
       )
       expect(value).toBe(PINNED.historicalPokerA)
       expect(
-        hex(two.canonicalRoles!.tablePreimage({ game: 'poker', tableId: tableA })),
+        hex(
+          two.canonicalRoles!.tablePreimage({ game: 'poker', tableId: tableA }),
+        ),
       ).toBe(value)
       expect(hex(deriveTablePreimage(seed(), 'poker', tableA))).toBe(value)
     } finally {
@@ -134,7 +140,9 @@ describe('table HTLC preimage derivation (frank/table-htlc-preimage/v1)', () => 
 
   it('is HKDF-SHA256 under the label, with a length-prefixed game name', () => {
     expect(TABLE_PREIMAGE_LABEL).toBe('frank/table-htlc-preimage/v1')
-    expect(hex(tablePreimageInfo('ab', tableA))).toBe('02' + '6162' + hex(tableA))
+    expect(hex(tablePreimageInfo('ab', tableA))).toBe(
+      '02' + '6162' + hex(tableA),
+    )
     expect(
       hex(tablePreimageInfo('a', Uint8Array.of(0x62, ...tableA.slice(0, 15)))),
     ).not.toBe(hex(tablePreimageInfo('ab', tableA)))
@@ -158,12 +166,12 @@ describe('table HTLC preimage derivation (frank/table-htlc-preimage/v1)', () => 
       expect(() => roles.tablePreimage({ game, tableId: tableA })).toThrow(
         'Table game',
       )
-    expect(() => deriveTablePreimage(new Uint8Array(16), 'poker', tableA)).toThrow(
-      RangeError,
-    )
+    expect(() =>
+      deriveTablePreimage(new Uint8Array(16), 'poker', tableA),
+    ).toThrow(RangeError)
     material.dispose()
-    expect(() => roles.tablePreimage({ game: 'poker', tableId: tableA })).toThrow(
-      'disposed',
-    )
+    expect(() =>
+      roles.tablePreimage({ game: 'poker', tableId: tableA }),
+    ).toThrow('disposed')
   })
 })

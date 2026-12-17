@@ -36,8 +36,7 @@ export default defineComponent({
     isExtensionPopup(): boolean {
       const routeQueryMode = (
         this.$router?.currentRoute?.value?.query as
-          | Record<string, unknown>
-          | undefined
+          Record<string, unknown> | undefined
       )?.extMode
       if (
         routeQueryMode === 'popup' ||

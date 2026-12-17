@@ -211,9 +211,8 @@ describe('MailboxStatusIndicator', () => {
 it.each([enUS, frFR])(
   'renders localized feature failure independently of successful ordinary mailbox status',
   async messages => {
-    const { startAppNegotiationRecovery } = await import(
-      '../../utils/negotiation-recovery'
-    )
+    const { startAppNegotiationRecovery } =
+      await import('../../utils/negotiation-recovery')
     const { activeChain, setActiveChain } = await import('@frank/wallet/chain')
     const previous = { ...activeChain }
     setActiveChain({ ...previous, chainIdentifier: 'monad-testnet' })

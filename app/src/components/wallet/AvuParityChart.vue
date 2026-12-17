@@ -340,7 +340,7 @@ import {
 
 const props = withDefaults(
   defineProps<{ selectedWallet?: string; chainIdentifier?: string }>(),
-  { selectedWallet: 'monad' },
+  { selectedWallet: 'monad', chainIdentifier: undefined },
 )
 
 const oracle = useSafeOracleStore()
@@ -350,15 +350,14 @@ const instance = getCurrentInstance()
 const activeLocale = computed(() => {
   const proxyLocale = (
     instance?.proxy as
-      | { $i18n?: { locale?: string | { value?: string } } }
-      | undefined
+      { $i18n?: { locale?: string | { value?: string } } } | undefined
   )?.$i18n?.locale
   const rawProxy =
     typeof proxyLocale === 'string'
       ? proxyLocale
       : typeof proxyLocale?.value === 'string'
-      ? proxyLocale.value
-      : undefined
+        ? proxyLocale.value
+        : undefined
   if (rawProxy) return rawProxy
 
   try {
@@ -495,8 +494,8 @@ const axisTitle = computed(() =>
       denomination.value === 'hash'
         ? 'Hash'
         : denomination.value === 'spot'
-        ? 'Spot'
-        : 'Gold'
+          ? 'Spot'
+          : 'Gold'
     }`,
     { symbol: quoteUnit.value },
   ),
@@ -668,8 +667,8 @@ const rangeSeries = computed<Series[]>(() => {
           ? price[1] / gold[1]
           : undefined
         : price && basis?.kwhPerValue
-        ? price[1] * basis.kwhPerValue
-        : undefined
+          ? price[1] * basis.kwhPerValue
+          : undefined
     if (value !== undefined && Number.isFinite(value) && value > 0)
       points.push({
         at: time,
@@ -856,10 +855,10 @@ const columns = computed<Column[]>(() => {
       positions.length === 1
         ? 'middle'
         : index === 0
-        ? 'start'
-        : index === positions.length - 1
-        ? 'end'
-        : 'middle',
+          ? 'start'
+          : index === positions.length - 1
+            ? 'end'
+            : 'middle',
   }))
 })
 

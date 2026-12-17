@@ -1,7 +1,7 @@
 import {
   encodeCanonical,
   encodeFrame,
-   standaloneItemBudget,
+  standaloneItemBudget,
   validateFrame,
   type ChildFrame,
   TYPE_MESSAGE_CONTENT_REVISION,
@@ -47,14 +47,21 @@ const minimalArticle: NewsletterArticleValue = {
 function toChildFrames(frames: Uint8Array[]): ChildFrame[] {
   const parsed = validateFrame(
     encodeFrame(
-      { typeId: TYPE_MESSAGE_CONTENT_REVISION, schemaVersion: 1, minReaderVersion: 1 },
+      {
+        typeId: TYPE_MESSAGE_CONTENT_REVISION,
+        schemaVersion: 1,
+        minReaderVersion: 1,
+      },
       new Map<number, string | Uint8Array[]>([
         [0, 'frank'],
         [1, frames],
       ]),
     ),
   )
-  if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION) {
+  if (
+    parsed.kind !== 'parsed' ||
+    parsed.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION
+  ) {
     throw new Error('Expected revision frame')
   }
   return parsed.typed.items

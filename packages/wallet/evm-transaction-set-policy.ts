@@ -69,8 +69,7 @@ export class EvmTransactionSetPolicyCache {
   snapshot(): EvmTransactionSetPolicy {
     if (this.options.override) return this.options.override()
     const price = this.gasPriceWei
-    if (price === undefined)
-      throw new EvmTransactionSetPolicyUnavailableError()
+    if (price === undefined) throw new EvmTransactionSetPolicyUnavailableError()
     // One distribution for the splitter and background consolidation (owner, 2026-10-27).
     const distribution = evmCoinDistribution(price)
     return {

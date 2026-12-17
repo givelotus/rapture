@@ -204,9 +204,15 @@ export default defineComponent({
     }
   },
   watch: {
-    offerNetwork() { this.confirming = false },
-    entryPrice() { this.confirming = false },
-    canPayOffer() { this.confirming = false },
+    offerNetwork() {
+      this.confirming = false
+    },
+    entryPrice() {
+      this.confirming = false
+    },
+    canPayOffer() {
+      this.confirming = false
+    },
   },
   beforeUnmount() {
     if (this.leaveGuardTimer) clearTimeout(this.leaveGuardTimer)
@@ -228,7 +234,7 @@ export default defineComponent({
     },
     balance(): bigint | null {
       return this.stampChain.chainId === activeChain.chainIdentifier
-        ? this.stampBalanceAtomic ?? this.evmBalance
+        ? (this.stampBalanceAtomic ?? this.evmBalance)
         : this.stampBalanceAtomic
     },
     exactEntryPrice(): string {

@@ -23,7 +23,6 @@ import {
   createChainAdapter,
   fetchSolanaBalance,
   fetchSolanaTokenAccounts,
-  getPrimaryWallet,
   isCanonicalChainId,
   isChainUnreachableError,
   loadMonadChainConfigFromEnv,
@@ -255,9 +254,9 @@ function isExtensionPopup(): boolean {
     typeof window !== 'undefined' &&
     Boolean(
       window.location?.search?.includes('extMode=') ||
-        /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
-          window.location?.protocol || '',
-        ),
+      /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
+        window.location?.protocol || '',
+      ),
     )
   )
 }
@@ -878,8 +877,8 @@ export function useMainBalance() {
       return presentation.status === 'available'
         ? presentation.observation.exactBalance
         : presentation.status === 'unavailable'
-        ? presentation.lastKnown?.exactBalance
-        : undefined
+          ? presentation.lastKnown?.exactBalance
+          : undefined
     }),
   }
 }

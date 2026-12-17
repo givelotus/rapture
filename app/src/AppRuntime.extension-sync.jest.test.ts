@@ -43,7 +43,7 @@ jest.mock('./accounts/session', () => ({
 jest.mock('./adapters/level-message-store', () => ({
   store: Promise.resolve({}),
 }))
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const AppRuntime = require('./AppRuntime.vue').default
 const {
   pageSyncSender,
@@ -52,7 +52,6 @@ const {
 } = require('src/utils/extension-account-sync')
 const extensionAdapter = require('../src-bex/runtime-adapter')
 const { FRANK_PWA_EXTENSION_SYNC_CHANNEL } = extensionAdapter
-/* eslint-enable @typescript-eslint/no-var-requires */
 
 const SHARES = ['ms12frankshareone', 'ms12franksharetwo']
 

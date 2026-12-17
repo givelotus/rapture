@@ -341,7 +341,10 @@ export function validateMarketSessionAllowanceRequest(
 
   let caip2: string | undefined
   if (request.caip2 !== undefined) {
-    if (typeof request.caip2 !== 'string' || request.caip2.trim().length === 0) {
+    if (
+      typeof request.caip2 !== 'string' ||
+      request.caip2.trim().length === 0
+    ) {
       throw new MarketSessionAllowanceError(
         'INVALID_ALLOWANCE_REQUEST',
         'caip2 must be a non-empty string when provided',
@@ -439,7 +442,10 @@ export class MarketSessionAllowanceStore {
     return this.statusFromRecord(verifiedOrigin, record, now)
   }
 
-  revoke(origin: string): { readonly revoked: boolean; readonly origin: string } {
+  revoke(origin: string): {
+    readonly revoked: boolean
+    readonly origin: string
+  } {
     const verifiedOrigin = normalizeOrigin(origin)
     const existed = this.records.delete(verifiedOrigin)
     if (existed) {
@@ -560,7 +566,11 @@ export class MarketSessionAllowanceStore {
     record.spentTotalAtoms += amountAtoms
     record.txCount += 1
     this.persist()
-    return this.statusFromRecord(verifiedOrigin, record, input.now ?? Date.now())
+    return this.statusFromRecord(
+      verifiedOrigin,
+      record,
+      input.now ?? Date.now(),
+    )
   }
 
   private statusFromRecord(
@@ -590,14 +600,18 @@ export class MarketSessionAllowanceStore {
     for (const record of this.records.values()) {
       serialized.push({
         origin: record.grant.origin,
-        ...(record.grant.caip2 !== undefined ? { caip2: record.grant.caip2 } : {}),
+        ...(record.grant.caip2 !== undefined
+          ? { caip2: record.grant.caip2 }
+          : {}),
         allowedContractRoots: [...record.grant.allowedContractRoots],
         allowedMethods: [...record.grant.allowedMethods],
         maxPerCallAtoms: record.grant.maxPerCallAtoms.toString(10),
         maxTotalAtoms: record.grant.maxTotalAtoms.toString(10),
         grantedAt: record.grant.grantedAt,
         expiresAt: record.grant.expiresAt,
-        ...(record.grant.label !== undefined ? { label: record.grant.label } : {}),
+        ...(record.grant.label !== undefined
+          ? { label: record.grant.label }
+          : {}),
         spentTotalAtoms: record.spentTotalAtoms.toString(10),
         txCount: record.txCount,
       })

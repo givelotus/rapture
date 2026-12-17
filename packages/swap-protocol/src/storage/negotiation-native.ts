@@ -35,7 +35,10 @@ function code(error: unknown, expected: string): boolean {
   )
 }
 class NativeCleanupError extends Error {
-  constructor(readonly original: unknown, readonly cleanup: unknown) {
+  constructor(
+    readonly original: unknown,
+    readonly cleanup: unknown,
+  ) {
     super('Negotiation native operation failed and cleanup failed')
   }
 }

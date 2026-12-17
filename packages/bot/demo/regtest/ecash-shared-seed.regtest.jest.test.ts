@@ -15,7 +15,11 @@ import { nodeSuiteReady } from '@frank/wallet/node-binaries.testutil'
 import { availableBitcoinAbc, bitcoinAbcBinary } from './bitcoin-abc'
 
 const bitcoind = availableBitcoinAbc()
-const suite = nodeSuiteReady('ecash-shared-seed.regtest', [bitcoinAbcBinary(bitcoind)]) ? describe : describe.skip
+const suite = nodeSuiteReady('ecash-shared-seed.regtest', [
+  bitcoinAbcBinary(bitcoind),
+])
+  ? describe
+  : describe.skip
 
 suite('two devices of one eCash seed on a real xec-regtest node', () => {
   it("discovers the other device's change, unconfirmed too, and spends it, also after a wiped operation store", async () => {
@@ -29,7 +33,10 @@ suite('two devices of one eCash seed on a real xec-regtest node', () => {
           maxBuffer: 16 * 1024 * 1024,
           timeout: 280_000,
         },
-        (error, stdout, stderr) => (error ? fail(new Error(`${error.message}\n${stdout}${stderr}`)) : done(stdout)),
+        (error, stdout, stderr) =>
+          error
+            ? fail(new Error(`${error.message}\n${stdout}${stderr}`))
+            : done(stdout),
       ),
     )
     const checks = output.split('\n').filter(line => line.startsWith('ok - '))

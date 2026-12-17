@@ -3,9 +3,7 @@ import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
 import type { ErrorNotifyOptions } from './notifications'
 
 export type PostSubmissionOutcome =
-  | 'submitted'
-  | 'retryable-failure'
-  | 'unknown-outcome'
+  'submitted' | 'retryable-failure' | 'unknown-outcome'
 
 /**
  * The actual submit/error/navigate decision behind `CreatePost.vue`'s `post()` method, pulled out

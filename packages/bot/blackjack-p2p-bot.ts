@@ -103,7 +103,8 @@ export interface BotAccount {
  * `delivered` the relay accepted it. Final.
  * `dead`      the relay ended that payment set. Final: the row is never paid again.
  */
-export type OutboxPhase = 'queued' | 'sending' | 'attempt' | 'delivered' | 'dead'
+export type OutboxPhase =
+  'queued' | 'sending' | 'attempt' | 'delivered' | 'dead'
 
 export interface OutboxRow {
   /** One message per key, ever. The key names what the message is for (the debt it pays, the
@@ -187,7 +188,10 @@ export class FileBotStore implements BotStore {
   constructor(private readonly path: string) {}
   load(): BotState {
     if (!existsSync(this.path)) return emptyBotState()
-    return { ...emptyBotState(), ...JSON.parse(readFileSync(this.path, 'utf8')) }
+    return {
+      ...emptyBotState(),
+      ...JSON.parse(readFileSync(this.path, 'utf8')),
+    }
   }
   save(state: BotState): void {
     mkdirSync(dirname(this.path), { recursive: true })
@@ -287,7 +291,10 @@ export class BlackjackP2pBot {
   private feedFailure: string | undefined
   /** Rounds run so far, and for rows whose send failed, the round they may be tried again in. */
   private round = 0
-  private readonly retry = new Map<string, { failures: number; notBefore: number }>()
+  private readonly retry = new Map<
+    string,
+    { failures: number; notBefore: number }
+  >()
 
   /** One round: settle the outbox, read new messages, decide, send. Safe to call again after any
    * failure or restart. Returns how many messages were delivered this round. */
@@ -367,12 +374,16 @@ export class BlackjackP2pBot {
       this.save()
     }
     if (row.phase === 'attempt') {
-      const status = (await this.account.attemptStatus([row.digest!]))[row.digest!]
+      const status = (await this.account.attemptStatus([row.digest!]))[
+        row.digest!
+      ]
       if (status === 'delivered') this.markDelivered(row)
       else if (status === 'dead') {
         row.phase = 'dead'
         this.save()
-        this.log(`message ${row.key} can never be delivered; it is not paid again`)
+        this.log(
+          `message ${row.key} can never be delivered; it is not paid again`,
+        )
       }
       // Still live: the same bytes are sent again next round. Other rows are not held up.
     }
@@ -475,9 +486,7 @@ export class BlackjackP2pBot {
         const dealing =
           state.phase === 'awaiting_deal' &&
           this.state.outbox.some(
-            row =>
-              row.key === `deal|${peer}|${gameId}` &&
-              row.phase !== 'dead',
+            row => row.key === `deal|${peer}|${gameId}` && row.phase !== 'dead',
           )
         if (dealt || dealing) total += state.wagerWei * DEALER_COVER_MULTIPLE
       }
@@ -485,7 +494,11 @@ export class BlackjackP2pBot {
   }
 
   /** The hands that have money at stake now, counting a bet or a deal the bot has queued. */
-  private openHands(): { peers: Set<string>; count: number; playerRiskWei: bigint } {
+  private openHands(): {
+    peers: Set<string>
+    count: number
+    playerRiskWei: bigint
+  } {
     const open = { peers: new Set<string>(), count: 0, playerRiskWei: 0n }
     const queued = (key: string) =>
       this.state.outbox.find(row => row.key === key && row.phase !== 'dead')
@@ -501,7 +514,9 @@ export class BlackjackP2pBot {
         if (role === 'player') {
           const bet = state.phase === 'open' ? queued(`bet|${hand}`) : undefined
           if (!staked && state.phase !== 'awaiting_deal' && !bet) continue
-          open.playerRiskWei += bet ? BigInt(bet.stampWei) : totalStakeWei(state)
+          open.playerRiskWei += bet
+            ? BigInt(bet.stampWei)
+            : totalStakeWei(state)
         } else if (role === 'dealer') {
           // A bet the bot has not decided to deal is not open yet: it may still be returned.
           if (
@@ -525,7 +540,8 @@ export class BlackjackP2pBot {
   /** Challenges `address` as dealer, once per address for the life of the store. */
   private async challengeOnce(address: string, persist = true): Promise<void> {
     const peer = lower(address)
-    if (peer === lower(this.account.address) || this.state.challenged[peer]) return
+    if (peer === lower(this.account.address) || this.state.challenged[peer])
+      return
     // An account that already opened a hand with the bot needs no invitation.
     const known = Object.keys(this.state.hands[peer] ?? {}).length > 0
     const free = (await this.account.spendableWei()) - this.committedWei()
@@ -574,8 +590,8 @@ export class BlackjackP2pBot {
       open.peers.has(peer)
         ? 'another hand with this account is still open'
         : open.count >= maxOpen
-        ? `${maxOpen} hands are already open`
-        : undefined
+          ? `${maxOpen} hands are already open`
+          : undefined
     for (const [peer, games] of Object.entries(this.state.hands))
       for (const gameId of Object.keys(games)) {
         const events = this.events(peer, gameId)
@@ -617,7 +633,10 @@ export class BlackjackP2pBot {
           if (state.phase === 'challenged') {
             const closed = closedTo(peer)
             if (closed) {
-              this.logOnce(`accept|${hand}`, `not accepting ${gameId}: ${closed}`)
+              this.logOnce(
+                `accept|${hand}`,
+                `not accepting ${gameId}: ${closed}`,
+              )
               continue
             }
             const free = spendable - this.committedWei()
@@ -636,7 +655,10 @@ export class BlackjackP2pBot {
                 this.state.seeds[`${peer}|${gameId}`] ??
                 this.newSeed(peer, gameId),
             })
-            if ('item' in built && BigInt(maxBet(built.item)) >= this.config.stampWei)
+            if (
+              'item' in built &&
+              BigInt(maxBet(built.item)) >= this.config.stampWei
+            )
               queue(built.item, this.config.stampWei)
             else this.log(`cannot cover the challenge ${gameId} from ${peer}`)
             continue
@@ -660,8 +682,7 @@ export class BlackjackP2pBot {
               open.count++
             }
           }
-          if (step)
-            queue(step.item, step.payWei ?? this.config.stampWei)
+          if (step) queue(step.item, step.payWei ?? this.config.stampWei)
           continue
         }
         if (role !== 'player') continue
@@ -675,7 +696,8 @@ export class BlackjackP2pBot {
           const wager = [state.maxBetWei, playerBet, own].reduce((a, b) =>
             a < b ? a : b,
           )
-          if (closed) this.logOnce(`bet|${hand}`, `not betting in ${gameId}: ${closed}`)
+          if (closed)
+            this.logOnce(`bet|${hand}`, `not betting in ${gameId}: ${closed}`)
           else if (open.playerRiskWei + wager > maxRisk)
             this.logOnce(
               `bet|${hand}`,
@@ -695,7 +717,9 @@ export class BlackjackP2pBot {
           // only the player can see its cards; its first move opens them to the dealer.
           const cards = handView(state, held).playerCards
           const action =
-            moves.includes('hit') && handValue(cards).total < 17 ? 'hit' : 'stand'
+            moves.includes('hit') && handValue(cards).total < 17
+              ? 'hit'
+              : 'stand'
           const move = held ? playerStep(state, action, held) : undefined
           if (move) queue(move, this.config.stampWei)
         }
@@ -807,7 +831,10 @@ export function walletBotAccount(
         receivedTime: m.receivedTime,
       })),
     attemptStatus: digests =>
-      chain.directMessages.reconcileAttempts({ wallet, payloadDigests: digests }),
+      chain.directMessages.reconcileAttempts({
+        wallet,
+        payloadDigests: digests,
+      }),
     unattributedAttempts: knownDigests =>
       chain.directMessages.unattributedAttempts({ wallet, knownDigests }),
   }
@@ -823,7 +850,8 @@ export async function runBlackjackP2pBot(params: {
   sleep?: (ms: number) => Promise<void>
 }): Promise<void> {
   const sleep =
-    params.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
+    params.sleep ??
+    (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
   while (!params.signal.aborted) {
     try {
       await params.bot.tick()

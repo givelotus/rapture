@@ -521,7 +521,9 @@ export function assertGroupWritePayment(
 
 /** The hash the hosting relay names a write's payment by (`payment_tx_hash` of its receipt):
  * `0x`-prefixed lowercase Keccak256 of the signed bytes. */
-export function groupWritePaymentTxHash(payment: GroupWritePaymentWire): string {
+export function groupWritePaymentTxHash(
+  payment: GroupWritePaymentWire,
+): string {
   return keccak256(`0x${payment.raw_transaction}`)
 }
 

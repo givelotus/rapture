@@ -4,7 +4,15 @@
  * tests run the launcher's identity step on a real directory and admit each profile the way the
  * one bot process does (`FrankBotHost.register` goes through the same `admitBotProfile`).
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs'
 import { tmpdir } from 'os'
 import { join, sep } from 'path'
 
@@ -16,7 +24,18 @@ import { BOT_PROFILES } from '../bot-directory'
 import { DemoConfig, DemoConfigError, resolveDemoConfig } from './demo-config'
 import { prepareBotIdentities } from './demo-identities'
 
-const BOTS = ['blackjack', 'raffle', 'vendor', 'qwen', 'faucet', 'lobby', 'rps', 'dice', 'poker', 'liars-dice']
+const BOTS = [
+  'blackjack',
+  'raffle',
+  'vendor',
+  'qwen',
+  'faucet',
+  'lobby',
+  'rps',
+  'dice',
+  'poker',
+  'liars-dice',
+]
 
 let dir: string
 let stateDir: string
@@ -44,7 +63,10 @@ function started(config: DemoConfig, name: string) {
   }
 }
 
-async function admitted(config: DemoConfig, name: string): Promise<{ address: string; mainAccount: string }> {
+async function admitted(
+  config: DemoConfig,
+  name: string,
+): Promise<{ address: string; mainAccount: string }> {
   const { stateDir: hostStateDir, identityPath } = started(config, name)
   const profile = await admitBotProfile({
     stateDir: hostStateDir,
@@ -57,8 +79,10 @@ async function admitted(config: DemoConfig, name: string): Promise<{ address: st
   return {
     address: profile.operations.owner.address,
     // The account the wallet pays stamps from, derived from the roots the host hands the wallet.
-    mainAccount: bip32MasterFromDomainRoot(profile.roots.evm, 'evm-wallet').derivePath(MONAD_IDENTITY_DERIVATION_PATH)
-      .address,
+    mainAccount: bip32MasterFromDomainRoot(
+      profile.roots.evm,
+      'evm-wallet',
+    ).derivePath(MONAD_IDENTITY_DERIVATION_PATH).address,
   }
 }
 
@@ -89,7 +113,9 @@ describe('bot profiles the launcher creates', () => {
       expect(host.address).toBe(addresses[bot.name].toLowerCase())
       // The launcher checks this account's balance on chain: it must be the one the wallet uses.
       expect(host.mainAccount).toBe(mainAccounts[bot.name])
-      expect(mainAccounts[bot.name].toLowerCase()).not.toBe(addresses[bot.name].toLowerCase())
+      expect(mainAccounts[bot.name].toLowerCase()).not.toBe(
+        addresses[bot.name].toLowerCase(),
+      )
     }
     // Each bot keeps its own key: no two share an address.
     expect(new Set(Object.values(addresses)).size).toBe(BOTS.length)
@@ -104,7 +130,9 @@ describe('bot profiles the launcher creates', () => {
     expect(second.addresses).toEqual(first.addresses)
     expect(second.mainAccounts).toEqual(first.mainAccounts)
     for (const bot of config.bots) {
-      expect((await admitted(config, bot.name)).address).toBe(first.addresses[bot.name].toLowerCase())
+      expect((await admitted(config, bot.name)).address).toBe(
+        first.addresses[bot.name].toLowerCase(),
+      )
     }
   })
 })
@@ -122,11 +150,19 @@ describe('a bot profile the launcher did not create', () => {
       (err: unknown) => err,
     )
     expect(failure).toBeInstanceOf(DemoConfigError)
-    expect((failure as Error).message).toContain(join(stateDir, 'bot-host', 'bots', 'blackjack'))
+    expect((failure as Error).message).toContain(
+      join(stateDir, 'bot-host', 'bots', 'blackjack'),
+    )
     expect((failure as Error).message).not.toContain('11'.repeat(32))
     expect(readFileSync(identityPath, 'utf8')).toBe(saved)
     // No account root was adopted for it, and no other bot was created past it.
-    expect(existsSync(join(stateDir, 'bot-host', 'bots', 'blackjack', 'account-root.hex'))).toBe(false)
-    expect(readdirSync(join(stateDir, 'bot-host', 'bots'))).toEqual(['blackjack'])
+    expect(
+      existsSync(
+        join(stateDir, 'bot-host', 'bots', 'blackjack', 'account-root.hex'),
+      ),
+    ).toBe(false)
+    expect(readdirSync(join(stateDir, 'bot-host', 'bots'))).toEqual([
+      'blackjack',
+    ])
   })
 })

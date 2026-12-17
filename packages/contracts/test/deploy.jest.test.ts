@@ -48,7 +48,9 @@ describe('deploying to a local EVM node', () => {
     // The provider the command line uses.
     const cliProvider = createProvider(anvil.url)
     const deployer = anvil.accounts[0].connect(cliProvider)
-    expect(await anvil.provider.getCode(DETERMINISTIC_DEPLOYMENT_PROXY)).not.toBe('0x')
+    expect(
+      await anvil.provider.getCode(DETERMINISTIC_DEPLOYMENT_PROXY),
+    ).not.toBe('0x')
     const predicted = {
       GenericHTLC: predictCreate2Address(GenericHTLC.bytecode),
       StateChannel: predictCreate2Address(StateChannel.bytecode),
@@ -63,10 +65,16 @@ describe('deploying to a local EVM node', () => {
 
     expect(record.contracts.GenericHTLC.address).toBe(predicted.GenericHTLC)
     expect(record.contracts.StateChannel.address).toBe(predicted.StateChannel)
-    expect(await anvil.provider.getCode(predicted.GenericHTLC)).toBe(GenericHTLC.deployedBytecode)
-    expect(await anvil.provider.getCode(predicted.StateChannel)).toBe(StateChannel.deployedBytecode)
+    expect(await anvil.provider.getCode(predicted.GenericHTLC)).toBe(
+      GenericHTLC.deployedBytecode,
+    )
+    expect(await anvil.provider.getCode(predicted.StateChannel)).toBe(
+      StateChannel.deployedBytecode,
+    )
 
-    const written = JSON.parse(fs.readFileSync(path.join(outDir, 'local-31337.json'), 'utf8'))
+    const written = JSON.parse(
+      fs.readFileSync(path.join(outDir, 'local-31337.json'), 'utf8'),
+    )
     expect(written).toEqual(record)
     expect(written).toMatchObject({
       chainIdentifier: 'local-31337',
@@ -78,7 +86,9 @@ describe('deploying to a local EVM node', () => {
       ['StateChannel', StateChannel],
     ] as const) {
       const entry = written.contracts[name]
-      const receipt = await anvil.provider.getTransactionReceipt(entry.transactionHash)
+      const receipt = await anvil.provider.getTransactionReceipt(
+        entry.transactionHash,
+      )
       expect(receipt?.status).toBe(1)
       expect(receipt?.to).toBe(DETERMINISTIC_DEPLOYMENT_PROXY)
       expect(entry).toMatchObject({
@@ -100,13 +110,21 @@ describe('deploying to a local EVM node', () => {
     for (const hash of Object.values(round)) {
       expect((await anvil.provider.getTransactionReceipt(hash))?.status).toBe(1)
     }
-    expect(await anvil.provider.getBalance(record.contracts.GenericHTLC.address)).toBe(0n)
+    expect(
+      await anvil.provider.getBalance(record.contracts.GenericHTLC.address),
+    ).toBe(0n)
 
     // A second run sends nothing and keeps the record.
     const nonce = await anvil.provider.getTransactionCount(deployer.address)
-    const again = await deployContracts({ signer: deployer, chainIdentifier: 'local-31337', outDir })
+    const again = await deployContracts({
+      signer: deployer,
+      chainIdentifier: 'local-31337',
+      outDir,
+    })
     expect(again).toEqual(record)
-    expect(await anvil.provider.getTransactionCount(deployer.address)).toBe(nonce)
+    expect(await anvil.provider.getTransactionCount(deployer.address)).toBe(
+      nonce,
+    )
     cliProvider.destroy()
   }, 60_000)
 
@@ -127,28 +145,38 @@ describe('deploying to a local EVM node', () => {
     expect(fs.existsSync(recordFile)).toBe(false)
     const partial = JSON.parse(fs.readFileSync(partialFile, 'utf8'))
     expect(Object.keys(partial.contracts)).toEqual(['GenericHTLC'])
-    expect(await anvil.provider.getCode(partial.contracts.GenericHTLC.address)).toBe(
-      GenericHTLC.deployedBytecode,
-    )
+    expect(
+      await anvil.provider.getCode(partial.contracts.GenericHTLC.address),
+    ).toBe(GenericHTLC.deployedBytecode)
     expect(await anvil.provider.getTransactionCount(deployer.address)).toBe(1)
 
     await setBalance('1')
     const record = await deployContracts(options)
     expect(await anvil.provider.getTransactionCount(deployer.address)).toBe(2)
     expect(record.contracts.GenericHTLC).toEqual(partial.contracts.GenericHTLC)
-    expect(await anvil.provider.getCode(record.contracts.StateChannel.address)).toBe(
-      StateChannel.deployedBytecode,
-    )
+    expect(
+      await anvil.provider.getCode(record.contracts.StateChannel.address),
+    ).toBe(StateChannel.deployedBytecode)
     expect(JSON.parse(fs.readFileSync(recordFile, 'utf8'))).toEqual(record)
     expect(fs.existsSync(partialFile)).toBe(false)
   }, 60_000)
 
   it('refuses to record code it finds at the predicted address without a deployment record', async () => {
     const [deployer] = anvil.accounts
-    await deployContracts({ signer: deployer, chainIdentifier: 'local-31337', outDir })
-    const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'frank-deployments-'))
+    await deployContracts({
+      signer: deployer,
+      chainIdentifier: 'local-31337',
+      outDir,
+    })
+    const otherDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'frank-deployments-'),
+    )
     await expect(
-      deployContracts({ signer: deployer, chainIdentifier: 'local-31337', outDir: otherDir }),
+      deployContracts({
+        signer: deployer,
+        chainIdentifier: 'local-31337',
+        outDir: otherDir,
+      }),
     ).rejects.toThrow(/does not record that deployment/)
     expect(fs.readdirSync(otherDir)).toEqual([])
     fs.rmSync(otherDir, { recursive: true, force: true })
@@ -156,31 +184,51 @@ describe('deploying to a local EVM node', () => {
 
   it('deploys with a plain create transaction where the proxy does not exist', async () => {
     const [deployer] = anvil.accounts
-    await anvil.provider.send('anvil_setCode', [DETERMINISTIC_DEPLOYMENT_PROXY, '0x'])
-    const plan = await planDeployment(anvil.provider, deployer.address)
-    expect(plan.map(item => [item.deployedVia, item.predictedAddress])).toEqual([
-      ['create', undefined],
-      ['create', undefined],
+    await anvil.provider.send('anvil_setCode', [
+      DETERMINISTIC_DEPLOYMENT_PROXY,
+      '0x',
     ])
+    const plan = await planDeployment(anvil.provider, deployer.address)
+    expect(plan.map(item => [item.deployedVia, item.predictedAddress])).toEqual(
+      [
+        ['create', undefined],
+        ['create', undefined],
+      ],
+    )
 
-    const record = await deployContracts({ signer: deployer, chainIdentifier: 'local-31337', outDir })
+    const record = await deployContracts({
+      signer: deployer,
+      chainIdentifier: 'local-31337',
+      outDir,
+    })
 
     expect(record.create2).toBeUndefined()
     const { GenericHTLC: htlc, StateChannel: channel } = record.contracts
     expect(htlc.deployedVia).toBe('create')
     expect(htlc.address).not.toBe(predictCreate2Address(GenericHTLC.bytecode))
-    expect((await anvil.provider.getTransactionReceipt(htlc.transactionHash))?.contractAddress).toBe(
-      htlc.address,
+    expect(
+      (await anvil.provider.getTransactionReceipt(htlc.transactionHash))
+        ?.contractAddress,
+    ).toBe(htlc.address)
+    expect(await anvil.provider.getCode(htlc.address)).toBe(
+      GenericHTLC.deployedBytecode,
     )
-    expect(await anvil.provider.getCode(htlc.address)).toBe(GenericHTLC.deployedBytecode)
-    expect(await anvil.provider.getCode(channel.address)).toBe(StateChannel.deployedBytecode)
+    expect(await anvil.provider.getCode(channel.address)).toBe(
+      StateChannel.deployedBytecode,
+    )
 
     // A second run finds the recorded contracts and does not deploy second copies.
     const nonce = await anvil.provider.getTransactionCount(deployer.address)
     expect(
-      await deployContracts({ signer: deployer, chainIdentifier: 'local-31337', outDir }),
+      await deployContracts({
+        signer: deployer,
+        chainIdentifier: 'local-31337',
+        outDir,
+      }),
     ).toEqual(record)
-    expect(await anvil.provider.getTransactionCount(deployer.address)).toBe(nonce)
+    expect(await anvil.provider.getTransactionCount(deployer.address)).toBe(
+      nonce,
+    )
   }, 60_000)
 
   it('reads the nonce before each send, so another process can send from the same wallet in between', async () => {
@@ -190,10 +238,13 @@ describe('deploying to a local EVM node', () => {
 
     const first = await send({ to: other.address, value: 1n })
     // Another process using the same key.
-    await (await wallet.sendTransaction({ to: other.address, value: 1n })).wait()
+    await (
+      await wallet.sendTransaction({ to: other.address, value: 1n })
+    ).wait()
     const second = await send({ to: other.address, value: 1n })
 
-    const nonceOf = async (hash: string) => (await anvil.provider.getTransaction(hash))!.nonce
+    const nonceOf = async (hash: string) =>
+      (await anvil.provider.getTransaction(hash))!.nonce
     expect(await nonceOf(first.hash)).toBe(start)
     expect(await nonceOf(second.hash)).toBe(start + 2)
     expect(second.status).toBe(1)
@@ -209,21 +260,48 @@ describe('deploying to a local EVM node', () => {
     expect(() => registryChainId('evm')).toThrow(/not a chain identifier/)
     expect(() => registryChainId('btc-mainnet')).toThrow(/not an EVM network/)
     // Mainnets are refused outright, whatever wallet or node is given.
-    expect(() => registryChainId('monad-mainnet')).toThrow(/only deploy to testnets/)
-    expect(() => registryChainId('ethereum-mainnet')).toThrow(/only deploy to testnets/)
+    expect(() => registryChainId('monad-mainnet')).toThrow(
+      /only deploy to testnets/,
+    )
+    expect(() => registryChainId('ethereum-mainnet')).toThrow(
+      /only deploy to testnets/,
+    )
 
     const walletJson = path.join(outDir, 'wallet.json')
     const wallet = ethers.Wallet.createRandom()
-    fs.writeFileSync(walletJson, JSON.stringify({ address: wallet.address, privateKey: wallet.privateKey }))
+    fs.writeFileSync(
+      walletJson,
+      JSON.stringify({
+        address: wallet.address,
+        privateKey: wallet.privateKey,
+      }),
+    )
     await expect(
-      resolveCliTarget(['--chain', 'monad-testnet', '--rpc', anvil.url, '--wallet-json', walletJson]),
-    ).rejects.toThrow(/reports chain id 31337, expected 10143 for monad-testnet/)
+      resolveCliTarget([
+        '--chain',
+        'monad-testnet',
+        '--rpc',
+        anvil.url,
+        '--wallet-json',
+        walletJson,
+      ]),
+    ).rejects.toThrow(
+      /reports chain id 31337, expected 10143 for monad-testnet/,
+    )
     await expect(
-      resolveCliTarget(['--chain', 'monad-mainnet', '--rpc', anvil.url, '--wallet-json', walletJson]),
+      resolveCliTarget([
+        '--chain',
+        'monad-mainnet',
+        '--rpc',
+        anvil.url,
+        '--wallet-json',
+        walletJson,
+      ]),
     ).rejects.toThrow(/only deploy to testnets/)
 
     // A wallet file that cannot be read is reported without any of its content.
-    const secret = 'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
+    const secret =
+      'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
     const broken = path.join(outDir, 'broken.json')
     for (const content of [
       `${secret}`,
@@ -241,12 +319,26 @@ describe('deploying to a local EVM node', () => {
       expect(message).toContain(broken)
       expect(message).not.toMatch(/ac0974|4f2ff80|bec39a/)
     }
-    await expect(resolveCliTarget(['--local', '--rpc', anvil.url])).rejects.toThrow(/--out-dir/)
     await expect(
-      resolveCliTarget(['--chain', 'monad-testnet', '--local', '--rpc', anvil.url]),
+      resolveCliTarget(['--local', '--rpc', anvil.url]),
+    ).rejects.toThrow(/--out-dir/)
+    await expect(
+      resolveCliTarget([
+        '--chain',
+        'monad-testnet',
+        '--local',
+        '--rpc',
+        anvil.url,
+      ]),
     ).rejects.toThrow(/exactly one/)
 
-    const target = await resolveCliTarget(['--local', '--rpc', anvil.url, '--out-dir', outDir])
+    const target = await resolveCliTarget([
+      '--local',
+      '--rpc',
+      anvil.url,
+      '--out-dir',
+      outDir,
+    ])
     expect(target.chainIdentifier).toBe('local-31337')
     expect(target.outDir).toBe(path.resolve(outDir))
     target.provider.destroy()

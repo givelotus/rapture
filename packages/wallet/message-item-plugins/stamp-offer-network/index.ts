@@ -34,11 +34,7 @@ export function isStampOfferNetwork(item: {
 
 /** Priced game cards whose closed wire frames do not carry their own currency. */
 function needsOfferNetwork(item: MessageItem): boolean {
-  return (
-    item.type === 'dice' ||
-    item.type === 'rps' ||
-    item.type === 'raffle'
-  )
+  return item.type === 'dice' || item.type === 'rps' || item.type === 'raffle'
 }
 
 export function stampOfferNetworkItem(network: string): ApplicationMessageItem {
@@ -60,13 +56,18 @@ export function withStampOfferNetwork(
   stampNetwork: string | undefined,
   escrowNetwork?: string,
 ): MessageItem[] {
-  const table = items.some(item => item.type === 'poker' || item.type === 'liars-dice')
+  const table = items.some(
+    item => item.type === 'poker' || item.type === 'liars-dice',
+  )
   const stamp = items.some(needsOfferNetwork)
-  const network = table ? (stamp ? undefined : escrowNetwork) : (stamp ? stampNetwork : undefined)
-  if (
-    !network ||
-    items.some(isStampOfferNetwork)
-  ) {
+  const network = table
+    ? stamp
+      ? undefined
+      : escrowNetwork
+    : stamp
+      ? stampNetwork
+      : undefined
+  if (!network || items.some(isStampOfferNetwork)) {
     return items
   }
   return [...items, stampOfferNetworkItem(network)]
@@ -78,8 +79,15 @@ export function stampOfferNetwork(
   items: readonly MessageItem[],
   observedNetworks: readonly (string | undefined)[] = [],
 ): string | undefined {
-  if (items.some(item => item.type === 'unsupported' &&
-      'itemType' in item && item.itemType === STAMP_OFFER_NETWORK)) return undefined
+  if (
+    items.some(
+      item =>
+        item.type === 'unsupported' &&
+        'itemType' in item &&
+        item.itemType === STAMP_OFFER_NETWORK,
+    )
+  )
+    return undefined
   const metadata = items.filter(isStampOfferNetwork)
   const observed = [...new Set(observedNetworks.filter(Boolean))]
   if (observed.length > 1) return undefined
@@ -97,7 +105,9 @@ export function stampOfferNetwork(
     network = value
   }
   const chain = network ? getChainRegistryEntry(network) : undefined
-  return chain?.id === network && chain?.nativeDecimals != null ? chain.id : undefined
+  return chain?.id === network && chain?.nativeDecimals != null
+    ? chain.id
+    : undefined
 }
 
 export function initStampOfferNetworkPlugin(
@@ -110,7 +120,9 @@ export function initStampOfferNetworkPlugin(
     read: readStampOfferNetwork,
     encode: network => new TextEncoder().encode(network),
     decode: bytes =>
-      readStampOfferNetwork(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
+      readStampOfferNetwork(
+        new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+      ),
     previewText: () => '',
   })
 }

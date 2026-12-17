@@ -303,11 +303,13 @@ export async function runOwnership(open, selected = ownershipCaseNames) {
     const kind = name.split('-')[0]
     const field = name.slice(kind.length + 1)
     try {
-      await (kind === 'shared'
-        ? sharedCase
-        : kind === 'optional'
-        ? optionalCase
-        : boundedCase)(open, field, `ownership-${name}`)
+      await (
+        kind === 'shared'
+          ? sharedCase
+          : kind === 'optional'
+            ? optionalCase
+            : boundedCase
+      )(open, field, `ownership-${name}`)
       results.push({ name, ok: true })
     } catch (error) {
       results.push({ name, ok: false, code: error.code, error: error.message })

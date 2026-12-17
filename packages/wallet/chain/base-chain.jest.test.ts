@@ -1,57 +1,88 @@
-import { LotusUnsupportedNetworkError } from "../lotus/network";
-import { resolveBaseChain, UnsupportedBaseChainError } from "./base-chain";
-import { openRelayUtxoChain } from "./utxo-family";
+import { LotusUnsupportedNetworkError } from '../lotus/network'
+import { resolveBaseChain, UnsupportedBaseChainError } from './base-chain'
+import { openRelayUtxoChain } from './utxo-family'
 
-describe("base chain by configuration", () => {
-  it("is absent when nothing is configured: no default network is chosen", () => {
-    expect(resolveBaseChain(undefined)).toBeUndefined();
-    expect(resolveBaseChain(" ")).toBeUndefined();
-  });
+describe('base chain by configuration', () => {
+  it('is absent when nothing is configured: no default network is chosen', () => {
+    expect(resolveBaseChain(undefined)).toBeUndefined()
+    expect(resolveBaseChain(' ')).toBeUndefined()
+  })
 
-  it("resolves the configured Lotus regtest row", () => {
-    const entry = resolveBaseChain("lotus-regtest")!;
-    expect(entry).toMatchObject({ id: "lotus-regtest", family: "bitcoin", kind: "lotus", nativeDecimals: 6 });
-    expect(entry.wallet).toEqual({ indexer: "chronik" });
-  });
+  it('resolves the configured Lotus regtest row', () => {
+    const entry = resolveBaseChain('lotus-regtest')!
+    expect(entry).toMatchObject({
+      id: 'lotus-regtest',
+      family: 'bitcoin',
+      kind: 'lotus',
+      nativeDecimals: 6,
+    })
+    expect(entry.wallet).toEqual({ indexer: 'chronik' })
+  })
 
-  it("refuses unknown, family, walletless and adapterless identifiers instead of defaulting", () => {
-    for (const id of ["monad", "evm", "bitcoin", "lotus", "xpi-regtest", "xec-mainnet", "solana-devnet"])
-      expect(() => resolveBaseChain(id)).toThrow(UnsupportedBaseChainError);
-  });
-});
+  it('refuses unknown, family, walletless and adapterless identifiers instead of defaulting', () => {
+    for (const id of [
+      'monad',
+      'evm',
+      'bitcoin',
+      'lotus',
+      'xpi-regtest',
+      'xec-mainnet',
+      'solana-devnet',
+    ])
+      expect(() => resolveBaseChain(id)).toThrow(UnsupportedBaseChainError)
+  })
+})
 
-describe("openRelayUtxoChain picks the adapter by registry kind", () => {
+describe('openRelayUtxoChain picks the adapter by registry kind', () => {
   it("opens the Lotus adapter for the lotus row, and requires the run's checkpoint", () => {
     expect(() =>
-      openRelayUtxoChain({ chainIdentifier: "lotus-regtest", relayBaseUrl: "http://relay.invalid" })
-    ).toThrow(/operator checkpoint/);
+      openRelayUtxoChain({
+        chainIdentifier: 'lotus-regtest',
+        relayBaseUrl: 'http://relay.invalid',
+      }),
+    ).toThrow(/operator checkpoint/)
     const relay = openRelayUtxoChain({
-      chainIdentifier: "lotus-regtest",
-      relayBaseUrl: "http://relay.invalid",
-      checkpoint: { height: 1, hash: "00".repeat(32) },
-    });
-    expect(relay.chain).toMatchObject({ chainIdentifier: "lotus-regtest", unit: "rXPI", family: "bitcoin" });
-    expect(relay.chain.toDisplayAmount(1_500_000n)).toBe("1.5");
-    expect(relay.chain.parseAddress("rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u")).toBeDefined();
-    expect(relay.chain.parseAddress("ecregtest:qq")).toBeUndefined();
-  });
+      chainIdentifier: 'lotus-regtest',
+      relayBaseUrl: 'http://relay.invalid',
+      checkpoint: { height: 1, hash: '00'.repeat(32) },
+    })
+    expect(relay.chain).toMatchObject({
+      chainIdentifier: 'lotus-regtest',
+      unit: 'rXPI',
+      family: 'bitcoin',
+    })
+    expect(relay.chain.toDisplayAmount(1_500_000n)).toBe('1.5')
+    expect(
+      relay.chain.parseAddress(
+        'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u',
+      ),
+    ).toBeDefined()
+    expect(relay.chain.parseAddress('ecregtest:qq')).toBeUndefined()
+  })
 
-  it("never opens a Lotus row through the eCash adapter, nor Lotus v1 rows at all", () => {
+  it('never opens a Lotus row through the eCash adapter, nor Lotus v1 rows at all', () => {
     expect(() =>
-      openRelayUtxoChain({ chainIdentifier: "xpi-regtest", relayBaseUrl: "http://relay.invalid" })
-    ).toThrow(/No wallet is available/);
-  });
+      openRelayUtxoChain({
+        chainIdentifier: 'xpi-regtest',
+        relayBaseUrl: 'http://relay.invalid',
+      }),
+    ).toThrow(/No wallet is available/)
+  })
 
-  it("the Lotus chain itself refuses any row that is not Lotus regtest", async () => {
-    const { createLotusChain } = await import("../lotus/chain");
-    for (const chainIdentifier of ["xec-regtest", "xpi-mainnet", "monad-testnet"])
+  it('the Lotus chain itself refuses any row that is not Lotus regtest', async () => {
+    const { createLotusChain } = await import('../lotus/chain')
+    for (const chainIdentifier of [
+      'xec-regtest',
+      'xpi-mainnet',
+      'monad-testnet',
+    ])
       expect(() =>
         createLotusChain({
           chainIdentifier,
           indexer: {} as never,
-          checkpoint: { height: 1, hash: "00".repeat(32) },
+          checkpoint: { height: 1, hash: '00'.repeat(32) },
           storeFor: () => ({ load: () => undefined, save: () => undefined }),
-        })
-      ).toThrow(LotusUnsupportedNetworkError);
-  });
-});
+        }),
+      ).toThrow(LotusUnsupportedNetworkError)
+  })
+})

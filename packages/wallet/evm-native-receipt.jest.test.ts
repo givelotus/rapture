@@ -217,7 +217,9 @@ describe('native receipt reader boundary', () => {
   it('rejects a legacy signature scope contradicting an explicit matching RPC chainId', async () => {
     const { send, state } = fixture()
     Object.assign(state.tx, { type: '0x0', v: '0x25' })
-    await expect(read(send)).rejects.toThrow('legacy transaction chain ID mismatch')
+    await expect(read(send)).rejects.toThrow(
+      'legacy transaction chain ID mismatch',
+    )
   })
   it('rejects typed transactions without chainId', async () => {
     const { send, state } = fixture()
@@ -229,12 +231,23 @@ describe('native receipt reader boundary', () => {
   it('rejects a changed canonical block on the final reread', async () => {
     const { send, state } = fixture()
     state.reorganize = true
-    await expect(read(send)).rejects.toThrow('canonical block changed during read')
+    await expect(read(send)).rejects.toThrow(
+      'canonical block changed during read',
+    )
   })
-  it.each(['eth_getBlockByNumber', 'eth_getTransactionByHash'])('exposes missing %s records', async missingMethod => {
-    const { send } = fixture()
-    await expect(read((method, params) => method === missingMethod ? Promise.resolve(null) : send(method, params))).rejects.toThrow('missing RPC record')
-  })
+  it.each(['eth_getBlockByNumber', 'eth_getTransactionByHash'])(
+    'exposes missing %s records',
+    async missingMethod => {
+      const { send } = fixture()
+      await expect(
+        read((method, params) =>
+          method === missingMethod
+            ? Promise.resolve(null)
+            : send(method, params),
+        ),
+      ).rejects.toThrow('missing RPC record')
+    },
+  )
   it('returns no failed execution as received value', async () => {
     const { send, state } = fixture()
     state.receipt.status = '0x0'

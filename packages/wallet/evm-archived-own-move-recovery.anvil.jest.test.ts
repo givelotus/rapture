@@ -18,20 +18,16 @@ import {
 import level from 'level'
 import { EvmCoinList, type StoredEvmListCoin } from './evm-coin-list'
 import { LevelRecordStore } from './storage/evm-coin-store'
-import {
-  EvmNativeOperationJournal,
-  nativeMemberSuperseded,
-} from './storage/evm-native-operation-journal'
+import { EvmNativeOperationJournal } from './storage/evm-native-operation-journal'
 import { EvmTransactionSetPreparer } from './evm-transaction-set'
 import { EvmTransactionSetLifecycle } from './evm-transaction-set-lifecycle'
 import { transactionSetFinancialCompletionReceipt } from './evm-operation-completion'
-import { createEvmTransactionSetSubmission } from './evm-transaction-set-submission'
-import { abandonTakenMembers } from './evm-transaction-set-taken'
+import { EVM_TRANSACTION_SET_SOURCE_ORDER } from './evm-transaction-set-types'
 import {
-  EVM_TRANSACTION_SET_SOURCE_ORDER,
-  type EvmTransactionSetPolicy,
-} from './evm-transaction-set-types'
-import { anvilBinary, findAnvil, nodeSuiteReady } from './node-binaries.testutil'
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from './node-binaries.testutil'
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const server = createServer()
@@ -49,7 +45,11 @@ const signer = (n: number) =>
 const PRICE = 1_000_000_000n
 const FEE = 21_000n * PRICE
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-archived-own-move-recovery.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-archived-own-move-recovery.anvil', [
+  anvilBinary(anvilBin),
+])
+  ? describe
+  : describe.skip
 suite(
   'archived exposed own move remains executable after independent topup',
   () => {
@@ -74,7 +74,7 @@ suite(
           String(PRICE),
           '--silent',
         ],
-        { stdio: 'ignore' }
+        { stdio: 'ignore' },
       )
       chain = new JsonRpcProvider(`http://127.0.0.1:${port}`, 10143, {
         staticNetwork: true,
@@ -86,7 +86,7 @@ suite(
           break
         } catch (error) {
           if (n > 100) throw error
-          await new Promise((r) => setTimeout(r, 50))
+          await new Promise(r => setTimeout(r, 50))
         }
       }
       directory = await mkdtemp(join(tmpdir(), 'frank-exposed-successor-'))
@@ -100,15 +100,15 @@ suite(
     })
     it.each([false, true])(
       'reactivates original own bytes after top-up/reopen without signing (already spent target=%s)',
-      async (alreadySpent) => {
+      async alreadySpent => {
         const saved = JSON.parse(
           readFileSync(
             join(
               __dirname,
-              'fixtures/archived-own-move/baseline-lifecycle.json'
+              'fixtures/archived-own-move/baseline-lifecycle.json',
             ),
-            'utf8'
-          )
+            'utf8',
+          ),
         )
         const original = saved.originalOperation,
           member = original.members[1],
@@ -173,7 +173,7 @@ suite(
         const open = async () => {
           store = await LevelRecordStore.open<StoredEvmListCoin>(
             directory,
-            'coins'
+            'coins',
           )
           const coins = await EvmCoinList.open(store)
           journal = new EvmNativeOperationJournal({
@@ -215,7 +215,7 @@ suite(
               head,
               spendRule: { belowWei: parseEther('1'), waitBlocks: 3 },
             }),
-            deriveChange: (index) => ({
+            deriveChange: index => ({
               account: signer(400 + index).address.toLowerCase(),
               privateKey: signer(400 + index).privateKey,
               changeIndex: index,
@@ -239,15 +239,15 @@ suite(
         })
         expect(recovered.status).toBe('active')
         const logicalId = original.preparationId.slice(
-          'evm-transaction-set:'.length
+          'evm-transaction-set:'.length,
         )
         await w.lifecycle.observe(logicalId, chain)
         expect(
           (await w.preparer.readOperation(logicalId))!.members[1]!.observation
-            .state
+            .state,
         ).not.toBe('abandoned')
         await expect(
-          w.lifecycle.replay(logicalId, { payments: false })
+          w.lifecycle.replay(logicalId, { payments: false }),
         ).rejects.toThrow()
         expect(signing).not.toHaveBeenCalled()
         signing.mockRestore()
@@ -294,7 +294,7 @@ suite(
         expect(
           w.coins
             .liveUnspent()
-            .filter((coin) => coin.account === own.to!.toLowerCase())
+            .filter(coin => coin.account === own.to!.toLowerCase()),
         ).toEqual([
           expect.objectContaining({
             nonce: alreadySpent ? 1 : 0,
@@ -304,37 +304,37 @@ suite(
         expect(noSigning).not.toHaveBeenCalled()
         noSigning.mockRestore()
         const current = (await w.preparer.readOperation(logicalId))!
-        expect(current.members.map((m) => m.signed!.rawTransaction)).toEqual(
+        expect(current.members.map(m => m.signed!.rawTransaction)).toEqual(
           original.members.map(
             (m: { signed: { rawTransaction: string } }) =>
-              m.signed.rawTransaction
-          )
+              m.signed.rawTransaction,
+          ),
         )
-        expect(journal!.list().map((row) => row.operationId)).toEqual([
+        expect(journal!.list().map(row => row.operationId)).toEqual([
           original.operationId,
         ])
         expect(
-          await journal!.readArchivedOperation(original.operationId)
+          await journal!.readArchivedOperation(original.operationId),
         ).toEqual(original)
         expect(
-          transactionSetFinancialCompletionReceipt(current)
+          transactionSetFinancialCompletionReceipt(current),
         ).toBeUndefined()
         await journal!.markSyncApplied(original.operationId, 1)
         await journal!.archiveCompleted(
           original.operationId,
           transactionSetFinancialCompletionReceipt(
-            journal!.get(original.operationId)
-          )!
+            journal!.get(original.operationId),
+          )!,
         )
         expect(journal!.list()).toEqual([])
         expect(
           (await journal!.readOperation(original.operationId))!.members[1]!
-            .observation.state
+            .observation.state,
         ).toBe('included-success')
         expect(
-          await journal!.readArchivedOperation(original.operationId)
+          await journal!.readArchivedOperation(original.operationId),
         ).toEqual(original)
-      }
+      },
     )
-  }
+  },
 )

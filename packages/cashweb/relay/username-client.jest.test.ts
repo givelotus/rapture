@@ -261,7 +261,9 @@ describe('searchUsernames and usernamesOfAddresses', () => {
       limit: 5,
       fetch,
     })
-    expect(calls[0].url).toBe(`${RELAY}/api/v1/directory/users?prefix=ali&limit=5`)
+    expect(calls[0].url).toBe(
+      `${RELAY}/api/v1/directory/users?prefix=ali&limit=5`,
+    )
     expect(found.map(entry => entry.username)).toEqual(['alice', 'alicia'])
   })
 
@@ -312,9 +314,12 @@ describe('searchUsernames and usernamesOfAddresses', () => {
       relayBaseUrl: RELAY,
       addresses: [ADDRESS],
       signal: controller.signal,
-      fetch: (_url, init) => new Promise((_, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
-      }),
+      fetch: (_url, init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          )
+        }),
     })
     controller.abort()
     await expect(request).rejects.toMatchObject({ code: 'unreachable' })

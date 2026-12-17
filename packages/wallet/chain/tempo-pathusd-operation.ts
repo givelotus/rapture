@@ -4,7 +4,8 @@ import type { EvmNativeSource } from '../storage/evm-native-operation-journal'
 import { PROTOCOL_CHAINS } from './chains-registry'
 import {
   decodeSignedTempoTransaction,
-  encodeSignedTempoTransaction, canonicalTempoHash,
+  encodeSignedTempoTransaction,
+  canonicalTempoHash,
   tempoPathUsdMaximumFee,
   tempoSigningHash,
   type TempoTransaction,
@@ -60,7 +61,9 @@ export interface TempoPathUsdOperation {
   readonly transactionHash: string | null
   readonly priorAttempts: readonly TempoSignedAttempt[]
   readonly exposed: boolean
-  readonly submission: { state: 'never' | 'accepted' | 'ambiguous' | 'inconsistent-rpc' }
+  readonly submission: {
+    state: 'never' | 'accepted' | 'ambiguous' | 'inconsistent-rpc'
+  }
   readonly observation:
     | { state: 'unknown' | 'pending' }
     | { state: 'nonce-consumed-unknown'; finalizedNonce: string }
@@ -96,11 +99,11 @@ export interface TempoPathUsdRpc {
   getPendingNonce(address: string): Promise<bigint>
   getFinalizedNonce(address: string): Promise<bigint>
   getPathUsdBalance(address: string): Promise<bigint>
-  quoteTransfer(params: {
-    from: string
-    to: string
-    data: string
-  }): Promise<{ gasLimit: bigint; maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }>
+  quoteTransfer(params: { from: string; to: string; data: string }): Promise<{
+    gasLimit: bigint
+    maxFeePerGas: bigint
+    maxPriorityFeePerGas: bigint
+  }>
   sendRawTransaction(raw: string): Promise<string>
   getReceipt(hash: string): Promise<TempoReceipt | null>
   isFinalizedReceipt(receipt: TempoReceipt): Promise<boolean>
@@ -120,12 +123,13 @@ function canonicalAddress(address: string): string {
 }
 
 function atomic(value: string, name: string): bigint {
-  if (!/^(0|[1-9][0-9]*)$/.test(value))
-    throw new Error(`Invalid Tempo ${name}`)
+  if (!/^(0|[1-9][0-9]*)$/.test(value)) throw new Error(`Invalid Tempo ${name}`)
   return BigInt(value)
 }
 
-function chainId(chainIdentifier: TempoPathUsdOperation['chainIdentifier']): bigint {
+function chainId(
+  chainIdentifier: TempoPathUsdOperation['chainIdentifier'],
+): bigint {
   const chain = PROTOCOL_CHAINS[chainIdentifier]
   if (chain?.kind !== 'tempo' || !chain.nativeChainId)
     throw new Error('Unknown Tempo chain')
@@ -144,39 +148,55 @@ function transaction(row: TempoPathUsdOperation): TempoTransaction {
     maxFeePerGas: atomic(row.maxFeePerGas, 'max fee'),
     maxPriorityFeePerGas: atomic(row.maxPriorityFeePerGas, 'priority fee'),
     feeToken: PATHUSD,
-    calls: [{
-      to: PATHUSD,
-      value: 0n,
-      data: transferData(row.recipient, atomic(row.amountAtomic, 'amount')),
-    }],
+    calls: [
+      {
+        to: PATHUSD,
+        value: 0n,
+        data: transferData(row.recipient, atomic(row.amountAtomic, 'amount')),
+      },
+    ],
   }
 }
 
 function signedAttempts(row: TempoPathUsdOperation): TempoSignedAttempt[] {
   return [
     ...row.priorAttempts,
-    ...(row.signedRaw && row.transactionHash ? [{
-      gasLimit: row.gasLimit,
-      maxFeePerGas: row.maxFeePerGas,
-      maxPriorityFeePerGas: row.maxPriorityFeePerGas,
-      maximumFeeAtomic: row.maximumFeeAtomic,
-      signedRaw: row.signedRaw,
-      transactionHash: row.transactionHash,
-    }] : []),
+    ...(row.signedRaw && row.transactionHash
+      ? [
+          {
+            gasLimit: row.gasLimit,
+            maxFeePerGas: row.maxFeePerGas,
+            maxPriorityFeePerGas: row.maxPriorityFeePerGas,
+            maximumFeeAtomic: row.maximumFeeAtomic,
+            signedRaw: row.signedRaw,
+            transactionHash: row.transactionHash,
+          },
+        ]
+      : []),
   ]
 }
 
-function validateAttempt(row: TempoPathUsdOperation, attempt: TempoSignedAttempt): void {
+function validateAttempt(
+  row: TempoPathUsdOperation,
+  attempt: TempoSignedAttempt,
+): void {
   const candidate = transaction({ ...row, ...attempt })
-  const ceiling = tempoPathUsdMaximumFee(candidate.gasLimit, candidate.maxFeePerGas)
+  const ceiling = tempoPathUsdMaximumFee(
+    candidate.gasLimit,
+    candidate.maxFeePerGas,
+  )
   if (attempt.maximumFeeAtomic !== ceiling.toString())
     throw new Error('Invalid Tempo attempt fee hold')
-  const decoded = decodeSignedTempoTransaction(attempt.signedRaw, candidate.chainId)
+  const decoded = decodeSignedTempoTransaction(
+    attempt.signedRaw,
+    candidate.chainId,
+  )
   if (
     canonicalAddress(decoded.sender) !== row.source.address ||
     decoded.transactionHash !== attempt.transactionHash ||
     tempoSigningHash(decoded.transaction) !== tempoSigningHash(candidate)
-  ) throw new Error('Signed Tempo attempt differs from its authorization')
+  )
+    throw new Error('Signed Tempo attempt differs from its authorization')
 }
 
 function validate(row: TempoPathUsdOperation): TempoPathUsdOperation {
@@ -202,17 +222,24 @@ function validate(row: TempoPathUsdOperation): TempoPathUsdOperation {
   const hashes = new Set<string>()
   for (const attempt of attempts) {
     validateAttempt(row, attempt)
-    if (hashes.has(attempt.transactionHash)) throw new Error('Duplicate Tempo attempt')
+    if (hashes.has(attempt.transactionHash))
+      throw new Error('Duplicate Tempo attempt')
     hashes.add(attempt.transactionHash)
   }
-  if (!['never', 'accepted', 'ambiguous', 'inconsistent-rpc'].includes(row.submission.state) ||
-    (row.submission.state !== 'never' && !row.exposed))
+  if (
+    !['never', 'accepted', 'ambiguous', 'inconsistent-rpc'].includes(
+      row.submission.state,
+    ) ||
+    (row.submission.state !== 'never' && !row.exposed)
+  )
     throw new Error('Invalid Tempo submission state')
   if ('feeAtomic' in row.observation) {
     const included = row.observation
-    const includedAttempt = attempts.find(attempt => 
-      attempt.transactionHash === included.transactionHash ||
-      (attempt.signedRaw && canonicalTempoHash(attempt.signedRaw) === included.transactionHash)
+    const includedAttempt = attempts.find(
+      attempt =>
+        attempt.transactionHash === included.transactionHash ||
+        (attempt.signedRaw &&
+          canonicalTempoHash(attempt.signedRaw) === included.transactionHash),
     )
     if (
       !row.exposed ||
@@ -221,19 +248,31 @@ function validate(row: TempoPathUsdOperation): TempoPathUsdOperation {
       !HASH.test(included.blockHash) ||
       !Number.isSafeInteger(included.blockNumber) ||
       included.blockNumber < 0 ||
-      atomic(included.feeAtomic, 'observed fee') > atomic(includedAttempt.maximumFeeAtomic, 'attempt fee hold')
+      atomic(included.feeAtomic, 'observed fee') >
+        atomic(includedAttempt.maximumFeeAtomic, 'attempt fee hold')
     )
       throw new Error('Invalid Tempo inclusion observation')
   } else if (row.observation.state === 'nonce-consumed-unknown') {
-    if (!row.exposed || atomic(row.observation.finalizedNonce, 'finalized nonce') <= atomic(row.nonce, 'operation nonce'))
+    if (
+      !row.exposed ||
+      atomic(row.observation.finalizedNonce, 'finalized nonce') <=
+        atomic(row.nonce, 'operation nonce')
+    )
       throw new Error('Invalid Tempo consumed nonce observation')
   }
   return structuredClone(row)
 }
 
-function receiptObservation(row: TempoPathUsdOperation, attempt: TempoSignedAttempt, receipt: TempoReceipt, finalized: boolean): TempoPathUsdOperation['observation'] {
+function receiptObservation(
+  row: TempoPathUsdOperation,
+  attempt: TempoSignedAttempt,
+  receipt: TempoReceipt,
+  finalized: boolean,
+): TempoPathUsdOperation['observation'] {
   if (
-    (receipt.transactionHash !== attempt.transactionHash && (!attempt.signedRaw || receipt.transactionHash !== canonicalTempoHash(attempt.signedRaw))) ||
+    (receipt.transactionHash !== attempt.transactionHash &&
+      (!attempt.signedRaw ||
+        receipt.transactionHash !== canonicalTempoHash(attempt.signedRaw))) ||
     canonicalAddress(receipt.feeToken) !== PATHUSD ||
     canonicalAddress(receipt.feePayer) !== row.source.address ||
     !HASH.test(receipt.blockHash) ||
@@ -242,7 +281,10 @@ function receiptObservation(row: TempoPathUsdOperation, attempt: TempoSignedAtte
     ![0, 1].includes(receipt.status)
   )
     throw new Error('Invalid Tempo receipt identity')
-  const feeAtomic = tempoPathUsdMaximumFee(receipt.gasUsed, receipt.effectiveGasPrice)
+  const feeAtomic = tempoPathUsdMaximumFee(
+    receipt.gasUsed,
+    receipt.effectiveGasPrice,
+  )
   if (feeAtomic > atomic(attempt.maximumFeeAtomic, 'maximum fee'))
     throw new Error('Tempo receipt exceeds authorized fee')
   let state: 'included-success' | 'included-revert' | 'included-mismatch' =
@@ -250,9 +292,15 @@ function receiptObservation(row: TempoPathUsdOperation, attempt: TempoSignedAtte
   if (receipt.status === 1) {
     const expectedAmount = atomic(row.amountAtomic, 'amount')
     for (const log of receipt.logs) {
-      if (canonicalAddress(log.address) !== PATHUSD || log.topics[0] !== TRANSFER_TOPIC)
+      if (
+        canonicalAddress(log.address) !== PATHUSD ||
+        log.topics[0] !== TRANSFER_TOPIC
+      )
         continue
-      const parsed = TRANSFER.parseLog({ topics: [...log.topics], data: log.data })
+      const parsed = TRANSFER.parseLog({
+        topics: [...log.topics],
+        data: log.data,
+      })
       if (
         parsed &&
         canonicalAddress(parsed.args[0]) === row.source.address &&
@@ -279,10 +327,15 @@ export class TempoPathUsdJournal {
   private tail: Promise<unknown> = Promise.resolve()
   private uncertain = false
 
-  constructor(private readonly store: RecordStore<TempoPathUsdOperation> & {
-    refresh(): Promise<void>
-    compareAndDelete(key: string, expected: TempoPathUsdOperation): Promise<boolean>
-  }) {
+  constructor(
+    private readonly store: RecordStore<TempoPathUsdOperation> & {
+      refresh(): Promise<void>
+      compareAndDelete(
+        key: string,
+        expected: TempoPathUsdOperation,
+      ): Promise<boolean>
+    },
+  ) {
     this.validateRows()
   }
 
@@ -291,47 +344,65 @@ export class TempoPathUsdJournal {
     const ids = new Set<string>()
     for (const row of this.store.all()) {
       validate(row)
-      if (ids.has(row.operationId)) throw new Error('Duplicate Tempo operation ID')
+      if (ids.has(row.operationId))
+        throw new Error('Duplicate Tempo operation ID')
       ids.add(row.operationId)
       const claim = `${row.chainIdentifier}:${row.source.address}:${row.nonce}`
-      if (claims.has(claim)) throw new Error('Duplicate Tempo source nonce claim')
+      if (claims.has(claim))
+        throw new Error('Duplicate Tempo source nonce claim')
       claims.add(claim)
     }
   }
 
   /** Refresh inside the host's source lock before relying on cached source claims. */
   async refresh(): Promise<void> {
-    if (this.uncertain) throw new Error('Tempo journal write outcome is uncertain')
+    if (this.uncertain)
+      throw new Error('Tempo journal write outcome is uncertain')
     await this.store.refresh()
     this.validateRows()
   }
 
   get(operationId: string): TempoPathUsdOperation | undefined {
-    if (this.uncertain) throw new Error('Tempo journal write outcome is uncertain')
+    if (this.uncertain)
+      throw new Error('Tempo journal write outcome is uncertain')
     const row = this.store.get(operationId)
     return row ? validate(row) : undefined
   }
 
   list(): TempoPathUsdOperation[] {
-    if (this.uncertain) throw new Error('Tempo journal write outcome is uncertain')
+    if (this.uncertain)
+      throw new Error('Tempo journal write outcome is uncertain')
     return this.store.all().map(validate)
   }
 
   /** A pending or merely prepared spend holds this account's token balance and nonce lane. */
-  hasActiveSource(chainIdentifier: TempoPathUsdOperation['chainIdentifier'], source: string): boolean {
-    return this.list().some(row =>
-      row.chainIdentifier === chainIdentifier &&
-      row.source.address === source &&
-      (row.observation.state !== 'nonce-consumed-unknown' &&
-        (!row.observation.state.startsWith('included-') || !('finalized' in row.observation) || !row.observation.finalized))
+  hasActiveSource(
+    chainIdentifier: TempoPathUsdOperation['chainIdentifier'],
+    source: string,
+  ): boolean {
+    return this.list().some(
+      row =>
+        row.chainIdentifier === chainIdentifier &&
+        row.source.address === source &&
+        row.observation.state !== 'nonce-consumed-unknown' &&
+        (!row.observation.state.startsWith('included-') ||
+          !('finalized' in row.observation) ||
+          !row.observation.finalized),
     )
   }
 
-  private async write(row: TempoPathUsdOperation, previous: TempoPathUsdOperation | undefined): Promise<TempoPathUsdOperation> {
+  private async write(
+    row: TempoPathUsdOperation,
+    previous: TempoPathUsdOperation | undefined,
+  ): Promise<TempoPathUsdOperation> {
     const valid = validate(row)
     let written: boolean
     try {
-      written = await this.store.compareAndPut(valid.operationId, previous, valid)
+      written = await this.store.compareAndPut(
+        valid.operationId,
+        previous,
+        valid,
+      )
     } catch (error) {
       this.uncertain = true
       throw error
@@ -341,7 +412,10 @@ export class TempoPathUsdJournal {
   }
 
   private exclusive<T>(task: () => Promise<T>): Promise<T> {
-    if (this.uncertain) return Promise.reject(new Error('Tempo journal write outcome is uncertain'))
+    if (this.uncertain)
+      return Promise.reject(
+        new Error('Tempo journal write outcome is uncertain'),
+      )
     const run = this.tail.then(task)
     this.tail = run.catch(() => undefined)
     return run
@@ -350,17 +424,25 @@ export class TempoPathUsdJournal {
   prepare(row: TempoPathUsdOperation): Promise<TempoPathUsdOperation> {
     return this.exclusive(async () => {
       await this.refresh()
-      if (this.get(row.operationId)) throw new Error('Tempo operation already exists')
-      if (this.list().some(existing =>
-        existing.chainIdentifier === row.chainIdentifier &&
-        existing.source.address === row.source.address &&
-        existing.nonce === row.nonce
-      )) throw new Error('Tempo source nonce is reserved')
+      if (this.get(row.operationId))
+        throw new Error('Tempo operation already exists')
+      if (
+        this.list().some(
+          existing =>
+            existing.chainIdentifier === row.chainIdentifier &&
+            existing.source.address === row.source.address &&
+            existing.nonce === row.nonce,
+        )
+      )
+        throw new Error('Tempo source nonce is reserved')
       return this.write(row, undefined)
     })
   }
 
-  mutate(operationId: string, change: (row: TempoPathUsdOperation) => TempoPathUsdOperation): Promise<TempoPathUsdOperation> {
+  mutate(
+    operationId: string,
+    change: (row: TempoPathUsdOperation) => TempoPathUsdOperation,
+  ): Promise<TempoPathUsdOperation> {
     return this.exclusive(async () => {
       await this.refresh()
       const previous = this.get(operationId)
@@ -375,7 +457,8 @@ export class TempoPathUsdJournal {
       await this.refresh()
       const row = this.get(operationId)
       if (!row) throw new Error('Unknown Tempo operation')
-      if (row.exposed) throw new Error('Exposed Tempo operation cannot be abandoned')
+      if (row.exposed)
+        throw new Error('Exposed Tempo operation cannot be abandoned')
       let deleted: boolean
       try {
         deleted = await this.store.compareAndDelete(operationId, row)
@@ -387,7 +470,9 @@ export class TempoPathUsdJournal {
     })
   }
 
-  close(): Promise<void> { return this.store.close() }
+  close(): Promise<void> {
+    return this.store.close()
+  }
 }
 
 /** Stable request ID prevents retries from authorizing a second payment. */
@@ -396,22 +481,45 @@ export class TempoPathUsdTransfers {
     readonly chainIdentifier: 'tempo-testnet' | 'tempo-mainnet',
     private readonly journal: TempoPathUsdJournal,
     private readonly rpc: TempoPathUsdRpc,
-    private readonly withSourceLock: <T>(source: string, operation: () => Promise<T>) => Promise<T>,
+    private readonly withSourceLock: <T>(
+      source: string,
+      operation: () => Promise<T>,
+    ) => Promise<T>,
   ) {}
 
-  async quote(params: { signer: TempoPathUsdSigner; recipient: string; amountAtomic: bigint }): Promise<TempoPathUsdQuote> {
+  async quote(params: {
+    signer: TempoPathUsdSigner
+    recipient: string
+    amountAtomic: bigint
+  }): Promise<TempoPathUsdQuote> {
     const source = canonicalAddress(params.signer.source.address)
     const recipient = canonicalAddress(params.recipient)
-    if (params.amountAtomic <= 0n) throw new RangeError('Tempo amount must be positive')
+    if (params.amountAtomic <= 0n)
+      throw new RangeError('Tempo amount must be positive')
     await this.rpc.verifyChain(this.chainIdentifier)
     const [nonce, estimate] = await Promise.all([
       this.rpc.getPendingNonce(source),
-      this.rpc.quoteTransfer({ from: source, to: PATHUSD, data: transferData(recipient, params.amountAtomic) }),
+      this.rpc.quoteTransfer({
+        from: source,
+        to: PATHUSD,
+        data: transferData(recipient, params.amountAtomic),
+      }),
     ])
     return {
-      source, recipient, amountAtomic: params.amountAtomic, nonce,
-      feeAsset: { chainIdentifier: this.chainIdentifier, kind: 'tip20', contract: PATHUSD, decimals: 6 },
-      maximumFeeAtomic: tempoPathUsdMaximumFee(estimate.gasLimit, estimate.maxFeePerGas),
+      source,
+      recipient,
+      amountAtomic: params.amountAtomic,
+      nonce,
+      feeAsset: {
+        chainIdentifier: this.chainIdentifier,
+        kind: 'tip20',
+        contract: PATHUSD,
+        decimals: 6,
+      },
+      maximumFeeAtomic: tempoPathUsdMaximumFee(
+        estimate.gasLimit,
+        estimate.maxFeePerGas,
+      ),
     }
   }
 
@@ -424,24 +532,32 @@ export class TempoPathUsdTransfers {
     authorizedFeeCeilingAtomic: bigint
     quotedNonce: bigint
   }): Promise<TempoPathUsdOperation> {
-    if (!HASH.test(params.operationId)) throw new Error('Invalid Tempo operation ID')
+    if (!HASH.test(params.operationId))
+      throw new Error('Invalid Tempo operation ID')
     const source = canonicalAddress(params.signer.source.address)
     const recipient = canonicalAddress(params.recipient)
-    if (params.amountAtomic <= 0n) throw new RangeError('Tempo amount must be positive')
-    if (params.authorizedFeeAsset.chainIdentifier !== this.chainIdentifier ||
-        params.authorizedFeeAsset.kind !== 'tip20' ||
-        params.authorizedFeeAsset.contract !== PATHUSD ||
-        params.authorizedFeeAsset.decimals !== 6 ||
-        params.authorizedFeeCeilingAtomic < 0n || params.quotedNonce < 0n)
+    if (params.amountAtomic <= 0n)
+      throw new RangeError('Tempo amount must be positive')
+    if (
+      params.authorizedFeeAsset.chainIdentifier !== this.chainIdentifier ||
+      params.authorizedFeeAsset.kind !== 'tip20' ||
+      params.authorizedFeeAsset.contract !== PATHUSD ||
+      params.authorizedFeeAsset.decimals !== 6 ||
+      params.authorizedFeeCeilingAtomic < 0n ||
+      params.quotedNonce < 0n
+    )
       throw new Error('Invalid Tempo PathUSD fee authorization')
     const assertExistingAuthorization = (row: TempoPathUsdOperation): void => {
       if (
         row.chainIdentifier !== this.chainIdentifier ||
-        row.source.address !== source || row.recipient !== recipient ||
+        row.source.address !== source ||
+        row.recipient !== recipient ||
         atomic(row.amountAtomic, 'amount') !== params.amountAtomic ||
         atomic(row.nonce, 'nonce') !== params.quotedNonce ||
-        atomic(row.maximumFeeAtomic, 'fee hold') > params.authorizedFeeCeilingAtomic
-      ) throw new Error('Tempo operation ID has a different authorization')
+        atomic(row.maximumFeeAtomic, 'fee hold') >
+          params.authorizedFeeCeilingAtomic
+      )
+        throw new Error('Tempo operation ID has a different authorization')
     }
     const existing = this.journal.get(params.operationId)
     if (existing) {
@@ -450,8 +566,15 @@ export class TempoPathUsdTransfers {
     }
     await this.rpc.verifyChain(this.chainIdentifier)
     const data = transferData(recipient, params.amountAtomic)
-    const quote = await this.rpc.quoteTransfer({ from: source, to: PATHUSD, data })
-    const maximumFeeAtomic = tempoPathUsdMaximumFee(quote.gasLimit, quote.maxFeePerGas)
+    const quote = await this.rpc.quoteTransfer({
+      from: source,
+      to: PATHUSD,
+      data,
+    })
+    const maximumFeeAtomic = tempoPathUsdMaximumFee(
+      quote.gasLimit,
+      quote.maxFeePerGas,
+    )
     if (maximumFeeAtomic > params.authorizedFeeCeilingAtomic)
       throw new Error('Tempo fee exceeds authorized PathUSD ceiling')
     return this.withSourceLock(source, async () => {
@@ -467,9 +590,12 @@ export class TempoPathUsdTransfers {
         this.rpc.getPendingNonce(source),
         this.rpc.getPathUsdBalance(source),
       ])
-      if (nonce !== params.quotedNonce) throw new Error('Tempo source nonce changed since quote')
+      if (nonce !== params.quotedNonce)
+        throw new Error('Tempo source nonce changed since quote')
       if (balance < params.amountAtomic + maximumFeeAtomic)
-        throw new RangeError('Insufficient PathUSD for transfer and network fee')
+        throw new RangeError(
+          'Insufficient PathUSD for transfer and network fee',
+        )
       const row: TempoPathUsdOperation = {
         version: 1,
         operationId: params.operationId,
@@ -493,12 +619,17 @@ export class TempoPathUsdTransfers {
     })
   }
 
-  async submit(operationId: string, signer: TempoPathUsdSigner): Promise<TempoPathUsdOperation> {
+  async submit(
+    operationId: string,
+    signer: TempoPathUsdSigner,
+  ): Promise<TempoPathUsdOperation> {
     await this.journal.refresh()
     const operation = this.journal.get(operationId)
     if (!operation || operation.chainIdentifier !== this.chainIdentifier)
       throw new Error('Unknown Tempo operation for this chain')
-    return this.withSourceLock(operation.source.address, () => this.submitLocked(operationId, signer))
+    return this.withSourceLock(operation.source.address, () =>
+      this.submitLocked(operationId, signer),
+    )
   }
 
   async abandonUnexposed(operationId: string): Promise<void> {
@@ -506,10 +637,15 @@ export class TempoPathUsdTransfers {
     const row = this.journal.get(operationId)
     if (!row || row.chainIdentifier !== this.chainIdentifier)
       throw new Error('Unknown Tempo operation for this chain')
-    return this.withSourceLock(row.source.address, () => this.journal.abandonUnexposed(operationId))
+    return this.withSourceLock(row.source.address, () =>
+      this.journal.abandonUnexposed(operationId),
+    )
   }
 
-  private async submitLocked(operationId: string, signer: TempoPathUsdSigner): Promise<TempoPathUsdOperation> {
+  private async submitLocked(
+    operationId: string,
+    signer: TempoPathUsdSigner,
+  ): Promise<TempoPathUsdOperation> {
     await this.journal.refresh()
     let row = this.journal.get(operationId)
     if (!row || row.chainIdentifier !== this.chainIdentifier)
@@ -517,38 +653,67 @@ export class TempoPathUsdTransfers {
     if (canonicalAddress(signer.source.address) !== row.source.address)
       throw new Error('Tempo signer does not own operation source')
     await this.rpc.verifyChain(this.chainIdentifier)
-    if (row.observation.state === 'nonce-consumed-unknown') return this.reconcileLocked(operationId)
-    if (row.observation.state.startsWith('included-')) return this.reconcileLocked(operationId)
+    if (row.observation.state === 'nonce-consumed-unknown')
+      return this.reconcileLocked(operationId)
+    if (row.observation.state.startsWith('included-'))
+      return this.reconcileLocked(operationId)
     if (!row.signedRaw) {
       const tx = transaction(row)
       const signature = await signer.signDigest(tempoSigningHash(tx))
-      const signed = encodeSignedTempoTransaction(tx, signature, row.source.address)
+      const signed = encodeSignedTempoTransaction(
+        tx,
+        signature,
+        row.source.address,
+      )
       row = await this.journal.mutate(operationId, current => {
         if (current.signedRaw && current.signedRaw !== signed.rawTransaction)
           throw new Error('Tempo operation already signed differently')
-        return { ...current, signedRaw: signed.rawTransaction, transactionHash: signed.transactionHash }
+        return {
+          ...current,
+          signedRaw: signed.rawTransaction,
+          transactionHash: signed.transactionHash,
+        }
       })
     }
     if (!row.exposed) {
-      row = await this.journal.mutate(operationId, current => ({ ...current, exposed: true }))
+      row = await this.journal.mutate(operationId, current => ({
+        ...current,
+        exposed: true,
+      }))
     }
     let submission: TempoPathUsdOperation['submission']
     try {
       const returnedHash = await this.rpc.sendRawTransaction(row.signedRaw!)
-      submission = { state: returnedHash === row.transactionHash ? 'accepted' : 'inconsistent-rpc' }
+      submission = {
+        state:
+          returnedHash === row.transactionHash
+            ? 'accepted'
+            : 'inconsistent-rpc',
+      }
     } catch {
       // The signed transaction may already be in the mempool or chain. Reconcile by its exact hash.
       submission = { state: 'ambiguous' }
     }
-    await this.journal.mutate(operationId, current => ({ ...current, submission }))
+    await this.journal.mutate(operationId, current => ({
+      ...current,
+      submission,
+    }))
     return this.reconcileLocked(operationId)
   }
 
   /** Explicitly authorized higher fee for the same payment and nonce; old raw bytes stay recoverable. */
-  async replaceFee(operationId: string, signer: TempoPathUsdSigner, authorizedFeeCeilingAtomic: bigint): Promise<TempoPathUsdOperation> {
+  async replaceFee(
+    operationId: string,
+    signer: TempoPathUsdSigner,
+    authorizedFeeCeilingAtomic: bigint,
+  ): Promise<TempoPathUsdOperation> {
     await this.journal.refresh()
     const original = this.journal.get(operationId)
-    if (!original || original.chainIdentifier !== this.chainIdentifier || !original.signedRaw)
+    if (
+      !original ||
+      original.chainIdentifier !== this.chainIdentifier ||
+      !original.signedRaw
+    )
       throw new Error('Unknown signed Tempo operation for this chain')
     const source = canonicalAddress(signer.source.address)
     if (source !== original.source.address || authorizedFeeCeilingAtomic < 0n)
@@ -559,20 +724,32 @@ export class TempoPathUsdTransfers {
       if (!current || current.source.address !== source || !current.signedRaw)
         throw new Error('Unknown signed Tempo operation for this chain')
       const row = await this.reconcileLocked(operationId)
-      if (row.observation.state.startsWith('included-') || row.observation.state === 'nonce-consumed-unknown')
+      if (
+        row.observation.state.startsWith('included-') ||
+        row.observation.state === 'nonce-consumed-unknown'
+      )
         throw new Error('Tempo operation has an included candidate')
       const quote = await this.rpc.quoteTransfer({
-        from: source, to: PATHUSD,
+        from: source,
+        to: PATHUSD,
         data: transferData(row.recipient, atomic(row.amountAtomic, 'amount')),
       })
       if (quote.maxFeePerGas <= atomic(row.maxFeePerGas, 'old max fee'))
         throw new Error('Tempo replacement fee is not higher')
-      const gasLimit = quote.gasLimit > atomic(row.gasLimit, 'old gas limit')
-        ? quote.gasLimit : atomic(row.gasLimit, 'old gas limit')
-      const maximumFeeAtomic = tempoPathUsdMaximumFee(gasLimit, quote.maxFeePerGas)
+      const gasLimit =
+        quote.gasLimit > atomic(row.gasLimit, 'old gas limit')
+          ? quote.gasLimit
+          : atomic(row.gasLimit, 'old gas limit')
+      const maximumFeeAtomic = tempoPathUsdMaximumFee(
+        gasLimit,
+        quote.maxFeePerGas,
+      )
       if (maximumFeeAtomic > authorizedFeeCeilingAtomic)
         throw new Error('Tempo replacement exceeds authorized fee ceiling')
-      if (await this.rpc.getPathUsdBalance(source) < atomic(row.amountAtomic, 'amount') + maximumFeeAtomic)
+      if (
+        (await this.rpc.getPathUsdBalance(source)) <
+        atomic(row.amountAtomic, 'amount') + maximumFeeAtomic
+      )
         throw new RangeError('Insufficient PathUSD for replacement fee')
       const replacement = {
         ...row,
@@ -581,8 +758,14 @@ export class TempoPathUsdTransfers {
         maxPriorityFeePerGas: quote.maxPriorityFeePerGas.toString(),
         maximumFeeAtomic: maximumFeeAtomic.toString(),
       }
-      const signature = await signer.signDigest(tempoSigningHash(transaction(replacement)))
-      const signed = encodeSignedTempoTransaction(transaction(replacement), signature, source)
+      const signature = await signer.signDigest(
+        tempoSigningHash(transaction(replacement)),
+      )
+      const signed = encodeSignedTempoTransaction(
+        transaction(replacement),
+        signature,
+        source,
+      )
       return this.journal.mutate(operationId, current => {
         if (current.transactionHash !== row.transactionHash)
           throw new Error('Tempo operation changed while replacing its fee')
@@ -604,10 +787,14 @@ export class TempoPathUsdTransfers {
     const row = this.journal.get(operationId)
     if (!row || row.chainIdentifier !== this.chainIdentifier)
       throw new Error('Unknown Tempo operation for this chain')
-    return this.withSourceLock(row.source.address, () => this.reconcileLocked(operationId))
+    return this.withSourceLock(row.source.address, () =>
+      this.reconcileLocked(operationId),
+    )
   }
 
-  private async reconcileLocked(operationId: string): Promise<TempoPathUsdOperation> {
+  private async reconcileLocked(
+    operationId: string,
+  ): Promise<TempoPathUsdOperation> {
     await this.journal.refresh()
     const row = this.journal.get(operationId)
     if (!row || row.chainIdentifier !== this.chainIdentifier)
@@ -624,29 +811,53 @@ export class TempoPathUsdTransfers {
         }
       }
       if (!receipt) continue
-      if (observation.state !== 'pending') throw new Error('Multiple Tempo candidates included for one nonce')
-      observation = receiptObservation(row, attempt, receipt, await this.rpc.isFinalizedReceipt(receipt))
+      if (observation.state !== 'pending')
+        throw new Error('Multiple Tempo candidates included for one nonce')
+      observation = receiptObservation(
+        row,
+        attempt,
+        receipt,
+        await this.rpc.isFinalizedReceipt(receipt),
+      )
     }
     if (observation.state === 'pending') {
-      const finalizedNonce = await this.rpc.getFinalizedNonce(row.source.address)
+      const finalizedNonce = await this.rpc.getFinalizedNonce(
+        row.source.address,
+      )
       if (finalizedNonce > atomic(row.nonce, 'operation nonce'))
-        observation = { state: 'nonce-consumed-unknown', finalizedNonce: finalizedNonce.toString() }
+        observation = {
+          state: 'nonce-consumed-unknown',
+          finalizedNonce: finalizedNonce.toString(),
+        }
     }
-    if (JSON.stringify(row.observation) === JSON.stringify(observation)) return row
-    return this.journal.mutate(operationId, current => ({ ...current, observation }))
+    if (JSON.stringify(row.observation) === JSON.stringify(observation))
+      return row
+    return this.journal.mutate(operationId, current => ({
+      ...current,
+      observation,
+    }))
   }
 }
 
 /** A successful PathUSD Transfer log is a receivable token amount, never native ETH. */
-export function tempoPathUsdReceivedTransfer(log: {
-  address: string
-  topics: readonly string[]
-  data: string
-}, expectedRecipient: string): { sender: string; recipient: string; amountAtomic: bigint } | null {
-  if (canonicalAddress(log.address) !== PATHUSD || log.topics[0] !== TRANSFER_TOPIC)
+export function tempoPathUsdReceivedTransfer(
+  log: {
+    address: string
+    topics: readonly string[]
+    data: string
+  },
+  expectedRecipient: string,
+): { sender: string; recipient: string; amountAtomic: bigint } | null {
+  if (
+    canonicalAddress(log.address) !== PATHUSD ||
+    log.topics[0] !== TRANSFER_TOPIC
+  )
     return null
   const parsed = TRANSFER.parseLog({ topics: [...log.topics], data: log.data })
-  if (!parsed || canonicalAddress(parsed.args[1]) !== canonicalAddress(expectedRecipient))
+  if (
+    !parsed ||
+    canonicalAddress(parsed.args[1]) !== canonicalAddress(expectedRecipient)
+  )
     return null
   return {
     sender: canonicalAddress(parsed.args[0]),

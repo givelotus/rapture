@@ -30,8 +30,7 @@ import { useBalance } from 'src/composables/useBalance'
 function partsWallet(initial: Parts) {
   let current = initial
   let observation:
-    | { balance: bigint; observedAt: number; parts: Parts }
-    | undefined
+    { balance: bigint; observedAt: number; parts: Parts } | undefined
   const read = async () => {
     const parts = current
     const balance = parts.main + parts.profile + parts.received + parts.sending

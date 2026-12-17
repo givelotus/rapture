@@ -119,11 +119,11 @@ const timeOrder = (a: FrankValue, b: FrankValue) => {
   return x < y
     ? -1
     : x > y
-    ? 1
-    : Number(
-        (get(a, TIMESTAMP.nanoseconds) as bigint) -
-          (get(b, TIMESTAMP.nanoseconds) as bigint),
-      )
+      ? 1
+      : Number(
+          (get(a, TIMESTAMP.nanoseconds) as bigint) -
+            (get(b, TIMESTAMP.nanoseconds) as bigint),
+        )
 }
 
 type Recipe =
@@ -1255,8 +1255,8 @@ function policies(all: Fixture[]) {
       typeof v === 'bigint'
         ? v + 1n
         : typeof v === 'string'
-        ? v + 'x'
-        : Uint8Array.of(0),
+          ? v + 'x'
+          : Uint8Array.of(0),
     )
     rejects(() => bindStatus(raw('confirmed-a'), changed, confirmed))
     rejects(() => bindStatus(raw('confirmed-a'), confirmed, changed))

@@ -64,8 +64,8 @@ export default defineComponent({
         props.curated !== undefined
           ? props.curated
           : props.address && typeof contactStore.isCurated === 'function'
-          ? contactStore.isCurated(props.address)
-          : false
+            ? contactStore.isCurated(props.address)
+            : false
 
       let resolvedType = props.accountType
       let resolvedRole = props.botRole

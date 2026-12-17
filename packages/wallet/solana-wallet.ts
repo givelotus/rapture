@@ -384,8 +384,7 @@ export class SolanaWallet
   private networkVerification: Promise<void> | undefined
   private readonly expectedGenesisHash: string
   private readonly legacy:
-    | { journal: SolanaLegacyJournal; onSync?: SolanaLegacySync }
-    | undefined
+    { journal: SolanaLegacyJournal; onSync?: SolanaLegacySync } | undefined
 
   constructor(params: {
     connection: SolanaWalletConnection
@@ -590,7 +589,10 @@ export class SolanaWallet
     return this.chainUtxoPool
   }
 
-  registerInUtxoPool(pool?: ChainUtxoPool, balanceWei: bigint = 0n): ChainUtxoCoin {
+  registerInUtxoPool(
+    pool?: ChainUtxoPool,
+    balanceWei: bigint = 0n,
+  ): ChainUtxoCoin {
     const targetPool = pool ?? this.chainUtxoPool
     if (!targetPool) {
       throw new Error('No ChainUtxoPool provided or attached to SolanaWallet')
@@ -688,7 +690,9 @@ export class SolanaWallet
       header.numRequiredSignatures !== 1 ||
       !staticAccountKeys[0]?.equals(this.signer.publicKey)
     ) {
-      throw new Error('Swap transaction is not paid and signed by this wallet alone')
+      throw new Error(
+        'Swap transaction is not paid and signed by this wallet alone',
+      )
     }
     await transaction.sign([this.signer], { lastValidBlockHeight })
     return {
@@ -1402,7 +1406,7 @@ export class SolanaWallet
 }
 
 /** Solana wallet capability available only when a reviewed stealth strategy is supplied. */
-export class SolanaStealthWallet<TStealthMetadata extends {}>
+export class SolanaStealthWallet<TStealthMetadata extends object>
   extends SolanaWallet
   implements
     StealthTransactionBundleCapability<
@@ -1450,7 +1454,7 @@ export class SolanaStealthWallet<TStealthMetadata extends {}>
     )
   }
 
-  static async generateStealth<TStealthMetadata extends {}>(params: {
+  static async generateStealth<TStealthMetadata extends object>(params: {
     connection: SolanaWalletConnection
     networkId: string
     genesisHash: string
@@ -1465,7 +1469,7 @@ export class SolanaStealthWallet<TStealthMetadata extends {}>
     })
   }
 
-  static async fromSeedWithStealth<TStealthMetadata extends {}>(params: {
+  static async fromSeedWithStealth<TStealthMetadata extends object>(params: {
     connection: SolanaWalletConnection
     networkId: string
     genesisHash: string

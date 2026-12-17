@@ -1,4 +1,3 @@
-/* eslint-env node */
 module.exports = {
   testTimeout: 5000,
   testMatch: ['<rootDir>/**/*.jest.(spec|test).+(ts|js)'],
@@ -22,5 +21,7 @@ module.exports = {
     ],
   },
   testPathIgnorePatterns: ['/node_modules/'],
-  transformIgnorePatterns: ['/node_modules/(?!superjson/|copy-anything/|is-what/)'],
+  transformIgnorePatterns: [
+    '/node_modules/(?!superjson/|copy-anything/|is-what/)',
+  ],
 }

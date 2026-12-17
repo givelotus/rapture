@@ -18,7 +18,12 @@ import {
   CrossLayerSurveillanceEvaluator,
   formatCrossLayerComparativeMarkdownReport,
 } from './privacy-simulation-engine'
-import { encodeTopicVote, validateFrame, defaultContext, TYPE_TOPIC_VOTE_SUBMISSION } from '@frank/codec'
+import {
+  encodeTopicVote,
+  validateFrame,
+  defaultContext,
+  TYPE_TOPIC_VOTE_SUBMISSION,
+} from '@frank/codec'
 import { hexlify } from 'ethers'
 
 describe('Cross-Layer (On-Chain + Relay) Surveillance Analysis', () => {

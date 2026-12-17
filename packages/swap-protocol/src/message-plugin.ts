@@ -93,8 +93,8 @@ export function createNegotiationMessagePlugin(
       return kind === 'offer'
         ? 'Swap offer'
         : kind === 'accept'
-        ? 'Swap acceptance message'
-        : 'Swap rejection message'
+          ? 'Swap acceptance message'
+          : 'Swap rejection message'
     },
   }
 }

@@ -65,7 +65,10 @@ function isFakeTimerActive(): boolean {
 }
 
 function nowMs(): number {
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+  if (
+    typeof performance !== 'undefined' &&
+    typeof performance.now === 'function'
+  ) {
     return performance.now()
   }
   return Date.now()
@@ -89,7 +92,8 @@ function yieldToHost(deferWhileTyping: boolean): Promise<void> {
   if (isFakeTimerActive()) {
     return Promise.resolve()
   }
-  const delayMs = deferWhileTyping && isUserActivelyTyping() ? ACTIVE_INPUT_BACKOFF_MS : 0
+  const delayMs =
+    deferWhileTyping && isUserActivelyTyping() ? ACTIVE_INPUT_BACKOFF_MS : 0
   return new Promise<void>(resolve => {
     setTimeout(resolve, delayMs)
   })
@@ -123,7 +127,11 @@ export function createCooperativeBatchYielder(
     async maybeYield(force = false): Promise<boolean> {
       itemsSinceYield += 1
       const elapsed = nowMs() - lastYieldTime
-      const activeInput = !options.foreground && !customYieldHook && !isFakeTimerActive() && isUserActivelyTyping()
+      const activeInput =
+        !options.foreground &&
+        !customYieldHook &&
+        !isFakeTimerActive() &&
+        isUserActivelyTyping()
       if (
         !force &&
         !activeInput &&

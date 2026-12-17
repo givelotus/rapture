@@ -33,7 +33,6 @@ import {
   type WalletHandle,
   type WalletOpenOptions,
   createChainAdapter,
-  isCanonicalChainId,
   resolveChainAdapter,
 } from '@frank/wallet/chain'
 import {
@@ -330,8 +329,8 @@ export function createAccountSession(deps: {
       error instanceof EvmNativeJournalError && error.code === 'binding'
         ? 'wallet-chain-mismatch'
         : error instanceof CustodyError
-        ? error.code
-        : 'unavailable'
+          ? error.code
+          : 'unavailable'
     state.error = code
     state.status = ['unavailable', 'wallet-chain-mismatch'].includes(code)
       ? 'unavailable'
@@ -808,9 +807,8 @@ export function createAccountSession(deps: {
       try {
         requireCurrent()
         if ('seed' in material) {
-          const { SolanaHdKeyring } = await import(
-            '@frank/wallet/ed25519-hd-keyring'
-          )
+          const { SolanaHdKeyring } =
+            await import('@frank/wallet/ed25519-hd-keyring')
           const keyring = SolanaHdKeyring.fromSeed(material.seed)
           masterNode = keyring.masterNode
           leafNode = keyring.deriveNode(keyring.subAccountPath(0)).node
@@ -1057,8 +1055,8 @@ export function createAccountSession(deps: {
                 ),
               }
             : entry.wallet.indexer === 'electrum' && stealthCustody
-            ? { stealthCustody }
-            : undefined,
+              ? { stealthCustody }
+              : undefined,
         )
         requireLive()
         return result
@@ -1309,9 +1307,8 @@ export function createAccountSession(deps: {
           if (!(serialized instanceof Uint8Array) || serialized.length === 0)
             throw new Error('Invalid Solana transaction')
           requireCurrent()
-          const { Transaction, VersionedTransaction } = await import(
-            '@solana/web3.js'
-          )
+          const { Transaction, VersionedTransaction } =
+            await import('@solana/web3.js')
           let versioned: InstanceType<typeof VersionedTransaction> | undefined
           try {
             versioned = VersionedTransaction.deserialize(serialized)
@@ -1431,9 +1428,8 @@ export function createAccountSession(deps: {
       const material = await session.getActiveFamilyMaterial('solana-wallet')
       try {
         if ('seed' in material) {
-          const { SolanaHdKeyring } = await import(
-            '@frank/wallet/ed25519-hd-keyring'
-          )
+          const { SolanaHdKeyring } =
+            await import('@frank/wallet/ed25519-hd-keyring')
           const account = await SolanaHdKeyring.fromSeed(
             material.seed,
           ).deriveSubAccount(0)
@@ -1485,7 +1481,6 @@ export function createAccountSession(deps: {
           : resolveNetworkId(chain, fallbackTestnet)
       const entry = getChainRegistryEntry(netId)
       if (!entry) throw new AccountAddressUnavailableError('unknown-network')
-      const isTestnet = entry.isTestnet
       if (entry.kind === 'monad') {
         // A ready runtime already owns this local address. Reopening runtime stores and
         // restoring a relay profile is not part of formatting a receive address.
@@ -1535,9 +1530,8 @@ export function createAccountSession(deps: {
         const root = 'seed' in material ? material.seed : material.bytes
         try {
           if (entry.kind === 'lotus') {
-            const { deriveLotusLeadReceiveAddress } = await import(
-              '@frank/wallet/lotus/wallet'
-            )
+            const { deriveLotusLeadReceiveAddress } =
+              await import('@frank/wallet/lotus/wallet')
             return deriveLotusLeadReceiveAddress(netId, root)
           }
           const adapter = resolveChainAdapter(netId)
@@ -1633,8 +1627,8 @@ export function createAccountSession(deps: {
           entry.family === 'bitcoin'
             ? 'ecash-bch-wallet'
             : entry.family === 'solana'
-            ? 'solana-wallet'
-            : 'evm-wallet'
+              ? 'solana-wallet'
+              : 'evm-wallet'
         const material = await session.getActiveFamilyMaterial(purpose)
         const root = 'seed' in material ? material.seed : material.bytes
         try {

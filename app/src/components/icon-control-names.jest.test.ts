@@ -339,8 +339,8 @@ describe('a11y translation keys', () => {
       return statSync(path).isDirectory()
         ? vueFiles(path)
         : path.endsWith('.vue')
-        ? [path]
-        : []
+          ? [path]
+          : []
     })
   }
 

@@ -80,8 +80,12 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
     expect(sig1.length).toBe(64)
 
     // Verify signatures
-    expect(ed25519.verify(sig0, checkpointDigest, alicePubkey.toBytes())).toBe(true)
-    expect(ed25519.verify(sig1, checkpointDigest, bobPubkey.toBytes())).toBe(true)
+    expect(ed25519.verify(sig0, checkpointDigest, alicePubkey.toBytes())).toBe(
+      true,
+    )
+    expect(ed25519.verify(sig1, checkpointDigest, bobPubkey.toBytes())).toBe(
+      true,
+    )
 
     // Corrupted digest fails verification
     const corrupted = new Uint8Array(checkpointDigest)
@@ -89,7 +93,8 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
     expect(ed25519.verify(sig0, corrupted, alicePubkey.toBytes())).toBe(false)
 
     // 2. Close cooperative digest with stealth payout
-    const stealthWinner = (await Keypair.fromSeed(new Uint8Array(32).fill(3))).publicKey
+    const stealthWinner = (await Keypair.fromSeed(new Uint8Array(32).fill(3)))
+      .publicKey
     const closeDigest = buildSolanaCloseDigest({
       channelId,
       seq: 10n,
@@ -102,8 +107,12 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
     const closeSig0 = signSolanaDigest(closeDigest, aliceKeypair.secretKey)
     const closeSig1 = signSolanaDigest(closeDigest, bobKeypair.secretKey)
 
-    expect(ed25519.verify(closeSig0, closeDigest, alicePubkey.toBytes())).toBe(true)
-    expect(ed25519.verify(closeSig1, closeDigest, bobPubkey.toBytes())).toBe(true)
+    expect(ed25519.verify(closeSig0, closeDigest, alicePubkey.toBytes())).toBe(
+      true,
+    )
+    expect(ed25519.verify(closeSig1, closeDigest, bobPubkey.toBytes())).toBe(
+      true,
+    )
   })
 
   it('builds valid StateChannel instructions with exact binary wire formats', async () => {
@@ -134,7 +143,8 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
     expect(joinIx.data[0]).toBe(SolanaStateChannelInstructionTag.JoinChannel)
 
     // CloseCooperative
-    const payout0 = (await Keypair.fromSeed(new Uint8Array(32).fill(4))).publicKey
+    const payout0 = (await Keypair.fromSeed(new Uint8Array(32).fill(4)))
+      .publicKey
     const payout1 = bobPubkey
     const sig0 = new Uint8Array(64).fill(1)
     const sig1 = new Uint8Array(64).fill(2)
@@ -149,7 +159,9 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
       sig0,
       sig1,
     })
-    expect(closeIx.data[0]).toBe(SolanaStateChannelInstructionTag.CloseCooperative)
+    expect(closeIx.data[0]).toBe(
+      SolanaStateChannelInstructionTag.CloseCooperative,
+    )
     expect(closeIx.keys[2].pubkey.toBase58()).toBe(payout0.toBase58())
     expect(closeIx.keys[3].pubkey.toBase58()).toBe(payout1.toBase58())
 
@@ -158,13 +170,16 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
       partyA: alicePubkey,
       channelId,
     })
-    expect(refundIx.data[0]).toBe(SolanaStateChannelInstructionTag.RefundTimeout)
+    expect(refundIx.data[0]).toBe(
+      SolanaStateChannelInstructionTag.RefundTimeout,
+    )
   })
 
   it('builds valid GenericHTLC instructions including explicit refund address and batch distributions', async () => {
     const lockId = '0x' + '55'.repeat(32)
     const [lockPda] = await findSolanaLockPda(lockId)
-    const refundAddress = (await Keypair.fromSeed(new Uint8Array(32).fill(5))).publicKey
+    const refundAddress = (await Keypair.fromSeed(new Uint8Array(32).fill(5)))
+      .publicKey
     const hashLock = sha256(new TextEncoder().encode('game-preimage-secret'))
 
     // Lock with explicit refund address
@@ -195,8 +210,10 @@ describe('Solana Game Escrow & DKSAP Stealth Payouts', () => {
 
     // Multi-winner BatchDistribute (Poker / Liar's Dice table pot)
     const lockId2 = '0x' + '66'.repeat(32)
-    const winner1 = (await Keypair.fromSeed(new Uint8Array(32).fill(6))).publicKey
-    const winner2 = (await Keypair.fromSeed(new Uint8Array(32).fill(7))).publicKey
+    const winner1 = (await Keypair.fromSeed(new Uint8Array(32).fill(6)))
+      .publicKey
+    const winner2 = (await Keypair.fromSeed(new Uint8Array(32).fill(7)))
+      .publicKey
 
     const distributeIx = await buildSolanaHtlcBatchDistributeInstruction({
       caller: alicePubkey,

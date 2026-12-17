@@ -49,8 +49,10 @@ const testWallet = {
 
 function create503Error(): Error {
   const err = new Error('Request failed with status code 503')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(err as any).response = { status: 503, data: 'Service Unavailable' }
+  ;(err as Error & { response?: { status: number; data: string } }).response = {
+    status: 503,
+    data: 'Service Unavailable',
+  }
   return err
 }
 
@@ -330,7 +332,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation()
     mockFetchByTopic.mockRejectedValue(create503Error())
 
-    const wrapper = mountLayout()
+    mountLayout()
     await flushPromises()
 
     const store = useForumStore()
@@ -395,7 +397,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation()
     mockFetchByTopic.mockRejectedValue(create503Error())
 
-    const wrapper = mountLayout()
+    mountLayout()
     await flushPromises()
 
     const vm = wrapper.vm as unknown as { setTopic(t: string): void }

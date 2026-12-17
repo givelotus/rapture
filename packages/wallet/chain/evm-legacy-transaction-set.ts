@@ -67,7 +67,9 @@ export class LegacyTransactionSetPendingError extends EvmNativeOperationPendingE
         // Only bytes handed to the network: a member signed and never broadcast is not a
         // transaction anyone can see or that can land.
         .flatMap(member =>
-          member.signed && member.exposed ? [member.signed.transactionHash] : [],
+          member.signed && member.exposed
+            ? [member.signed.transactionHash]
+            : [],
         ),
     }
     this.message = `Legacy transaction set retained pending for ${this.transaction.txHash}`
@@ -101,13 +103,20 @@ export function createLegacyTransactionSetPayments(options: {
    * reserved or signed, as Send to Contact and chat stealth payments refuse it. Call after
    * `refresh`, so the floor is at the live price. */
   const requireAtFloor = (valueWei: bigint, recipient: ChainAddress) => {
-    const floorWei = evmPaymentFloorWei(options.preparer.transactionSetPolicy().gasPriceWei)
+    const floorWei = evmPaymentFloorWei(
+      options.preparer.transactionSetPolicy().gasPriceWei,
+    )
     if (valueWei >= floorWei || options.isOwnAccount?.(recipient.raw)) return
     throw new ContactPaymentBelowFloorError(valueWei, floorWei)
   }
-  const isSharedLegacy = (row: EvmNativeOperation | undefined): row is EvmNativeOperation =>
-    row?.kind === 'transaction-set' && row.preparationId?.startsWith(preparationPrefix) === true
-  const isSharedLegacyOperation = async (operationId: string): Promise<boolean> =>
+  const isSharedLegacy = (
+    row: EvmNativeOperation | undefined,
+  ): row is EvmNativeOperation =>
+    row?.kind === 'transaction-set' &&
+    row.preparationId?.startsWith(preparationPrefix) === true
+  const isSharedLegacyOperation = async (
+    operationId: string,
+  ): Promise<boolean> =>
     isSharedLegacy(await options.readOperation(operationId))
   const read = async (operationId: string): Promise<EvmNativeOperation> => {
     const row = await options.readOperation(operationId)
@@ -145,9 +154,14 @@ export function createLegacyTransactionSetPayments(options: {
     // pass through submission so pending owned change and inventory projection can finish.
     if (options.operations().some(row => row.operationId === operationId)) {
       try {
-        await options.sendTransaction(await options.preparer.readTransactionSet(id))
+        await options.sendTransaction(
+          await options.preparer.readTransactionSet(id),
+        )
       } catch (error) {
-        throw new LegacyTransactionSetPendingError(await read(operationId), error)
+        throw new LegacyTransactionSetPendingError(
+          await read(operationId),
+          error,
+        )
       }
     }
     const row = await read(operationId)
@@ -307,7 +321,8 @@ export function createLegacyTransactionSetPayments(options: {
       const request = { ...params, recipient: { ...params.recipient } }
       request.onProgress?.({ status: { stage: 'planning' } })
       await options.refresh()
-      const operationId = request.operationId ?? `legacy-${hexlify(randomBytes(16)).slice(2)}`
+      const operationId =
+        request.operationId ?? `legacy-${hexlify(randomBytes(16)).slice(2)}`
       if (!/^legacy-[a-zA-Z0-9_-]{1,121}$/.test(operationId))
         throw new Error('Invalid legacy send operation ID')
       // A caller replaying its own operation (the same `operationId`) gets that operation back,

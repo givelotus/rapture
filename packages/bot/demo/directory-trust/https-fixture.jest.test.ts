@@ -237,8 +237,8 @@ test.each(['same-key', 'wrong-key', 'wrong-san', 'expired'] as const)(
       kind === 'wrong-san'
         ? /altname|IP|Hostname/
         : kind === 'expired'
-        ? /expired/
-        : /pin mismatch/,
+          ? /expired/
+          : /pin mismatch/,
     )
   },
 )

@@ -294,8 +294,8 @@ async function regressions() {
         boundary === 'mark'
           ? store.name === 'state' && value.pending?.status === 'discarding'
           : boundary === 'discard'
-          ? store.name === 'fences' && value.receipt === null
-          : store.name === 'state' && value.pending === null,
+            ? store.name === 'fences' && value.receipt === null
+            : store.name === 'state' && value.pending === null,
       )
       try {
         await rejects(() => api.cancel(next.attemptId), 'storage-failed')

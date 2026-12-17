@@ -1127,9 +1127,8 @@ describe('mounted profile during real background synchronization', () => {
   test.each(['published', 'missing'] as const)(
     'blocks a cold named-account local edit during directory failure until the %s profile read',
     async answer => {
-      const { ownProfileCheck, restoreOwnProfileWithRelay } = await import(
-        'src/utils/own-profile'
-      )
+      const { ownProfileCheck, restoreOwnProfileWithRelay } =
+        await import('src/utils/own-profile')
       jest.clearAllMocks()
       accountStatus.revision = 1
       clearOwnUsername()

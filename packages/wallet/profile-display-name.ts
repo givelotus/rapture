@@ -2,17 +2,13 @@ export const PROFILE_DISPLAY_NAME_MAX_SCALARS = 128
 export const PROFILE_DISPLAY_NAME_MAX_UTF8_BYTES = 512
 
 const UNICODE_WHITESPACE = /^\p{White_Space}$/u
-const FORBIDDEN_DISPLAY_NAME_CHARACTER =
-  /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u
+const FORBIDDEN_DISPLAY_NAME_CHARACTER = /[\p{Cc}\u2028\u2029]/u
 
 /** Why a display name was refused, so a UI can say what to fix (ticket #268). `blank` covers the
  * empty and whitespace-only cases; `invalid-unicode` is an unpaired UTF-16 surrogate; the first
  * failing check in that order (then `forbidden-character`, then `too-long`) is the one reported. */
 export type ProfileDisplayNameFailure =
-  | 'blank'
-  | 'invalid-unicode'
-  | 'forbidden-character'
-  | 'too-long'
+  'blank' | 'invalid-unicode' | 'forbidden-character' | 'too-long'
 
 export interface ProfileDisplayNameValidation {
   normalized: string

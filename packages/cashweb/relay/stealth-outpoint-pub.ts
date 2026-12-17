@@ -1,7 +1,4 @@
-import {
-  privateKeyFromSecretBytes,
-  publicFromPrivate,
-} from '@frank/nakamoto'
+import { privateKeyFromSecretBytes, publicFromPrivate } from '@frank/nakamoto'
 
 /** Compressed public key of a stealth outpoint secret.
  * The secret must be 32 bytes in (0, n) (decision #555).

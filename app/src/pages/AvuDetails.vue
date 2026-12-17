@@ -289,15 +289,14 @@ const instance = getCurrentInstance()
 const activeLocale = computed(() => {
   const proxyLocale = (
     instance?.proxy as
-      | { $i18n?: { locale?: string | { value?: string } } }
-      | undefined
+      { $i18n?: { locale?: string | { value?: string } } } | undefined
   )?.$i18n?.locale
   const rawProxy =
     typeof proxyLocale === 'string'
       ? proxyLocale
       : typeof proxyLocale?.value === 'string'
-      ? proxyLocale.value
-      : undefined
+        ? proxyLocale.value
+        : undefined
   if (rawProxy) return rawProxy
 
   try {
@@ -583,9 +582,7 @@ const equivalencyRows = computed(() => {
   const orderedAssets = SUPPORTED_ASSETS.filter(
     (asset): asset is keyof typeof UNIT_RATE_ASSET_METRICS =>
       asset !== 'tempo' && asset in UNIT_RATE_ASSET_METRICS,
-  ).sort((a, b) =>
-    a === primaryAsset ? -1 : b === primaryAsset ? 1 : 0,
-  )
+  ).sort((a, b) => (a === primaryAsset ? -1 : b === primaryAsset ? 1 : 0))
   return [
     ...orderedAssets.map(asset => ({
       asset,

@@ -29,11 +29,13 @@ thread_local! {
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 pub(crate) fn reset_recipient_signature_work() {
     RECIPIENT_SIGNATURE_WORK.set(0);
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 pub(crate) fn recipient_signature_work() -> usize {
     RECIPIENT_SIGNATURE_WORK.get()
 }
@@ -674,14 +676,14 @@ impl Registry {
         from: i64,
         to: i64,
     ) -> Result<Vec<cashweb_payload::payload::SignedPayload<BroadcastMessage>>> {
-        Ok(self.db.topics().get_messages_to(topic, from, to)?)
+        self.db.topics().get_messages_to(topic, from, to)
     }
 
     pub(crate) fn get_message(
         &self,
         payload_hash: Vec<u8>,
     ) -> Result<cashweb_payload::payload::SignedPayload<BroadcastMessage>> {
-        Ok(self.db.topics().get_message(&payload_hash)?)
+        self.db.topics().get_message(&payload_hash)
     }
 
     pub(crate) async fn put_message(

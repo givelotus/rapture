@@ -162,8 +162,8 @@ export function encodeLocalNegotiationIntent(
           intent.evmHtlcContract,
         ]
       : intent.action === 'accept'
-      ? [intent.offerBytes, intent.xecClaimPublicKey, intent.evmSender]
-      : [intent.offerBytes]
+        ? [intent.offerBytes, intent.xecClaimPublicKey, intent.evmSender]
+        : [intent.offerBytes]
   const bytes = encodeCanonical([
     LOCAL_INTENT_LABEL,
     ['offer', 'accept', 'reject'].indexOf(intent.action),
@@ -452,15 +452,15 @@ export async function authorizeNegotiation(input: {
     intent.action === 'offer'
       ? intent.expiry
       : offer?.kind === 'offer'
-      ? offer.terms.expiry
-      : 0n
+        ? offer.terms.expiry
+        : 0n
   // Only an offer or accept commits to locks; GenericHTLC caps how far ahead T_B may lie.
   const evmExpiry =
     intent.action === 'offer'
       ? intent.evmExpiry
       : intent.action === 'accept' && offer?.kind === 'offer'
-      ? offer.terms.evmExpiry
-      : undefined
+        ? offer.terms.evmExpiry
+        : undefined
   const assertSignable = () => {
     const now = input.now()
     if (now >= expiry) throw new Error('Negotiation expired')

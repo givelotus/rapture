@@ -274,9 +274,8 @@ describe('useChainBalance', () => {
   })
 
   it('reports missing relay routes without opening custody and recovers when configured', async () => {
-    const { RelayWalletRouteUnavailableError } = await import(
-      '../accounts/relay-wallet-route'
-    )
+    const { RelayWalletRouteUnavailableError } =
+      await import('../accounts/relay-wallet-route')
     mockRequireRelayWalletRoute.mockRejectedValueOnce(
       new RelayWalletRouteUnavailableError('bnb-testnet'),
     )
@@ -298,9 +297,8 @@ describe('useChainBalance', () => {
   })
 
   it('clears an absent Solana route reason when discovery recovers but balance read fails', async () => {
-    const { RelayWalletRouteUnavailableError } = await import(
-      '../accounts/relay-wallet-route'
-    )
+    const { RelayWalletRouteUnavailableError } =
+      await import('../accounts/relay-wallet-route')
     mockRequireRelayWalletRoute.mockRejectedValueOnce(
       new RelayWalletRouteUnavailableError('solana-devnet'),
     )

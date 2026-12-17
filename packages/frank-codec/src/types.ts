@@ -260,16 +260,14 @@ interface RecipientEncryptedPayloadCommon {
   unknownFields: UnknownFields
 }
 
-export interface RecipientEncryptedPayloadV1
-  extends RecipientEncryptedPayloadCommon {
+export interface RecipientEncryptedPayloadV1 extends RecipientEncryptedPayloadCommon {
   readonly schemaVersion: 1
   sender: AccountRef
   nonce: Uint8Array
   ciphertext: Uint8Array
 }
 
-export interface RecipientEncryptedPayloadV2
-  extends RecipientEncryptedPayloadCommon {
+export interface RecipientEncryptedPayloadV2 extends RecipientEncryptedPayloadCommon {
   readonly schemaVersion: 2
   /** Field 1: present for legacy/unsealed envelopes, omitted when sealed-sender is enabled. */
   sender?: AccountRef
@@ -278,8 +276,7 @@ export interface RecipientEncryptedPayloadV2
 }
 
 export type RecipientEncryptedPayload =
-  | RecipientEncryptedPayloadV1
-  | RecipientEncryptedPayloadV2
+  RecipientEncryptedPayloadV1 | RecipientEncryptedPayloadV2
 
 export interface TokenTransfer {
   chainNamespace: string
@@ -804,9 +801,7 @@ export type TypedPayload<F, C, P = ForumContent, K = ForumCursor> =
 
 /** Why a frame was kept only as opaque bytes. */
 export type RetentionReason =
-  | 'unknown-type'
-  | 'unsupported-frame-version'
-  | 'unsupported-min-reader'
+  'unknown-type' | 'unsupported-frame-version' | 'unsupported-min-reader'
 
 /** An exact, uninterpreted frame. The bytes are never reconstructed (E4, V4). */
 export interface RetainedFrame {

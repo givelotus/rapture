@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import ProfileComponent from './Profile.vue'
 

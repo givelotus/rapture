@@ -83,7 +83,7 @@ export class Reader {
 
   byte(): number | null {
     const out = this.take(1)
-    return out === null ? null : out[0] ?? null
+    return out === null ? null : (out[0] ?? null)
   }
 
   uint32(): number | null {

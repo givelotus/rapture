@@ -1,7 +1,10 @@
 import { encodeCanonical } from '@frank/codec'
 import type { ConversationStateItem } from '@frank/cashweb/types/messages'
 
-import { MessageItemDecodeError, MessageItemEncodeError } from '@frank/cashweb/message-items/registry'
+import {
+  MessageItemDecodeError,
+  MessageItemEncodeError,
+} from '@frank/cashweb/message-items/registry'
 import {
   describePluginContract,
   registryWith,
@@ -136,7 +139,11 @@ describe('a conversation-state note must state a fact and obey kind invariants',
       ]),
     )
     expect(() =>
-      registry.decodeItem('conversation-state', bytes, standaloneDecodeContext()),
+      registry.decodeItem(
+        'conversation-state',
+        bytes,
+        standaloneDecodeContext(),
+      ),
     ).toThrow(MessageItemDecodeError)
   })
 

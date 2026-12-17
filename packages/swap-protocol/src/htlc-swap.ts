@@ -777,8 +777,8 @@ export function nextAction(input: HtlcSwapDecisionInput): HtlcSwapDecision {
       input.now >= input.acceptBy
         ? 'expired'
         : input.role === 'A'
-        ? 'offered'
-        : 'offerReceived',
+          ? 'offered'
+          : 'offerReceived',
     )
   const { terms, observations, record } = input
   const { xec, evm } = observations

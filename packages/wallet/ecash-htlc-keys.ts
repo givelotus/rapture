@@ -16,12 +16,12 @@
  * the same keys and, with RFC 6979 signatures, the same spend txids. The pinned vector lives in
  * ecash-htlc.jest.test.ts; changing any of the above is a new derivation version.
  */
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { extract, expand } from "@noble/hashes/hkdf";
-import { sha256 } from "@noble/hashes/sha256";
-import type { XecHtlcBranch } from "./ecash-htlc";
+import { secp256k1 } from '@noble/curves/secp256k1'
+import { extract, expand } from '@noble/hashes/hkdf'
+import { sha256 } from '@noble/hashes/sha256'
+import type { XecHtlcBranch } from './ecash-htlc'
 
-export const XEC_HTLC_KEY_LABEL = "frank/xec-htlc-key/v1";
+export const XEC_HTLC_KEY_LABEL = 'frank/xec-htlc-key/v1'
 
 /** HKDF-Extract of the account secret key; the caller owns (and may wipe) both buffers. */
 export function xecHtlcKeyRoot(accountSecretKey: Uint8Array): Uint8Array {
@@ -29,32 +29,32 @@ export function xecHtlcKeyRoot(accountSecretKey: Uint8Array): Uint8Array {
     !(accountSecretKey instanceof Uint8Array) ||
     accountSecretKey.length !== 32
   )
-    throw new Error("Expected the 32-byte eCash account secret key");
+    throw new Error('Expected the 32-byte eCash account secret key')
   return extract(
     sha256,
     accountSecretKey,
-    new TextEncoder().encode(XEC_HTLC_KEY_LABEL)
-  );
+    new TextEncoder().encode(XEC_HTLC_KEY_LABEL),
+  )
 }
 
 export function xecHtlcKeyInfo(
   chainIdentifier: string,
   swapId: string,
-  role: XecHtlcBranch
+  role: XecHtlcBranch,
 ): Uint8Array {
-  const chain = new TextEncoder().encode(chainIdentifier);
+  const chain = new TextEncoder().encode(chainIdentifier)
   if (chain.length === 0 || chain.length > 255)
-    throw new Error("Invalid chain identifier for an eCash HTLC key");
+    throw new Error('Invalid chain identifier for an eCash HTLC key')
   if (!/^[0-9a-f]{64}$/.test(swapId))
-    throw new Error("Swap id must be 32 bytes of lowercase hex");
-  if (role !== "claim" && role !== "refund")
-    throw new Error("eCash HTLC key role must be claim or refund");
+    throw new Error('Swap id must be 32 bytes of lowercase hex')
+  if (role !== 'claim' && role !== 'refund')
+    throw new Error('eCash HTLC key role must be claim or refund')
   return Uint8Array.from([
     chain.length,
     ...chain,
-    ...Buffer.from(swapId, "hex"),
+    ...Buffer.from(swapId, 'hex'),
     ...new TextEncoder().encode(role),
-  ]);
+  ])
 }
 
 /** A fresh 32-byte secret key; the caller wipes it after use. */
@@ -62,19 +62,19 @@ export function deriveXecHtlcSecretKey(
   root: Uint8Array,
   chainIdentifier: string,
   swapId: string,
-  role: XecHtlcBranch
+  role: XecHtlcBranch,
 ): Uint8Array {
   if (!(root instanceof Uint8Array) || root.length !== 32)
-    throw new Error("Expected the 32-byte eCash HTLC key root");
+    throw new Error('Expected the 32-byte eCash HTLC key root')
   const key = expand(
     sha256,
     root,
     xecHtlcKeyInfo(chainIdentifier, swapId, role),
-    32
-  );
+    32,
+  )
   if (!secp256k1.utils.isValidPrivateKey(key)) {
-    key.fill(0);
-    throw new Error("eCash HTLC key derivation produced an invalid scalar");
+    key.fill(0)
+    throw new Error('eCash HTLC key derivation produced an invalid scalar')
   }
-  return key;
+  return key
 }

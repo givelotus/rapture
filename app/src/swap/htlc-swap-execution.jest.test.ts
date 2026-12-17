@@ -1,5 +1,5 @@
 /** @jest-environment node */
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 /**
  * The session's HTLC swap runner and the swap card that reads it.
  *

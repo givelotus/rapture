@@ -505,7 +505,9 @@ export default defineComponent({
   border-radius: 999px;
   background: transparent;
   cursor: pointer;
-  transition: background-color 0.12s ease, transform 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    transform 0.12s ease;
 }
 .chat-quick-react-btn:hover {
   background: rgba(128, 128, 128, 0.16);

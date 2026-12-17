@@ -23,11 +23,27 @@ const nodeRefusal = Object.assign(new Error('could not coalesce error'), {
 })
 
 test('a legacy transaction is signed again as the same transaction with only a lower tip', () => {
-  const previous = Transaction.from({ ...base, type: 0, gasPrice: 102n * 10n ** 9n })
+  const previous = Transaction.from({
+    ...base,
+    type: 0,
+    gasPrice: 102n * 10n ** 9n,
+  })
   const again = resignedTransaction(previous)
   expect(again.type).toBe(2)
-  expect([again.chainId, again.nonce, again.to, again.value, again.data, again.gasLimit]).toEqual([
-    previous.chainId, previous.nonce, previous.to, previous.value, previous.data, previous.gasLimit,
+  expect([
+    again.chainId,
+    again.nonce,
+    again.to,
+    again.value,
+    again.data,
+    again.gasLimit,
+  ]).toEqual([
+    previous.chainId,
+    previous.nonce,
+    previous.to,
+    previous.value,
+    previous.data,
+    previous.gasLimit,
   ])
   // The most it can cost is what the first signing could cost.
   expect(again.maxFeePerGas).toBe(previous.gasPrice)
@@ -42,14 +58,28 @@ test('a legacy transaction is signed again as the same transaction with only a l
 })
 
 test('an EIP-1559 transaction keeps its fee ceiling; one whose tip is zero is not signed again', async () => {
-  const previous = Transaction.from({ ...base, type: 2, maxFeePerGas: 202n, maxPriorityFeePerGas: 2n })
+  const previous = Transaction.from({
+    ...base,
+    type: 2,
+    maxFeePerGas: 202n,
+    maxPriorityFeePerGas: 2n,
+  })
   const again = resignedTransaction(previous)
   expect(again.maxFeePerGas).toBe(202n)
   expect(again.maxPriorityFeePerGas).toBe(1n)
   const signed = Transaction.from(await signer.signTransaction(again))
-  expect(signed.hash).not.toBe(Transaction.from(await signer.signTransaction(previous)).hash)
+  expect(signed.hash).not.toBe(
+    Transaction.from(await signer.signTransaction(previous)).hash,
+  )
   expect(() =>
-    resignedTransaction(Transaction.from({ ...base, type: 2, maxFeePerGas: 202n, maxPriorityFeePerGas: 0n })),
+    resignedTransaction(
+      Transaction.from({
+        ...base,
+        type: 2,
+        maxFeePerGas: 202n,
+        maxPriorityFeePerGas: 0n,
+      }),
+    ),
   ).toThrow()
 })
 
@@ -73,13 +103,23 @@ test('anything but a lower tip is not a re-signing', () => {
 
 test('only the node refusing counts; an unanswered or duplicate broadcast does not', () => {
   expect(isNodeRefusal(nodeRefusal)).toBe(true)
-  expect(isNodeRefusal(Object.assign(new Error('timeout'), { code: 'TIMEOUT' }))).toBe(false)
+  expect(
+    isNodeRefusal(Object.assign(new Error('timeout'), { code: 'TIMEOUT' })),
+  ).toBe(false)
   expect(isNodeRefusal(new Error('ambiguous node response'))).toBe(false)
   expect(
-    isNodeRefusal(Object.assign(new Error('x'), { error: { code: -32000, message: 'nonce too low' } })),
+    isNodeRefusal(
+      Object.assign(new Error('x'), {
+        error: { code: -32000, message: 'nonce too low' },
+      }),
+    ),
   ).toBe(false)
   expect(
-    isNodeRefusal(Object.assign(new Error('x'), { error: { code: -32000, message: 'already known' } })),
+    isNodeRefusal(
+      Object.assign(new Error('x'), {
+        error: { code: -32000, message: 'already known' },
+      }),
+    ),
   ).toBe(false)
 })
 
@@ -88,7 +128,8 @@ test('a transaction is due to be signed again after the threshold, over the dela
   try {
     RESIGN_AFTER_MS.value = 0
     const ledger = new RefusalLedger()
-    for (let n = 1; n < REFUSALS_BEFORE_RESIGN; n++) ledger.note('0xaa', nodeRefusal)
+    for (let n = 1; n < REFUSALS_BEFORE_RESIGN; n++)
+      ledger.note('0xaa', nodeRefusal)
     expect(ledger.due('0xaa', 1)).toBe(false)
     ledger.note('0xaa', nodeRefusal)
     expect(ledger.due('0xaa', 1)).toBe(true)
@@ -97,7 +138,8 @@ test('a transaction is due to be signed again after the threshold, over the dela
     ledger.note('0xaa')
     expect(ledger.due('0xaa', 1)).toBe(false)
     RESIGN_AFTER_MS.value = 60_000
-    for (let n = 0; n < REFUSALS_BEFORE_RESIGN; n++) ledger.note('0xbb', nodeRefusal)
+    for (let n = 0; n < REFUSALS_BEFORE_RESIGN; n++)
+      ledger.note('0xbb', nodeRefusal)
     expect(ledger.due('0xbb', 1)).toBe(false)
   } finally {
     RESIGN_AFTER_MS.value = delay

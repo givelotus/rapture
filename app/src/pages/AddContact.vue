@@ -398,9 +398,7 @@ import { isValidCanonicalUsername } from '@frank/codec'
 type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
 
 type AddContactLookupFailure =
-  | ContactLookupFailure
-  | 'key-changed'
-  | 'handle-revoked'
+  ContactLookupFailure | 'key-changed' | 'handle-revoked'
 
 type AcceptedLookup = {
   resolvedAddress: string

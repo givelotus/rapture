@@ -133,8 +133,8 @@ export function mergeFeed(
       ...(received.estimatedBefore !== undefined
         ? { estimatedBefore: received.estimatedBefore }
         : held?.estimatedBefore !== undefined
-        ? { estimatedBefore: held.estimatedBefore }
-        : {}),
+          ? { estimatedBefore: held.estimatedBefore }
+          : {}),
       points,
     }
   }

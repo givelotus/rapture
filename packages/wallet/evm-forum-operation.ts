@@ -23,7 +23,10 @@ import type {
   RetainedTopicOperation,
 } from './storage/topic-operation-journal'
 import type { EvmCoinList } from './evm-coin-list'
-import { nativeMemberEnded, nativeMemberNeedsOwnMoveRecovery } from './storage/evm-native-operation-journal'
+import {
+  nativeMemberEnded,
+  nativeMemberNeedsOwnMoveRecovery,
+} from './storage/evm-native-operation-journal'
 import { constructWhenSpendable } from './evm-transaction-set'
 import { nextCoinWaits, receiptFee } from './chain/evm-spend-rule'
 
@@ -354,11 +357,11 @@ export async function observeRetainedForumSpend(
         head: head.number,
         spendSpacingBlocks,
         balance,
-        ...(original === undefined
-          ? {}
-          : { heldBefore: original.valueWei }),
+        ...(original === undefined ? {} : { heldBefore: original.valueWei }),
         burnValue: tx.value,
-        ...(receiptFee(receipt) === undefined ? {} : { fee: receiptFee(receipt)! }),
+        ...(receiptFee(receipt) === undefined
+          ? {}
+          : { fee: receiptFee(receipt)! }),
       }),
     })
     return true
@@ -418,7 +421,10 @@ function reconcileRetainedForumOperation(
 }
 
 export class ForumOperationPendingError extends Error {
-  constructor(message: string, readonly cause?: unknown) {
+  constructor(
+    message: string,
+    readonly cause?: unknown,
+  ) {
     super(message)
     this.name = 'ForumOperationPendingError'
   }
@@ -480,8 +486,8 @@ function forumRelayError(cause: unknown): unknown {
     data instanceof ArrayBuffer
       ? new Uint8Array(data)
       : data instanceof Uint8Array
-      ? data
-      : undefined
+        ? data
+        : undefined
   if (!bytes || bytes.byteLength > 4096) return fallback
   try {
     const body = record(
@@ -498,7 +504,7 @@ function forumRelayError(cause: unknown): unknown {
       return fallback
     const safeDetail = detail
       .replace(/https?:\/\/[^\s]+/gi, '[URL redacted]')
-      .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+      .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ')
       .trim()
       .slice(0, 1024)
     return new ForumRelayResponseError(status, cause, code, safeDetail)
@@ -671,7 +677,8 @@ async function settle(
       member =>
         member.observation.state === 'included-success' ||
         member.observation.state === 'included-revert' ||
-        (nativeMemberEnded(member) && !nativeMemberNeedsOwnMoveRecovery(member)),
+        (nativeMemberEnded(member) &&
+          !nativeMemberNeedsOwnMoveRecovery(member)),
     )
   )
     await wallet.topicOperationJournal!.delete(operation)
@@ -680,7 +687,7 @@ async function settle(
 export async function reconcileForumOperations(
   wallet: EvmWalletHandle,
   kind: 'post' | 'vote',
-  admission?: MonadWalletOperationAdmission,
+  _admission?: MonadWalletOperationAdmission,
 ): Promise<void> {
   requireForumWallet(wallet)
   // Nothing retained: nothing to ask the chain or the relay about.
@@ -872,7 +879,7 @@ async function submitForumOperationAdmitted(
 export async function submitForumOperation(
   wallet: EvmWalletHandle,
   params: ForumSubmissionParams,
-  admission?: MonadWalletOperationAdmission,
+  _admission?: MonadWalletOperationAdmission,
 ): Promise<{ operation: OutgoingTopicOperation; status: MatchedForumStatus }> {
   requireForumWallet(wallet)
   await wallet.refreshTransactionSetInventory?.()

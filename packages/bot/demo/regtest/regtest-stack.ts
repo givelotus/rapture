@@ -71,29 +71,67 @@ export interface RegtestStack {
   stop(): Promise<void>
 }
 
-function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+function run(
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
   return new Promise((resolveRun, reject) => {
-    execFile(command, args, { cwd: RELAY_DIR, env, maxBuffer: 256 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) reject(new Error(`${command} ${args.join(' ')} failed:\n${stderr.slice(-4000)}`))
-      else resolveRun(stdout)
-    })
+    execFile(
+      command,
+      args,
+      { cwd: RELAY_DIR, env, maxBuffer: 256 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (err)
+          reject(
+            new Error(
+              `${command} ${args.join(' ')} failed:\n${stderr.slice(-4000)}`,
+            ),
+          )
+        else resolveRun(stdout)
+      },
+    )
   })
 }
 
 /** The relay daemon: CASHWEBD_BIN, or this worktree's build (through the shared Cargo slot). */
-async function relayBinary(env: Record<string, string | undefined>): Promise<string> {
+async function relayBinary(
+  env: Record<string, string | undefined>,
+): Promise<string> {
   if (env.CASHWEBD_BIN) return resolve(env.CASHWEBD_BIN)
   const childEnv = { ...process.env, ...env } as NodeJS.ProcessEnv
-  const protoc = (await run('bash', [join(RELAY_DIR, 'protoc-tool', 'resolve.sh'), REPO_ROOT], childEnv)).trim()
+  const protoc = (
+    await run(
+      'bash',
+      [join(RELAY_DIR, 'protoc-tool', 'resolve.sh'), REPO_ROOT],
+      childEnv,
+    )
+  ).trim()
   const out = await run(
     join(REPO_ROOT, '.agents', 'scripts', 'with-cargo-slot'),
-    [env.CARGO ?? 'cargo', 'build', '-p', 'cashwebd-exe', '--bin', 'cashwebd-exe', '--message-format=json'],
+    [
+      env.CARGO ?? 'cargo',
+      'build',
+      '-p',
+      'cashwebd-exe',
+      '--bin',
+      'cashwebd-exe',
+      '--message-format=json',
+    ],
     { ...childEnv, PROTOC: protoc },
   )
   for (const line of out.split('\n')) {
     if (!line.startsWith('{')) continue
-    const record = JSON.parse(line) as { reason?: string; target?: { name?: string }; executable?: string }
-    if (record.reason === 'compiler-artifact' && record.target?.name === 'cashwebd-exe' && record.executable) {
+    const record = JSON.parse(line) as {
+      reason?: string
+      target?: { name?: string }
+      executable?: string
+    }
+    if (
+      record.reason === 'compiler-artifact' &&
+      record.target?.name === 'cashwebd-exe' &&
+      record.executable
+    ) {
       return record.executable
     }
   }
@@ -103,10 +141,18 @@ async function relayBinary(env: Record<string, string | undefined>): Promise<str
 /** The relay's whole configuration for one run: one proxy row per network, and the message
  * mailbox and the forum on the EVM network when the stack has one. A stack without one names
  * monad-regtest as the relay network but serves nothing on it. */
-function relayConfig(port: number, dbPath: string, chains: RegtestChain[]): string {
-  const evm = chains.flatMap(chain => (chain.relay.section === 'evm_rpc' ? [{ chain, relay: chain.relay }] : []))
+function relayConfig(
+  port: number,
+  dbPath: string,
+  chains: RegtestChain[],
+): string {
+  const evm = chains.flatMap(chain =>
+    chain.relay.section === 'evm_rpc' ? [{ chain, relay: chain.relay }] : [],
+  )
   const mailbox = evm[0]
-  const bitcoin = chains.filter(chain => chain.relay.section === 'bitcoin_proxy').map(chain => `${chain.relay.row}\n`)
+  const bitcoin = chains
+    .filter(chain => chain.relay.section === 'bitcoin_proxy')
+    .map(chain => `${chain.relay.row}\n`)
   return [
     `host = "127.0.0.1:${port}"`,
     `url = "http://127.0.0.1:${port}"`,
@@ -155,7 +201,9 @@ function relayConfig(port: number, dbPath: string, chains: RegtestChain[]): stri
     'payment_recipient = "0x0000000000000000000000000000000000000000"',
     'min_value_wei = "0"',
     '',
-    ...(bitcoin.length > 0 ? ['[registry.bitcoin_proxy]', 'enabled = true', '', ...bitcoin] : []),
+    ...(bitcoin.length > 0
+      ? ['[registry.bitcoin_proxy]', 'enabled = true', '', ...bitcoin]
+      : []),
     // The price and energy feed from the relay's bundled history; a test relay asks no provider.
     '[registry.oracle]',
     'collect = false',
@@ -174,11 +222,25 @@ async function startRelay(params: {
   logPath: string
   dbPath: string
 }): Promise<string> {
-  const { supervisor, cashwebd, stateDir, chains, relayPort, name, logPath, dbPath } = params
+  const {
+    supervisor,
+    cashwebd,
+    stateDir,
+    chains,
+    relayPort,
+    name,
+    logPath,
+    dbPath,
+  } = params
   const relayUrl = `http://127.0.0.1:${relayPort}`
   const configPath = join(stateDir, `${name}.toml`)
-  writeFileSync(configPath, relayConfig(relayPort, dbPath, chains), { mode: 0o600 })
-  const relayEnv = Object.assign({}, ...chains.map(chain => chain.relay.env)) as Record<string, string>
+  writeFileSync(configPath, relayConfig(relayPort, dbPath, chains), {
+    mode: 0o600,
+  })
+  const relayEnv = Object.assign(
+    {},
+    ...chains.map(chain => chain.relay.env),
+  ) as Record<string, string>
   const relay = supervisor.start({
     name,
     command: cashwebd,
@@ -194,9 +256,13 @@ async function startRelay(params: {
       const response = await fetch(`${relayUrl}/api/v1/chains`)
       if (response.ok) {
         const advertised = JSON.stringify(await response.json())
-        const missing = chains.filter(chain => !advertised.includes(`"${chain.chainIdentifier}"`))
+        const missing = chains.filter(
+          chain => !advertised.includes(`"${chain.chainIdentifier}"`),
+        )
         if (missing.length > 0) {
-          throw new Error(`the relay does not serve ${missing.map(chain => chain.chainIdentifier).join(', ')}`)
+          throw new Error(
+            `the relay does not serve ${missing.map(chain => chain.chainIdentifier).join(', ')}`,
+          )
         }
         // The relay lists an EVM network before it has verified it, and forwards nothing
         // until the upstream has shown the checkpoint block. Ready means it forwards.
@@ -204,18 +270,33 @@ async function startRelay(params: {
           chains
             .filter(chain => chain.relay.section === 'evm_rpc')
             .map(async chain => {
-              const answer = await fetch(`${relayUrl}/api/v1/chain-rpc/${chain.chainIdentifier}/rpc`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
-              })
-              return typeof ((await answer.json()) as { result?: unknown }).result === 'string'
+              const answer = await fetch(
+                `${relayUrl}/api/v1/chain-rpc/${chain.chainIdentifier}/rpc`,
+                {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({
+                    jsonrpc: '2.0',
+                    id: 1,
+                    method: 'eth_chainId',
+                    params: [],
+                  }),
+                },
+              )
+              return (
+                typeof ((await answer.json()) as { result?: unknown })
+                  .result === 'string'
+              )
             }),
         )
         if (forwarding.every(Boolean)) break
       }
     } catch (err) {
-      if (err instanceof Error && err.message.startsWith('the relay does not serve')) throw err
+      if (
+        err instanceof Error &&
+        err.message.startsWith('the relay does not serve')
+      )
+        throw err
     }
     if (relay.hasExited() || Date.now() > deadline) {
       throw new Error(
@@ -255,11 +336,19 @@ export async function startRegtestStack(
     if (env.FRANK_REGTEST_KEEP === '1') return
     if (onSolonet && !fundsReturned) {
       // Funds may remain in this stack's wallets: their keys go somewhere durable first.
-      const keptRoot = env.FRANK_REGTEST_KEPT_DIR?.trim() || join(homedir(), '.frank-regtest', 'kept-stacks')
+      const keptRoot =
+        env.FRANK_REGTEST_KEPT_DIR?.trim() ||
+        join(homedir(), '.frank-regtest', 'kept-stacks')
       const kept = join(keptRoot, basename(stateDir))
       try {
-        if (!isAbsolute(keptRoot)) throw new Error(`FRANK_REGTEST_KEPT_DIR must be an absolute path, not ${keptRoot}`)
-        cpSync(stateDir, kept, { recursive: true, filter: source => !/[/\\]relay-db[^/\\]*$/.test(source) })
+        if (!isAbsolute(keptRoot))
+          throw new Error(
+            `FRANK_REGTEST_KEPT_DIR must be an absolute path, not ${keptRoot}`,
+          )
+        cpSync(stateDir, kept, {
+          recursive: true,
+          filter: source => !/[/\\]relay-db[^/\\]*$/.test(source),
+        })
       } catch (err) {
         console.error(
           `[regtest] could not copy ${stateDir} to ${kept} (${err instanceof Error ? err.message : String(err)}); it is left in place, wallet keys and all`,
@@ -289,10 +378,13 @@ export async function startRegtestStack(
     (stopped ??= (async () => {
       await supervisor.stopAll()
       const failures: unknown[] = []
-      for (const chain of chains) await chain.stop().catch(err => failures.push(err))
+      for (const chain of chains)
+        await chain.stop().catch(err => failures.push(err))
       for (const relayPort of relayPorts)
         if (await isListening(relayPort)) {
-          failures.push(new Error(`the relay's port ${relayPort} is still open after stop`))
+          failures.push(
+            new Error(`the relay's port ${relayPort} is still open after stop`),
+          )
         }
       removeState()
       process.off('exit', onExit)
@@ -302,12 +394,25 @@ export async function startRegtestStack(
 
   try {
     const wanted = options.chains ?? ['xec-regtest']
-    if (wanted.includes('monad-regtest')) chains.push(await startMonadRegtest({ env }))
+    if (wanted.includes('monad-regtest'))
+      chains.push(await startMonadRegtest({ env }))
     if (wanted.includes('xec-regtest')) {
-      chains.push(await startEcashRegtest({ stateDir, blockIntervalMs: options.blockIntervalMs, env }))
+      chains.push(
+        await startEcashRegtest({
+          stateDir,
+          blockIntervalMs: options.blockIntervalMs,
+          env,
+        }),
+      )
     }
     if (wanted.includes('lotus-regtest')) {
-      chains.push(await startLotusRegtest({ stateDir, blockIntervalMs: options.blockIntervalMs, env }))
+      chains.push(
+        await startLotusRegtest({
+          stateDir,
+          blockIntervalMs: options.blockIntervalMs,
+          env,
+        }),
+      )
     }
 
     const relayUrls: string[] = []
@@ -323,7 +428,10 @@ export async function startRegtestStack(
           chains,
           relayPort,
           name: `relay${suffix}`,
-          logPath: index === 0 ? relayLogPath : join(stateDir, 'logs', `relay${suffix}.log`),
+          logPath:
+            index === 0
+              ? relayLogPath
+              : join(stateDir, 'logs', `relay${suffix}.log`),
           dbPath: join(stateDir, `relay-db${suffix}`),
         }),
       )
@@ -331,7 +439,9 @@ export async function startRegtestStack(
     return {
       relayUrl: relayUrls[0]!,
       relayUrls,
-      chains: Object.fromEntries(chains.map(chain => [chain.chainIdentifier, chain])),
+      chains: Object.fromEntries(
+        chains.map(chain => [chain.chainIdentifier, chain]),
+      ),
       stateDir,
       relayLogPath,
       fundsReturned: () => {

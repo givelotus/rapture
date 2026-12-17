@@ -48,7 +48,6 @@ import { shallowRef, toRaw, watch } from 'vue'
 
 import { displayNetwork } from '../utils/constants'
 import { randomBytes } from '@noble/hashes/utils'
-import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
 import { picturePreview, picturePreviewText } from '../utils/chat-attachments'
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
 import { unretryableFailure } from '../utils/outgoing-failure'
@@ -87,21 +86,12 @@ import { messageItems } from '../utils/message-items'
 import { conversationSystemLine } from '../utils/message-item-renderers'
 
 import {
-  CanonicalRecipientNotPublishedError,
-  DirectMessageStampBelowFeeError,
   type DirectMessageAttemptStatus,
   type DirectMessagePreparationProgress,
   type DirectMessageSendResult,
   type WalletHandle,
 } from '@frank/wallet/chain'
 import { Utxo } from '@frank/cashweb/types/utxo'
-import {
-  MonadStampAbandonedError,
-  MonadStampRecoveredAttemptError,
-  MonadStampRejectedError,
-  MonadStampTerminalError,
-} from '@frank/wallet/evm-stamp-client'
-import { MonadMailboxUnavailableError } from '@frank/cashweb/relay/mailbox-client'
 import {
   messagingWallet,
   waitForMessagingReady,
@@ -118,7 +108,6 @@ import type {
   SwapRecordItem,
   EmailItem,
   ConversationStateItem,
-  OutboxMessageItem,
   MessageTombstoneItem,
   JournalCheckpointItem,
   GroupSystemEventItem,
@@ -127,7 +116,6 @@ import type {
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import {
   bytesToHex,
-  decryptGroupRoster,
   computeInnerMessageSigningHash,
   deriveEpochKeys,
   epochAuthorityHeader,
@@ -200,7 +188,6 @@ import {
 } from '@frank/cashweb/relay/conversation-id'
 import { accountSession } from '../accounts/session'
 import { useProfileStore } from './my-profile'
-import { useSettingsStore } from './settings'
 import { useContactStore } from './contacts'
 import { useLeaderStore } from './leader'
 import { useBalance } from '../composables/useBalance'
@@ -271,11 +258,7 @@ export type ConversationKind = 'direct' | 'group' | 'email'
 export type ConversationRole = 'owner' | 'admin' | 'member'
 /** `removed`: the administrator removed this account from the group (a removal notice). */
 export type GroupMembershipStatus =
-  | 'invited'
-  | 'joined'
-  | 'declined'
-  | 'left'
-  | 'removed'
+  'invited' | 'joined' | 'declined' | 'left' | 'removed'
 
 export interface PendingParticipantRequest {
   senderAddress: string
@@ -684,7 +667,6 @@ import {
   type ComposeFocusRequest,
   NULL_CONVERSATION_NAMESPACE,
   type OutboundDeliveryMatch,
-  type OutboundDeliveryOwner,
   accountedMessageValue,
   byRelayTime,
   clearedUpTo,
@@ -700,9 +682,7 @@ import {
   isUntimedOutgoing,
   makeParticipantsKey,
   messageDestinationAddress,
-  messageStampPrice,
   newestRelayTime,
-  observedRelayReceiptTime,
   recomputeChatAccounting,
   recordLogicalMessage,
   reopenConversation,
@@ -719,7 +699,6 @@ import {
   classifySendFailure,
   errorDetail,
   isInsufficientFundsError,
-  isNoResponseError,
   normalizeOutboxWrapper,
   ownConversationStates,
   ownContactStates,
@@ -1350,12 +1329,12 @@ export function autoHealDuplicateDirectConversations(
   // The positional form carries no own address (it is resolved asynchronously); callers that
   // must protect `self` pass the options object.
   const ownAddress = isOptionsObj
-    ? (arg1 as { ownAddress?: string | null }).ownAddress ?? null
+    ? ((arg1 as { ownAddress?: string | null }).ownAddress ?? null)
     : null
   const activeConversationId = isOptionsObj
-    ? (arg1 as { activeConversationId?: string | null }).activeConversationId ??
-      null
-    : arg3 ?? null
+    ? ((arg1 as { activeConversationId?: string | null })
+        .activeConversationId ?? null)
+    : (arg3 ?? null)
   const messages = isOptionsObj
     ? (
         arg1 as {
@@ -1965,8 +1944,8 @@ function applyAuthenticatedGroupEpoch(
   const nextHeaders: GroupEpochAuthorityHeader[] = previous?.epochHeaders
     ? [...previous.epochHeaders]
     : incomingEpochHeaders
-    ? [...incomingEpochHeaders]
-    : []
+      ? [...incomingEpochHeaders]
+      : []
   if (previous) {
     history[previous.epoch] = {
       epochSecretHex: previous.epochSecretHex,
@@ -2757,7 +2736,7 @@ export async function rehydrateChat(
   // Available metadata still constrains explicit internal owners even when this context
   // cannot reconstruct conversations. Never substitute current metadata for a mismatch.
   for (const [id, raw] of Object.entries(
-    hasChatMetadata ? chatState.conversations ?? {} : {},
+    hasChatMetadata ? (chatState.conversations ?? {}) : {},
   )) {
     if (!raw) continue
     if (raw.kind === 'group') validateStoredGroupConversation(raw)
@@ -2994,8 +2973,7 @@ export async function rehydrateChat(
     }
     const message: ChatMessage = { payloadDigest: index, ...newMsg }
     const emailItem = message.items?.find(it => it.type === 'email') as
-      | EmailItem
-      | undefined
+      EmailItem | undefined
     const conv = conversations[conversationId!]
 
     message.conversationId = conv.id
@@ -3017,7 +2995,7 @@ export async function rehydrateChat(
     // destination of rows sent to us; an outbound row's destination is the peer.
     const ownAddr = message.outbound
       ? message.senderAddress
-      : messageDestinationAddress(message) ?? null
+      : (messageDestinationAddress(message) ?? null)
     for (const item of message.items ?? []) {
       applyGroupFeatureItem(conversations, item, message, ownAddr)
     }
@@ -3200,7 +3178,9 @@ function createChatOutgoingRecovery(owner: RecoveryOwner) {
     withLock: withOutgoingLock,
     captureContext() {
       const messagingChain = { ...activeChain }
-      const directMessages = wrapDirectMessagesWithLotusPayer(messagingChain.directMessages)
+      const directMessages = wrapDirectMessagesWithLotusPayer(
+        messagingChain.directMessages,
+      )
       const current = captureOutgoingContext()
       return {
         current: () => current(),
@@ -3268,7 +3248,11 @@ function outgoingWakeupItems(
     if (hasContactCard || needsSidecar) {
       const capability = deriveLocalPeerWakeupCapabilitySync(
         address,
-        (wallet as unknown as { identity?: any })?.identity ?? null,
+        (
+          wallet as unknown as {
+            identity?: Parameters<typeof deriveLocalPeerWakeupCapabilitySync>[1]
+          }
+        )?.identity ?? null,
       )
       if (capability) {
         contactsStore.setInboundWakeupToken({
@@ -3549,12 +3533,12 @@ export const useChatStore = defineStore('chats', {
     chats: state => defaultChats(state.conversations),
     activeChatAddr(state): string | null {
       return state.activeConversationId
-        ? state.conversations[state.activeConversationId]?.address ?? null
+        ? (state.conversations[state.activeConversationId]?.address ?? null)
         : null
     },
     activeConversation(state): Conversation | null {
       return state.activeConversationId
-        ? state.conversations[state.activeConversationId] ?? null
+        ? (state.conversations[state.activeConversationId] ?? null)
         : null
     },
     getNumUnread: state => (addressOrId: string) => {
@@ -3564,8 +3548,8 @@ export const useChatStore = defineStore('chats', {
       try {
         const displayAddress = toChainDisplayAddress(addressOrId)
         return peerThread(state.conversations, displayAddress)
-          ? peerThread(state.conversations, displayAddress)
-              ?.totalUnreadMessages ?? 0
+          ? (peerThread(state.conversations, displayAddress)
+              ?.totalUnreadMessages ?? 0)
           : 0
       } catch {
         return 0
@@ -3702,8 +3686,8 @@ export const useChatStore = defineStore('chats', {
       const rawPreviewText = latestEdit
         ? latestEdit.text
         : pictures
-        ? pictures.text
-        : messageItems.previewText(previewItem)
+          ? pictures.text
+          : messageItems.previewText(previewItem)
       return {
         outbound: lastMessage.outbound,
         senderAddress: lastMessage.senderAddress,
@@ -3942,7 +3926,7 @@ export const useChatStore = defineStore('chats', {
                 m.payloadDigest === payloadDigest ||
                 m.delivery?.attemptDigest === payloadDigest ||
                 m.messageHash === payloadDigest ||
-                (m as any).index === payloadDigest,
+                (m as ChatMessage & { index?: string }).index === payloadDigest,
             )
             if (found) {
               message = found
@@ -3959,7 +3943,7 @@ export const useChatStore = defineStore('chats', {
       // payment to a contact the message carried stays the wallet's to finish, and stays listed
       // under the Wallet page's unfinished payments until it is.
       const recipientAddress = message
-        ? tombstoneMailbox(message) ?? null
+        ? (tombstoneMailbox(message) ?? null)
         : null
       await serializeDeliveryMutation(() =>
         this.deleteMessageExclusive({
@@ -3997,7 +3981,7 @@ export const useChatStore = defineStore('chats', {
       }
     },
     async deleteMessageExclusive({
-      address,
+      address: _address,
       payloadDigest,
       recipientAddress,
       attemptDigest,
@@ -4019,7 +4003,7 @@ export const useChatStore = defineStore('chats', {
                 m.payloadDigest === payloadDigest ||
                 m.delivery?.attemptDigest === payloadDigest ||
                 m.messageHash === payloadDigest ||
-                (m as any).index === payloadDigest,
+                (m as ChatMessage & { index?: string }).index === payloadDigest,
             )
             if (found) {
               message = found
@@ -4044,8 +4028,11 @@ export const useChatStore = defineStore('chats', {
       if (message?.revisionDigest) {
         digests.add(message.revisionDigest)
       }
-      if ((message as any)?.index) {
-        digests.add((message as any).index)
+      const legacyIndex = (
+        message as (ChatMessage & { index?: string }) | undefined
+      )?.index
+      if (legacyIndex) {
+        digests.add(legacyIndex)
       }
       const suppressions: RelayDeliverySuppression[] = []
       if (attemptDigest) suppressions.push({ payloadDigest: attemptDigest })
@@ -4088,25 +4075,29 @@ export const useChatStore = defineStore('chats', {
       }
       for (const conv of allConvs) {
         if (conv?.messages) {
-          const hasMatch = conv.messages.some(
-            m =>
+          const hasMatch = conv.messages.some(m => {
+            const idx = (m as ChatMessage & { index?: string }).index
+            return (
               digests.has(m.payloadDigest) ||
               (m.delivery?.attemptDigest &&
                 digests.has(m.delivery.attemptDigest)) ||
               (m.messageHash && digests.has(m.messageHash)) ||
-              Boolean((m as any).index && digests.has((m as any).index)),
-          )
+              Boolean(idx && digests.has(idx))
+            )
+          })
           if (hasMatch) {
-            const remaining = conv.messages.filter(
-              m =>
+            const remaining = conv.messages.filter(m => {
+              const idx = (m as ChatMessage & { index?: string }).index
+              return (
                 !digests.has(m.payloadDigest) &&
                 !(
                   m.delivery?.attemptDigest &&
                   digests.has(m.delivery.attemptDigest)
                 ) &&
                 !(m.messageHash && digests.has(m.messageHash)) &&
-                !((m as any).index && digests.has((m as any).index)),
-            )
+                !(idx && digests.has(idx))
+              )
+            })
             const kept = new Set(remaining)
             conv.removedRelayTime = Math.max(
               conv.removedRelayTime ?? 0,
@@ -4394,8 +4385,7 @@ export const useChatStore = defineStore('chats', {
           return
         }
         const emailItem = items?.find(it => it.type === 'email') as
-          | EmailItem
-          | undefined
+          EmailItem | undefined
         const trustedGateway = getTrustedEmailGatewayAddress()
         const isGateway = sameCanonicalAddress(displayAddress, trustedGateway)
         conv = conversationId
@@ -4430,8 +4420,7 @@ export const useChatStore = defineStore('chats', {
       this.messages[payloadDigest] = message
       conv.messages.push(message)
       const emailItem = message.items?.find(it => it.type === 'email') as
-        | EmailItem
-        | undefined
+        EmailItem | undefined
       if (emailItem) {
         conv.kind = 'email'
         if (!conv.name && emailItem.subject) {
@@ -4453,12 +4442,12 @@ export const useChatStore = defineStore('chats', {
      */
     async selfSendMessage({
       items,
-      type = 'system',
-      meta,
+      type: _type = 'system',
+      meta: _meta,
     }: {
       items: MessageItem[]
       type?: string
-      meta?: Record<string, any>
+      meta?: Record<string, unknown>
     }): Promise<string> {
       const internal = isInternalMessage(items)
       const canonicalSelf = await getOwnCanonicalAddress()
@@ -4596,12 +4585,12 @@ export const useChatStore = defineStore('chats', {
       const displayAddress = toChainDisplayAddress(address)
 
       const conv = conversationId
-        ? this.conversations[canonicalConversationId(conversationId)] ??
+        ? (this.conversations[canonicalConversationId(conversationId)] ??
           this.createConversation({
             participants: [wallet.identity.displayAddress, displayAddress],
             address: displayAddress,
             conversationId,
-          })
+          }))
         : this.openDirectConversation(displayAddress, [
             wallet.identity.displayAddress,
             displayAddress,
@@ -4720,8 +4709,7 @@ export const useChatStore = defineStore('chats', {
                 conv.messages = remaining
                 recomputeChatAccounting(conv, this.activeConversationId)
               }
-              const logicalId =
-                failedRow.logicalMessageId || pendingMessageId
+              const logicalId = failedRow.logicalMessageId || pendingMessageId
               const logRecord = this.logicalMessages[logicalId]
               if (logRecord) {
                 for (const rev of logRecord.revisions) {
@@ -5975,7 +5963,7 @@ export const useChatStore = defineStore('chats', {
           msg?.senderAddress ||
           ''
         const recipientAddress = msg
-          ? tombstoneMailbox(msg) ?? ownAddress
+          ? (tombstoneMailbox(msg) ?? ownAddress)
           : ownAddress
         await this.deleteMessageExclusive({
           address,
@@ -6158,7 +6146,7 @@ export const useChatStore = defineStore('chats', {
       chat.stampWei = stampWei?.toString()
       chat.stampWeiNetwork =
         stampWei !== undefined && stampWei > 0n
-          ? stampNetwork ?? getActiveStampChainId()
+          ? (stampNetwork ?? getActiveStampChainId())
           : undefined
     },
     setScreenerStatus(
@@ -6544,7 +6532,8 @@ export const useChatStore = defineStore('chats', {
               outpoints: wrapper.message.outpoints,
               stampValueWei:
                 wrapper.message.stampValueWei ?? existing.stampValueWei,
-              stampNetwork: wrapper.message.stampNetwork ?? existing.stampNetwork,
+              stampNetwork:
+                wrapper.message.stampNetwork ?? existing.stampNetwork,
               // The transfers this wallet signed for the message stay its record: a read-back
               // that names none (a note to self carries none) does not erase them.
               stampPayments: existing.stampPayments?.length
@@ -6609,8 +6598,8 @@ export const useChatStore = defineStore('chats', {
         let conv = id
           ? preparedConversations[id]
           : conversationIdSalt.value
-          ? preparedConversations[allocateOpeningConversationIdFor(peer)]
-          : undefined
+            ? preparedConversations[allocateOpeningConversationIdFor(peer)]
+            : undefined
         // Only our own messages are bound to the conversation's peer. An inbound message is
         // filed under the ID it carries, whoever sent it; its sender joins the participants
         // when the message is stored below.
@@ -6700,7 +6689,7 @@ export const useChatStore = defineStore('chats', {
           : existing?.logicalMessageId
         const logicalId = loopback
           ? named
-          : filedAs ?? freeMessageId(named, wrapper.index, heldByAnother)
+          : (filedAs ?? freeMessageId(named, wrapper.index, heldByAnother))
         if (heldByAnother(logicalId)) {
           if (created) delete preparedConversations[conv.id]
           throw new Error(
@@ -7085,12 +7074,9 @@ export const useChatStore = defineStore('chats', {
         if (!toNotify.has(index) && !(index in this.messages)) {
           continue
         }
-        const displayAddress =
-          safeChainDisplayAddress(copartyAddress) || copartyAddress
-
         const emailItem = newMsg.items?.find(
-          (it: any) => it.type === 'email',
-        ) as EmailItem | undefined
+          (it): it is EmailItem => it.type === 'email',
+        )
         const conv = receivedConversations.get(index)!
         const convName = emailItem?.subject
         const trustedGateway = getTrustedEmailGatewayAddress()
@@ -7131,7 +7117,9 @@ export const useChatStore = defineStore('chats', {
             : {}),
           conversationId: conv.id,
           logicalMessageId: receivedLogicalIds.get(index) ?? index,
-          revisionDigest: (newMsg as any).revisionDigest || index,
+          revisionDigest:
+            (newMsg as Message & { revisionDigest?: string }).revisionDigest ||
+            index,
           deliveryDigest: index,
         }
 
@@ -7408,11 +7396,11 @@ export const useChatStore = defineStore('chats', {
       const conv = this.conversations[conversationId]
       return Boolean(
         conv &&
-          conv.kind === 'group' &&
-          conv.membershipStatus === 'joined' &&
-          !conv.deletedAt &&
-          (conv.groupId || conv.groupState?.groupIdHex) &&
-          (conv.groupEpochSecretHex || conv.groupState?.epochSecretHex),
+        conv.kind === 'group' &&
+        conv.membershipStatus === 'joined' &&
+        !conv.deletedAt &&
+        (conv.groupId || conv.groupState?.groupIdHex) &&
+        (conv.groupEpochSecretHex || conv.groupState?.epochSecretHex),
       )
     },
     setGroupRelayClient(relayUrl: string, client: GroupRelayClient): void {
@@ -8096,28 +8084,28 @@ export const useChatStore = defineStore('chats', {
         const reason: OutgoingFailureReason = isInsufficientFundsError(error)
           ? 'insufficient-funds'
           : error instanceof GroupWritePriceChangedError
-          ? 'group-price-changed'
-          : error instanceof GroupWritePaymentUnavailableError
-          ? 'unavailable'
-          : error instanceof GroupWritePaymentUnresolvedError
-          ? 'unverified'
-          : // Refused after its payment went out: retried, since the payment is owed its write.
-          error instanceof GroupWritePaidRefusalError
-          ? 'rejected-paid'
-          : // The host stored nothing yet: the node does not show the payment can land (a nonce
-          // gap, a balance not seen yet) or cannot be read. Waiting, not unreachable: retried
-          // with the same bytes, and Discard gives the coin back only after a chain read.
-          error instanceof GroupWriteDeferredError
-          ? 'waiting-funds-or-chain'
-          : 'unreachable'
+            ? 'group-price-changed'
+            : error instanceof GroupWritePaymentUnavailableError
+              ? 'unavailable'
+              : error instanceof GroupWritePaymentUnresolvedError
+                ? 'unverified'
+                : // Refused after its payment went out: retried, since the payment is owed its write.
+                  error instanceof GroupWritePaidRefusalError
+                  ? 'rejected-paid'
+                  : // The host stored nothing yet: the node does not show the payment can land (a nonce
+                    // gap, a balance not seen yet) or cannot be read. Waiting, not unreachable: retried
+                    // with the same bytes, and Discard gives the coin back only after a chain read.
+                    error instanceof GroupWriteDeferredError
+                    ? 'waiting-funds-or-chain'
+                    : 'unreachable'
         message.delivery = {
           failureReason: reason,
           detail:
             error instanceof GroupWritePriceChangedError
               ? error.priceWei.toString()
               : error instanceof Error
-              ? error.message
-              : String(error),
+                ? error.message
+                : String(error),
         }
         await this.saveOutgoing(conv.address, payloadDigest, { strict: true })
         return { state: 'failed', reason }
@@ -8572,8 +8560,8 @@ export const useChatStore = defineStore('chats', {
             conv.groupState.syncFailed = Boolean(
               Object.keys(conv.groupState.pendingMemberDeliveries ?? {})
                 .length ||
-                Object.keys(conv.groupState.pendingControls ?? {}).length ||
-                Object.keys(conv.groupState.pendingMessages ?? {}).length,
+              Object.keys(conv.groupState.pendingControls ?? {}).length ||
+              Object.keys(conv.groupState.pendingMessages ?? {}).length,
             )
           return count
         } catch (error) {
@@ -8919,8 +8907,8 @@ export const useChatStore = defineStore('chats', {
             ? isMentionMuteOverrideEnabled(conv)
               ? mentioningSelf[mentioningSelf.length - 1]
               : undefined
-            : mentioningSelf[mentioningSelf.length - 1] ??
-              (notifiable.length === 1 ? notifiable[0] : undefined)
+            : (mentioningSelf[mentioningSelf.length - 1] ??
+              (notifiable.length === 1 ? notifiable[0] : undefined))
 
           if (targetMsg) {
             const contacts = useContactStore()
@@ -9232,7 +9220,7 @@ export const useChatStore = defineStore('chats', {
           : state.description
       const avatar =
         overrides && 'avatar' in overrides
-          ? overrides.avatar ?? undefined
+          ? (overrides.avatar ?? undefined)
           : state.avatar
       return prepareGroupEpochRotation({
         client,
@@ -10064,7 +10052,7 @@ export const useChatStore = defineStore('chats', {
 
         const contact = contacts.getContact(copartyAddress)
         const senderName = contacts.isContact(copartyAddress)
-          ? contact.profile.name ?? 'Unknown'
+          ? (contact.profile.name ?? 'Unknown')
           : shortAddress(copartyAddress)
         const textItem: TextItem = (joinConsecutiveTextItems(newMsg.items).find(
           item => item.type === 'text',
@@ -10131,7 +10119,7 @@ export const useChatStore = defineStore('chats', {
       }
       return storage.put('chats', JSON.stringify(chats))
     },
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
     async restore(storage, metadata): Promise<Partial<State>> {
       let chats = '{}'
       try {

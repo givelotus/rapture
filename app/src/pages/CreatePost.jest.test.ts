@@ -191,9 +191,8 @@ beforeEach(() => {
 
 // Jest aliases `legacy UI` to its SSR build, whose form controls do not render. Load the real UMD
 // components for the regression that exercises disabled-field registration in QForm.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureResizeObserver(): any {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
   globals.ResizeObserver ??= class {
     observe = jest.fn()
@@ -819,9 +818,8 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
         index: Record<string, { topic: string }>
         fetchMessage: jest.Mock
       }
-      const { page, router } = await mountRealRoutedReplyForm(
-        '/new-post/parentA',
-      )
+      const { page, router } =
+        await mountRealRoutedReplyForm('/new-post/parentA')
       const pending: Array<{
         digest: string
         resolve(): void
@@ -903,9 +901,8 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
         index: Record<string, { topic: string }>
         fetchMessage: jest.Mock
       }
-      const { page, router } = await mountRealRoutedReplyForm(
-        '/new-post/parentA',
-      )
+      const { page, router } =
+        await mountRealRoutedReplyForm('/new-post/parentA')
       const pending: Array<{
         digest: string
         resolve(): void

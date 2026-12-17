@@ -22,7 +22,8 @@ body.body--dark {
   --q-alert-neutral-bg: rgba(255, 255, 255, 0.08);
   --q-alert-neutral-text: rgba(255, 255, 255, 0.88);
   --q-alert-neutral-border: rgba(255, 255, 255, 0.16);
-  --q-chat-background: radial-gradient(
+  --q-chat-background:
+    radial-gradient(
       ellipse 900px 700px at 12% -10%,
       rgba(226, 87, 50, 0.16),
       transparent 60%

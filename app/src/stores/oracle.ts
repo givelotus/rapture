@@ -102,9 +102,8 @@ async function relayThenDirect(
   if (answer.status === 'not-served') {
     // Loading the optional adapter evaluates its bundled history; relay/cache readers
     // must not pay that initialization cost merely by importing the oracle store.
-    const { temporaryDirectFeed } = await import(
-      '@frank/price-feeds/temporary-direct-feed'
-    )
+    const { temporaryDirectFeed } =
+      await import('@frank/price-feeds/temporary-direct-feed')
     return {
       feed: await temporaryDirectFeed(request, { heldAt }),
       refreshMs: DIRECT_FEED_REFRESH_INTERVAL_MS,

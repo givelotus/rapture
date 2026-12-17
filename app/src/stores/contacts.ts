@@ -362,13 +362,13 @@ export async function rehydrateContacts(
           username:
             profile?.usernameReassigned === undefined
               ? null
-              : profile.username ?? null,
+              : (profile.username ?? null),
           pubKey: profile?.pubKey
             ? markRaw(profilePubKeyFromBytes(profile.pubKey))
             : null,
         },
       }
-    } catch (e) {
+    } catch {
       // Ignore contact if it fails to deserialize
     }
   }
@@ -504,9 +504,9 @@ export const useContactStore = defineStore('contacts', {
 
       return state.contacts[apiAddress]
         ? state.contacts[apiAddress]?.profile
-        : state.peerProfiles[apiAddress]?.profile ?? {
+        : (state.peerProfiles[apiAddress]?.profile ?? {
             ...pendingRelayData.profile,
-          }
+          })
     },
     getAcceptancePrice: state => (address: string) => {
       const apiAddress = safeToChainDisplayAddress(address) ?? address
@@ -604,40 +604,40 @@ export const useContactStore = defineStore('contacts', {
       const rawMasterKey =
         contact.masterPublicKeyHex !== undefined
           ? contact.masterPublicKeyHex
-          : existing?.masterPublicKeyHex ?? null
+          : (existing?.masterPublicKeyHex ?? null)
       const normalizedMasterKey = rawMasterKey
-        ? normalizeMasterPublicKeyHex(rawMasterKey) ??
-          rawMasterKey.toLowerCase()
+        ? (normalizeMasterPublicKeyHex(rawMasterKey) ??
+          rawMasterKey.toLowerCase())
         : null
 
       const fixedContact: ContactState = {
         ...contact,
         pinnedAddress: contact.pinnedAddress
           ? toChainDisplayAddress(contact.pinnedAddress)
-          : existing?.pinnedAddress ?? apiAddress,
+          : (existing?.pinnedAddress ?? apiAddress),
         masterPublicKeyHex: normalizedMasterKey,
         lastRotationSequence:
           contact.lastRotationSequence ?? existing?.lastRotationSequence ?? 0,
         rotatedFromAddress:
           contact.rotatedFromAddress !== undefined
             ? contact.rotatedFromAddress
-            : existing?.rotatedFromAddress ?? null,
+            : (existing?.rotatedFromAddress ?? null),
         rotationNotice:
           contact.rotationNotice !== undefined
             ? contact.rotationNotice
-            : existing?.rotationNotice ?? null,
+            : (existing?.rotationNotice ?? null),
         rotationWarning:
           contact.rotationWarning !== undefined
             ? contact.rotationWarning
-            : existing?.rotationWarning ?? null,
+            : (existing?.rotationWarning ?? null),
         handleConflictWarning:
           contact.handleConflictWarning !== undefined
             ? contact.handleConflictWarning
-            : existing?.handleConflictWarning ?? null,
+            : (existing?.handleConflictWarning ?? null),
         unverifiedHandleResolution:
           contact.unverifiedHandleResolution !== undefined
             ? contact.unverifiedHandleResolution
-            : existing?.unverifiedHandleResolution ?? null,
+            : (existing?.unverifiedHandleResolution ?? null),
         profile: {
           name: contact.profile?.name ?? null,
           signedName: contact.profile?.signedName,
@@ -1187,8 +1187,8 @@ export const useContactStore = defineStore('contacts', {
       }
       if (masterPublicKeyHex !== undefined) {
         contact.masterPublicKeyHex = masterPublicKeyHex
-          ? normalizeMasterPublicKeyHex(masterPublicKeyHex) ??
-            masterPublicKeyHex.toLowerCase()
+          ? (normalizeMasterPublicKeyHex(masterPublicKeyHex) ??
+            masterPublicKeyHex.toLowerCase())
           : null
       }
       if (lastRotationSequence !== undefined) {
@@ -1726,17 +1726,17 @@ export const useContactStore = defineStore('contacts', {
             handle === undefined
               ? {}
               : handle.reassigned
-              ? {
-                  handleConflictWarning:
-                    oldContactInfo.handleConflictWarning ??
-                    `Handle "${
-                      oldContactInfo.profile?.addedByUsername ?? ''
-                    }" is now held by a different address without a verified key rotation; keeping pinned address ${canonical}`,
-                }
-              : {
-                  handleConflictWarning: null,
-                  unverifiedHandleResolution: null,
-                }
+                ? {
+                    handleConflictWarning:
+                      oldContactInfo.handleConflictWarning ??
+                      `Handle "${
+                        oldContactInfo.profile?.addedByUsername ?? ''
+                      }" is now held by a different address without a verified key rotation; keeping pinned address ${canonical}`,
+                  }
+                : {
+                    handleConflictWarning: null,
+                    unverifiedHandleResolution: null,
+                  }
           const { profile: profileInfo, failure } =
             await fetchContactProfileResult(chainAddress)
           if (!current() || profileInfo?.displayLookupFailed) return
@@ -1777,13 +1777,13 @@ export const useContactStore = defineStore('contacts', {
               name: !isBlankName(profileInfo.name)
                 ? (profileInfo.name as string)
                 : typeof oldName === 'string' &&
-                  !isBlankName(oldName) &&
-                  oldName !== pendingRelayData.profile.name &&
-                  !oldName.endsWith('(Unregistered)')
-                ? oldName
-                : shortAddressLabel(
-                    safeToChainDisplayAddress(address) ?? address,
-                  ),
+                    !isBlankName(oldName) &&
+                    oldName !== pendingRelayData.profile.name &&
+                    !oldName.endsWith('(Unregistered)')
+                  ? oldName
+                  : shortAddressLabel(
+                      safeToChainDisplayAddress(address) ?? address,
+                    ),
               signedName: profileInfo.name ?? null,
               ...handleFields,
               bio: profileInfo.bio ?? oldContactInfo.profile.bio,

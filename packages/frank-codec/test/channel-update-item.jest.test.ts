@@ -14,7 +14,6 @@ import {
   encodePokerGamePayload,
   encodeRafflePayload,
   encodeSwapOfferPayload,
-  FrankCodecError,
   fromHex,
   isChannelUpdateItemFrame,
   parseFrame,
@@ -30,7 +29,6 @@ import {
   validatePokerGamePayload,
   validateRafflePayload,
   validateSwapOfferPayload,
-  verifyAlgorithm1,
   verifyChannelSignature,
   verifyChannelSignatures,
   type CanonicalChannelUpdateItem,
@@ -130,8 +128,12 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
           expect(parsed.typed.allocations[0].balances[1].balance).toBe(2000000n)
           expect(parsed.typed.signatures).toHaveLength(1)
           expect(parsed.typed.signatures[0].algorithm).toBe(1)
-          expect(toHex(parsed.typed.signatures[0].signer.keyBytes)).toBe(alicePubHex)
-          expect(toHex(parsed.typed.signatures[0].signature)).toBe(toHex(aliceSig))
+          expect(toHex(parsed.typed.signatures[0].signer.keyBytes)).toBe(
+            alicePubHex,
+          )
+          expect(toHex(parsed.typed.signatures[0].signature)).toBe(
+            toHex(aliceSig),
+          )
         }
 
         expect(isChannelUpdateItemFrame(parsed)).toBe(true)
@@ -229,7 +231,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
       const parsed = parseFrame(frameBytes)
 
       expect(parsed.kind).toBe('parsed')
-      if (parsed.kind === 'parsed' && parsed.typed?.type === TYPE_CHANNEL_UPDATE) {
+      if (
+        parsed.kind === 'parsed' &&
+        parsed.typed?.type === TYPE_CHANNEL_UPDATE
+      ) {
         expect(parsed.typed.allocations).toHaveLength(2)
         expect(parsed.typed.allocations[0].networkTag).toBe('mont')
         expect(toHex(parsed.typed.allocations[0].token)).toBe(sampleTokenId)
@@ -299,7 +304,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
 
         // Integrated inside channel update
         validateAppState('dice', commitBytes)
-        const decodedFromDispatcher = decodeAppPayload('dice', commitBytes) as DiceGamePayload
+        const decodedFromDispatcher = decodeAppPayload(
+          'dice',
+          commitBytes,
+        ) as DiceGamePayload
         expect(decodedFromDispatcher.action).toBe('commit')
       })
 
@@ -374,7 +382,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
 
         // Dispatcher
         validateAppState('poker', bytes)
-        const fromDispatcher = decodeAppPayload('poker', bytes) as PokerGamePayload
+        const fromDispatcher = decodeAppPayload(
+          'poker',
+          bytes,
+        ) as PokerGamePayload
         expect(fromDispatcher.phase).toBe('flop')
       })
 
@@ -439,7 +450,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
 
         // Dispatcher
         validateAppState('swap', bytes)
-        const fromDispatcher = decodeAppPayload('swap', bytes) as SwapOfferPayload
+        const fromDispatcher = decodeAppPayload(
+          'swap',
+          bytes,
+        ) as SwapOfferPayload
         expect(toHex(fromDispatcher.swapId)).toBe(toHex(swapId))
       })
 
@@ -493,7 +507,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
 
         // Dispatcher
         validateAppState('raffle', bytes)
-        const fromDispatcher = decodeAppPayload('raffle', bytes) as RafflePayload
+        const fromDispatcher = decodeAppPayload(
+          'raffle',
+          bytes,
+        ) as RafflePayload
         expect(fromDispatcher.ticketsSold).toBe(42n)
       })
 
@@ -609,7 +626,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
           {
             networkTag: 'mont',
             balances: [
-              { participant: { keyType: 1, pubKey: alicePubHex }, balance: 100n },
+              {
+                participant: { keyType: 1, pubKey: alicePubHex },
+                balance: 100n,
+              },
               { participant: { keyType: 1, pubKey: bobPubHex }, balance: 100n },
             ],
           },
@@ -645,9 +665,9 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
       expect(() => validateChannelSequence(item1, itemStale)).toThrow(
         /sequence number must be strictly monotonic/,
       )
-      expect(() => validateChannelSequence(item0, itemDifferentChannel)).toThrow(
-        /channelId mismatch/,
-      )
+      expect(() =>
+        validateChannelSequence(item0, itemDifferentChannel),
+      ).toThrow(/channelId mismatch/)
 
       const itemDifferentApp: CanonicalChannelUpdateItem = {
         ...item1,
@@ -674,8 +694,14 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
             {
               networkTag: 'mont',
               balances: [
-                { participant: { keyType: 1, pubKey: alicePubHex }, balance: 10n },
-                { participant: { keyType: 1, pubKey: bobPubHex }, balance: 10n },
+                {
+                  participant: { keyType: 1, pubKey: alicePubHex },
+                  balance: 10n,
+                },
+                {
+                  participant: { keyType: 1, pubKey: bobPubHex },
+                  balance: 10n,
+                },
               ],
             },
           ],
@@ -702,8 +728,14 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
             {
               networkTag: 'mont',
               balances: [
-                { participant: { keyType: 1, pubKey: alicePubHex }, balance: 10n },
-                { participant: { keyType: 1, pubKey: bobPubHex }, balance: 10n },
+                {
+                  participant: { keyType: 1, pubKey: alicePubHex },
+                  balance: 10n,
+                },
+                {
+                  participant: { keyType: 1, pubKey: bobPubHex },
+                  balance: 10n,
+                },
               ],
             },
           ],
@@ -728,8 +760,14 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
             {
               networkTag: 'mont',
               balances: [
-                { participant: { keyType: 1, pubKey: alicePubHex }, balance: 10n },
-                { participant: { keyType: 1, pubKey: bobPubHex }, balance: 10n },
+                {
+                  participant: { keyType: 1, pubKey: alicePubHex },
+                  balance: 10n,
+                },
+                {
+                  participant: { keyType: 1, pubKey: bobPubHex },
+                  balance: 10n,
+                },
               ],
             },
           ],
@@ -756,7 +794,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
             {
               networkTag: 'mont',
               balances: [
-                { participant: { keyType: 1, pubKey: alicePubHex }, balance: 10n },
+                {
+                  participant: { keyType: 1, pubKey: alicePubHex },
+                  balance: 10n,
+                },
               ], // only 1 balance
             },
           ],
@@ -783,8 +824,14 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
             {
               networkTag: 'mont',
               balances: [
-                { participant: { keyType: 1, pubKey: alicePubHex }, balance: 10n },
-                { participant: { keyType: 1, pubKey: bobPubHex }, balance: 10n },
+                {
+                  participant: { keyType: 1, pubKey: alicePubHex },
+                  balance: 10n,
+                },
+                {
+                  participant: { keyType: 1, pubKey: bobPubHex },
+                  balance: 10n,
+                },
               ],
             },
           ],
@@ -815,7 +862,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
           {
             networkTag: 'mont',
             balances: [
-              { participant: { keyType: 1, pubKey: alicePubHex }, balance: 50n },
+              {
+                participant: { keyType: 1, pubKey: alicePubHex },
+                balance: 50n,
+              },
               { participant: { keyType: 1, pubKey: bobPubHex }, balance: 50n },
             ],
           },
@@ -849,7 +899,10 @@ describe('universal state channel update item (Type 25, schema 1)', () => {
 
       const parsed = validateFrame(type8Frame)
       expect(parsed.kind).toBe('parsed')
-      if (parsed.kind === 'parsed' && parsed.typed?.type === TYPE_MESSAGE_CONTENT_REVISION) {
+      if (
+        parsed.kind === 'parsed' &&
+        parsed.typed?.type === TYPE_MESSAGE_CONTENT_REVISION
+      ) {
         expect(parsed.typed.items).toHaveLength(1)
         const child = parsed.typed.items[0]
         expect(child.kind).toBe('parsed')

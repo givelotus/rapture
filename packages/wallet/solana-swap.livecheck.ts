@@ -69,10 +69,10 @@ async function open(network: Network, keyfile: string, entry: SolanaSwapVenue) {
   )
   const connection = new Connection(
     network === 'solana-devnet'
-      ? process.env.SOLANA_DEVNET_HTTP_RPC_URL ??
-        'https://api.devnet.solana.com'
-      : process.env.SOLANA_MAINNET_HTTP_RPC_URL ??
-        'https://api.mainnet-beta.solana.com',
+      ? (process.env.SOLANA_DEVNET_HTTP_RPC_URL ??
+          'https://api.devnet.solana.com')
+      : (process.env.SOLANA_MAINNET_HTTP_RPC_URL ??
+          'https://api.mainnet-beta.solana.com'),
     'confirmed',
   )
   // A journal in memory is enough here: this script follows each swap to its end in one run.

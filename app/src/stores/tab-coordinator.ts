@@ -90,8 +90,7 @@ let unloadListenerAttached = false
 let focusRequestId: string | null = null
 let focusRequestTimer: ReturnType<typeof setTimeout> | null = null
 let focusRequestResolver:
-  | ((result: TabFocusResult | 'unavailable') => void)
-  | null = null
+  ((result: TabFocusResult | 'unavailable') => void) | null = null
 let takeoverResolver: (() => void) | null = null
 let pingResolver: (() => void) | null = null
 

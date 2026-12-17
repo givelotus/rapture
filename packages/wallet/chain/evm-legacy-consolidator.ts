@@ -93,13 +93,6 @@ export type ContractCallCancellation =
   | { state: 'nonce-taken' }
   | { state: 'cancelling'; cancelTxHash: string }
 
-/** The bytes a member is handed out as: its cancellation, once it has one, else its own. */
-function handedOut(member: {
-  signed: { rawTransaction: string } | null
-  cancellation?: { rawTransaction: string }
-}): string {
-  return (member.cancellation ?? member.signed!).rawTransaction
-}
 /** Fixed independent terms. No fan-in, dependent funding, or source reselection. */
 export interface IndependentPaymentTerms {
   kind: 'native' | 'contract'
@@ -111,8 +104,7 @@ export interface IndependentPaymentTerms {
     gasLimit?: bigint
   }[]
 }
-export interface PreparedIndependentPaymentParams
-  extends IndependentPaymentTerms {
+export interface PreparedIndependentPaymentParams extends IndependentPaymentTerms {
   preparationId: string
   /** One ceiling for the entire set, never multiplied by member count. */
   maxNativeFeeWei: bigint
@@ -198,18 +190,20 @@ export interface EvmLegacyConsolidatorConfig {
  * transaction, another fee) is a new one.
  */
 export function walletSyncMessageId(item: WalletSyncItem): Uint8Array {
-  const debit = (item.spentInputs ?? []).map(input => input.valueWei ?? '').join(',')
+  const debit = (item.spentInputs ?? [])
+    .map(input => input.valueWei ?? '')
+    .join(',')
   return getBytes(
     keccak256(
-      toUtf8Bytes(`frank-wallet-sync:${item.chainIdentifier}:${item.txHash}:${debit}`),
+      toUtf8Bytes(
+        `frank-wallet-sync:${item.chainIdentifier}:${item.txHash}:${debit}`,
+      ),
     ),
   ).slice(0, 16)
 }
 /** The note-to-self item a contract call's record becomes. */
 export type ContractCallRecordItem =
-  | SwapRecordItem
-  | HtlcRecordItem
-  | TableHtlcRecordItem
+  SwapRecordItem | HtlcRecordItem | TableHtlcRecordItem
 
 /** The note-to-self item of an included contract call that carried a record, else undefined:
  * a `swap-record` for a swap, an `htlc-record` for a swap's HTLC step, a `table-htlc-record`
@@ -337,7 +331,10 @@ export function syncOperationOf(
 }
 
 export class EvmNativeOperationPendingError extends NativeTransactionSubmissionError {
-  constructor(readonly operation: EvmNativeOperation, reason: unknown) {
+  constructor(
+    readonly operation: EvmNativeOperation,
+    reason: unknown,
+  ) {
     const signed = operation.members.flatMap(m =>
       m.signed ? [m.signed.transactionHash] : [],
     )
@@ -635,7 +632,8 @@ export class EvmLegacyConsolidator {
     )
     if (!recorded) return
     const landedBefore =
-      'feeWei' in member.observation || member.cancellation?.included !== undefined
+      'feeWei' in member.observation ||
+      member.cancellation?.included !== undefined
     const after = journal.get(operationId).members[index]!
     if (
       landedBefore &&
@@ -668,12 +666,20 @@ export class EvmLegacyConsolidator {
       }
       return
     }
-    await this.observeCancellation(operationId, index, lifetime, wanted, recheck)
+    await this.observeCancellation(
+      operationId,
+      index,
+      lifetime,
+      wanted,
+      recheck,
+    )
   }
   /** `onOwnSpendIncluded`, never rejecting: the coin list is a view the account's next read
    * rebuilds. */
   private async ownSpendIncluded(
-    spend: Parameters<NonNullable<EvmLegacyConsolidatorConfig['onOwnSpendIncluded']>>[0],
+    spend: Parameters<
+      NonNullable<EvmLegacyConsolidatorConfig['onOwnSpendIncluded']>
+    >[0],
   ): Promise<void> {
     try {
       await this.config.onOwnSpendIncluded?.(spend)
@@ -751,14 +757,22 @@ export class EvmLegacyConsolidator {
         return
       const feeWei = receipt.gasUsed * receipt.gasPrice
       const before = JSON.stringify(cancellation.included)
-      const recorded = await journal.recordCancellationIncluded(operationId, index, {
-        blockHash: receipt.blockHash.toLowerCase(),
-        blockNumber: receipt.blockNumber,
-        transactionIndex: receipt.index,
-        feeWei: feeWei.toString(),
-      })
+      const recorded = await journal.recordCancellationIncluded(
+        operationId,
+        index,
+        {
+          blockHash: receipt.blockHash.toLowerCase(),
+          blockNumber: receipt.blockNumber,
+          transactionIndex: receipt.index,
+          feeWei: feeWei.toString(),
+        },
+      )
       // Read again and unchanged: the coin list has it already.
-      if (JSON.stringify(recorded.members[index]?.cancellation?.included) === before) return
+      if (
+        JSON.stringify(recorded.members[index]?.cancellation?.included) ===
+        before
+      )
+        return
       // A transfer of nothing to the account itself: it paid the fee, no more.
       await this.ownSpendIncluded({
         // The read that showed the call's nonce taken, at or after the cancellation's block.
@@ -949,8 +963,12 @@ export class EvmLegacyConsolidator {
    */
   private async pastDeadline(row: EvmNativeOperation): Promise<boolean> {
     if (row.kind !== 'contract' || row.deadline === undefined) return false
-    const block = await this.config.provider.getBlock('latest').catch(() => null)
-    return typeof block?.timestamp === 'number' && block.timestamp > row.deadline
+    const block = await this.config.provider
+      .getBlock('latest')
+      .catch(() => null)
+    return (
+      typeof block?.timestamp === 'number' && block.timestamp > row.deadline
+    )
   }
   /**
    * The gas limit of a plain transfer to an address the USER entered: the node's estimate for
@@ -1066,7 +1084,7 @@ export class EvmLegacyConsolidator {
     for (let i = 0; i < row.members.length; i++) {
       await this.observe(id, i, lifetime)
       row = journal.get(id)
-      let member = row.members[i]!
+      const member = row.members[i]!
       if (member.observation.state === 'included-revert')
         throw new EvmNativeOperationPendingError(
           row,
@@ -1160,7 +1178,8 @@ export class EvmLegacyConsolidator {
       if (this.reobserveStopped) break
       const head = await readSpendRuleHead(provider, this.config.spendRuleHead)
       if (head < fundsSettleBlocks) return
-      giveUpAt ??= Math.max(head, await provider.getBlockNumber()) + fundsSettleBlocks + 2
+      giveUpAt ??=
+        Math.max(head, await provider.getBlockNumber()) + fundsSettleBlocks + 2
       if (
         (await provider.getBalance(
           member.source.address,
@@ -1168,7 +1187,8 @@ export class EvmLegacyConsolidator {
         )) >= needed
       )
         return
-      if (head >= giveUpAt || this.now() - startedAt >= FUNDS_SETTLE_WAIT_MS) break
+      if (head >= giveUpAt || this.now() - startedAt >= FUNDS_SETTLE_WAIT_MS)
+        break
       await nextLook()
     }
     throw new Error(
@@ -1627,9 +1647,7 @@ export class EvmLegacyConsolidator {
                   valueWei: (moved + BigInt(feeWei)).toString(),
                 },
               ],
-              createdOutputs: [
-                { address: tx.to!, valueWei: moved.toString() },
-              ],
+              createdOutputs: [{ address: tx.to!, valueWei: moved.toString() }],
               timestamp: Date.now(),
               operation: syncOperationOf(row, member),
             },
@@ -1665,10 +1683,14 @@ export class EvmLegacyConsolidator {
                 {
                   address: member.source.address,
                   nonce: tx.nonce,
-                  valueWei: (tx.value + BigInt(cancellation.included.feeWei)).toString(),
+                  valueWei: (
+                    tx.value + BigInt(cancellation.included.feeWei)
+                  ).toString(),
                 },
               ],
-              createdOutputs: [{ address: tx.to!, valueWei: tx.value.toString() }],
+              createdOutputs: [
+                { address: tx.to!, valueWei: tx.value.toString() },
+              ],
               timestamp: Date.now(),
               // The call's operation, at its cancellation stage: every device names the row
               // from it (`classifyEvmOperation`), a fee-only "expired swap cancelled".
@@ -1692,11 +1714,20 @@ export class EvmLegacyConsolidator {
     await this.config.onSyncCheckpoint?.()
     for (const id of this.transportFailed) {
       const row = journal.list().find(candidate => candidate.operationId === id)
-      if (!row || row.members.every(member =>
-        ((member.observation.state !== 'included-success' &&
-          !(row.kind === 'contract' && member.observation.state === 'included-revert')) ||
-          member.syncApplied) &&
-        (!member.cancellation?.included || member.cancellation.syncApplied === true)))
+      if (
+        !row ||
+        row.members.every(
+          member =>
+            ((member.observation.state !== 'included-success' &&
+              !(
+                row.kind === 'contract' &&
+                member.observation.state === 'included-revert'
+              )) ||
+              member.syncApplied) &&
+            (!member.cancellation?.included ||
+              member.cancellation.syncApplied === true),
+        )
+      )
         this.transportFailed.delete(id)
     }
     return { transported: this.transportTail }
@@ -1721,15 +1752,24 @@ export class EvmLegacyConsolidator {
     let delivered = false
     const mark = (lifetime?: WalletOperationLifetime) =>
       of === 'cancellation'
-        ? this.journal(lifetime).markCancellationSyncApplied(operationId, memberIndex, feeWei)
-        : this.journal(lifetime).markSyncApplied(operationId, memberIndex, feeWei)
+        ? this.journal(lifetime).markCancellationSyncApplied(
+            operationId,
+            memberIndex,
+            feeWei,
+          )
+        : this.journal(lifetime).markSyncApplied(
+            operationId,
+            memberIndex,
+            feeWei,
+          )
     // Still owed after a delivery: the fee changed while this note was on its way (a
     // reorganisation), and the corrected note found this one in flight and was not sent.
     const owed = () => {
       const member = this.config.journal.get(operationId).members[memberIndex]
       if (!member) return false
       return of === 'cancellation'
-        ? member.cancellation?.included !== undefined && member.cancellation.syncApplied !== true
+        ? member.cancellation?.included !== undefined &&
+            member.cancellation.syncApplied !== true
         : 'feeWei' in member.observation && !member.syncApplied
     }
     this.transportTail = this.transportTail
@@ -1829,10 +1869,13 @@ export class EvmLegacyConsolidator {
               nativeMemberSuperseded(member) &&
               member.cancellation &&
               !member.cancellation.included &&
-              !this.cancellationNotLanded.has(member.cancellation.transactionHash)
+              !this.cancellationNotLanded.has(
+                member.cancellation.transactionHash,
+              )
             ) {
               const last = this.contractResendAt.get(cancelKey)
-              if (last && now >= last.at && now - last.at < last.waitMs) continue
+              if (last && now >= last.at && now - last.at < last.waitMs)
+                continue
               handled++
               this.contractResendAt.set(cancelKey, {
                 at: now,
@@ -1910,8 +1953,8 @@ export class EvmLegacyConsolidator {
       member.observation.state === 'included-revert'
         ? member.observation.blockNumber
         : member.cancellation?.included && nativeMemberSuperseded(member)
-        ? member.cancellation.included.blockNumber
-        : undefined
+          ? member.cancellation.included.blockNumber
+          : undefined
     const recent = () =>
       this.config.journal.list().flatMap(row =>
         row.kind !== 'contract' || row.cancelled
@@ -1930,9 +1973,13 @@ export class EvmLegacyConsolidator {
     const changed = new Set<string>()
     const pass = async (lifetime?: WalletOperationLifetime) => {
       if (recent().length === 0) return
-      this.recheckHead = await this.stoppable(this.config.provider.getBlockNumber())
+      this.recheckHead = await this.stoppable(
+        this.config.provider.getBlockNumber(),
+      )
       const due = recent()
-      const live = new Set(due.map(({ operationId, index }) => `${operationId}:${index}`))
+      const live = new Set(
+        due.map(({ operationId, index }) => `${operationId}:${index}`),
+      )
       for (const key of [...this.recheckAt.keys()])
         if (!live.has(key)) this.recheckAt.delete(key)
       const now = this.now()
@@ -1943,7 +1990,10 @@ export class EvmLegacyConsolidator {
         const last = this.recheckAt.get(key)
         // First seen here: it was just read (or at open, read before); its wait starts now.
         if (!last) {
-          this.recheckAt.set(key, { at: now, waitMs: REOBSERVE_MIN_INTERVAL_MS })
+          this.recheckAt.set(key, {
+            at: now,
+            waitMs: REOBSERVE_MIN_INTERVAL_MS,
+          })
           continue
         }
         if (now >= last.at && now - last.at < last.waitMs) continue
@@ -1961,8 +2011,15 @@ export class EvmLegacyConsolidator {
           )
         }
         const before = owed(this.config.journal.get(operationId))
-        await this.observe(operationId, index, lifetime, () => !this.reobserveStopped, true)
-        if (!before && owed(this.config.journal.get(operationId))) changed.add(operationId)
+        await this.observe(
+          operationId,
+          index,
+          lifetime,
+          () => !this.reobserveStopped,
+          true,
+        )
+        if (!before && owed(this.config.journal.get(operationId)))
+          changed.add(operationId)
       }
     }
     try {
@@ -1997,7 +2054,10 @@ export class EvmLegacyConsolidator {
     return this.run(() => this.giveUp(operationId, lifetime))
   }
   /** Calls being given up in this session: a second request for one shares the first. */
-  private readonly givingUp = new Map<string, Promise<ContractCallCancellation>>()
+  private readonly givingUp = new Map<
+    string,
+    Promise<ContractCallCancellation>
+  >()
   /**
    * `cancelContractCall`'s work, off the executor queue so the background passes can use it
    * too (`handOutAgain`). The journal keeps one cancellation per call: one recorded meanwhile by
@@ -2010,7 +2070,8 @@ export class EvmLegacyConsolidator {
     const existing = this.givingUp.get(operationId)
     if (existing) return existing
     const run = this.giveUpOnce(operationId, lifetime).finally(() => {
-      if (this.givingUp.get(operationId) === run) this.givingUp.delete(operationId)
+      if (this.givingUp.get(operationId) === run)
+        this.givingUp.delete(operationId)
     })
     this.givingUp.set(operationId, run)
     return run
@@ -2083,7 +2144,8 @@ export class EvmLegacyConsolidator {
     } catch (error) {
       // Another caller (a swap screen, a background pass in another tab) recorded its own
       // cancellation first: that one, the only one, is handed out.
-      const other = this.config.journal.get(operationId).members[0]!.cancellation
+      const other =
+        this.config.journal.get(operationId).members[0]!.cancellation
       if (!other) throw error
       recorded = other
     }
@@ -2092,8 +2154,10 @@ export class EvmLegacyConsolidator {
       .catch(() => {
         /* Recorded: handed out again by the next look (`resendMissingContractCalls`). */
       })
-    return { state: 'cancelling' as const, cancelTxHash: recorded.transactionHash }
-
+    return {
+      state: 'cancelling' as const,
+      cancelTxHash: recorded.transactionHash,
+    }
   }
   /** Contract calls that were broadcast and are not yet seen in a block, oldest first. */
   unresolvedContractCalls(): ContractCallResult[] {

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline synthetic vectors ONLY. Variable-time reference arithmetic; never import in custody."""
+
 import argparse
 import hashlib
 import hmac
@@ -30,8 +31,10 @@ def add(a, b):
     x, y = a
     u, v = b
     product = D * x * u * y * v % FIELD
-    return ((x * v + y * u) * pow(1 + product, -1, FIELD) % FIELD,
-            (y * v + x * u) * pow(1 - product, -1, FIELD) % FIELD)
+    return (
+        (x * v + y * u) * pow(1 + product, -1, FIELD) % FIELD,
+        (y * v + x * u) * pow(1 - product, -1, FIELD) % FIELD,
+    )
 
 
 def multiply(point, scalar):
@@ -71,7 +74,7 @@ def head(major, n):
     if n < 24:
         return bytes([major * 32 + n])
     for size, marker in [(1, 24), (2, 25), (4, 26), (8, 27)]:
-        if n < 2**(size * 8):
+        if n < 2 ** (size * 8):
             return bytes([major * 32 + marker]) + n.to_bytes(size, "big")
     raise ValueError("outside uint64")
 
@@ -108,7 +111,16 @@ def native_message(owner):
     # Parsed independently by web3.js; this is not a production transaction builder.
     destination = bytes(range(96, 128))
     instruction = bytes([2, 2, 0, 1, 12]) + (2).to_bytes(4, "little") + (1).to_bytes(8, "little")
-    return bytes([128, 1, 0, 1, 3]) + owner + destination + bytes(32) + bytes([85]) * 32 + bytes([1]) + instruction + bytes([0])
+    return (
+        bytes([128, 1, 0, 1, 3])
+        + owner
+        + destination
+        + bytes(32)
+        + bytes([85]) * 32
+        + bytes([1])
+        + instruction
+        + bytes([0])
+    )
 
 
 def vector(name, seed, ephemeral_scalar, asset, index, amount):
@@ -128,8 +140,19 @@ def vector(name, seed, ephemeral_scalar, asset, index, amount):
         assert decode(encoded(point)) == point
     operation = bytes(range(32, 64))
     context = bytes(range(64, 96))
-    q = cbor(["frank:solana-stealth:edwards-add:v1", "solana-devnet", asset,
-              encoded(B), encoded(R), operation, index, context, amount])
+    q = cbor(
+        [
+            "frank:solana-stealth:edwards-add:v1",
+            "solana-devnet",
+            asset,
+            encoded(B),
+            encoded(R),
+            operation,
+            index,
+            context,
+            amount,
+        ]
+    )
     tweak_input = cbor(["frank:solana-stealth:tweak:v1", q, encoded(sender_d)])
     t = hs(tweak_input)
     P = add(B, multiply(BASE, t))
@@ -139,22 +162,53 @@ def vector(name, seed, ephemeral_scalar, asset, index, amount):
     nonce_input = cbor(["frank:solana-stealth:nonce-prefix:v1", q, encoded(P)])
     zp = hmac.new(z, nonce_input, hashlib.sha512).digest()[:32]
     signatures = []
-    for kind, message in [("empty", b""), ("ascii", b"synthetic Solana stealth vector"),
-                          ("solana-v0-native", native_message(encoded(P)))]:
+    for kind, message in [
+        ("empty", b""),
+        ("ascii", b"synthetic Solana stealth vector"),
+        ("solana-v0-native", native_message(encoded(P))),
+    ]:
         k = hs(zp + message)
         U = encoded(multiply(BASE, k))
         challenge = hs(U + encoded(P) + message)
         S = (k + challenge * p) % ORDER
-        signatures.append(dict(kind=kind, message=message.hex(), k=le(k).hex(),
-                               U=U.hex(), challenge=le(challenge).hex(), S=le(S).hex(),
-                               signature=(U + le(S)).hex()))
-    return dict(name=name, seed=seed.hex(), h=digest.hex(), pruned=bytes(pruned).hex(),
-                b=le(b).hex(), z=z.hex(), B=encoded(B).hex(), r=le(ephemeral_scalar).hex(),
-                R=encoded(R).hex(), senderD=encoded(sender_d).hex(), recipientD=encoded(recipient_d).hex(),
-                chainIdentifier="solana-devnet", asset=[x.hex() if isinstance(x, bytes) else x for x in asset],
-                operationId=operation.hex(), memberIndex=index, messageContext=context.hex(),
-                amount=str(amount), Q=q.hex(), tweakHash=sha(tweak_input).hex(), t=le(t).hex(),
-                P=encoded(P).hex(), p=le(p).hex(), nonceInput=nonce_input.hex(), zP=zp.hex(), signatures=signatures)
+        signatures.append(
+            dict(
+                kind=kind,
+                message=message.hex(),
+                k=le(k).hex(),
+                U=U.hex(),
+                challenge=le(challenge).hex(),
+                S=le(S).hex(),
+                signature=(U + le(S)).hex(),
+            )
+        )
+    return dict(
+        name=name,
+        seed=seed.hex(),
+        h=digest.hex(),
+        pruned=bytes(pruned).hex(),
+        b=le(b).hex(),
+        z=z.hex(),
+        B=encoded(B).hex(),
+        r=le(ephemeral_scalar).hex(),
+        R=encoded(R).hex(),
+        senderD=encoded(sender_d).hex(),
+        recipientD=encoded(recipient_d).hex(),
+        chainIdentifier="solana-devnet",
+        asset=[x.hex() if isinstance(x, bytes) else x for x in asset],
+        operationId=operation.hex(),
+        memberIndex=index,
+        messageContext=context.hex(),
+        amount=str(amount),
+        Q=q.hex(),
+        tweakHash=sha(tweak_input).hex(),
+        t=le(t).hex(),
+        P=encoded(P).hex(),
+        p=le(p).hex(),
+        nonceInput=nonce_input.hex(),
+        zP=zp.hex(),
+        signatures=signatures,
+    )
 
 
 def generate():
@@ -167,18 +221,27 @@ def generate():
     # Matching message signed under related keys must have different private prefixes/nonces.
     vectors.append(vector("native-changed-context-index", seeds[0], 1, [0], 1, 1))
     mixed = add(BASE, (0, FIELD - 1))
-    invalid = {"short": bytes(31), "long": bytes(33), "identity": encoded(IDENTITY),
-               "order-two": encoded((0, FIELD - 1)), "mixed-order": encoded(mixed),
-               "noncanonical-y": FIELD.to_bytes(32, "little"),
-               "negative-zero-x": (1 | 2**255).to_bytes(32, "little")}
+    invalid = {
+        "short": bytes(31),
+        "long": bytes(33),
+        "identity": encoded(IDENTITY),
+        "order-two": encoded((0, FIELD - 1)),
+        "mixed-order": encoded(mixed),
+        "noncanonical-y": FIELD.to_bytes(32, "little"),
+        "negative-zero-x": (1 | 2**255).to_bytes(32, "little"),
+    }
     for raw in invalid.values():
         try:
             decode(raw)
         except ValueError:
             continue
         raise AssertionError("invalid point accepted")
-    return dict(status="UNALLOCATED NONPRODUCTION PROPOSAL; NOT CRYPTOGRAPHIC APPROVAL",
-                syntheticSecrets=True, vectors=vectors, invalidPoints={k: v.hex() for k, v in invalid.items()})
+    return dict(
+        status="UNALLOCATED NONPRODUCTION PROPOSAL; NOT CRYPTOGRAPHIC APPROVAL",
+        syntheticSecrets=True,
+        vectors=vectors,
+        invalidPoints={k: v.hex() for k, v in invalid.items()},
+    )
 
 
 if __name__ == "__main__":

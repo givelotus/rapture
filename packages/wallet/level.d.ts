@@ -34,8 +34,7 @@ declare module 'level' {
   }
 
   export type LevelBatchOperation =
-    | { type: 'put'; key: string; value: string }
-    | { type: 'del'; key: string }
+    { type: 'put'; key: string; value: string } | { type: 'del'; key: string }
 
   // end(callback): the backend reports success as callback() or callback(null).
   export type LevelErrorCallback = (error?: Error | null) => void

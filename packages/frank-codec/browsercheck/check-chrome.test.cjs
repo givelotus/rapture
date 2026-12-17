@@ -1,4 +1,4 @@
-const { test } = require('node:test')
+const { test: nodeTest } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -86,8 +86,8 @@ function fixture(mode = 'pass', result = passing()) {
                 mode === 'missing-result'
                   ? undefined
                   : mode === 'malformed'
-                  ? '{'
-                  : JSON.stringify(result),
+                    ? '{'
+                    : JSON.stringify(result),
             },
           }
           if (mode === 'evaluation-error')
@@ -190,14 +190,16 @@ function fixture(mode = 'pass', result = passing()) {
   }
 }
 
-test('strict codec CLI rejects an alternate or disappearing packaged browser', () => {
-  const packagedChrome = '/opt/google/chrome/chrome'
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'frank-codec-sandbox-'))
-  try {
-    const preload = path.join(temp, 'fixture.cjs')
-    fs.writeFileSync(
-      preload,
-      `
+nodeTest(
+  'strict codec CLI rejects an alternate or disappearing packaged browser',
+  () => {
+    const packagedChrome = '/opt/google/chrome/chrome'
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'frank-codec-sandbox-'))
+    try {
+      const preload = path.join(temp, 'fixture.cjs')
+      fs.writeFileSync(
+        preload,
+        `
 const fs = require('node:fs')
 const { lstatSync, existsSync } = fs
 let observations = 0
@@ -215,46 +217,50 @@ require('node:child_process').spawn = () => {
   throw Error('browser launch attempted')
 }
 `,
-    )
-    for (const [chrome, expectedError] of [
-      ['/usr/bin/google-chrome', /Sandboxed Chromium requires FRANK_CHROME/],
-      [packagedChrome, /root-owned packaged browser executable/],
-    ]) {
-      const env = {
-        ...process.env,
-        FRANK_CHROME: chrome,
-        FRANK_REQUIRE_CHROME_SANDBOX: '1',
+      )
+      for (const [chrome, expectedError] of [
+        ['/usr/bin/google-chrome', /Sandboxed Chromium requires FRANK_CHROME/],
+        [packagedChrome, /root-owned packaged browser executable/],
+      ]) {
+        const env = {
+          ...process.env,
+          FRANK_CHROME: chrome,
+          FRANK_REQUIRE_CHROME_SANDBOX: '1',
+        }
+        delete env.CHROME_DEVEL_SANDBOX
+        const result = spawnSync(
+          process.execPath,
+          ['--require', preload, require.resolve('./check-chrome.js')],
+          { env, encoding: 'utf8', timeout: 5000 },
+        )
+        assert.ifError(result.error)
+        assert.equal(result.status, 1, result.stderr)
+        assert.match(result.stderr, expectedError)
+        assert.doesNotMatch(
+          result.stderr,
+          /alternate inspected|browser launch attempted/,
+        )
       }
-      delete env.CHROME_DEVEL_SANDBOX
-      const result = spawnSync(
-        process.execPath,
-        ['--require', preload, require.resolve('./check-chrome.js')],
-        { env, encoding: 'utf8', timeout: 5000 },
-      )
-      assert.ifError(result.error)
-      assert.equal(result.status, 1, result.stderr)
-      assert.match(result.stderr, expectedError)
-      assert.doesNotMatch(
-        result.stderr,
-        /alternate inspected|browser launch attempted/,
-      )
+    } finally {
+      fs.rmSync(temp, { recursive: true })
     }
-  } finally {
-    fs.rmSync(temp, { recursive: true })
-  }
-})
+  },
+)
 
-test('full committed corpus, explicit close, native exit and disposable cleanup', async () => {
-  const f = fixture()
-  assert.deepEqual(await f.run(), passing())
-  assert.equal(f.commands.at(-1).method, 'Browser.close')
-  assert.equal(
-    f.commands.find(c => c.method === 'Page.navigate').params.url,
-    'file:///fixture/full%20corpus.html',
-  )
-  assert.deepEqual(f.signals, [])
-  f.cleaned()
-})
+nodeTest(
+  'full committed corpus, explicit close, native exit and disposable cleanup',
+  async () => {
+    const f = fixture()
+    assert.deepEqual(await f.run(), passing())
+    assert.equal(f.commands.at(-1).method, 'Browser.close')
+    assert.equal(
+      f.commands.find(c => c.method === 'Page.navigate').params.url,
+      'file:///fixture/full%20corpus.html',
+    )
+    assert.deepEqual(f.signals, [])
+    f.cleaned()
+  },
+)
 
 for (const [mode, error] of [
   ['launch-error', /ENOENT/],
@@ -273,7 +279,7 @@ for (const [mode, error] of [
   ['evaluation-error', /evaluation failed/],
   ['malformed', /JSON/],
 ])
-  test(`fails closed: ${mode}`, async () => {
+  nodeTest(`fails closed: ${mode}`, async () => {
     const f = fixture(mode)
     await assert.rejects(f.run(), error)
     f.cleaned()
@@ -335,7 +341,7 @@ for (const [name, mutate] of [
     },
   ],
 ])
-  test(`rejects result: ${name}`, async () => {
+  nodeTest(`rejects result: ${name}`, async () => {
     const result = passing()
     mutate(result)
     const f = fixture('pass', result)
@@ -344,52 +350,67 @@ for (const [name, mutate] of [
     f.cleaned()
   })
 
-test('native diagnostics are retained and bounded without hiding startup', async () => {
-  const f = fixture('output-flood')
-  await f.run()
-  assert.ok(f.logs.join('\n').length < 140000)
-  assert.equal(
-    f.logs.filter(l => l.includes('further output truncated')).length,
-    2,
-  )
-  f.cleaned()
-})
+nodeTest(
+  'native diagnostics are retained and bounded without hiding startup',
+  async () => {
+    const f = fixture('output-flood')
+    await f.run()
+    assert.ok(f.logs.join('\n').length < 140000)
+    assert.equal(
+      f.logs.filter(l => l.includes('further output truncated')).length,
+      2,
+    )
+    f.cleaned()
+  },
+)
 
-test('deadline escalates only owned members from TERM to KILL', async () => {
-  const f = fixture('kill-required')
-  await assert.rejects(f.run(), /timeout/)
-  assert.deepEqual(f.signals, ['SIGTERM', 'SIGKILL'])
-  f.cleaned()
-})
+nodeTest(
+  'deadline escalates only owned members from TERM to KILL',
+  async () => {
+    const f = fixture('kill-required')
+    await assert.rejects(f.run(), /timeout/)
+    assert.deepEqual(f.signals, ['SIGTERM', 'SIGKILL'])
+    f.cleaned()
+  },
+)
 
-test('unreaped members fail and retain the disposable profile', async () => {
-  const f = fixture('unreaped')
-  await assert.rejects(f.run(), /processes remain; profile retained/)
-  f.retained()
-})
+nodeTest(
+  'unreaped members fail and retain the disposable profile',
+  async () => {
+    const f = fixture('unreaped')
+    await assert.rejects(f.run(), /processes remain; profile retained/)
+    f.retained()
+  },
+)
 
-test('unestablished ownership fails closed and retains its profile', async () => {
-  const f = fixture('ownership-error')
-  await assert.rejects(f.run(), /ownership absence cannot be established/)
-  assert.deepEqual(f.signals, [])
-  f.retained()
-})
+nodeTest(
+  'unestablished ownership fails closed and retains its profile',
+  async () => {
+    const f = fixture('ownership-error')
+    await assert.rejects(f.run(), /ownership absence cannot be established/)
+    assert.deepEqual(f.signals, [])
+    f.retained()
+  },
+)
 
-test('owned group survives leader exit, but is never reacquired after absence', () => {
-  let table = '501 1 500 original-helper\n900 1 900 unrelated'
-  const owner = ownedProcesses(500, () => table)
-  assert.deepEqual(
-    owner.members().map(p => p.pid),
-    [501],
-  )
-  table = '900 1 900 unrelated'
-  assert.deepEqual(owner.members(), [])
-  table =
-    '500 1 500 reused-leader\n501 500 500 reused-helper\n900 1 900 unrelated'
-  assert.deepEqual(owner.members(), [])
-})
+nodeTest(
+  'owned group survives leader exit, but is never reacquired after absence',
+  () => {
+    let table = '501 1 500 original-helper\n900 1 900 unrelated'
+    const owner = ownedProcesses(500, () => table)
+    assert.deepEqual(
+      owner.members().map(p => p.pid),
+      [501],
+    )
+    table = '900 1 900 unrelated'
+    assert.deepEqual(owner.members(), [])
+    table =
+      '500 1 500 reused-leader\n501 500 500 reused-helper\n900 1 900 unrelated'
+    assert.deepEqual(owner.members(), [])
+  },
+)
 
-test('malformed process observations cannot establish absence', () => {
+nodeTest('malformed process observations cannot establish absence', () => {
   for (const table of ['', 'bad', '1 NaN 1 unknown-parent'])
     assert.throws(
       () => ownedProcesses(500, () => table).members(),
@@ -397,171 +418,181 @@ test('malformed process observations cannot establish absence', () => {
     )
 })
 
-test('real ownership includes descendants, not an unrelated sibling', async () => {
-  const args = ['-e', 'setInterval(()=>{},1000)']
-  const child = spawn(
-    process.execPath,
-    [
-      '-e',
-      `
+nodeTest(
+  'real ownership includes descendants, not an unrelated sibling',
+  async () => {
+    const args = ['-e', 'setInterval(()=>{},1000)']
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        `
     const c = require('node:child_process').spawn(process.execPath,
       ['-e', 'setInterval(()=>{},1000)'], {stdio:'ignore'})
     process.send(c.pid)
     c.on('exit', () => process.exit(0))
     process.on('SIGTERM', () => c.kill('SIGTERM'))
   `,
-    ],
-    {
+      ],
+      {
+        detached: true,
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      },
+    )
+    const sibling = spawn(process.execPath, args, {
       detached: true,
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-    },
-  )
-  const sibling = spawn(process.execPath, args, {
-    detached: true,
-    stdio: 'ignore',
-  })
-  const childExit = once(child, 'exit'),
-    siblingExit = once(sibling, 'exit')
-  try {
-    const [descendant] = await once(child, 'message')
-    const owner = ownedProcesses(child.pid)
-    assert.ok(owner.members().some(p => p.pid === child.pid))
-    assert.ok(owner.members().some(p => p.pid === descendant))
-    assert.ok(!owner.members().some(p => p.pid === sibling.pid))
-    owner.signal('SIGTERM')
-    await childExit
-    assert.deepEqual(owner.members(), [])
-    process.kill(sibling.pid, 0)
-  } finally {
-    if (child.exitCode === null && child.signalCode === null)
-      child.kill('SIGKILL')
-    sibling.kill('SIGTERM')
-    await Promise.all([childExit, siblingExit])
-  }
-})
-
-test('full runner cleans a reparented same-group helper before deleting its profile', async () => {
-  const row = pid => {
+      stdio: 'ignore',
+    })
+    const childExit = once(child, 'exit'),
+      siblingExit = once(sibling, 'exit')
     try {
-      return execFileSync('ps', [
-        '-p',
-        String(pid),
-        '-o',
-        'pid=,ppid=,pgid=,lstart=',
-      ])
-        .toString()
-        .trim()
-        .match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/)
-    } catch (error) {
-      if (error.status === 1) return null
-      throw error
+      const [descendant] = await once(child, 'message')
+      const owner = ownedProcesses(child.pid)
+      assert.ok(owner.members().some(p => p.pid === child.pid))
+      assert.ok(owner.members().some(p => p.pid === descendant))
+      assert.ok(!owner.members().some(p => p.pid === sibling.pid))
+      owner.signal('SIGTERM')
+      await childExit
+      assert.deepEqual(owner.members(), [])
+      process.kill(sibling.pid, 0)
+    } finally {
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill('SIGKILL')
+      sibling.kill('SIGTERM')
+      await Promise.all([childExit, siblingExit])
     }
-  }
-  const sibling = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], {
-    detached: true,
-    stdio: 'ignore',
-  })
-  const siblingExit = once(sibling, 'exit')
-  let root,
-    rootExit,
-    exited = false,
-    helper,
-    birth,
-    first,
-    profile,
-    cleanupSafe
-  try {
-    await assert.rejects(
-      runChrome(
-        {
-          chrome: '/fixture/early-exit',
-          page: '/fixture/full.html',
-          expected,
-          timeoutMs: 3000,
-          log(line) {
-            if (!line.startsWith('chrome lifecycle: ')) return
-            const event = JSON.parse(line.slice('chrome lifecycle: '.length))
-            if (event.stage === 'launch') profile = event.profile
-            if (event.stage === 'cleanup') cleanupSafe = row(helper) === null
+  },
+)
+
+nodeTest(
+  'full runner cleans a reparented same-group helper before deleting its profile',
+  async () => {
+    const row = pid => {
+      try {
+        return execFileSync('ps', [
+          '-p',
+          String(pid),
+          '-o',
+          'pid=,ppid=,pgid=,lstart=',
+        ])
+          .toString()
+          .trim()
+          .match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/)
+      } catch (error) {
+        if (error.status === 1) return null
+        throw error
+      }
+    }
+    const sibling = spawn(
+      process.execPath,
+      ['-e', 'setInterval(()=>{},1000)'],
+      {
+        detached: true,
+        stdio: 'ignore',
+      },
+    )
+    const siblingExit = once(sibling, 'exit')
+    let root,
+      rootExit,
+      exited = false,
+      helper,
+      birth,
+      first,
+      profile,
+      cleanupSafe
+    try {
+      await assert.rejects(
+        runChrome(
+          {
+            chrome: '/fixture/early-exit',
+            page: '/fixture/full.html',
+            expected,
+            timeoutMs: 3000,
+            log(line) {
+              if (!line.startsWith('chrome lifecycle: ')) return
+              const event = JSON.parse(line.slice('chrome lifecycle: '.length))
+              if (event.stage === 'launch') profile = event.profile
+              if (event.stage === 'cleanup') cleanupSafe = row(helper) === null
+            },
           },
-        },
-        {
-          WebSocket: class {
-            constructor() {
-              throw Error('no CDP before early native exit')
-            }
-          },
-          spawn() {
-            root = spawn(
-              process.execPath,
-              [
-                '-e',
-                `
+          {
+            WebSocket: class {
+              constructor() {
+                throw Error('no CDP before early native exit')
+              }
+            },
+            spawn() {
+              root = spawn(
+                process.execPath,
+                [
+                  '-e',
+                  `
           const helper = require('node:child_process').spawn(process.execPath,
             ['-e', 'setInterval(()=>{},1000)'], {stdio:'ignore'})
           console.log(helper.pid)
           helper.unref()
           setTimeout(()=>process.exit(7),10)
         `,
-              ],
-              { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
-            )
-            rootExit = once(root, 'exit')
-            root.once('exit', () => {
-              exited = true
-            })
-            root.stdout.once('data', buffer => {
-              helper = Number(buffer.toString().trim())
-              birth = row(helper)?.[4]
-            })
-            return root
+                ],
+                { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+              )
+              rootExit = once(root, 'exit')
+              root.once('exit', () => {
+                exited = true
+              })
+              root.stdout.once('data', buffer => {
+                helper = Number(buffer.toString().trim())
+                birth = row(helper)?.[4]
+              })
+              return root
+            },
+            ownedProcesses(pid) {
+              const owner = ownedProcesses(pid)
+              return {
+                members() {
+                  // Deterministically make the first ownership observation AFTER exit,
+                  // even on a slow CI host. Merely adding an eager scan cannot fix this.
+                  if (!exited) return []
+                  if (!first) first = row(helper)
+                  return owner.members()
+                },
+                signal: owner.signal,
+              }
+            },
           },
-          ownedProcesses(pid) {
-            const owner = ownedProcesses(pid)
-            return {
-              members() {
-                // Deterministically make the first ownership observation AFTER exit,
-                // even on a slow CI host. Merely adding an eager scan cannot fix this.
-                if (!exited) return []
-                if (!first) first = row(helper)
-                return owner.members()
-              },
-              signal: owner.signal,
-            }
-          },
-        },
-      ),
-      /unexpected Chrome exit/,
-    )
-    assert.ok(first, 'helper survives its unobserved leader')
-    assert.equal(Number(first[2]), 1, 'helper reparented')
-    assert.equal(
-      Number(first[3]),
-      root.pid,
-      'original detached process group survives',
-    )
-    assert.equal(
-      cleanupSafe,
-      true,
-      'profile cleanup must follow helper absence',
-    )
-    assert.equal(fs.existsSync(profile), false)
-    process.kill(sibling.pid, 0)
-  } finally {
-    if (root && !exited) root.kill('SIGKILL')
-    // Fail-before cleanup is identity checked; never signal a reused PID.
-    if (helper && birth && row(helper)?.[4] === birth)
-      process.kill(helper, 'SIGKILL')
-    for (let i = 0; helper && row(helper)?.[4] === birth && i < 50; i++)
-      await new Promise(resolve => setTimeout(resolve, 20))
-    assert.ok(
-      !helper || row(helper)?.[4] !== birth,
-      'exact fixture helper absent',
-    )
-    sibling.kill('SIGTERM')
-    await siblingExit
-    if (rootExit) await rootExit
-    if (profile && fs.existsSync(profile))
-      fs.rmSync(profile, { recursive: true })
-  }
-})
+        ),
+        /unexpected Chrome exit/,
+      )
+      assert.ok(first, 'helper survives its unobserved leader')
+      assert.equal(Number(first[2]), 1, 'helper reparented')
+      assert.equal(
+        Number(first[3]),
+        root.pid,
+        'original detached process group survives',
+      )
+      assert.equal(
+        cleanupSafe,
+        true,
+        'profile cleanup must follow helper absence',
+      )
+      assert.equal(fs.existsSync(profile), false)
+      process.kill(sibling.pid, 0)
+    } finally {
+      if (root && !exited) root.kill('SIGKILL')
+      // Fail-before cleanup is identity checked; never signal a reused PID.
+      if (helper && birth && row(helper)?.[4] === birth)
+        process.kill(helper, 'SIGKILL')
+      for (let i = 0; helper && row(helper)?.[4] === birth && i < 50; i++)
+        await new Promise(resolve => setTimeout(resolve, 20))
+      assert.ok(
+        !helper || row(helper)?.[4] !== birth,
+        'exact fixture helper absent',
+      )
+      sibling.kill('SIGTERM')
+      await siblingExit
+      if (rootExit) await rootExit
+      if (profile && fs.existsSync(profile))
+        fs.rmSync(profile, { recursive: true })
+    }
+  },
+)

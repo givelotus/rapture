@@ -606,8 +606,7 @@ export async function releaseLeaseAndSweepChange(params: {
 
 /** Result of `awaitLeaseSettlementAndSweepChange`: `awaitLeaseSettlement`'s own result, plus the
  * sweep outcome (`undefined` when the settlement outcome wasn't `'confirmed'`). */
-export interface AwaitLeaseSettlementAndSweepResult
-  extends LeaseSettlementResult {
+export interface AwaitLeaseSettlementAndSweepResult extends LeaseSettlementResult {
   sweep: ChangeSweepOutcome | undefined
 }
 

@@ -188,13 +188,7 @@ import {
 import ArticleReaderPane from './ArticleReaderPane.vue'
 
 type MarkdownFormatAction =
-  | 'bold'
-  | 'italic'
-  | 'heading'
-  | 'quote'
-  | 'code'
-  | 'list'
-  | 'link'
+  'bold' | 'italic' | 'heading' | 'quote' | 'code' | 'list' | 'link'
 
 interface ToolbarButtonDescriptor {
   id: MarkdownFormatAction
@@ -399,8 +393,7 @@ export default defineComponent({
       ).$
       const gp = internal?.appContext?.config?.globalProperties
       const t = gp?.$t as
-        | ((k: string, v?: Record<string, unknown>) => string)
-        | undefined
+        ((k: string, v?: Record<string, unknown>) => string) | undefined
       if (typeof t === 'function') {
         try {
           const result = t.call(this, key, values)

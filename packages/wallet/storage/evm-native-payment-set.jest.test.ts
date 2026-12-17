@@ -74,13 +74,19 @@ describe('atomic native received payment sets', () => {
   }
   it('retains the intended amount separately from a signed residual gift across reopen', async () => {
     const raw = await signed(senders[0]!, 2010n)
-    const result = await registerStoredEvmNativePaymentSet(store, note.address, payment([raw]))
+    const result = await registerStoredEvmNativePaymentSet(
+      store,
+      note.address,
+      payment([raw]),
+    )
     expect(result.claimedAmountWei).toBe('2000')
     expect(result.amountWei).toBe('0')
     expect(result.state).toBe('pending')
     await reopen()
     expect(store.get(note.address)).toEqual(result)
-    await expect(registerStoredEvmNativePaymentSet(store, note.address, payment([raw]))).resolves.toEqual(result)
+    await expect(
+      registerStoredEvmNativePaymentSet(store, note.address, payment([raw])),
+    ).resolves.toEqual(result)
   })
   it('persists the exact whole set across reopen without crediting balances and rejects subset/reordered/replaced claims', async () => {
     const raws = await Promise.all(senders.map(sender => signed(sender)))

@@ -1,7 +1,4 @@
-import {
-  privateKeyFromSecretBytes,
-  tweakAddPrivateKey,
-} from '@frank/nakamoto'
+import { privateKeyFromSecretBytes, tweakAddPrivateKey } from '@frank/nakamoto'
 
 /** Stamp parent secret `(payloadDigest + destination) mod n`.
  * The digest must be 32 bytes in (0, n). A zero sum is an error

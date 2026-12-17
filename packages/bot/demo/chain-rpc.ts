@@ -11,7 +11,11 @@ export function rpcUrlList(raw: string): string[] {
     .filter(Boolean)
 }
 
-export async function rpcCall<T = unknown>(rpcUrls: string, method: string, params: unknown[]): Promise<T> {
+export async function rpcCall<T = unknown>(
+  rpcUrls: string,
+  method: string,
+  params: unknown[],
+): Promise<T> {
   let last = 'no RPC URL configured'
   // A public endpoint drops or stalls a request now and then, most of all while all the bots are
   // starting against it: the list is tried three times before a read is called failed.
@@ -31,7 +35,10 @@ export async function rpcCall<T = unknown>(rpcUrls: string, method: string, para
           last = `endpoint ${index + 1} answered HTTP ${response.status}`
           continue
         }
-        const body = (await response.json()) as { result?: T; error?: { message?: string } }
+        const body = (await response.json()) as {
+          result?: T
+          error?: { message?: string }
+        }
         if (body.error) {
           last = `endpoint ${index + 1} answered an error to ${method}: ${body.error.message ?? 'unknown'}`
           continue
@@ -47,8 +54,13 @@ export async function rpcCall<T = unknown>(rpcUrls: string, method: string, para
   throw new Error(`chain RPC ${method} failed: ${last}`)
 }
 
-export async function chainBalanceWei(rpcUrls: string, address: string): Promise<bigint> {
-  return BigInt(await rpcCall<string>(rpcUrls, 'eth_getBalance', [address, 'latest']))
+export async function chainBalanceWei(
+  rpcUrls: string,
+  address: string,
+): Promise<bigint> {
+  return BigInt(
+    await rpcCall<string>(rpcUrls, 'eth_getBalance', [address, 'latest']),
+  )
 }
 
 export async function chainId(rpcUrls: string): Promise<bigint> {

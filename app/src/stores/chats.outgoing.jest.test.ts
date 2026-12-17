@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-var-requires */
 jest.mock('../utils/outgoing-application-authorization', () => ({
   captureOutgoingApplicationAuthorization: jest.fn(async () => undefined),
 }))
@@ -19,7 +18,6 @@ jest.mock('../stealth-payments/outgoing', () => ({
 import { createPinia, setActivePinia } from 'pinia'
 import { accountSession } from '../accounts/session'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import { outgoingMessageId, rehydateChat, useChatStore } from './chats'
@@ -52,7 +50,6 @@ import {
   MonadStampRecoveredAttemptError,
   MonadStampTerminalError,
 } from '@frank/wallet/evm-stamp-client'
-import { MonadRpcError } from '@frank/wallet/evm-http'
 import { MonadMailboxUnavailableError } from '@frank/cashweb/relay/mailbox-client'
 import type { MessageItem, MessageWrapper } from '@frank/cashweb/types/messages'
 import {
@@ -4229,8 +4226,8 @@ describe('financial outbox envelope barrier', () => {
             boundary === 'queued-catch'
               ? 'failed'
               : boundary === 'submit-rejection'
-              ? 'payment-pending'
-              : 'sent',
+                ? 'payment-pending'
+                : 'sent',
           )
           if (result.state === 'sent')
             expect(chats.messages[HASH]?.status).toBe('confirmed')

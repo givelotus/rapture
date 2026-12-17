@@ -1,6 +1,12 @@
 import { isMimeType, MAX_PLUGIN_ITEM_PAYLOAD_BYTES } from '@frank/codec'
 import type { BlobItem } from '@frank/cashweb/types/messages'
-import { cborItemCodec, opt, req, text, type Field } from '@frank/cashweb/message-items/cbor-fields'
+import {
+  cborItemCodec,
+  opt,
+  req,
+  text,
+  type Field,
+} from '@frank/cashweb/message-items/cbor-fields'
 import {
   MessageItemDecodeError,
   MessageItemEncodeError,
@@ -43,19 +49,25 @@ function isCleanFilename(value: unknown): value is string {
 const rawBytesField: Field<Uint8Array> = {
   enc: (v, path) => {
     if (!(v instanceof Uint8Array) || v.length > MAX_BLOB_BYTES)
-      throw new Error(`${path}: expected attachment bytes within ${MAX_BLOB_BYTES}`)
+      throw new Error(
+        `${path}: expected attachment bytes within ${MAX_BLOB_BYTES}`,
+      )
     return Uint8Array.from(v)
   },
   dec: (v, path) => {
     if (!(v instanceof Uint8Array) || v.length > MAX_BLOB_BYTES)
-      throw new Error(`${path}: expected attachment bytes within ${MAX_BLOB_BYTES}`)
+      throw new Error(
+        `${path}: expected attachment bytes within ${MAX_BLOB_BYTES}`,
+      )
     return Uint8Array.from(v)
   },
 }
 
 const filenameField = refine(text, (v, path) => {
   if (!isCleanFilename(v))
-    throw new Error(`${path}: expected a sanitized filename of at most 128 characters`)
+    throw new Error(
+      `${path}: expected a sanitized filename of at most 128 characters`,
+    )
 })
 
 interface BlobCborBody {
@@ -85,7 +97,10 @@ export const blobCodec = {
       throw new MessageItemEncodeError('blob', 'encoded blob exceeds 512 KiB')
     return encoded
   },
-  decode(data: Uint8Array, context: MessageItemDecodeContext): BlobWithFilename {
+  decode(
+    data: Uint8Array,
+    context: MessageItemDecodeContext,
+  ): BlobWithFilename {
     if (
       !isMimeType(context.mimeType) ||
       !(data instanceof Uint8Array) ||

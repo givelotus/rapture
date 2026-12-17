@@ -39,10 +39,20 @@ import {
 } from './evm-legacy-transaction-set'
 import { summarizeEvmNativeOperation } from './evm-native-operation-status'
 import { nativeMemberSuperseded } from '../storage/evm-native-operation-journal'
-import { EVM_COIN_LIST_NAMESPACE, type StoredEvmListCoin } from '../evm-coin-list'
+import {
+  EVM_COIN_LIST_NAMESPACE,
+  type StoredEvmListCoin,
+} from '../evm-coin-list'
 import { LevelRecordStore } from '../storage/evm-coin-store'
-import { walletStateLocation, evmWalletStateOwner } from '../storage/wallet-state-location'
-import { anvilBinary, findAnvil, nodeSuiteReady } from '../node-binaries.testutil'
+import {
+  walletStateLocation,
+  evmWalletStateOwner,
+} from '../storage/wallet-state-location'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from '../node-binaries.testutil'
 
 const mockNode = { url: '' }
 jest.mock('../evm-provider', () => {
@@ -86,7 +96,9 @@ const ID = (round: number, n: number) =>
     .padStart(12, '0')}`
 
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-parallel-send.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-parallel-send.anvil', [anvilBinary(anvilBin)])
+  ? describe
+  : describe.skip
 
 suite('ten paid messages sent together on a real EVM node (anvil)', () => {
   jest.setTimeout(300_000)
@@ -97,7 +109,6 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
   let alice: EvmChainWalletHandle
   let bobMailbox: InboxRecord[]
   const relayed: Transaction[][] = []
-  let relayBroadcast = 0
 
   beforeEach(async () => {
     const port = await freePort()
@@ -323,7 +334,7 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       ).toBe('spent')
       expect(await chain.getBalance(row.address)).toBe(0n)
     }
-    // eslint-disable-next-line no-console
+
     console.log(
       `anvil independently funded sources: one send ${oneMs} ms; nine together ${nineMs} ms`,
     )
@@ -380,7 +391,8 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       await settle([first.payloadDigest])
       const rootNonce = await chain.getTransactionCount(main, 'latest')
       // At the payment floor: a Send below it is refused.
-      const amount = alice.transactionSetPreparer!.transactionSetPolicy().dustWei
+      const amount =
+        alice.transactionSetPreparer!.transactionSetPolicy().dustWei
       const transfer = await alice.sendLegacy!({
         recipient: { raw: recipient },
         value: amount,
@@ -544,7 +556,9 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       const first = await own()
       expect(alice.pool.accountClaimedBy(identity)).toMatch(NATIVE_HOLDER)
       // Not mined: a second transfer does not sign behind it.
-      await expect(own()).rejects.toThrow(/account needed by this operation is reserved/)
+      await expect(own()).rejects.toThrow(
+        /account needed by this operation is reserved/,
+      )
       expect(await chain.getTransactionCount(identity, 'pending')).toBe(
         first.nonce + 1,
       )
@@ -568,13 +582,11 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     ),
   ]
   const balances = async (accounts: readonly string[]) =>
-    (await Promise.all(accounts.map(account => chain.getBalance(account)))).reduce(
-      (sum, value) => sum + value,
-      0n,
-    )
+    (
+      await Promise.all(accounts.map(account => chain.getBalance(account)))
+    ).reduce((sum, value) => sum + value, 0n)
   const signedMembers = (operationId: string) =>
-    alice
-      .getNativeOperations!()
+    alice.getNativeOperations!()
       .find(row => row.operationId === operationId)!
       .members.map(member => member.signed!.rawTransaction)
   /** A transfer with a fan-in returns pending while its members land; the app's reconciler
@@ -622,7 +634,9 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     const accounts = coinAccounts()
     const before = await balances(accounts)
     const recipient = Wallet.createRandom().address
-    const max = await alice.estimateLegacyMax!({ recipient: { raw: recipient } })
+    const max = await alice.estimateLegacyMax!({
+      recipient: { raw: recipient },
+    })
     const result = await finished(
       alice.sendLegacy!({
         recipient: { raw: recipient },
@@ -678,13 +692,14 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
           member => member.signed?.transactionHash === legacyHash,
         ),
       )!
-      const stampRow = alice.getNativeOperations!().find(
-        row =>
-          row.preparationId?.endsWith(`stamp-${ID(7, 1).replace(/-/g, '')}`),
+      const stampRow = alice.getNativeOperations!().find(row =>
+        row.preparationId?.endsWith(`stamp-${ID(7, 1).replace(/-/g, '')}`),
       )!
       const transferInputs = spentInputs(signedMembers(legacyRow.operationId))
       const messageInputs = spentInputs(signedMembers(stampRow.operationId))
-      expect(transferInputs.filter(input => messageInputs.includes(input))).toEqual([])
+      expect(
+        transferInputs.filter(input => messageInputs.includes(input)),
+      ).toEqual([])
       await automine(true)
       await mine()
       const result = await transfer
@@ -692,7 +707,9 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       expect((await chain.getTransactionReceipt(result.txHash))!.status).toBe(1)
       expect(await chain.getBalance(recipient)).toBe(value)
       expect(
-        (await onChain([message])).receipts.every(receipt => receipt?.status === 1),
+        (await onChain([message])).receipts.every(
+          receipt => receipt?.status === 1,
+        ),
       ).toBe(true)
     } finally {
       await automine(true)
@@ -708,26 +725,26 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     const value = 2n * STAMP
     await automine(false)
     try {
-      const interrupted = await alice
-        .sendLegacy!({
-          recipient: { raw: recipient },
-          value,
-          onSigned: async () => {
-            throw new Error('the app stopped here')
-          },
-        })
-        .catch((error: unknown) => error)
+      const interrupted = await alice.sendLegacy!({
+        recipient: { raw: recipient },
+        value,
+        onSigned: async () => {
+          throw new Error('the app stopped here')
+        },
+      }).catch((error: unknown) => error)
       expect(interrupted).toBeInstanceOf(LegacyTransactionSetPendingError)
       const [pending] = alice.getUnresolvedLegacySend!()
       expect(pending).toBeDefined()
       const originalBytes = signedMembers(pending!.operationId)
       await alice.close()
       alice = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
-      expect(alice.getUnresolvedLegacySend!().map(row => row.operationId)).toEqual([
-        pending!.operationId,
-      ])
+      expect(
+        alice.getUnresolvedLegacySend!().map(row => row.operationId),
+      ).toEqual([pending!.operationId])
       await automine(true)
-      const result = await finished(alice.resumeLegacySend!(pending!.operationId))
+      const result = await finished(
+        alice.resumeLegacySend!(pending!.operationId),
+      )
       expect(result.txHash).toBe(
         (interrupted as LegacyTransactionSetPendingError).transaction.txHash,
       )
@@ -768,18 +785,29 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     expect(await chain.getBalance(main)).toBe(mainBefore + value)
     // The main account's own coin was never an input.
     expect(await chain.getTransactionCount(main, 'latest')).toBe(mainNonce)
-    const operation = alice
-      .getNativeOperations!()
-      .find(row => row.members.some(member => member.signed?.transactionHash === result.txHash))!
+    const operation = alice.getNativeOperations!().find(row =>
+      row.members.some(
+        member => member.signed?.transactionHash === result.txHash,
+      ),
+    )!
     expect(operation.kind).toBe('transaction-set')
-    expect(operation.members.every(member => member.source.address !== main.toLowerCase())).toBe(true)
+    expect(
+      operation.members.every(
+        member => member.source.address !== main.toLowerCase(),
+      ),
+    ).toBe(true)
     for (const member of operation.members)
-      expect((await chain.getTransactionReceipt(member.signed!.transactionHash))!.status).toBe(1)
+      expect(
+        (await chain.getTransactionReceipt(member.signed!.transactionHash))!
+          .status,
+      ).toBe(1)
     // What the wallet now reports agrees with the node: main holds it, nothing else can move.
     const after = await alice.getContractCallFunds!()
     expect(after.mainBalance).toBe(await chain.getBalance(main))
     expect(after.otherBalance).toBe(0n)
-    await expect(alice.fundMainAccount!({ value: 1n })).rejects.toThrow(/Insufficient available EVM coins/)
+    await expect(alice.fundMainAccount!({ value: 1n })).rejects.toThrow(
+      /Insufficient available EVM coins/,
+    )
     expect(await chain.getBalance(main)).toBe(mainBefore + value)
   })
 
@@ -793,24 +821,24 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     const mainBefore = await chain.getBalance(main)
     await automine(false)
     try {
-      const interrupted = await alice
-        .fundMainAccount!({
-          value,
-          onSigned: async () => {
-            throw new Error('the app stopped here')
-          },
-        })
-        .catch((error: unknown) => error)
+      const interrupted = await alice.fundMainAccount!({
+        value,
+        onSigned: async () => {
+          throw new Error('the app stopped here')
+        },
+      }).catch((error: unknown) => error)
       expect(interrupted).toBeInstanceOf(LegacyTransactionSetPendingError)
       const [pending] = alice.getUnresolvedLegacySend!()
       const originalBytes = signedMembers(pending!.operationId)
       await alice.close()
       alice = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
-      expect(alice.getUnresolvedLegacySend!().map(row => row.operationId)).toEqual([
-        pending!.operationId,
-      ])
+      expect(
+        alice.getUnresolvedLegacySend!().map(row => row.operationId),
+      ).toEqual([pending!.operationId])
       await automine(true)
-      const result = await finished(alice.resumeLegacySend!(pending!.operationId))
+      const result = await finished(
+        alice.resumeLegacySend!(pending!.operationId),
+      )
       expect(result.totalValueSent).toBe(value)
       expect(await chain.getBalance(main)).toBe(mainBefore + value)
       expect(
@@ -840,13 +868,20 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       digests.push(message.payloadDigest)
     }
     await f.chain.directMessages.fetchSince({ wallet: bob, sinceMs: 0 })
-    let stamps = bob.getReceivedPayments!().filter(coin => coin.origin === 'stamp')
+    let stamps = bob.getReceivedPayments!().filter(
+      coin => coin.origin === 'stamp',
+    )
     for (let pass = 0; pass < 200; pass++) {
-      stamps = (await bob.refreshReceivedPayments!()).filter(coin => coin.origin === 'stamp')
-      if (stamps.length > 0 && stamps.every(coin => coin.status !== 'pending')) break
+      stamps = (await bob.refreshReceivedPayments!()).filter(
+        coin => coin.origin === 'stamp',
+      )
+      if (stamps.length > 0 && stamps.every(coin => coin.status !== 'pending'))
+        break
       await new Promise(resolve => setTimeout(resolve, 50))
     }
-    expect(new Set(stamps.map(coin => coin.payloadDigest?.replace(/^0x/, '')))).toEqual(
+    expect(
+      new Set(stamps.map(coin => coin.payloadDigest?.replace(/^0x/, ''))),
+    ).toEqual(
       new Set(digests.map(digest => digest.replace(/^0x/, '').toLowerCase())),
     )
     const bobMain = (await bob.getReceiveAddress()).raw
@@ -860,13 +895,17 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     const mainBefore = await chain.getBalance(bobMain)
     const answers = await bob.sweepReceivedCoins!({ payloadDigests: digests })
     for (const digest of digests) expect(answers[digest]!.outcome).toBe('swept')
-    const operation = bob
-      .getNativeOperations!()
-      .find(row => row.kind === 'transaction-set' && row.recipient === bobMain.toLowerCase())!
+    const operation = bob.getNativeOperations!().find(
+      row =>
+        row.kind === 'transaction-set' &&
+        row.recipient === bobMain.toLowerCase(),
+    )!
     expect(operation.members).toHaveLength(stamps.length)
     const gasPrice = 10n ** 9n
     for (const member of operation.members) {
-      const receipt = (await chain.getTransactionReceipt(member.signed!.transactionHash))!
+      const receipt = (await chain.getTransactionReceipt(
+        member.signed!.transactionHash,
+      ))!
       expect(receipt.status).toBe(1)
       expect(receipt.to!.toLowerCase()).toBe(bobMain.toLowerCase())
     }
@@ -877,9 +916,14 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     )
     // Asked again: the coins are already swept, nothing is signed and nothing moves.
     const again = await bob.sweepReceivedCoins!({ payloadDigests: digests })
-    for (const digest of digests) expect(['swept', 'none']).toContain(again[digest]!.outcome)
+    for (const digest of digests)
+      expect(['swept', 'none']).toContain(again[digest]!.outcome)
     expect(
-      bob.getNativeOperations!().filter(row => row.kind === 'transaction-set' && row.recipient === bobMain.toLowerCase()),
+      bob.getNativeOperations!().filter(
+        row =>
+          row.kind === 'transaction-set' &&
+          row.recipient === bobMain.toLowerCase(),
+      ),
     ).toHaveLength(1)
     expect(await chain.getBalance(bobMain)).toBe(
       mainBefore + heldBefore - BigInt(stamps.length) * 21_000n * gasPrice,
@@ -894,22 +938,41 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     // Completed operations leave the active journal once their self-sync note is written.
     await alice.close()
     await f.close()
-    f = await fixture({ transactionSetPolicy: undefined, emitWalletSync: async () => undefined })
+    f = await fixture({
+      transactionSetPolicy: undefined,
+      emitWalletSync: async () => undefined,
+    })
     alice = f.alice
     const main = (await alice.getReceiveAddress()).raw
-    await (await dev.sendTransaction({ to: main, value: 5n * 10n ** 16n })).wait()
-    await (await dev.sendTransaction({ to: alice.identity.address.raw, value: 5n * 10n ** 16n })).wait()
+    await (
+      await dev.sendTransaction({ to: main, value: 5n * 10n ** 16n })
+    ).wait()
+    await (
+      await dev.sendTransaction({
+        to: alice.identity.address.raw,
+        value: 5n * 10n ** 16n,
+      })
+    ).wait()
     // More than either account holds: both are gathered into a fresh account, which pays.
     const transfer = await finished(
-      alice.sendLegacy!({ recipient: { raw: Wallet.createRandom().address }, value: 6n * 10n ** 16n }),
+      alice.sendLegacy!({
+        recipient: { raw: Wallet.createRandom().address },
+        value: 6n * 10n ** 16n,
+      }),
     )
-    for (let pass = 0; pass < 20 && alice.getNativeOperations!().length; pass++) {
+    for (
+      let pass = 0;
+      pass < 20 && alice.getNativeOperations!().length;
+      pass++
+    ) {
       await alice.flushNativeSync!()
       await new Promise(resolve => setTimeout(resolve, 50))
     }
     expect(alice.getNativeOperations!()).toEqual([])
     // The account the coins were gathered into, and its first coin, spent by the transfer.
-    const payer = (await chain.getTransaction(transfer.txHash))!.from.toLowerCase()
+    const payer = (await chain.getTransaction(
+      transfer.txHash,
+    ))!.from.toLowerCase()
     const first = evmWalletInternals(alice).coinList!.get(payer, 0)!
     expect(first.state).toBe('spent')
     expect(await chain.getTransactionCount(payer)).toBeGreaterThan(0)
@@ -920,26 +983,39 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       chainIdentifier: 'monad-testnet',
       owner: evmWalletStateOwner(main),
     })
-    const store = await LevelRecordStore.open<StoredEvmListCoin>(location, EVM_COIN_LIST_NAMESPACE)
+    const store = await LevelRecordStore.open<StoredEvmListCoin>(
+      location,
+      EVM_COIN_LIST_NAMESPACE,
+    )
     await store.put(`${payer}:0`, {
       account: payer,
       nonce: 0,
       privateKey: first.privateKey,
       valueWei: first.valueWei.toString(),
       origin: first.origin,
-      ...(first.changeIndex === undefined ? {} : { changeIndex: first.changeIndex }),
+      ...(first.changeIndex === undefined
+        ? {}
+        : { changeIndex: first.changeIndex }),
       state: 'unspent',
     })
     await store.close()
     alice = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
     const recipient = Wallet.createRandom().address
     const held = await balances(coinAccounts())
-    const max = await alice.estimateLegacyMax!({ recipient: { raw: recipient } })
+    const max = await alice.estimateLegacyMax!({
+      recipient: { raw: recipient },
+    })
     // What the quote offers is what the chain holds, less the fees: not the stale coin too.
     expect(max.value + max.totalFee).toBe(held)
-    expect(evmWalletInternals(alice).coinList!.get(payer, 0)?.state).not.toBe('unspent')
+    expect(evmWalletInternals(alice).coinList!.get(payer, 0)?.state).not.toBe(
+      'unspent',
+    )
     const result = await finished(
-      alice.sendLegacy!({ recipient: { raw: recipient }, value: max.value, maxFee: max.totalFee }),
+      alice.sendLegacy!({
+        recipient: { raw: recipient },
+        value: max.value,
+        maxFee: max.totalFee,
+      }),
     )
     expect((await chain.getTransactionReceipt(result.txHash))!.status).toBe(1)
     expect(await chain.getBalance(recipient)).toBe(max.value)
@@ -965,27 +1041,41 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     it('a Send whose payment nonce the chain shows consumed sends its waiting change and ends; nothing stays held', async () => {
       const main = (await alice.getReceiveAddress()).raw
       const identity = alice.identity.address.raw
-      await (await dev.sendTransaction({ to: main, value: 5n * 10n ** 16n })).wait()
-      await (await dev.sendTransaction({ to: identity, value: 5n * 10n ** 16n })).wait()
+      await (
+        await dev.sendTransaction({ to: main, value: 5n * 10n ** 16n })
+      ).wait()
+      await (
+        await dev.sendTransaction({ to: identity, value: 5n * 10n ** 16n })
+      ).wait()
       for (let i = 0; i < 5; i++) await mine()
       const recipient = Wallet.createRandom().address
       const value = 6n * 10n ** 16n
       // More than either coin holds: both are gathered into a fresh account, which pays, then
       // sends its residual to change accounts, each change transfer after the one before it.
-      const started = await alice
-        .sendLegacy!({ recipient: { raw: recipient }, value })
-        .catch((error: unknown) => error)
+      const started = await alice.sendLegacy!({
+        recipient: { raw: recipient },
+        value,
+      }).catch((error: unknown) => error)
       expect(started).toBeInstanceOf(LegacyTransactionSetPendingError)
-      const operationId = (started as LegacyTransactionSetPendingError).operation.operationId
+      const operationId = (started as LegacyTransactionSetPendingError)
+        .operation.operationId
       const row = async () => (await alice.readNativeOperation!(operationId))!
       const first = await row()
-      const payment = first.members.find(m => m.transactionSet?.role === 'payment')!
+      const payment = first.members.find(
+        m => m.transactionSet?.role === 'payment',
+      )!
       const payer = payment.source.address.toLowerCase()
       const changes = first.members.filter(
-        m => m.transactionSet?.role === 'change' && m.source.address.toLowerCase() === payer,
+        m =>
+          m.transactionSet?.role === 'change' &&
+          m.source.address.toLowerCase() === payer,
       )
       expect(changes.length).toBeGreaterThan(0)
-      expect(changes.every(m => m.transactionSet?.predecessorWaitBlocks !== undefined)).toBe(true)
+      expect(
+        changes.every(
+          m => m.transactionSet?.predecessorWaitBlocks !== undefined,
+        ),
+      ).toBe(true)
       // The payment goes out once its funding has matured. The node then loses it and the
       // account's nonce 0 is taken anyway: what a node that has pruned the mined payment shows
       // (the nonce consumed, the wallet's transaction unknown). Here the same transfer signed
@@ -993,12 +1083,23 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       // the payment would have left it, which is what the change after it was signed against.
       const key = evmWalletInternals(alice).coinList!.get(payer, 0)!.privateKey
       await automine(false)
-      for (let pass = 0; pass < 40 && !(await row()).members.find(m => m.transactionSet?.role === 'payment')!.exposed; pass++) {
+      for (
+        let pass = 0;
+        pass < 40 &&
+        !(await row()).members.find(m => m.transactionSet?.role === 'payment')!
+          .exposed;
+        pass++
+      ) {
         await mine()
         await alice.resumeLegacySend!(operationId).catch(() => undefined)
       }
-      expect((await row()).members.find(m => m.transactionSet?.role === 'payment')!.exposed).toBe(true)
-      await chain.send('anvil_dropTransaction', [payment.signed!.transactionHash])
+      expect(
+        (await row()).members.find(m => m.transactionSet?.role === 'payment')!
+          .exposed,
+      ).toBe(true)
+      await chain.send('anvil_dropTransaction', [
+        payment.signed!.transactionHash,
+      ])
       const planned = Transaction.from(payment.signed!.rawTransaction)
       const price = (planned.gasPrice ?? planned.maxFeePerGas)!
       const foreign = await new Wallet(key, chain).sendTransaction({
@@ -1012,26 +1113,42 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       await mine()
       await automine(true)
       expect((await chain.getTransactionReceipt(foreign.hash))?.status).toBe(1)
-      expect(await chain.getTransaction(payment.signed!.transactionHash)).toBeNull()
+      expect(
+        await chain.getTransaction(payment.signed!.transactionHash),
+      ).toBeNull()
       let outcome: unknown
       let final = await row()
       for (let pass = 0; pass < 60; pass++) {
         await mine()
-        outcome = await alice.resumeLegacySend!(operationId).catch((error: unknown) => error)
+        outcome = await alice.resumeLegacySend!(operationId).catch(
+          (error: unknown) => error,
+        )
         final = await row()
         if (
           final.members.every(
-            m => m.observation.state === 'included-success' || nativeMemberSuperseded(m),
+            m =>
+              m.observation.state === 'included-success' ||
+              nativeMemberSuperseded(m),
           ) &&
-          !alice.getNativeOperations!().some(r => r.operationId === operationId && r.members.some(m => !m.transactionSet?.inventoryApplied))
+          !alice.getNativeOperations!().some(
+            r =>
+              r.operationId === operationId &&
+              r.members.some(m => !m.transactionSet?.inventoryApplied),
+          )
         )
           break
       }
       // The payment is final (its nonce taken), and its change went out with the original bytes.
       expect(outcome).toBeInstanceOf(LegacyTransactionSetFailedError)
-      expect(nativeMemberSuperseded(final.members.find(m => m.transactionSet?.role === 'payment')!)).toBe(true)
+      expect(
+        nativeMemberSuperseded(
+          final.members.find(m => m.transactionSet?.role === 'payment')!,
+        ),
+      ).toBe(true)
       for (const change of changes) {
-        const receipt = await chain.getTransactionReceipt(change.signed!.transactionHash)
+        const receipt = await chain.getTransactionReceipt(
+          change.signed!.transactionHash,
+        )
         expect(receipt?.status).toBe(1)
       }
       expect(summarizeEvmNativeOperation(final).payment).toBe('superseded')
@@ -1039,11 +1156,15 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
       expect(
         evmWalletInternals(alice)
           .coinList!.all()
-          .filter(c => c.state === 'pending_receipt' || c.state === 'spend_pending'),
+          .filter(
+            c => c.state === 'pending_receipt' || c.state === 'spend_pending',
+          ),
       ).toEqual([])
       // What the paying account had left is in the wallet's change accounts, spendable.
       for (let i = 0; i < 5; i++) await mine()
-      const max = await alice.estimateLegacyMax!({ recipient: { raw: recipient } })
+      const max = await alice.estimateLegacyMax!({
+        recipient: { raw: recipient },
+      })
       expect(max.value + max.totalFee).toBe(await balances(coinAccounts()))
     })
   })

@@ -310,8 +310,8 @@ describe('retained canonical native History dates', () => {
         typeof value === 'bigint'
           ? value.toString()
           : value instanceof Map
-          ? [...value]
-          : value,
+            ? [...value]
+            : value,
       )
     const before = snapshot()
     const baseline = native({ ...input, noted: [] })

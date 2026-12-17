@@ -276,7 +276,10 @@ export function shouldTriggerBlindWakeup(
   const minWei = BigInt(
     (policy.min_notification_value_wei || '0').trim() || '0',
   )
-  const minAvu = Math.max(0, Math.floor(policy.min_notification_avu_micros || 0))
+  const minAvu = Math.max(
+    0,
+    Math.floor(policy.min_notification_avu_micros || 0),
+  )
 
   if (minWei === 0n && minAvu === 0) {
     return wei > 0n || stampValueAvuMicros > 0
@@ -311,7 +314,7 @@ export function buildMailboxNotificationPolicy(options?: {
     min_notification_value_wei: minWei,
     min_notification_avu_micros: avuMicros,
     allow_contact_bypass: options?.allowContactBypass ?? true,
-    contact_wakeup_tokens: (options?.contactWakeupTokens ?? []).map((t) =>
+    contact_wakeup_tokens: (options?.contactWakeupTokens ?? []).map(t =>
       t.trim().replace(/^0x/i, '').toLowerCase(),
     ),
     ...(options?.pushSubscriptions !== undefined
@@ -353,8 +356,7 @@ export function parseNotificationPolicyChallenge(
   body: unknown,
 ): NotificationPolicyChallenge | null {
   const challenge = (body as { challenge?: unknown } | null)?.challenge as
-    | Record<string, unknown>
-    | undefined
+    Record<string, unknown> | undefined
   if (!challenge || typeof challenge !== 'object') {
     return null
   }
@@ -718,9 +720,7 @@ export async function fetchRelayVapidPublicKey(
     return null
   }
   const base = normalizeRelayUrl(relayBaseUrl)
-  for (const path of [
-    '/api/v1/push/vapid-public-key',
-  ]) {
+  for (const path of ['/api/v1/push/vapid-public-key']) {
     try {
       const response = await fetchImpl(`${base}${path}`, {
         method: 'GET',

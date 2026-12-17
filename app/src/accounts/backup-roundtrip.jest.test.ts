@@ -2,12 +2,8 @@
  * Account backup round trip with nothing under test mocked. See ./testing/device for what is real
  * (session, custody, vault, ceremony, recovery) and the three stand-ins outside backup/restore.
  */
-import {
-  createLongBchChecksum,
-  GF32_ALPHABET,
-  splitCodex32,
-} from '@frank/codex32'
-import { DOMAIN_PURPOSES, BIP39_DERIVATION } from '@frank/domain-roots'
+import { createLongBchChecksum, GF32_ALPHABET } from '@frank/codex32'
+import { BIP39_DERIVATION } from '@frank/domain-roots'
 import {
   exportRecoveryShares,
   recoverAccountBackupShares,
@@ -179,7 +175,7 @@ test('historical recovery derives every existing family address locally from its
   await stageBip39Recovery(session, phrase)
   await activate(session)
   // The user-visible address call failed before this correction, before any indexer access.
-  const ecashAddress = await session.getChainAddress('ecash')
+  await session.getChainAddress('ecash')
   const material = await session.getActiveFamilyMaterial('ecash-bch-wallet')
   expect('seed' in material).toBe(true)
   if (!('seed' in material))

@@ -95,7 +95,9 @@ describe('tradePreview formatting and approval rendering', () => {
       },
     ).catch(() => undefined)
 
-    const summaryEl = root.querySelector('[data-testid="connect-trade-summary"]')
+    const summaryEl = root.querySelector(
+      '[data-testid="connect-trade-summary"]',
+    )
     expect(summaryEl?.textContent).toContain(
       'Buy YES @ 41¢ · Pay 100 XPI → Win 243.90 XPI if YES · Resolves Oct 31 via Oracle X',
     )

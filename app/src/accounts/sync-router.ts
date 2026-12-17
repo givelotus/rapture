@@ -23,12 +23,12 @@ export class AppMultiChainWalletResolver implements MultiChainWalletResolver {
       (chainIdentifier.startsWith('monad') || chainIdentifier.startsWith('evm')
         ? 'evm'
         : chainIdentifier.startsWith('xec') ||
-          chainIdentifier.startsWith('ecash') ||
-          chainIdentifier === 'lotus'
-        ? 'bitcoin'
-        : chainIdentifier.startsWith('solana')
-        ? 'solana'
-        : undefined)
+            chainIdentifier.startsWith('ecash') ||
+            chainIdentifier === 'lotus'
+          ? 'bitcoin'
+          : chainIdentifier.startsWith('solana')
+            ? 'solana'
+            : undefined)
 
     switch (family) {
       case 'evm': {

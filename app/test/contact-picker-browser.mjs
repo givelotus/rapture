@@ -16,8 +16,9 @@ import {
   compileStyle,
 } from '@vue/compiler-sfc'
 const require = createRequire(import.meta.url)
-const { chromium } = require(process.env.CONTACT_PICKER_PLAYWRIGHT ||
-  'playwright')
+const { chromium } = require(
+  process.env.CONTACT_PICKER_PLAYWRIGHT || 'playwright',
+)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const reference = process.argv
   .find(arg => arg.startsWith('--source-ref='))
@@ -143,7 +144,9 @@ try {
   )
   await page.keyboard.press('Enter')
   await page.locator('.contact-book-card').waitFor({ state: 'detached' })
-  assert.deepEqual(await page.evaluate(() => selected), ['address-0'])
+  assert.deepEqual(await page.evaluate(() => globalThis.selected), [
+    'address-0',
+  ])
   assert.equal(
     await page.locator('#opener').evaluate(el => el === document.activeElement),
     true,
@@ -160,7 +163,7 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.contact-book-card').waitFor({ state: 'detached' })
   assert.deepEqual(
-    await page.evaluate(() => selected),
+    await page.evaluate(() => globalThis.selected),
     ['address-0', 'address-0'],
     'arrows and Enter select the highlighted contact',
   )
@@ -185,7 +188,7 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.q-menu').waitFor()
   assert.deepEqual(
-    await page.evaluate(() => selected),
+    await page.evaluate(() => globalThis.selected),
     ['address-0', 'address-0'],
     'menu keyboard activation does not select a contact',
   )
@@ -203,7 +206,7 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.contact-book-card').waitFor({ state: 'detached' })
   assert.deepEqual(
-    await page.evaluate(() => selected),
+    await page.evaluate(() => globalThis.selected),
     ['address-0', 'address-0'],
     'closing with Enter does not select a contact',
   )

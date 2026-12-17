@@ -24,7 +24,11 @@ import { selectStampAccounts } from './evm-stamp-account-selection'
 import { evmPaymentFloorWei } from './chain/payment-floor'
 import { EVM_FAILURE_CONFIRMATIONS } from './chain/evm-settlement'
 import { resignedTransaction } from './chain/evm-refused-resign'
-import { nextCoinWaits, readSpendRuleHead, receiptFee } from './chain/evm-spend-rule'
+import {
+  nextCoinWaits,
+  readSpendRuleHead,
+  receiptFee,
+} from './chain/evm-spend-rule'
 import {
   InsufficientStampFundsError,
   type EvmSubAccountPool as MonadSubAccountPool,
@@ -197,7 +201,6 @@ export async function waitForSpendSpacing(
   }
 }
 
-
 export interface EvmStampPayerConfig {
   pool: MonadSubAccountPool
   /** The wallet's coins. Every payment is selected from here. */
@@ -244,7 +247,10 @@ export class EvmStampPayer {
 
   /** A read of the chain on behalf of a payment: its failure marks the chain unreachable and
    * is reported as such; nothing was signed. */
-  private async read<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  private async read<T>(
+    task: () => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     if (signal?.aborted) throw new ChainWaitCancelledError()
     let cancel: (() => void) | undefined
     try {
@@ -416,8 +422,7 @@ export class EvmStampPayer {
       .getFeeData()
       .then(data => {
         let value: StampFee
-        const chargedPerGas =
-          data.gasPrice ?? data.maxFeePerGas ?? undefined
+        const chargedPerGas = data.gasPrice ?? data.maxFeePerGas ?? undefined
         if (chargedPerGas === undefined)
           throw new Error('The chain returned no fee to pay a stamp with')
         if (data.maxFeePerGas != null)
@@ -445,18 +450,23 @@ export class EvmStampPayer {
    * short cache; never a constant.
    */
   async minimumPaymentWei(): Promise<bigint> {
-    return evmPaymentFloorWei((await this.read(() => this.currentFee())).chargedPerGas)
+    return evmPaymentFloorWei(
+      (await this.read(() => this.currentFee())).chargedPerGas,
+    )
   }
 
   /** Snapshot of what the wallet's coins can pay, without taking anything, signing or waiting.
    * Coins held by an operation, or not spendable yet, are not counted. Exclusions let a host
    * account for an unsigned financial plan before it reserves its source. */
-  async quote(input: {
-    stampValueWei: bigint
-    excludedAddresses?: readonly string[]
-    /** A composed consumer's transaction-count admission limit. */
-    maxPayments?: number
-  }, readAll = false): Promise<StampAffordabilityQuote> {
+  async quote(
+    input: {
+      stampValueWei: bigint
+      excludedAddresses?: readonly string[]
+      /** A composed consumer's transaction-count admission limit. */
+      maxPayments?: number
+    },
+    readAll = false,
+  ): Promise<StampAffordabilityQuote> {
     if (
       typeof input.stampValueWei !== 'bigint' ||
       input.stampValueWei < 0n ||
@@ -602,7 +612,8 @@ export class EvmStampPayer {
         this.eligible(coin, allowed, seen) &&
         this.spendableNow(coin, head, input.stampValueWei, feeReserveWei) &&
         // A coin that cannot carry a part at the payment floor is never one of the parts.
-        (input.allowBelowFee === true || coin.valueWei - feeReserveWei >= smallest)
+        (input.allowBelowFee === true ||
+          coin.valueWei - feeReserveWei >= smallest)
       const selectFrom = (
         filter: (coin: EvmListCoin) => boolean,
         maxCoins: number,
@@ -631,19 +642,22 @@ export class EvmStampPayer {
         selectFrom(usable, MAX_PARTS)
       if (parts !== undefined) {
         // Synchronous with the selection: the pool's claims say the same to its other spenders.
-        const accounts: ClaimedStampCoin[] = parts.map(({ coin, paymentValueWei }) => {
-          const source = stampSourceOf(coin.origin)
-          const index = source === 'pool' ? this.indexOf(coin.account) : undefined
-          if (index !== undefined) pool.restoreClaim(input.holder, [index])
-          else pool.restoreAccountClaim(input.holder, coin.account)
-          return {
-            source,
-            ...(index === undefined ? {} : { index }),
-            address: coin.account,
-            nonce: coin.nonce,
-            paymentValueWei,
-          }
-        })
+        const accounts: ClaimedStampCoin[] = parts.map(
+          ({ coin, paymentValueWei }) => {
+            const source = stampSourceOf(coin.origin)
+            const index =
+              source === 'pool' ? this.indexOf(coin.account) : undefined
+            if (index !== undefined) pool.restoreClaim(input.holder, [index])
+            else pool.restoreAccountClaim(input.holder, coin.account)
+            return {
+              source,
+              ...(index === undefined ? {} : { index }),
+              address: coin.account,
+              nonce: coin.nonce,
+              paymentValueWei,
+            }
+          },
+        )
         if (accounts.some(account => account.source === 'pool'))
           this.config.onPoolCoinsClaimed?.()
         return { holder: input.holder, fee, accounts }
@@ -661,7 +675,9 @@ export class EvmStampPayer {
         coin.valueWei > feeReserveWei ? coin.valueWei - feeReserveWei : 0n
       const sum = (list: readonly EvmListCoin[]) =>
         list.reduce((total, coin) => total + capacity(coin), 0n)
-      const all = coins.all().filter(coin => coin.origin !== 'legacy-subaccount')
+      const all = coins
+        .all()
+        .filter(coin => coin.origin !== 'legacy-subaccount')
       const ready = all.filter(
         coin =>
           free(coin) &&
@@ -676,11 +692,13 @@ export class EvmStampPayer {
       // coin once the chain shows that spend. A sub-account is spent once (its first nonce):
       // nothing comes back to wait for.
       const comesBack = (coin: EvmListCoin) =>
-        coin.origin !== 'deterministic' && coin.origin !== 'legacy-subaccount' &&
+        coin.origin !== 'deterministic' &&
+        coin.origin !== 'legacy-subaccount' &&
         allowed(stampSourceOf(coin.origin))
       const heldByOthers = all.filter(
         coin =>
-          (coin.state === 'spend_pending' || coin.state === 'pending_receipt') &&
+          (coin.state === 'spend_pending' ||
+            coin.state === 'pending_receipt') &&
           coin.holder !== input.holder &&
           comesBack(coin),
       )
@@ -700,7 +718,9 @@ export class EvmStampPayer {
       // the payment floor, or it needs more coins than one payment set carries); waiting
       // changes none of that.
       const nothingComing =
-        notYet.length === 0 && heldByOthers.length === 0 && claimedOutside.length === 0
+        notYet.length === 0 &&
+        heldByOthers.length === 0 &&
+        claimedOutside.length === 0
       if (could < input.stampValueWei || nothingComing) {
         // Coins of accounts the list must read again before offering them: another spender of
         // the account (a funding pass, a native send) has just let it go, and its last transfer
@@ -725,7 +745,8 @@ export class EvmStampPayer {
             await this.untilChanged(input.signal)
           continue
         }
-        if (seen.held && this.config.heldRefusal) throw this.config.heldRefusal()
+        if (seen.held && this.config.heldRefusal)
+          throw this.config.heldRefusal()
         throw new InsufficientStampFundsError(
           `No funds cover a stamp of ${input.stampValueWei} wei plus its fee of up to ${feeReserveWei} wei`,
         )
@@ -773,7 +794,10 @@ export class EvmStampPayer {
             : pool.accountClaimedBy(coin.account)
         const comingBack = after.filter(coin => {
           if (!comesBack(coin)) return false
-          if (coin.state === 'spend_pending' || coin.state === 'pending_receipt')
+          if (
+            coin.state === 'spend_pending' ||
+            coin.state === 'pending_receipt'
+          )
             return coin.holder !== input.holder && !blocked.has(coin.holder!)
           if (coin.state !== 'unspent' || free(coin)) return false
           const by = claimant(coin)
@@ -948,7 +972,10 @@ export class EvmStampPayer {
       else pool.releaseClaim(holder, [payment.index])
     await coins.releaseUnexposed(
       holder,
-      refused.map(({ payment, nonce }) => ({ account: payment.address, nonce })),
+      refused.map(({ payment, nonce }) => ({
+        account: payment.address,
+        nonce,
+      })),
     )
   }
 
@@ -961,7 +988,10 @@ export class EvmStampPayer {
    */
   async restore(
     holder: string,
-    payments: readonly Pick<StampPayment, 'source' | 'index' | 'address' | 'rawTx'>[],
+    payments: readonly Pick<
+      StampPayment,
+      'source' | 'index' | 'address' | 'rawTx'
+    >[],
   ): Promise<string[]> {
     const { pool, coins } = this.config
     const contested: string[] = []
@@ -978,7 +1008,8 @@ export class EvmStampPayer {
       // Named by a stored message whatever happens below: `finishRestore` never frees it.
       this.restored.add(`${account}:${tx.nonce}`)
       try {
-        if (payment.index !== undefined) pool.restoreClaim(holder, [payment.index])
+        if (payment.index !== undefined)
+          pool.restoreClaim(holder, [payment.index])
         else pool.restoreAccountClaim(holder, account)
       } catch {
         // Another stored message holds this account: it keeps it; the chain decides both.
@@ -1075,7 +1106,8 @@ export class EvmStampPayer {
         if (
           block?.hash !== receipt.blockHash ||
           head - receipt.blockNumber + 1 < EVM_FAILURE_CONFIRMATIONS
-        ) return { state: 'pending', where: 'included' }
+        )
+          return { state: 'pending', where: 'included' }
       }
       return {
         state: 'included',
@@ -1141,7 +1173,9 @@ export class EvmStampPayer {
         // Mined by the newest block at the latest. Not the watcher's head: on Monad that is the
         // finalized block, which may be below the block it was mined in, and the quiet window
         // counted from it would end too early.
-        const newest = await this.read(() => this.config.provider.getBlockNumber())
+        const newest = await this.read(() =>
+          this.config.provider.getBlockNumber(),
+        )
         await coins.recordMined(coin, {
           block: Math.max(newest, this.watcher.latest() ?? 0),
         })
@@ -1171,7 +1205,10 @@ export class EvmStampPayer {
           // not show: counted as fresh money, a wait and never an early spend.
           const fee = await this.config.provider
             .getTransactionReceipt(tx.hash!)
-            .then(receipt => receiptFee(receipt), () => undefined)
+            .then(
+              receipt => receiptFee(receipt),
+              () => undefined,
+            )
           await coins.recordMined(coin, {
             block: included,
             successor: {
@@ -1236,7 +1273,9 @@ export class EvmStampPayer {
       pool.releaseAccountClaim(holder, payment.address)
     else pool.releaseClaim(holder, [payment.index])
     if (payment.nonce !== undefined)
-      coins.abandon(holder, [{ account: payment.address, nonce: payment.nonce }])
+      coins.abandon(holder, [
+        { account: payment.address, nonce: payment.nonce },
+      ])
   }
 }
 

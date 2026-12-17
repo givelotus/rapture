@@ -1,6 +1,4 @@
-import {
-  TYPE_TOPIC_POST,
-} from '../src/constants'
+import { TYPE_TOPIC_POST } from '../src/constants'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import {
   encodeForumPost,
@@ -35,7 +33,8 @@ describe('signed topic post author verification', () => {
       entries,
     })
     const parsedUnsigned = validateFrame(unsignedFrame, defaultContext())
-    if (parsedUnsigned.kind !== 'parsed') throw new Error('parse unsigned failed')
+    if (parsedUnsigned.kind !== 'parsed')
+      throw new Error('parse unsigned failed')
     const typedUnsigned = parsedUnsigned.typed as any
 
     const digest = topicPostSignatureDigest(
@@ -110,7 +109,12 @@ describe('signed topic post author verification', () => {
 
   it('rejects tampered parentHash', () => {
     const parent = new Uint8Array(32).fill(0xaa)
-    const { signedFrame } = signPost('general', 'monad-testnet', 'reply', parent)
+    const { signedFrame } = signPost(
+      'general',
+      'monad-testnet',
+      'reply',
+      parent,
+    )
     const parsed = validateFrame(signedFrame, defaultContext())
     if (parsed.kind !== 'parsed') return
 

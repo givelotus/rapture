@@ -51,10 +51,7 @@ export type EvmCoinListOrigin =
   | 'legacy-subaccount'
 
 export type EvmCoinListState =
-  | 'unspent'
-  | 'spend_pending'
-  | 'pending_receipt'
-  | 'spent'
+  'unspent' | 'spend_pending' | 'pending_receipt' | 'spent'
 
 export interface EvmListCoin {
   /** Lower-case 0x address. */
@@ -188,7 +185,8 @@ function fromStored(row: StoredEvmListCoin): EvmListCoin {
     !['unspent', 'pending_receipt', 'spent'].includes(row.state) ||
     (row.state === 'pending_receipt' && row.spendingTx === undefined) ||
     (row.lastSpentInBlock !== undefined &&
-      (!Number.isSafeInteger(row.lastSpentInBlock) || row.lastSpentInBlock < 0)) ||
+      (!Number.isSafeInteger(row.lastSpentInBlock) ||
+        row.lastSpentInBlock < 0)) ||
     (row.listedInBlock !== undefined &&
       (!Number.isSafeInteger(row.listedInBlock) || row.listedInBlock < 0)) ||
     (row.fundsVisibleFromBlock !== undefined &&
@@ -268,9 +266,13 @@ export class EvmCoinList {
    * yielding; shared selection checks that claim in the reciprocal direction. */
   isAccountReserved(account: string): boolean {
     const key = account.toLowerCase()
-    return !this.accountSelectable(key) || this.all().some(coin =>
-      coin.account === key &&
-      (coin.state === 'spend_pending' || coin.state === 'pending_receipt'),
+    return (
+      !this.accountSelectable(key) ||
+      this.all().some(
+        coin =>
+          coin.account === key &&
+          (coin.state === 'spend_pending' || coin.state === 'pending_receipt'),
+      )
     )
   }
 
@@ -278,7 +280,10 @@ export class EvmCoinList {
   unspentTotal(filter?: (coin: EvmListCoin) => boolean): bigint {
     const behind = this.behind()
     return this.all()
-      .filter(coin => coin.state === 'unspent' && !behind(coin) && (filter?.(coin) ?? true))
+      .filter(
+        coin =>
+          coin.state === 'unspent' && !behind(coin) && (filter?.(coin) ?? true),
+      )
       .reduce((sum, coin) => sum + coin.valueWei, 0n)
   }
 
@@ -288,7 +293,8 @@ export class EvmCoinList {
   liveUnspent(): EvmListCoin[] {
     const behind = this.behind()
     return this.all().filter(
-      coin => coin.state === 'unspent' && !behind(coin) && coin.after === undefined,
+      coin =>
+        coin.state === 'unspent' && !behind(coin) && coin.after === undefined,
     )
   }
 
@@ -532,7 +538,10 @@ export class EvmCoinList {
   private behind(): (coin: EvmListCoin) => boolean {
     const latest = new Map<string, number>()
     for (const coin of this.coinsByKey.values())
-      if (coin.after === undefined && coin.nonce > (latest.get(coin.account) ?? -1))
+      if (
+        coin.after === undefined &&
+        coin.nonce > (latest.get(coin.account) ?? -1)
+      )
         latest.set(coin.account, coin.nonce)
     return coin => coin.nonce < (latest.get(coin.account) ?? -1)
   }
@@ -560,7 +569,9 @@ export class EvmCoinList {
   }
 
   /** Selection and ownership change form one synchronous section; no provider work occurs. */
-  reserveTransactionSetSources(params: TransactionSetSelection): CoinPart[] | undefined {
+  reserveTransactionSetSources(
+    params: TransactionSetSelection,
+  ): CoinPart[] | undefined {
     const picked = this.planTransactionSetSources(params)
     if (!picked) return undefined
     const reserved = picked.map(part => {
@@ -579,17 +590,34 @@ export class EvmCoinList {
   /** The candidates selection walks, in its order (operation-private outputs first, then by
    * origin, change index and value). Read only. */
   transactionSetCandidates(
-    params: Pick<TransactionSetSelection, 'ownedCandidates' | 'holder' | 'head' | 'sourceOrder' | 'canSelect'>,
+    params: Pick<
+      TransactionSetSelection,
+      'ownedCandidates' | 'holder' | 'head' | 'sourceOrder' | 'canSelect'
+    >,
   ): EvmListCoin[] {
     const rank = new Map(
       params.sourceOrder.map((origin, index) => [origin, index]),
     )
     const privateCandidates = (params.ownedCandidates ?? []).filter(coin => {
-      const target = coin.changeIndex === undefined ? undefined : this.changeTargets.get(coin.changeIndex)
-      if (!target || target.operationId !== params.holder || target.account !== coin.account || coin.holder !== params.holder || !coin.after || coin.nonce !== 0)
+      const target =
+        coin.changeIndex === undefined
+          ? undefined
+          : this.changeTargets.get(coin.changeIndex)
+      if (
+        !target ||
+        target.operationId !== params.holder ||
+        target.account !== coin.account ||
+        coin.holder !== params.holder ||
+        !coin.after ||
+        coin.nonce !== 0
+      )
         throw new EvmCoinListError('Invalid operation-private source')
       const existing = this.get(coin.account, coin.nonce)
-      return !existing || (existing.state === 'unspent' && (!existing.holder || existing.holder === params.holder))
+      return (
+        !existing ||
+        (existing.state === 'unspent' &&
+          (!existing.holder || existing.holder === params.holder))
+      )
     })
     const privateAccounts = new Set(privateCandidates.map(coin => coin.account))
     const free = [
@@ -600,7 +628,8 @@ export class EvmCoinList {
     ]
     free.sort(
       (a, b) =>
-        Number(privateAccounts.has(b.account)) - Number(privateAccounts.has(a.account)) ||
+        Number(privateAccounts.has(b.account)) -
+          Number(privateAccounts.has(a.account)) ||
         rank.get(a.origin)! - rank.get(b.origin)! ||
         (a.origin === 'change' && b.origin === 'change'
           ? (a.changeIndex ?? Number.MAX_SAFE_INTEGER) -
@@ -613,7 +642,9 @@ export class EvmCoinList {
 
   /** What `reserveTransactionSetSources` would take, without taking it: the same pass, read
    * only. A quote and the construction that follows it make one decision, not two. */
-  planTransactionSetSources(params: TransactionSetSelection): CoinPart[] | undefined {
+  planTransactionSetSources(
+    params: TransactionSetSelection,
+  ): CoinPart[] | undefined {
     if (
       params.amountWei < 0n ||
       (typeof params.feeWei === 'bigint' && params.feeWei <= 0n)
@@ -623,21 +654,28 @@ export class EvmCoinList {
     const minimum = params.minimumPaymentWei ?? 0n
     if (minimum < 0n) throw new EvmCoinListError('Invalid minimum payment')
     if (params.amountWei < minimum) return undefined
-    const maxCoins = Math.min(free.length, params.maxCoins ?? free.length,
-      minimum > 0n ? Number(params.amountWei / minimum) : free.length)
+    const maxCoins = Math.min(
+      free.length,
+      params.maxCoins ?? free.length,
+      minimum > 0n ? Number(params.amountWei / minimum) : free.length,
+    )
     const fees = new Map<number, bigint>()
     const capacities = new Map<EvmListCoin, Map<number, bigint>>()
     const capacityAt = (coin: EvmListCoin, paymentIndex: number): bigint => {
       let fee = fees.get(paymentIndex)
       if (fee === undefined) {
-        fee = typeof params.feeWei === 'bigint' ? params.feeWei : params.feeWei(paymentIndex)
+        fee =
+          typeof params.feeWei === 'bigint'
+            ? params.feeWei
+            : params.feeWei(paymentIndex)
         if (fee <= 0n) throw new EvmCoinListError('Invalid per-payment fee')
         fees.set(paymentIndex, fee)
       }
       const cached = capacities.get(coin)?.get(paymentIndex)
       if (cached !== undefined) return cached
       const available = coin.valueWei - fee
-      const capacity = available < 0n ? -1n : params.capacityWei?.(coin, fee) ?? available
+      const capacity =
+        available < 0n ? -1n : (params.capacityWei?.(coin, fee) ?? available)
       if (available >= 0n && (capacity < 0n || capacity > available))
         throw new EvmCoinListError('Invalid source capacity')
       const byIndex = capacities.get(coin) ?? new Map<number, bigint>()
@@ -645,10 +683,11 @@ export class EvmCoinList {
       capacities.set(coin, byIndex)
       return capacity
     }
-    const eligible = (capacity: bigint) => capacity >= minimum &&
-      (capacity > 0n || params.amountWei === 0n)
+    const eligible = (capacity: bigint) =>
+      capacity >= minimum && (capacity > 0n || params.amountWei === 0n)
     let remaining = params.amountWei
-    const picked: CoinPart[] = [], accounts = new Set<string>()
+    const picked: CoinPart[] = [],
+      accounts = new Set<string>()
     for (const coin of free) {
       if (picked.length >= maxCoins) break
       if (accounts.has(coin.account)) continue
@@ -672,12 +711,16 @@ export class EvmCoinList {
         unique.add(coin.account)
         return true
       })
-      const suffix: bigint[][] = Array.from({ length: candidates.length + 1 },
-        () => Array<bigint>(maxCoins + 1).fill(0n))
+      const suffix: bigint[][] = Array.from(
+        { length: candidates.length + 1 },
+        () => Array<bigint>(maxCoins + 1).fill(0n),
+      )
       for (let offset = candidates.length - 1; offset >= 0; offset--)
         for (let index = maxCoins - 1; index >= 0; index--) {
           const capacity = capacityAt(candidates[offset]!, index)
-          const take = eligible(capacity) ? capacity + suffix[offset + 1]![index + 1]! : 0n
+          const take = eligible(capacity)
+            ? capacity + suffix[offset + 1]![index + 1]!
+            : 0n
           const skip = suffix[offset + 1]![index]!
           suffix[offset]![index] = take > skip ? take : skip
         }
@@ -687,7 +730,11 @@ export class EvmCoinList {
       for (const [offset, coin] of candidates.entries()) {
         if (picked.length >= maxCoins || remaining === 0n) break
         const capacity = capacityAt(coin, picked.length)
-        if (!eligible(capacity) || capacity + suffix[offset + 1]![picked.length + 1]! < remaining) continue
+        if (
+          !eligible(capacity) ||
+          capacity + suffix[offset + 1]![picked.length + 1]! < remaining
+        )
+          continue
         const paymentValueWei = capacity < remaining ? capacity : remaining
         picked.push({ coin, paymentValueWei })
         remaining -= paymentValueWei
@@ -700,9 +747,13 @@ export class EvmCoinList {
     if (last.paymentValueWei < minimum) {
       let deficit = minimum - last.paymentValueWei
       for (let index = picked.length - 2; index >= 0 && deficit > 0n; index--) {
-        const part = picked[index]!, surplus = part.paymentValueWei - minimum
+        const part = picked[index]!,
+          surplus = part.paymentValueWei - minimum
         const moved = surplus < deficit ? surplus : deficit
-        picked[index] = { ...part, paymentValueWei: part.paymentValueWei - moved }
+        picked[index] = {
+          ...part,
+          paymentValueWei: part.paymentValueWei - moved,
+        }
         deficit -= moved
       }
       if (deficit > 0n) return undefined
@@ -716,13 +767,21 @@ export class EvmCoinList {
     string,
     Promise<PreparedEvmTransactionSet>
   >()
-  runTransactionSetExclusive<T>(operationId: string, task: () => Promise<T>): Promise<T> {
-    const previous = this.transactionSetTails.get(operationId) ?? Promise.resolve()
+  runTransactionSetExclusive<T>(
+    operationId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const previous =
+      this.transactionSetTails.get(operationId) ?? Promise.resolve()
     const result = previous.then(task)
-    const tail = result.then(() => undefined, () => undefined)
+    const tail = result.then(
+      () => undefined,
+      () => undefined,
+    )
     this.transactionSetTails.set(operationId, tail)
     void tail.then(() => {
-      if (this.transactionSetTails.get(operationId) === tail) this.transactionSetTails.delete(operationId)
+      if (this.transactionSetTails.get(operationId) === tail)
+        this.transactionSetTails.delete(operationId)
     })
     return result
   }
@@ -782,7 +841,10 @@ export class EvmCoinList {
     for (const coin of this.coinsByKey.values())
       // A merge target's index is derived in the branch's reserved upper half, never allocated
       // (`evm-merge-targets.ts`).
-      if (coin.changeIndex !== undefined && !isMergeTargetIndex(coin.changeIndex))
+      if (
+        coin.changeIndex !== undefined &&
+        !isMergeTargetIndex(coin.changeIndex)
+      )
         index = Math.max(index, coin.changeIndex + 1)
     for (const reserved of this.changeTargets.keys())
       index = Math.max(index, reserved + 1)
@@ -951,11 +1013,15 @@ export class EvmCoinList {
     selected: readonly { account: string; nonce: number }[],
     originals: readonly EvmListCoin[],
   ): void {
-    const prior = new Map(originals.map(coin => [coinKey(coin.account, coin.nonce), coin]))
+    const prior = new Map(
+      originals.map(coin => [coinKey(coin.account, coin.nonce), coin]),
+    )
     let changed = false
     for (const source of selected) {
-      const key = coinKey(source.account, source.nonce), current = this.coinsByKey.get(key)
-      if (current?.holder !== holder || current.state !== 'spend_pending') continue
+      const key = coinKey(source.account, source.nonce),
+        current = this.coinsByKey.get(key)
+      if (current?.holder !== holder || current.state !== 'spend_pending')
+        continue
       const original = prior.get(key)
       if (original) this.coinsByKey.set(key, original)
       else this.coinsByKey.delete(key)
@@ -1087,7 +1153,10 @@ export class EvmCoinList {
               : { spendableFromBlock: outcome.successor.spendableFromBlock }),
             ...(outcome.successor.fundsVisibleFromBlock === undefined
               ? {}
-              : { fundsVisibleFromBlock: outcome.successor.fundsVisibleFromBlock }),
+              : {
+                  fundsVisibleFromBlock:
+                    outcome.successor.fundsVisibleFromBlock,
+                }),
             listedInBlock: outcome.block,
           }
         : undefined
@@ -1174,8 +1243,13 @@ export class EvmCoinList {
   /** A cancelled journal proves these transitions never happened. Restore only external
    * inputs, never signed successors or operation-private destinations. No persistence here:
    * reopen reconstructs this derived view before any caller can select from it. */
-  restoreTransactionSetCancellation(holder: string, originals: readonly EvmListCoin[]): void {
-    const originalByAccount = new Map(originals.map(coin => [coin.account, coin]))
+  restoreTransactionSetCancellation(
+    holder: string,
+    originals: readonly EvmListCoin[],
+  ): void {
+    const originalByAccount = new Map(
+      originals.map(coin => [coin.account, coin]),
+    )
     const affected = new Set<string>()
     for (const [key, coin] of this.coinsByKey) {
       if (coin.holder !== holder) continue
@@ -1187,9 +1261,25 @@ export class EvmCoinList {
       const original = originalByAccount.get(account)
       if (!original) continue
       // A later confirmed nonce or another operation is authoritative over old cancellation.
-      if (this.all().some(coin => coin.account === account && (coin.holder !== undefined || coin.nonce > original.nonce))) continue
-      const { holder: _holder, spendingTx: _tx, after: _after, spentInBlock: _spent, ...source } = original
-      this.coinsByKey.set(coinKey(account, original.nonce), { ...source, state: 'unspent' })
+      if (
+        this.all().some(
+          coin =>
+            coin.account === account &&
+            (coin.holder !== undefined || coin.nonce > original.nonce),
+        )
+      )
+        continue
+      const {
+        holder: _holder,
+        spendingTx: _tx,
+        after: _after,
+        spentInBlock: _spent,
+        ...source
+      } = original
+      this.coinsByKey.set(coinKey(account, original.nonce), {
+        ...source,
+        state: 'unspent',
+      })
     }
     // Keep change allocation high-water ownership; cancelled targets are never reused.
     if (affected.size) this.notify()
@@ -1197,29 +1287,41 @@ export class EvmCoinList {
 
   /** Journal cancellation is committed first. Per-account write guards prevent a new
    * selection from racing projection cleanup; interrupted persistence is replayable. */
-  async checkpointTransactionSetCancellation(holder: string, originals: readonly EvmListCoin[]): Promise<void> {
+  async checkpointTransactionSetCancellation(
+    holder: string,
+    originals: readonly EvmListCoin[],
+  ): Promise<void> {
     const accounts = new Set([
       ...originals.map(coin => coin.account),
-      ...this.store.all().filter(coin => coin.holder === holder).map(coin => coin.account),
+      ...this.store
+        .all()
+        .filter(coin => coin.holder === holder)
+        .map(coin => coin.account),
     ])
-    await Promise.all([...accounts].map(account => this.accountMutation(account, async () => {
-      const reference = `cancelled:${holder}`
-      try {
-        const original = originals.find(coin => coin.account === account)
-        const restored = original && this.get(account, original.nonce)
-        if (restored?.state === 'unspent' && restored.holder === undefined) await this.persist(restored)
-        for (const stored of this.store.all()) {
-          if (stored.account !== account || stored.holder !== holder) continue
-          const current = this.get(account, stored.nonce)
-          if (current && current.holder !== holder) continue
-          await this.store.delete(coinKey(account, stored.nonce))
-        }
-        this.completeTransactionSetProjection(account, reference)
-      } catch (error) {
-        this.requireTransactionSetProjection(account, reference)
-        throw error
-      }
-    })))
+    await Promise.all(
+      [...accounts].map(account =>
+        this.accountMutation(account, async () => {
+          const reference = `cancelled:${holder}`
+          try {
+            const original = originals.find(coin => coin.account === account)
+            const restored = original && this.get(account, original.nonce)
+            if (restored?.state === 'unspent' && restored.holder === undefined)
+              await this.persist(restored)
+            for (const stored of this.store.all()) {
+              if (stored.account !== account || stored.holder !== holder)
+                continue
+              const current = this.get(account, stored.nonce)
+              if (current && current.holder !== holder) continue
+              await this.store.delete(coinKey(account, stored.nonce))
+            }
+            this.completeTransactionSetProjection(account, reference)
+          } catch (error) {
+            this.requireTransactionSetProjection(account, reference)
+            throw error
+          }
+        }),
+      ),
+    )
   }
 
   /**
@@ -1265,7 +1367,9 @@ export class EvmCoinList {
     for (const coin of this.all())
       if (
         coin.state === 'pending_receipt' &&
-        !this.transactionSetKeyReferences.has(coinKey(coin.account, coin.nonce)) &&
+        !this.transactionSetKeyReferences.has(
+          coinKey(coin.account, coin.nonce),
+        ) &&
         !referenced(coin.account, coin.nonce)
       ) {
         const { holder: _holder, spendingTx: _tx, ...rest } = coin

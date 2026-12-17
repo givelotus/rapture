@@ -11,7 +11,6 @@ import { WalletHandle } from '@frank/wallet/chain'
 import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
 import * as forumRouting from 'src/accounts/forum-route'
 import * as lotusPayments from 'src/accounts/lotus-payments'
-import { sortPostsByMode } from 'src/utils/sorting'
 import {
   clearAuthorDisplayProfileCache,
   getCachedAuthorDisplayProfile,
@@ -35,7 +34,6 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { activeChain } = jest.requireMock('@frank/wallet/chain')
 
 const mockedPost = activeChain.topics.post as jest.Mock
@@ -767,8 +765,7 @@ describe('canonical complete query publication', () => {
 
 it('excludes unverified number-backed cache on actual persistence restore', async () => {
   let storageOptions:
-    | { restore(storage: unknown): Promise<unknown> }
-    | undefined
+    { restore(storage: unknown): Promise<unknown> } | undefined
   const pinia = createPinia()
   pinia.use(({ options }) => {
     storageOptions = options.storage as typeof storageOptions
@@ -797,8 +794,7 @@ it('excludes unverified number-backed cache on actual persistence restore', asyn
 
 it('restores valid canonical ForumMessage rows with hasFetchedOnce: true for instant stale-while-revalidate display', async () => {
   let storageOptions:
-    | { restore(storage: unknown): Promise<unknown> }
-    | undefined
+    { restore(storage: unknown): Promise<unknown> } | undefined
   const pinia = createPinia()
   pinia.use(({ options }) => {
     storageOptions = options.storage as typeof storageOptions
@@ -1039,11 +1035,14 @@ describe('useForumStore: kept votes and posts are sent again', () => {
       relayBaseUrl: 'https://relay.example',
       topics: activeChain.topics,
     } as const
-    const route = jest.spyOn(forumRouting, 'resolveForumRoute')
+    const route = jest
+      .spyOn(forumRouting, 'resolveForumRoute')
       .mockResolvedValueOnce(historical)
       .mockResolvedValueOnce(historical)
       .mockResolvedValueOnce({ ...historical, historical: false })
-    const reconcile = jest.spyOn(lotusPayments, 'tryReconcileLotusForum').mockResolvedValue(true)
+    const reconcile = jest
+      .spyOn(lotusPayments, 'tryReconcileLotusForum')
+      .mockResolvedValue(true)
     try {
       const store = useForumStore()
       mockedFetchByTopic.mockResolvedValue([])
@@ -1059,7 +1058,9 @@ describe('useForumStore: kept votes and posts are sent again', () => {
       expect(reconcile).toHaveBeenCalledTimes(1)
       const [options] = reconcile.mock.calls[0]
       expect(options?.relayBaseUrl).toBe(historical.relayBaseUrl)
-      await expect(options?.resolveNetwork?.(historical.relayBaseUrl)).resolves.toBe('lotus-testnet')
+      await expect(
+        options?.resolveNetwork?.(historical.relayBaseUrl),
+      ).resolves.toBe('lotus-testnet')
       expect(mockedReconcile).not.toHaveBeenCalled()
     } finally {
       route.mockRestore()

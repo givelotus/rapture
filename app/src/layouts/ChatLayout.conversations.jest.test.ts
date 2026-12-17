@@ -116,7 +116,6 @@ jest.mock('../components/dialogs/IdentityQrDialog.vue', () => ({
   template: '<i />',
 }))
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const { useChatStore, rehydrateState } = require('../stores/chats')
 const { useContactStore } = require('../stores/contacts')
 const { dismissScreenerConversation } = require('../utils/screener-triage')
@@ -128,7 +127,7 @@ const ChatLayout = require('./ChatLayout.vue').default
 const AddContact = require('../pages/AddContact.vue').default
 const { saveChatDraft, clearChatDraft } = require('../utils/draft-storage')
 const en = require('../i18n/en-us').default
-/* eslint-enable @typescript-eslint/no-var-requires */
+
 const PEER = '0x2b2B2B2b2B2b2B2b2B2b2b2b2B2B2b2b2B2b2B2B'
 const OTHER = '0x3333333333333333333333333333333333333333'
 const SELF = '0x1a1A1A1A1a1A1a1a1a1a1a1a1a1a1a1A1A1a1a1a'

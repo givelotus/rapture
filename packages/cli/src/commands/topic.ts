@@ -4,7 +4,12 @@ import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 import { TopicPostClient } from '@frank/wallet/topic-post-client'
 import { fetchMonadTopicPostsSince } from '@frank/wallet/evm-topic-tally-client'
 
-import { loadConfig, loadIdentity, resolveDataDir, type SignetConfig } from '../config'
+import {
+  loadConfig,
+  loadIdentity,
+  resolveDataDir,
+  type SignetConfig,
+} from '../config'
 import {
   formatMonAndWei,
   outputError,
@@ -28,9 +33,16 @@ export interface TopicReadOptions {
 /** Resolve the saved CLI wire tag once; wallet state and RPC routing use its canonical ID. */
 function resolveTopicPostNetwork(config: SignetConfig) {
   const network = getChainRegistryByNetworkTag(config.networkTag)
-  if (!network || network.family !== 'evm' || network.nativeChainId === undefined)
+  if (
+    !network ||
+    network.family !== 'evm' ||
+    network.nativeChainId === undefined
+  )
     throw new Error(`Unsupported EVM Forum network tag: ${config.networkTag}`)
-  if (!Number.isSafeInteger(config.chainId) || BigInt(config.chainId) !== BigInt(network.nativeChainId))
+  if (
+    !Number.isSafeInteger(config.chainId) ||
+    BigInt(config.chainId) !== BigInt(network.nativeChainId)
+  )
     throw new Error(`Saved chain ID does not match Forum network ${network.id}`)
   return network
 }
@@ -63,8 +75,10 @@ export async function topicPostCommand(
       chainId: BigInt(network.nativeChainId!),
       spendSpacingBlocks: network.spendSpacingBlocks,
       spendRuleHead: network.spendRuleHead,
-      reserveBalanceWei: network.reserveBalanceWei === undefined
-        ? undefined : BigInt(network.reserveBalanceWei),
+      reserveBalanceWei:
+        network.reserveBalanceWei === undefined
+          ? undefined
+          : BigInt(network.reserveBalanceWei),
       paymentPollIntervalMs: network.paymentPollIntervalMs,
       defaultTopicVoteValueWei: burnValueWei,
       relayBaseUrl: config.relayUrl,
@@ -113,7 +127,9 @@ export async function topicPostCommand(
   } finally {
     try {
       await wallet?.close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }
 
@@ -130,8 +146,8 @@ export async function topicReadCommand(
       config.networkTag === 'MONT'
         ? 'monad-testnet'
         : config.networkTag === 'MON1'
-        ? 'monad-mainnet'
-        : config.networkTag
+          ? 'monad-mainnet'
+          : config.networkTag
 
     const posts = await fetchMonadTopicPostsSince({
       relayBaseUrl: config.relayUrl,

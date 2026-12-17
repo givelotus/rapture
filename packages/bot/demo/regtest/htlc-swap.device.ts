@@ -35,11 +35,24 @@ import { InMemoryEcashOperationStore } from '@frank/wallet/ecash-operation-store
 import { EcashWallet } from '@frank/wallet/ecash-wallet'
 import type { XecHtlcTerms } from '@frank/wallet/ecash-htlc'
 import { fixedStampDefault } from '@frank/wallet/oracle/stamp-policy.testutil'
-import { createEvmHtlcSwapCapability, createXecHtlcSwapCapability } from '@frank/wallet/swap/htlc-swap-capabilities'
+import {
+  createEvmHtlcSwapCapability,
+  createXecHtlcSwapCapability,
+} from '@frank/wallet/swap/htlc-swap-capabilities'
 import type { NegotiationContext } from '@frank/swap-protocol/src/negotiation'
-import { NegotiationJournal, type NegotiationJournalStore } from '@frank/swap-protocol/src/negotiation-journal'
-import type { EvmHtlcCapability, XecHtlcCapability } from '@frank/swap-protocol/src/htlc-swap'
-import { HtlcSwapRunner, MemoryHtlcSwapRecordStore, type HtlcSwapView } from '@frank/swap-protocol/src/htlc-swap-runner'
+import {
+  NegotiationJournal,
+  type NegotiationJournalStore,
+} from '@frank/swap-protocol/src/negotiation-journal'
+import type {
+  EvmHtlcCapability,
+  XecHtlcCapability,
+} from '@frank/swap-protocol/src/htlc-swap'
+import {
+  HtlcSwapRunner,
+  MemoryHtlcSwapRecordStore,
+  type HtlcSwapView,
+} from '@frank/swap-protocol/src/htlc-swap-runner'
 
 export interface DeviceConfig {
   name: string
@@ -67,7 +80,11 @@ class MemoryJournalStore implements NegotiationJournalStore {
   async read(key: string) {
     return this.rows.get(key)
   }
-  async compareAndSwap(key: string, expected: string | undefined, next: string) {
+  async compareAndSwap(
+    key: string,
+    expected: string | undefined,
+    next: string,
+  ) {
     if (this.rows.get(key) !== expected) return false
     this.rows.set(key, next)
     return true
@@ -75,7 +92,10 @@ class MemoryJournalStore implements NegotiationJournalStore {
 }
 
 function rootsOf(index: number) {
-  const outputs = domainVectors.vectors[index]!.outputs as Record<string, string>
+  const outputs = domainVectors.vectors[index]!.outputs as Record<
+    string,
+    string
+  >
   const root = <P extends string>(purpose: P) => ({
     registry: 'frank-domain-roots-v1' as const,
     purpose,
@@ -96,7 +116,10 @@ async function main() {
   redirectEvmRpcTo(config.anvilUrl)
   const roots = rootsOf(config.vector)
   const chronik = new ChronikClient([config.chronikUrl])
-  const chain = new JsonRpcProvider(config.anvilUrl, EVM_CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  const chain = new JsonRpcProvider(config.anvilUrl, EVM_CHAIN_ID, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+  })
   const evmConfig: EvmChainConfig = {
     networkId: 'monad-regtest',
     rpcChain: 'monad-regtest',
@@ -115,7 +138,8 @@ async function main() {
     emitWalletSync: async () => undefined,
   }
   const evmChain = createEvmChain(evmConfig)
-  const openEvm = async () => (await evmChain.createWallet(roots.evm)) as EvmChainWalletHandle
+  const openEvm = async () =>
+    (await evmChain.createWallet(roots.evm)) as EvmChainWalletHandle
   // The eCash wallet's durable stores; a reopened wallet reads them again.
   const xecStores = {
     nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),
@@ -123,7 +147,11 @@ async function main() {
   }
   const openXec = () =>
     EcashWallet.fromDomainRoot({
-      domainRoot: { registry: 'frank-domain-roots-v1', purpose: 'ecash-bch-wallet', bytes: Uint8Array.from(roots.xec.bytes) },
+      domainRoot: {
+        registry: 'frank-domain-roots-v1',
+        purpose: 'ecash-bch-wallet',
+        bytes: Uint8Array.from(roots.xec.bytes),
+      },
       networkId: 'xec-regtest',
       checkpoint: config.checkpoint,
       chronik,
@@ -136,7 +164,10 @@ async function main() {
   let xec = await openXec()
   const records = new MemoryHtlcSwapRecordStore()
   const journalStore = new MemoryJournalStore()
-  const journals = new Map<string, { journal: NegotiationJournal; context: NegotiationContext }>()
+  const journals = new Map<
+    string,
+    { journal: NegotiationJournal; context: NegotiationContext }
+  >()
   const publicKey = new Uint8Array(evm.identity.compressedPubKey)
   const hex = (value: Uint8Array) => Buffer.from(value).toString('hex')
   const salt = () => {
@@ -149,7 +180,11 @@ async function main() {
   let active = false
 
   const runner = () => {
-    const xecCapability = createXecHtlcSwapCapability({ wallet: xec, chronik, finality: { kind: 'confirmations', depth: 1 } })
+    const xecCapability = createXecHtlcSwapCapability({
+      wallet: xec,
+      chronik,
+      finality: { kind: 'confirmations', depth: 1 },
+    })
     const faulty: XecHtlcCapability = {
       ...xecCapability,
       async fund(input) {
@@ -194,18 +229,33 @@ async function main() {
     })
   }
 
-  const handlers: Record<string, (args: any) => Promise<unknown>> = {
+  const handlers = {
     async offerSwapId({ transcript }: { transcript: Uint8Array }) {
       return hmac(sha256, salt(), transcript)
     },
     /** The hash lock of A's own swap; the preimage stays in custody. */
-    async hashLock({ policyName, swapId }: { policyName: string; swapId: Uint8Array }) {
-      const preimage = swapSecretCapabilityOf(evm)!.swapPreimage({ policyName, swapId })
+    async hashLock({
+      policyName,
+      swapId,
+    }: {
+      policyName: string
+      swapId: Uint8Array
+    }) {
+      const preimage = swapSecretCapabilityOf(evm)!.swapPreimage({
+        policyName,
+        swapId,
+      })
       const lock = sha256(preimage)
       preimage.fill(0)
       return lock
     },
-    async htlcKey({ swapId, role }: { swapId: string; role: 'claim' | 'refund' }) {
+    async htlcKey({
+      swapId,
+      role,
+    }: {
+      swapId: string
+      role: 'claim' | 'refund'
+    }) {
       return xec.htlcPublicKey(swapId, role)
     },
     async sign({ digest }: { digest: Uint8Array }) {
@@ -225,7 +275,11 @@ async function main() {
         entry = {
           context: input.context,
           journal: new NegotiationJournal({
-            owner: { accountIncarnation: config.account, localPublicKey: publicKey, messagingChainIdentifier: 'monad-regtest' },
+            owner: {
+              accountIncarnation: config.account,
+              localPublicKey: publicKey,
+              messagingChainIdentifier: 'monad-regtest',
+            },
             context: input.context,
             store: journalStore,
           }),
@@ -235,7 +289,10 @@ async function main() {
       const snapshot = await entry.journal.admit({
         eventBytes: input.bytes,
         authenticated: {
-          direction: hex(input.sender) === hex(publicKey) ? 'outbound-replay' : 'incoming',
+          direction:
+            hex(input.sender) === hex(publicKey)
+              ? 'outbound-replay'
+              : 'incoming',
           localPublicKey: publicKey,
           senderPublicKey: input.sender,
           recipientPublicKey: input.recipient,
@@ -245,7 +302,8 @@ async function main() {
         messageId: input.messageId,
         stampedPayloadDigest: input.digest,
       })
-      if (snapshot.reduction.violation) throw new Error(JSON.stringify(snapshot.reduction.violation))
+      if (snapshot.reduction.violation)
+        throw new Error(JSON.stringify(snapshot.reduction.violation))
       return snapshot.admission
     },
     async tick(input: {
@@ -266,7 +324,8 @@ async function main() {
       const views = await runner().tick()
       failNext = undefined
       const view = views.find(v => v.swapId === input.swapId)
-      if (!view) throw new Error(`${config.name} does not see swap ${input.swapId}`)
+      if (!view)
+        throw new Error(`${config.name} does not see swap ${input.swapId}`)
       return view
     },
     async record({ swapId }: { swapId: string }) {
@@ -291,13 +350,25 @@ async function main() {
     },
   }
 
+  const handlerMap = handlers as unknown as Record<
+    string,
+    (args: unknown) => Promise<unknown>
+  >
   process.on('message', async (request: { id: number; op: string }) => {
     try {
-      const handler = handlers[request.op]
+      const handler = handlerMap[request.op]
       if (!handler) throw new Error(`unknown op ${request.op}`)
-      process.send!({ id: request.id, ok: true, result: await handler(request) })
+      process.send!({
+        id: request.id,
+        ok: true,
+        result: await handler(request),
+      })
     } catch (error) {
-      process.send!({ id: request.id, ok: false, error: (error as Error).stack ?? String(error) })
+      process.send!({
+        id: request.id,
+        ok: false,
+        error: (error as Error).stack ?? String(error),
+      })
     }
   })
   const info: DeviceInfo = {

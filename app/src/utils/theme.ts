@@ -23,12 +23,7 @@ export function setDarkMode(dark: boolean): void {
 }
 
 export type SignetStone =
-  | 'carnelian'
-  | 'lapis'
-  | 'bloodstone'
-  | 'onyx'
-  | 'sardonyx'
-  | 'classic'
+  'carnelian' | 'lapis' | 'bloodstone' | 'onyx' | 'sardonyx' | 'classic'
 
 export type ThemeChoice = SignetStone | 'brand'
 
@@ -301,7 +296,7 @@ export function applyTheme(
     body.style.setProperty('--q-theme-header', def.header ?? def.primary)
     body.style.setProperty(
       '--q-theme-header-text',
-      darkActive ? def.headerText ?? '' : mode.text,
+      darkActive ? (def.headerText ?? '') : mode.text,
     )
     body.style.setProperty(
       '--q-theme-primary-text',

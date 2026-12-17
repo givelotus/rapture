@@ -359,12 +359,19 @@ mod tests {
 
         assert!(svc.is_available());
         assert_eq!(svc.service_namespace(), "im.rapture");
-        assert!(svc.get_kek("device-kek:primary_vault_01").unwrap().is_none());
+        assert!(svc
+            .get_kek("device-kek:primary_vault_01")
+            .unwrap()
+            .is_none());
 
-        let first = svc.get_or_create_kek("device-kek:primary_vault_01").unwrap();
+        let first = svc
+            .get_or_create_kek("device-kek:primary_vault_01")
+            .unwrap();
         assert_eq!(first.len(), DEVICE_KEK_LEN);
 
-        let second = svc.get_or_create_kek("device-kek:primary_vault_01").unwrap();
+        let second = svc
+            .get_or_create_kek("device-kek:primary_vault_01")
+            .unwrap();
         assert_eq!(&*first, &*second);
 
         let fetched = svc
@@ -373,7 +380,9 @@ mod tests {
             .expect("KEK must exist");
         assert_eq!(&*first, &*fetched);
 
-        let other = svc.get_or_create_kek("device-kek:secondary_vault02").unwrap();
+        let other = svc
+            .get_or_create_kek("device-kek:secondary_vault02")
+            .unwrap();
         assert_eq!(other.len(), DEVICE_KEK_LEN);
         assert_ne!(&*first, &*other);
 

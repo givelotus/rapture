@@ -346,12 +346,9 @@ export class StoreQueue {
         if (this.failed) throw this.failure
         return value
       } catch (error) {
-        if (
-          !(
-            error instanceof NegotiationJournalError &&
-            error.code === 'capacity'
-          )
-        )
+        if (!(
+          error instanceof NegotiationJournalError && error.code === 'capacity'
+        ))
           this.poison(error)
         throw error
       }

@@ -7,7 +7,7 @@ import { Transaction, encodeRlp, keccak256, toBeHex } from 'ethers'
 
 export function requireChain(
   actual: string,
-  expected: 'xec-regtest' | 'monad-regtest'
+  expected: 'xec-regtest' | 'monad-regtest',
 ): void {
   if (actual !== expected)
     throw new Error(`unsupported chainIdentifier: ${actual}`)
@@ -17,13 +17,13 @@ export function buildXecAdaptorSpend(
   chainIdentifier: string,
   transaction: XecTransaction,
   scriptCode: Uint8Array,
-  amount: bigint
+  amount: bigint,
 ): Uint8Array {
   requireChain(chainIdentifier, 'xec-regtest')
   if (
     transaction.inputs.length !== 1 ||
     amount <= 0n ||
-    transaction.outputs.some((o) => o.value <= 0n) ||
+    transaction.outputs.some(o => o.value <= 0n) ||
     transaction.outputs.reduce((sum, o) => sum + o.value, 0n) >= amount
   )
     throw new Error('invalid spend accounting')

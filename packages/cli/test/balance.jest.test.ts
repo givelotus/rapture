@@ -44,7 +44,9 @@ describe('Balance and Sweep Commands', () => {
     jest.restoreAllMocks()
     try {
       rmSync(testDataDir, { recursive: true, force: true })
-    } catch {}
+    } catch {
+      // ignore cleanup errors
+    }
   })
 
   it('outputs balance in human-readable and JSON format', async () => {

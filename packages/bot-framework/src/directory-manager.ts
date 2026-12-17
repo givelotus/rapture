@@ -1,47 +1,46 @@
-import { fromHex } from "@frank/codec";
+import { fromHex } from '@frank/codec'
 import {
   openDirectory,
   type OpenDirectory,
-  directoryAddress,
-} from "@frank/cashweb/relay/open-directory";
-import { nodeDirectoryStorage } from "@frank/cashweb/relay/open-directory-node";
-import { canonicalNetworkDescriptor } from "@frank/cashweb/relay/canonical-dm-transport";
+} from '@frank/cashweb/relay/open-directory'
+import { nodeDirectoryStorage } from '@frank/cashweb/relay/open-directory-node'
+import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import {
   prepareMonadNextRevisionExport,
   prepareMonadRevisionZeroExport,
-} from "@frank/wallet/chain/evm-chain";
-import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
+} from '@frank/wallet/chain/evm-chain'
+import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 
-import { fetchMonadProfile } from "@frank/wallet/evm-identity";
-import { usernamesOfAddresses } from "@frank/cashweb/relay/username-client";
-import { toChainAddress, type DirectoryPeerInfo } from "./types";
-import type { DirectoryFetch } from "@frank/cashweb/relay/directory-client";
+import { fetchMonadProfile } from '@frank/wallet/evm-identity'
+import { usernamesOfAddresses } from '@frank/cashweb/relay/username-client'
+import { toChainAddress, type DirectoryPeerInfo } from './types'
+import type { DirectoryFetch } from '@frank/cashweb/relay/directory-client'
 
 export class DirectoryManager {
-  private readonly directory: OpenDirectory;
-  private readonly relayBaseUrl: string;
-  private heartbeatTimer?: NodeJS.Timeout;
+  private readonly directory: OpenDirectory
+  private readonly relayBaseUrl: string
+  private heartbeatTimer?: NodeJS.Timeout
 
   constructor(directory: OpenDirectory, relayBaseUrl: string) {
-    this.directory = directory;
-    this.relayBaseUrl = relayBaseUrl;
+    this.directory = directory
+    this.relayBaseUrl = relayBaseUrl
   }
 
   static create(params: {
-    handle: EvmChainWalletHandle;
-    networkTag: "MONT" | "MON1" | "MONR";
-    relayBaseUrl: string;
-    location: string;
-    fetch?: DirectoryFetch;
+    handle: EvmChainWalletHandle
+    networkTag: 'MONT' | 'MON1' | 'MONR'
+    relayBaseUrl: string
+    location: string
+    fetch?: DirectoryFetch
   }): DirectoryManager {
     const { tag, network, chainId } = canonicalNetworkDescriptor(
-      params.networkTag
-    );
-    const descriptor = { networkTag: tag, network, chainId };
-    const handle = params.handle;
+      params.networkTag,
+    )
+    const descriptor = { networkTag: tag, network, chainId }
+    const handle = params.handle
     const subject = Buffer.from(handle.identity.compressedPubKey).toString(
-      "hex"
-    );
+      'hex',
+    )
 
     const directory = openDirectory({
       network,
@@ -52,132 +51,132 @@ export class DirectoryManager {
         ((url, init) =>
           (globalThis as unknown as { fetch: DirectoryFetch }).fetch(
             url,
-            init
+            init,
           )),
       ...nodeDirectoryStorage(params.location),
       self: {
         subject,
-        signRevisionZero: (input) =>
+        signRevisionZero: input =>
           prepareMonadRevisionZeroExport(handle, { ...descriptor, ...input })
             .attestation,
-        signNextRevision: (input) =>
+        signNextRevision: input =>
           prepareMonadNextRevisionExport(handle, { ...descriptor, ...input })
             .attestation,
       },
-    });
+    })
 
-    return new DirectoryManager(directory, params.relayBaseUrl);
+    return new DirectoryManager(directory, params.relayBaseUrl)
   }
 
   get rawDirectory(): OpenDirectory {
-    return this.directory;
+    return this.directory
   }
 
   get network(): string {
-    return this.directory.network;
+    return this.directory.network
   }
 
   get homeEndpoint(): string {
-    return this.directory.homeEndpoint;
+    return this.directory.homeEndpoint
   }
 
   isHomeRelay(endpoint: string): boolean | Promise<boolean> {
     return this.directory.isHomeRelay
       ? this.directory.isHomeRelay(endpoint)
-      : true;
+      : true
   }
 
   async selfCurrent() {
-    return this.directory.selfCurrent();
+    return this.directory.selfCurrent()
   }
 
   async peerCurrent(peer: { address: string } | { subject: string }) {
-    return this.directory.peerCurrent(peer);
+    return this.directory.peerCurrent(peer)
   }
 
   async forwarding(): Promise<boolean> {
-    return this.directory.forwarding ? this.directory.forwarding() : true;
+    return this.directory.forwarding ? this.directory.forwarding() : true
   }
 
   async publish(): Promise<void> {
-    await this.directory.publish();
+    await this.directory.publish()
   }
 
   async publishWithRetry(
     label: string,
     retryDelayMs = 2000,
-    maxAttempts = 10
+    maxAttempts = 10,
   ): Promise<void> {
-    let attempt = 0;
+    let attempt = 0
     while (attempt < maxAttempts) {
-      attempt++;
+      attempt++
       try {
-        await this.directory.publish();
-        console.log(`[${label}] published directory entry successfully`);
-        return;
+        await this.directory.publish()
+        console.log(`[${label}] published directory entry successfully`)
+        return
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : String(err)
         console.warn(
-          `[${label}] directory publish attempt ${attempt}/${maxAttempts} failed (${msg}); retrying in ${retryDelayMs}ms...`
-        );
-        if (attempt >= maxAttempts) throw err;
-        await new Promise((r) => setTimeout(r, retryDelayMs));
+          `[${label}] directory publish attempt ${attempt}/${maxAttempts} failed (${msg}); retrying in ${retryDelayMs}ms...`,
+        )
+        if (attempt >= maxAttempts) throw err
+        await new Promise(r => setTimeout(r, retryDelayMs))
       }
     }
   }
 
   startHeartbeat(intervalMs = 30 * 60 * 1000): void {
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
     this.heartbeatTimer = setInterval(async () => {
       try {
-        await this.directory.publish();
+        await this.directory.publish()
       } catch (err: unknown) {
-        console.warn("Directory renewal heartbeat error:", err);
+        console.warn('Directory renewal heartbeat error:', err)
       }
-    }, intervalMs);
-    this.heartbeatTimer.unref();
+    }, intervalMs)
+    this.heartbeatTimer.unref()
   }
 
   async lookupPeer(rawAddress: string): Promise<DirectoryPeerInfo | undefined> {
-    const address = rawAddress.toLowerCase();
-    let current;
+    const address = rawAddress.toLowerCase()
+    let current
     try {
-      current = await this.directory.peerCurrent({ address });
+      current = await this.directory.peerCurrent({ address })
     } catch {
-      return undefined;
+      return undefined
     }
-    if (!current) return undefined;
+    if (!current) return undefined
 
-    const subject = current.subject;
-    const pubKey = fromHex(subject);
+    const subject = current.subject
+    const pubKey = fromHex(subject)
 
-    let displayName: string | undefined;
-    let bio: string | undefined;
-    let isBot: boolean | undefined;
+    let displayName: string | undefined
+    let bio: string | undefined
+    let isBot: boolean | undefined
 
     try {
       const profile = await fetchMonadProfile({
         relayBaseUrl: this.relayBaseUrl,
         address: toChainAddress(address),
-      });
+      })
       if (profile) {
-        displayName = profile.name;
-        bio = profile.bio;
-        isBot = profile.bot;
+        displayName = profile.name
+        bio = profile.bio
+        isBot = profile.bot
       }
     } catch {
       // Profile lookup failure does not invalidate directory entry
     }
 
     // The @username comes from the relay's name store only: a profile cannot claim one.
-    let username: string | undefined;
+    let username: string | undefined
     try {
       username = (
         await usernamesOfAddresses({
           relayBaseUrl: this.relayBaseUrl,
           addresses: [address],
         })
-      ).find((entry) => entry.address === address)?.username;
+      ).find(entry => entry.address === address)?.username
     } catch {
       // A name lookup failure does not invalidate the directory entry either.
     }
@@ -190,14 +189,14 @@ export class DirectoryManager {
       bio,
       isBot,
       ...(username ? { username } : {}),
-    };
+    }
   }
 
   async close(): Promise<void> {
     if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = undefined;
+      clearInterval(this.heartbeatTimer)
+      this.heartbeatTimer = undefined
     }
-    await this.directory.close();
+    await this.directory.close()
   }
 }

@@ -68,11 +68,7 @@ export async function waitForDirectoryLookup(
 
 /** Why the last directory lookup of an address found nothing, for a plain message to the user. */
 export type ContactLookupFailure =
-  | 'not-published'
-  | 'unreachable'
-  | 'refused'
-  | 'clock'
-  | 'messaging-off'
+  'not-published' | 'unreachable' | 'refused' | 'clock' | 'messaging-off'
 let lastFailure: { address: string; reason: ContactLookupFailure } | null = null
 export function contactLookupFailure(
   address: ChainAddress,
@@ -130,12 +126,12 @@ export async function fetchContactProfileResult(
         code === 'not-published'
           ? 'not-published'
           : code === 'clock'
-          ? 'clock'
-          : code === 'unreachable' ||
-            code === 'storage' ||
-            code === 'history-too-long'
-          ? 'unreachable'
-          : 'refused',
+            ? 'clock'
+            : code === 'unreachable' ||
+                code === 'storage' ||
+                code === 'history-too-long'
+              ? 'unreachable'
+              : 'refused',
     }
   }
   let display: ProfileInfo | undefined

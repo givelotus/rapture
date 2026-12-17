@@ -125,10 +125,14 @@ export async function balanceCommand(options: BalanceOptions): Promise<void> {
   } finally {
     try {
       await paymentJournal?.Close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
     try {
       await bundle?.close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }
 
@@ -251,6 +255,8 @@ export async function sweepCommand(options: SweepOptions): Promise<void> {
   } finally {
     try {
       await paymentJournal?.Close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }

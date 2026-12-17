@@ -26,7 +26,10 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 describe('EvmBlockWatcher', () => {
   it('makes no request while nothing waits', async () => {
     const chain = node({ head: 10 })
-    const watcher = new EvmBlockWatcher({ provider: chain.provider, intervalMs: 20 })
+    const watcher = new EvmBlockWatcher({
+      provider: chain.provider,
+      intervalMs: 20,
+    })
     await sleep(120)
     expect(chain.reads()).toBe(0)
     watcher.stop()
@@ -35,7 +38,10 @@ describe('EvmBlockWatcher', () => {
   it('five waiters that began at different moments share one look per interval, and are woken in the order they came', async () => {
     const state = { head: 10 }
     const chain = node(state)
-    const watcher = new EvmBlockWatcher({ provider: chain.provider, intervalMs: 50 })
+    const watcher = new EvmBlockWatcher({
+      provider: chain.provider,
+      intervalMs: 50,
+    })
     const woken: number[] = []
     const waits: Promise<unknown>[] = []
     for (let n = 0; n < 5; n++) {
@@ -60,7 +66,10 @@ describe('EvmBlockWatcher', () => {
 
   it('answers at once, with no request, for a block already seen', async () => {
     const chain = node({ head: 30 })
-    const watcher = new EvmBlockWatcher({ provider: chain.provider, intervalMs: 20 })
+    const watcher = new EvmBlockWatcher({
+      provider: chain.provider,
+      intervalMs: 20,
+    })
     expect(await watcher.current()).toBe(30)
     const reads = chain.reads()
     expect(await watcher.until(29)).toBe(30)
@@ -86,7 +95,10 @@ describe('EvmBlockWatcher', () => {
     back = false
     await sleep(700)
     expect(back).toBe(false)
-    expect(watcher.health()).toMatchObject({ reachable: false, errorKind: 'TIMEOUT' })
+    expect(watcher.health()).toMatchObject({
+      reachable: false,
+      errorKind: 'TIMEOUT',
+    })
     // 20, 40, 80, 160, 160... ms apart: far fewer than the 35 a fixed interval would make.
     expect(chain.reads()).toBeLessThanOrEqual(9)
     state.down = false
@@ -98,7 +110,10 @@ describe('EvmBlockWatcher', () => {
 
   it('a cancelled wait rejects and stops the looks when it was the only one', async () => {
     const chain = node({ head: 1 })
-    const watcher = new EvmBlockWatcher({ provider: chain.provider, intervalMs: 20 })
+    const watcher = new EvmBlockWatcher({
+      provider: chain.provider,
+      intervalMs: 20,
+    })
     const abort = new AbortController()
     const waiting = watcher.until(99, abort.signal)
     await sleep(70)
@@ -114,7 +129,7 @@ describe('EvmBlockWatcher', () => {
 describe('a wait keeps its process alive', () => {
   // Seen on a local Monad chain: a process that opened a wallet, sent one paid message and had
   // nothing else to do ended with exit code 0 while the send was waiting for a block.
-  it('the timer of a pending wait is not unref\'d', async () => {
+  it("the timer of a pending wait is not unref'd", async () => {
     const { EvmBlockWatcher } = await import('./evm-block-watcher')
     const watcher = new EvmBlockWatcher({
       provider: { getBlockNumber: async () => 1 },
@@ -122,7 +137,8 @@ describe('a wait keeps its process alive', () => {
     })
     const waiting = watcher.until(2)
     waiting.catch(() => undefined)
-    const timer = (watcher as unknown as { timer?: { hasRef(): boolean } }).timer
+    const timer = (watcher as unknown as { timer?: { hasRef(): boolean } })
+      .timer
     expect(timer?.hasRef()).toBe(true)
     watcher.stop()
     await expect(waiting).rejects.toThrow()

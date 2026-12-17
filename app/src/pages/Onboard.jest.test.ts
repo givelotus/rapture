@@ -777,8 +777,7 @@ describe('Onboard.vue & /onboard route', () => {
       ).toBe('error')
       // Untrusted wakeup tokens in URL query are never passed into contactStore
       const addedContactArg = fetchContactSpy.mock.calls[0]?.[0] as
-        | { contact?: Record<string, unknown> }
-        | undefined
+        { contact?: Record<string, unknown> } | undefined
       expect(addedContactArg?.contact?.inboundWakeupToken).toBeUndefined()
       expect(addedContactArg?.contact?.outboundWakeupToken).toBeUndefined()
 

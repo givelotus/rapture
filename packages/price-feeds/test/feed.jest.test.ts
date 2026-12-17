@@ -7,7 +7,7 @@ function answering(status: number, body: unknown): typeof fetch {
       ok: status >= 200 && status < 300,
       status,
       json: async () => body,
-    } as Response)) as typeof fetch
+    }) as Response) as typeof fetch
 }
 
 describe('the oracle feed contract', () => {

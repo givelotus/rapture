@@ -266,7 +266,7 @@ export default defineComponent({
       try {
         const wallet = await useActiveWallet()
         await this.refreshMessages({ wallet, topic: this.selectedTopic })
-      } catch (error) {
+      } catch {
         // Handled: forumStore records outageStatus; no unhandled browser exception
       }
     },

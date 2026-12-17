@@ -135,12 +135,10 @@ it('needs an open account', () => {
 })
 
 it('installs setStampKeyDeriver on LotusWallet open so previously-claimed stamps are immediately spendable after reload', async () => {
-  const { createCanonicalStampProof } = await import(
-    '@frank/cashweb/relay/canonical-dm-stamp'
-  )
-  const { privateKeyFromBytes, publicFromPrivate } = await import(
-    '@frank/nakamoto'
-  )
+  const { createCanonicalStampProof } =
+    await import('@frank/cashweb/relay/canonical-dm-stamp')
+  const { privateKeyFromBytes, publicFromPrivate } =
+    await import('@frank/nakamoto')
   const { LotusStampPayer } = await import('@frank/wallet/lotus/stamp-payer')
   const { deriveLotusStampSecret, LotusWallet, memoryLotusWalletStore } =
     await import('@frank/wallet/lotus/wallet')

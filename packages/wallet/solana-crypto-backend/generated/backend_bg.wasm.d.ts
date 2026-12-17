@@ -1,5 +1,5 @@
 /* tslint:disable */
-/* eslint-disable */
+ 
 export const memory: WebAssembly.Memory;
 export const __wbg_recipientcustody_free: (a: number, b: number) => void;
 export const feeProbeMessage: (a: number, b: number) => [number, number, number, number];

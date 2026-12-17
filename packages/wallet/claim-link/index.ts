@@ -62,10 +62,7 @@ import {
   type LotusChainBinding,
   type LotusNetwork,
 } from '../lotus/network'
-import {
-  LOTUS_COINBASE_MATURITY,
-  lotusNetworkOf,
-} from '../lotus/wallet'
+import { LOTUS_COINBASE_MATURITY, lotusNetworkOf } from '../lotus/wallet'
 
 export const CLAIM_LINK_VERSION = 1 as const
 export const CLAIM_HASH_PARAM = 'claim' as const
@@ -187,8 +184,7 @@ export interface LotusClaimBearerDestination {
 }
 
 export type ClaimBearerDestination =
-  | EvmClaimBearerDestination
-  | LotusClaimBearerDestination
+  EvmClaimBearerDestination | LotusClaimBearerDestination
 
 export interface ClaimLinkParams {
   version: 1
@@ -284,8 +280,7 @@ export interface LotusFamilyClaimFundingBreakdown {
 }
 
 export type FamilyClaimFundingBreakdown =
-  | EvmFamilyClaimFundingBreakdown
-  | LotusFamilyClaimFundingBreakdown
+  EvmFamilyClaimFundingBreakdown | LotusFamilyClaimFundingBreakdown
 
 export type ClaimFundingHeadroomValidation =
   | {
@@ -296,10 +291,7 @@ export type ClaimFundingHeadroomValidation =
     }
   | {
       readonly ok: false
-      readonly reason:
-        | 'zero_gift'
-        | 'below_dust_floor'
-        | 'insufficient_balance'
+      readonly reason: 'zero_gift' | 'below_dust_floor' | 'insufficient_balance'
       readonly requiredAtomic: bigint
       readonly availableBalanceAtomic: bigint
       readonly shortfallAtomic: bigint
@@ -627,10 +619,7 @@ interface SerializedEnvelopePayload {
   e?: number
 }
 
-function buildHeaderAndAad(
-  version: number,
-  seedBytes: Uint8Array,
-): Uint8Array {
+function buildHeaderAndAad(version: number, seedBytes: Uint8Array): Uint8Array {
   const header = new Uint8Array(2 + seedBytes.length)
   header[0] = version & 0xff
   header[1] = seedBytes.length & 0xff
@@ -644,7 +633,9 @@ function deriveNoteAeadNonce(seedBytes: Uint8Array): Uint8Array {
 
 function requireValidClaimBaseUrl(baseUrl: string): string {
   if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
-    throw new Error('baseUrl is required and must be a valid HTTP(S) origin or URL')
+    throw new Error(
+      'baseUrl is required and must be a valid HTTP(S) origin or URL',
+    )
   }
   const trimmed = baseUrl.trim()
   let parsed: URL
@@ -1047,11 +1038,17 @@ export function netSweepableLotusAtoms(
   feeRate: LotusFeeRate,
   inputCount = 1,
 ): bigint {
-  if (observedBalanceAtoms <= 0n || !Number.isInteger(inputCount) || inputCount <= 0) {
+  if (
+    observedBalanceAtoms <= 0n ||
+    !Number.isInteger(inputCount) ||
+    inputCount <= 0
+  ) {
     return 0n
   }
   if (observedBalanceAtoms > LOTUS_MAX_MONEY) {
-    throw new RangeError('This balance exceeds the maximum amount for one claim')
+    throw new RangeError(
+      'This balance exceeds the maximum amount for one claim',
+    )
   }
   const feeAtoms = lotusClaimSweepFeeAtoms(inputCount, feeRate)
   if (observedBalanceAtoms <= feeAtoms) {
@@ -1119,21 +1116,18 @@ export function calculateClaimFundingBreakdown(params: {
  * Family-discriminated funding breakdown (`giftAmount + sweepFeeReserve + replyStampReserve`)
  * keyed by canonical `chainIdentifier` (`AGENTS.md` §1 & §2).
  */
-export function calculateFamilyClaimFundingBreakdown(
-  params:
-    | {
-        readonly chainIdentifier: string
-        readonly giftAmountAtomic: bigint
-        readonly gasPriceWei?: bigint
-        readonly sweepGasLimit?: bigint
-        /** Lotus only, and required there: the node's relay fee rate, atoms per 1,000 cost
-         * units, read now. Without it the reserve cannot be priced. */
-        readonly lotusFeeRate?: LotusFeeRate
-        readonly expectedInputCount?: number
-        readonly replyStampAtomic?: bigint
-        readonly replyCount?: number
-      },
-): FamilyClaimFundingBreakdown {
+export function calculateFamilyClaimFundingBreakdown(params: {
+  readonly chainIdentifier: string
+  readonly giftAmountAtomic: bigint
+  readonly gasPriceWei?: bigint
+  readonly sweepGasLimit?: bigint
+  /** Lotus only, and required there: the node's relay fee rate, atoms per 1,000 cost
+   * units, read now. Without it the reserve cannot be priced. */
+  readonly lotusFeeRate?: LotusFeeRate
+  readonly expectedInputCount?: number
+  readonly replyStampAtomic?: bigint
+  readonly replyCount?: number
+}): FamilyClaimFundingBreakdown {
   const resolved = resolveClaimChain(params.chainIdentifier)
   if (params.giftAmountAtomic < 0n) {
     throw new Error('giftAmountAtomic must be >= 0n')
@@ -1202,9 +1196,7 @@ export function calculateFamilyClaimFundingBreakdown(
     sweepFeeReserveAtomic,
     replyStampReserveAtomic,
     totalFundingRequiredAtomic:
-      params.giftAmountAtomic +
-      sweepFeeReserveAtomic +
-      replyStampReserveAtomic,
+      params.giftAmountAtomic + sweepFeeReserveAtomic + replyStampReserveAtomic,
     minimumDeliverableAtomic: minimumPayment(feeRate),
   }
 }
@@ -1354,7 +1346,7 @@ export function evaluateFamilyClaimBearerState(params: {
           params.observedBalanceAtomic,
           (params.currentGasPriceWei ?? resolved.minGasPriceWei) >
             resolved.minGasPriceWei
-            ? params.currentGasPriceWei ?? resolved.minGasPriceWei
+            ? (params.currentGasPriceWei ?? resolved.minGasPriceWei)
             : resolved.minGasPriceWei,
           params.sweepGasLimit ?? DEFAULT_SWEEP_GAS_LIMIT,
         )
@@ -1539,7 +1531,10 @@ export async function sweepLotusClaimBearer(params: {
     throw new LotusFeeUnavailableError()
   }
 
-  const secret = fromHex(deriveClaimBearerAccount(params.seedBytes).privateKeyHex, 32)
+  const secret = fromHex(
+    deriveClaimBearerAccount(params.seedBytes).privateKeyHex,
+    32,
+  )
   try {
     const inputs: KeyhashSpend[] = eligibleCoins.map(coin => ({
       txid: coin.txid,
@@ -1690,7 +1685,10 @@ export function createJsonRpcEvmClaimSweepTransport(params: {
 
   return {
     async getChainId() {
-      return parseHexQuantity(await callRpc<string>('eth_chainId', []), 'chainId')
+      return parseHexQuantity(
+        await callRpc<string>('eth_chainId', []),
+        'chainId',
+      )
     },
     async getBlockByNumber(blockTagOrHexHeight: string) {
       const block = await callRpc<Record<string, unknown> | null>(
@@ -1781,9 +1779,7 @@ async function verifyEvmRpcIdentity(
         )
       }
     } else if (probe.kind === 'block-hash') {
-      const block = await rpc.getBlockByNumber(
-        `0x${probe.height.toString(16)}`,
-      )
+      const block = await rpc.getBlockByNumber(`0x${probe.height.toString(16)}`)
       const actualHash = block?.hash?.toLowerCase()
       if (!actualHash || actualHash !== probe.expected.toLowerCase()) {
         throw new ClaimSweepVerificationError(

@@ -5,7 +5,7 @@ import level from 'level'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { Wallet, Transaction, getBytes, hexlify, type Provider } from 'ethers'
+import { Wallet, Transaction, hexlify, type Provider } from 'ethers'
 import {
   encodeForumPost,
   topicBurnCommitment,
@@ -248,7 +248,9 @@ test('a Forum burn no single coin covers is paid by a set of burns from several 
     const original = f.preparer.getOperation(request.operationId)!
     const bytes = original.members.map(member => member.signed!.rawTransaction)
     expect(
-      original.members.filter(member => member.transactionSet?.role === 'funding'),
+      original.members.filter(
+        member => member.transactionSet?.role === 'funding',
+      ),
     ).toEqual([])
     const payments = original.members
       .filter(member => member.transactionSet?.role === 'payment')

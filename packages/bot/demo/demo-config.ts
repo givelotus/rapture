@@ -40,7 +40,8 @@ export interface DemoVar {
  * obviously not anyone's wallet. The SAME value is given to the relay (the topic routes refuse to
  * work without it, #364), every bot, and printed in the app command; a different value must be
  * given to all three. */
-export const DEMO_DEFAULT_BURN_ADDRESS = '0x000000000000000000000000000000000000dEaD'
+export const DEMO_DEFAULT_BURN_ADDRESS =
+  '0x000000000000000000000000000000000000dEaD'
 /** Default `FAUCET_AMOUNT_WEI`: small, the faucet spends real testnet funds. */
 export const DEMO_FAUCET_AMOUNT_WEI = '50000000000000000' // 0.05 MON
 /** A bot account below this is not funded (0.1 MON, ten default stamps): the launcher checks
@@ -65,7 +66,9 @@ export const DEMO_RAFFLE_MAX_ENTRIES = '5'
  * message stamp and the app's fee reserve (`BET_MESSAGE_FEE_RESERVE_WEI`, shared with the app's
  * bet picker). */
 export function minBlackjackFundsWei(stampWei: bigint = 10n ** 16n): bigint {
-  return BLACKJACK_DEFAULT_MIN_WAGER_WEI + stampWei + BET_MESSAGE_FEE_RESERVE_WEI
+  return (
+    BLACKJACK_DEFAULT_MIN_WAGER_WEI + stampWei + BET_MESSAGE_FEE_RESERVE_WEI
+  )
 }
 
 export const DEMO_VARS: readonly DemoVar[] = [
@@ -113,19 +116,22 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'FRANK_DEMO_NGROK_CONFIG',
     scope: 'launcher',
     default: 'unset',
-    description: 'Path to an existing ngrok configuration file to merge with the demo tunnels.',
+    description:
+      'Path to an existing ngrok configuration file to merge with the demo tunnels.',
   },
   {
     name: 'FRANK_DEMO_NGROK_RELAY_DOMAIN',
     scope: 'launcher',
     default: 'unset',
-    description: 'Domain or hostname for the ngrok relay tunnel (e.g. relay-subdomain.ngrok-free.app).',
+    description:
+      'Domain or hostname for the ngrok relay tunnel (e.g. relay-subdomain.ngrok-free.app).',
   },
   {
     name: 'FRANK_DEMO_NGROK_APP_DOMAIN',
     scope: 'launcher',
     default: 'unset',
-    description: 'Domain or hostname for the ngrok app tunnel (e.g. app-subdomain.ngrok-free.app).',
+    description:
+      'Domain or hostname for the ngrok app tunnel (e.g. app-subdomain.ngrok-free.app).',
   },
   {
     name: 'FRANK_DEMO_PUBLIC_RELAY_URL',
@@ -138,26 +144,30 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'FRANK_DEMO_PUBLIC_APP_URL',
     scope: 'app',
     default: 'unset = http://localhost:<port>',
-    description: 'Public URL of the frontend app. If unset and FRANK_DEMO_NGROK=1, auto-discovered from ngrok.',
+    description:
+      'Public URL of the frontend app. If unset and FRANK_DEMO_NGROK=1, auto-discovered from ngrok.',
   },
   {
     name: 'NGROK_AUTHTOKEN',
     scope: 'launcher',
     default: 'unset',
-    description: 'ngrok authtoken; only needed if not already configured in your local ngrok configuration.',
+    description:
+      'ngrok authtoken; only needed if not already configured in your local ngrok configuration.',
     secret: true,
   },
   {
     name: 'CASHWEBD_BIN',
     scope: 'relay',
     default: 'built with Cargo',
-    description: 'Path of a prebuilt cashwebd-exe; skips the Cargo build in run-local-monad.sh.',
+    description:
+      'Path of a prebuilt cashwebd-exe; skips the Cargo build in run-local-monad.sh.',
   },
   {
     name: 'PROTOC',
     scope: 'relay build',
     default: 'auto-detected',
-    description: 'Native protoc executable path (libprotoc 3+); an invalid override fails before Cargo. Otherwise tries PATH, then the installed npm native compiler. Ignored with CASHWEBD_BIN.',
+    description:
+      'Native protoc executable path (libprotoc 3+); an invalid override fails before Cargo. Otherwise tries PATH, then the installed npm native compiler. Ignored with CASHWEBD_BIN.',
   },
   {
     name: 'CARGO',
@@ -176,7 +186,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'CARGO_TARGET_DIR',
     scope: 'relay build',
     default: 'unset',
-    description: 'See CARGO. Point it at a scratch directory to keep the build out of the repo tree.',
+    description:
+      'See CARGO. Point it at a scratch directory to keep the build out of the repo tree.',
   },
   {
     name: 'RUSTUP_HOME',
@@ -202,7 +213,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'MONAD_TESTNET_WS_RPC_URL',
     scope: 'chain',
     default: 'optional',
-    description: 'Monad TESTNET WebSocket JSON-RPC URL used by the relay proxy. May embed an API key.',
+    description:
+      'Monad TESTNET WebSocket JSON-RPC URL used by the relay proxy. May embed an API key.',
     secret: true,
   },
   {
@@ -223,7 +235,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'FRANK_NETWORK_TAG',
     scope: 'chain',
     default: 'MONT',
-    description: 'Network tag the bots stamp messages with (MONT = Monad testnet). It must match the relay network, which the relay reads from its own config.',
+    description:
+      'Network tag the bots stamp messages with (MONT = Monad testnet). It must match the relay network, which the relay reads from its own config.',
   },
   {
     name: 'MONAD_STAMP_BURN_ADDRESS',
@@ -236,13 +249,15 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'CASHWEB_STAMP_MIN_BURN_VALUE_WEI',
     scope: 'relay',
     default: '21000000000000000',
-    description: "Minimum wei the stamp payments of one message carry: at or above the network's payment floor (10 x 21000 gas x 100 gwei = 0.021 MON on Monad), which the relay refuses to start below.",
+    description:
+      "Minimum wei the stamp payments of one message carry: at or above the network's payment floor (10 x 21000 gas x 100 gwei = 0.021 MON on Monad), which the relay refuses to start below.",
   },
   {
     name: 'FRANK_DM_DEFAULT_STAMP_AVU',
     scope: 'bots, app',
     default: '0.1',
-    description: 'Fixed recipient-value target in AVU for implicit message stamps; the live adapter fee floor applies. Explicit amounts and free messages remain unchanged.',
+    description:
+      'Fixed recipient-value target in AVU for implicit message stamps; the live adapter fee floor applies. Explicit amounts and free messages remain unchanged.',
   },
   {
     name: 'E2E_DEMO_MAIN_WALLET_JSON',
@@ -257,7 +272,7 @@ export const DEMO_VARS: readonly DemoVar[] = [
     scope: 'checks',
     default: 'required for yarn demo:smoke and the browser check',
     description:
-      'Path of a SECOND funded testnet wallet file, used only by the checks that run beside a demo (they lend a test user a little MON). It must not be E2E_DEMO_MAIN_WALLET_JSON: the bot host counts that wallet\'s nonces in memory, so a transfer sent from it by another process makes the host\'s next payment fail. Never given to the bots.',
+      "Path of a SECOND funded testnet wallet file, used only by the checks that run beside a demo (they lend a test user a little MON). It must not be E2E_DEMO_MAIN_WALLET_JSON: the bot host counts that wallet's nonces in memory, so a transfer sent from it by another process makes the host's next payment fail. Never given to the bots.",
     secret: true,
   },
   {
@@ -290,7 +305,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'QWEN_BOT_MODE',
     scope: 'qwen',
     default: 'live',
-    description: 'Set to "stub" to ask for the offline stub explicitly (its replies say so). Never chosen for you.',
+    description:
+      'Set to "stub" to ask for the offline stub explicitly (its replies say so). Never chosen for you.',
   },
   {
     name: 'QWEN_MODEL_TIMEOUT_MS',
@@ -302,7 +318,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'QWEN_MODEL_TRIES',
     scope: 'qwen',
     default: '3',
-    description: 'Model calls tried for one message before the user is told it failed.',
+    description:
+      'Model calls tried for one message before the user is told it failed.',
   },
   {
     name: 'QWEN_ENABLE_THINKING',
@@ -327,7 +344,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'FRANK_BOT_TOP_UP_TO_WEI',
     scope: 'bots',
     default: `host default (${HOST_TOP_UP_TO_WEI}, 0.5 MON)`,
-    description: 'What that account is refilled to, from the funding wallet. Passed on only when set.',
+    description:
+      'What that account is refilled to, from the funding wallet. Passed on only when set.',
   },
   {
     name: 'FRANK_DEMO_MAX_START_DRAW_WEI',
@@ -378,7 +396,8 @@ export const DEMO_VARS: readonly DemoVar[] = [
     name: 'FAUCET_MIN_RESERVE_WEI',
     scope: 'faucet',
     default: '100000000000000000',
-    description: 'The faucet stops paying when the funding wallet would drop below this balance.',
+    description:
+      'The faucet stops paying when the funding wallet would drop below this balance.',
   },
   {
     name: 'FRANK_BOT_PEER_DENYLIST',
@@ -395,7 +414,9 @@ export const DEMO_VARS: readonly DemoVar[] = [
   },
 ]
 
-export const DEMO_VAR_NAMES: ReadonlySet<string> = new Set(DEMO_VARS.map(v => v.name))
+export const DEMO_VAR_NAMES: ReadonlySet<string> = new Set(
+  DEMO_VARS.map(v => v.name),
+)
 
 /** Variables the launcher passes on to child processes only when set (a subset of DEMO_VARS). */
 const PASSTHROUGH = [
@@ -416,7 +437,14 @@ const PASSTHROUGH = [
   'FRANK_BOT_TOP_UP_TO_WEI',
 ] as const
 
-export const TOOLCHAIN_VARS = ['PROTOC', 'CARGO', 'CARGO_HOME', 'CARGO_TARGET_DIR', 'RUSTUP_HOME', 'RUSTUP_TOOLCHAIN'] as const
+export const TOOLCHAIN_VARS = [
+  'PROTOC',
+  'CARGO',
+  'CARGO_HOME',
+  'CARGO_TARGET_DIR',
+  'RUSTUP_HOME',
+  'RUSTUP_TOOLCHAIN',
+] as const
 
 /** The legacy UI dev server's port (`devServer.port` in app/vite.config.ts). */
 export const APP_DEV_PORT = 8080
@@ -511,15 +539,19 @@ export interface DirectoryDemoConfig {
 export function resolveDirectoryDemoConfig(
   input: unknown,
 ): DirectoryDemoConfig {
-  const raw = input as Record<string, any>
+  const raw =
+    input && typeof input === 'object'
+      ? (input as Record<string, unknown>)
+      : undefined
   if (
     !raw ||
     raw.mode !== 'synthetic-directory-admission' ||
-    !['new', 'reopen'].includes(raw.intent)
+    (raw.intent !== 'new' && raw.intent !== 'reopen')
   )
     throw new DemoConfigError([
       'Explicit synthetic directory mode and new/reopen intent required',
     ])
+  const intent: 'new' | 'reopen' = raw.intent
   if (
     typeof raw.nowNs !== 'string' ||
     !/^(0|[1-9][0-9]{0,28})$/.test(raw.nowNs)
@@ -530,8 +562,11 @@ export function resolveDirectoryDemoConfig(
   const nowNs = BigInt(raw.nowNs)
   splitTime(nowNs)
   const installed = trustSnapshot(parseTrust(raw.installed))
-  const participants = raw.participants
-  if (!participants || typeof participants !== 'object')
+  const participants =
+    raw.participants && typeof raw.participants === 'object'
+      ? (raw.participants as Record<string, unknown>)
+      : undefined
+  if (!participants)
     throw new DemoConfigError(['All participant trust configurations required'])
   assertInstalledParticipants(
     installed,
@@ -542,14 +577,18 @@ export function resolveDirectoryDemoConfig(
       ]),
     ),
   )
+  const bundle =
+    raw.bundle && typeof raw.bundle === 'object'
+      ? (raw.bundle as Record<string, unknown>)
+      : undefined
   if (
-    !raw.bundle ||
-    typeof raw.bundle.runDir !== 'string' ||
-    typeof raw.bundle.manifestIdentity !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(raw.bundle.manifestIdentity)
+    !bundle ||
+    typeof bundle.runDir !== 'string' ||
+    typeof bundle.manifestIdentity !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(bundle.manifestIdentity)
   )
     throw new DemoConfigError(['Retained public bundle reference required'])
-  for (const path of [raw.bundle.runDir, raw.location, raw.continuityFile])
+  for (const path of [bundle.runDir, raw.location, raw.continuityFile])
     if (
       typeof path !== 'string' ||
       !path.startsWith('/') ||
@@ -558,8 +597,10 @@ export function resolveDirectoryDemoConfig(
       throw new DemoConfigError([
         'Canonical absolute integration paths required',
       ])
+  const location = raw.location as string
+  const continuityFile = raw.continuityFile as string
   if (
-    raw.intent === 'new' &&
+    intent === 'new' &&
     (typeof raw.statementHex !== 'string' ||
       raw.statementHex.length > 524288 ||
       !/^(?:[0-9a-f]{2})+$/.test(raw.statementHex))
@@ -567,24 +608,49 @@ export function resolveDirectoryDemoConfig(
     throw new DemoConfigError([
       'New enrollment requires separate bounded exact statement bytes',
     ])
+  let routeTransport: { backendUrl: string } | undefined
   if (raw.routeTransport !== undefined) {
+    const rt =
+      raw.routeTransport && typeof raw.routeTransport === 'object'
+        ? (raw.routeTransport as Record<string, unknown>)
+        : undefined
+    const backendUrl = typeof rt?.backendUrl === 'string' ? rt.backendUrl : ''
     let target: URL
-    try { target = new URL(raw.routeTransport.backendUrl) } catch { throw new DemoConfigError(['Explicit loopback directory backend required']) }
-    if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw new DemoConfigError(['Explicit loopback directory backend required'])
+    try {
+      target = new URL(backendUrl)
+    } catch {
+      throw new DemoConfigError([
+        'Explicit loopback directory backend required',
+      ])
+    }
+    if (
+      target.protocol !== 'http:' ||
+      target.hostname !== '127.0.0.1' ||
+      !target.port ||
+      target.username ||
+      target.password ||
+      target.pathname !== '/' ||
+      target.search ||
+      target.hash
+    )
+      throw new DemoConfigError([
+        'Explicit loopback directory backend required',
+      ])
+    routeTransport = { backendUrl }
   }
   return {
     mode: raw.mode,
-    routeTransport: raw.routeTransport === undefined ? undefined : { backendUrl: raw.routeTransport.backendUrl },
+    routeTransport,
     bundle: {
-      runDir: raw.bundle.runDir,
-      manifestIdentity: raw.bundle.manifestIdentity,
+      runDir: bundle.runDir,
+      manifestIdentity: bundle.manifestIdentity,
     },
     installed,
-    location: raw.location,
-    continuityFile: raw.continuityFile,
-    intent: raw.intent,
+    location,
+    continuityFile,
+    intent,
     nowNs,
-    ...(raw.intent === 'new' ? { statementHex: raw.statementHex } : {}),
+    ...(intent === 'new' ? { statementHex: raw.statementHex as string } : {}),
   }
 }
 
@@ -594,7 +660,12 @@ export class DemoConfigError extends Error {
   }
 }
 
-function port(name: string, raw: string | undefined, dflt: number, problems: string[]): number {
+function port(
+  name: string,
+  raw: string | undefined,
+  dflt: number,
+  problems: string[],
+): number {
   if (raw === undefined || raw === '') return dflt
   const n = Number(raw)
   if (!/^\d+$/.test(raw) || n < 1 || n > 65535) {
@@ -604,10 +675,17 @@ function port(name: string, raw: string | undefined, dflt: number, problems: str
   return n
 }
 
-function wei(name: string, raw: string | undefined, dflt: string, problems: string[]): string {
+function wei(
+  name: string,
+  raw: string | undefined,
+  dflt: string,
+  problems: string[],
+): string {
   if (raw === undefined || raw === '') return dflt
   if (!/^[1-9][0-9]*$/.test(raw)) {
-    problems.push(`${name} must be a positive integer number of wei, got "${raw}"`)
+    problems.push(
+      `${name} must be a positive integer number of wei, got "${raw}"`,
+    )
     return dflt
   }
   return raw
@@ -683,27 +761,46 @@ export function resolveDemoConfig(params: {
   }
   const problems: string[] = []
   const noFaucet = merged.FRANK_DEMO_NO_FAUCET === '1'
-  const ngrok = params.ngrokFlag || merged.FRANK_DEMO_NGROK === '1' || merged.FRANK_DEMO_NGROK === 'true'
+  const ngrok =
+    params.ngrokFlag ||
+    merged.FRANK_DEMO_NGROK === '1' ||
+    merged.FRANK_DEMO_NGROK === 'true'
   const ngrokBin = merged.FRANK_DEMO_NGROK_BIN || 'ngrok'
-  const ngrokConfig = merged.FRANK_DEMO_NGROK_CONFIG ? resolve(cwd, merged.FRANK_DEMO_NGROK_CONFIG) : undefined
+  const ngrokConfig = merged.FRANK_DEMO_NGROK_CONFIG
+    ? resolve(cwd, merged.FRANK_DEMO_NGROK_CONFIG)
+    : undefined
   const ngrokRelayDomain = merged.FRANK_DEMO_NGROK_RELAY_DOMAIN || undefined
   const ngrokAppDomain = merged.FRANK_DEMO_NGROK_APP_DOMAIN || undefined
   const ngrokAuthtoken = merged.NGROK_AUTHTOKEN || undefined
 
   const publicRelayUrl = merged.FRANK_DEMO_PUBLIC_RELAY_URL || undefined
   if (publicRelayUrl && !/^https?:\/\//.test(publicRelayUrl)) {
-    problems.push(`FRANK_DEMO_PUBLIC_RELAY_URL must be an http(s) URL, got "${publicRelayUrl}"`)
+    problems.push(
+      `FRANK_DEMO_PUBLIC_RELAY_URL must be an http(s) URL, got "${publicRelayUrl}"`,
+    )
   }
   const publicAppUrl = merged.FRANK_DEMO_PUBLIC_APP_URL || undefined
   if (publicAppUrl && !/^https?:\/\//.test(publicAppUrl)) {
-    problems.push(`FRANK_DEMO_PUBLIC_APP_URL must be an http(s) URL, got "${publicAppUrl}"`)
+    problems.push(
+      `FRANK_DEMO_PUBLIC_APP_URL must be an http(s) URL, got "${publicAppUrl}"`,
+    )
   }
 
-  const stateDir = resolve(cwd, merged.FRANK_DEMO_STATE_DIR || join(home, '.frank-demo'))
-  const relayPort = port('FRANK_DEMO_RELAY_PORT', merged.FRANK_DEMO_RELAY_PORT, 8098, problems)
+  const stateDir = resolve(
+    cwd,
+    merged.FRANK_DEMO_STATE_DIR || join(home, '.frank-demo'),
+  )
+  const relayPort = port(
+    'FRANK_DEMO_RELAY_PORT',
+    merged.FRANK_DEMO_RELAY_PORT,
+    8098,
+    problems,
+  )
   const networkTag = merged.FRANK_NETWORK_TAG || 'MONT'
   if (networkTag !== 'MONT') {
-    problems.push(`FRANK_NETWORK_TAG must be MONT: the demo runs on Monad testnet only (got "${networkTag}")`)
+    problems.push(
+      `FRANK_NETWORK_TAG must be MONT: the demo runs on Monad testnet only (got "${networkTag}")`,
+    )
   }
   const minStampWei = wei(
     'CASHWEB_STAMP_MIN_BURN_VALUE_WEI',
@@ -712,23 +809,30 @@ export function resolveDemoConfig(params: {
     problems,
   )
 
-  const defaultStampAvu = stampPolicyConfig(merged.FRANK_DM_DEFAULT_STAMP_AVU).targetAvu
-  const stampBurnAddress = merged.MONAD_STAMP_BURN_ADDRESS || DEMO_DEFAULT_BURN_ADDRESS
+  const defaultStampAvu = stampPolicyConfig(
+    merged.FRANK_DM_DEFAULT_STAMP_AVU,
+  ).targetAvu
+  const stampBurnAddress =
+    merged.MONAD_STAMP_BURN_ADDRESS || DEMO_DEFAULT_BURN_ADDRESS
   if (!/^0x[0-9a-fA-F]{40}$/.test(stampBurnAddress)) {
-    problems.push(`MONAD_STAMP_BURN_ADDRESS must be 0x followed by 40 hex characters, got "${stampBurnAddress}"`)
+    problems.push(
+      `MONAD_STAMP_BURN_ADDRESS must be 0x followed by 40 hex characters, got "${stampBurnAddress}"`,
+    )
   }
 
   const rpcUrl = merged.MONAD_TESTNET_HTTP_RPC_URL ?? ''
   const wsRpcUrl = merged.MONAD_TESTNET_WS_RPC_URL || undefined
   const mainWalletJson = walletPath('E2E_DEMO_MAIN_WALLET_JSON') ?? ''
   if (!rpcUrl) {
-    problems.push('MONAD_TESTNET_HTTP_RPC_URL is required (set it in the environment or your .env file)')
+    problems.push(
+      'MONAD_TESTNET_HTTP_RPC_URL is required (set it in the environment or your .env file)',
+    )
   } else if (
     !rpcUrl
       .split(',')
-      .map((s) => s.trim())
+      .map(s => s.trim())
       .filter(Boolean)
-      .every((u) => /^https?:\/\//.test(u))
+      .every(u => /^https?:\/\//.test(u))
   ) {
     problems.push('MONAD_TESTNET_HTTP_RPC_URL must be an http(s) URL')
   }
@@ -741,19 +845,27 @@ export function resolveDemoConfig(params: {
     )
   }
 
-  const chronikUrl = merged.XEC_TESTNET_CHRONIK_URL || 'https://chronik-testnet.fabien.cash'
+  const chronikUrl =
+    merged.XEC_TESTNET_CHRONIK_URL || 'https://chronik-testnet.fabien.cash'
   if (chronikUrl && !/^https?:\/\//.test(chronikUrl)) {
-    problems.push(`XEC_TESTNET_CHRONIK_URL must be an http(s) URL, got "${chronikUrl}"`)
+    problems.push(
+      `XEC_TESTNET_CHRONIK_URL must be an http(s) URL, got "${chronikUrl}"`,
+    )
   }
-  const solanaRpcUrl = merged.SOLANA_DEVNET_HTTP_RPC_URL || 'https://api.devnet.solana.com'
+  const solanaRpcUrl =
+    merged.SOLANA_DEVNET_HTTP_RPC_URL || 'https://api.devnet.solana.com'
   if (solanaRpcUrl && !/^https?:\/\//.test(solanaRpcUrl)) {
-    problems.push(`SOLANA_DEVNET_HTTP_RPC_URL must be an http(s) URL, got "${solanaRpcUrl}"`)
+    problems.push(
+      `SOLANA_DEVNET_HTTP_RPC_URL must be an http(s) URL, got "${solanaRpcUrl}"`,
+    )
   }
 
   const qwenKey = merged.QWEN_API_KEY
   const requestedMode = merged.QWEN_BOT_MODE
   if (requestedMode && requestedMode !== 'stub' && requestedMode !== 'live') {
-    problems.push(`QWEN_BOT_MODE must be "stub" or "live", got "${requestedMode}"`)
+    problems.push(
+      `QWEN_BOT_MODE must be "stub" or "live", got "${requestedMode}"`,
+    )
   }
   // The stub only when it is asked for by name. A missing key or endpoint is not a launcher
   // error: the Qwen bot refuses to start, is reported by name, and the other bots run.
@@ -765,7 +877,10 @@ export function resolveDemoConfig(params: {
     DEMO_FAUCET_AMOUNT_WEI,
     problems,
   )
-  if (/^[0-9]+$/.test(faucetAmountWei) && BigInt(faucetAmountWei) > MAX_AMOUNT_WEI) {
+  if (
+    /^[0-9]+$/.test(faucetAmountWei) &&
+    BigInt(faucetAmountWei) > MAX_AMOUNT_WEI
+  ) {
     problems.push(
       `FAUCET_AMOUNT_WEI ${faucetAmountWei} exceeds the faucet's hard ceiling of ${MAX_AMOUNT_WEI} wei (1 MON)`,
     )
@@ -773,7 +888,9 @@ export function resolveDemoConfig(params: {
 
   const raffleMax = merged.RAFFLE_BOT_MAX_ENTRIES ?? DEMO_RAFFLE_MAX_ENTRIES
   if (!/^\d+$/.test(raffleMax) || Number(raffleMax) < 2) {
-    problems.push(`RAFFLE_BOT_MAX_ENTRIES must be an integer >= 2, got "${raffleMax}"`)
+    problems.push(
+      `RAFFLE_BOT_MAX_ENTRIES must be an integer >= 2, got "${raffleMax}"`,
+    )
   }
 
   const maxStartDraw = wei(
@@ -783,9 +900,30 @@ export function resolveDemoConfig(params: {
     problems,
   )
   const funding = {
-    topUpBelowWei: BigInt(wei('FRANK_BOT_TOP_UP_BELOW_WEI', merged.FRANK_BOT_TOP_UP_BELOW_WEI, HOST_TOP_UP_BELOW_WEI.toString(), problems)),
-    topUpToWei: BigInt(wei('FRANK_BOT_TOP_UP_TO_WEI', merged.FRANK_BOT_TOP_UP_TO_WEI, HOST_TOP_UP_TO_WEI.toString(), problems)),
-    reserveWei: BigInt(wei('FAUCET_MIN_RESERVE_WEI', merged.FAUCET_MIN_RESERVE_WEI, HOST_FUNDING_RESERVE_WEI.toString(), problems)),
+    topUpBelowWei: BigInt(
+      wei(
+        'FRANK_BOT_TOP_UP_BELOW_WEI',
+        merged.FRANK_BOT_TOP_UP_BELOW_WEI,
+        HOST_TOP_UP_BELOW_WEI.toString(),
+        problems,
+      ),
+    ),
+    topUpToWei: BigInt(
+      wei(
+        'FRANK_BOT_TOP_UP_TO_WEI',
+        merged.FRANK_BOT_TOP_UP_TO_WEI,
+        HOST_TOP_UP_TO_WEI.toString(),
+        problems,
+      ),
+    ),
+    reserveWei: BigInt(
+      wei(
+        'FAUCET_MIN_RESERVE_WEI',
+        merged.FAUCET_MIN_RESERVE_WEI,
+        HOST_FUNDING_RESERVE_WEI.toString(),
+        problems,
+      ),
+    ),
   }
 
   if (problems.length > 0) throw new DemoConfigError(problems)
@@ -793,9 +931,23 @@ export function resolveDemoConfig(params: {
   const relayUrl = `http://127.0.0.1:${relayPort}`
   const idPath = (bot: string) => join(stateDir, 'bots', bot, 'identity.json')
   const names: BotName[] = (
-    ['blackjack', 'raffle', 'vendor', 'qwen', 'faucet', 'lobby', 'rps', 'dice', 'poker', 'liars-dice'] as BotName[]
+    [
+      'blackjack',
+      'raffle',
+      'vendor',
+      'qwen',
+      'faucet',
+      'lobby',
+      'rps',
+      'dice',
+      'poker',
+      'liars-dice',
+    ] as BotName[]
   ).filter(name => !(noFaucet && name === 'faucet'))
-  const bots: DemoBot[] = names.map(name => ({ name, identityJson: idPath(name) }))
+  const bots: DemoBot[] = names.map(name => ({
+    name,
+    identityJson: idPath(name),
+  }))
 
   // ONE process runs every bot on one bot host, so the funding wallet has one user and one nonce
   // counter. Each bot still has its own identity and state under the host's state directory.
@@ -815,26 +967,34 @@ export function resolveDemoConfig(params: {
       : {
           ...(qwenKey ? { QWEN_API_KEY: qwenKey } : {}),
           ...(merged.QWEN_OPENAI_COMPATIBLE_ENDPOINT
-            ? { QWEN_OPENAI_COMPATIBLE_ENDPOINT: merged.QWEN_OPENAI_COMPATIBLE_ENDPOINT }
+            ? {
+                QWEN_OPENAI_COMPATIBLE_ENDPOINT:
+                  merged.QWEN_OPENAI_COMPATIBLE_ENDPOINT,
+              }
             : {}),
         }),
     ...(noFaucet ? {} : { FAUCET_AMOUNT_WEI: faucetAmountWei }),
   }
   for (const name of names) {
-    botEnv[`${name.toUpperCase().replace(/-/g, '_')}_BOT_IDENTITY_JSON`] = idPath(name)
+    botEnv[`${name.toUpperCase().replace(/-/g, '_')}_BOT_IDENTITY_JSON`] =
+      idPath(name)
   }
   for (const name of PASSTHROUGH) {
     const value = merged[name]
     if (value) botEnv[name] = value
   }
-  const botProcess: DemoBotProcess = { script: 'targets/all-bots.ts', env: botEnv, hostStateDir }
+  const botProcess: DemoBotProcess = {
+    script: 'targets/all-bots.ts',
+    env: botEnv,
+    hostStateDir,
+  }
 
   const upstreamEnv = relayUpstreamEnv(params.env, params.envFile)
   const secrets = [
     rpcUrl,
     ...rpcUrl
       .split(',')
-      .map((s) => s.trim())
+      .map(s => s.trim())
       .filter(Boolean),
     wsRpcUrl,
     merged.XEC_TESTNET_CHRONIK_URL,
@@ -870,7 +1030,9 @@ export function resolveDemoConfig(params: {
     maxStartDrawWei: params.allowDrawFlag ? undefined : BigInt(maxStartDraw),
     funding,
     testWalletJson: walletPath('FRANK_TEST_WALLET_JSON'),
-    relayDbPath: merged.FRANK_DEMO_RELAY_DB_PATH ? resolve(cwd, merged.FRANK_DEMO_RELAY_DB_PATH) : undefined,
+    relayDbPath: merged.FRANK_DEMO_RELAY_DB_PATH
+      ? resolve(cwd, merged.FRANK_DEMO_RELAY_DB_PATH)
+      : undefined,
     cashwebdBin: merged.CASHWEBD_BIN || undefined,
     toolchainEnv: Object.fromEntries(
       TOOLCHAIN_VARS.flatMap(name =>
@@ -901,7 +1063,9 @@ export function renderDemoVarTable(): string {
   )
   const format = (row: string[]) =>
     `| ${row.map((value, index) => value.padEnd(widths[index])).join(' | ')} |`
-  return [format(allRows[0]), format(widths.map(width => '-'.repeat(width))), ...rows.map(format)].join(
-    '\n',
-  )
+  return [
+    format(allRows[0]),
+    format(widths.map(width => '-'.repeat(width))),
+    ...rows.map(format),
+  ].join('\n')
 }

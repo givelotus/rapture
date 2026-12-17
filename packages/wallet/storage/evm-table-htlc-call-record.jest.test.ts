@@ -65,11 +65,15 @@ const record = (
 
 describe('the table-htlc contract-call record', () => {
   it('htlcTableCallOf names the step and the locks of a lock, a refund and a distribute', () => {
-    expect(htlcTableCallOf(main.address, encodeHtlcLock(HTLC, terms).data)).toEqual({
+    expect(
+      htlcTableCallOf(main.address, encodeHtlcLock(HTLC, terms).data),
+    ).toEqual({
       action: 'lock',
       lockIds: [LOCK_ID],
     })
-    expect(htlcTableCallOf(main.address, encodeHtlcRefund(HTLC, LOCK_ID).data)).toEqual({
+    expect(
+      htlcTableCallOf(main.address, encodeHtlcRefund(HTLC, LOCK_ID).data),
+    ).toEqual({
       action: 'refund',
       lockIds: [LOCK_ID],
     })
@@ -140,15 +144,36 @@ describe('the table-htlc contract-call record', () => {
     ['a game that is not an item type', { ...record('lock'), game: 'Poker' }],
     ['an empty game', { ...record('lock'), game: '' }],
     ['a 15-byte table id', { ...record('lock'), tableId: TABLE_ID.slice(2) }],
-    ['an upper-case table id', { ...record('lock'), tableId: TABLE_ID.toUpperCase() }],
+    [
+      'an upper-case table id',
+      { ...record('lock'), tableId: TABLE_ID.toUpperCase() },
+    ],
     ['no lock', { ...record('lock'), lockIds: [] }],
-    ['two locks on a lock', { ...record('lock'), lockIds: [LOCK_ID, OTHER_ID] }],
-    ['two locks on a refund', { ...record('refund'), lockIds: [LOCK_ID, OTHER_ID] }],
+    [
+      'two locks on a lock',
+      { ...record('lock'), lockIds: [LOCK_ID, OTHER_ID] },
+    ],
+    [
+      'two locks on a refund',
+      { ...record('refund'), lockIds: [LOCK_ID, OTHER_ID] },
+    ],
     ['the same lock twice', record('distribute', [LOCK_ID, LOCK_ID])],
-    ['seventeen locks', record('distribute', Array.from({ length: 17 }, (_, i) => '0x' + i.toString(16).padStart(64, '0')))],
+    [
+      'seventeen locks',
+      record(
+        'distribute',
+        Array.from(
+          { length: 17 },
+          (_, i) => '0x' + i.toString(16).padStart(64, '0'),
+        ),
+      ),
+    ],
     ['a lock id without 0x', record('refund', [LOCK_ID.slice(2)])],
     ['an extra field', { ...record('lock'), swapId: '5a'.repeat(32) }],
-    ['a missing field', { kind: 'table-htlc', action: 'lock', game: 'poker', lockIds: [LOCK_ID] }],
+    [
+      'a missing field',
+      { kind: 'table-htlc', action: 'lock', game: 'poker', lockIds: [LOCK_ID] },
+    ],
   ])('refuses a record with %s', async (_, value) => {
     await expect(plan(value)).rejects.toBeInstanceOf(EvmNativeJournalError)
     expect(journal.list()).toEqual([])

@@ -98,7 +98,12 @@ def comment(t: dict) -> str:
 
 
 def render_ts(types: list[dict]) -> str:
-    lines = [*(f"// {h}" for h in HEADER), "", "// Assigned Frank-CBOR type identifiers (docs/protocol/cbor/README.md E5).", ""]
+    lines = [
+        *(f"// {h}" for h in HEADER),
+        "",
+        "// Assigned Frank-CBOR type identifiers (docs/protocol/cbor/README.md E5).",
+        "",
+    ]
     for t in types:
         lines.append(f"/** {comment(t)} */")
         lines.append(f"export const {const_name(t)} = {literal(t['id'], False)} as const")
@@ -153,9 +158,9 @@ def table(header: list[str], aligns: list[str], rows: list[list[str]]) -> list[s
             return "-" * (width - 1) + ":"
         return "-" * width
 
-    out = ["| " + " | ".join(cell(h, w, a) for h, w, a in zip(header, widths, aligns)) + " |"]
-    out.append("| " + " | ".join(rule(w, a) for w, a in zip(widths, aligns)) + " |")
-    out += ["| " + " | ".join(cell(c, w, a) for c, w, a in zip(r, widths, aligns)) + " |" for r in rows]
+    out = ["| " + " | ".join(cell(h, w, a) for h, w, a in zip(header, widths, aligns, strict=False)) + " |"]
+    out.append("| " + " | ".join(rule(w, a) for w, a in zip(widths, aligns, strict=False)) + " |")
+    out += ["| " + " | ".join(cell(c, w, a) for c, w, a in zip(r, widths, aligns, strict=False)) + " |" for r in rows]
     return out
 
 
@@ -218,15 +223,16 @@ DEFINITION_RE = re.compile(
     r"(?P<value>0x[0-9a-fA-F_]+|[0-9][0-9_]*)\s*(?:as\s+const\s*)?[;\n]"
 )
 SOURCE_SUFFIXES = (".ts", ".js", ".mjs", ".cjs", ".vue", ".rs")
-TEST_PATH_RE = re.compile(
-    r"(^|/)(tests?|fixtures|proposals|examples|browsercheck|demo)/|\.test\.|testutil|_tests\.rs$"
-)
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|fixtures|proposals|examples|browsercheck|demo)/|\.test\.|testutil|_tests\.rs$")
 
 
 def tracked_files() -> list[str]:
     return subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT, check=True, capture_output=True, text=True,
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.split("\0")
 
 

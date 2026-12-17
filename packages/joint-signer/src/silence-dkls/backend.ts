@@ -256,9 +256,7 @@ type Opened =
   | {
       readonly ok: false
       readonly code:
-        | 'malformed-message'
-        | 'wrong-session'
-        | 'unexpected-message'
+        'malformed-message' | 'wrong-session' | 'unexpected-message'
     }
 
 function openFrame(

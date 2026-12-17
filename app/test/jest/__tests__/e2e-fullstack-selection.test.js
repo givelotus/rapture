@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-env node, jest */
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const ts = require('typescript')
@@ -179,8 +178,8 @@ function domDriver({
     document.body.innerHTML = `<div data-test="identity-address-input"><input value="${currentIdentity}"></div>
       <div class="ui-input"><input value="${receive}"><button data-testid="wallet-copy-address"></button></div>
       <div data-testid="wallet-balance" title="${unknown ? '' : '0 MONT'}">${
-      unknown ? 'Unknown' : '0'
-    }</div>
+        unknown ? 'Unknown' : '0'
+      }</div>
       <div data-testid="wallet-available"><span title="${
         unknown ? '' : '0 MONT'
       }"></span></div>

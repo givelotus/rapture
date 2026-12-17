@@ -160,9 +160,8 @@ export async function createNativeTransferContext(
       })
     }
   } else if (entry.family === 'evm' && entry.wallet) {
-    const { openEvmWallet, peekOpenedEvmWallets } = await import(
-      './evm-wallets'
-    )
+    const { openEvmWallet, peekOpenedEvmWallets } =
+      await import('./evm-wallets')
     const open = await openEvmWallet(chainIdentifier)
     chain = open.chain
     contextIsCurrent = () => peekOpenedEvmWallets().includes(open)

@@ -107,8 +107,7 @@ export interface RecoveredHistoricalAccount {
   readonly seed: Uint8Array
 }
 export type RecoveredAccountBackup =
-  | RecoveredCodex32Account
-  | RecoveredHistoricalAccount
+  RecoveredCodex32Account | RecoveredHistoricalAccount
 
 /** Restore accepts copied envelopes or the two adjacent lines written on one historical paper share. */
 export function parseAccountBackupShareInput(text: string): string[] {
@@ -247,8 +246,7 @@ export interface ExportCodex32BackupInput {
 
 export interface PendingCodex32Restore<
   T extends PublicRecoveryDescriptor | undefined =
-    | PublicRecoveryDescriptor
-    | undefined,
+    PublicRecoveryDescriptor | undefined,
 > {
   /** Immutable snapshot; selecting another descriptor requires a new ceremony. */
   readonly descriptor: T
@@ -522,7 +520,7 @@ export function beginCodex32Restore(
 ): PendingCodex32Restore<PublicRecoveryDescriptor | undefined>
 export function beginCodex32Restore(
   value?: PublicRecoveryDescriptor,
-): PendingCodex32Restore<any> {
+): PendingCodex32Restore<PublicRecoveryDescriptor | undefined> {
   const descriptor =
     value !== undefined ? snapshotPublicDescriptor(value) : undefined
   const expected = descriptor?.publicRecoveryFingerprint

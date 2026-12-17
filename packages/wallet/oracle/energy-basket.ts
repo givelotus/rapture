@@ -125,11 +125,7 @@ export function avuHashAt(
     for (const chain of reason ? [] : entry.chains) {
       const read = (
         kind:
-          | 'price'
-          | 'marketCap'
-          | 'hashrate'
-          | 'minerRevenue'
-          | 'minerSubsidy',
+          'price' | 'marketCap' | 'hashrate' | 'minerRevenue' | 'minerSubsidy',
       ) => {
         const one = inputs.series[seriesName(kind, chain.chain)]
         const point = at(one?.points, t)
@@ -271,6 +267,6 @@ export function miningFeeCoverage(
   return included === hash.entries.length
     ? 'included'
     : included === 0
-    ? 'subsidy-only'
-    : 'mixed'
+      ? 'subsidy-only'
+      : 'mixed'
 }

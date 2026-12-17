@@ -122,7 +122,8 @@ describe('the bot is an ordinary account on a real typed wallet', () => {
       const moves = playerMoves(user.hand(gameId), seed)
       if (!moves.length) break
       const cards = handView(user.hand(gameId), seed).playerCards
-      const action = moves.includes('hit') && handValue(cards).total < 17 ? 'hit' : 'stand'
+      const action =
+        moves.includes('hit') && handValue(cards).total < 17 ? 'hit' : 'stand'
       await user.send(playerStep(user.hand(gameId), action, seed)!)
       await botTurn()
     }
@@ -143,7 +144,7 @@ describe('the bot is an ordinary account on a real typed wallet', () => {
     // What the bot received (the wager, and the stamps of the player's messages) is money it
     // can spend, so its balance is what it started with, less what it paid out, plus that.
     expect(await account.spendableWei()).toBeLessThan(
-      START_BALANCE - owed + 2n * MAX_BET + 1_000_000n
+      START_BALANCE - owed + 2n * MAX_BET + 1_000_000n,
     )
   })
 
@@ -198,7 +199,10 @@ describe('the bot is an ordinary account on a real typed wallet', () => {
       player: user.address,
     })
     // Once: a second message brings no second challenge.
-    await user.send({ type: 'text', text: 'hello again' } as unknown as HandItem)
+    await user.send({
+      type: 'text',
+      text: 'hello again',
+    } as unknown as HandItem)
     await botTurn()
     expect(user.events).toHaveLength(1)
     // And the hand it offered is playable.

@@ -8,7 +8,6 @@ import {
   getBytes,
   hexlify,
   Signature,
-  SigningKey,
   Transaction,
 } from 'ethers'
 
@@ -59,7 +58,12 @@ export function signedRawTx(
   return signed.serialized
 }
 
-export function verifySignedTxSender(rawTx: string, expectedAddress: string): boolean {
+export function verifySignedTxSender(
+  rawTx: string,
+  expectedAddress: string,
+): boolean {
   const tx = Transaction.from(rawTx)
-  return tx.from !== null && tx.from.toLowerCase() === expectedAddress.toLowerCase()
+  return (
+    tx.from !== null && tx.from.toLowerCase() === expectedAddress.toLowerCase()
+  )
 }

@@ -2,12 +2,11 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("rapture-publish-image.sh").resolve()
 REGISTRY = "us-central1-docker.pkg.dev/staging-project/rapture-staging"
@@ -63,23 +62,24 @@ print("build log line")
     def commit_fixture(self):
         self.git("add", ".")
         self.git(
-            "-c", "user.name=Fixture",
-            "-c", "user.email=fixture@example.test",
-            "-c", "commit.gpgsign=false",
-            "commit", "--quiet", "-m", "Fixture",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Fixture",
         )
         self.revision = self.git("rev-parse", "HEAD")
 
     def register_network(self, registered):
-        chains = (
-            [{"id": "lotus-testnet"}, {"id": "monad-testnet"}]
-            if registered
-            else []
-        )
+        chains = [{"id": "lotus-testnet"}, {"id": "monad-testnet"}] if registered else []
         self.registry_file.write_text(json.dumps({"chains": chains}))
 
-    def publish(self, component, network=None, revision=None, metadata=None, fail=False,
-                cdpath=None):
+    def publish(self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None):
         self.call.unlink(missing_ok=True)
         env = {
             **os.environ,
@@ -113,11 +113,19 @@ print("build log line")
         self.assertEqual(
             args,
             [
-                "buildx", "build", "--platform", "linux/amd64", "--push",
-                "--metadata-file", metadata,
-                "--label", f"org.opencontainers.image.revision={self.revision}",
-                "--tag", f"{image}:{TAG}",
-                *flags, ".",
+                "buildx",
+                "build",
+                "--platform",
+                "linux/amd64",
+                "--push",
+                "--metadata-file",
+                metadata,
+                "--label",
+                f"org.opencontainers.image.revision={self.revision}",
+                "--tag",
+                f"{image}:{TAG}",
+                *flags,
+                ".",
             ],
         )
 
@@ -127,8 +135,14 @@ print("build log line")
             (
                 "relay",
                 [
-                    "--file", "backend/labs/Dockerfile.cluster", "--target", "relay",
-                    "--build-arg", "CARGO_BUILD_JOBS=2", "--build-arg", f"FDB_CLIENT_IMAGE={FDB_IMAGE}",
+                    "--file",
+                    "backend/labs/Dockerfile.cluster",
+                    "--target",
+                    "relay",
+                    "--build-arg",
+                    "CARGO_BUILD_JOBS=2",
+                    "--build-arg",
+                    f"FDB_CLIENT_IMAGE={FDB_IMAGE}",
                 ],
             ),
             (
@@ -150,13 +164,22 @@ print("build log line")
                 self.assert_build(
                     "pwa",
                     [
-                        "--file", "app/Dockerfile", "--target", "pwa",
-                        "--build-arg", "APP_BRAND=rapture",
-                        "--build-arg", f"QCLI_GIT_COMMIT_HASH={self.revision}",
-                        "--build-arg", "QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im",
-                        "--build-arg", "QCLI_MONAD_RPC_CHAIN=monad-testnet",
-                        "--build-arg", f"QCLI_FRANK_BASE_CHAIN={base_chain}",
-                        "--build-arg", "QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD",
+                        "--file",
+                        "app/Dockerfile",
+                        "--target",
+                        "pwa",
+                        "--build-arg",
+                        "APP_BRAND=rapture",
+                        "--build-arg",
+                        f"QCLI_GIT_COMMIT_HASH={self.revision}",
+                        "--build-arg",
+                        "QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im",
+                        "--build-arg",
+                        "QCLI_MONAD_RPC_CHAIN=monad-testnet",
+                        "--build-arg",
+                        f"QCLI_FRANK_BASE_CHAIN={base_chain}",
+                        "--build-arg",
+                        "QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD",
                     ],
                     network,
                 )

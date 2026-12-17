@@ -50,10 +50,10 @@ function hasResolvedFields(profile?: AuthorDisplayProfile): boolean {
   if (!profile) return false
   return Boolean(
     (profile.name && profile.name !== 'Loading...') ||
-      profile.username ||
-      profile.accountType !== undefined ||
-      profile.botRole !== undefined ||
-      profile.isBot !== undefined,
+    profile.username ||
+    profile.accountType !== undefined ||
+    profile.botRole !== undefined ||
+    profile.isBot !== undefined,
   )
 }
 

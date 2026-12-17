@@ -22,6 +22,9 @@ yarn --cwd packages/crypto-box tsc -p tsconfig.json --pretty false
 printf '%s\n' 'Checking generated CBOR test vectors'
 yarn vectors:check
 
+printf '%s\n' 'Checking JS/TS/Vue lint and formatting'
+yarn lint
+
 printf '%s\n' 'Checking TypeScript projects'
 yarn typecheck
 

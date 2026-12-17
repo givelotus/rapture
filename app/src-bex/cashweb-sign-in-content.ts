@@ -20,14 +20,14 @@ import {
 const CONTENT_GUARD_KEY = '__FRANK_BROWSER_CONNECT_CONTENT_CLEANUP__'
 
 export function installCashWebSignInContent(
-  win: Window & Record<string, any>,
+  win: Window & Record<string, unknown>,
   runtime:
-    | { connect(options: { name: string }): ConnectRuntimePort }
-    | undefined,
+    { connect?: (options: { name: string }) => ConnectRuntimePort } | undefined,
 ): () => void {
-  if (typeof win?.[CONTENT_GUARD_KEY] === 'function') {
+  const existingCleanup = win?.[CONTENT_GUARD_KEY]
+  if (typeof existingCleanup === 'function') {
     try {
-      win[CONTENT_GUARD_KEY]()
+      ;(existingCleanup as () => void)()
     } catch {
       // Ignore cleanup errors from prior injection.
     }

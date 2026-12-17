@@ -62,8 +62,7 @@ export function createFinancialEnvelopeRecovery(options: {
             let originalDigest =
               binding.phase === 'bound' ? binding.payloadDigest : undefined
             let financial:
-              | Awaited<ReturnType<typeof options.capture>>
-              | undefined
+              Awaited<ReturnType<typeof options.capture>> | undefined
             const submitOriginal = async () => {
               assertCurrent()
               financial ??= await options.capture(binding.financialOperations)

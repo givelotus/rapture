@@ -1,4 +1,3 @@
-/* eslint-env node */
 module.exports = {
   // Paillier key generation and the cut-and-choose range proof take seconds
   // in JavaScript; the protocol suites run whole key generations.

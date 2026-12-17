@@ -153,7 +153,10 @@ let resending: Promise<void> | undefined
 
 type ForumRoute = Awaited<ReturnType<typeof resolveForumRoute>>
 
-async function reconcileKeptOperations(wallet: WalletHandle, forum: ForumRoute): Promise<void> {
+async function reconcileKeptOperations(
+  wallet: WalletHandle,
+  forum: ForumRoute,
+): Promise<void> {
   if (forum.lotus) {
     await tryReconcileLotusForum({
       relayBaseUrl: forum.relayBaseUrl,
@@ -407,7 +410,8 @@ export const useForumStore = defineStore('forum', {
       reads?: Pick<typeof activeChain.topics, 'discoverTopics'>,
     ): Promise<string[]> {
       const discovered = await stageForumQuery(
-        async () => (reads ?? (await resolveForumRoute()).topics).discoverTopics(),
+        async () =>
+          (reads ?? (await resolveForumRoute()).topics).discoverTopics(),
         isCurrent,
       )
       if (!discovered) return []
@@ -509,8 +513,8 @@ export const useForumStore = defineStore('forum', {
           failures === 0
             ? 'ok'
             : failures === names.length
-            ? 'outage'
-            : 'degraded'
+              ? 'outage'
+              : 'degraded'
         if (failures) throw firstError
         return true
       } catch (error) {
@@ -543,7 +547,9 @@ export const useForumStore = defineStore('forum', {
         throw new Error('Invalid Forum post amount')
       const forum = await resolveForumRoute()
       if (forum.historical)
-        throw new Error('Posting is paused while the forum shows the previous Lotus testnet')
+        throw new Error(
+          'Posting is paused while the forum shows the previous Lotus testnet',
+        )
       let payloadDigest: string
       if (forum.lotus) {
         const lotusResult = await trySubmitLotusForumPost({
@@ -601,15 +607,12 @@ export const useForumStore = defineStore('forum', {
         accountStatus.status === status &&
         activeChain === chain &&
         this.selectedTopic === selected
-      const message = await stageForumQuery(
-        async () => {
-          const forum = await resolveForumRoute()
-          if (!current()) return
-          this.setHistoricalForum(forum.historical)
-          return forum.topics.fetchOne(payloadDigest)
-        },
-        current,
-      )
+      const message = await stageForumQuery(async () => {
+        const forum = await resolveForumRoute()
+        if (!current()) return
+        this.setHistoricalForum(forum.historical)
+        return forum.topics.fetchOne(payloadDigest)
+      }, current)
       if (!message) {
         console.log('could not fetch message', payloadDigest)
         return
@@ -673,7 +676,9 @@ export const useForumStore = defineStore('forum', {
       const amountAtomic = satoshis < 0n ? -satoshis : satoshis
       const forum = await resolveForumRoute()
       if (forum.historical)
-        throw new Error('Voting is paused while the forum shows the previous Lotus testnet')
+        throw new Error(
+          'Voting is paused while the forum shows the previous Lotus testnet',
+        )
       if (forum.lotus) {
         const lotusResult = await trySubmitLotusForumVote({
           relayBaseUrl: forum.relayBaseUrl,

@@ -7,6 +7,8 @@
  * waiting in it.
  */
 
+import type { RawExtensionApi } from './runtime-adapter'
+
 /** Extension page that renders the approval queue (built from approval.ts). */
 export const APPROVAL_PAGE_PATH = 'approval.html'
 export const APPROVAL_WINDOW_WIDTH = 400
@@ -23,7 +25,7 @@ export interface ApprovalWindow {
 
 export function createApprovalWindow(options: {
   /** The browser extension API (`chrome` / `browser`). */
-  api: Record<string, any> | null
+  api: RawExtensionApi | null
   /** Local approval document, optionally showing an informational notice. */
   pagePath?: string
   /** Called when the user closes the window while it was ours to close. */
@@ -40,7 +42,7 @@ export function createApprovalWindow(options: {
   const url =
     typeof api?.runtime?.getURL === 'function'
       ? String(api.runtime.getURL(options.pagePath ?? APPROVAL_PAGE_PATH))
-      : options.pagePath ?? APPROVAL_PAGE_PATH
+      : (options.pagePath ?? APPROVAL_PAGE_PATH)
 
   const onWindowRemoved = (windowId: number) => {
     if (open?.kind === 'window' && open.id === windowId) {
@@ -61,9 +63,9 @@ export function createApprovalWindow(options: {
     if (!open) return false
     try {
       if (open.kind === 'window') {
-        await api!.windows.update(open.id, { focused: true })
+        await api!.windows?.update?.(open.id, { focused: true })
       } else {
-        await api!.tabs.update(open.id, { active: true })
+        await api!.tabs?.update?.(open.id, { active: true })
       }
       return true
     } catch {
@@ -119,8 +121,8 @@ export function createApprovalWindow(options: {
       open = null
       if (!current) return
       try {
-        if (current.kind === 'window') await api!.windows.remove(current.id)
-        else await api!.tabs.remove(current.id)
+        if (current.kind === 'window') await api!.windows?.remove?.(current.id)
+        else await api!.tabs?.remove?.(current.id)
       } catch {
         // Already closed
       }

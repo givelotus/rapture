@@ -92,8 +92,7 @@ export interface MinimalPeerConnection {
   localDescription?: { type: 'offer' | 'answer' | string; sdp: string } | null
   remoteDescription?: { type: 'offer' | 'answer' | string; sdp: string } | null
   onicecandidate?:
-    | ((event: { candidate: { candidate: string } | null }) => void)
-    | null
+    ((event: { candidate: { candidate: string } | null }) => void) | null
   onicegatheringstatechange?: (() => void) | null
   onconnectionstatechange?: (() => void) | null
   oniceconnectionstatechange?: (() => void) | null
@@ -175,8 +174,7 @@ export interface WebRtcCallControllerListener {
   onSecurityViolation?: (reason: string) => void
 }
 
-export interface WebRtcCallControllerOptions
-  extends WebRtcCallControllerListener {
+export interface WebRtcCallControllerOptions extends WebRtcCallControllerListener {
   callId?: string
   senderDeviceId?: string
   localPeerId?: string
@@ -522,8 +520,8 @@ export class WebRtcCallSessionController {
       this.turnServers.length > 0
         ? this.turnServers
         : this.icePolicy === 'relay-only'
-        ? DEFAULT_FALLBACK_TURN_SERVERS
-        : []
+          ? DEFAULT_FALLBACK_TURN_SERVERS
+          : []
     const rtcConfig = buildRtcConfiguration({
       policy: this.icePolicy,
       stunUrls: this.stunUrls,

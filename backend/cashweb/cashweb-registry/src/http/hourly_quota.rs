@@ -199,7 +199,7 @@ impl<K: QuotaIdentity> FixedHourQuota<K> {
         let active = {
             let mut state = self.state.lock().map_err(|_| QuotaDenial::Unavailable)?;
             let hour = now_seconds / 3600;
-            if state.hour.map_or(true, |active| hour > active) {
+            if state.hour.is_none_or(|active| hour > active) {
                 state.hour = Some(hour);
                 state.usage.clear();
             }

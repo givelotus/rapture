@@ -32,17 +32,20 @@ import {
   type Fixture,
   type InboxRecord,
 } from './canonical-two-wallets.testutil'
-import {
-  installCanonicalDirectory,
-  type CanonicalDirectory,
-} from './evm-chain'
+import { installCanonicalDirectory, type CanonicalDirectory } from './evm-chain'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
-import { FundsInPendingSendError, fundsInPendingSend } from '../evm-transaction-set-types'
+import {
+  FundsInPendingSendError,
+  fundsInPendingSend,
+} from '../evm-transaction-set-types'
 import {
   MonadStampPendingAttemptError,
   MonadStampTerminalError,
 } from '../evm-stamp-client'
-import { CanonicalRecipientUndeliverableError, REFUSED_BEFORE_EXPOSURE } from './canonical-dm'
+import {
+  CanonicalRecipientUndeliverableError,
+  REFUSED_BEFORE_EXPOSURE,
+} from './canonical-dm'
 import { LevelOutgoingMessageStore } from '../storage/outgoing-message-store'
 
 jest.mock('../evm-provider', () =>
@@ -146,9 +149,11 @@ describe('parallel paid messages', () => {
             contentType: init.headers['Content-Type'],
           }
           const restored = restoreCanonicalRequest(request)
-          await relay.beforeResponse?.(restored.parts.transactions.map(raw =>
-            Transaction.from(hexlify(raw)),
-          ))
+          await relay.beforeResponse?.(
+            restored.parts.transactions.map(raw =>
+              Transaction.from(hexlify(raw)),
+            ),
+          )
           const answered = relay.answer?.(
             restored.identity,
             restored.parts.transactions.map(raw =>
@@ -189,7 +194,10 @@ describe('parallel paid messages', () => {
       },
     }
     installCanonicalDirectory(alice, directory)
-    installCanonicalDirectory(f.bob, await f.directoryFor('bob', f.bob, f.alice))
+    installCanonicalDirectory(
+      f.bob,
+      await f.directoryFor('bob', f.bob, f.alice),
+    )
     // The main account holds nothing unless a test gives it money: no send can fund inline.
     mockBalances.set((await alice.getReceiveAddress()).raw.toLowerCase(), 0n)
     mockBalances.set(alice.identity.address.raw.toLowerCase(), 0n)
@@ -205,7 +213,8 @@ describe('parallel paid messages', () => {
     const before = alice.pool.records().length
     const rows = alice.pool.ensureSize(before + count).slice(before)
     await alice.pool.flush()
-    for (const row of rows) mockBalances.set(row.address.toLowerCase(), valueWei)
+    for (const row of rows)
+      mockBalances.set(row.address.toLowerCase(), valueWei)
     return rows
   }
   // Inject interruptions after the signed graph is durable, before submission.
@@ -219,7 +228,10 @@ describe('parallel paid messages', () => {
       onAttemptCreated,
     })
   const tick = (digests: string[] = [], wallet = alice) =>
-    f.chain.directMessages.reconcileAttempts({ wallet, payloadDigests: digests })
+    f.chain.directMessages.reconcileAttempts({
+      wallet,
+      payloadDigests: digests,
+    })
   const payersOf = (sent: { stampPayments: { txHash: string }[] }[]) =>
     sent.flatMap(result => result.stampPayments.map(p => p.txHash))
   /** Every signed payment the relay was handed, by sender account. */
@@ -229,13 +241,21 @@ describe('parallel paid messages', () => {
         Transaction.from(hexlify(raw)),
       ),
     )
-  const graphBytes = () => alice.getNativeOperations!().flatMap(row => row.members.map(member => member.signed!.rawTransaction))
+  const graphBytes = () =>
+    alice.getNativeOperations!().flatMap(row =>
+      row.members.map(member => member.signed!.rawTransaction),
+    )
   async function operationBytes(operationId: string) {
     const operation = await alice.readNativeOperation!(operationId)
     expect(operation).toBeDefined()
     return operation!.members.map(member => member.signed!.rawTransaction)
   }
-  const constructOnly = (operationId: string) => alice.constructTransactionSet!({ operationId, amountAtomic: STAMP, kdf: () => getBytes(f.bob.identity.address.raw) })
+  const constructOnly = (operationId: string) =>
+    alice.constructTransactionSet!({
+      operationId,
+      amountAtomic: STAMP,
+      kdf: () => getBytes(f.bob.identity.address.raw),
+    })
   async function reopen() {
     await alice.close()
     alice = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
@@ -249,34 +269,56 @@ describe('parallel paid messages', () => {
     await internals.coinListSync!.refreshAccounts([main])
     const coins = internals.coinList!
     const before = coins.all()
-    const parts = coins.reserveTransactionSetSources({ holder: 'construction-only', amountWei: STAMP,
-      feeWei: 21000n, head: Number.MAX_SAFE_INTEGER, sourceOrder: ['root'] })!
+    const parts = coins.reserveTransactionSetSources({
+      holder: 'construction-only',
+      amountWei: STAMP,
+      feeWei: 21000n,
+      head: Number.MAX_SAFE_INTEGER,
+      sourceOrder: ['root'],
+    })!
     expect(parts).toHaveLength(1)
     expect(alice.pool.accountClaimedBy(main)).toBeUndefined()
     const released = jest.spyOn(alice.pool, 'accountReleased')
     const isReserved = coins.isAccountReserved.bind(coins)
-    let hostRan = false, scheduled = false
+    let hostRan = false,
+      scheduled = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    const reservation = jest.spyOn(coins, 'isAccountReserved').mockImplementation(account => {
-      if (!scheduled && account.toLowerCase() === main) {
-        scheduled = true
-        timer = setTimeout(() => { hostRan = true }, 0)
-      }
-      return isReserved(account)
-    })
+    const reservation = jest
+      .spyOn(coins, 'isAccountReserved')
+      .mockImplementation(account => {
+        if (!scheduled && account.toLowerCase() === main) {
+          scheduled = true
+          timer = setTimeout(() => {
+            hostRan = true
+          }, 0)
+        }
+        return isReserved(account)
+      })
     try {
-      const sign = jest.fn(async () => ({ txHash: 'unused', from: main, nonce: 0 }))
-      await expect(alice.runOwnTransfer!(sign, { mainAccountWaitMs: 50 })).rejects.toThrow()
+      const sign = jest.fn(async () => ({
+        txHash: 'unused',
+        from: main,
+        nonce: 0,
+      }))
+      await expect(
+        alice.runOwnTransfer!(sign, { mainAccountWaitMs: 50 }),
+      ).rejects.toThrow()
       expect(sign).not.toHaveBeenCalled()
       expect(scheduled).toBe(true)
       expect(hostRan).toBe(true)
       expect(released).not.toHaveBeenCalled()
-      expect(coins.heldBy('construction-only').some(coin => coin.account === main)).toBe(true)
+      expect(
+        coins.heldBy('construction-only').some(coin => coin.account === main),
+      ).toBe(true)
     } finally {
       clearTimeout(timer)
       reservation.mockRestore()
       released.mockRestore()
-      coins.abandonTransactionSetSources('construction-only', parts.map(part => part.coin), before)
+      coins.abandonTransactionSetSources(
+        'construction-only',
+        parts.map(part => part.coin),
+        before,
+      )
     }
   })
 
@@ -328,7 +370,9 @@ describe('parallel paid messages', () => {
       // payment: a carried payment goes to the chain only once the relay has the message.
       expect(offlineChain.walletBroadcasts).toEqual([])
       const operationId = alice.getNativeOperations!().find(row =>
-        row.members.some(member => member.signed?.transactionHash === original.hash),
+        row.members.some(
+          member => member.signed?.transactionHash === original.hash,
+        ),
       )!.operationId
       await reopen()
       relay.answer = identity =>
@@ -348,7 +392,9 @@ describe('parallel paid messages', () => {
               },
             }
       expect((await tick([digest]))[digest]).toBe('live')
-      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
+      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+        true,
+      )
       expect(
         f.chain.directMessages.paymentsOf?.({
           wallet: alice,
@@ -356,7 +402,9 @@ describe('parallel paid messages', () => {
         }),
       ).toEqual(['pending'])
       await reopen()
-      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
+      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+        true,
+      )
       offlineChain.broadcastDown = false
       offlineChain.mine(original.serialized)
       await tick([digest])
@@ -366,7 +414,9 @@ describe('parallel paid messages', () => {
           payloadDigest: digest,
         }),
       ).toEqual(['spent'])
-      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(false)
+      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+        false,
+      )
       relay.answer = undefined
       await Promise.all([tick([digest]), tick([digest])])
       for (let pass = 0; pass < 6; pass++) await tick([digest])
@@ -377,8 +427,12 @@ describe('parallel paid messages', () => {
       expect(new Set(relayPayments().map(payment => payment.hash))).toEqual(
         new Set([original.hash]),
       )
-      const operation = alice.getNativeOperations!().find(row => row.operationId === operationId)!
-      expect(operation.members.map(member => member.signed!.rawTransaction)).toEqual([original.serialized])
+      const operation = alice.getNativeOperations!().find(
+        row => row.operationId === operationId,
+      )!
+      expect(
+        operation.members.map(member => member.signed!.rawTransaction),
+      ).toEqual([original.serialized])
       // The original bytes landed before the relay confirmed delivery, so once it did the wallet
       // found them on the chain: it never broadcast them, nor any other payment.
       expect(offlineChain.walletBroadcasts).toEqual([])
@@ -392,16 +446,28 @@ describe('parallel paid messages', () => {
   it('a host interruption after durable construction preserves its keys and original graph across restart', async () => {
     const [coin] = await fundAccounts(1)
     const refusal = new Error('host interrupted before exposure')
-    await expect(send(1, alice, () => { throw refusal })).rejects.toBe(refusal)
+    await expect(
+      send(1, alice, () => {
+        throw refusal
+      }),
+    ).rejects.toBe(refusal)
     expect(relay.bodies).toHaveLength(0)
     expect(offlineChain.walletBroadcasts).toHaveLength(0)
-    const original = alice.getNativeOperations!().flatMap(row => row.members.map(member => member.signed!.rawTransaction))
+    const original = alice.getNativeOperations!().flatMap(row =>
+      row.members.map(member => member.signed!.rawTransaction),
+    )
     expect(original).toHaveLength(1)
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
     await reopen()
     expect(alice.pool.getRecord(coin.index)?.address).toBe(coin.address)
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
-    await expect(send(1)).rejects.toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
+    await expect(send(1)).rejects.toBeInstanceOf(
+      DirectMessageAlreadyAttemptedError,
+    )
     await tick()
     expect(relayPayments().map(payment => payment.serialized)).toEqual(original)
     expect(bobMailbox).toHaveLength(1)
@@ -413,7 +479,9 @@ describe('parallel paid messages', () => {
     relay.mostAtOnce = 0
 
     let release!: () => void
-    const responsesHeld = new Promise<void>(resolve => { release = resolve })
+    const responsesHeld = new Promise<void>(resolve => {
+      release = resolve
+    })
     let allEntered!: () => void
     let entryFailed!: (error: Error) => void
     const entries = new Promise<void>((resolve, reject) => {
@@ -428,7 +496,13 @@ describe('parallel paid messages', () => {
     }
     // This bounds a deadlock, not throughput: no response can complete until all
     // twenty sends have independently reached the relay with distinct signed inputs.
-    const deadline = setTimeout(() => entryFailed(new Error('Twenty sends did not reach the held relay concurrently')), 30_000)
+    const deadline = setTimeout(
+      () =>
+        entryFailed(
+          new Error('Twenty sends did not reach the held relay concurrently'),
+        ),
+      30_000,
+    )
     const sending = Promise.all(Array.from({ length: 20 }, (_, n) => send(n)))
     void sending.catch(entryFailed)
     let sent!: Awaited<typeof sending>
@@ -460,13 +534,26 @@ describe('parallel paid messages', () => {
 
     // The background pass learns "spent" from the chain for every one of them.
     await tick()
-    const operations = alice.getNativeOperations!().filter(row => row.kind === 'transaction-set')
+    const operations = alice.getNativeOperations!().filter(
+      row => row.kind === 'transaction-set',
+    )
     expect(operations).toHaveLength(21)
     for (const operation of operations) {
-      expect(operation.members.every(member => member.observation.state === 'included-success')).toBe(true)
-      expect(operation.members.every(member => member.transactionSet?.inventoryApplied)).toBe(true)
+      expect(
+        operation.members.every(
+          member => member.observation.state === 'included-success',
+        ),
+      ).toBe(true)
+      expect(
+        operation.members.every(
+          member => member.transactionSet?.inventoryApplied,
+        ),
+      ).toBe(true)
     }
-    for (const row of rows) expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    for (const row of rows)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        false,
+      )
     expect(payersOf([first, ...sent])).toHaveLength(21)
   })
 
@@ -516,7 +603,9 @@ describe('parallel paid messages', () => {
     expect(sent.stampPayments.map(p => p.valueWei)).toEqual([STAMP])
     expect(sent.preparationTxHashes).toEqual([])
     expect(mockFunded).toHaveLength(0)
-    expect(relayPayments().map(tx => tx.from!.toLowerCase())).toEqual([identity])
+    expect(relayPayments().map(tx => tx.from!.toLowerCase())).toEqual([
+      identity,
+    ])
     expect(bobMailbox).toHaveLength(1)
     await tick()
     expect(
@@ -525,18 +614,35 @@ describe('parallel paid messages', () => {
         payloadDigest: sent.payloadDigest,
       }),
     ).toEqual(['spent'])
-    const operation = alice.getNativeOperations!().find(row => row.members.some(member =>
-      member.signed?.transactionHash === sent.stampPayments[0].txHash,
-    ))!
-    const owned = operation.members.filter(member => member.transactionSet?.role !== 'payment')
+    const operation = alice.getNativeOperations!().find(row =>
+      row.members.some(
+        member =>
+          member.signed?.transactionHash === sent.stampPayments[0].txHash,
+      ),
+    )!
+    const owned = operation.members.filter(
+      member => member.transactionSet?.role !== 'payment',
+    )
     expect(owned.length).toBeGreaterThan(0)
-    const destinations = new Set([identity, ...owned.map(member => Transaction.from(member.signed!.rawTransaction).to!.toLowerCase())])
-    expect([...destinations].reduce((sum, address) => sum + (mockBalances.get(address) ?? 0n), 0n)).toBe(10n ** 17n - STAMP)
+    const destinations = new Set([
+      identity,
+      ...owned.map(member =>
+        Transaction.from(member.signed!.rawTransaction).to!.toLowerCase(),
+      ),
+    ])
+    expect(
+      [...destinations].reduce(
+        (sum, address) => sum + (mockBalances.get(address) ?? 0n),
+        0n,
+      ),
+    ).toBe(10n ** 17n - STAMP)
     // Every member reached the chain. The wallet broadcast its own moves; the stamp went out
     // with the relay that stored the message, and the wallet never broadcast it before then.
     for (const member of operation.members)
       expect(offlineChain.mined.has(member.signed!.transactionHash)).toBe(true)
-    expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set(owned.map(member => member.signed!.rawTransaction)))
+    expect(new Set(offlineChain.walletBroadcasts)).toEqual(
+      new Set(owned.map(member => member.signed!.rawTransaction)),
+    )
     expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
   })
 
@@ -550,19 +656,40 @@ describe('parallel paid messages', () => {
     const refused = attempts.filter(result => result.status === 'rejected')
     expect(successful).toHaveLength(1)
     expect(refused).toHaveLength(2)
-    for (const result of refused) expect(result.reason).toBeInstanceOf(InsufficientStampFundsError)
-    const operations = alice.getNativeOperations!().filter(row => row.kind === 'transaction-set')
+    for (const result of refused)
+      expect(result.reason).toBeInstanceOf(InsufficientStampFundsError)
+    const operations = alice.getNativeOperations!().filter(
+      row => row.kind === 'transaction-set',
+    )
     expect(operations).toHaveLength(1)
-    const original = operations[0].members.map(member => member.signed!.rawTransaction)
+    const original = operations[0].members.map(
+      member => member.signed!.rawTransaction,
+    )
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
-    expect(new Set(operations[0].members.map(member => `${member.source.address}:${Transaction.from(member.signed!.rawTransaction).nonce}`)).size).toBe(original.length)
+    expect(
+      new Set(
+        operations[0].members.map(
+          member =>
+            `${member.source.address}:${Transaction.from(member.signed!.rawTransaction).nonce}`,
+        ),
+      ).size,
+    ).toBe(original.length)
     expect(mockFunded).toHaveLength(0)
     // Finish the one authorized graph without creating a second signature at any nonce.
     offlineChain.broadcastDown = false
     const sent = successful[0]!
-    if (sent.status !== 'fulfilled') throw new Error('Expected successful construction')
-    await alice.transactionSetSubmission!.sendTransaction(alice.transactionSetPreparer!.getTransactionSet(operations[0].preparationId!.slice('evm-transaction-set:'.length)))
-    expect(alice.getNativeOperations!().find(row => row.operationId === operations[0].operationId)!.members.map(member => member.signed!.rawTransaction)).toEqual(original)
+    if (sent.status !== 'fulfilled')
+      throw new Error('Expected successful construction')
+    await alice.transactionSetSubmission!.sendTransaction(
+      alice.transactionSetPreparer!.getTransactionSet(
+        operations[0].preparationId!.slice('evm-transaction-set:'.length),
+      ),
+    )
+    expect(
+      alice.getNativeOperations!()
+        .find(row => row.operationId === operations[0].operationId)!
+        .members.map(member => member.signed!.rawTransaction),
+    ).toEqual(original)
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(false)
   })
 
@@ -588,18 +715,22 @@ describe('parallel paid messages', () => {
       )
     })
 
-    it('tells a host the floor, from the node\'s gas price', async () => {
-      expect(await f.chain.directMessages.minimumStamp!({ wallet: alice })).toBe(
-        FLOOR,
-      )
+    it("tells a host the floor, from the node's gas price", async () => {
+      expect(
+        await f.chain.directMessages.minimumStamp!({ wallet: alice }),
+      ).toBe(FLOOR)
       expect(FLOOR).toBe(10n * 21_000n * offlineChain.gasPrice)
     })
 
     it('refuses a stamp worth more than one move but less than ten', async () => {
-      const refused = await f.chain.directMessages.send({
-        wallet: alice, recipient: f.bob.identity.address,
-        items: [{ type: 'text', text: 'two moves' }], stampValue: 2n * 42_000n,
-      }).catch(error => error)
+      const refused = await f.chain.directMessages
+        .send({
+          wallet: alice,
+          recipient: f.bob.identity.address,
+          items: [{ type: 'text', text: 'two moves' }],
+          stampValue: 2n * 42_000n,
+        })
+        .catch(error => error)
       expect(refused).toBeInstanceOf(DirectMessageStampBelowFeeError)
       expect(refused).toMatchObject({ floorWei: FLOOR })
       expect(relay.bodies).toHaveLength(0)
@@ -617,15 +748,20 @@ describe('parallel paid messages', () => {
     })
 
     it('refuses a below-floor settlement without increasing the owed amount', async () => {
-      await expect(f.chain.directMessages.send({
-        wallet: alice, recipient: f.bob.identity.address,
-        items: [{ type: 'text', text: 'owed' }], stampValue: 1000n, settlement: true,
-      })).rejects.toBeInstanceOf(DirectMessageStampBelowFeeError)
+      await expect(
+        f.chain.directMessages.send({
+          wallet: alice,
+          recipient: f.bob.identity.address,
+          items: [{ type: 'text', text: 'owed' }],
+          stampValue: 1000n,
+          settlement: true,
+        }),
+      ).rejects.toBeInstanceOf(DirectMessageStampBelowFeeError)
       expect(relay.bodies).toHaveLength(0)
       expect(graphBytes()).toHaveLength(0)
     })
 
-    it('raises the wallet\'s own default stamp to the floor', async () => {
+    it("raises the wallet's own default stamp to the floor", async () => {
       const sent = await f.chain.directMessages.send({
         wallet: alice,
         recipient: f.bob.identity.address,
@@ -647,8 +783,12 @@ describe('parallel paid messages', () => {
       // Keep assertion failures serializable when Jest reports from a worker process.
       expect(sent.stampPayments).toHaveLength(1)
       expect(sent.stampPayments.every(p => p.valueWei >= FLOOR)).toBe(true)
-      expect(sent.stampPayments.reduce((sum, p) => sum + p.valueWei, 0n) >= 500_000n).toBe(true)
-      expect(sent.stampPayments.map(p => p.valueWei.toString())).toEqual(relayPayments().map(tx => tx.value.toString()))
+      expect(
+        sent.stampPayments.reduce((sum, p) => sum + p.valueWei, 0n) >= 500_000n,
+      ).toBe(true)
+      expect(sent.stampPayments.map(p => p.valueWei.toString())).toEqual(
+        relayPayments().map(tx => tx.value.toString()),
+      )
       expect(relayPayments()[0].from!.toLowerCase()).toBe(
         (await alice.getReceiveAddress()).raw.toLowerCase(),
       )
@@ -657,13 +797,28 @@ describe('parallel paid messages', () => {
 
   it('ten sends with five inputs yield five payments and five insufficient intents that resume once more inputs arrive', async () => {
     await fundAccounts(5)
-    const attempts = await Promise.allSettled(Array.from({ length: 10 }, (_, index) => send(index)))
-    expect(attempts.filter(result => result.status === 'fulfilled')).toHaveLength(5)
-    expect(attempts.filter(result => result.status === 'rejected')).toHaveLength(5)
-    for (const result of attempts) if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(InsufficientStampFundsError)
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 10 }, (_, index) => send(index)),
+    )
+    expect(
+      attempts.filter(result => result.status === 'fulfilled'),
+    ).toHaveLength(5)
+    expect(
+      attempts.filter(result => result.status === 'rejected'),
+    ).toHaveLength(5)
+    for (const result of attempts)
+      if (result.status === 'rejected')
+        expect(result.reason).toBeInstanceOf(InsufficientStampFundsError)
     expect(graphBytes()).toHaveLength(5)
     expect(bobMailbox).toHaveLength(5)
-    const identities = await Promise.all(Array.from({ length: 10 }, (_, index) => f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(index) })))
+    const identities = await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        f.chain.directMessages.attemptOf!({
+          wallet: alice,
+          messageId: ID(index),
+        }),
+      ),
+    )
     expect(identities.every(attempt => attempt?.paid === true)).toBe(true)
     const original = graphBytes()
     await fundAccounts(5)
@@ -671,8 +826,16 @@ describe('parallel paid messages', () => {
     expect(bobMailbox).toHaveLength(10)
     expect(graphBytes()).toHaveLength(10)
     expect(graphBytes().filter(raw => original.includes(raw))).toEqual(original)
-    expect(new Set(relayPayments().map(tx => `${tx.from}:${tx.nonce}`)).size).toBe(10)
-    for (let index = 0; index < 10; index++) expect(await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(index) })).toEqual(identities[index])
+    expect(
+      new Set(relayPayments().map(tx => `${tx.from}:${tx.nonce}`)).size,
+    ).toBe(10)
+    for (let index = 0; index < 10; index++)
+      expect(
+        await f.chain.directMessages.attemptOf!({
+          wallet: alice,
+          messageId: ID(index),
+        }),
+      ).toEqual(identities[index])
   })
 
   it('a message the relay has not answered for does not hold back the next one', async () => {
@@ -684,19 +847,33 @@ describe('parallel paid messages', () => {
     expect(offlineChain.walletBroadcasts).toEqual([])
     const [original] = graphBytes()
     expect(graphBytes()).toHaveLength(1)
-    expect(offlineChain.mined.has(Transaction.from(original!).hash!)).toBe(false)
+    expect(offlineChain.mined.has(Transaction.from(original!).hash!)).toBe(
+      false,
+    )
     f.setPhase('delivered')
     const second = await send(2)
     expect(bobMailbox).toHaveLength(1)
     await tick()
     // The second is delivered and paid; the first was re-sent by the same pass with the same
     // bytes, and its payment went out only with the relay that stored it.
-    for (const row of [a, b]) expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    for (const row of [a, b])
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        false,
+      )
     const operations = alice.getNativeOperations!()
-    expect(operations.flatMap(row => row.members).every(member => member.observation.state === 'included-success')).toBe(true)
-    expect(relayPayments().filter(tx => tx.serialized === original)).toHaveLength(1)
-    expect(offlineChain.walletBroadcasts.filter(raw => raw === original).length).toBeLessThanOrEqual(1)
-    for (const operation of operations) expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
+    expect(
+      operations
+        .flatMap(row => row.members)
+        .every(member => member.observation.state === 'included-success'),
+    ).toBe(true)
+    expect(
+      relayPayments().filter(tx => tx.serialized === original),
+    ).toHaveLength(1)
+    expect(
+      offlineChain.walletBroadcasts.filter(raw => raw === original).length,
+    ).toBeLessThanOrEqual(1)
+    for (const operation of operations)
+      expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
     expect(bobMailbox).toHaveLength(2)
     expect(
       await f.chain.directMessages.reconcileAttempts({
@@ -719,27 +896,48 @@ describe('parallel paid messages', () => {
     expect(pending).toBeInstanceOf(MonadStampPendingAttemptError)
     const digest = pending.payloadHashes[0]
     const original = graphBytes()
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
-    await expect(constructOnly('unrelated-while-held')).rejects.toThrow('Insufficient available EVM coins')
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
+    await expect(constructOnly('unrelated-while-held')).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
     offlineChain.broadcastDown = false
     for (let pass = 0; pass < 8; pass++) await tick([digest])
     // The node takes broadcasts again, but no relay has the message: its payment is not
     // broadcast (it would pay for a message nobody can fetch), and its coin stays held.
     expect(offlineChain.walletBroadcasts).toEqual([])
-    expect(offlineChain.mined.has(Transaction.from(original[0]).hash!)).toBe(false)
+    expect(offlineChain.mined.has(Transaction.from(original[0]).hash!)).toBe(
+      false,
+    )
     expect(bobMailbox).toHaveLength(0)
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
     f.setPhase('delivered')
-    for (let pass = 0; pass < 16 && bobMailbox.length === 0; pass++) await tick([digest])
+    for (let pass = 0; pass < 16 && bobMailbox.length === 0; pass++)
+      await tick([digest])
     expect(bobMailbox).toHaveLength(1)
     // Delivered with the original bytes; then the wallet broadcasts those same bytes.
-    expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(new Set(original))
-    for (let pass = 0; pass < 8 && alice.transactionSetPreparer!.isSourceReserved(coin.address); pass++) await tick([digest])
-    expect(offlineChain.mined.has(Transaction.from(original[0]).hash!)).toBe(true)
+    expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(
+      new Set(original),
+    )
+    for (
+      let pass = 0;
+      pass < 8 && alice.transactionSetPreparer!.isSourceReserved(coin.address);
+      pass++
+    )
+      await tick([digest])
+    expect(offlineChain.mined.has(Transaction.from(original[0]).hash!)).toBe(
+      true,
+    )
     expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set(original))
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      false,
+    )
     expect(graphBytes().filter(raw => !original.includes(raw))).toEqual([])
-    for (const operation of alice.getNativeOperations!()) expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
+    for (const operation of alice.getNativeOperations!())
+      expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
   })
 
   it('the relay stored and broadcast but its answer was lost: the coins are spent from the chain and delivery is retried, never re-paid', async () => {
@@ -762,7 +960,9 @@ describe('parallel paid messages', () => {
     expect(offlineChain.walletBroadcasts).toEqual([])
     await tick([digest])
     // Seen on chain: spent, although the wallet still has no confirmation of delivery.
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      false,
+    )
     expect((await tick([digest]))[digest]).toBe('live')
     lose = false
     for (let pass = 0; pass < 16; pass++)
@@ -776,7 +976,7 @@ describe('parallel paid messages', () => {
     )
   })
 
-  it('the relay answers delivered and never broadcasts: the sender\'s own broadcast pays', async () => {
+  it("the relay answers delivered and never broadcasts: the sender's own broadcast pays", async () => {
     const [row] = await fundAccounts(1)
     offlineChain.relayBroadcasts = false
     const sent = await send(1)
@@ -787,7 +987,9 @@ describe('parallel paid messages', () => {
     // The synchronous fixture has already included this exact transaction.
     expect(offlineChain.mined.has(sent.stampPayments[0].txHash)).toBe(true)
     await tick()
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      false,
+    )
   })
 
   it('neither broadcast lands while the node is down: the same bytes are broadcast again until included', async () => {
@@ -796,18 +998,41 @@ describe('parallel paid messages', () => {
     // Nonce admission succeeds before signing. Fail the node after original signed bytes
     // are durable but before either party can broadcast them.
     // Relay delivery succeeds even though the original payment remains pending on chain.
-    await expect(send(1, alice, () => { offlineChain.nodeDown = true })).resolves.toMatchObject({ stampValueWei: STAMP })
-    const attempt = await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(1) })
-    const original = alice.getNativeOperations!().flatMap(row => row.members.map(member => member.signed!.rawTransaction))
+    await expect(
+      send(1, alice, () => {
+        offlineChain.nodeDown = true
+      }),
+    ).resolves.toMatchObject({ stampValueWei: STAMP })
+    const attempt = await f.chain.directMessages.attemptOf!({
+      wallet: alice,
+      messageId: ID(1),
+    })
+    const original = alice.getNativeOperations!().flatMap(row =>
+      row.members.map(member => member.signed!.rawTransaction),
+    )
     expect(original).toHaveLength(1)
-    const sent = { payloadDigest: attempt!.payloadDigest, stampPayments: [{ txHash: Transaction.from(original[0]).hash! }] }
+    const sent = {
+      payloadDigest: attempt!.payloadDigest,
+      stampPayments: [{ txHash: Transaction.from(original[0]).hash! }],
+    }
     expect(bobMailbox).toHaveLength(1)
-    for (let pass = 0; pass < 8; pass++) await tick().catch(error => { expect(error.message).toBe('node unreachable') })
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
+    for (let pass = 0; pass < 8; pass++)
+      await tick().catch(error => {
+        expect(error.message).toBe('node unreachable')
+      })
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      true,
+    )
     offlineChain.nodeDown = false
-    for (let pass = 0; pass < 40 && alice.transactionSetPreparer!.isSourceReserved(row.address); pass++)
+    for (
+      let pass = 0;
+      pass < 40 && alice.transactionSetPreparer!.isSourceReserved(row.address);
+      pass++
+    )
       await tick()
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      false,
+    )
     expect(new Set(offlineChain.walletBroadcasts).size).toBe(1)
     expect(offlineChain.walletBroadcasts.length).toBeGreaterThan(0)
     expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set(original))
@@ -818,12 +1043,22 @@ describe('parallel paid messages', () => {
     const [row] = await fundAccounts(1)
     offlineChain.relayBroadcasts = false
     // Relay delivery succeeds even though the original payment remains pending on chain.
-    await expect(send(1, alice, () => { offlineChain.nodeDown = true })).resolves.toMatchObject({ stampValueWei: STAMP })
-    const attempt = await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(1) })
+    await expect(
+      send(1, alice, () => {
+        offlineChain.nodeDown = true
+      }),
+    ).resolves.toMatchObject({ stampValueWei: STAMP })
+    const attempt = await f.chain.directMessages.attemptOf!({
+      wallet: alice,
+      messageId: ID(1),
+    })
     const [operation] = alice.getNativeOperations!()
     const original = await operationBytes(operation.operationId)
     expect(original).toHaveLength(1)
-    const sent = { payloadDigest: attempt!.payloadDigest, stampPayments: [{ txHash: Transaction.from(original[0]).hash! }] }
+    const sent = {
+      payloadDigest: attempt!.payloadDigest,
+      stampPayments: [{ txHash: Transaction.from(original[0]).hash! }],
+    }
     offlineChain.nodeDown = false
     // Another transaction from the same account lands first (another device, a sweep).
     const other = await alice.pool
@@ -844,7 +1079,9 @@ describe('parallel paid messages', () => {
     offlineChain.mine(other.rawTx)
     const requestsBefore = relay.bodies.length
     for (let pass = 0; pass < 4; pass++) await tick()
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      false,
+    )
     expect(alice.getNativeOperations!()).toEqual([])
     expect(await operationBytes(operation.operationId)).toEqual(original)
     expect(
@@ -899,11 +1136,15 @@ describe('parallel paid messages', () => {
         payloadDigest: sent.payloadDigest,
       }),
     ).toEqual(['pending'])
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      true,
+    )
     receipt.mockRestore()
     known.mockRestore()
     for (let pass = 0; pass < 9; pass++) await tick()
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      false,
+    )
   })
 
   it('a failed message projection write cannot undo durable journal settlement or authorize another payment', async () => {
@@ -922,7 +1163,9 @@ describe('parallel paid messages', () => {
     await reopen()
     await tick()
     expect(graphBytes()).toEqual(original)
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      false,
+    )
   })
 
   it('a pending root graph keeps its input and provisional change private across restart until settlement', async () => {
@@ -932,17 +1175,24 @@ describe('parallel paid messages', () => {
     offlineChain.broadcastDown = true
     const first = await send(1)
     const original = graphBytes()
-    await expect(constructOnly('blocked-before-restart')).rejects.toThrow('Insufficient available EVM coins')
+    await expect(constructOnly('blocked-before-restart')).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
     await reopen()
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
-    await expect(constructOnly('blocked-after-restart')).rejects.toThrow('Insufficient available EVM coins')
+    await expect(constructOnly('blocked-after-restart')).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
     expect(graphBytes()).toEqual(original)
     offlineChain.broadcastDown = false
     await tick([first.payloadDigest])
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(false)
     const next = await send(2)
     expect(next.payloadDigest).not.toBe(first.payloadDigest)
-    const slots = graphBytes().map(raw => { const tx = Transaction.from(raw); return `${tx.from}:${tx.nonce}` })
+    const slots = graphBytes().map(raw => {
+      const tx = Transaction.from(raw)
+      return `${tx.from}:${tx.nonce}`
+    })
     expect(new Set(slots).size).toBe(slots.length)
   })
 
@@ -955,9 +1205,13 @@ describe('parallel paid messages', () => {
     const original = graphBytes()
     const relayCount = relay.bodies.length
     providerRequests.length = 0
-    await expect(constructOnly('blocked-root')).rejects.toThrow('Insufficient available EVM coins')
+    await expect(constructOnly('blocked-root')).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
     expect(relay.bodies).toHaveLength(relayCount)
-    expect(providerRequests.filter(method => method === 'getTransactionReceipt')).toEqual([])
+    expect(
+      providerRequests.filter(method => method === 'getTransactionReceipt'),
+    ).toEqual([])
     expect(graphBytes()).toEqual(original)
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
   })
@@ -970,15 +1224,24 @@ describe('parallel paid messages', () => {
     await send(1)
     const original = graphBytes()
     providerRequests.length = 0
-    const outcomes = await Promise.allSettled(Array.from({ length: 5 }, (_, index) => constructOnly(`blocked-${index}`)))
+    const outcomes = await Promise.allSettled(
+      Array.from({ length: 5 }, (_, index) =>
+        constructOnly(`blocked-${index}`),
+      ),
+    )
     expect(outcomes.every(result => result.status === 'rejected')).toBe(true)
     // The pending root holds the money they would use: each is refused at once and says so
     // (owner ruling 2026-10-26), still an insufficient-funds refusal.
-    for (const result of outcomes) if (result.status === 'rejected') {
-      expect(result.reason).toBeInstanceOf(FundsInPendingSendError)
-      expect(result.reason.message).toMatch(/^Insufficient available EVM coins: [1-9]\d* wei is tied up in a previous send/)
-    }
-    expect(providerRequests.filter(method => method === 'getTransactionReceipt')).toEqual([])
+    for (const result of outcomes)
+      if (result.status === 'rejected') {
+        expect(result.reason).toBeInstanceOf(FundsInPendingSendError)
+        expect(result.reason.message).toMatch(
+          /^Insufficient available EVM coins: [1-9]\d* wei is tied up in a previous send/,
+        )
+      }
+    expect(
+      providerRequests.filter(method => method === 'getTransactionReceipt'),
+    ).toEqual([])
     expect(graphBytes()).toEqual(original)
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
   })
@@ -987,10 +1250,22 @@ describe('parallel paid messages', () => {
     await fundAccounts(1)
     offlineChain.relayBroadcasts = false
     // Relay delivery succeeds even though the original payment remains pending on chain.
-    await expect(send(1, alice, () => { offlineChain.nodeDown = true })).resolves.toMatchObject({ stampValueWei: STAMP })
+    await expect(
+      send(1, alice, () => {
+        offlineChain.nodeDown = true
+      }),
+    ).resolves.toMatchObject({ stampValueWei: STAMP })
     const original = graphBytes()
     expect(original).toHaveLength(1)
-    await expect(f.chain.directMessages.send({ wallet: alice, recipient: f.bob.identity.address, items: [{ type: 'text', text: 'independent free message' }], stampValue: 0n, messageId: ID(2) })).resolves.toMatchObject({ stampValueWei: 0n })
+    await expect(
+      f.chain.directMessages.send({
+        wallet: alice,
+        recipient: f.bob.identity.address,
+        items: [{ type: 'text', text: 'independent free message' }],
+        stampValue: 0n,
+        messageId: ID(2),
+      }),
+    ).resolves.toMatchObject({ stampValueWei: 0n })
     offlineChain.nodeDown = false
     await tick()
     expect(graphBytes()).toEqual(original)
@@ -1026,21 +1301,38 @@ describe('parallel paid messages', () => {
     let racedOperationId!: string
     let racedBytes!: string[]
     const raced = await send(2, alice, () => {
-      const operation = alice.getNativeOperations!().find(row => row.members.some(member =>
-        Transaction.from(member.signed!.rawTransaction).from!.toLowerCase() === victim.address.toLowerCase(),
-      ))!
+      const operation = alice.getNativeOperations!().find(row =>
+        row.members.some(
+          member =>
+            Transaction.from(
+              member.signed!.rawTransaction,
+            ).from!.toLowerCase() === victim.address.toLowerCase(),
+        ),
+      )!
       racedOperationId = operation.operationId
-      racedBytes = operation.members.map(member => member.signed!.rawTransaction)
+      racedBytes = operation.members.map(
+        member => member.signed!.rawTransaction,
+      )
       offlineChain.mine(stolen.rawTx)
     }).catch(error => error)
     // Nothing of this message reached the chain before the relay stored it, so the consumed
     // nonce does not hold it back: it is delivered, and its payment is then found failed.
     expect(raced).not.toBeInstanceOf(Error)
     expect(bobMailbox).toHaveLength(2)
-    const settled = await Promise.allSettled([Promise.resolve(raced), send(3), send(4)])
+    const settled = await Promise.allSettled([
+      Promise.resolve(raced),
+      send(3),
+      send(4),
+    ])
     expect(await operationBytes(racedOperationId)).toEqual(racedBytes)
-    expect(alice.getNativeOperations!().some(row => row.operationId === racedOperationId)).toBe(false)
-    const original = racedBytes.map(raw => Transaction.from(raw)).filter(tx => tx.from!.toLowerCase() === victim.address.toLowerCase())
+    expect(
+      alice.getNativeOperations!().some(
+        row => row.operationId === racedOperationId,
+      ),
+    ).toBe(false)
+    const original = racedBytes
+      .map(raw => Transaction.from(raw))
+      .filter(tx => tx.from!.toLowerCase() === victim.address.toLowerCase())
     expect(original).toHaveLength(1)
     expect(original[0].nonce).toBe(0)
     expect(offlineChain.mined.has(original[0].hash!)).toBe(false)
@@ -1051,8 +1343,17 @@ describe('parallel paid messages', () => {
     ])
     for (let pass = 0; pass < 6; pass++) await tick()
     // The message that drew the bad account is delivered; its payment is recorded as failed.
-    const failedAttempt = await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(2) })
-    const states = [first, { payloadDigest: failedAttempt!.payloadDigest }, ...settled.slice(1).map(s => (s as PromiseFulfilledResult<typeof first>).value)]
+    const failedAttempt = await f.chain.directMessages.attemptOf!({
+      wallet: alice,
+      messageId: ID(2),
+    })
+    const states = [
+      first,
+      { payloadDigest: failedAttempt!.payloadDigest },
+      ...settled
+        .slice(1)
+        .map(s => (s as PromiseFulfilledResult<typeof first>).value),
+    ]
       .map(result =>
         f.chain.directMessages.paymentsOf?.({
           wallet: alice,
@@ -1061,20 +1362,17 @@ describe('parallel paid messages', () => {
       )
       .flat()
     expect(states.sort()).toEqual(['failed', 'spent', 'spent', 'spent'])
-    expect(alice.transactionSetPreparer!.isSourceReserved(victim.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(victim.address)).toBe(
+      false,
+    )
     // All four messages are delivered, once each; the one whose payment failed among them.
     expect(bobMailbox).toHaveLength(4)
-    expect(new Set(bobMailbox.map(message => message.submissionIdentity)).size).toBe(4)
+    expect(
+      new Set(bobMailbox.map(message => message.submissionIdentity)).size,
+    ).toBe(4)
   })
 
-  it.each([
-    400,
-    413,
-    422,
-    409,
-    'sender_unpublished',
-    'expired',
-  ] as const)(
+  it.each([400, 413, 422, 409, 'sender_unpublished', 'expired'] as const)(
     'even the first relay refusal (%s) retains signed bytes and claims across restart',
     async refusal => {
       const [held, other] = await fundAccounts(2)
@@ -1099,10 +1397,16 @@ describe('parallel paid messages', () => {
       const pending = await send(1).catch(error => error)
       expect(pending).toBeInstanceOf(MonadStampPendingAttemptError)
       const digest = pending.payloadHashes[0]
-      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+        true,
+      )
       await reopen()
-      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
-      const original = alice.getNativeOperations!().flatMap(row => row.members).map(member => member.signed!.rawTransaction)
+      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+        true,
+      )
+      const original = alice.getNativeOperations!()
+        .flatMap(row => row.members)
+        .map(member => member.signed!.rawTransaction)
       expect(original).toHaveLength(1)
       relay.answer = undefined
       offlineChain.broadcastDown = false
@@ -1119,8 +1423,17 @@ describe('parallel paid messages', () => {
         }),
       ).toEqual(['spent'])
       expect(new Set(relayPayments().map(payment => payment.hash)).size).toBe(2)
-      expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set([...original, ...relayPayments().map(payment => payment.serialized)]))
-      expect(alice.getNativeOperations!().flatMap(row => row.members).filter(member => member.signed!.rawTransaction === original[0])).toHaveLength(1)
+      expect(new Set(offlineChain.walletBroadcasts)).toEqual(
+        new Set([
+          ...original,
+          ...relayPayments().map(payment => payment.serialized),
+        ]),
+      )
+      expect(
+        alice.getNativeOperations!()
+          .flatMap(row => row.members)
+          .filter(member => member.signed!.rawTransaction === original[0]),
+      ).toHaveLength(1)
       expect(
         relayPayments().some(
           payment => payment.hash === next.stampPayments[0].txHash,
@@ -1175,7 +1488,12 @@ describe('parallel paid messages', () => {
       )
         ? {
             status: 200,
-            body: { version: 1, phase: 'dead', identity, reason: 'stale_nonce' },
+            body: {
+              version: 1,
+              phase: 'dead',
+              identity,
+              reason: 'stale_nonce',
+            },
           }
         : undefined
   }
@@ -1186,10 +1504,25 @@ describe('parallel paid messages', () => {
     spendElsewhere(held)
     precheckLikeTheRelay()
     const sent = await send(1)
-    expect(relayPayments().map(payment => payment.from!.toLowerCase())).toEqual([other.address.toLowerCase()])
-    expect(alice.getNativeOperations!().flatMap(row => row.members).every(member => member.source.address !== held.address.toLowerCase())).toBe(true)
-    expect(offlineChain.walletBroadcasts.map(raw => Transaction.from(raw).from!.toLowerCase())).not.toContain(held.address.toLowerCase())
-    expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: sent.payloadDigest })).toEqual(['spent'])
+    expect(relayPayments().map(payment => payment.from!.toLowerCase())).toEqual(
+      [other.address.toLowerCase()],
+    )
+    expect(
+      alice.getNativeOperations!()
+        .flatMap(row => row.members)
+        .every(member => member.source.address !== held.address.toLowerCase()),
+    ).toBe(true)
+    expect(
+      offlineChain.walletBroadcasts.map(raw =>
+        Transaction.from(raw).from!.toLowerCase(),
+      ),
+    ).not.toContain(held.address.toLowerCase())
+    expect(
+      f.chain.directMessages.paymentsOf!({
+        wallet: alice,
+        payloadDigest: sent.payloadDigest,
+      }),
+    ).toEqual(['spent'])
   })
 
   it('refresh discovers the only input was consumed and refuses before producing any signed graph', async () => {
@@ -1198,7 +1531,9 @@ describe('parallel paid messages', () => {
     spendElsewhere(held)
     precheckLikeTheRelay()
     await expect(send(1)).rejects.toBeInstanceOf(InsufficientStampFundsError)
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      false,
+    )
     expect(alice.getNativeOperations!()).toHaveLength(0)
     expect(offlineChain.walletBroadcasts).toHaveLength(0)
     expect(relay.bodies).toHaveLength(0)
@@ -1217,16 +1552,23 @@ describe('parallel paid messages', () => {
     expect(refused).toBeInstanceOf(MonadStampTerminalError)
     expect(handed).toHaveLength(1)
     expect(handed[0]).toHaveLength(1)
-    expect(Transaction.from(handed[0]![0]!).from!.toLowerCase()).toBe(held.address.toLowerCase())
+    expect(Transaction.from(handed[0]![0]!).from!.toLowerCase()).toBe(
+      held.address.toLowerCase(),
+    )
     for (let pass = 0; pass < 4; pass++) await tick()
     // Nothing was broadcast, nothing is signed any more, and the message was not paid again
     // from the other coins: the relay saw it once.
     expect(handed).toHaveLength(1)
     expect(offlineChain.walletBroadcasts).toEqual([])
     expect(graphBytes()).toEqual([])
-    for (const coin of [held, ...others]) expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(false)
+    for (const coin of [held, ...others])
+      expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+        false,
+      )
     await reopen()
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      false,
+    )
     expect(graphBytes()).toEqual([])
     // Only the user's own send of the same message pays it afresh (#1744 N3): nothing of the
     // refused attempt left the wallet, so nothing of it can land.
@@ -1236,7 +1578,9 @@ describe('parallel paid messages', () => {
     expect(handed).toHaveLength(2)
     expect(bobMailbox).toHaveLength(1)
     // Paid now: never a second payment for it.
-    await expect(send(1)).rejects.toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+    await expect(send(1)).rejects.toBeInstanceOf(
+      DirectMessageAlreadyAttemptedError,
+    )
     await send(2)
     expect(bobMailbox).toHaveLength(2)
   })
@@ -1263,9 +1607,11 @@ describe('parallel paid messages', () => {
     )
     for (const reason of ['stale_nonce', 'insufficient_total'])
       expect(paymentSource).toContain(`=> "${reason}"`)
-    expect([...REFUSED_BEFORE_EXPOSURE].sort()).toEqual(
-      ['insufficient_total', 'stale_nonce', 'undeliverable'],
-    )
+    expect([...REFUSED_BEFORE_EXPOSURE].sort()).toEqual([
+      'insufficient_total',
+      'stale_nonce',
+      'undeliverable',
+    ])
     for (const reason of REFUSED_BEFORE_EXPOSURE)
       expect(CANONICAL_TERMINAL_REASONS).toContain(reason)
   })
@@ -1282,7 +1628,9 @@ describe('parallel paid messages', () => {
     refuseBeforeExposure('undeliverable')
     const pending = await send(1).catch(error => error)
     expect(pending).toBeInstanceOf(MonadStampPendingAttemptError)
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      true,
+    )
     expect(
       f.chain.directMessages.paymentsOf?.({
         wallet: alice,
@@ -1296,14 +1644,22 @@ describe('parallel paid messages', () => {
     offlineChain.broadcastDown = true
     offlineChain.relayBroadcasts = false
     refuseBeforeExposure('undeliverable')
-    await expect(send(1)).rejects.toBeInstanceOf(CanonicalRecipientUndeliverableError)
+    await expect(send(1)).rejects.toBeInstanceOf(
+      CanonicalRecipientUndeliverableError,
+    )
     expect(offlineChain.walletBroadcasts).toEqual([])
     expect(graphBytes()).toEqual([])
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      false,
+    )
     await reopen()
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      false,
+    )
     expect(graphBytes()).toEqual([])
-    await expect(send(1)).rejects.toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+    await expect(send(1)).rejects.toBeInstanceOf(
+      DirectMessageAlreadyAttemptedError,
+    )
     expect(offlineChain.walletBroadcasts).toEqual([])
   })
 
@@ -1325,10 +1681,14 @@ describe('parallel paid messages', () => {
       .catch(error => error)
     expect(stopped).toBeInstanceOf(Error)
     expect(relay.bodies).toHaveLength(0)
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      true,
+    )
     // Across a restart: the record says nothing of it left the wallet.
     await reopen()
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      true,
+    )
     const graph = graphBytes()
     expect(graph).toHaveLength(1)
     const handed: string[] = []
@@ -1342,7 +1702,9 @@ describe('parallel paid messages', () => {
     // no byte of it ever left the wallet, so its coin is free again.
     expect(handed).toEqual(graph)
     expect(offlineChain.walletBroadcasts).toEqual([])
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      false,
+    )
   })
 
   it('a refusal on a resend after a submission whose answer was lost keeps the coin held', async () => {
@@ -1362,7 +1724,9 @@ describe('parallel paid messages', () => {
     await tick([first.payloadHashes[0]])
     await reopen()
     await tick([first.payloadHashes[0]])
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      true,
+    )
     expect(
       f.chain.directMessages.paymentsOf?.({
         wallet: alice,
@@ -1384,16 +1748,23 @@ describe('parallel paid messages', () => {
     offlineChain.relayBroadcasts = false
     // The shuffle swaps index i with floor(r * (i + 1)): with r fixed the payment, first in
     // line, moves only at the highest i below 1/r - 1 and stays there.
-    jest.spyOn(Math, 'random').mockReturnValue(position === 0 ? 1 - 2 ** -20 : 1 / (position + 1.5))
+    jest
+      .spyOn(Math, 'random')
+      .mockReturnValue(position === 0 ? 1 - 2 ** -20 : 1 / (position + 1.5))
     const handed: Transaction[][] = []
-    relay.beforeResponse = async transactions => { handed.push(transactions) }
+    relay.beforeResponse = async transactions => {
+      handed.push(transactions)
+    }
     refuseBeforeExposure('insufficient_total')
     const first = await send(1).catch(error => error)
     expect(handed).toHaveLength(1)
-    expect(handed[0]!.map(tx => [tx.from!.toLowerCase(), tx.nonce])).toEqual([[main, position]])
+    expect(handed[0]!.map(tx => [tx.from!.toLowerCase(), tx.nonce])).toEqual([
+      [main, position],
+    ])
     // Exactly the root's moves ahead of the payment were handed to the node.
-    expect(offlineChain.walletBroadcasts.map(raw => Transaction.from(raw).nonce))
-      .toEqual(Array.from({ length: position }, (_, nonce) => nonce))
+    expect(
+      offlineChain.walletBroadcasts.map(raw => Transaction.from(raw).nonce),
+    ).toEqual(Array.from({ length: position }, (_, nonce) => nonce))
     return { main, first }
   }
 
@@ -1407,14 +1778,19 @@ describe('parallel paid messages', () => {
       await expect(send(2)).rejects.toBeInstanceOf(InsufficientStampFundsError)
       expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
       expect(graphBytes()).toEqual(original)
-      expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: first.payloadHashes[0] })).toEqual(['pending'])
+      expect(
+        f.chain.directMessages.paymentsOf!({
+          wallet: alice,
+          payloadDigest: first.payloadHashes[0],
+        }),
+      ).toEqual(['pending'])
     },
   )
 
   // The layout that made the old single-layout version of the test above flaky in CI: with the
   // payment at the root's first nonce nothing of the set reached the node, so the home relay's
   // refusal before storing proves every signed byte unexposed. The message ends and the root account is free again.
-  it('a refused root-paid attempt with the payment at the root\'s first nonce ends the message and frees the root account', async () => {
+  it("a refused root-paid attempt with the payment at the root's first nonce ends the message and frees the root account", async () => {
     const { main, first } = await refuseRootPaidAt(0)
     expect(first).toBeInstanceOf(MonadStampTerminalError)
     expect(offlineChain.walletBroadcasts).toEqual([])
@@ -1443,7 +1819,9 @@ describe('parallel paid messages', () => {
       try {
         return await Promise.race([
           promise.catch(error => error),
-          new Promise(resolve => { timer = setTimeout(() => resolve('still waiting'), ms) }),
+          new Promise(resolve => {
+            timer = setTimeout(() => resolve('still waiting'), ms)
+          }),
         ])
       } finally {
         clearTimeout(timer)
@@ -1467,7 +1845,10 @@ describe('parallel paid messages', () => {
       expect(firstPayment!.from!.toLowerCase()).toBe(main)
       expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
       expect(offlineChain.mined.has(firstPayment!.hash!)).toBe(false)
-      return { digest: first.payloadHashes[0] as string, payment: firstPayment! }
+      return {
+        digest: first.payloadHashes[0] as string,
+        payment: firstPayment!,
+      }
     }
     /** Every signature the wallet ever produced at the failed payment's own account and nonce. */
     const signedAtNonceOf = (payment: Transaction) =>
@@ -1492,9 +1873,13 @@ describe('parallel paid messages', () => {
       funded: { address: string },
     ) => {
       expect(offlineChain.mined.has(failed.payment.hash!)).toBe(false)
-      expect(relayPayments().map(tx => tx.from!.toLowerCase())).toEqual([funded.address.toLowerCase()])
+      expect(relayPayments().map(tx => tx.from!.toLowerCase())).toEqual([
+        funded.address.toLowerCase(),
+      ])
       expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
-      expect(signedAtNonceOf(failed.payment)).toEqual(new Set([failed.payment.hash]))
+      expect(signedAtNonceOf(failed.payment)).toEqual(
+        new Set([failed.payment.hash]),
+      )
     }
     /** Money at the identity address: it ranks after the main account's own coins, so a later
      * send reaches it only by passing over whatever the failed message still holds there. */
@@ -1537,14 +1922,19 @@ describe('parallel paid messages', () => {
       const second = await within(sendIn(2, 1), 4_000)
       expect(second).toMatchObject({ stampValueWei: STAMP })
       paidAroundTheFailedOne(failed, funded)
-      expect(graphBytes().filter(raw => original.includes(raw))).toEqual(original)
+      expect(graphBytes().filter(raw => original.includes(raw))).toEqual(
+        original,
+      )
       expect(
-        f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: failed.digest }),
+        f.chain.directMessages.paymentsOf!({
+          wallet: alice,
+          payloadDigest: failed.digest,
+        }),
       ).toEqual(['pending'])
       everySlotOnce()
     })
 
-    it('when the failed bundle took the whole main balance (no later main coin exists) and the node cannot take it, a later send is refused at once without a wait, and goes through on the user\'s retry once that payment lands', async () => {
+    it("when the failed bundle took the whole main balance (no later main coin exists) and the node cannot take it, a later send is refused at once without a wait, and goes through on the user's retry once that payment lands", async () => {
       const failed = await failFirst(1)
       const original = graphBytes()
       const refused = await within(sendIn(2, 1), 3_000)
@@ -1555,29 +1945,50 @@ describe('parallel paid messages', () => {
       expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
       expect(graphBytes()).toEqual(original)
       expect(
-        f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: failed.digest }),
+        f.chain.directMessages.paymentsOf!({
+          wallet: alice,
+          payloadDigest: failed.digest,
+        }),
       ).toEqual(['pending'])
       // It is refused, not kept to be sent later (owner ruling 2026-10-26): its record says why
       // it ended, and nothing of it was signed.
-      const intent = await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(2) })
+      const intent = await f.chain.directMessages.attemptOf!({
+        wallet: alice,
+        messageId: ID(2),
+      })
       expect(intent?.paid).toBe(true)
       // With the amount the failed send holds, as the refusal said.
-      expect(await f.chain.directMessages.endOf!({ wallet: alice, payloadDigest: intent!.payloadDigest }))
-        .toEqual({ reason: 'funds-tied-up', tiedUpWei: fundsInPendingSend(refused)!.tiedUpWei })
+      expect(
+        await f.chain.directMessages.endOf!({
+          wallet: alice,
+          payloadDigest: intent!.payloadDigest,
+        }),
+      ).toEqual({
+        reason: 'funds-tied-up',
+        tiedUpWei: fundsInPendingSend(refused)!.tiedUpWei,
+      })
       // The node is back but no relay has the failed message: its payment is not broadcast
       // (it would pay for a message nobody can fetch), so the account stays held.
       offlineChain.broadcastDown = false
       for (let pass = 0; pass < 8; pass++) await tick([failed.digest])
       // Only the set's own moves that stand before the payment may go out.
-      expect(offlineChain.walletBroadcasts.map(raw => Transaction.from(raw).hash)).not.toContain(failed.payment.hash)
-      for (const operation of alice.getNativeOperations!()) expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
+      expect(
+        offlineChain.walletBroadcasts.map(raw => Transaction.from(raw).hash),
+      ).not.toContain(failed.payment.hash)
+      for (const operation of alice.getNativeOperations!())
+        expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
       expect(offlineChain.mined.has(failed.payment.hash!)).toBe(false)
       expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
       expect(bobMailbox).toHaveLength(0)
       // The relay is back: the failed message is delivered, then its same bytes land, which
       // frees the account. The refused send does not go out by itself.
       relay.answer = undefined
-      for (let pass = 0; pass < 16 && !offlineChain.mined.has(failed.payment.hash!); pass++) await tick([failed.digest])
+      for (
+        let pass = 0;
+        pass < 16 && !offlineChain.mined.has(failed.payment.hash!);
+        pass++
+      )
+        await tick([failed.digest])
       expect(offlineChain.mined.has(failed.payment.hash!)).toBe(true)
       for (let pass = 0; pass < 4; pass++) await tick([failed.digest])
       expect(bobMailbox).toHaveLength(1)
@@ -1592,49 +2003,93 @@ describe('parallel paid messages', () => {
       }
       expect(retried).toMatchObject({ stampValueWei: STAMP })
       expect(bobMailbox).toHaveLength(2)
-      expect(await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(2) }))
-        .toEqual({ payloadDigest: (retried as { payloadDigest: string }).payloadDigest, paid: true })
-      expect(graphBytes().filter(raw => original.includes(raw))).toEqual(original)
-      expect(signedAtNonceOf(failed.payment)).toEqual(new Set([failed.payment.hash]))
-      for (const operation of alice.getNativeOperations!()) expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
+      expect(
+        await f.chain.directMessages.attemptOf!({
+          wallet: alice,
+          messageId: ID(2),
+        }),
+      ).toEqual({
+        payloadDigest: (retried as { payloadDigest: string }).payloadDigest,
+        paid: true,
+      })
+      expect(graphBytes().filter(raw => original.includes(raw))).toEqual(
+        original,
+      )
+      expect(signedAtNonceOf(failed.payment)).toEqual(
+        new Set([failed.payment.hash]),
+      )
+      for (const operation of alice.getNativeOperations!())
+        expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
       everySlotOnce()
     })
 
-    it('a send left pending across a restart, whose money the background pass finds tied up in the failed send, ends saying so and how much, is never sent by a later pass, and goes out once on the user\'s retry', async () => {
+    it("a send left pending across a restart, whose money the background pass finds tied up in the failed send, ends saying so and how much, is never sent by a later pass, and goes out once on the user's retry", async () => {
       const failed = await failFirst(1)
       const original = graphBytes()
       // Message 2's intent is recorded, then the process stops before anything of it is signed.
-      jest.spyOn(alice.transactionSetPreparer!, 'constructTransactionSet')
+      jest
+        .spyOn(alice.transactionSetPreparer!, 'constructTransactionSet')
         .mockRejectedValueOnce(new Error('crash before signing'))
       await expect(sendIn(2, 1)).rejects.toThrow('crash before signing')
-      const intent = await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(2) })
+      const intent = await f.chain.directMessages.attemptOf!({
+        wallet: alice,
+        messageId: ID(2),
+      })
       expect(intent?.paid).toBe(true)
       await reopen()
       const warn = jest.spyOn(console, 'warn')
       // The background pass finds it, and its money is in the failed send (owner ruling
       // 2026-10-26): it ends now with that reason and the amount, nothing of it signed.
-      expect((await tick([failed.digest, intent!.payloadDigest]))[intent!.payloadDigest]).toBe('dead')
-      const end = await f.chain.directMessages.endOf!({ wallet: alice, payloadDigest: intent!.payloadDigest })
+      expect(
+        (await tick([failed.digest, intent!.payloadDigest]))[
+          intent!.payloadDigest
+        ],
+      ).toBe('dead')
+      const end = await f.chain.directMessages.endOf!({
+        wallet: alice,
+        payloadDigest: intent!.payloadDigest,
+      })
       expect(end).toMatchObject({ reason: 'funds-tied-up' })
       expect((end as { tiedUpWei?: bigint }).tiedUpWei).toBeGreaterThan(0n)
-      expect(warn.mock.calls.some(([line]) =>
-        String(line).includes(`message ${intent!.payloadDigest} was not sent`) &&
-        String(line).includes('wei is tied up in a previous send'))).toBe(true)
+      expect(
+        warn.mock.calls.some(
+          ([line]) =>
+            String(line).includes(
+              `message ${intent!.payloadDigest} was not sent`,
+            ) && String(line).includes('wei is tied up in a previous send'),
+        ),
+      ).toBe(true)
       expect(graphBytes()).toEqual(original)
       // It stands for no payment: nobody is asked to answer for it.
-      expect(await f.chain.directMessages.unattributedAttempts({ wallet: alice, knownDigests: [failed.digest] }))
-        .toEqual([])
+      expect(
+        await f.chain.directMessages.unattributedAttempts({
+          wallet: alice,
+          knownDigests: [failed.digest],
+        }),
+      ).toEqual([])
       // The node and the relay are back: the failed message is delivered and its payment lands.
       // The ended one is not sent by any pass, however many.
       offlineChain.broadcastDown = false
       relay.answer = undefined
-      for (let pass = 0; pass < 16 && !offlineChain.mined.has(failed.payment.hash!); pass++) await tick([failed.digest])
+      for (
+        let pass = 0;
+        pass < 16 && !offlineChain.mined.has(failed.payment.hash!);
+        pass++
+      )
+        await tick([failed.digest])
       expect(offlineChain.mined.has(failed.payment.hash!)).toBe(true)
-      for (let pass = 0; pass < 6; pass++) await tick([failed.digest, intent!.payloadDigest])
+      for (let pass = 0; pass < 6; pass++)
+        await tick([failed.digest, intent!.payloadDigest])
       expect(bobMailbox).toHaveLength(1)
-      expect(relayPayments().filter(tx => tx.hash !== failed.payment.hash)).toEqual([])
-      expect(await f.chain.directMessages.endOf!({ wallet: alice, payloadDigest: intent!.payloadDigest }))
-        .toEqual(end)
+      expect(
+        relayPayments().filter(tx => tx.hash !== failed.payment.hash),
+      ).toEqual([])
+      expect(
+        await f.chain.directMessages.endOf!({
+          wallet: alice,
+          payloadDigest: intent!.payloadDigest,
+        }),
+      ).toEqual(end)
       // The user's Retry sends it under the same message ID, once.
       let retried: unknown
       for (let pass = 0; pass < 16; pass++) {
@@ -1646,14 +2101,29 @@ describe('parallel paid messages', () => {
       expect(retried).toMatchObject({ stampValueWei: STAMP })
       for (let pass = 0; pass < 4; pass++) await tick([failed.digest])
       expect(bobMailbox).toHaveLength(2)
-      expect(relayPayments().filter(tx => tx.hash !== failed.payment.hash)).toHaveLength(1)
-      expect(await f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(2) }))
-        .toEqual({ payloadDigest: (retried as { payloadDigest: string }).payloadDigest, paid: true })
+      expect(
+        relayPayments().filter(tx => tx.hash !== failed.payment.hash),
+      ).toHaveLength(1)
+      expect(
+        await f.chain.directMessages.attemptOf!({
+          wallet: alice,
+          messageId: ID(2),
+        }),
+      ).toEqual({
+        payloadDigest: (retried as { payloadDigest: string }).payloadDigest,
+        paid: true,
+      })
       // A second Retry is the same attempt, never a second payment.
-      expect(await within(sendIn(2, 1), 8_000)).toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+      expect(await within(sendIn(2, 1), 8_000)).toBeInstanceOf(
+        DirectMessageAlreadyAttemptedError,
+      )
       expect(bobMailbox).toHaveLength(2)
-      expect(graphBytes().filter(raw => original.includes(raw))).toEqual(original)
-      expect(signedAtNonceOf(failed.payment)).toEqual(new Set([failed.payment.hash]))
+      expect(graphBytes().filter(raw => original.includes(raw))).toEqual(
+        original,
+      )
+      expect(signedAtNonceOf(failed.payment)).toEqual(
+        new Set([failed.payment.hash]),
+      )
       everySlotOnce()
     })
 
@@ -1671,8 +2141,12 @@ describe('parallel paid messages', () => {
       for (let pass = 0; pass < 8; pass++) await tick([failed.digest])
       expect((await tick([failed.digest]))[failed.digest]).toBe('delivered')
       expect(bobMailbox).toHaveLength(2)
-      expect(relayPayments().filter(tx => tx.hash === failed.payment.hash)).toHaveLength(1)
-      expect(signedAtNonceOf(failed.payment)).toEqual(new Set([failed.payment.hash]))
+      expect(
+        relayPayments().filter(tx => tx.hash === failed.payment.hash),
+      ).toHaveLength(1)
+      expect(signedAtNonceOf(failed.payment)).toEqual(
+        new Set([failed.payment.hash]),
+      )
       everySlotOnce()
     })
   })
@@ -1680,21 +2154,45 @@ describe('parallel paid messages', () => {
   it('a host binding in progress keeps its signed graph private while another input sends independently', async () => {
     const [held, other] = await fundAccounts(2)
     let entered!: () => void
-    const inBinding = new Promise<void>(resolve => { entered = resolve })
+    const inBinding = new Promise<void>(resolve => {
+      entered = resolve
+    })
     let bind!: () => void
-    const bound = new Promise<void>(resolve => { bind = resolve })
-    const first = f.chain.directMessages.send({ wallet: alice, recipient: f.bob.identity.address, items: [{ type: 'text', text: 'message 1' }], stampValue: STAMP, messageId: ID(1), onEnvelopeDurable: async () => { entered(); await bound } })
+    const bound = new Promise<void>(resolve => {
+      bind = resolve
+    })
+    const first = f.chain.directMessages.send({
+      wallet: alice,
+      recipient: f.bob.identity.address,
+      items: [{ type: 'text', text: 'message 1' }],
+      stampValue: STAMP,
+      messageId: ID(1),
+      onEnvelopeDurable: async () => {
+        entered()
+        await bound
+      },
+    })
     await inBinding
     try {
       expect(offlineChain.walletBroadcasts).toEqual([])
       expect(relay.bodies).toEqual([])
-      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+        true,
+      )
       await send(2)
-      expect(relayPayments().map(tx => tx.from!.toLowerCase())).toEqual([other.address.toLowerCase()])
-      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
-    } finally { bind() }
+      expect(relayPayments().map(tx => tx.from!.toLowerCase())).toEqual([
+        other.address.toLowerCase(),
+      ])
+      expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+        true,
+      )
+    } finally {
+      bind()
+    }
     await expect(first).resolves.toMatchObject({ stampValueWei: STAMP })
-    expect(new Set(relayPayments().map(tx => tx.from!.toLowerCase()))).toEqual(new Set([held.address.toLowerCase(), other.address.toLowerCase()]))
+    expect(new Set(relayPayments().map(tx => tx.from!.toLowerCase()))).toEqual(
+      new Set([held.address.toLowerCase(), other.address.toLowerCase()]),
+    )
   })
 
   it('an unresolved holder cannot block newly available inputs from funding an independent message', async () => {
@@ -1709,14 +2207,30 @@ describe('parallel paid messages', () => {
     const [available] = await fundAccounts(1)
     relay.answer = undefined
     const second = await send(2)
-    expect(relayPayments()[0].from!.toLowerCase()).toBe(available.address.toLowerCase())
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
+    expect(relayPayments()[0].from!.toLowerCase()).toBe(
+      available.address.toLowerCase(),
+    )
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      true,
+    )
     // Settle only the independent graph; the first remains ambiguous and unchanged.
     offlineChain.mine(relayPayments()[0].serialized)
-    const operation = alice.getNativeOperations!().find(row => row.members.some(member => member.signed!.transactionHash === second.stampPayments[0].txHash))!
-    await alice.transactionSetLifecycle!.observe(operation.preparationId!.slice('evm-transaction-set:'.length), alice.provider)
-    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(true)
-    expect(alice.transactionSetPreparer!.isSourceReserved(available.address)).toBe(false)
+    const operation = alice.getNativeOperations!().find(row =>
+      row.members.some(
+        member =>
+          member.signed!.transactionHash === second.stampPayments[0].txHash,
+      ),
+    )!
+    await alice.transactionSetLifecycle!.observe(
+      operation.preparationId!.slice('evm-transaction-set:'.length),
+      alice.provider,
+    )
+    expect(alice.transactionSetPreparer!.isSourceReserved(held.address)).toBe(
+      true,
+    )
+    expect(
+      alice.transactionSetPreparer!.isSourceReserved(available.address),
+    ).toBe(false)
     expect(graphBytes().filter(raw => original.includes(raw))).toEqual(original)
   })
 
@@ -1733,7 +2247,9 @@ describe('parallel paid messages', () => {
     })
     await send(1)
     // The record was written with the mark, then without it, before the one request.
-    expect(mockMessageWrite.written.some(row => row.includes('"unexposed":true'))).toBe(true)
+    expect(
+      mockMessageWrite.written.some(row => row.includes('"unexposed":true')),
+    ).toBe(true)
     expect(onDisk).toHaveLength(1)
     expect(onDisk[0]).toBeDefined()
     expect(onDisk[0]).not.toContain('"unexposed"')
@@ -1756,10 +2272,17 @@ describe('parallel paid messages', () => {
     installCanonicalDirectory(alice, directory)
     relay.answer = identity => ({
       status: 200,
-      body: { version: 1, phase: 'dead', identity, reason: 'insufficient_total' },
+      body: {
+        version: 1,
+        phase: 'dead',
+        identity,
+        reason: 'insufficient_total',
+      },
     })
     await tick([digest])
-    expect(mockMessageWrite.written.at(-1)).toContain('"reason":"insufficient_total"')
+    expect(mockMessageWrite.written.at(-1)).toContain(
+      '"reason":"insufficient_total"',
+    )
     relay.answer = identity => ({
       status: 202,
       body: { version: 1, phase: 'retained', identity },
@@ -1768,7 +2291,9 @@ describe('parallel paid messages', () => {
     expect(mockMessageWrite.written.at(-1)).not.toContain('"reason"')
     // Delivery state does not release financially ambiguous signed inputs.
     const original = graphBytes()
-    await expect(constructOnly('after-retained-answer')).rejects.toThrow('Insufficient available EVM coins')
+    await expect(constructOnly('after-retained-answer')).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
     expect(graphBytes()).toEqual(original)
   })
@@ -1781,19 +2306,35 @@ describe('parallel paid messages', () => {
     const [operation] = alice.getNativeOperations!()
     expect(offlineChain.reverted.has(original.hash!)).toBe(true)
     await tick()
-    expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: sent.payloadDigest })).toEqual(['pending'])
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
+    expect(
+      f.chain.directMessages.paymentsOf!({
+        wallet: alice,
+        payloadDigest: sent.payloadDigest,
+      }),
+    ).toEqual(['pending'])
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
     jest.spyOn(alice.provider, 'getBlockNumber').mockResolvedValue(3)
     await tick()
-    expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: sent.payloadDigest })).toEqual(['reverted'])
+    expect(
+      f.chain.directMessages.paymentsOf!({
+        wallet: alice,
+        payloadDigest: sent.payloadDigest,
+      }),
+    ).toEqual(['reverted'])
     await reopen()
     for (let pass = 0; pass < 4; pass++) await tick()
     expect(alice.getNativeOperations!()).toEqual([])
-    expect(await operationBytes(operation.operationId)).toEqual([original.serialized])
+    expect(await operationBytes(operation.operationId)).toEqual([
+      original.serialized,
+    ])
     // The relay that stored the message broadcast its payment, which landed and reverted; the
     // wallet found it on the chain and never broadcast it, nor anything in its place.
     expect(offlineChain.walletBroadcasts).toEqual([])
-    expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(new Set([original.serialized]))
+    expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(
+      new Set([original.serialized]),
+    )
     expect(mockBalances.get(original.to!.toLowerCase()) ?? 0n).toBe(0n)
   })
 
@@ -1804,20 +2345,44 @@ describe('parallel paid messages', () => {
     offlineChain.broadcastDown = true
     offlineChain.relayBroadcasts = false
     await send(2)
-    expect(alice.transactionSetPreparer!.isSourceReserved(other.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(other.address)).toBe(
+      true,
+    )
     const operations = alice.getNativeOperations!()
-    const pendingOperation = operations.find(row => row.members.some(member =>
-      Transaction.from(member.signed!.rawTransaction).from!.toLowerCase() === other.address.toLowerCase(),
-    ))!
-    const original = operations.flatMap(row => row.members.map(member => member.signed!.rawTransaction))
-    const construct = jest.spyOn(alice.transactionSetPreparer!, 'constructTransactionSet')
+    const pendingOperation = operations.find(row =>
+      row.members.some(
+        member =>
+          Transaction.from(
+            member.signed!.rawTransaction,
+          ).from!.toLowerCase() === other.address.toLowerCase(),
+      ),
+    )!
+    const original = operations.flatMap(row =>
+      row.members.map(member => member.signed!.rawTransaction),
+    )
+    const construct = jest.spyOn(
+      alice.transactionSetPreparer!,
+      'constructTransactionSet',
+    )
     jest.spyOn(alice.provider, 'getBlockNumber').mockResolvedValue(3)
     await tick([reverted.payloadDigest])
     expect(construct).not.toHaveBeenCalled()
-    expect(alice.transactionSetPreparer!.isSourceReserved(first.address)).toBe(false)
-    expect(alice.transactionSetPreparer!.isSourceReserved(other.address)).toBe(true)
-    expect(alice.getNativeOperations!().map(row => row.operationId)).toEqual([pendingOperation.operationId])
-    expect((await Promise.all(operations.map(row => operationBytes(row.operationId)))).flat()).toEqual(original)
+    expect(alice.transactionSetPreparer!.isSourceReserved(first.address)).toBe(
+      false,
+    )
+    expect(alice.transactionSetPreparer!.isSourceReserved(other.address)).toBe(
+      true,
+    )
+    expect(alice.getNativeOperations!().map(row => row.operationId)).toEqual([
+      pendingOperation.operationId,
+    ])
+    expect(
+      (
+        await Promise.all(
+          operations.map(row => operationBytes(row.operationId)),
+        )
+      ).flat(),
+    ).toEqual(original)
   })
 
   it('a payment superseded by an external nonce spend is never repeated on another account', async () => {
@@ -1830,9 +2395,16 @@ describe('parallel paid messages', () => {
     spendElsewhere(coin)
     offlineChain.broadcastDown = false
     for (let pass = 0; pass < 4; pass++) await tick()
-    expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: sent.payloadDigest })).toEqual(['failed'])
+    expect(
+      f.chain.directMessages.paymentsOf!({
+        wallet: alice,
+        payloadDigest: sent.payloadDigest,
+      }),
+    ).toEqual(['failed'])
     expect(alice.getNativeOperations!()).toEqual([])
-    expect(await operationBytes(operation.operationId)).toEqual([original.serialized])
+    expect(await operationBytes(operation.operationId)).toEqual([
+      original.serialized,
+    ])
     expect(offlineChain.mined.has(original.hash!)).toBe(false)
     expect(mockBalances.get(original.to!.toLowerCase()) ?? 0n).toBe(0n)
   })
@@ -1845,16 +2417,34 @@ describe('parallel paid messages', () => {
     const original = relayPayments()[0]
     expect(offlineChain.refused.has(original.hash!)).toBe(true)
     for (let pass = 0; pass < 4; pass++) await tick()
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
-    expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set([original.serialized]))
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
+    expect(new Set(offlineChain.walletBroadcasts)).toEqual(
+      new Set([original.serialized]),
+    )
     offlineChain.refused.clear()
-    for (let pass = 0; pass < 8 && !offlineChain.mined.has(original.hash!); pass++) await tick()
+    for (
+      let pass = 0;
+      pass < 8 && !offlineChain.mined.has(original.hash!);
+      pass++
+    )
+      await tick()
     expect(offlineChain.mined.has(original.hash!)).toBe(true)
-    expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: sent.payloadDigest })).toEqual(['spent'])
+    expect(
+      f.chain.directMessages.paymentsOf!({
+        wallet: alice,
+        payloadDigest: sent.payloadDigest,
+      }),
+    ).toEqual(['spent'])
     expect(mockBalances.get(original.to!.toLowerCase())).toBe(STAMP)
     await reopen()
     await tick()
-    expect(alice.getNativeOperations!().flatMap(row => row.members.map(member => member.signed!.rawTransaction))).toEqual([original.serialized])
+    expect(
+      alice.getNativeOperations!().flatMap(row =>
+        row.members.map(member => member.signed!.rawTransaction),
+      ),
+    ).toEqual([original.serialized])
   })
 
   it('restart after node refusal retains one original transaction and never offers a replacement signature', async () => {
@@ -1865,14 +2455,29 @@ describe('parallel paid messages', () => {
     const original = relayPayments()[0]
     await tick()
     await reopen()
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(true)
-    expect(alice.getNativeOperations!().flatMap(row => row.members.map(member => member.signed!.rawTransaction))).toEqual([original.serialized])
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      true,
+    )
+    expect(
+      alice.getNativeOperations!().flatMap(row =>
+        row.members.map(member => member.signed!.rawTransaction),
+      ),
+    ).toEqual([original.serialized])
     offlineChain.refused.clear()
     await tick()
-    expect(f.chain.directMessages.paymentsOf!({ wallet: alice, payloadDigest: sent.payloadDigest })).toEqual(['spent'])
-    expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set([original.serialized]))
+    expect(
+      f.chain.directMessages.paymentsOf!({
+        wallet: alice,
+        payloadDigest: sent.payloadDigest,
+      }),
+    ).toEqual(['spent'])
+    expect(new Set(offlineChain.walletBroadcasts)).toEqual(
+      new Set([original.serialized]),
+    )
     expect(offlineChain.mined.size).toBe(1)
-    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(false)
+    expect(alice.transactionSetPreparer!.isSourceReserved(coin.address)).toBe(
+      false,
+    )
   })
 
   it('an expired relay answer keeps the original unresolved until delivery and chain reconciliation', async () => {
@@ -1887,7 +2492,9 @@ describe('parallel paid messages', () => {
     expect(pending).toBeInstanceOf(MonadStampPendingAttemptError)
     const digest = pending.payloadHashes[0]
     for (let i = 0; i < 4; i++) await tick([digest])
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      true,
+    )
     // Not stored by the relay: its payment is not broadcast, and stays signed and held.
     expect(offlineChain.walletBroadcasts).toEqual([])
     const original = graphBytes()
@@ -1897,25 +2504,52 @@ describe('parallel paid messages', () => {
     // Existing retry backoff schedules the next submission at pass eight.
     for (let pass = 0; pass < 4; pass++) await tick([digest])
     expect((await tick([digest]))[digest]).toBe('delivered')
-    for (let pass = 0; pass < 4 && alice.transactionSetPreparer!.isSourceReserved(row.address); pass++) await tick([digest])
-    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+    for (
+      let pass = 0;
+      pass < 4 && alice.transactionSetPreparer!.isSourceReserved(row.address);
+      pass++
+    )
+      await tick([digest])
+    expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+      false,
+    )
     // Once delivered, the original bytes and nothing else were broadcast.
     expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set(original))
-    for (const operation of alice.getNativeOperations!()) expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
+    for (const operation of alice.getNativeOperations!())
+      expect(offlineChain.paymentsBroadcastEarly(operation)).toEqual([])
   })
 
   it.each([
-    ['a 503', { status: 503, body: { version: 1, error: 'canonical_mailbox_unavailable' } }],
-    ['a 500 carrying a dead body', { status: 500, body: { version: 1, phase: 'dead', reason: 'undeliverable' } }],
-    ['a dead answer with a reason the wallet does not know', { status: 200, body: { version: 1, phase: 'dead', reason: 'made_up' } }],
-    ['an older relay\'s "kept" answer', { status: 202, body: { version: 1, phase: 'retained' } }],
+    [
+      'a 503',
+      {
+        status: 503,
+        body: { version: 1, error: 'canonical_mailbox_unavailable' },
+      },
+    ],
+    [
+      'a 500 carrying a dead body',
+      {
+        status: 500,
+        body: { version: 1, phase: 'dead', reason: 'undeliverable' },
+      },
+    ],
+    [
+      'a dead answer with a reason the wallet does not know',
+      { status: 200, body: { version: 1, phase: 'dead', reason: 'made_up' } },
+    ],
+    [
+      'an older relay\'s "kept" answer',
+      { status: 202, body: { version: 1, phase: 'retained' } },
+    ],
   ] as const)(
     '%s is not an answer: the message stays in the resend queue and later sends go through',
     async (_name, answer) => {
       await fundAccounts(2)
       relay.answer = identity => ({
         status: answer.status,
-        body: 'phase' in answer.body ? { ...answer.body, identity } : answer.body,
+        body:
+          'phase' in answer.body ? { ...answer.body, identity } : answer.body,
       })
       const stuck = await send(1).catch(error => error)
       expect(stuck).toBeInstanceOf(MonadStampPendingAttemptError)
@@ -1931,15 +2565,20 @@ describe('parallel paid messages', () => {
     },
   )
 
-  it('a sub-account\'s leftover coin (its next nonce) pays a stamp while a Send runs: never one nonce signed twice', async () => {
+  it("a sub-account's leftover coin (its next nonce) pays a stamp while a Send runs: never one nonce signed twice", async () => {
     const [sub] = await fundAccounts(1)
     const main = (await alice.getReceiveAddress()).raw.toLowerCase()
     mockBalances.set(main, 10n ** 17n)
     const first = await send(1) // from the sub-account at nonce 0; the relay broadcasts it
-    expect(relayPayments()[0].from!.toLowerCase()).toBe(sub.address.toLowerCase())
+    expect(relayPayments()[0].from!.toLowerCase()).toBe(
+      sub.address.toLowerCase(),
+    )
     for (let pass = 0; pass < 3; pass++) await tick([first.payloadDigest])
     // The fixture refunds the fee reserve; a small deposit makes its successor spendable.
-    mockBalances.set(sub.address.toLowerCase(), mockBalances.get(sub.address.toLowerCase())! + STAMP)
+    mockBalances.set(
+      sub.address.toLowerCase(),
+      mockBalances.get(sub.address.toLowerCase())! + STAMP,
+    )
     await evmWalletInternals(alice).coinListSync!.refreshAccounts([sub.address])
     const list = evmWalletInternals(alice).coinList!
     const successor = list.latestOf(sub.address)!
@@ -1949,7 +2588,9 @@ describe('parallel paid messages', () => {
       // At the payment floor: a Send below it is refused before anything is signed.
       alice.sendLegacy!({
         recipient: { raw: '0x' + '77'.repeat(20) },
-        value: evmPaymentFloorWei(alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei),
+        value: evmPaymentFloorWei(
+          alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+        ),
       }),
       send(2),
     ])
@@ -1964,9 +2605,16 @@ describe('parallel paid messages', () => {
       const slot = `${tx.from!.toLowerCase()}:${tx.nonce}`
       slots.set(slot, (slots.get(slot) ?? new Set()).add(tx.hash!))
     }
-    for (const [slot, hashes] of slots) expect([slot, hashes.size]).toEqual([slot, 1])
+    for (const [slot, hashes] of slots)
+      expect([slot, hashes.size]).toEqual([slot, 1])
     // Either independent operation can reserve the successor; it is signed only once.
-    expect(signed.some(tx => tx.from!.toLowerCase() === sub.address.toLowerCase() && tx.nonce === successor.nonce)).toBe(true)
+    expect(
+      signed.some(
+        tx =>
+          tx.from!.toLowerCase() === sub.address.toLowerCase() &&
+          tx.nonce === successor.nonce,
+      ),
+    ).toBe(true)
   })
 
   it('a re-read of the main account that another operation started does not hide its coin from a message selecting meanwhile', async () => {
@@ -1977,26 +2625,32 @@ describe('parallel paid messages', () => {
     expect(coinList!.latestOf(main)?.state).toBe('unspent')
     // Another operation (a Send's submission, say) asks for a fresh look at the main account
     // just as this message selects its coins; that read is still out while it selects.
-    let release!: () => void, holding = false
+    let release!: () => void,
+      holding = false
     const held = new Promise<void>(resolve => (release = resolve))
     const getBalance = alice.provider.getBalance.bind(alice.provider)
-    jest.spyOn(alice.provider, 'getBalance').mockImplementation(async (address, block) => {
-      if (holding && String(address).toLowerCase() === main) await held
-      return getBalance(address, block)
-    })
+    jest
+      .spyOn(alice.provider, 'getBalance')
+      .mockImplementation(async (address, block) => {
+        if (holding && String(address).toLowerCase() === main) await held
+        return getBalance(address, block)
+      })
     let reread: Promise<void> | undefined
     const select = coinList!.reserveTransactionSetSources.bind(coinList)
-    jest.spyOn(coinList!, 'reserveTransactionSetSources').mockImplementation(selection => {
-      if (reread || !selection.holder.startsWith('stamp-')) return select(selection)
-      holding = true
-      reread = coinListSync!.refreshAccounts([main])
-      try {
-        return select(selection)
-      } finally {
-        // The send's own later refresh joins this read: let it finish once selection is done.
-        release()
-      }
-    })
+    jest
+      .spyOn(coinList!, 'reserveTransactionSetSources')
+      .mockImplementation(selection => {
+        if (reread || !selection.holder.startsWith('stamp-'))
+          return select(selection)
+        holding = true
+        reread = coinListSync!.refreshAccounts([main])
+        try {
+          return select(selection)
+        } finally {
+          // The send's own later refresh joins this read: let it finish once selection is done.
+          release()
+        }
+      })
     await send(1)
     await reread
     expect(reread).toBeDefined()
@@ -2014,30 +2668,67 @@ describe('parallel paid messages', () => {
     mailboxes.clear()
     let head = 1
     const reserve = 10n ** 18n
-    f = await fixture({ spendSpacingBlocks: 3, reserveBalanceWei: reserve, transactionSetPolicy: () => ({
-      sourceOrder: ['stealth', 'stamp', 'change', 'deterministic', 'root', 'identity'],
-      gasPriceWei: 3n, paymentGasLimit: () => 21_000n, changeGasLimit: 21_000n,
-      paymentFeeIsExact: true, dustWei: 21_000n, radix: 2, jitterBps: 1_500,
-      maxChangeOutputs: 20, head, spendRule: { belowWei: reserve, waitBlocks: 3 },
-    }) })
+    f = await fixture({
+      spendSpacingBlocks: 3,
+      reserveBalanceWei: reserve,
+      transactionSetPolicy: () => ({
+        sourceOrder: [
+          'stealth',
+          'stamp',
+          'change',
+          'deterministic',
+          'root',
+          'identity',
+        ],
+        gasPriceWei: 3n,
+        paymentGasLimit: () => 21_000n,
+        changeGasLimit: 21_000n,
+        paymentFeeIsExact: true,
+        dustWei: 21_000n,
+        radix: 2,
+        jitterBps: 1_500,
+        maxChangeOutputs: 20,
+        head,
+        spendRule: { belowWei: reserve, waitBlocks: 3 },
+      }),
+    })
     alice = f.alice
     bobMailbox = []
     mailboxes.set(toHex(f.bob.identity.compressedPubKey), bobMailbox)
     f.setMailbox(bobMailbox)
-    installCanonicalDirectory(alice, await f.directoryFor('alice', f.alice, f.bob))
+    installCanonicalDirectory(
+      alice,
+      await f.directoryFor('alice', f.alice, f.bob),
+    )
     const main = (await alice.getReceiveAddress()).raw.toLowerCase()
     mockBalances.set(main, 10n ** 17n)
     mockBalances.set(alice.identity.address.raw.toLowerCase(), 0n)
     const sent = await send(1)
     const original = graphBytes()
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
-    expect(alice.getNativeOperations!()[0].members.some(member => member.transactionSet?.predecessorWaitBlocks === 3)).toBe(true)
-    await expect(constructOnly('quiet-window-message')).rejects.toThrow('Insufficient available EVM coins')
-    await expect(alice.sendLegacy!({ recipient: { raw: '0x' + '77'.repeat(20) }, value: 5n })).rejects.toThrow()
+    expect(
+      alice.getNativeOperations!()[0].members.some(
+        member => member.transactionSet?.predecessorWaitBlocks === 3,
+      ),
+    ).toBe(true)
+    await expect(constructOnly('quiet-window-message')).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
+    await expect(
+      alice.sendLegacy!({
+        recipient: { raw: '0x' + '77'.repeat(20) },
+        value: 5n,
+      }),
+    ).rejects.toThrow()
     expect(graphBytes()).toEqual(original)
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(true)
     head = 5
-    for (let pass = 0; pass < 32 && alice.transactionSetPreparer!.isSourceReserved(main); pass++) await tick([sent.payloadDigest])
+    for (
+      let pass = 0;
+      pass < 32 && alice.transactionSetPreparer!.isSourceReserved(main);
+      pass++
+    )
+      await tick([sent.payloadDigest])
     expect(alice.transactionSetPreparer!.isSourceReserved(main)).toBe(false)
     expect(graphBytes()).toEqual(original)
   })
@@ -2160,49 +2851,78 @@ describe('parallel paid messages', () => {
   })
 
   describe('a crash at each point of a send, then a restart', () => {
-    const signedBytes = () => alice.getNativeOperations!().flatMap(row => row.members.map(member => member.signed!.rawTransaction))
-    function failEnvelopeAfterSigning(mode: 'dropped' | 'written-then-reported-failed') {
+    const signedBytes = () =>
+      alice.getNativeOperations!().flatMap(row =>
+        row.members.map(member => member.signed!.rawTransaction),
+      )
+    function failEnvelopeAfterSigning(
+      mode: 'dropped' | 'written-then-reported-failed',
+    ) {
       const preparer = alice.transactionSetPreparer!
       const construct = preparer.constructTransactionSet.bind(preparer)
-      jest.spyOn(preparer, 'constructTransactionSet').mockImplementationOnce(async request => {
-        const result = await construct(request)
-        mockMessageWrite.mode = mode
-        return result
-      })
+      jest
+        .spyOn(preparer, 'constructTransactionSet')
+        .mockImplementationOnce(async request => {
+          const result = await construct(request)
+          mockMessageWrite.mode = mode
+          return result
+        })
     }
 
-    it.each([false, true])('captures a missing unsigned-intent minimum before signing, or refuses when the floor rose (%s)', async raised => {
-      await fundAccounts(1)
-      mockMessageWrite.omitMinimumOnce = true
-      jest.spyOn(alice.transactionSetPreparer!, 'constructTransactionSet').mockRejectedValueOnce(new Error('crash before signing'))
-      await expect(send(1)).rejects.toThrow('crash before signing')
-      expect(JSON.parse(mockMessageWrite.written.at(-1)!).construction.minimumPaymentWei).toBeUndefined()
-      if (raised) offlineChain.gasPrice = 2n
-      await reopen()
-      if (raised) await expect(tick()).rejects.toBeInstanceOf(DirectMessageStampBelowFeeError)
-      else await tick()
-      if (raised) {
-        expect(signedBytes()).toEqual([])
-        expect(relay.bodies).toEqual([])
-      } else {
-        expect(signedBytes()).toHaveLength(1)
-        expect(mockMessageWrite.written.some(value => JSON.parse(value).construction.minimumPaymentWei !== undefined)).toBe(true)
-        expect(bobMailbox).toHaveLength(1)
-      }
-    })
+    it.each([false, true])(
+      'captures a missing unsigned-intent minimum before signing, or refuses when the floor rose (%s)',
+      async raised => {
+        await fundAccounts(1)
+        mockMessageWrite.omitMinimumOnce = true
+        jest
+          .spyOn(alice.transactionSetPreparer!, 'constructTransactionSet')
+          .mockRejectedValueOnce(new Error('crash before signing'))
+        await expect(send(1)).rejects.toThrow('crash before signing')
+        expect(
+          JSON.parse(mockMessageWrite.written.at(-1)!).construction
+            .minimumPaymentWei,
+        ).toBeUndefined()
+        if (raised) offlineChain.gasPrice = 2n
+        await reopen()
+        if (raised)
+          await expect(tick()).rejects.toBeInstanceOf(
+            DirectMessageStampBelowFeeError,
+          )
+        else await tick()
+        if (raised) {
+          expect(signedBytes()).toEqual([])
+          expect(relay.bodies).toEqual([])
+        } else {
+          expect(signedBytes()).toHaveLength(1)
+          expect(
+            mockMessageWrite.written.some(
+              value =>
+                JSON.parse(value).construction.minimumPaymentWei !== undefined,
+            ),
+          ).toBe(true)
+          expect(bobMailbox).toHaveLength(1)
+        }
+      },
+    )
 
     it('before signing: durable construction intent survives restart and produces only one payment', async () => {
       const [row] = await fundAccounts(1)
-      jest.spyOn(alice.transactionSetPreparer!, 'constructTransactionSet').mockRejectedValueOnce(new Error('crash before signing'))
+      jest
+        .spyOn(alice.transactionSetPreparer!, 'constructTransactionSet')
+        .mockRejectedValueOnce(new Error('crash before signing'))
       await expect(send(1)).rejects.toThrow('crash before signing')
       expect(signedBytes()).toEqual([])
       expect(offlineChain.walletBroadcasts).toEqual([])
       expect(relay.bodies).toEqual([])
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        false,
+      )
       await reopen()
       await tick()
       expect(signedBytes()).toHaveLength(1)
-      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(new Set(signedBytes()))
+      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(
+        new Set(signedBytes()),
+      )
       expect(bobMailbox).toHaveLength(1)
     })
 
@@ -2214,39 +2934,56 @@ describe('parallel paid messages', () => {
       expect(original).toHaveLength(1)
       expect(relay.bodies).toEqual([])
       expect(offlineChain.walletBroadcasts).toEqual([])
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
-      await expect(send(1)).rejects.toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        true,
+      )
+      await expect(send(1)).rejects.toBeInstanceOf(
+        DirectMessageAlreadyAttemptedError,
+      )
       offlineChain.gasPrice = 2n // Existing signatures and captured minimum survive new live fees.
       await reopen()
       expect(signedBytes()).toEqual(original)
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        true,
+      )
       await tick()
       expect(signedBytes()).toEqual(original)
-      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(new Set(original))
+      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(
+        new Set(original),
+      )
       expect(bobMailbox).toHaveLength(1)
     })
 
     it('after the signed envelope write reports failure: restart delivers exactly the stored graph once', async () => {
       const [row] = await fundAccounts(1)
       failEnvelopeAfterSigning('written-then-reported-failed')
-      await expect(send(1)).rejects.toThrow('message write written-then-reported-failed')
+      await expect(send(1)).rejects.toThrow(
+        'message write written-then-reported-failed',
+      )
       const original = signedBytes()
       expect(original).toHaveLength(1)
       expect(relay.bodies).toEqual([])
       expect(offlineChain.walletBroadcasts).toEqual([])
       await reopen()
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
-      await expect(send(1)).rejects.toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        true,
+      )
+      await expect(send(1)).rejects.toBeInstanceOf(
+        DirectMessageAlreadyAttemptedError,
+      )
       await tick()
       await tick()
       expect(signedBytes()).toEqual(original)
-      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(new Set(original))
+      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(
+        new Set(original),
+      )
       expect(bobMailbox).toHaveLength(1)
     })
 
     it('host message-ID lookup distinguishes a dropped intent from the durable signed envelope across restart', async () => {
       await fundAccounts(1)
-      const attemptOf = (n: number) => f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(n) })
+      const attemptOf = (n: number) =>
+        f.chain.directMessages.attemptOf!({ wallet: alice, messageId: ID(n) })
       expect(await attemptOf(1)).toBeUndefined()
       mockMessageWrite.mode = 'dropped'
       await expect(send(1)).rejects.toThrow('message write dropped')
@@ -2259,12 +2996,19 @@ describe('parallel paid messages', () => {
       const held = await attemptOf(1)
       expect(held).toEqual({ payloadDigest: expect.any(String), paid: true })
       expect(await attemptOf(2)).toBeUndefined()
-      expect((await tick([held!.payloadDigest]))[held!.payloadDigest]).toBe('delivered')
+      expect((await tick([held!.payloadDigest]))[held!.payloadDigest]).toBe(
+        'delivered',
+      )
       await tick()
       expect(signedBytes()).toEqual(original)
       expect(relay.bodies).toHaveLength(1)
-      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(new Set(original))
-      await expect(send(1)).rejects.toMatchObject({ name: 'DirectMessageAlreadyAttemptedError', payloadDigest: held!.payloadDigest })
+      expect(new Set(relayPayments().map(tx => tx.serialized))).toEqual(
+        new Set(original),
+      )
+      await expect(send(1)).rejects.toMatchObject({
+        name: 'DirectMessageAlreadyAttemptedError',
+        payloadDigest: held!.payloadDigest,
+      })
     })
 
     it('relay acceptance with wallet broadcast unavailable: restart broadcasts the original durable bytes', async () => {
@@ -2275,14 +3019,18 @@ describe('parallel paid messages', () => {
       const original = signedBytes()
       expect(offlineChain.mined.size).toBe(0)
       await reopen()
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(true)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        true,
+      )
       offlineChain.broadcastDown = false
       await tick()
       await tick()
       expect(offlineChain.mined.has(sent.stampPayments[0].txHash)).toBe(true)
       expect(signedBytes()).toEqual(original)
       expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set(original))
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        false,
+      )
       expect(relay.bodies).toHaveLength(1)
     })
 
@@ -2296,9 +3044,13 @@ describe('parallel paid messages', () => {
       await tick()
       expect(signedBytes()).toEqual(original)
       expect(offlineChain.walletBroadcasts).toEqual(broadcasts)
-      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(false)
+      expect(alice.transactionSetPreparer!.isSourceReserved(row.address)).toBe(
+        false,
+      )
       expect(relay.bodies).toHaveLength(1)
-      await expect(send(1)).rejects.toBeInstanceOf(DirectMessageAlreadyAttemptedError)
+      await expect(send(1)).rejects.toBeInstanceOf(
+        DirectMessageAlreadyAttemptedError,
+      )
     })
   })
 })

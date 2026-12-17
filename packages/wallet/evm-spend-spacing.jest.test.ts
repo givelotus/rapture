@@ -13,7 +13,10 @@ function node(state: { head: number; minedAt: number[]; inMempool?: number }) {
     getBlockNumber: async () => {
       return state.head
     },
-    getTransactionCount: async (_address: string, block: number | 'pending') => {
+    getTransactionCount: async (
+      _address: string,
+      block: number | 'pending',
+    ) => {
       reads.push(`count@${block}`)
       return block === 'pending'
         ? state.minedAt.length + (state.inMempool ?? 0)
@@ -34,14 +37,18 @@ describe('waitForSpendSpacing', () => {
 
   it('returns at once when the account sent nothing in the last three blocks', async () => {
     const { provider } = node({ head: 100, minedAt: [90, 97] })
-    await expect(waitForSpendSpacing(provider, ADDRESS, 3)).resolves.toBeUndefined()
+    await expect(
+      waitForSpendSpacing(provider, ADDRESS, 3),
+    ).resolves.toBeUndefined()
   })
 
   it('waits while the account has a transaction in the last three blocks, and no longer', async () => {
     const state = { head: 100, minedAt: [99] }
     const { provider } = node(state)
     let done = false
-    const waiting = waitForSpendSpacing(provider, ADDRESS, 3).then(() => (done = true))
+    const waiting = waitForSpendSpacing(provider, ADDRESS, 3).then(
+      () => (done = true),
+    )
     await new Promise(resolve => setTimeout(resolve, 600))
     expect(done).toBe(false)
     state.head = 101 // blocks 99..101 still hold it
@@ -58,7 +65,9 @@ describe('waitForSpendSpacing', () => {
     const state = { head: 100, minedAt: [50], inMempool: 1 }
     const { provider } = node(state)
     let done = false
-    const waiting = waitForSpendSpacing(provider, ADDRESS, 3).then(() => (done = true))
+    const waiting = waitForSpendSpacing(provider, ADDRESS, 3).then(
+      () => (done = true),
+    )
     await new Promise(resolve => setTimeout(resolve, 900))
     expect(done).toBe(false)
     // It is mined at 101: the mempool is empty, and now the three blocks count from there.

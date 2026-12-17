@@ -49,9 +49,13 @@ async function setup(coinValues: readonly bigint[]) {
   const root = await mkdtemp(join(tmpdir(), 'wallet-stealth-floor-'))
   const journal = new EvmNativeOperationJournal({ location: root, binding })
   await journal.Open()
-  const coins = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
+  const coins = await EvmCoinList.open(
+    new MemoryRecordStore<StoredEvmListCoin>(),
+  )
   for (const [index, valueWei] of coinValues.entries()) {
-    const owner = new Wallet('0x' + (0x51 + index).toString(16).padStart(64, '0'))
+    const owner = new Wallet(
+      '0x' + (0x51 + index).toString(16).padStart(64, '0'),
+    )
     await coins.put({
       account: owner.address,
       privateKey: owner.privateKey,
@@ -65,9 +69,15 @@ async function setup(coinValues: readonly bigint[]) {
     journal,
     coins,
     policy: () => policy,
-    deriveChange: (index) => {
-      const wallet = new Wallet('0x' + (100 + index).toString(16).padStart(64, '0'))
-      return { account: wallet.address, privateKey: wallet.privateKey, changeIndex: index }
+    deriveChange: index => {
+      const wallet = new Wallet(
+        '0x' + (100 + index).toString(16).padStart(64, '0'),
+      )
+      return {
+        account: wallet.address,
+        privateKey: wallet.privateKey,
+        changeIndex: index,
+      }
     },
   })
   const store = new MemoryRecordStore<EvmStealthPreparation>()
@@ -77,7 +87,7 @@ async function setup(coinValues: readonly bigint[]) {
     coordinationKey: JSON.stringify(binding),
     store,
     assertActive: () => undefined,
-    refreshJournal: async (id) => {
+    refreshJournal: async id => {
       await journal.refreshPreparation(id)
     },
     derive: () => ({
@@ -85,24 +95,34 @@ async function setup(coinValues: readonly bigint[]) {
       ephemeralPubKey: getBytes(recipient.signingKey.compressedPublicKey),
     }),
     operations: () => journal.list(),
-    readPreparation: (id) => journal.refreshPreparation(id),
+    readPreparation: id => journal.refreshPreparation(id),
     // As the wallet composes it (`evm-received-coin-manager.ts`): the policy's floor, and a
     // quote that selects exactly as construction does.
     paymentFloorWei: async () => preparer.transactionSetPolicy().dustWei,
     quoteNative: async (amountWei, recipientAddress, minimumPaymentWei) => {
-      const balance = coins.all().filter((c) => c.state === 'unspent')
+      const balance = coins
+        .all()
+        .filter(c => c.state === 'unspent')
         .reduce((sum, c) => sum + c.valueWei, 0n)
       if (amountWei === 0n || recipientAddress === undefined)
-        return { nativeBalanceAtomic: balance, assetBalanceAtomic: balance, estimatedNativeFeeAtomic: 0n }
+        return {
+          nativeBalanceAtomic: balance,
+          assetBalanceAtomic: balance,
+          estimatedNativeFeeAtomic: 0n,
+        }
       const quote = await preparer.quoteTransactionSet({
         amountWei,
         kdf: () => recipientAddress,
         maxPaymentParts: STEALTH_NATIVE_PAYMENT_PARTS,
         ...(minimumPaymentWei === undefined ? {} : { minimumPaymentWei }),
       })
-      return { nativeBalanceAtomic: balance, assetBalanceAtomic: balance, estimatedNativeFeeAtomic: quote.feeWei }
+      return {
+        nativeBalanceAtomic: balance,
+        assetBalanceAtomic: balance,
+        estimatedNativeFeeAtomic: quote.feeWei,
+      }
     },
-    constructNativePayment: async (request) => {
+    constructNativePayment: async request => {
       await preparer.constructTransactionSet(request)
       return preparer.getOperation(request.operationId)!
     },
@@ -116,7 +136,7 @@ async function setup(coinValues: readonly bigint[]) {
       throw new Error('Nothing is submitted here')
     },
     observe: async () => undefined,
-    release: (id) => preparer.releaseUnexposed(id),
+    release: id => preparer.releaseUnexposed(id),
     tokenBalance: async () => 0n,
     tokenReceipt: async () => undefined,
   })
@@ -136,7 +156,11 @@ test('a stealth payment below the payment floor is refused before anything is re
   try {
     for (const attempt of [
       () => f.payments.quote(intent('below-floor', FLOOR - 1n)),
-      () => f.payments.prepare({ ...intent('below-floor', FLOOR - 1n), maxNativeFeeAtomic: 100_000n }),
+      () =>
+        f.payments.prepare({
+          ...intent('below-floor', FLOOR - 1n),
+          maxNativeFeeAtomic: 100_000n,
+        }),
     ]) {
       const refused = await attempt().catch((error: unknown) => error)
       expect(refused).toBeInstanceOf(ContactPaymentBelowFloorError)
@@ -151,8 +175,12 @@ test('a stealth payment below the payment floor is refused before anything is re
       ...intent('at-floor', FLOOR),
       maxNativeFeeAtomic: quote.estimatedNativeFeeAtomic,
     })
-    expect(prepared.members.reduce((sum, member) =>
-      sum + Transaction.from(member.rawTransaction).value, 0n)).toBe(FLOOR)
+    expect(
+      prepared.members.reduce(
+        (sum, member) => sum + Transaction.from(member.rawTransaction).value,
+        0n,
+      ),
+    ).toBe(FLOOR)
   } finally {
     await f.close()
   }
@@ -169,19 +197,22 @@ test('a stealth payment split across coins pays no part below the payment floor'
       ...intent('split', amount),
       maxNativeFeeAtomic: quote.estimatedNativeFeeAtomic,
     })
-    const parts = prepared.members.map((member) => Transaction.from(member.rawTransaction))
-      .filter((tx) => tx.to?.toLowerCase() === recipient.address.toLowerCase())
-      .map((tx) => tx.value)
+    const parts = prepared.members
+      .map(member => Transaction.from(member.rawTransaction))
+      .filter(tx => tx.to?.toLowerCase() === recipient.address.toLowerCase())
+      .map(tx => tx.value)
     expect(parts.length).toBeGreaterThan(1)
     expect(parts.reduce((sum, value) => sum + value, 0n)).toBe(amount)
     for (const part of parts) expect(part).toBeGreaterThanOrEqual(FLOOR)
     // The floor is recorded with the intent, so a retried construction makes the same split.
     expect(f.store.get('split')!.minimumPaymentWei).toBe(FLOOR.toString())
     // The reviewed fee is the fee of this very split.
-    expect(prepared.members.reduce((sum, member) => {
-      const tx = Transaction.from(member.rawTransaction)
-      return sum + tx.gasLimit * tx.gasPrice!
-    }, 0n)).toBe(quote.estimatedNativeFeeAtomic)
+    expect(
+      prepared.members.reduce((sum, member) => {
+        const tx = Transaction.from(member.rawTransaction)
+        return sum + tx.gasLimit * tx.gasPrice!
+      }, 0n),
+    ).toBe(quote.estimatedNativeFeeAtomic)
   } finally {
     await f.close()
   }

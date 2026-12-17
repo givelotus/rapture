@@ -1,37 +1,37 @@
-import * as dns from 'node:dns';
+import * as dns from 'node:dns'
 
 export interface SrvRelay {
-  readonly name: string;
-  readonly port: number;
-  readonly priority: number;
-  readonly weight: number;
+  readonly name: string
+  readonly port: number
+  readonly priority: number
+  readonly weight: number
 }
 
 export interface MxHost {
-  readonly exchange: string;
-  readonly priority: number;
+  readonly exchange: string
+  readonly priority: number
 }
 
 export interface FrankDomainResolution {
-  readonly domain: string;
-  readonly srvRelay?: SrvRelay;
-  readonly allSrvRelays?: readonly SrvRelay[];
-  readonly mxHosts: readonly MxHost[];
+  readonly domain: string
+  readonly srvRelay?: SrvRelay
+  readonly allSrvRelays?: readonly SrvRelay[]
+  readonly mxHosts: readonly MxHost[]
 }
 
 export interface ResolveFrankDomainOptions {
   /** Custom SRV resolver function (defaults to dns.promises.resolveSrv). */
-  readonly resolveSrv?: (name: string) => Promise<dns.SrvRecord[]>;
+  readonly resolveSrv?: (name: string) => Promise<dns.SrvRecord[]>
   /** Custom MX resolver function (defaults to dns.promises.resolveMx). */
-  readonly resolveMx?: (name: string) => Promise<dns.MxRecord[]>;
+  readonly resolveMx?: (name: string) => Promise<dns.MxRecord[]>
   /** Disable fallback to relay.<domain>:443 when SRV is absent (defaults to false). */
-  readonly disableFallback?: boolean;
+  readonly disableFallback?: boolean
   /** Custom default fallback relay port (defaults to 443). */
-  readonly fallbackPort?: number;
+  readonly fallbackPort?: number
   /** Custom default fallback relay priority (defaults to 10). */
-  readonly fallbackPriority?: number;
+  readonly fallbackPriority?: number
   /** Custom default fallback relay weight (defaults to 0). */
-  readonly fallbackWeight?: number;
+  readonly fallbackWeight?: number
 }
 
 /**
@@ -39,9 +39,9 @@ export interface ResolveFrankDomainOptions {
  */
 export function normalizeDomain(domain: string): string {
   if (typeof domain !== 'string' || !domain.trim()) {
-    throw new Error('Domain must be a non-empty string');
+    throw new Error('Domain must be a non-empty string')
   }
-  return domain.trim().toLowerCase().replace(/\.+$/, '');
+  return domain.trim().toLowerCase().replace(/\.+$/, '')
 }
 
 /**
@@ -56,49 +56,53 @@ export async function resolveFrankDomain(
   domain: string,
   options?: ResolveFrankDomainOptions,
 ): Promise<FrankDomainResolution> {
-  const normalizedDomain = normalizeDomain(domain);
+  const normalizedDomain = normalizeDomain(domain)
 
-  const resolveSrvFn = options?.resolveSrv ?? dns.promises.resolveSrv;
-  const resolveMxFn = options?.resolveMx ?? dns.promises.resolveMx;
+  const resolveSrvFn = options?.resolveSrv ?? dns.promises.resolveSrv
+  const resolveMxFn = options?.resolveMx ?? dns.promises.resolveMx
 
   // Resolve SRV and MX concurrently with individual error handling
   const [srvResult, mxResult] = await Promise.allSettled([
     (async () => {
-      let records: dns.SrvRecord[];
+      let records: dns.SrvRecord[]
       try {
-        records = await resolveSrvFn(`_handle._tcp.${normalizedDomain}`);
+        records = await resolveSrvFn(`_handle._tcp.${normalizedDomain}`)
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== 'ENODATA' && code !== 'ENOTFOUND') throw error;
-        records = [];
+        const code = (error as NodeJS.ErrnoException).code
+        if (code !== 'ENODATA' && code !== 'ENOTFOUND') throw error
+        records = []
       }
-      if (records.length > 0) return records;
-      return resolveSrvFn(`_cashweb._tcp.${normalizedDomain}`);
+      if (records.length > 0) return records
+      return resolveSrvFn(`_cashweb._tcp.${normalizedDomain}`)
     })(),
     resolveMxFn(normalizedDomain),
-  ]);
+  ])
 
-  let srvRelay: SrvRelay | undefined;
-  let allSrvRelays: SrvRelay[] | undefined;
+  let srvRelay: SrvRelay | undefined
+  let allSrvRelays: SrvRelay[] | undefined
 
-  if (srvResult.status === 'fulfilled' && Array.isArray(srvResult.value) && srvResult.value.length > 0) {
+  if (
+    srvResult.status === 'fulfilled' &&
+    Array.isArray(srvResult.value) &&
+    srvResult.value.length > 0
+  ) {
     // Sort candidate relays by ascending priority (lowest value first),
     // and descending weight for equal priorities (RFC 2782)
     const sorted = [...srvResult.value].sort((a, b) => {
       if (a.priority !== b.priority) {
-        return a.priority - b.priority;
+        return a.priority - b.priority
       }
-      return b.weight - a.weight;
-    });
+      return b.weight - a.weight
+    })
 
-    allSrvRelays = sorted.map((rec) => ({
+    allSrvRelays = sorted.map(rec => ({
       name: rec.name.replace(/\.+$/, ''),
       port: rec.port,
       priority: rec.priority,
       weight: rec.weight,
-    }));
+    }))
 
-    srvRelay = allSrvRelays[0];
+    srvRelay = allSrvRelays[0]
   } else if (!options?.disableFallback) {
     // Fallback heuristic when SRV is absent: default relay host `relay.<domain>:443`
     srvRelay = {
@@ -106,18 +110,22 @@ export async function resolveFrankDomain(
       port: options?.fallbackPort ?? 443,
       priority: options?.fallbackPriority ?? 10,
       weight: options?.fallbackWeight ?? 0,
-    };
-    allSrvRelays = [srvRelay];
+    }
+    allSrvRelays = [srvRelay]
   }
 
-  let mxHosts: MxHost[] = [];
-  if (mxResult.status === 'fulfilled' && Array.isArray(mxResult.value) && mxResult.value.length > 0) {
+  let mxHosts: MxHost[] = []
+  if (
+    mxResult.status === 'fulfilled' &&
+    Array.isArray(mxResult.value) &&
+    mxResult.value.length > 0
+  ) {
     mxHosts = [...mxResult.value]
       .sort((a, b) => a.priority - b.priority)
-      .map((rec) => ({
+      .map(rec => ({
         exchange: rec.exchange.replace(/\.+$/, ''),
         priority: rec.priority,
-      }));
+      }))
   }
 
   return {
@@ -125,5 +133,5 @@ export async function resolveFrankDomain(
     ...(srvRelay ? { srvRelay } : {}),
     ...(allSrvRelays ? { allSrvRelays } : {}),
     mxHosts,
-  };
+  }
 }

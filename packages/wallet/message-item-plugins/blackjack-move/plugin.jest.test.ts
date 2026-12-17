@@ -8,23 +8,38 @@ import { initBlackjackMovePlugin } from './plugin'
 const HASH = `0x${'ab'.repeat(32)}`
 const registry = registryWith('blackjack-move', initBlackjackMovePlugin)
 const plugin = () => registry.get('blackjack-move')!
-const bet = { type: 'blackjack-move', gameId: 'g', action: 'bet', wagerTxHash: HASH } as never
+const bet = {
+  type: 'blackjack-move',
+  gameId: 'g',
+  action: 'bet',
+  wagerTxHash: HASH,
+} as never
 
 function provider(over: Partial<Record<string, jest.Mock>> = {}) {
   return {
-    getTransaction: jest.fn(async () => ({ from: '0xP', to: '0xD', value: 100n })),
+    getTransaction: jest.fn(async () => ({
+      from: '0xP',
+      to: '0xD',
+      value: 100n,
+    })),
     getTransactionReceipt: jest.fn(async () => ({ status: 1 })),
     ...over,
   }
 }
-const ctx = (p: unknown) => ({ message: { senderAddress: '0xP' }, index: 0, provider: p }) as never
-const hydrate = (p: unknown, raw: unknown = bet) => plugin().hydrate(raw as never, ctx(p)) as Promise<any>
+const ctx = (p: unknown) =>
+  ({ message: { senderAddress: '0xP' }, index: 0, provider: p }) as never
+const hydrate = (p: unknown, raw: unknown = bet) =>
+  plugin().hydrate(raw as never, ctx(p)) as Promise<any>
 
 describe('blackjack hydrate verification cache', () => {
   it('a second hydrate makes no RPC calls and returns the same value', async () => {
     const p = provider()
     const first = await hydrate(p)
-    expect(first.verifiedWager).toEqual({ fromAddress: '0xP', toAddress: '0xD', valueWei: 100n })
+    expect(first.verifiedWager).toEqual({
+      fromAddress: '0xP',
+      toAddress: '0xD',
+      valueWei: 100n,
+    })
     expect(p.getTransaction).toHaveBeenCalledTimes(1)
     expect(p.getTransactionReceipt).toHaveBeenCalledTimes(1)
     const second = await hydrate(p)
@@ -59,7 +74,10 @@ describe('blackjack hydrate verification cache', () => {
   it('keys case-insensitively and per provider', async () => {
     const p = provider()
     await hydrate(p)
-    await hydrate(p, { ...(bet as object), wagerTxHash: HASH.toUpperCase().replace('0X', '0x') })
+    await hydrate(p, {
+      ...(bet as object),
+      wagerTxHash: HASH.toUpperCase().replace('0X', '0x'),
+    })
     expect(p.getTransaction).toHaveBeenCalledTimes(1)
     const other = provider()
     await hydrate(other)
@@ -69,12 +87,18 @@ describe('blackjack hydrate verification cache', () => {
   it('bounds the cache by evicting the oldest entry', async () => {
     const p = provider()
     for (let i = 0; i < 300; i++) {
-      await hydrate(p, { ...(bet as object), wagerTxHash: `0x${i.toString(16).padStart(64, '0')}` })
+      await hydrate(p, {
+        ...(bet as object),
+        wagerTxHash: `0x${i.toString(16).padStart(64, '0')}`,
+      })
     }
     expect(p.getTransaction).toHaveBeenCalledTimes(300)
     await hydrate(p, { ...(bet as object), wagerTxHash: `0x${'0'.repeat(64)}` }) // evicted
     expect(p.getTransaction).toHaveBeenCalledTimes(301)
-    await hydrate(p, { ...(bet as object), wagerTxHash: `0x${(299).toString(16).padStart(64, '0')}` }) // kept
+    await hydrate(p, {
+      ...(bet as object),
+      wagerTxHash: `0x${(299).toString(16).padStart(64, '0')}`,
+    }) // kept
     expect(p.getTransaction).toHaveBeenCalledTimes(301)
   })
 })
@@ -91,11 +115,13 @@ describe('blackjack welcome action (#395)', () => {
   }
 
   it('round-trips through the item serialization, hydrate and the preview', async () => {
-    const { deserializeMessageItems, serializeMessageItems } = await import(
-      '../../chain/evm-chain'
-    )
+    const { deserializeMessageItems, serializeMessageItems } =
+      await import('../../chain/evm-chain')
     const items = deserializeMessageItems(
-      serializeMessageItems([welcomeItem as never, { type: 'text', text: 'hi' }]),
+      serializeMessageItems([
+        welcomeItem as never,
+        { type: 'text', text: 'hi' },
+      ]),
     )
     expect(items[0]).toEqual(welcomeItem)
     const hydrated = await hydrate(provider(), items[0])
@@ -112,15 +138,25 @@ describe('blackjack welcome action (#395)', () => {
   })
 
   it('tolerates an action it does not know: a string preview and no state', async () => {
-    const future = { type: 'blackjack-move', gameId: 'g', action: 'surrender' } as never
+    const future = {
+      type: 'blackjack-move',
+      gameId: 'g',
+      action: 'surrender',
+    } as never
     expect(plugin().previewText(future)).toBe('Blackjack')
     const hydrated = await hydrate(provider(), future)
     const state = plugin().reduceState!(undefined, hydrated, ctx(provider()))
     expect(state.playerCards).toEqual([])
     expect(state.availableActions).toEqual([])
     // ...and never disturbs a hand in progress.
-    const inProgress = { ...state, phase: 'player_turn', availableActions: ['hit'] }
-    expect(plugin().reduceState!(inProgress, hydrated, ctx(provider()))).toBe(inProgress)
+    const inProgress = {
+      ...state,
+      phase: 'player_turn',
+      availableActions: ['hit'],
+    }
+    expect(plugin().reduceState!(inProgress, hydrated, ctx(provider()))).toBe(
+      inProgress,
+    )
   })
 
   it('a welcome never creates or changes a hand', async () => {
@@ -255,7 +291,11 @@ describe('explicit canonical blackjack boundary', () => {
 
   test('compatible future projection retains exact original frame without reencoding', () => {
     const future = encodeFrame(
-      { typeId: TYPE_BLACKJACK_MESSAGE_ITEM, schemaVersion: 2, minReaderVersion: 1 },
+      {
+        typeId: TYPE_BLACKJACK_MESSAGE_ITEM,
+        schemaVersion: 2,
+        minReaderVersion: 1,
+      },
       new Map<number, unknown>([
         [0, 'g'],
         [1, 3],
@@ -271,7 +311,11 @@ describe('explicit canonical blackjack boundary', () => {
     const p = provider()
     const text = parsed(
       encodeFrame(
-        { typeId: TYPE_TEXT_MESSAGE_ITEM, schemaVersion: 1, minReaderVersion: 1 },
+        {
+          typeId: TYPE_TEXT_MESSAGE_ITEM,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
         new Map([[0, 'hi']]),
       ),
     )
@@ -306,7 +350,7 @@ describe('explicit canonical blackjack boundary', () => {
     { ...canonicalItems[7], serverSeed: 'AB'.repeat(32) },
     { ...canonicalItems[8], minWagerWei: '0' },
     { ...canonicalItems[8], maxWagerWei: '1e2' },
-  ])('malformed writer input %j never reaches provider', async (item) => {
+  ])('malformed writer input %j never reaches provider', async item => {
     const p = provider()
     await expect(
       canonicalHydrate(item as CanonicalBlackjackMoveItem, p),
@@ -317,9 +361,22 @@ describe('explicit canonical blackjack boundary', () => {
 
   test('validated nested welcome/text children preserve parent order and bytes', () => {
     const welcome = encodeCanonicalBlackjackItem(canonicalItems[8])
-    const text = encodeFrame({ typeId: TYPE_TEXT_MESSAGE_ITEM, schemaVersion: 1, minReaderVersion: 1 }, new Map([[0, 'hi']]))
-    const container = parsed(encodeFrame({ typeId: TYPE_CONTAINER_MESSAGE_ITEM, schemaVersion: 1, minReaderVersion: 1 }, new Map([[0, [welcome, text]]])))
-    if (container.typed?.type !== TYPE_CONTAINER_MESSAGE_ITEM) throw new Error('expected container')
+    const text = encodeFrame(
+      { typeId: TYPE_TEXT_MESSAGE_ITEM, schemaVersion: 1, minReaderVersion: 1 },
+      new Map([[0, 'hi']]),
+    )
+    const container = parsed(
+      encodeFrame(
+        {
+          typeId: TYPE_CONTAINER_MESSAGE_ITEM,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
+        new Map([[0, [welcome, text]]]),
+      ),
+    )
+    if (container.typed?.type !== TYPE_CONTAINER_MESSAGE_ITEM)
+      throw new Error('expected container')
     const [first, second] = container.typed.items
     if (first.kind !== 'parsed') throw new Error('expected parsed welcome')
     expect(projectCanonicalBlackjackItem(first).frame).toEqual(welcome)
@@ -355,9 +412,19 @@ describe('explicit canonical blackjack boundary', () => {
   test('canonical history uses the unchanged reducer for double request and response', async () => {
     const p = provider()
     let canonicalState: unknown, legacyState: unknown
-    for (const item of [canonicalItems[0], canonicalItems[1], canonicalItems[5], canonicalItems[6], canonicalItems[7]]) {
+    for (const item of [
+      canonicalItems[0],
+      canonicalItems[1],
+      canonicalItems[5],
+      canonicalItems[6],
+      canonicalItems[7],
+    ]) {
       const result = await canonicalHydrate(item, p)
-      canonicalState = plugin().reduceState!(canonicalState, result.hydrated, ctx(p))
+      canonicalState = plugin().reduceState!(
+        canonicalState,
+        result.hydrated,
+        ctx(p),
+      )
       const legacyMove = await hydrate(p, item)
       legacyState = plugin().reduceState!(legacyState, legacyMove, ctx(p))
       expect(canonicalState).toEqual(legacyState)
@@ -366,7 +433,7 @@ describe('explicit canonical blackjack boundary', () => {
 
   test.each([0, 5])(
     'wager/double shape %i preserves independent receipt verification failures',
-    async (i) => {
+    async i => {
       const p = provider()
       p.getTransaction.mockRejectedValueOnce(new Error('unavailable'))
       let result = await canonicalHydrate(canonicalItems[i], p)
@@ -431,7 +498,11 @@ describe('blackjack-move bytes', () => {
 
   it('refuses a move outside the closed shapes with the typed error', () => {
     expect(() =>
-      registry.encodeItem({ type: 'blackjack-move', gameId: 'g', action: 'bet' }),
+      registry.encodeItem({
+        type: 'blackjack-move',
+        gameId: 'g',
+        action: 'bet',
+      }),
     ).toThrow(MessageItemEncodeError)
   })
 })

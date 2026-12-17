@@ -1,15 +1,15 @@
-import { execFileSync } from "child_process";
-import path from "path";
+import { execFileSync } from 'child_process'
+import path from 'path'
 
 // Run the unmocked published SDK in Node: Jest's CJS wrapper cannot load the SDK's browser
 // WASM ESM glue. The subprocess uses the exact production adapter and never opens a socket.
-it("constructs and rediscovers frozen roots with ecash-wallet 6.2.1 and independent BIP32 public vectors", () => {
+it('constructs and rediscovers frozen roots with ecash-wallet 6.2.1 and independent BIP32 public vectors', () => {
   const output = execFileSync(
     process.execPath,
     [
-      "--import",
-      "tsx",
-      "--eval",
+      '--import',
+      'tsx',
+      '--eval',
       `
     const assert = require('node:assert/strict');
     const Module = require('node:module');
@@ -80,60 +80,60 @@ it("constructs and rediscovers frozen roots with ecash-wallet 6.2.1 and independ
     })().catch(error => { console.error(error); process.exitCode = 1; });
   `,
     ],
-    { cwd: __dirname, encoding: "utf8", timeout: 30_000 }
-  );
+    { cwd: __dirname, encoding: 'utf8', timeout: 30_000 },
+  )
   expect(JSON.parse(output)).toEqual([
     {
-      first: "ecash:qp4zvdp29me699shcrw2046z9v9j9cmugcjmzffajc",
-      next: "ecash:qr3txcyl8xyt5x9pjq5p9pqlxscyn6j5yvqa4ltl4f",
+      first: 'ecash:qp4zvdp29me699shcrw2046z9v9j9cmugcjmzffajc',
+      next: 'ecash:qr3txcyl8xyt5x9pjq5p9pqlxscyn6j5yvqa4ltl4f',
     },
     {
-      first: "ecash:qq88jsysz9k2ckyer5k9kfpc3yj2x9msnqugz8n9vt",
-      next: "ecash:qqeypkdr4gu30744r0rmhdjk5haq3x558v43cnaau4",
+      first: 'ecash:qq88jsysz9k2ckyer5k9kfpc3yj2x9msnqugz8n9vt',
+      next: 'ecash:qqeypkdr4gu30744r0rmhdjk5haq3x558v43cnaau4',
     },
-  ]);
-}, 35_000);
+  ])
+}, 35_000)
 
 it("keeps npm BIP39 and the legacy adapter outside the new chain's eager browser bundle", async () => {
-  const { build } = require("esbuild") as typeof import("esbuild");
+  const { build } = require('esbuild') as typeof import('esbuild')
   const result = await build({
-    entryPoints: [path.join(__dirname, "chain/ecash-chain.ts")],
+    entryPoints: [path.join(__dirname, 'chain/ecash-chain.ts')],
     bundle: true,
-    platform: "browser",
-    format: "esm",
+    platform: 'browser',
+    format: 'esm',
     splitting: true,
-    outdir: "/unused-ecash-bundle",
+    outdir: '/unused-ecash-bundle',
     write: false,
     metafile: true,
-  });
-  const outputs = result.metafile!.outputs;
-  const entry = Object.keys(outputs).find((name) =>
-    outputs[name].entryPoint?.endsWith("chain/ecash-chain.ts")
-  )!;
-  const visited = new Set<string>();
+  })
+  const outputs = result.metafile!.outputs
+  const entry = Object.keys(outputs).find(name =>
+    outputs[name].entryPoint?.endsWith('chain/ecash-chain.ts'),
+  )!
+  const visited = new Set<string>()
   const walk = (name: string): void => {
-    if (visited.has(name)) return;
-    visited.add(name);
+    if (visited.has(name)) return
+    visited.add(name)
     for (const dependency of outputs[name].imports) {
-      if (dependency.kind !== "dynamic-import" && !dependency.external)
-        walk(dependency.path);
+      if (dependency.kind !== 'dynamic-import' && !dependency.external)
+        walk(dependency.path)
     }
-  };
-  walk(entry);
-  const eagerInputs = [...visited].flatMap((name) =>
-    Object.keys(outputs[name].inputs)
-  );
+  }
+  walk(entry)
+  const eagerInputs = [...visited].flatMap(name =>
+    Object.keys(outputs[name].inputs),
+  )
   expect(
-    eagerInputs.some((name) => name.endsWith("ecash-seed-boundary.ts"))
-  ).toBe(true);
-  expect(eagerInputs.some((name) => /bip39|ecash-legacy-seed/.test(name))).toBe(
-    false
-  );
+    eagerInputs.some(name => name.endsWith('ecash-seed-boundary.ts')),
+  ).toBe(true)
+  expect(eagerInputs.some(name => /bip39|ecash-legacy-seed/.test(name))).toBe(
+    false,
+  )
   // SDK CJS packaging retains its own mnemonic utility. This is enabling proof, not #692's
   // application-wide removal claim: the actual-SDK test forbids executing that utility.
   expect(
-    Object.keys(result.metafile!.inputs).some((name) =>
-      /ecash-lib\/dist\/mnemonic.js/.test(name)
-    )
-  ).toBe(true);
-});
+    Object.keys(result.metafile!.inputs).some(name =>
+      /ecash-lib\/dist\/mnemonic.js/.test(name),
+    ),
+  ).toBe(true)
+})

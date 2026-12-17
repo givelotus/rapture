@@ -342,9 +342,8 @@ it('associates each rendered stealth item with its own transaction group, even w
 })
 
 it('shows a Send to Contact payment another device of the account sent as the chain shows it, not as not checked', async () => {
-  const { outgoingStealthPayments } = await import(
-    '../../../utils/outgoing-stealth-payments'
-  )
+  const { outgoingStealthPayments } =
+    await import('../../../utils/outgoing-stealth-payments')
   const hash = '0x' + 'cc'.repeat(32)
   const digest = 'dd'.repeat(32)
   // This device holds no contact payment record of it; the chain showed its transfer landed.
@@ -397,9 +396,8 @@ it.each([
 ])(
   'a Send to Contact payment card has the fee breakdown a chat payment card has, on %s',
   async (_device, recorded) => {
-    const { outgoingStealthPayments } = await import(
-      '../../../utils/outgoing-stealth-payments'
-    )
+    const { outgoingStealthPayments } =
+      await import('../../../utils/outgoing-stealth-payments')
     const hash = '0x' + 'ee'.repeat(32)
     const digest = 'ef'.repeat(32)
     mockSentPayments.value = recorded

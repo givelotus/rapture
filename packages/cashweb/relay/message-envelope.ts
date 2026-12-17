@@ -69,8 +69,7 @@ export interface LegacyMonadMessageEnvelopeV1 {
 }
 
 export type MonadMessageEnvelope =
-  | MonadMessageEnvelopeV2
-  | LegacyMonadMessageEnvelopeV1
+  MonadMessageEnvelopeV2 | LegacyMonadMessageEnvelopeV1
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

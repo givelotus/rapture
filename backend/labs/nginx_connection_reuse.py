@@ -4,18 +4,19 @@
 Requires the cached pinned nginx image and a compiled cashweb-registry test binary.
 All native listeners and the published nginx port bind loopback. No cluster is started.
 """
+
 from __future__ import annotations
 
 import argparse
 import asyncio
 import datetime
-import json
 import hashlib
+import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
+from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -24,12 +25,13 @@ TEST = "http::server::spa_tests::nginx_connection_reuse_fixture"
 
 
 def now():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z")
 
 
 async def command(*args, timeout=5, merge_stderr=False):
-    process = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.PIPE)
+    process = await asyncio.create_subprocess_exec(
+        *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
     try:
         out, err = await asyncio.wait_for(process.communicate(), timeout)
     except BaseException:
@@ -75,15 +77,27 @@ async def run(args):
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     (directory / "owner").write_text(workspace + "\n")
     token = directory / "owner"
-    resource = {"kind": "external-output", "locator": str(directory),
-                "instance_id": workspace, "ownership_token": str(token)}
+    resource = {
+        "kind": "external-output",
+        "locator": str(directory),
+        "instance_id": workspace,
+        "ownership_token": str(token),
+    }
 
     # This is a per-record writer lock, not an ownership claim. Never steal an existing lock.
     lock = record_path.with_suffix(".lock")
     descriptor = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w") as stream:
-        json.dump({"machine_id": record["machine_id"], "worker": record["worker"],
-                   "harness": "codex", "pid": os.getpid(), "started_at": now()}, stream)
+        json.dump(
+            {
+                "machine_id": record["machine_id"],
+                "worker": record["worker"],
+                "harness": "codex",
+                "pid": os.getpid(),
+                "started_at": now(),
+            },
+            stream,
+        )
 
     def save():
         record["updated_at"] = now()
@@ -150,8 +164,14 @@ async def run(args):
                     await upstream_writer.drain()
                     response, status, _ = await read_response(upstream_reader)
                     assert status == 200
-                    events.append({"peer": peer, "generation": generation,
-                                   "phase": "second_actual_hyper_response", "status": status})
+                    events.append(
+                        {
+                            "peer": peer,
+                            "generation": generation,
+                            "phase": "second_actual_hyper_response",
+                            "status": status,
+                        }
+                    )
                     writer.write(response)
                     await writer.drain()
         except BaseException as error:
@@ -167,16 +187,23 @@ async def run(args):
 
     try:
         native_log = (directory / "native.log").open("wb")
-        environment = dict(os.environ, FRANK_LOCAL_HTTP_FIXTURE_DIR=str(directory),
-                           FRANK_LOCAL_HTTP_FIXTURE_OWNER=workspace)
-        native = subprocess.Popen([str(args.test_binary.resolve()), TEST, "--ignored", "--exact",
-                                   "--nocapture", "--test-threads=1"],
-                                  env=environment, stdout=native_log, stderr=subprocess.STDOUT)
+        environment = dict(
+            os.environ, FRANK_LOCAL_HTTP_FIXTURE_DIR=str(directory), FRANK_LOCAL_HTTP_FIXTURE_OWNER=workspace
+        )
+        native = subprocess.Popen(
+            [str(args.test_binary.resolve()), TEST, "--ignored", "--exact", "--nocapture", "--test-threads=1"],
+            env=environment,
+            stdout=native_log,
+            stderr=subprocess.STDOUT,
+        )
         observed_start = subprocess.check_output(["ps", "-p", str(native.pid), "-o", "lstart="], text=True).strip()
         native_start = datetime.datetime.strptime(observed_start, "%a %b %d %H:%M:%S %Y").astimezone()
-        process_record = {"pid": native.pid, "started_at": native_start.isoformat(),
-                          "role": "Synthetic router HTTP fixture, automatic 25-second lifetime",
-                          "cwd": str(Path.cwd().resolve())}
+        process_record = {
+            "pid": native.pid,
+            "started_at": native_start.isoformat(),
+            "role": "Synthetic router HTTP fixture, automatic 25-second lifetime",
+            "cwd": str(Path.cwd().resolve()),
+        }
         record["processes"].append(process_record)
         save()
         for _ in range(100):
@@ -190,14 +217,16 @@ async def run(args):
         native_port = int(port)
         for peer in range(3):
             server = await asyncio.start_server(
-                lambda reader, writer, peer=peer: shim(peer, reader, writer), "127.0.0.1", 0)
+                lambda reader, writer, peer=peer: shim(peer, reader, writer), "127.0.0.1", 0
+            )
             shim_servers.append(server)
         shim_ports = [server.sockets[0].getsockname()[1] for server in shim_servers]
         result["native_port"] = native_port
         result["shim_ports"] = shim_ports
         source = (worktree / "backend/labs/cluster/nginx.conf").read_text()
-        baseline = subprocess.check_output(["git", "-C", str(worktree), "show",
-            record["base"] + ":backend/labs/cluster/nginx.conf"], text=True)
+        baseline = subprocess.check_output(
+            ["git", "-C", str(worktree), "show", record["base"] + ":backend/labs/cluster/nginx.conf"], text=True
+        )
         baseline_hash = hashlib.sha256(baseline.encode()).hexdigest()
         assert baseline_hash == "44fb52e16c49f4986c19ff768d9d3270c3a33a07c2782e8ee3ea2ebfcaf5d024"
 
@@ -214,9 +243,11 @@ async def run(args):
         result["candidate_producer_sha256"] = hashlib.sha256(source.encode()).hexdigest()
         result["baseline_mapping"] = baseline_mapping.strip()
         result["candidate_mapping"] = candidate_mapping.strip()
-        result["barrier"] = "Delay only actual Hyper EOF delivery; three actual nginx peers with shared zones and default exclusion/retry policy"
+        result["barrier"] = (
+            "Delay only actual Hyper EOF delivery; three actual nginx peers with shared zones and default exclusion/retry policy"
+        )
         peers = "\n".join(f"        server host.docker.internal:{port};" for port in shim_ports)
-        configuration = f'''pid /tmp/nginx.pid;
+        configuration = f"""pid /tmp/nginx.pid;
 error_log stderr notice;
 events {{}}
 http {{
@@ -258,24 +289,60 @@ http {{
         }}
     }}
 }}
-'''
+"""
         config = directory / "nginx.conf"
         config.write_text(configuration)
         config.chmod(0o644)
-        create = ["docker", "create", "--pull=never", "--label", f"frank.workspace={workspace}",
-                  "--name", f"frank-nginx-close-{workspace}", "--memory", "64m", "--memory-swap", "64m",
-                  "--cpus", "0.25", "--pids-limit", "32", "--read-only", "--cap-drop", "ALL",
-                  "--security-opt", "no-new-privileges", "--user", "101:101",
-                  "--tmpfs", "/tmp:rw,noexec,nosuid,size=8m", "--publish", "127.0.0.1::8080",
-                  "--mount", f"type=bind,source={config},target=/etc/nginx/nginx.conf,readonly",
-                  "--entrypoint", "/bin/busybox", IMAGE, "timeout", "25", "nginx", "-c",
-                  "/etc/nginx/nginx.conf", "-g", "daemon off;"]
+        create = [
+            "docker",
+            "create",
+            "--pull=never",
+            "--label",
+            f"frank.workspace={workspace}",
+            "--name",
+            f"frank-nginx-close-{workspace}",
+            "--memory",
+            "64m",
+            "--memory-swap",
+            "64m",
+            "--cpus",
+            "0.25",
+            "--pids-limit",
+            "32",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--user",
+            "101:101",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=8m",
+            "--publish",
+            "127.0.0.1::8080",
+            "--mount",
+            f"type=bind,source={config},target=/etc/nginx/nginx.conf,readonly",
+            "--entrypoint",
+            "/bin/busybox",
+            IMAGE,
+            "timeout",
+            "25",
+            "nginx",
+            "-c",
+            "/etc/nginx/nginx.conf",
+            "-g",
+            "daemon off;",
+        ]
         (directory / "create-command.json").write_text(json.dumps(create, indent=2) + "\n")
         container = await command(*create)
         assert re.fullmatch(r"[0-9a-f]{64}", container)
         # Record the immutable ID immediately after create, before start or any other lifecycle call.
-        container_resource = {"kind": "container", "locator": container,
-                              "instance_id": container, "ownership_token": workspace}
+        container_resource = {
+            "kind": "container",
+            "locator": container,
+            "instance_id": container,
+            "ownership_token": workspace,
+        }
         record["resources"].append(container_resource)
         save()
         identity = json.loads(await command("docker", "inspect", container))[0]

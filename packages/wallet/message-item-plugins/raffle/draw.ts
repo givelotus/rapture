@@ -74,7 +74,8 @@ export function verifyRaffleDraw(params: {
   entryTxHashes: string[]
   winnerAddress: string
 }): { valid: boolean; reason?: string } {
-  const { serverSeed, serverSeedHash, entrants, entryTxHashes, winnerAddress } = params
+  const { serverSeed, serverSeedHash, entrants, entryTxHashes, winnerAddress } =
+    params
   if (sha256Hex(serverSeed) !== serverSeedHash) {
     return {
       valid: false,
@@ -113,7 +114,8 @@ export function buildRaffleDrawItem(params: {
   entrants: string[]
   entryTxHashes: string[]
 }): RaffleItem & { winnerAddress: string; potWei: string } {
-  const { raffleId, entryPriceWei, serverSeed, entrants, entryTxHashes } = params
+  const { raffleId, entryPriceWei, serverSeed, entrants, entryTxHashes } =
+    params
   const winnerIndex = pickWinnerIndex(
     serverSeed,
     combineEntrantEntropy(entryTxHashes),
@@ -148,7 +150,10 @@ function drawShapeProblem(
   if (new Set(entrants.map(e => e.toLowerCase())).size !== entrants.length) {
     return 'the draw lists the same entrant more than once'
   }
-  if (new Set(entryTxHashes.map(h => h.toLowerCase())).size !== entryTxHashes.length) {
+  if (
+    new Set(entryTxHashes.map(h => h.toLowerCase())).size !==
+    entryTxHashes.length
+  ) {
     return 'the draw lists the same entry payment more than once'
   }
   if (expectedEntries !== undefined && entrants.length !== expectedEntries) {
@@ -163,7 +168,10 @@ function drawShapeProblem(
   }
   if (draw.entryPriceWei !== undefined && draw.potWei !== undefined) {
     try {
-      if (BigInt(draw.entryPriceWei) * BigInt(entrants.length) !== BigInt(draw.potWei)) {
+      if (
+        BigInt(draw.entryPriceWei) * BigInt(entrants.length) !==
+        BigInt(draw.potWei)
+      ) {
         return 'the pot is not the entry price times the number of entrants'
       }
     } catch {
@@ -202,9 +210,11 @@ export function verifyRaffleDrawAgainstThread(
     typeof serverSeed !== 'string' ||
     !isStrings(entrants) ||
     !isStrings(entryTxHashes) ||
-    (draw.entryPriceWei !== undefined && typeof draw.entryPriceWei !== 'string') ||
+    (draw.entryPriceWei !== undefined &&
+      typeof draw.entryPriceWei !== 'string') ||
     (draw.potWei !== undefined && typeof draw.potWei !== 'string') ||
-    (draw.serverSeedHash !== undefined && typeof draw.serverSeedHash !== 'string')
+    (draw.serverSeedHash !== undefined &&
+      typeof draw.serverSeedHash !== 'string')
   ) {
     return { valid: false, reason: 'the draw is malformed' }
   }
@@ -216,27 +226,47 @@ export function verifyRaffleDrawAgainstThread(
         typeof item.serverSeedHash === 'string' &&
         item.serverSeedHash,
     )
-    const committed = new Set(announces.map(item => item.serverSeedHash as string))
+    const committed = new Set(
+      announces.map(item => item.serverSeedHash as string),
+    )
     if (committed.size === 0) return null
     if (committed.size > 1) {
-      return { valid: false, reason: 'the round announced conflicting seed commitments' }
+      return {
+        valid: false,
+        reason: 'the round announced conflicting seed commitments',
+      }
     }
     const [serverSeedHash] = committed
-    if (draw.serverSeedHash !== undefined && draw.serverSeedHash !== serverSeedHash) {
+    if (
+      draw.serverSeedHash !== undefined &&
+      draw.serverSeedHash !== serverSeedHash
+    ) {
       return {
         valid: false,
         reason: 'the draw names a different commitment than the one announced',
       }
     }
     const sizes = new Set(
-      announces.map(item => item.maxEntries).filter((n): n is number => typeof n === 'number'),
+      announces
+        .map(item => item.maxEntries)
+        .filter((n): n is number => typeof n === 'number'),
     )
-    if (sizes.size > 1) return { valid: false, reason: 'the round announced conflicting sizes' }
+    if (sizes.size > 1)
+      return { valid: false, reason: 'the round announced conflicting sizes' }
     const prices = new Set(
-      announces.map(item => item.entryPriceWei).filter((p): p is string => typeof p === 'string'),
+      announces
+        .map(item => item.entryPriceWei)
+        .filter((p): p is string => typeof p === 'string'),
     )
-    if (prices.size > 1) return { valid: false, reason: 'the round announced conflicting prices' }
-    const problem = drawShapeProblem(draw, entrants, entryTxHashes, [...sizes][0], [...prices][0])
+    if (prices.size > 1)
+      return { valid: false, reason: 'the round announced conflicting prices' }
+    const problem = drawShapeProblem(
+      draw,
+      entrants,
+      entryTxHashes,
+      [...sizes][0],
+      [...prices][0],
+    )
     if (problem) return { valid: false, reason: problem }
     const result = verifyRaffleDraw({
       serverSeed,
@@ -246,7 +276,9 @@ export function verifyRaffleDrawAgainstThread(
       winnerAddress,
     })
     // Without an announced round size the entrant count itself is not checked.
-    return result.valid ? { ...result, countVerified: sizes.size === 1 } : result
+    return result.valid
+      ? { ...result, countVerified: sizes.size === 1 }
+      : result
   } catch {
     return { valid: false, reason: 'the draw could not be verified' }
   }

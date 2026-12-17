@@ -541,8 +541,8 @@ describe('durable EVM native journal', () => {
         ...(problem === 'binding'
           ? { binding: { ...binding, publicTuple: 'other owner' } }
           : problem === 'version'
-          ? { version: 99 }
-          : { reservedBytes: 1 }),
+            ? { version: 99 }
+            : { reservedBytes: 1 }),
       }
       const bytes = JSON.stringify(edited)
       await db.put(key, bytes)

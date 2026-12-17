@@ -73,7 +73,9 @@ describe('sendOrResume: a message is never sent twice for one request', () => {
         },
       }),
     ).resolves.toBe(DIGEST)
-    expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(ids[0]).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    )
     expect(ids).toEqual([ids[0], ids[0]])
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({})
   })
@@ -119,7 +121,9 @@ describe('sendOrResume: a message is never sent twice for one request', () => {
       request({
         send: async id => {
           ids.push(id)
-          throw Object.assign(new Error('already attempted'), { payloadDigest: DIGEST })
+          throw Object.assign(new Error('already attempted'), {
+            payloadDigest: DIGEST,
+          })
         },
         status: async d => {
           asked.push(d)

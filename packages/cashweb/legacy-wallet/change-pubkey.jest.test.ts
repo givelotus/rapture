@@ -10,8 +10,7 @@ import {
   SEC1_SECRET,
 } from '../sec1-pins'
 
-const N_HEX =
-  'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+const N_HEX = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
 
 function p2pkhFromPoint(point: Buffer): Buffer {
   const hash = createHash('ripemd160')
@@ -55,7 +54,9 @@ it('matches the pinned change public keys and the 25-byte P2PKH script', () => {
   const uncompressed = sec1PrivateKey(SEC1_SECRET, false)
   const uncompressedScript = walletChangeP2pkhScript(uncompressed)
   expect(uncompressedScript.length).toBe(25)
-  expect(uncompressedScript).toEqual(p2pkhFromPoint(sec1Point(SEC1_SECRET, false)))
+  expect(uncompressedScript).toEqual(
+    p2pkhFromPoint(sec1Point(SEC1_SECRET, false)),
+  )
   expect(uncompressedScript.equals(script)).toBe(false)
   expect(uncompressed.toPublicKey().toBuffer().length).toBe(65)
   expect(Buffer.from(uncompressed.toBuffer()).toString('hex')).toBe(SEC1_SECRET)

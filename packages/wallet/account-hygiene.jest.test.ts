@@ -1,22 +1,14 @@
-import { HDNodeWallet, Mnemonic } from 'ethers'
-import { Keypair, PublicKey } from '@solana/web3.js'
-import {
-  AccountHygieneEngine,
-  DirtyAccountRecord,
-  SweepResult,
-  WalletWithHygiene,
-} from './account-hygiene'
+import { Keypair } from '@solana/web3.js'
+import { AccountHygieneEngine } from './account-hygiene'
 import { MonadAccountHygieneEngine } from './evm-account-hygiene'
 import { SolanaAccountHygieneEngine } from './solana-account-hygiene'
 import {
   UtxoAccountHygieneEngine,
-  UtxoDustDescriptor,
   UtxoWalletBackendBridge,
 } from './utxo-account-hygiene'
 import { MonadChangeKeyring } from './secp256k1-hd-keyring'
 import { MonadHdKeyring } from './secp256k1-hd-keyring'
 import { SolanaHdKeyring, SolanaChangeKeyring } from './ed25519-hd-keyring'
-import { MonadAccountTxSigner } from './evm-account-tx'
 import { TransactionBundleCapability } from './transaction-bundle-wallet'
 import { ChainUtxoPool } from './chain-utxo-pool'
 
@@ -319,9 +311,8 @@ describe('Account Hygiene & Dirty Account Sweeper (Ticket #925)', () => {
 
     it('automatically resolves change destinations and signers when keyrings are provided', async () => {
       const hdKeyring = await SolanaHdKeyring.fromMnemonic(TEST_MNEMONIC)
-      const changeKeyring = await SolanaChangeKeyring.fromMnemonic(
-        TEST_MNEMONIC,
-      )
+      const changeKeyring =
+        await SolanaChangeKeyring.fromMnemonic(TEST_MNEMONIC)
 
       const engine = new SolanaAccountHygieneEngine({
         connection: mockConnection,

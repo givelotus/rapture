@@ -30,7 +30,8 @@ describe('run lock', () => {
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-  const writeLock = (rec: object) => writeFileSync(lockPath(dir), JSON.stringify(rec))
+  const writeLock = (rec: object) =>
+    writeFileSync(lockPath(dir), JSON.stringify(rec))
 
   it('holds the lock until released; a second launcher is refused with pid and start time', () => {
     const held = acquireLock(dir)
@@ -78,20 +79,31 @@ describe('run lock', () => {
     }
     writeLock({ pid: 4242, startTime: 'x' })
     expect(() => acquireLock(dir, deps)).toThrow(
-      new RegExp(`delete ${lockPath(dir).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+      new RegExp(
+        `delete ${lockPath(dir).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+      ),
     )
   })
 
   it('a live launcher whose start time is "unknown" (ps failed for it) is never replaced', () => {
     writeLock({ pid: process.ppid, startTime: 'unknown' })
     expect(() => acquireLock(dir)).toThrow(/start time cannot be verified/)
-    expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).startTime).toBe('unknown')
+    expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).startTime).toBe(
+      'unknown',
+    )
   })
 
   it('a launcher whose own start time is unknown writes a lock that a second launcher then respects', () => {
-    const noPs: LockDeps = { isAlive, startTime: () => undefined, youngMs: 5000, settleMs: 0 }
+    const noPs: LockDeps = {
+      isAlive,
+      startTime: () => undefined,
+      youngMs: 5000,
+      settleMs: 0,
+    }
     const first = acquireLock(dir, noPs)
-    expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).startTime).toBe('unknown')
+    expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).startTime).toBe(
+      'unknown',
+    )
     expect(() => acquireLock(dir)).toThrow(/cannot be verified/)
     first.release()
   })
@@ -117,13 +129,19 @@ describe('run lock', () => {
             afterReadStale: () => {
               // simulate A: a different launcher pid that is alive, with its true start time
               const start = processStartTime(process.ppid)
-              writeLock({ pid: process.ppid, startTime: start, token: 'A-token' })
+              writeLock({
+                pid: process.ppid,
+                startTime: start,
+                token: 'A-token',
+              })
               aHeld = undefined
             },
           }),
         ),
       ).toThrow(/another demo launcher \(pid \d+ started/)
-      expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).token).toBe('A-token')
+      expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).token).toBe(
+        'A-token',
+      )
       void aHeld
     })
 
@@ -133,11 +151,14 @@ describe('run lock', () => {
         acquireLock(
           dir,
           deps({
-            duringSettle: () => writeLock({ pid: process.ppid, startTime: 'x', token: 'other' }),
+            duringSettle: () =>
+              writeLock({ pid: process.ppid, startTime: 'x', token: 'other' }),
           }),
         ),
       ).toThrow(/lost the race/)
-      expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).token).toBe('other')
+      expect(JSON.parse(readFileSync(lockPath(dir), 'utf8')).token).toBe(
+        'other',
+      )
     })
 
     it('an uncontended takeover succeeds, leaves no temp files, and release removes only its own lock', () => {
@@ -195,7 +216,9 @@ describe('run record', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
   it('records launcher and children with pgid, start time and argv (0600), informationally', () => {
-    writeRunRecord(dir, [{ name: 'relay', pid: process.pid, argv: ['bash', 'run-local-monad.sh'] }])
+    writeRunRecord(dir, [
+      { name: 'relay', pid: process.pid, argv: ['bash', 'run-local-monad.sh'] },
+    ])
     const rec = JSON.parse(readFileSync(join(dir, 'demo.pid'), 'utf8'))
     expect(rec.launcher.pid).toBe(process.pid)
     expect(rec.children[0]).toMatchObject({
@@ -205,7 +228,9 @@ describe('run record', () => {
       argv: ['bash', 'run-local-monad.sh'],
     })
     expect(rec.children[0].startTime).toBeTruthy()
-    expect(require('fs').statSync(join(dir, 'demo.pid')).mode & 0o777).toBe(0o600)
+    expect(require('fs').statSync(join(dir, 'demo.pid')).mode & 0o777).toBe(
+      0o600,
+    )
   })
 
   it('staleAdvice ignores implausible entries and strips control characters', () => {
@@ -216,8 +241,20 @@ describe('run record', () => {
         { name: 'group-one', pid: 4242, pgid: 1, startTime: 'x', argv: [] },
         { name: 'zero', pid: 0, pgid: 0, startTime: 'x', argv: [] },
         { name: 'float', pid: 5.5, pgid: 5.5, startTime: 'x', argv: [] },
-        { name: 'me', pid: process.pid, pgid: process.pid, startTime: 'x', argv: [] },
-        { name: 'parent', pid: process.ppid, pgid: process.ppid, startTime: 'x', argv: [] },
+        {
+          name: 'me',
+          pid: process.pid,
+          pgid: process.pid,
+          startTime: 'x',
+          argv: [],
+        },
+        {
+          name: 'parent',
+          pid: process.ppid,
+          pgid: process.ppid,
+          startTime: 'x',
+          argv: [],
+        },
         { name: 'str', pid: '999', pgid: '999', startTime: 'x', argv: [] },
         {
           name: '\u001b]0;pwned\u0007evil\u001b[31m',

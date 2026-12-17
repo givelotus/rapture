@@ -20,7 +20,11 @@ import {
   EVM_TRANSACTION_SET_SOURCE_ORDER,
   type EvmTransactionSetPolicy,
 } from './evm-transaction-set-types'
-import { anvilBinary, findAnvil, nodeSuiteReady } from './node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from './node-binaries.testutil'
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const server = createServer()
@@ -38,7 +42,11 @@ const signer = (n: number) =>
 const PRICE = 1_000_000_000n
 const FEE = 21_000n * PRICE
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-exposed-successor-recovery.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-exposed-successor-recovery.anvil', [
+  anvilBinary(anvilBin),
+])
+  ? describe
+  : describe.skip
 suite(
   'exposed original successor after another device consumes its predecessor',
   () => {
@@ -63,7 +71,7 @@ suite(
           String(PRICE),
           '--silent',
         ],
-        { stdio: 'ignore' }
+        { stdio: 'ignore' },
       )
       chain = new JsonRpcProvider(`http://127.0.0.1:${port}`, 10143, {
         staticNetwork: true,
@@ -75,7 +83,7 @@ suite(
           break
         } catch (error) {
           if (n > 100) throw error
-          await new Promise((r) => setTimeout(r, 50))
+          await new Promise(r => setTimeout(r, 50))
         }
       }
       directory = await mkdtemp(join(tmpdir(), 'frank-exposed-successor-'))
@@ -93,7 +101,7 @@ suite(
       'persisted baseline exposed abandoned intermediate moves',
     ] as const)(
       'recovers exact exposed successor after top-up and reopen: %s',
-      async (collision) => {
+      async collision => {
         const source = signer(123),
           recipient = signer(124),
           spare = signer(125)
@@ -128,7 +136,7 @@ suite(
         const open = async () => {
           store = await LevelRecordStore.open<StoredEvmListCoin>(
             directory,
-            'coins'
+            'coins',
           )
           const coins = await EvmCoinList.open(store)
           journal = new EvmNativeOperationJournal({
@@ -190,17 +198,17 @@ suite(
           sourceAccounts: [source.address],
         })
         const original = (await w.preparer.readOperation(id))!
-        const bytes = original.members.map((m) => m.signed!.rawTransaction)
+        const bytes = original.members.map(m => m.signed!.rawTransaction)
         const at = original.members.findIndex(
-          (m) => m.transactionSet?.role === 'payment'
+          m => m.transactionSet?.role === 'payment',
         )
         console.log(
           'ORIGINAL GRAPH',
-          original.members.map((m) => ({
+          original.members.map(m => ({
             role: m.transactionSet!.role,
             nonce: Transaction.from(m.unsignedTransaction).nonce,
             wait: m.transactionSet!.predecessorWaitBlocks,
-          }))
+          })),
         )
         expect(at).toBeGreaterThan(0)
         const payment = Transaction.from(bytes[at]!)
@@ -211,7 +219,7 @@ suite(
         expect(out.members[at]!.exposed).toBe(true)
         expect(out.members[at - 1]!.exposed).toBe(true)
         expect(
-          out.members[at]!.transactionSet!.predecessorWaitBlocks
+          out.members[at]!.transactionSet!.predecessorWaitBlocks,
         ).toBeUndefined()
         expect(await chain.getTransaction(payment.hash!)).not.toBeNull()
         const collisionIndex = collision === 'direct predecessor' ? at - 1 : 0
@@ -222,7 +230,7 @@ suite(
           await chain.send('anvil_dropTransaction', [first.hash])
           await mine()
           expect(
-            await chain.getTransactionCount(source.address, 'latest')
+            await chain.getTransactionCount(source.address, 'latest'),
           ).toBe(first.nonce)
         }
         const beforeTake = await chain.getBalance(source.address)
@@ -240,7 +248,7 @@ suite(
         expect(await chain.getTransactionReceipt(first.hash!)).toBeNull()
         expect(await chain.getTransactionReceipt(payment.hash!)).toBeNull()
         expect(await chain.getTransactionCount(source.address, 'latest')).toBe(
-          first.nonce + 1
+          first.nonce + 1,
         )
         await w.lifecycle.observe(id, chain)
         await abandonTakenMembers({
@@ -270,34 +278,34 @@ suite(
                   await chain.getBalance(source.address, block.number)
                 ).toString(),
               },
-              member
+              member,
             )
           }
         }
         const short = (await w.preparer.readOperation(id))!
         expect(nativeMemberSuperseded(short.members[collisionIndex]!)).toBe(
-          true
+          true,
         )
         expect(short.members[at]!.observation.state).not.toBe('abandoned')
         expect(w.preparer.isSourceReserved(source.address)).toBe(true)
         const abandoned = short.members.flatMap((member, index) =>
-          member.observation.state === 'abandoned' ? [index] : []
+          member.observation.state === 'abandoned' ? [index] : [],
         )
         const stillKnown = await Promise.all(
-          abandoned.map((index) =>
-            chain.getTransaction(Transaction.from(bytes[index]!).hash!)
-          )
+          abandoned.map(index =>
+            chain.getTransaction(Transaction.from(bytes[index]!).hash!),
+          ),
         )
         console.log('AFTER TAKE', collision, {
           abandoned,
           exposedAbandoned: abandoned.filter(
-            (index) => short.members[index]!.exposed
+            index => short.members[index]!.exposed,
           ),
           nodeStillKnows: stillKnown.filter(Boolean).length,
           sourceReserved: w.preparer.isSourceReserved(source.address),
           heldCoins: w.coins
             .heldBy(id)
-            .map((coin) => ({ nonce: coin.nonce, state: coin.state })),
+            .map(coin => ({ nonce: coin.nonce, state: coin.state })),
         })
         // Another independently funded source remains selectable during original reconciliation.
         const other = await w.preparer.constructTransactionSet({
@@ -308,8 +316,8 @@ suite(
         })
         expect(
           other.bundle.every(
-            (tx) => tx.sourceAccount === spare.address.toLowerCase()
-          )
+            tx => tx.sourceAccount === spare.address.toLowerCase(),
+          ),
         ).toBe(true)
         // Lost mempool copies must be recovered from the wallet's original durable bytes.
         for (const raw of bytes) {
@@ -326,8 +334,8 @@ suite(
         w = await open()
         expect(
           (await w.preparer.readOperation(id))!.members.map(
-            (m) => m.signed!.rawTransaction
-          )
+            m => m.signed!.rawTransaction,
+          ),
         ).toEqual(bytes)
         // Independent authorization funds this owned source; original message/payment is unchanged.
         await chain.send('evm_setAutomine', [true])
@@ -348,8 +356,8 @@ suite(
         }
         expect(
           (await w.preparer.readOperation(id))!.members.map(
-            (m) => m.signed!.rawTransaction
-          )
+            m => m.signed!.rawTransaction,
+          ),
         ).toEqual(bytes)
         console.log('RECOVERY RESULT', collision, {
           nonce: await chain.getTransactionCount(source.address, 'latest'),
@@ -379,23 +387,23 @@ suite(
           await mine(4)
           await w.lifecycle.observe(id, chain)
           expect(
-            (await chain.getTransactionReceipt(payment.hash!))?.status
+            (await chain.getTransactionReceipt(payment.hash!))?.status,
           ).toBe(1)
           console.log(
             'ABANDONED BYTES STILL LAND',
             diagnosticReceipts.length,
-            'original successor included after exact-byte diagnostic replay'
+            'original successor included after exact-byte diagnostic replay',
           )
         }
         expect(recoveredByWallet).toBe(true)
         expect(await chain.getBalance(recipient.address)).toBe(amount)
         expect((await chain.getTransactionReceipt(payment.hash!))?.status).toBe(
-          1
+          1,
         )
         expect(
           (await w.preparer.readOperation(id))!.members.map(
-            (m) => m.signed!.rawTransaction
-          )
+            m => m.signed!.rawTransaction,
+          ),
         ).toEqual(bytes)
         for (let pass = 0; pass < 3; pass++) {
           await w.lifecycle.replay(id, { payments: true })
@@ -405,16 +413,16 @@ suite(
         const finished = (await w.preparer.readOperation(id))!
         expect(
           finished.members.every(
-            (member) =>
+            member =>
               member.observation.state === 'included-success' ||
-              nativeMemberSuperseded(member)
-          )
+              nativeMemberSuperseded(member),
+          ),
         ).toBe(true)
         expect(w.preparer.isSourceReserved(source.address)).toBe(false)
         expect(
-          finished.members.map((member) => member.signed!.rawTransaction)
+          finished.members.map(member => member.signed!.rawTransaction),
         ).toEqual(bytes)
-      }
+      },
     )
-  }
+  },
 )

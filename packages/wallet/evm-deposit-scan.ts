@@ -44,7 +44,10 @@
 import { getAddress, Interface, zeroPadValue } from 'ethers'
 import type { RecordStore } from './storage/evm-coin-store'
 import { isRateLimited } from './evm-rpc-read-budget'
-import { MAX_NATIVE_BLOCK_TRANSACTION_READS, readCanonicalNativeTransfers } from './evm-native-receipt'
+import {
+  MAX_NATIVE_BLOCK_TRANSACTION_READS,
+  readCanonicalNativeTransfers,
+} from './evm-native-receipt'
 
 export const EVM_EXTERNAL_DEPOSITS_NAMESPACE = 'evm-external-deposits'
 
@@ -134,7 +137,10 @@ export function depositId(txHash: string, logIndex?: number): string {
 
 /** The node no longer has (or never had) the state of that block. */
 export class HistoricalStateUnavailable extends Error {
-  constructor(readonly block: number, cause: unknown) {
+  constructor(
+    readonly block: number,
+    cause: unknown,
+  ) {
     super(`The node does not serve the state of block ${block}`, { cause })
   }
 }
@@ -174,7 +180,8 @@ const lower = (address: string): string => getAddress(address).toLowerCase()
 function sameState(a: AddressState, b: AddressState): boolean {
   if (a.balanceWei !== b.balanceWei || a.nonce !== b.nonce) return false
   const keys = new Set([...Object.keys(a.tokens), ...Object.keys(b.tokens)])
-  for (const key of keys) if ((a.tokens[key] ?? '0') !== (b.tokens[key] ?? '0')) return false
+  for (const key of keys)
+    if ((a.tokens[key] ?? '0') !== (b.tokens[key] ?? '0')) return false
   return true
 }
 
@@ -218,18 +225,28 @@ export class EvmDepositScanner {
       .flatMap(row => {
         if (row.kind !== 'deposit') return []
         const { kind: _kind, ...deposit } = row
-        return deposit.chainIdentifier === this.options.chainIdentifier ? [deposit] : []
+        return deposit.chainIdentifier === this.options.chainIdentifier
+          ? [deposit]
+          : []
       })
       .sort((a, b) => b.blockNumber - a.blockNumber || a.id.localeCompare(b.id))
   }
 
   /** The scan state of one address: the block it reached, where it started and any gaps. */
   cursorOf(address: string):
-    | { block: number; scannedFrom: number; unreadable: readonly (readonly [number, number])[] }
+    | {
+        block: number
+        scannedFrom: number
+        unreadable: readonly (readonly [number, number])[]
+      }
     | undefined {
     const row = this.options.store.get(`cursor:${lower(address)}`)
     if (row?.kind !== 'cursor') return undefined
-    return { block: row.block, scannedFrom: row.scannedFrom, unreadable: row.unreadable ?? [] }
+    return {
+      block: row.block,
+      scannedFrom: row.scannedFrom,
+      unreadable: row.unreadable ?? [],
+    }
   }
 
   /** Reads the chain up to its head for every watched address. One refresh at a time: a call
@@ -245,8 +262,13 @@ export class EvmDepositScanner {
   private async run(): Promise<void> {
     const head = this.options.maximumBlock
       ? await this.options.maximumBlock()
-      : Number(BigInt((await this.options.rpc.send('eth_blockNumber', [])) as string))
-    if (!Number.isSafeInteger(head) || head < 0) throw new Error('Invalid deposit scan maximum block')
+      : Number(
+          BigInt(
+            (await this.options.rpc.send('eth_blockNumber', [])) as string,
+          ),
+        )
+    if (!Number.isSafeInteger(head) || head < 0)
+      throw new Error('Invalid deposit scan maximum block')
     const addresses = [...new Set(this.options.watched().map(lower))]
     const failures: unknown[] = []
     for (const address of addresses) {
@@ -259,7 +281,10 @@ export class EvmDepositScanner {
     if (failures.length) throw failures[0]
   }
 
-  private async readState(address: string, block: number): Promise<AddressState> {
+  private async readState(
+    address: string,
+    block: number,
+  ): Promise<AddressState> {
     const tag = hex(block)
     try {
       const [balance, nonce, ...tokens] = await Promise.all([
@@ -287,13 +312,18 @@ export class EvmDepositScanner {
         tokens: tokenBalances,
       }
     } catch (error) {
-      if (isHistoricalStateUnavailable(error)) throw new HistoricalStateUnavailable(block, error)
+      if (isHistoricalStateUnavailable(error))
+        throw new HistoricalStateUnavailable(block, error)
       throw error
     }
   }
 
   /** The oldest block in [from, to] whose state the node serves; `to` is known to be served. */
-  private async oldestReadable(address: string, from: number, to: number): Promise<number> {
+  private async oldestReadable(
+    address: string,
+    from: number,
+    to: number,
+  ): Promise<number> {
     let lo = from
     let hi = to
     // Served blocks are the most recent ones: [oldest, head]. Find the first served one.
@@ -310,10 +340,17 @@ export class EvmDepositScanner {
     return lo
   }
 
-  private async firstCursor(address: string, head: number, now: AddressState): Promise<Cursor> {
+  private async firstCursor(
+    address: string,
+    head: number,
+    now: AddressState,
+  ): Promise<Cursor> {
     if (holdsNothing(now))
       return { address, block: head, scannedFrom: head, ...now }
-    let start = Math.max(0, head - (this.options.firstScanWindowBlocks ?? FIRST_SCAN_WINDOW_BLOCKS))
+    let start = Math.max(
+      0,
+      head - (this.options.firstScanWindowBlocks ?? FIRST_SCAN_WINDOW_BLOCKS),
+    )
     let state: AddressState
     try {
       state = await this.readState(address, start)
@@ -351,26 +388,47 @@ export class EvmDepositScanner {
         if (!(error instanceof HistoricalStateUnavailable)) throw error
         // The node no longer serves some of the blocks after the cursor: start again from the
         // oldest it serves, and record the blocks passed over.
-        const oldest = await this.oldestReadable(address, cursor.block + 1, head)
+        const oldest = await this.oldestReadable(
+          address,
+          cursor.block + 1,
+          head,
+        )
         const state = await this.readState(address, oldest)
         cursor = {
           ...cursor,
           ...state,
           block: oldest,
-          unreadable: [...(cursor.unreadable ?? []), [cursor.block + 1, oldest]],
+          unreadable: [
+            ...(cursor.unreadable ?? []),
+            [cursor.block + 1, oldest],
+          ],
         }
         await this.options.store.put(key, { kind: 'cursor', ...cursor })
         continue
       }
-      const read = await this.depositsIn(address, change.block, cursor, change.state, head)
+      const read = await this.depositsIn(
+        address,
+        change.block,
+        cursor,
+        change.state,
+        head,
+      )
       for (const deposit of read.deposits)
-        await this.options.store.put(`deposit:${deposit.id}`, { kind: 'deposit', ...deposit })
+        await this.options.store.put(`deposit:${deposit.id}`, {
+          kind: 'deposit',
+          ...deposit,
+        })
       cursor = {
         ...cursor,
         ...change.state,
         block: change.block,
         ...(read.unread
-          ? { unreadable: [...(cursor.unreadable ?? []), [change.block, change.block] as const] }
+          ? {
+              unreadable: [
+                ...(cursor.unreadable ?? []),
+                [change.block, change.block] as const,
+              ],
+            }
           : {}),
       }
       await this.options.store.put(key, { kind: 'cursor', ...cursor })
@@ -426,9 +484,11 @@ export class EvmDepositScanner {
 
     const before_ = BigInt(before.balanceWei)
     const after_ = BigInt(after.balanceWei)
-    const nativeArrived = after_ > before_ || (after_ !== before_ && after.nonce === before.nonce)
+    const nativeArrived =
+      after_ > before_ || (after_ !== before_ && after.nonce === before.nonce)
     // A block with more transactions than one read may cover is passed over, and recorded so.
-    const unread = nativeArrived && block.transactions.length > MAX_BLOCK_TRANSACTION_READS
+    const unread =
+      nativeArrived && block.transactions.length > MAX_BLOCK_TRANSACTION_READS
     if (nativeArrived && !unread) {
       const transfers = await readCanonicalNativeTransfers({
         rpc: this.options.rpc,
@@ -455,7 +515,11 @@ export class EvmDepositScanner {
     }
 
     for (const token of this.options.tokens) {
-      if ((before.tokens[token.contract] ?? '0') === (after.tokens[token.contract] ?? '0')) continue
+      if (
+        (before.tokens[token.contract] ?? '0') ===
+        (after.tokens[token.contract] ?? '0')
+      )
+        continue
       const logs = (await this.options.rpc.send('eth_getLogs', [
         {
           fromBlock: hex(blockNumber),

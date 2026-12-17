@@ -182,7 +182,6 @@ jest.mock('vue-router', () => {
   }
 })
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const App = require('./App.vue').default
 const setupApis = require('./boot/setup-apis').default
 const messagingBoot = require('./boot/direct-messages').default
@@ -213,7 +212,7 @@ const { store: messageStorePromise } = require('./adapters/level-message-store')
 const {
   serializeMessageWrapper,
 } = require('@frank/cashweb/relay/storage/level-storage')
-/* eslint-enable @typescript-eslint/no-var-requires */
+
 const PEER = '0x2b2B2B2b2B2b2B2b2B2b2b2b2B2B2b2B2b2B2B2B'
 const SELF = '0x1a1A1A1A1a1A1A1a1A1a1a1a1a1a1a1A1A1a1a1a'
 function message(index: string): MessageWrapper {

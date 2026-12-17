@@ -197,7 +197,9 @@ describe('contract calls through the native operation journal', () => {
           sourceAddress: params.sourceAddress ?? main.address,
           value: 0n,
           data: params.data,
-          ...(params.gasLimit !== undefined ? { gasLimit: params.gasLimit } : {}),
+          ...(params.gasLimit !== undefined
+            ? { gasLimit: params.gasLimit }
+            : {}),
         },
       ],
       preparationId: `stealth-payment:call-${++preparations}`,
@@ -225,9 +227,7 @@ describe('contract calls through the native operation journal', () => {
       },
     ])
     const sent = await executor.sendContractCall(call)
-    expect(journal.get(sent.operationId).members[0]!.source).toEqual(
-      sources[0],
-    )
+    expect(journal.get(sent.operationId).members[0]!.source).toEqual(sources[0])
     expect(state.raws).toHaveLength(1)
     expect(Transaction.from(state.raws[0]!)).toMatchObject({
       from: main.address,
@@ -440,9 +440,9 @@ describe('contract calls through the native operation journal', () => {
       preparationId: 'stealth-payment:interrupted',
       maxNativeFeeWei: 10n ** 18n,
     }
-    await expect(executor.signIndependentPayment(authorization)).rejects.toThrow(
-      'signing interrupted',
-    )
+    await expect(
+      executor.signIndependentPayment(authorization),
+    ).rejects.toThrow('signing interrupted')
     const [plan] = journal.list()
     expect(plan!.cancelled).toBe(false)
     expect(plan!.members[0]!.signed).toBeNull()
@@ -813,7 +813,9 @@ describe('contract calls through the native operation journal', () => {
     })
     expect(sign).toHaveBeenCalledTimes(1)
     expect(state.raws).toHaveLength(1)
-    expect(journal.list()[0]!.record).toMatchObject({ assetOut: { symbol: 'CHOMP' } })
+    expect(journal.list()[0]!.record).toMatchObject({
+      assetOut: { symbol: 'CHOMP' },
+    })
   })
 
   it('a swap whose first approval was lost in broadcast: the approval is re-sent, lands, the swap goes on, and the account can send afterwards', async () => {
@@ -1108,7 +1110,11 @@ describe('contract calls through the native operation journal', () => {
     expect(journal.get(plain.operationId)).not.toHaveProperty('deadline')
     for (const deadline of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
       await expect(
-        owner(state).executor.sendContractCall({ ...call, gasLimit: 250_000n, deadline }),
+        owner(state).executor.sendContractCall({
+          ...call,
+          gasLimit: 250_000n,
+          deadline,
+        }),
       ).rejects.toThrow(RangeError)
     // The journal refuses one on anything but a contract call, and a malformed one, itself.
     const unsignedTransaction = (to: string, data = '0x') =>

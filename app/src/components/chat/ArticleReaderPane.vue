@@ -395,8 +395,7 @@ export default defineComponent({
       ).$
       const gp = internal?.appContext?.config?.globalProperties
       const t = gp?.$t as
-        | ((k: string, v?: Record<string, unknown>) => string)
-        | undefined
+        ((k: string, v?: Record<string, unknown>) => string) | undefined
       if (typeof t === 'function') {
         try {
           const result = t.call(this, key, values)
@@ -526,8 +525,8 @@ export default defineComponent({
     background: rgba(24, 24, 27, 0.06);
     padding: 2px 5px;
     border-radius: 4px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-      monospace;
+    font-family:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.9em;
   }
 }

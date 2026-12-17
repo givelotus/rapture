@@ -3,7 +3,11 @@ import { createHash } from 'crypto'
 import { privateKeyFromHex, signEcdsa, verifyEcdsa } from '@frank/nakamoto'
 
 import __pb_metadata_pb from './metadata_pb'
-import { RegistryHandler, compactRsFromDer, registryAddressMetadataDigest } from './index'
+import {
+  RegistryHandler,
+  compactRsFromDer,
+  registryAddressMetadataDigest,
+} from './index'
 import { sec1Point, sec1PrivateKey, SEC1_IDENTITY } from '../sec1-pins'
 
 const { AddressMetadata } = __pb_metadata_pb

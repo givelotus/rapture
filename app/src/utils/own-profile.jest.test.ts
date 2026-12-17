@@ -121,7 +121,7 @@ function seamRelay(): Relay {
 function liveRelay(relayBaseUrl: string): Relay {
   let puts = 0
   // The app publishes with axios; count the PUTs it makes to the relay's metadata route.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const axios = require('axios')
   axios.interceptors.request.use((config: { method?: string }) => {
     if (config.method?.toLowerCase() === 'put') puts += 1

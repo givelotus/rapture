@@ -12,7 +12,13 @@
  */
 import { installGroupMessageItemPlugins } from '@frank/group-messaging/groups/plugin'
 import { createHash, randomBytes, randomUUID } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs'
 import { join } from 'path'
 
 import { DirectoryManager } from '@frank/bot-framework/directory-manager'
@@ -97,7 +103,10 @@ interface Unconfirmed {
 
 function readUnconfirmed(file: string): Record<string, Unconfirmed> {
   if (!existsSync(file)) return {}
-  const entries = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+  const entries = JSON.parse(readFileSync(file, 'utf8')) as Record<
+    string,
+    unknown
+  >
   for (const value of Object.values(entries))
     if (
       typeof value !== 'object' ||
@@ -111,7 +120,10 @@ function readUnconfirmed(file: string): Record<string, Unconfirmed> {
   return entries as Record<string, Unconfirmed>
 }
 
-function writeUnconfirmed(file: string, entries: Record<string, Unconfirmed>): void {
+function writeUnconfirmed(
+  file: string,
+  entries: Record<string, Unconfirmed>,
+): void {
   const next = `${file}.next`
   writeFileSync(next, JSON.stringify(entries), { mode: 0o600 })
   renameSync(next, file)
@@ -133,7 +145,10 @@ export async function sendOrResume(params: {
   items: MessageItem[]
   stampValueWei: bigint
   /** Sends the message under `messageId`. Calls `onAttemptCreated` once it may reach the relay. */
-  send(messageId: string, onAttemptCreated: (digest: string) => void): Promise<string>
+  send(
+    messageId: string,
+    onAttemptCreated: (digest: string) => void,
+  ): Promise<string>
   /** What the wallet and relay now know about a message; re-submits its same bytes if needed. */
   status(digest: string): Promise<string>
   waitMs?: number
@@ -141,11 +156,18 @@ export async function sendOrResume(params: {
 }): Promise<string> {
   const key = createHash('sha256')
     .update(
-      JSON.stringify([params.to.toLowerCase(), params.items, params.stampValueWei.toString()]),
+      JSON.stringify([
+        params.to.toLowerCase(),
+        params.items,
+        params.stampValueWei.toString(),
+      ]),
     )
     .digest('hex')
   const record = (entry: Unconfirmed) =>
-    writeUnconfirmed(params.file, { ...readUnconfirmed(params.file), [key]: entry })
+    writeUnconfirmed(params.file, {
+      ...readUnconfirmed(params.file),
+      [key]: entry,
+    })
   const forget = () => {
     const entries = readUnconfirmed(params.file)
     delete entries[key]
@@ -205,25 +227,37 @@ export async function openCliAccount(params: {
   config: SignetConfig
   relayUrl?: string
 }): Promise<CliAccount> {
-  const relayBaseUrl = (params.relayUrl ?? params.config.relayUrl).replace(/\/+$/, '')
+  const relayBaseUrl = (params.relayUrl ?? params.config.relayUrl).replace(
+    /\/+$/,
+    '',
+  )
   const dir = join(params.dataDir, 'account')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const rootFile = accountRootFile(params.dataDir)
   if (!existsSync(rootFile)) {
-    writeFileSync(rootFile, randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' })
+    writeFileSync(rootFile, randomBytes(32).toString('hex'), {
+      mode: 0o600,
+      flag: 'wx',
+    })
   }
   const rootHex = readFileSync(rootFile, 'utf8').trim()
   if (!/^[0-9a-f]{64}$/i.test(rootHex)) {
-    throw new Error(`${rootFile} is not a 32-byte account root; it is left untouched`)
+    throw new Error(
+      `${rootFile} is not a 32-byte account root; it is left untouched`,
+    )
   }
   const roots = rootsOf(rootHex)
 
   const networkTag = params.config.networkTag
   if (networkTag !== 'MONT' && networkTag !== 'MON1') {
-    throw new Error(`Messages are sent on Monad (network tag MONT or MON1), not "${networkTag}"`)
+    throw new Error(
+      `Messages are sent on Monad (network tag MONT or MON1), not "${networkTag}"`,
+    )
   }
   const chain = createEvmChain({
-    ...loadMonadChainConfigFromEnv({ isTestnet: params.config.chainId !== 143 }),
+    ...loadMonadChainConfigFromEnv({
+      isTestnet: params.config.chainId !== 143,
+    }),
     relayBaseUrl,
     networkTag,
     stampBurnAddress: params.config.stampBurnAddress,
@@ -297,7 +331,10 @@ export async function openCliAccount(params: {
       })
     },
     async receivedSince(sinceMs) {
-      const messages = await chain.directMessages.fetchSince({ wallet: handle, sinceMs })
+      const messages = await chain.directMessages.fetchSince({
+        wallet: handle,
+        sinceMs,
+      })
       return messages
         .filter(message => !message.outbound)
         .sort((a, b) => a.receivedTime - b.receivedTime)

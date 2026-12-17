@@ -108,10 +108,10 @@
             outboundPayment.nativeFeeAtomic === undefined
               ? $t('chatMessageStealth.sentFeeNotKnown')
               : outboundPayment.nativeFeePartial
-              ? $t('chatMessageStealth.sentFeeSoFar', {
-                  fee: formatNativeAmount(outboundPayment.nativeFeeAtomic),
-                })
-              : formatNativeAmount(outboundPayment.nativeFeeAtomic)
+                ? $t('chatMessageStealth.sentFeeSoFar', {
+                    fee: formatNativeAmount(outboundPayment.nativeFeeAtomic),
+                  })
+                : formatNativeAmount(outboundPayment.nativeFeeAtomic)
           }}
         </div>
         <div v-if="stampWei" data-testid="stealth-sent-stamp">
@@ -195,11 +195,7 @@ import type { SentStealthDetail } from '../../../utils/stealth-transaction-detai
 import { UiBadge, UiCard, UiIcon } from '../../ui'
 
 type WalletStatus =
-  | 'pending'
-  | 'received'
-  | 'not-received'
-  | 'unverifiable'
-  | 'failed'
+  'pending' | 'received' | 'not-received' | 'unverifiable' | 'failed'
 
 /**
  * A stealth payment in a conversation. The amount in the item is what the SENDER wrote. Whether
@@ -399,12 +395,13 @@ export default defineComponent({
         return this.outboundState === 'paid'
           ? 'positive'
           : this.outboundState === 'failed' ||
-            this.outboundState === 'released' ||
-            this.outboundState === 'chainFailed'
-          ? 'negative'
-          : this.outboundState === 'pending' || this.outboundState === 'partial'
-          ? 'warning'
-          : 'grey'
+              this.outboundState === 'released' ||
+              this.outboundState === 'chainFailed'
+            ? 'negative'
+            : this.outboundState === 'pending' ||
+                this.outboundState === 'partial'
+              ? 'warning'
+              : 'grey'
       switch (this.walletStatus) {
         case 'received':
           return 'positive'
@@ -445,8 +442,8 @@ export default defineComponent({
             this.payment?.tooSmall
               ? 'chatMessageStealth.tooSmallHint'
               : this.payment?.spendable
-              ? 'chatMessageStealth.spendableHint'
-              : 'chatMessageStealth.spentHint',
+                ? 'chatMessageStealth.spendableHint'
+                : 'chatMessageStealth.spentHint',
           ) as string
         case 'pending':
           return this.$t('chatMessageStealth.pendingHint') as string
@@ -465,8 +462,8 @@ export default defineComponent({
         return this.outboundState === 'paid'
           ? 'check_circle'
           : this.outboundState === 'chainFailed'
-          ? 'error_outline'
-          : 'schedule'
+            ? 'error_outline'
+            : 'schedule'
       if (this.walletStatus === 'received') return 'check_circle'
       if (this.walletStatus === 'pending') return 'schedule'
       if (this.walletStatus === 'unverifiable') return 'help_outline'

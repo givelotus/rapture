@@ -11,52 +11,48 @@
  */
 
 export type ChainDirtyReason =
-  | 'nonce-incremented'   // EVM / account-based: nonce >= 1
-  | 'output-spent'        // UTXO-based: output consumed
-  | 'transaction-signed'  // Solana / keypair-based: keypair signed/used
-  | 'manual-flag';
+  | 'nonce-incremented' // EVM / account-based: nonce >= 1
+  | 'output-spent' // UTXO-based: output consumed
+  | 'transaction-signed' // Solana / keypair-based: keypair signed/used
+  | 'manual-flag'
 
 export interface DirtyAccountRecord<TAddress = string> {
-  readonly address: TAddress;
-  readonly dirtySinceTimestamp: number;
-  readonly reason: ChainDirtyReason;
-  readonly metadata?: Record<string, unknown>;
+  readonly address: TAddress
+  readonly dirtySinceTimestamp: number
+  readonly reason: ChainDirtyReason
+  readonly metadata?: Record<string, unknown>
 }
 
 export type SweepOutcome =
-  | 'swept'
-  | 'below-dust'
-  | 'in-flight'
-  | 'error'
-  | 'not-eligible';
+  'swept' | 'below-dust' | 'in-flight' | 'error' | 'not-eligible'
 
 export interface SweepResult<TAddress = string> {
-  readonly sourceAddress: TAddress;
-  readonly destinationAddress?: TAddress;
-  readonly amountSwept: bigint;
-  readonly txId?: string;
-  readonly outcome: SweepOutcome;
-  readonly error?: Error;
+  readonly sourceAddress: TAddress
+  readonly destinationAddress?: TAddress
+  readonly amountSwept: bigint
+  readonly txId?: string
+  readonly outcome: SweepOutcome
+  readonly error?: Error
 }
 
 export interface AccountHygieneOptions {
   /** Interval in milliseconds between background sweep checks (default: 45,000ms). */
-  readonly sweepIntervalMs?: number;
+  readonly sweepIntervalMs?: number
   /** Maximum randomized jitter in milliseconds added to sweep intervals to defeat timing analysis (default: 15,000ms). */
-  readonly jitterMaxMs?: number;
+  readonly jitterMaxMs?: number
   /** Minimum balance threshold required to trigger a sweep (overriding chain defaults). */
-  readonly minSweepBalance?: bigint;
+  readonly minSweepBalance?: bigint
   /** Maximum number of dirty accounts to sweep in a single execution pass (default: 10). */
-  readonly maxSweepsPerRun?: number;
+  readonly maxSweepsPerRun?: number
   /** Whether the background worker starts automatically upon instantiation (default: false). */
-  readonly autoStartWorker?: boolean;
+  readonly autoStartWorker?: boolean
 }
 
 export interface HygieneStats {
-  readonly trackedDirtyCount: number;
-  readonly totalSweptWei: bigint;
-  readonly totalSweptCount: number;
-  readonly lastSweepTimestamp?: number;
+  readonly trackedDirtyCount: number
+  readonly totalSweptWei: bigint
+  readonly totalSweptCount: number
+  readonly lastSweepTimestamp?: number
 }
 
 /**
@@ -72,42 +68,42 @@ export interface AccountHygieneEngine<TAddress = string> {
     address: TAddress,
     reason?: ChainDirtyReason,
     metadata?: Record<string, unknown>,
-  ): Promise<void> | void;
+  ): Promise<void> | void
 
   /** Checks if an address is currently flagged as dirty. */
-  isDirty(address: TAddress): Promise<boolean> | boolean;
+  isDirty(address: TAddress): Promise<boolean> | boolean
 
   /** Unmarks an address as dirty (e.g. once fully drained or retired). */
-  unmarkDirty(address: TAddress): Promise<void> | void;
+  unmarkDirty(address: TAddress): Promise<void> | void
 
   /** Returns all active dirty accounts currently tracked by this engine. */
-  getDirtyAccounts(): Promise<ReadonlyArray<DirtyAccountRecord<TAddress>>>;
+  getDirtyAccounts(): Promise<ReadonlyArray<DirtyAccountRecord<TAddress>>>
 
   /**
    * Executes a sweep pass across eligible dirty accounts, transferring residual balance
    * to fresh derived change addresses.
    */
   sweepDirtyAccounts(options?: {
-    maxSweeps?: number;
-    force?: boolean;
-  }): Promise<ReadonlyArray<SweepResult<TAddress>>>;
+    maxSweeps?: number
+    force?: boolean
+  }): Promise<ReadonlyArray<SweepResult<TAddress>>>
 
   /** Starts the autonomous background sweep timer with randomized jitter. */
-  startBackgroundWorker(): void;
+  startBackgroundWorker(): void
 
   /** Stops the autonomous background sweep timer. */
-  stopBackgroundWorker(): void;
+  stopBackgroundWorker(): void
 
   /** Returns whether the background worker is currently active. */
-  isBackgroundWorkerActive(): boolean;
+  isBackgroundWorkerActive(): boolean
 
   /** Returns lifetime hygiene and sweep statistics. */
-  getHygieneStats(): Promise<HygieneStats>;
+  getHygieneStats(): Promise<HygieneStats>
 }
 
 /**
  * Capability interface for wallets that provide encapsulated account hygiene.
  */
 export interface WalletWithHygiene<TAddress = string> {
-  readonly hygiene?: AccountHygieneEngine<TAddress>;
+  readonly hygiene?: AccountHygieneEngine<TAddress>
 }

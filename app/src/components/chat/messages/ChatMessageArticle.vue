@@ -227,8 +227,7 @@ export default defineComponent({
       ).$
       const gp = internal?.appContext?.config?.globalProperties
       const t = gp?.$t as
-        | ((k: string, v?: Record<string, unknown>) => string)
-        | undefined
+        ((k: string, v?: Record<string, unknown>) => string) | undefined
       if (typeof t === 'function') {
         try {
           const result = t.call(this, key, values)
@@ -257,9 +256,7 @@ export default defineComponent({
     onCloseInlineReader() {
       this.inlineReaderOpen = false
       const btnRef = this.$refs.openReaderBtn as
-        | { $el?: HTMLElement; focus?: () => void }
-        | HTMLElement
-        | undefined
+        { $el?: HTMLElement; focus?: () => void } | HTMLElement | undefined
       if (
         btnRef &&
         typeof (btnRef as { focus?: () => void }).focus === 'function'

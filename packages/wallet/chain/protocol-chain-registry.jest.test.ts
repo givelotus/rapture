@@ -1,288 +1,291 @@
-import source from "../../../docs/protocol/chains/v1.json";
-import { projectProtocolChains } from "./protocol-chain-registry";
-import type { ClientChainExtension } from "./chains-registry";
+import source from '../../../docs/protocol/chains/v1.json'
+import { projectProtocolChains } from './protocol-chain-registry'
+import type { ClientChainExtension } from './chains-registry'
 
 const extensions: Readonly<Record<string, ClientChainExtension>> = {
-  "monad-testnet": {
-    kind: "monad",
-    curve: "secp256k1",
+  'monad-testnet': {
+    kind: 'monad',
+    curve: 'secp256k1',
     keyType: 1,
-    name: "EVM fixture",
-    unit: "MON",
+    name: 'EVM fixture',
+    unit: 'MON',
     nativeDecimals: 18,
   },
-  "solana-devnet": {
-    kind: "solana",
-    curve: "ed25519",
+  'solana-devnet': {
+    kind: 'solana',
+    curve: 'ed25519',
     keyType: 2,
-    name: "Solana fixture",
-    unit: "dSOL",
+    name: 'Solana fixture',
+    unit: 'dSOL',
     nativeDecimals: 9,
   },
-  "btc-mainnet": {
-    kind: "bitcoin",
-    curve: "secp256k1",
+  'btc-mainnet': {
+    kind: 'bitcoin',
+    curve: 'secp256k1',
     keyType: 1,
-    name: "Bitcoin fixture",
-    unit: "BTC",
+    name: 'Bitcoin fixture',
+    unit: 'BTC',
     nativeDecimals: 8,
   },
-};
-function fixture(): typeof source {
-  return JSON.parse(JSON.stringify(source));
 }
-function row(document: typeof source, id = "monad-testnet") {
-  const found = document.chains.find((row) => row.id === id);
-  if (!found) throw new Error(`Missing synthetic fixture row ${id}`);
-  return found;
+function fixture(): typeof source {
+  return JSON.parse(JSON.stringify(source))
+}
+function row(document: typeof source, id = 'monad-testnet') {
+  const found = document.chains.find(row => row.id === id)
+  if (!found) throw new Error(`Missing synthetic fixture row ${id}`)
+  return found
 }
 
-describe("direct protocol registry projection", () => {
+describe('direct protocol registry projection', () => {
   it.each(Object.keys(extensions))(
-    "takes authoritative fixture changes through the same projection for %s",
-    (id) => {
-      const document = fixture();
-      const changed = row(document, id);
-      changed.network = "regtest";
-      changed.caip2 = "fixture:changed";
-      changed.allowed_proxy_capabilities = ["json-rpc"];
+    'takes authoritative fixture changes through the same projection for %s',
+    id => {
+      const document = fixture()
+      const changed = row(document, id)
+      changed.network = 'regtest'
+      changed.caip2 = 'fixture:changed'
+      changed.allowed_proxy_capabilities = ['json-rpc']
       changed.identity_probes = [
-        { kind: "operator-block-checkpoint", capability: "json-rpc" },
-      ];
-      const registry = projectProtocolChains(document, extensions);
+        { kind: 'operator-block-checkpoint', capability: 'json-rpc' },
+      ]
+      const registry = projectProtocolChains(document, extensions)
       expect(registry[id]).toMatchObject({
         id,
         family: changed.family,
-        network: "regtest",
+        network: 'regtest',
         isTestnet: true,
-        caip2: "fixture:changed",
-        allowedProxyCapabilities: ["json-rpc"],
+        caip2: 'fixture:changed',
+        allowedProxyCapabilities: ['json-rpc'],
         identityProbes: changed.identity_probes,
-      });
-      expect(registry[id].name).toBe(extensions[id].name);
-      expect(row(source, id).network).not.toBe("regtest");
-    }
-  );
+      })
+      expect(registry[id].name).toBe(extensions[id].name)
+      expect(row(source, id).network).not.toBe('regtest')
+    },
+  )
 
   it.each([
-    "id",
-    "family",
-    "network",
-    "isTestnet",
-    "caip2",
-    "nativeChainId",
-    "native_chain_id",
-    "lotusSigningChainId",
-    "lotus_signing_chain_id",
-    "allowedProxyCapabilities",
-    "allowed_proxy_capabilities",
-    "identityProbes",
-    "identity_probes",
-    "unexpected",
-  ])("rejects protocol override or unknown extension field %s", (key) => {
+    'id',
+    'family',
+    'network',
+    'isTestnet',
+    'caip2',
+    'nativeChainId',
+    'native_chain_id',
+    'lotusSigningChainId',
+    'lotus_signing_chain_id',
+    'allowedProxyCapabilities',
+    'allowed_proxy_capabilities',
+    'identityProbes',
+    'identity_probes',
+    'unexpected',
+  ])('rejects protocol override or unknown extension field %s', key => {
     expect(() =>
       projectProtocolChains(source, {
-        "monad-testnet": { ...extensions["monad-testnet"], [key]: "override" },
-      })
-    ).toThrow("unknown client extension field");
-  });
+        'monad-testnet': { ...extensions['monad-testnet'], [key]: 'override' },
+      }),
+    ).toThrow('unknown client extension field')
+  })
 
-  it("rejects duplicate protocol rows, duplicate CAIP-2 IDs, and unknown supported references", () => {
-    const duplicate = fixture();
-    duplicate.chains.push(duplicate.chains[0]);
+  it('rejects duplicate protocol rows, duplicate CAIP-2 IDs, and unknown supported references', () => {
+    const duplicate = fixture()
+    duplicate.chains.push(duplicate.chains[0])
     expect(() => projectProtocolChains(duplicate, extensions)).toThrow(
-      "duplicate canonical ID"
-    );
-    const duplicateCaip2 = fixture();
-    row(duplicateCaip2, "monad-mainnet").caip2 = row(
+      'duplicate canonical ID',
+    )
+    const duplicateCaip2 = fixture()
+    row(duplicateCaip2, 'monad-mainnet').caip2 = row(
       duplicateCaip2,
-      "monad-testnet"
-    ).caip2;
+      'monad-testnet',
+    ).caip2
     expect(() => projectProtocolChains(duplicateCaip2, extensions)).toThrow(
-      "duplicate CAIP-2 ID"
-    );
+      'duplicate CAIP-2 ID',
+    )
     expect(() =>
       projectProtocolChains(source, {
-        "client-only-network": extensions["monad-testnet"],
-      })
-    ).toThrow("unsupported client reference");
-  });
+        'client-only-network': extensions['monad-testnet'],
+      }),
+    ).toThrow('unsupported client reference')
+  })
 
-  it("populates a unique non-empty CAIP-2 identifier for all 39 chains in v1.json", () => {
-    expect(source.chains).toHaveLength(39);
-    const seen = new Set<string>();
+  it('populates a unique non-empty CAIP-2 identifier for all 39 chains in v1.json', () => {
+    expect(source.chains).toHaveLength(39)
+    const seen = new Set<string>()
     for (const chain of source.chains) {
-      expect(typeof chain.caip2).toBe("string");
-      expect(chain.caip2).toMatch(/^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$/);
-      expect(seen.has(chain.caip2)).toBe(false);
-      seen.add(chain.caip2);
+      expect(typeof chain.caip2).toBe('string')
+      expect(chain.caip2).toMatch(/^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$/)
+      expect(seen.has(chain.caip2)).toBe(false)
+      seen.add(chain.caip2)
     }
-  });
+  })
 
   it.each([
     [
-      "schema",
+      'schema',
       (doc: typeof source) => {
-        doc.schema_version = 2;
+        doc.schema_version = 2
       },
     ],
     [
-      "family",
+      'family',
       (doc: typeof source) => {
-        row(doc).family = "unknown";
+        row(doc).family = 'unknown'
       },
     ],
     [
-      "network",
+      'network',
       (doc: typeof source) => {
-        row(doc).network = "unknown";
+        row(doc).network = 'unknown'
       },
     ],
     [
-      "native ID",
+      'native ID',
       (doc: typeof source) => {
-        row(doc).native_chain_id = "1.5";
+        row(doc).native_chain_id = '1.5'
       },
     ],
     [
-      "missing Lotus testnet signing ID",
+      'missing Lotus testnet signing ID',
       (doc: typeof source) => {
-        delete row(doc, "lotus-testnet").lotus_signing_chain_id;
+        delete row(doc, 'lotus-testnet').lotus_signing_chain_id
       },
     ],
     [
-      "zero Lotus testnet signing ID",
+      'zero Lotus testnet signing ID',
       (doc: typeof source) => {
-        row(doc, "lotus-testnet").lotus_signing_chain_id = "0".repeat(64);
+        row(doc, 'lotus-testnet').lotus_signing_chain_id = '0'.repeat(64)
       },
     ],
     [
-      "Lotus testnet signing ID on another row",
+      'Lotus testnet signing ID on another row',
       (doc: typeof source) => {
-        row(doc).lotus_signing_chain_id = row(doc, "lotus-testnet").lotus_signing_chain_id;
+        row(doc).lotus_signing_chain_id = row(
+          doc,
+          'lotus-testnet',
+        ).lotus_signing_chain_id
       },
     ],
     [
-      "empty CAIP-2",
+      'empty CAIP-2',
       (doc: typeof source) => {
-        row(doc).caip2 = "";
+        row(doc).caip2 = ''
       },
     ],
     [
-      "null CAIP-2",
+      'null CAIP-2',
       (doc: typeof source) => {
-        (row(doc) as { caip2: string | null }).caip2 = null;
+        ;(row(doc) as { caip2: string | null }).caip2 = null
       },
     ],
     [
-      "capabilities",
+      'capabilities',
       (doc: typeof source) => {
-        row(doc).allowed_proxy_capabilities = ["unknown"];
+        row(doc).allowed_proxy_capabilities = ['unknown']
       },
     ],
     [
-      "duplicate capabilities",
+      'duplicate capabilities',
       (doc: typeof source) => {
-        row(doc).allowed_proxy_capabilities = ["json-rpc", "json-rpc"];
+        row(doc).allowed_proxy_capabilities = ['json-rpc', 'json-rpc']
       },
     ],
     [
-      "missing probes",
+      'missing probes',
       (doc: typeof source) => {
-        row(doc).identity_probes = [];
+        row(doc).identity_probes = []
       },
     ],
     [
-      "probe capability",
+      'probe capability',
       (doc: typeof source) => {
-        row(doc).identity_probes[0].capability = "electrum";
+        row(doc).identity_probes[0].capability = 'electrum'
       },
     ],
     [
-      "checkpoint height",
+      'checkpoint height',
       (doc: typeof source) => {
-        row(doc).identity_probes[1].height = -1;
+        row(doc).identity_probes[1].height = -1
       },
     ],
     [
-      "unknown probe",
+      'unknown probe',
       (doc: typeof source) => {
-        row(doc).identity_probes[0].kind = "unknown";
+        row(doc).identity_probes[0].kind = 'unknown'
       },
     ],
     [
-      "uncovered capability",
+      'uncovered capability',
       (doc: typeof source) => {
-        row(doc).allowed_proxy_capabilities.push("electrum");
+        row(doc).allowed_proxy_capabilities.push('electrum')
       },
     ],
-  ])("rejects malformed consumed %s fields", (_name, mutate) => {
-    const document = fixture();
-    mutate(document);
+  ])('rejects malformed consumed %s fields', (_name, mutate) => {
+    const document = fixture()
+    mutate(document)
     expect(() => projectProtocolChains(document, extensions)).toThrow(
-      "Invalid protocol chain registry"
-    );
-  });
+      'Invalid protocol chain registry',
+    )
+  })
 
   it.each([
-    ["143", 143],
+    ['143', 143],
     [String(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER],
-    ["9007199254740992", "9007199254740992"],
-    ["9007199254740993", "9007199254740993"],
-  ])("converts native ID %s without precision loss", (native, expected) => {
-    const document = fixture();
-    row(document).native_chain_id = native;
-    const result = projectProtocolChains(document, extensions)["monad-testnet"]
-      .nativeChainId;
-    expect(result).toBe(expected);
+    ['9007199254740992', '9007199254740992'],
+    ['9007199254740993', '9007199254740993'],
+  ])('converts native ID %s without precision loss', (native, expected) => {
+    const document = fixture()
+    row(document).native_chain_id = native
+    const result = projectProtocolChains(document, extensions)['monad-testnet']
+      .nativeChainId
+    expect(result).toBe(expected)
     // The durable journal compares String(entry.nativeChainId), and builders consume BigInt.
-    expect(String(result)).toBe(native);
-    if (result === undefined) throw new Error("Missing projected native ID");
-    expect(BigInt(result)).toBe(BigInt(native));
-  });
+    expect(String(result)).toBe(native)
+    if (result === undefined) throw new Error('Missing projected native ID')
+    expect(BigInt(result)).toBe(BigInt(native))
+  })
 
-  it("rejects a client wallet that reads through a capability the protocol does not permit", () => {
+  it('rejects a client wallet that reads through a capability the protocol does not permit', () => {
     const wallet = (indexer: string) => ({
-      "monad-testnet": { ...extensions["monad-testnet"], wallet: { indexer } },
-    });
+      'monad-testnet': { ...extensions['monad-testnet'], wallet: { indexer } },
+    })
     expect(
-      projectProtocolChains(fixture(), wallet("json-rpc"))["monad-testnet"]
-    ).toMatchObject({ wallet: { indexer: "json-rpc" } });
-    expect(() => projectProtocolChains(fixture(), wallet("electrum"))).toThrow(
-      "wallet indexer not permitted for monad-testnet"
-    );
-  });
+      projectProtocolChains(fixture(), wallet('json-rpc'))['monad-testnet'],
+    ).toMatchObject({ wallet: { indexer: 'json-rpc' } })
+    expect(() => projectProtocolChains(fixture(), wallet('electrum'))).toThrow(
+      'wallet indexer not permitted for monad-testnet',
+    )
+  })
 
-  it("returns isolated deeply immutable facts and client metadata without freezing inputs", () => {
-    const document = fixture();
+  it('returns isolated deeply immutable facts and client metadata without freezing inputs', () => {
+    const document = fixture()
     const metadata = {
-      "monad-testnet": {
-        ...extensions["monad-testnet"],
-        rpcUrls: ["https://public.invalid"],
-        contracts: { htlc: "synthetic" },
+      'monad-testnet': {
+        ...extensions['monad-testnet'],
+        rpcUrls: ['https://public.invalid'],
+        contracts: { htlc: 'synthetic' },
       },
-    };
-    const result = projectProtocolChains(document, metadata);
-    row(document).identity_probes[0].expected = "42";
-    metadata["monad-testnet"].rpcUrls.push("https://changed.invalid");
-    metadata["monad-testnet"].contracts.htlc = "changed";
-    expect(result["monad-testnet"].identityProbes[0]).toMatchObject({
-      expected: "10143",
-    });
-    expect(result["monad-testnet"].rpcUrls).toEqual(["https://public.invalid"]);
-    expect(result["monad-testnet"].contracts.htlc).toBe("synthetic");
-    expect(Object.isFrozen(document)).toBe(false);
+    }
+    const result = projectProtocolChains(document, metadata)
+    row(document).identity_probes[0].expected = '42'
+    metadata['monad-testnet'].rpcUrls.push('https://changed.invalid')
+    metadata['monad-testnet'].contracts.htlc = 'changed'
+    expect(result['monad-testnet'].identityProbes[0]).toMatchObject({
+      expected: '10143',
+    })
+    expect(result['monad-testnet'].rpcUrls).toEqual(['https://public.invalid'])
+    expect(result['monad-testnet'].contracts.htlc).toBe('synthetic')
+    expect(Object.isFrozen(document)).toBe(false)
     expect(() => {
-      (result as Record<string, unknown>)["other"] = {};
-    }).toThrow(TypeError);
+      ;(result as Record<string, unknown>)['other'] = {}
+    }).toThrow(TypeError)
     expect(() => {
-      (result["monad-testnet"].identityProbes as unknown[]).push({});
-    }).toThrow(TypeError);
+      ;(result['monad-testnet'].identityProbes as unknown[]).push({})
+    }).toThrow(TypeError)
     expect(() => {
-      result["monad-testnet"].contracts.htlc = "other";
-    }).toThrow(TypeError);
+      result['monad-testnet'].contracts.htlc = 'other'
+    }).toThrow(TypeError)
     expect(() => {
-      result["monad-testnet"].rpcUrls.push("other");
-    }).toThrow(TypeError);
-  });
-});
+      result['monad-testnet'].rpcUrls.push('other')
+    }).toThrow(TypeError)
+  })
+})

@@ -9,18 +9,18 @@
  * to the node's live gas price; the relay applies it to the network's minimum gas price, which
  * is never more, so a payment at the wallet's floor always passes the relay's.
  */
-import protocolChains from "../../../docs/protocol/chains/v1.json";
-import { projectPaymentFloorMultiple } from "./protocol-chain-registry";
+import protocolChains from '../../../docs/protocol/chains/v1.json'
+import { projectPaymentFloorMultiple } from './protocol-chain-registry'
 
 /** How many plain transfers' fees a payment must be worth, from the protocol registry. */
 export const PAYMENT_FLOOR_MULTIPLE: bigint =
-  projectPaymentFloorMultiple(protocolChains);
+  projectPaymentFloorMultiple(protocolChains)
 
 /** Gas of one plain EVM value transfer: what moving a received coin costs. */
-export const EVM_TRANSFER_GAS = 21_000n;
+export const EVM_TRANSFER_GAS = 21_000n
 
 /** The EVM payment floor at `gasPriceWei` per gas. */
 export function evmPaymentFloorWei(gasPriceWei: bigint): bigint {
-  if (gasPriceWei < 0n) throw new RangeError("Gas price must be nonnegative");
-  return PAYMENT_FLOOR_MULTIPLE * EVM_TRANSFER_GAS * gasPriceWei;
+  if (gasPriceWei < 0n) throw new RangeError('Gas price must be nonnegative')
+  return PAYMENT_FLOOR_MULTIPLE * EVM_TRANSFER_GAS * gasPriceWei
 }

@@ -9,7 +9,6 @@ import {
   M,
   bytesOf,
   deliveryFrame,
-  deliveryPayload,
   type5Frame,
   NET,
 } from '../fixtures/builders'

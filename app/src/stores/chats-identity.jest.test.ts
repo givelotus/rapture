@@ -1,12 +1,10 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { conversationIdSalt } from '@frank/cashweb/relay/conversation-id'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import {
   autoHealDuplicateDirectConversations,
-  freshChatState,
   rehydrateState,
   setConversationIdSalt,
   useChatStore,

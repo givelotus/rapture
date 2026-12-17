@@ -48,15 +48,28 @@ export function verifyRpsTypedResult(
   result: RpsItem,
   start: RpsItem | undefined,
 ): FairCheck {
-  if (!start || start.action !== 'start' || !start.matchId || start.matchId !== result.matchId)
+  if (
+    !start ||
+    start.action !== 'start' ||
+    !start.matchId ||
+    start.matchId !== result.matchId
+  )
     return no('The bot sent no commitment for this match before its result.')
   if (BigInt(result.wagerWei ?? '0') !== 0n)
     return no('No move of yours matches this result.')
-  if (!start.commitHash || !result.commitHash || strip(result.commitHash) !== strip(start.commitHash))
-    return no('The result is for a different commitment than the bot sent first.')
+  if (
+    !start.commitHash ||
+    !result.commitHash ||
+    strip(result.commitHash) !== strip(start.commitHash)
+  )
+    return no(
+      'The result is for a different commitment than the bot sent first.',
+    )
   if (!result.botMove || !result.secretSalt || !result.playerMove)
     return no('The bot did not reveal its move and salt.')
-  if (rpsCommitment(result.botMove, result.secretSalt) !== strip(start.commitHash))
+  if (
+    rpsCommitment(result.botMove, result.secretSalt) !== strip(start.commitHash)
+  )
     return no('The revealed move does not match the commitment.')
   if (result.outcome !== evaluateRps(result.playerMove, result.botMove))
     return no('The outcome shown is not what the moves give.')
@@ -69,7 +82,12 @@ export function verifyRpsResult(
   result: RpsItem,
   mine: RpsItem | undefined,
 ): FairCheck {
-  if (!mine || mine.action !== 'move' || !mine.matchId || mine.matchId !== result.matchId)
+  if (
+    !mine ||
+    mine.action !== 'move' ||
+    !mine.matchId ||
+    mine.matchId !== result.matchId
+  )
     return no('No move of yours matches this result.')
   if (!mine.commitHash || !mine.playerMove)
     return no('Your move named no commitment.')
@@ -79,7 +97,9 @@ export function verifyRpsResult(
     return no('The result does not use the move you made.')
   if (!result.botMove || !result.secretSalt)
     return no('The bot did not reveal its move and salt.')
-  if (rpsCommitment(result.botMove, result.secretSalt) !== strip(mine.commitHash))
+  if (
+    rpsCommitment(result.botMove, result.secretSalt) !== strip(mine.commitHash)
+  )
     return no('The revealed move does not match the commitment.')
   if (result.outcome !== evaluateRps(mine.playerMove, result.botMove))
     return no('The outcome shown is not what the moves give.')

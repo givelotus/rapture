@@ -72,6 +72,7 @@ fn now_ms() -> u64 {
 pub(super) struct GroupCtx {
     store: GroupStore,
     bus: Arc<dyn RelayEventBus>,
+    #[allow(dead_code)]
     vapid: Option<VapidKeyPair>,
 }
 
@@ -115,6 +116,7 @@ impl axum::extract::FromRequest<Body> for GroupCtx {
     }
 }
 
+#[allow(clippy::result_large_err)]
 fn parse_json<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, Response> {
     serde_json::from_slice(body).map_err(|error| {
         group_error_response(GroupError::InvalidInput(format!(
@@ -161,6 +163,7 @@ async fn authenticate_admin(
     Ok(signer)
 }
 
+#[allow(clippy::result_large_err)]
 fn checked_group_id(group_id: &str) -> Result<String, Response> {
     let group_id = group_id.to_lowercase();
     parse_group_id_hex(&group_id).map_err(group_error_response)?;

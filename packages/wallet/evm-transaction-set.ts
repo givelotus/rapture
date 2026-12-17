@@ -1,5 +1,8 @@
 import { computeAddress, getAddress, SigningKey, Transaction } from 'ethers'
-import { createCooperativeBatchYielder, type CooperativeBatchYielder } from './chain/event-loop-yield'
+import {
+  createCooperativeBatchYielder,
+  type CooperativeBatchYielder,
+} from './chain/event-loop-yield'
 import { computeGeometricRadixChangeSplits } from './evm-change-distribution'
 import { EvmChangeBand, countPoolCoins } from './evm-coin-distribution'
 import { selectStampAccounts } from './evm-stamp-account-selection'
@@ -18,8 +21,19 @@ import type {
   EvmNativeObservation,
   EvmNativeAccountObservation,
 } from './storage/evm-native-operation-journal'
-import { EVM_TRANSACTION_SET_SOURCE_ORDER, EvmTransactionSetInsufficientFundsError, FundsInPendingSendError } from './evm-transaction-set-types'
-import { evmNativeOperationDigest, EvmNativeJournalError, nativeMemberAbandoned, nativeMemberEnded, nativeMemberNeedsOwnMoveRecovery, nativeMemberSuperseded } from './storage/evm-native-operation-journal'
+import {
+  EVM_TRANSACTION_SET_SOURCE_ORDER,
+  EvmTransactionSetInsufficientFundsError,
+  FundsInPendingSendError,
+} from './evm-transaction-set-types'
+import {
+  evmNativeOperationDigest,
+  EvmNativeJournalError,
+  nativeMemberAbandoned,
+  nativeMemberEnded,
+  nativeMemberNeedsOwnMoveRecovery,
+  nativeMemberSuperseded,
+} from './storage/evm-native-operation-journal'
 import { predecessorConsumedAt } from './evm-transaction-set-lifecycle'
 import { resignedTransaction } from './chain/evm-refused-resign'
 import { fundsSettleBlocks } from './chain/evm-spend-rule'
@@ -46,8 +60,17 @@ const prefix = 'evm-transaction-set:'
 const MAX_TRANSACTION_SET_MEMBERS = 64
 
 /** Optional change uses only the slots left after recipient transfers and required reserves. */
-function optionalChangeAllowance(allowance: number, memberBudget: number, payments: number, changes: number, reserve = 0): number {
-  return Math.min(allowance, Math.max(0, memberBudget - payments - changes - reserve))
+function optionalChangeAllowance(
+  allowance: number,
+  memberBudget: number,
+  payments: number,
+  changes: number,
+  reserve = 0,
+): number {
+  return Math.min(
+    allowance,
+    Math.max(0, memberBudget - payments - changes - reserve),
+  )
 }
 interface PaymentContext {
   destination: string
@@ -102,14 +125,22 @@ export class EvmTransactionSetSourceHeldError extends Error {
  * No provider is accepted here. Fee/gas observations and inclusion evidence arrive from outside. */
 /** Whether `member` comes after a payment of its set on its own account (a higher nonce). */
 function behindPayment(
-  members: readonly Pick<EvmNativeOperation['members'][number], 'source' | 'unsignedTransaction' | 'transactionSet'>[],
-  member: Pick<EvmNativeOperation['members'][number], 'source' | 'unsignedTransaction'>,
+  members: readonly Pick<
+    EvmNativeOperation['members'][number],
+    'source' | 'unsignedTransaction' | 'transactionSet'
+  >[],
+  member: Pick<
+    EvmNativeOperation['members'][number],
+    'source' | 'unsignedTransaction'
+  >,
 ): boolean {
   const nonce = Transaction.from(member.unsignedTransaction).nonce
-  return members.some(other =>
-    other.transactionSet?.role === 'payment' &&
-    other.source.address === member.source.address &&
-    Transaction.from(other.unsignedTransaction).nonce < nonce)
+  return members.some(
+    other =>
+      other.transactionSet?.role === 'payment' &&
+      other.source.address === member.source.address &&
+      Transaction.from(other.unsignedTransaction).nonce < nonce,
+  )
 }
 
 /** A source counted as leaving a coin whatever it holds (a fan-in's merged coin, a change-only
@@ -139,10 +170,16 @@ export class EvmTransactionSetPreparer {
           const logicalId = row.preparationId!.slice(prefix.length)
           for (const member of row.members)
             if (member.transactionSet!.role !== 'payment')
-              this.options.coins.reserveChangeTarget(logicalId, member.transactionSet!.changeIndex!, Transaction.from(member.unsignedTransaction).to!)
-          this.options.coins.restoreTransactionSetCancellation(logicalId, this.cancellationSources(row))
-        }
-        else this.restoreRow(row)
+              this.options.coins.reserveChangeTarget(
+                logicalId,
+                member.transactionSet!.changeIndex!,
+                Transaction.from(member.unsignedTransaction).to!,
+              )
+          this.options.coins.restoreTransactionSetCancellation(
+            logicalId,
+            this.cancellationSources(row),
+          )
+        } else this.restoreRow(row)
       }
   }
 
@@ -157,11 +194,15 @@ export class EvmTransactionSetPreparer {
   }
 
   /** Resolve the original signed graph in active storage or immutable completed history. */
-  async readOperation(operationId: string): Promise<EvmNativeOperation | undefined> {
+  async readOperation(
+    operationId: string,
+  ): Promise<EvmNativeOperation | undefined> {
     return this.options.journal.refreshPreparation(prefix + operationId)
   }
 
-  async readTransactionSet(operationId: string): Promise<PreparedEvmTransactionSet> {
+  async readTransactionSet(
+    operationId: string,
+  ): Promise<PreparedEvmTransactionSet> {
     const row = await this.readOperation(operationId)
     if (!row || row.cancelled) throw new Error('Unknown transaction set')
     return this.result(row, null)
@@ -174,17 +215,31 @@ export class EvmTransactionSetPreparer {
     return this.result(row, null)
   }
 
-  async authorizeSubmission(operationId: string, expectedRawTransactions?: readonly string[]): Promise<void> {
+  async authorizeSubmission(
+    operationId: string,
+    expectedRawTransactions?: readonly string[],
+  ): Promise<void> {
     const row = await this.readOperation(operationId)
     if (!row || row.cancelled || row.members.some(member => !member.signed))
       throw new Error('Unknown transaction-set operation')
-    if (expectedRawTransactions && JSON.stringify([...expectedRawTransactions].sort()) !==
-        JSON.stringify(row.members.map(member => member.signed!.rawTransaction).sort()))
-      throw new Error('Transaction-set signed bytes conflict with original operation')
+    if (
+      expectedRawTransactions &&
+      JSON.stringify([...expectedRawTransactions].sort()) !==
+        JSON.stringify(
+          row.members.map(member => member.signed!.rawTransaction).sort(),
+        )
+    )
+      throw new Error(
+        'Transaction-set signed bytes conflict with original operation',
+      )
     if (row.submissionAuthorized) return
     // A completed historical row must never acquire new submission authorization.
-    if (!this.getOperation(operationId)) throw new Error('Completed transaction set is not authorized')
-    await this.options.journal.authorizeTransactionSet(row.operationId, expectedRawTransactions)
+    if (!this.getOperation(operationId))
+      throw new Error('Completed transaction set is not authorized')
+    await this.options.journal.authorizeTransactionSet(
+      row.operationId,
+      expectedRawTransactions,
+    )
   }
 
   transactionSetPolicy(): EvmTransactionSetPolicy {
@@ -203,63 +258,127 @@ export class EvmTransactionSetPreparer {
     return this.releaseUnexposedWithin(operationId, true)
   }
 
-  private releaseUnexposedWithin(operationId: string, unwrittenIsReleased: boolean): Promise<boolean> {
-    return this.options.coins.runTransactionSetExclusive(operationId, async () => {
-      let row = await this.options.journal.refreshPreparation(prefix + operationId)
-      if (!row) return unwrittenIsReleased
-      if (row.submissionAuthorized || row.members.some(member => member.exposed || nativeMemberSuperseded(member) || !['unknown', 'missing'].includes(member.observation.state))) return false
-      if (row.cancelled && !this.getOperation(operationId)) return true
-      const originals = this.cancellationSources(row)
-      if (!row.cancelled) row = await this.options.journal.discardUnexposed(row.operationId)
-      this.options.coins.restoreTransactionSetCancellation(operationId, originals)
-      await this.options.coins.checkpointTransactionSetCancellation(operationId, originals)
-      await this.options.onCancellationCheckpoint?.(row)
-      return true
-    })
+  private releaseUnexposedWithin(
+    operationId: string,
+    unwrittenIsReleased: boolean,
+  ): Promise<boolean> {
+    return this.options.coins.runTransactionSetExclusive(
+      operationId,
+      async () => {
+        let row = await this.options.journal.refreshPreparation(
+          prefix + operationId,
+        )
+        if (!row) return unwrittenIsReleased
+        if (
+          row.submissionAuthorized ||
+          row.members.some(
+            member =>
+              member.exposed ||
+              nativeMemberSuperseded(member) ||
+              !['unknown', 'missing'].includes(member.observation.state),
+          )
+        )
+          return false
+        if (row.cancelled && !this.getOperation(operationId)) return true
+        const originals = this.cancellationSources(row)
+        if (!row.cancelled)
+          row = await this.options.journal.discardUnexposed(row.operationId)
+        this.options.coins.restoreTransactionSetCancellation(
+          operationId,
+          originals,
+        )
+        await this.options.coins.checkpointTransactionSetCancellation(
+          operationId,
+          originals,
+        )
+        await this.options.onCancellationCheckpoint?.(row)
+        return true
+      },
+    )
   }
 
   /** A set whose first relay handoff was refused before the relay stored or broadcast anything
    * (`discardRefusedBeforeBroadcast`): its coins are free again. False, and nothing changes,
    * when any of its own moves went to the node or the chain knows any member. */
   releaseRefusedBeforeBroadcast(operationId: string): Promise<boolean> {
-    return this.options.coins.runTransactionSetExclusive(operationId, async () => {
-      let row = await this.options.journal.refreshPreparation(prefix + operationId)
-      if (!row) return false
-      if (row.cancelled && !this.getOperation(operationId)) return true
-      if (!row.cancelled && row.members.some(member =>
-        (member.exposed && member.transactionSet?.role !== 'payment') ||
-        nativeMemberSuperseded(member) ||
-        !['unknown', 'missing'].includes(member.observation.state)))
-        return false
-      const originals = this.cancellationSources(row)
-      if (!row.cancelled) row = await this.options.journal.discardRefusedBeforeBroadcast(row.operationId)
-      this.options.coins.restoreTransactionSetCancellation(operationId, originals)
-      await this.options.coins.checkpointTransactionSetCancellation(operationId, originals)
-      await this.options.onCancellationCheckpoint?.(row)
-      return true
-    })
+    return this.options.coins.runTransactionSetExclusive(
+      operationId,
+      async () => {
+        let row = await this.options.journal.refreshPreparation(
+          prefix + operationId,
+        )
+        if (!row) return false
+        if (row.cancelled && !this.getOperation(operationId)) return true
+        if (
+          !row.cancelled &&
+          row.members.some(
+            member =>
+              (member.exposed && member.transactionSet?.role !== 'payment') ||
+              nativeMemberSuperseded(member) ||
+              !['unknown', 'missing'].includes(member.observation.state),
+          )
+        )
+          return false
+        const originals = this.cancellationSources(row)
+        if (!row.cancelled)
+          row = await this.options.journal.discardRefusedBeforeBroadcast(
+            row.operationId,
+          )
+        this.options.coins.restoreTransactionSetCancellation(
+          operationId,
+          originals,
+        )
+        await this.options.coins.checkpointTransactionSetCancellation(
+          operationId,
+          originals,
+        )
+        await this.options.onCancellationCheckpoint?.(row)
+        return true
+      },
+    )
   }
 
   /** Authorized-mutation compaction only; opening remains read-only. A crash after the
    * cancellation row or projection write retries the same cleanup before retirement. */
   async recoverCancelledOperations(excludeOperationId?: string): Promise<void> {
     if (!this.options.onCancellationCheckpoint) return
-    const cancelled = this.options.journal.list().filter(row => row.kind === 'transaction-set' && row.cancelled && row.preparationId !== prefix + excludeOperationId).slice(0, 100)
+    const cancelled = this.options.journal
+      .list()
+      .filter(
+        row =>
+          row.kind === 'transaction-set' &&
+          row.cancelled &&
+          row.preparationId !== prefix + excludeOperationId,
+      )
+      .slice(0, 100)
     for (const row of cancelled)
       await this.releaseUnexposed(row.preparationId!.slice(prefix.length))
   }
 
   private cancellationSources(row: EvmNativeOperation): EvmListCoin[] {
-    const privateAccounts = new Set(row.members.filter(member => member.transactionSet?.role !== 'payment').map(member => Transaction.from(member.unsignedTransaction).to!.toLowerCase()))
-    const first = new Set<string>(), originals: EvmListCoin[] = []
+    const privateAccounts = new Set(
+      row.members
+        .filter(member => member.transactionSet?.role !== 'payment')
+        .map(member =>
+          Transaction.from(member.unsignedTransaction).to!.toLowerCase(),
+        ),
+    )
+    const first = new Set<string>(),
+      originals: EvmListCoin[] = []
     for (const member of row.members) {
       const account = member.source.address
       if (first.has(account) || privateAccounts.has(account)) continue
       first.add(account)
-      const source = this.options.coins.all().find(coin => coin.account === account)
+      const source = this.options.coins
+        .all()
+        .find(coin => coin.account === account)
       if (!source) continue // Already reconciled and pruned; never resurrect a prior nonce.
-      originals.push({ ...source, nonce: Transaction.from(member.unsignedTransaction).nonce,
-        valueWei: BigInt(member.transactionSet!.balanceBeforeWei), state: 'unspent' })
+      originals.push({
+        ...source,
+        nonce: Transaction.from(member.unsignedTransaction).nonce,
+        valueWei: BigInt(member.transactionSet!.balanceBeforeWei),
+        state: 'unspent',
+      })
     }
     return originals
   }
@@ -267,61 +386,120 @@ export class EvmTransactionSetPreparer {
   /** Active sets with superseded dependencies still to decide, or durable abandonment whose
    * inventory projection was interrupted. Logical IDs for the recovery pass; read only. */
   undecidedSupersededOperations(): string[] {
-    return this.options.journal.list().flatMap(row =>
-      row.kind === 'transaction-set' && !row.cancelled && row.preparationId?.startsWith(prefix) &&
-      ((row.members.some(nativeMemberSuperseded) &&
-        row.members.some(member =>
-          member.observation.state !== 'included-success' &&
-          member.observation.state !== 'included-revert' &&
-          (!nativeMemberEnded(member) || nativeMemberNeedsOwnMoveRecovery(member)))) ||
-        row.members.some(member => nativeMemberAbandoned(member) &&
-          member.transactionSet?.inventoryApplied !== true))
-        ? [row.preparationId.slice(prefix.length)]
-        : [])
+    return this.options.journal
+      .list()
+      .flatMap(row =>
+        row.kind === 'transaction-set' &&
+        !row.cancelled &&
+        row.preparationId?.startsWith(prefix) &&
+        ((row.members.some(nativeMemberSuperseded) &&
+          row.members.some(
+            member =>
+              member.observation.state !== 'included-success' &&
+              member.observation.state !== 'included-revert' &&
+              (!nativeMemberEnded(member) ||
+                nativeMemberNeedsOwnMoveRecovery(member)),
+          )) ||
+          row.members.some(
+            member =>
+              nativeMemberAbandoned(member) &&
+              member.transactionSet?.inventoryApplied !== true,
+          ))
+          ? [row.preparationId.slice(prefix.length)]
+          : [],
+      )
   }
 
   /** The original archive remains signing authority; only its later current facts reactivate. */
   async recoverArchivedOwnMoves(input: ArchivedOwnMoveRecoveryInput): Promise<
-    | {status: 'active' | 'complete'; operation: EvmNativeOperation}
-    | {status: 'blocked'; operationId: string; reason: 'custody-unavailable' | 'reservation-conflict'}
+    | { status: 'active' | 'complete'; operation: EvmNativeOperation }
+    | {
+        status: 'blocked'
+        operationId: string
+        reason: 'custody-unavailable' | 'reservation-conflict'
+      }
   > {
-    const {journal, coins} = this.options
+    const { journal, coins } = this.options
     const original = await journal.readArchivedOperation(input.operationId)
     if (!original) throw new Error('Archived recovery original unavailable')
-    if (evmNativeOperationDigest(original) !== input.expectedOriginalOperationHash) throw new EvmNativeJournalError('conflict')
+    if (
+      evmNativeOperationDigest(original) !== input.expectedOriginalOperationHash
+    )
+      throw new EvmNativeJournalError('conflict')
     const previous = await journal.readOperation(input.operationId)
-    if (previous && !journal.archivedRecoveryAuthority(input.operationId) &&
-        !previous.members.some(nativeMemberNeedsOwnMoveRecovery)) return {status: 'complete', operation: previous}
+    if (
+      previous &&
+      !journal.archivedRecoveryAuthority(input.operationId) &&
+      !previous.members.some(nativeMemberNeedsOwnMoveRecovery)
+    )
+      return { status: 'complete', operation: previous }
     const logicalId = original.preparationId!.slice(prefix.length)
     return coins.runTransactionSetExclusive(logicalId, async () => {
       const members = original.members.filter(nativeMemberNeedsOwnMoveRecovery)
       if (members.some(member => !this.sourceOf(original, member)))
-        return {status: 'blocked', operationId: input.operationId, reason: 'custody-unavailable'} as const
+        return {
+          status: 'blocked',
+          operationId: input.operationId,
+          reason: 'custody-unavailable',
+        } as const
       const sources = [...new Set(members.map(member => member.source.address))]
-      const alreadyCurrent = journal.archivedRecoveryAuthority(original.operationId) !== undefined
-      if (!input.terminalEvidence && ((!alreadyCurrent && sources.some(address => coins.isAccountReserved(address))) ||
-          members.some(member => coins.all().some(coin => coin.account === member.source.address && coin.holder &&
-            coin.holder !== logicalId && (coin.state === 'spend_pending' || coin.state === 'pending_receipt')))))
-        return {status: 'blocked', operationId: input.operationId, reason: 'reservation-conflict'} as const
+      const alreadyCurrent =
+        journal.archivedRecoveryAuthority(original.operationId) !== undefined
+      if (
+        !input.terminalEvidence &&
+        ((!alreadyCurrent &&
+          sources.some(address => coins.isAccountReserved(address))) ||
+          members.some(member =>
+            coins
+              .all()
+              .some(
+                coin =>
+                  coin.account === member.source.address &&
+                  coin.holder &&
+                  coin.holder !== logicalId &&
+                  (coin.state === 'spend_pending' ||
+                    coin.state === 'pending_receipt'),
+              ),
+          ))
+      )
+        return {
+          status: 'blocked',
+          operationId: input.operationId,
+          reason: 'reservation-conflict',
+        } as const
       // A local projection fence retains existing durable source keys while admission/journal
       // activation awaits storage. It changes no competing holder and owns no network wait.
       const reference = `archived-recovery-custody:${original.operationId}`
-      sources.forEach(address => coins.requireTransactionSetProjection(address, reference))
+      sources.forEach(address =>
+        coins.requireTransactionSetProjection(address, reference),
+      )
       let release = true
       try {
         const current = await journal.activateArchivedOwnMoves(input)
-        if (!journal.archivedRecoveryAuthority(current.operationId)) return {status: 'complete', operation: current} as const
+        if (!journal.archivedRecoveryAuthority(current.operationId))
+          return { status: 'complete', operation: current } as const
         this.restoreRow(current)
         await coins.checkpointTransactionSetReservations(logicalId)
-        return {status: 'active', operation: current} as const
+        return { status: 'active', operation: current } as const
       } catch (error) {
         if (error instanceof EvmNativeJournalError && error.code === 'conflict')
-          return {status: 'blocked', operationId: input.operationId, reason: 'reservation-conflict'} as const
+          return {
+            status: 'blocked',
+            operationId: input.operationId,
+            reason: 'reservation-conflict',
+          } as const
         // An uncertain commit must retain its fence until reopening restores durable authority.
-        try { journal.list() } catch { release = false }
+        try {
+          journal.list()
+        } catch {
+          release = false
+        }
         throw error
       } finally {
-        if (release) sources.forEach(address => coins.completeTransactionSetProjection(address, reference))
+        if (release)
+          sources.forEach(address =>
+            coins.completeTransactionSetProjection(address, reference),
+          )
       }
     })
   }
@@ -330,37 +508,58 @@ export class EvmTransactionSetPreparer {
    * construction/projection; the journal retains every pending signed nonce across reopen. */
   isSourceReserved(account: string): boolean {
     const key = account.toLowerCase()
-    return this.options.coins.isAccountReserved(key) || this.options.journal.list().some(row =>
-      row.kind === 'transaction-set' && !row.cancelled && row.members.some(member =>
-        member.source.address === key &&
-        member.observation.state !== 'included-success' &&
-        member.observation.state !== 'included-revert' &&
-        (!nativeMemberEnded(member) || nativeMemberNeedsOwnMoveRecovery(member)),
-      ),
+    return (
+      this.options.coins.isAccountReserved(key) ||
+      this.options.journal
+        .list()
+        .some(
+          row =>
+            row.kind === 'transaction-set' &&
+            !row.cancelled &&
+            row.members.some(
+              member =>
+                member.source.address === key &&
+                member.observation.state !== 'included-success' &&
+                member.observation.state !== 'included-revert' &&
+                (!nativeMemberEnded(member) ||
+                  nativeMemberNeedsOwnMoveRecovery(member)),
+            ),
+        )
     )
   }
 
-  private async archivedMemberComplete(operationId: string, memberIndex: number, allowAbandoned = true): Promise<boolean> {
+  private async archivedMemberComplete(
+    operationId: string,
+    memberIndex: number,
+    allowAbandoned = true,
+  ): Promise<boolean> {
     const row = await this.readOperation(operationId)
     if (!row || this.getOperation(operationId) || row.cancelled) return false
     const member = row.members[memberIndex]
     if (member && !allowAbandoned && nativeMemberAbandoned(member)) return false
-    return !!member && member.transactionSet?.inventoryApplied === true &&
+    return (
+      !!member &&
+      member.transactionSet?.inventoryApplied === true &&
       (member.observation.state === 'included-success' ||
-       member.observation.state === 'included-revert' || nativeMemberEnded(member))
+        member.observation.state === 'included-revert' ||
+        nativeMemberEnded(member))
+    )
   }
 
   async markExposed(operationId: string, memberIndex: number): Promise<void> {
     const row = this.getOperation(operationId)
     if (!row) {
-      if (await this.archivedMemberComplete(operationId, memberIndex, false)) return
+      if (await this.archivedMemberComplete(operationId, memberIndex, false))
+        return
       throw new Error('Unknown transaction-set operation')
     }
     const member = row.members[memberIndex]
     if (!member) throw new Error('Unknown transaction-set member')
     const wait = member.transactionSet?.predecessorWaitBlocks
     if (wait !== undefined) {
-      const consumed = predecessorConsumedAt(row.members[member.dependencies[0]!]!)
+      const consumed = predecessorConsumedAt(
+        row.members[member.dependencies[0]!]!,
+      )
       if (
         consumed === undefined ||
         this.options.policy().head < consumed + wait
@@ -369,14 +568,28 @@ export class EvmTransactionSetPreparer {
           'Transaction-set predecessor quiet window is not satisfied',
         )
     }
-    if (member.transactionSet?.fundingWaitBlocks !== undefined && member.dependencies.some(index => {
-      const prior = row.members[index]!
-      return prior.observation.state !== 'included-success' || this.options.policy().head < prior.observation.blockNumber + member.transactionSet!.fundingWaitBlocks!
-    })) throw new Error('Transaction-set funding maturity is not satisfied')
+    if (
+      member.transactionSet?.fundingWaitBlocks !== undefined &&
+      member.dependencies.some(index => {
+        const prior = row.members[index]!
+        return (
+          prior.observation.state !== 'included-success' ||
+          this.options.policy().head <
+            prior.observation.blockNumber +
+              member.transactionSet!.fundingWaitBlocks!
+        )
+      })
+    )
+      throw new Error('Transaction-set funding maturity is not satisfied')
     try {
       await this.options.journal.markExposed(row.operationId, memberIndex)
     } catch (error) {
-      if (error instanceof EvmNativeJournalError && ['invalid', 'conflict'].includes(error.code) && await this.archivedMemberComplete(operationId, memberIndex, false)) return
+      if (
+        error instanceof EvmNativeJournalError &&
+        ['invalid', 'conflict'].includes(error.code) &&
+        (await this.archivedMemberComplete(operationId, memberIndex, false))
+      )
+        return
       throw error
     }
   }
@@ -391,20 +604,39 @@ export class EvmTransactionSetPreparer {
     const row = this.getOperation(operationId)
     const member = row?.members[memberIndex]
     if (!member) {
-      if (await this.archivedMemberComplete(operationId, memberIndex)) return false
+      if (await this.archivedMemberComplete(operationId, memberIndex))
+        return false
       throw new Error('Unknown transaction-set member')
     }
     if (this.options.journal.archivedRecoveryAuthority(row!.operationId)) {
-      const original = await this.options.journal.readArchivedOperation(row!.operationId)
-      if (!original || !nativeMemberNeedsOwnMoveRecovery(original.members[memberIndex]!)) return false
+      const original = await this.options.journal.readArchivedOperation(
+        row!.operationId,
+      )
+      if (
+        !original ||
+        !nativeMemberNeedsOwnMoveRecovery(original.members[memberIndex]!)
+      )
+        return false
     }
-    if (this.options.journal.archivedRecoveryAuthority(row!.operationId) === 'observe-only' &&
-        this.options.coins.all().some(coin => coin.account === member.source.address && coin.holder &&
-          coin.holder !== operationId && coin.state !== 'spent' && coin.state !== 'unspent'))
+    if (
+      this.options.journal.archivedRecoveryAuthority(row!.operationId) ===
+        'observe-only' &&
+      this.options.coins
+        .all()
+        .some(
+          coin =>
+            coin.account === member.source.address &&
+            coin.holder &&
+            coin.holder !== operationId &&
+            coin.state !== 'spent' &&
+            coin.state !== 'unspent',
+        )
+    )
       throw new EvmNativeJournalError('conflict')
     const frozenObservation = { ...observation }
     const frozenAccount = account === null ? null : { ...account }
-    const frozenExpected = expectedMember === undefined ? undefined : structuredClone(expectedMember)
+    const frozenExpected =
+      expectedMember === undefined ? undefined : structuredClone(expectedMember)
     try {
       const recorded = await this.options.coins.projectTransactionSetAccount(
         member.source.address,
@@ -421,19 +653,29 @@ export class EvmTransactionSetPreparer {
       )
       if (!recorded) return false
       const current = this.getOperation(operationId)
-      if (!current || current.members[memberIndex]!.transactionSet!.inventoryApplied) return true
+      if (
+        !current ||
+        current.members[memberIndex]!.transactionSet!.inventoryApplied
+      )
+        return true
       // Shared sync can be waiting to write this source. Never join its RPC/mutation queue
       // while holding the source account mutation; its local projection remains incomplete.
       const recoveryTarget = this.archivedTargetToObserve(current, memberIndex)
       const target = recoveryTarget ?? this.mergeTargetToObserve(current)
       if (!target) return true
       if (recoveryTarget) {
-        if (!this.options.observeOwnedRecoveryTarget) throw new Error('Archived target observation capability required')
+        if (!this.options.observeOwnedRecoveryTarget)
+          throw new Error('Archived target observation capability required')
         const included = current.members[memberIndex]!.observation
-        if (included.state !== 'included-success') throw new Error('Archived target receipt unavailable')
-        await this.options.observeOwnedRecoveryTarget(target, included.blockNumber)
+        if (included.state !== 'included-success')
+          throw new Error('Archived target receipt unavailable')
+        await this.options.observeOwnedRecoveryTarget(
+          target,
+          included.blockNumber,
+        )
       } else {
-        if (!this.options.observeMergeTarget) throw new Error('Merge target observation capability required')
+        if (!this.options.observeMergeTarget)
+          throw new Error('Merge target observation capability required')
         await this.options.observeMergeTarget(target)
       }
       await this.options.coins.projectTransactionSetAccount(
@@ -442,25 +684,48 @@ export class EvmTransactionSetPreparer {
         async () => {
           const latest = this.getOperation(operationId)
           const projected = latest?.members[memberIndex]
-          if (!projected || projected.transactionSet!.inventoryApplied) return true
+          if (!projected || projected.transactionSet!.inventoryApplied)
+            return true
           // A newer observation may have projected this source while target RPC was pending.
           // Only the exact evidence applied by this call may complete its durable checkpoint.
-          if (JSON.stringify(projected.observation) !== JSON.stringify(frozenObservation) ||
-              JSON.stringify(projected.account) !== JSON.stringify(frozenAccount)) return false
+          if (
+            JSON.stringify(projected.observation) !==
+              JSON.stringify(frozenObservation) ||
+            JSON.stringify(projected.account) !== JSON.stringify(frozenAccount)
+          )
+            return false
           const tx = Transaction.from(projected.unsignedTransaction)
-          if (frozenAccount && frozenAccount.nonce > tx.nonce &&
-              (frozenObservation.state === 'included-success' ||
-               frozenObservation.state === 'included-revert' || nativeMemberSuperseded(projected))) {
-            await this.options.journal.markTransactionSetInventoryApplied(latest!.operationId, memberIndex)
-            this.options.coins.settleTransactionSetKeyReference(member.source.address, tx.nonce)
-            this.options.coins.completeTransactionSetProjection(member.source.address, `${row!.operationId}:${memberIndex}`)
+          if (
+            frozenAccount &&
+            frozenAccount.nonce > tx.nonce &&
+            (frozenObservation.state === 'included-success' ||
+              frozenObservation.state === 'included-revert' ||
+              nativeMemberSuperseded(projected))
+          ) {
+            await this.options.journal.markTransactionSetInventoryApplied(
+              latest!.operationId,
+              memberIndex,
+            )
+            this.options.coins.settleTransactionSetKeyReference(
+              member.source.address,
+              tx.nonce,
+            )
+            this.options.coins.completeTransactionSetProjection(
+              member.source.address,
+              `${row!.operationId}:${memberIndex}`,
+            )
           }
           return true
         },
       )
       return true
     } catch (error) {
-      if (error instanceof EvmNativeJournalError && ['invalid', 'conflict'].includes(error.code) && await this.archivedMemberComplete(operationId, memberIndex)) return false
+      if (
+        error instanceof EvmNativeJournalError &&
+        ['invalid', 'conflict'].includes(error.code) &&
+        (await this.archivedMemberComplete(operationId, memberIndex))
+      )
+        return false
       throw error
     }
   }
@@ -481,24 +746,51 @@ export class EvmTransactionSetPreparer {
     writer: EvmCoinAccountProjection,
   ): Promise<void> {
     const { coins } = this.options
-    const members = row.members.filter(member => member.source.address === address)
-    const abandoned = members.filter(member => nativeMemberAbandoned(member) && !nativeMemberNeedsOwnMoveRecovery(member))
+    const members = row.members.filter(
+      member => member.source.address === address,
+    )
+    const abandoned = members.filter(
+      member =>
+        nativeMemberAbandoned(member) &&
+        !nativeMemberNeedsOwnMoveRecovery(member),
+    )
     if (
       abandoned.length === 0 ||
-      !members.every(member =>
-        member.observation.state === 'included-success' ||
-        member.observation.state === 'included-revert' ||
-        (nativeMemberEnded(member) && !nativeMemberNeedsOwnMoveRecovery(member)))
+      !members.every(
+        member =>
+          member.observation.state === 'included-success' ||
+          member.observation.state === 'included-revert' ||
+          (nativeMemberEnded(member) &&
+            !nativeMemberNeedsOwnMoveRecovery(member)),
+      )
     )
       return
-    const from = Math.min(...abandoned.map(member => Transaction.from(member.unsignedTransaction).nonce))
+    const from = Math.min(
+      ...abandoned.map(
+        member => Transaction.from(member.unsignedTransaction).nonce,
+      ),
+    )
     for (const coin of coins.all())
-      if (coin.account === address && coin.nonce >= from && coin.holder === holder && coin.state !== 'spent')
+      if (
+        coin.account === address &&
+        coin.nonce >= from &&
+        coin.holder === holder &&
+        coin.state !== 'spent'
+      )
         await writer.recordGone(coin)
-    if (account.nonce < from || coins.all().some(coin => coin.account === address && coin.nonce > account.nonce))
+    if (
+      account.nonce < from ||
+      coins
+        .all()
+        .some(coin => coin.account === address && coin.nonce > account.nonce)
+    )
       return
     const existing = coins.get(address, account.nonce)
-    if ((existing && existing.state !== 'unspent') || BigInt(account.balanceWei) === 0n) return
+    if (
+      (existing && existing.state !== 'unspent') ||
+      BigInt(account.balanceWei) === 0n
+    )
+      return
     const rule = this.recoverySpendRule
     await writer.put({
       account: address,
@@ -508,7 +800,9 @@ export class EvmTransactionSetPreparer {
       valueWei: BigInt(account.balanceWei),
       origin: source.origin,
       listedInBlock: account.blockNumber,
-      ...(source.changeIndex === undefined ? {} : { changeIndex: source.changeIndex }),
+      ...(source.changeIndex === undefined
+        ? {}
+        : { changeIndex: source.changeIndex }),
       ...(rule && BigInt(account.balanceWei) < rule.belowWei
         ? { spendableFromBlock: account.blockNumber + rule.waitBlocks }
         : {}),
@@ -526,17 +820,35 @@ export class EvmTransactionSetPreparer {
     const { journal, coins } = this.options
     const row = this.getOperation(operationId)
     if (!row) {
-      if (await this.archivedMemberComplete(operationId, memberIndex)) return false
+      if (await this.archivedMemberComplete(operationId, memberIndex))
+        return false
       throw new Error('Unknown transaction-set operation')
     }
-    const recoveringOwnMove = nativeMemberNeedsOwnMoveRecovery(row.members[memberIndex]!)
-    const restoringHold = recoveringOwnMove && observation.state !== 'included-success' &&
-      observation.state !== 'included-revert' && account !== null &&
-      account.nonce <= Transaction.from(row.members[memberIndex]!.unsignedTransaction).nonce
-    if (restoringHold && coins.all().some(coin =>
-        coin.account === row.members[memberIndex]!.source.address && coin.holder &&
-        coin.holder !== operationId && coin.state !== 'spent'))
-      throw new Error('Exposed own move conflicts with another operation reservation')
+    const recoveringOwnMove = nativeMemberNeedsOwnMoveRecovery(
+      row.members[memberIndex]!,
+    )
+    const restoringHold =
+      recoveringOwnMove &&
+      observation.state !== 'included-success' &&
+      observation.state !== 'included-revert' &&
+      account !== null &&
+      account.nonce <=
+        Transaction.from(row.members[memberIndex]!.unsignedTransaction).nonce
+    if (
+      restoringHold &&
+      coins
+        .all()
+        .some(
+          coin =>
+            coin.account === row.members[memberIndex]!.source.address &&
+            coin.holder &&
+            coin.holder !== operationId &&
+            coin.state !== 'spent',
+        )
+    )
+      throw new Error(
+        'Exposed own move conflicts with another operation reservation',
+      )
     const capture = await journal.beginCapture(row.operationId, memberIndex)
     const recorded = await journal.recordObservation(
       capture,
@@ -552,35 +864,54 @@ export class EvmTransactionSetPreparer {
       meta = member.transactionSet!
     if (restoringHold && observation.state !== 'abandoned') {
       const source = this.sourceOf(current, member)
-      if (!source) throw new Error('Transaction-set source key restoration required')
-      coins.requireTransactionSetProjection(member.source.address, `${row.operationId}:${memberIndex}`)
+      if (!source)
+        throw new Error('Transaction-set source key restoration required')
+      coins.requireTransactionSetProjection(
+        member.source.address,
+        `${row.operationId}:${memberIndex}`,
+      )
       coins.restoreTransactionSetCoin(operationId, {
-        account: member.source.address, nonce: tx.nonce, privateKey: source.privateKey,
-        origin: source.origin, valueWei: BigInt(meta.balanceBeforeWei), state: 'pending_receipt',
+        account: member.source.address,
+        nonce: tx.nonce,
+        privateKey: source.privateKey,
+        origin: source.origin,
+        valueWei: BigInt(meta.balanceBeforeWei),
+        state: 'pending_receipt',
         spendingTx: member.signed!.rawTransaction,
-        ...(source.changeIndex === undefined ? {} : { changeIndex: source.changeIndex }),
+        ...(source.changeIndex === undefined
+          ? {}
+          : { changeIndex: source.changeIndex }),
       })
       await coins.checkpointTransactionSetReservations(operationId)
-      coins.completeTransactionSetProjection(member.source.address, `${row.operationId}:${memberIndex}`)
+      coins.completeTransactionSetProjection(
+        member.source.address,
+        `${row.operationId}:${memberIndex}`,
+      )
     }
 
     // Replaying retained terminal facts finishes consumption/projection debt; it is not a
     // new balance observation. Apply this once at the source capability boundary so residual
     // and safe-abandonment relisting both preserve an already canonical successor. Missing
     // or provisional (`after`) state still reconstructs through the original writer.
-    const retainedTerminal = expectedMember &&
-      (nativeMemberEnded(expectedMember) || expectedMember.observation.state === 'included-success' ||
+    const retainedTerminal =
+      expectedMember &&
+      (nativeMemberEnded(expectedMember) ||
+        expectedMember.observation.state === 'included-success' ||
         expectedMember.observation.state === 'included-revert') &&
-      JSON.stringify(expectedMember.observation) === JSON.stringify(observation) &&
+      JSON.stringify(expectedMember.observation) ===
+        JSON.stringify(observation) &&
       JSON.stringify(expectedMember.account) === JSON.stringify(account)
-    const sourceProjection: EvmCoinAccountProjection = retainedTerminal ? {
-      ...writer,
-      put: input => {
-        const existing = coins.get(input.account, input.nonce)
-        return existing?.state === 'unspent' && !existing.after
-          ? Promise.resolve(existing) : writer.put(input)
-      },
-    } : writer
+    const sourceProjection: EvmCoinAccountProjection = retainedTerminal
+      ? {
+          ...writer,
+          put: input => {
+            const existing = coins.get(input.account, input.nonce)
+            return existing?.state === 'unspent' && !existing.after
+              ? Promise.resolve(existing)
+              : writer.put(input)
+          },
+        }
+      : writer
 
     if (meta.inventoryApplied === true) {
       coins.completeTransactionSetProjection(
@@ -612,12 +943,29 @@ export class EvmTransactionSetPreparer {
     // Given up on chain evidence (`evm-transaction-set-taken.ts`): its coin leaves the list once
     // every member of its account is decided, and the account is listed at what the chain shows.
     if (observation.state === 'abandoned') {
-      if (account === null) throw new Error('An abandoned member needs its account observation')
-      coins.requireTransactionSetProjection(member.source.address, `${row.operationId}:${memberIndex}`)
-      await this.relistPastAbandoned(current, operationId, member.source.address, account, source, sourceProjection)
-      await journal.markTransactionSetInventoryApplied(row.operationId, memberIndex)
+      if (account === null)
+        throw new Error('An abandoned member needs its account observation')
+      coins.requireTransactionSetProjection(
+        member.source.address,
+        `${row.operationId}:${memberIndex}`,
+      )
+      await this.relistPastAbandoned(
+        current,
+        operationId,
+        member.source.address,
+        account,
+        source,
+        sourceProjection,
+      )
+      await journal.markTransactionSetInventoryApplied(
+        row.operationId,
+        memberIndex,
+      )
       coins.settleTransactionSetKeyReference(member.source.address, tx.nonce)
-      coins.completeTransactionSetProjection(member.source.address, `${row.operationId}:${memberIndex}`)
+      coins.completeTransactionSetProjection(
+        member.source.address,
+        `${row.operationId}:${memberIndex}`,
+      )
       return true
     }
     if (
@@ -633,7 +981,11 @@ export class EvmTransactionSetPreparer {
         { account: member.source.address, nonce: tx.nonce },
         { block },
       )
-      if (observation.state === 'included-success' && meta.role === 'change' && !this.archivedTargetToObserve(current, memberIndex)) {
+      if (
+        observation.state === 'included-success' &&
+        meta.role === 'change' &&
+        !this.archivedTargetToObserve(current, memberIndex)
+      ) {
         const target = this.options.deriveChange(meta.changeIndex!)
         if (
           target.account.toLowerCase() !== tx.to!.toLowerCase() ||
@@ -656,9 +1008,11 @@ export class EvmTransactionSetPreparer {
             ...(rule && fundsSettleBlocks(rule.waitBlocks) > 0
               ? {
                   spendableFromBlock:
-                    observation.blockNumber + fundsSettleBlocks(rule.waitBlocks),
+                    observation.blockNumber +
+                    fundsSettleBlocks(rule.waitBlocks),
                   fundsVisibleFromBlock:
-                    observation.blockNumber + fundsSettleBlocks(rule.waitBlocks),
+                    observation.blockNumber +
+                    fundsSettleBlocks(rule.waitBlocks),
                 }
               : {}),
           })
@@ -676,7 +1030,14 @@ export class EvmTransactionSetPreparer {
         lastOfSource.unsignedTransaction,
       ).nonce
       if (account && ofSource.some(nativeMemberAbandoned))
-        await this.relistPastAbandoned(current, operationId, member.source.address, account, source, sourceProjection)
+        await this.relistPastAbandoned(
+          current,
+          operationId,
+          member.source.address,
+          account,
+          source,
+          sourceProjection,
+        )
       else if (
         account &&
         account.nonce > finalNonce &&
@@ -722,29 +1083,55 @@ export class EvmTransactionSetPreparer {
         }
       }
       // Only a completed merge needs an out-of-lock target read before the checkpoint.
-      if (account && account.nonce > tx.nonce && !this.mergeTargetToObserve(current) && !this.archivedTargetToObserve(current, memberIndex)) {
-        await journal.markTransactionSetInventoryApplied(row.operationId, memberIndex)
+      if (
+        account &&
+        account.nonce > tx.nonce &&
+        !this.mergeTargetToObserve(current) &&
+        !this.archivedTargetToObserve(current, memberIndex)
+      ) {
+        await journal.markTransactionSetInventoryApplied(
+          row.operationId,
+          memberIndex,
+        )
         coins.settleTransactionSetKeyReference(member.source.address, tx.nonce)
-        coins.completeTransactionSetProjection(member.source.address, `${row.operationId}:${memberIndex}`)
+        coins.completeTransactionSetProjection(
+          member.source.address,
+          `${row.operationId}:${memberIndex}`,
+        )
       }
     }
     return true
   }
 
-  private archivedTargetToObserve(row: EvmNativeOperation, memberIndex: number): EvmChangeDestination | undefined {
+  private archivedTargetToObserve(
+    row: EvmNativeOperation,
+    memberIndex: number,
+  ): EvmChangeDestination | undefined {
     if (!this.options.journal.archivedRecoveryAuthority(row.operationId)) return
     const member = row.members[memberIndex]!
-    if (member.observation.state !== 'included-success' ||
-        (member.transactionSet?.role !== 'change' && member.transactionSet?.role !== 'funding')) return
+    if (
+      member.observation.state !== 'included-success' ||
+      (member.transactionSet?.role !== 'change' &&
+        member.transactionSet?.role !== 'funding')
+    )
+      return
     const target = this.options.deriveChange(member.transactionSet.changeIndex!)
-    if (target.account.toLowerCase() !== Transaction.from(member.unsignedTransaction).to?.toLowerCase() ||
-        computeAddress(target.privateKey).toLowerCase() !== target.account.toLowerCase())
-      throw new Error('Archived own target derivation does not match signed transaction')
-    return {...target, account: target.account.toLowerCase()}
+    if (
+      target.account.toLowerCase() !==
+        Transaction.from(member.unsignedTransaction).to?.toLowerCase() ||
+      computeAddress(target.privateKey).toLowerCase() !==
+        target.account.toLowerCase()
+    )
+      throw new Error(
+        'Archived own target derivation does not match signed transaction',
+      )
+    return { ...target, account: target.account.toLowerCase() }
   }
 
   /** Validate the target that needs observation, without any RPC or shared sync wait. */
-  private mergeTargetToObserve(row: EvmNativeOperation): EvmChangeDestination | undefined {
+  private mergeTargetToObserve(
+    row: EvmNativeOperation,
+  ): EvmChangeDestination | undefined {
     const target = this.options.mergeTarget?.(row)
     if (!target) return
     const settled = (member: EvmNativeOperation['members'][number]) =>
@@ -753,173 +1140,285 @@ export class EvmTransactionSetPreparer {
       nativeMemberSuperseded(member)
     if (!row.members.every(settled)) return
     const landed = row.members.filter(
-      member => member.observation.state === 'included-success' && member.transactionSet?.role === 'payment',
+      member =>
+        member.observation.state === 'included-success' &&
+        member.transactionSet?.role === 'payment',
     )
     if (landed.length === 0) return
     const account = target.account.toLowerCase()
     if (
       computeAddress(target.privateKey).toLowerCase() !== account ||
-      landed.some(member => Transaction.from(member.unsignedTransaction).to?.toLowerCase() !== account)
+      landed.some(
+        member =>
+          Transaction.from(member.unsignedTransaction).to?.toLowerCase() !==
+          account,
+      )
     )
-      throw new Error('Merge target derivation does not match signed transaction')
+      throw new Error(
+        'Merge target derivation does not match signed transaction',
+      )
     return target
   }
 
-  constructTransactionSet(request: ConstructEvmTransactionSetRequest): Promise<PreparedEvmTransactionSet> {
+  constructTransactionSet(
+    request: ConstructEvmTransactionSetRequest,
+  ): Promise<PreparedEvmTransactionSet> {
     return this.buildOnce(request)
   }
 
-  appendTransactionSet(request: ConstructEvmTransactionSetRequest & { stageId: string }): Promise<PreparedEvmTransactionSet> {
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(request.stageId)) return Promise.reject(new Error('Invalid transaction-set stage ID'))
+  appendTransactionSet(
+    request: ConstructEvmTransactionSetRequest & { stageId: string },
+  ): Promise<PreparedEvmTransactionSet> {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(request.stageId))
+      return Promise.reject(new Error('Invalid transaction-set stage ID'))
     return this.buildOnce(request, request.stageId)
   }
 
-  constructLegacyTransactionSet(request: ConstructEvmTransactionSetRequest): Promise<PreparedEvmTransactionSet> {
+  constructLegacyTransactionSet(
+    request: ConstructEvmTransactionSetRequest,
+  ): Promise<PreparedEvmTransactionSet> {
     return this.buildOnce(request, undefined, true)
   }
 
   /** A dApp/legacy subaccount spends only its own current coin. The signed member uses the
    * existing transaction-set journal and submission path, with no separate nonce or retry log. */
-  constructLegacySubAccountTransaction(request: ConstructLegacySubAccountRequest): Promise<PreparedEvmTransactionSet> {
+  constructLegacySubAccountTransaction(
+    request: ConstructLegacySubAccountRequest,
+  ): Promise<PreparedEvmTransactionSet> {
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(request.operationId))
       return Promise.reject(new Error('Invalid legacy subaccount operation ID'))
-    return this.options.coins.constructTransactionSetOnce(request.operationId, async () => {
-      const { coins, journal } = this.options
-      const sourceAddress = getAddress(request.sourceAddress).toLowerCase()
-      const destination = getAddress(request.destination).toLowerCase()
-      const data = (request.calldata ?? '0x').toLowerCase()
-      if (!/^0x(?:[0-9a-f]{2})*$/.test(data) || request.valueWei < 0n ||
-          (request.valueWei === 0n && data === '0x'))
-        throw new Error('Invalid legacy subaccount transaction')
-      const prior = await journal.refreshPreparation(prefix + request.operationId)
-      if (prior) {
-        this.validateLegacySubAccountReplay(request, prior, sourceAddress, destination, data)
-        if (this.getOperation(request.operationId)) this.restoreRow(prior)
-        return this.result(prior, null)
-      }
-      await this.recoverCancelledOperations(request.operationId)
-      const policy = this.options.policy()
-      const gasLimit = request.gasLimit ?? policy.paymentGasLimit(data, destination)
-      this.validatePolicy(policy, gasLimit, data)
-      const type = request.type ?? (request.maxFeePerGasWei !== undefined ||
-        request.maxPriorityFeePerGasWei !== undefined ? 2 : 0)
-      if (type === 0 && (request.maxFeePerGasWei !== undefined || request.maxPriorityFeePerGasWei !== undefined))
-        throw new Error('Legacy gas price conflicts with EIP-1559 fees')
-      if (type === 2 && request.gasPriceWei !== undefined)
-        throw new Error('EIP-1559 fees conflict with legacy gas price')
-      const gasPrice = request.gasPriceWei ?? policy.gasPriceWei
-      const maxFeePerGas = request.maxFeePerGasWei ?? policy.gasPriceWei
-      const priorityFee = request.maxPriorityFeePerGasWei ?? maxFeePerGas
-      const feeCap = type === 2 ? maxFeePerGas : gasPrice
-      if (gasLimit <= 0n || feeCap <= 0n || priorityFee < 0n || priorityFee > maxFeePerGas)
-        throw new Error('Invalid legacy subaccount fee')
-      const maximumFee = gasLimit * feeCap
-      if (request.maxFeeWei !== undefined && maximumFee > request.maxFeeWei)
-        throw new Error('Legacy subaccount fee exceeds authorized bound')
-      const beforeSelection = coins.all()
-      const selected = coins.reserveTransactionSetSources({
-        holder: request.operationId,
-        amountWei: request.valueWei,
-        feeWei: maximumFee,
-        head: policy.head,
-        sourceOrder: ['legacy-subaccount'],
-        maxCoins: 1,
-        canSelect: coin => coin.account === sourceAddress && journal.canSelect(coin.account, coin.nonce) &&
-          (this.options.canSelectCoin?.(coin) ?? true) && this.dependencyReady(coin, policy),
-      })
-      if (!selected || selected.length !== 1)
-        throw new EvmTransactionSetInsufficientFundsError()
-      const source = selected[0]!.coin
-      try {
-        if (request.nonce !== undefined && request.nonce !== source.nonce)
-          throw new Error('Requested nonce differs from the wallet subaccount nonce')
-        const tx = Transaction.from({
-          type,
-          chainId: BigInt(journal.binding.nativeChainId),
-          nonce: source.nonce,
-          to: destination,
-          value: request.valueWei,
-          data,
-          gasLimit,
-          ...(type === 2
-            ? { maxFeePerGas, maxPriorityFeePerGas: priorityFee }
-            : { gasPrice }),
+    return this.options.coins
+      .constructTransactionSetOnce(request.operationId, async () => {
+        const { coins, journal } = this.options
+        const sourceAddress = getAddress(request.sourceAddress).toLowerCase()
+        const destination = getAddress(request.destination).toLowerCase()
+        const data = (request.calldata ?? '0x').toLowerCase()
+        if (
+          !/^0x(?:[0-9a-f]{2})*$/.test(data) ||
+          request.valueWei < 0n ||
+          (request.valueWei === 0n && data === '0x')
+        )
+          throw new Error('Invalid legacy subaccount transaction')
+        const prior = await journal.refreshPreparation(
+          prefix + request.operationId,
+        )
+        if (prior) {
+          this.validateLegacySubAccountReplay(
+            request,
+            prior,
+            sourceAddress,
+            destination,
+            data,
+          )
+          if (this.getOperation(request.operationId)) this.restoreRow(prior)
+          return this.result(prior, null)
+        }
+        await this.recoverCancelledOperations(request.operationId)
+        const policy = this.options.policy()
+        const gasLimit =
+          request.gasLimit ?? policy.paymentGasLimit(data, destination)
+        this.validatePolicy(policy, gasLimit, data)
+        const type =
+          request.type ??
+          (request.maxFeePerGasWei !== undefined ||
+          request.maxPriorityFeePerGasWei !== undefined
+            ? 2
+            : 0)
+        if (
+          type === 0 &&
+          (request.maxFeePerGasWei !== undefined ||
+            request.maxPriorityFeePerGasWei !== undefined)
+        )
+          throw new Error('Legacy gas price conflicts with EIP-1559 fees')
+        if (type === 2 && request.gasPriceWei !== undefined)
+          throw new Error('EIP-1559 fees conflict with legacy gas price')
+        const gasPrice = request.gasPriceWei ?? policy.gasPriceWei
+        const maxFeePerGas = request.maxFeePerGasWei ?? policy.gasPriceWei
+        const priorityFee = request.maxPriorityFeePerGasWei ?? maxFeePerGas
+        const feeCap = type === 2 ? maxFeePerGas : gasPrice
+        if (
+          gasLimit <= 0n ||
+          feeCap <= 0n ||
+          priorityFee < 0n ||
+          priorityFee > maxFeePerGas
+        )
+          throw new Error('Invalid legacy subaccount fee')
+        const maximumFee = gasLimit * feeCap
+        if (request.maxFeeWei !== undefined && maximumFee > request.maxFeeWei)
+          throw new Error('Legacy subaccount fee exceeds authorized bound')
+        const beforeSelection = coins.all()
+        const selected = coins.reserveTransactionSetSources({
+          holder: request.operationId,
+          amountWei: request.valueWei,
+          feeWei: maximumFee,
+          head: policy.head,
+          sourceOrder: ['legacy-subaccount'],
+          maxCoins: 1,
+          canSelect: coin =>
+            coin.account === sourceAddress &&
+            journal.canSelect(coin.account, coin.nonce) &&
+            (this.options.canSelectCoin?.(coin) ?? true) &&
+            this.dependencyReady(coin, policy),
         })
-        const member: EvmNativeMemberPlan = {
-          source: { kind: 'coin', address: source.account },
-          unsignedTransaction: tx.unsignedSerialized,
-          dependencies: [],
-          transactionSet: {
-            role: 'payment', logicalIndex: 0,
+        if (!selected || selected.length !== 1)
+          throw new EvmTransactionSetInsufficientFundsError()
+        const source = selected[0]!.coin
+        try {
+          if (request.nonce !== undefined && request.nonce !== source.nonce)
+            throw new Error(
+              'Requested nonce differs from the wallet subaccount nonce',
+            )
+          const tx = Transaction.from({
+            type,
+            chainId: BigInt(journal.binding.nativeChainId),
+            nonce: source.nonce,
+            to: destination,
+            value: request.valueWei,
+            data,
+            gasLimit,
+            ...(type === 2
+              ? { maxFeePerGas, maxPriorityFeePerGas: priorityFee }
+              : { gasPrice }),
+          })
+          const member: EvmNativeMemberPlan = {
+            source: { kind: 'coin', address: source.account },
+            unsignedTransaction: tx.unsignedSerialized,
+            dependencies: [],
+            transactionSet: {
+              role: 'payment',
+              logicalIndex: 0,
+              intendedValueWei: request.valueWei.toString(),
+              balanceBeforeWei: source.valueWei.toString(),
+              balanceAfterWei: (
+                source.valueWei -
+                request.valueWei -
+                maximumFee
+              ).toString(),
+              refundPending: true,
+            },
+          }
+          tx.signature = new SigningKey(source.privateKey).sign(tx.unsignedHash)
+          const stage: EvmTransactionSetStage = {
+            startIndex: 0,
+            memberCount: 1,
             intendedValueWei: request.valueWei.toString(),
-            balanceBeforeWei: source.valueWei.toString(),
-            balanceAfterWei: (source.valueWei - request.valueWei - maximumFee).toString(),
-            refundPending: true,
-          },
+            calldata: data,
+            destinations: [destination],
+            legacy: true,
+            ...(request.maxFeeWei === undefined
+              ? {}
+              : { maxFeeWei: request.maxFeeWei.toString() }),
+          }
+          const row = await journal.prepare(
+            {
+              kind: 'transaction-set',
+              preparationId: prefix + request.operationId,
+              recipient: destination,
+              intendedValueWei: request.valueWei.toString(),
+              transactionSetStages: [stage],
+              members: [member],
+            },
+            [tx.serialized],
+          )
+          this.restoreRow(row)
+          await coins.checkpointTransactionSetReservations(request.operationId)
+          return this.result(row, null)
+        } catch (error) {
+          const retained = await journal
+            .refreshPreparation(prefix + request.operationId)
+            .catch(() => undefined)
+          if (retained) this.restoreRow(retained)
+          else
+            coins.abandonTransactionSetSources(
+              request.operationId,
+              [source],
+              beforeSelection,
+            )
+          throw error
         }
-        tx.signature = new SigningKey(source.privateKey).sign(tx.unsignedHash)
-        const stage: EvmTransactionSetStage = {
-          startIndex: 0, memberCount: 1, intendedValueWei: request.valueWei.toString(),
-          calldata: data, destinations: [destination], legacy: true,
-          ...(request.maxFeeWei === undefined ? {} : { maxFeeWei: request.maxFeeWei.toString() }),
-        }
-        const row = await journal.prepare({
-          kind: 'transaction-set', preparationId: prefix + request.operationId,
-          recipient: destination, intendedValueWei: request.valueWei.toString(),
-          transactionSetStages: [stage], members: [member],
-        }, [tx.serialized])
-        this.restoreRow(row)
-        await coins.checkpointTransactionSetReservations(request.operationId)
-        return this.result(row, null)
-      } catch (error) {
-        const retained = await journal.refreshPreparation(prefix + request.operationId).catch(() => undefined)
-        if (retained) this.restoreRow(retained)
-        else coins.abandonTransactionSetSources(request.operationId, [source], beforeSelection)
-        throw error
-      }
-    }).then(async result => {
-      const row = await this.readOperation(request.operationId)
-      if (!row) throw new Error('Missing durable legacy subaccount operation')
-      this.validateLegacySubAccountReplay(request, row,
-        getAddress(request.sourceAddress).toLowerCase(),
-        getAddress(request.destination).toLowerCase(),
-        (request.calldata ?? '0x').toLowerCase())
-      return result
-    })
+      })
+      .then(async result => {
+        const row = await this.readOperation(request.operationId)
+        if (!row) throw new Error('Missing durable legacy subaccount operation')
+        this.validateLegacySubAccountReplay(
+          request,
+          row,
+          getAddress(request.sourceAddress).toLowerCase(),
+          getAddress(request.destination).toLowerCase(),
+          (request.calldata ?? '0x').toLowerCase(),
+        )
+        return result
+      })
   }
 
-  private validateLegacySubAccountReplay(request: ConstructLegacySubAccountRequest,
-    row: EvmNativeOperation, source: string, destination: string, data: string): void {
+  private validateLegacySubAccountReplay(
+    request: ConstructLegacySubAccountRequest,
+    row: EvmNativeOperation,
+    source: string,
+    destination: string,
+    data: string,
+  ): void {
     const member = row.members[0]
-    if (row.cancelled || row.kind !== 'transaction-set' || row.members.length !== 1 ||
-        member?.transactionSet?.role !== 'payment' || member.source.address !== source ||
-        !member.signed || !row.transactionSetStages?.[0]?.legacy ||
-        row.intendedValueWei !== request.valueWei.toString())
-      throw new Error('Legacy subaccount operation ID conflicts with original intent')
+    if (
+      row.cancelled ||
+      row.kind !== 'transaction-set' ||
+      row.members.length !== 1 ||
+      member?.transactionSet?.role !== 'payment' ||
+      member.source.address !== source ||
+      !member.signed ||
+      !row.transactionSetStages?.[0]?.legacy ||
+      row.intendedValueWei !== request.valueWei.toString()
+    )
+      throw new Error(
+        'Legacy subaccount operation ID conflicts with original intent',
+      )
     const tx = Transaction.from(member.unsignedTransaction)
-    if (tx.to?.toLowerCase() !== destination || tx.data !== data ||
-        (request.nonce !== undefined && tx.nonce !== request.nonce) ||
-        (request.gasLimit !== undefined && tx.gasLimit !== request.gasLimit) ||
-        (request.type !== undefined && tx.type !== request.type) ||
-        (request.gasPriceWei !== undefined && tx.gasPrice !== request.gasPriceWei) ||
-        (request.maxFeePerGasWei !== undefined && tx.maxFeePerGas !== request.maxFeePerGasWei) ||
-        (request.maxPriorityFeePerGasWei !== undefined && tx.maxPriorityFeePerGas !== request.maxPriorityFeePerGasWei) ||
-        (request.maxFeeWei !== undefined && BigInt(row.maximumFeeWei) > request.maxFeeWei))
-      throw new Error('Legacy subaccount operation ID conflicts with original intent')
+    if (
+      tx.to?.toLowerCase() !== destination ||
+      tx.data !== data ||
+      (request.nonce !== undefined && tx.nonce !== request.nonce) ||
+      (request.gasLimit !== undefined && tx.gasLimit !== request.gasLimit) ||
+      (request.type !== undefined && tx.type !== request.type) ||
+      (request.gasPriceWei !== undefined &&
+        tx.gasPrice !== request.gasPriceWei) ||
+      (request.maxFeePerGasWei !== undefined &&
+        tx.maxFeePerGas !== request.maxFeePerGasWei) ||
+      (request.maxPriorityFeePerGasWei !== undefined &&
+        tx.maxPriorityFeePerGas !== request.maxPriorityFeePerGasWei) ||
+      (request.maxFeeWei !== undefined &&
+        BigInt(row.maximumFeeWei) > request.maxFeeWei)
+    )
+      throw new Error(
+        'Legacy subaccount operation ID conflicts with original intent',
+      )
   }
 
-  private buildOnce(request: ConstructEvmTransactionSetRequest, stageId?: string, legacy = false): Promise<PreparedEvmTransactionSet> {
-    const suppliedKdf = request.kdf, destinations = new Map<number, string>()
-    request = { ...request, kdf: index => {
-      const known = destinations.get(index)
-      if (known !== undefined) return known
-      const destination = suppliedKdf(index)
-      destinations.set(index, destination)
-      return destination
-    } }
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(request.operationId)) return Promise.reject(new Error('Invalid transaction-set operation ID'))
-    return this.options.coins.constructTransactionSetOnce(request.operationId,
-      () => this.construct(request, stageId, legacy), stageId).then(async result => {
+  private buildOnce(
+    request: ConstructEvmTransactionSetRequest,
+    stageId?: string,
+    legacy = false,
+  ): Promise<PreparedEvmTransactionSet> {
+    const suppliedKdf = request.kdf,
+      destinations = new Map<number, string>()
+    request = {
+      ...request,
+      kdf: index => {
+        const known = destinations.get(index)
+        if (known !== undefined) return known
+        const destination = suppliedKdf(index)
+        destinations.set(index, destination)
+        return destination
+      },
+    }
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(request.operationId))
+      return Promise.reject(new Error('Invalid transaction-set operation ID'))
+    return this.options.coins
+      .constructTransactionSetOnce(
+        request.operationId,
+        () => this.construct(request, stageId, legacy),
+        stageId,
+      )
+      .then(async result => {
         const row = await this.readOperation(request.operationId)
         if (!row) throw new Error('Missing durable transaction set')
         this.validateReplay(request, row, stageId, legacy)
@@ -927,22 +1426,49 @@ export class EvmTransactionSetPreparer {
       })
   }
 
-  private validateReplay(request: ConstructEvmTransactionSetRequest, row: EvmNativeOperation, stageId?: string, legacy = false): void {
-    const stage = row.transactionSetStages?.find(item => item.stageId === stageId)
-    const members = row.members.filter(member => member.transactionSet?.stageId === stageId)
-    const payments = members.filter(member => member.transactionSet!.role === 'payment')
-    if (row.cancelled || !payments.length ||
-        (stage?.intendedValueWei ?? row.intendedValueWei) !== request.amountWei.toString() ||
-        (stage?.minimumPaymentWei ?? '0') !== (request.minimumPaymentWei ?? 0n).toString() ||
-        (stage?.reserveForContinuationWei ?? '0') !== (request.reserveForContinuationWei ?? 0n).toString() ||
-        (stage !== undefined && Boolean(stage.legacy) !== legacy) ||
-        (request.maxPaymentParts !== undefined && payments.length > request.maxPaymentParts) ||
-        payments.some(member => {
-          const tx = Transaction.from(member.unsignedTransaction)
-          return tx.data !== (request.calldata ?? '0x').toLowerCase() ||
-            tx.to!.toLowerCase() !== getAddress(request.kdf(member.transactionSet!.logicalIndex)).toLowerCase()
-        }) || (request.maxFeeWei !== undefined && BigInt(row.maximumFeeWei) > request.maxFeeWei))
-      throw new Error('Transaction-set operation ID conflicts with original intent')
+  private validateReplay(
+    request: ConstructEvmTransactionSetRequest,
+    row: EvmNativeOperation,
+    stageId?: string,
+    legacy = false,
+  ): void {
+    const stage = row.transactionSetStages?.find(
+      item => item.stageId === stageId,
+    )
+    const members = row.members.filter(
+      member => member.transactionSet?.stageId === stageId,
+    )
+    const payments = members.filter(
+      member => member.transactionSet!.role === 'payment',
+    )
+    if (
+      row.cancelled ||
+      !payments.length ||
+      (stage?.intendedValueWei ?? row.intendedValueWei) !==
+        request.amountWei.toString() ||
+      (stage?.minimumPaymentWei ?? '0') !==
+        (request.minimumPaymentWei ?? 0n).toString() ||
+      (stage?.reserveForContinuationWei ?? '0') !==
+        (request.reserveForContinuationWei ?? 0n).toString() ||
+      (stage !== undefined && Boolean(stage.legacy) !== legacy) ||
+      (request.maxPaymentParts !== undefined &&
+        payments.length > request.maxPaymentParts) ||
+      payments.some(member => {
+        const tx = Transaction.from(member.unsignedTransaction)
+        return (
+          tx.data !== (request.calldata ?? '0x').toLowerCase() ||
+          tx.to!.toLowerCase() !==
+            getAddress(
+              request.kdf(member.transactionSet!.logicalIndex),
+            ).toLowerCase()
+        )
+      }) ||
+      (request.maxFeeWei !== undefined &&
+        BigInt(row.maximumFeeWei) > request.maxFeeWei)
+    )
+      throw new Error(
+        'Transaction-set operation ID conflicts with original intent',
+      )
   }
 
   /** The set's own change a later stage may be paid from. A move that comes after a payment of
@@ -952,30 +1478,66 @@ export class EvmTransactionSetPreparer {
   private privateOutputs(row: EvmNativeOperation): EvmListCoin[] {
     const sources = new Set(row.members.map(member => member.source.address))
     return row.members.flatMap(member => {
-      const meta = member.transactionSet!, tx = Transaction.from(member.unsignedTransaction)
+      const meta = member.transactionSet!,
+        tx = Transaction.from(member.unsignedTransaction)
       if (meta.role !== 'change' || sources.has(tx.to!.toLowerCase())) return []
       if (behindPayment(row.members, member)) return []
       const key = this.options.deriveChange(meta.changeIndex!)
-      if (key.account.toLowerCase() !== tx.to!.toLowerCase()) throw new Error('Private change ownership mismatch')
-      return [{ account: key.account.toLowerCase(), privateKey: key.privateKey, origin: 'change' as const,
-        changeIndex: meta.changeIndex!, nonce: 0, valueWei: tx.value, state: 'unspent' as const,
-        holder: row.preparationId!.slice(prefix.length), after: { account: member.source.address, nonce: tx.nonce } }]
+      if (key.account.toLowerCase() !== tx.to!.toLowerCase())
+        throw new Error('Private change ownership mismatch')
+      return [
+        {
+          account: key.account.toLowerCase(),
+          privateKey: key.privateKey,
+          origin: 'change' as const,
+          changeIndex: meta.changeIndex!,
+          nonce: 0,
+          valueWei: tx.value,
+          state: 'unspent' as const,
+          holder: row.preparationId!.slice(prefix.length),
+          after: { account: member.source.address, nonce: tx.nonce },
+        },
+      ]
     })
   }
 
-  private async construct(request: ConstructEvmTransactionSetRequest, stageId?: string, legacy = false): Promise<PreparedEvmTransactionSet> {
+  private async construct(
+    request: ConstructEvmTransactionSetRequest,
+    stageId?: string,
+    legacy = false,
+  ): Promise<PreparedEvmTransactionSet> {
     const { journal, coins } = this.options
-    const existing = await journal.refreshPreparation(prefix + request.operationId)
-    if (existing && (stageId === undefined || existing.transactionSetStages?.some(stage => stage.stageId === stageId))) {
+    const existing = await journal.refreshPreparation(
+      prefix + request.operationId,
+    )
+    if (
+      existing &&
+      (stageId === undefined ||
+        existing.transactionSetStages?.some(stage => stage.stageId === stageId))
+    ) {
       this.validateReplay(request, existing, stageId, legacy)
-      if (existing.members.some(member => !member.signed)) throw new Error('Incomplete transaction-set journal record')
+      if (existing.members.some(member => !member.signed))
+        throw new Error('Incomplete transaction-set journal record')
       // History is evidence of the original operation, never a construction inventory.
       if (this.getOperation(request.operationId)) this.restoreRow(existing)
       return this.result(existing, stageId)
     }
-    if (stageId !== undefined && (!existing || !existing.transactionSetStages || existing.cancelled || existing.submissionAuthorized || existing.members.some(member => member.exposed || nativeMemberSuperseded(member) || !['unknown', 'missing'].includes(member.observation.state))))
+    if (
+      stageId !== undefined &&
+      (!existing ||
+        !existing.transactionSetStages ||
+        existing.cancelled ||
+        existing.submissionAuthorized ||
+        existing.members.some(
+          member =>
+            member.exposed ||
+            nativeMemberSuperseded(member) ||
+            !['unknown', 'missing'].includes(member.observation.state),
+        ))
+    )
       throw new Error('Cannot append to an exposed or unavailable operation')
-    const data = request.calldata ?? '0x', reserve = request.reserveForContinuationWei ?? 0n
+    const data = request.calldata ?? '0x',
+      reserve = request.reserveForContinuationWei ?? 0n
     const minimum = request.minimumPaymentWei ?? 0n
     this.validateRequest(request)
     // This operation has been proved non-cancelled before taking any other cancelled
@@ -983,18 +1545,38 @@ export class EvmTransactionSetPreparer {
     await this.recoverCancelledOperations(request.operationId)
     const admittedInput = await journal.captureInputSelection?.()
     const policy = this.options.policy()
-    const rules = this.selectionRules(request, policy, legacy, existing, admittedInput)
+    const rules = this.selectionRules(
+      request,
+      policy,
+      legacy,
+      existing,
+      admittedInput,
+    )
     const { context, eligible, capacityWei, selection } = rules
-    const select = (fanIn: boolean, continuation?: { deficit: bigint; maxCoins: number }, oneSource = false) =>
-      coins.reserveTransactionSetSources(selection(fanIn, continuation, oneSource))
+    const select = (
+      fanIn: boolean,
+      continuation?: { deficit: bigint; maxCoins: number },
+      oneSource = false,
+    ) =>
+      coins.reserveTransactionSetSources(
+        selection(fanIn, continuation, oneSource),
+      )
     // The fee the user authorized bounds the whole operation, every stage included. Payments
     // are what the authorization is for; fresh change is optional. Change outputs are only
     // planned while their fees fit under what the payments leave of the bound, and a residual
     // that does not get them stays with its sender on the account's next nonce.
-    const bound = [request.maxFeeWei, ...(existing?.transactionSetStages ?? []).map(stage =>
-      stage.maxFeeWei === undefined ? undefined : BigInt(stage.maxFeeWei))]
-      .reduce<bigint | undefined>((least, value) =>
-        value === undefined || (least !== undefined && least <= value) ? least : value, undefined)
+    const bound = [
+      request.maxFeeWei,
+      ...(existing?.transactionSetStages ?? []).map(stage =>
+        stage.maxFeeWei === undefined ? undefined : BigInt(stage.maxFeeWei),
+      ),
+    ].reduce<bigint | undefined>(
+      (least, value) =>
+        value === undefined || (least !== undefined && least <= value)
+          ? least
+          : value,
+      undefined,
+    )
     const changeFee = policy.changeGasLimit * policy.gasPriceWei
     // A one-transfer continuation: the reserve is kept as one fresh account of exactly
     // `reserve` (its own transfer, `changeFee`), and the bound holds the continuation's fee.
@@ -1005,68 +1587,143 @@ export class EvmTransactionSetPreparer {
       const tx = Transaction.from(unsigned)
       return tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!)
     }
-    const committed = (existing?.members ?? []).reduce((sum, member) => sum + memberFee(member.unsignedTransaction), 0n)
+    const committed = (existing?.members ?? []).reduce(
+      (sum, member) => sum + memberFee(member.unsignedTransaction),
+      0n,
+    )
     // Every stage signs at least its first payment. When that alone does not fit under what the
     // bound leaves, no coins could make the stage fit: it is refused for the fee before any coin
     // is chosen, whatever the wallet holds (a stamp whose reviewed fee no longer covers its
     // transfer is a fee to review again, not missing funds).
-    if (bound !== undefined && committed + context(0).gas * policy.gasPriceWei + heldForContinuation > bound)
-      throw new EvmTransactionSetFeeExceededError(committed + context(0).gas * policy.gasPriceWei + heldForContinuation)
+    if (
+      bound !== undefined &&
+      committed + context(0).gas * policy.gasPriceWei + heldForContinuation >
+        bound
+    )
+      throw new EvmTransactionSetFeeExceededError(
+        committed + context(0).gas * policy.gasPriceWei + heldForContinuation,
+      )
     const beforeSelection = coins.all()
     // The continuation an earlier stage kept a reserve for pays from one source when one covers
     // it: the transfer it was reserved and bounded for, not one more for each smaller output.
-    const reservedFor = stageId !== undefined &&
-      existing?.transactionSetStages?.some(stage => stage.reserveForContinuationWei !== undefined) === true
-    let parts = (reservedFor ? select(false, undefined, true) : undefined) ?? select(false), fanIn = false
-    if (!parts && legacy) { parts = select(true); fanIn = true }
+    const reservedFor =
+      stageId !== undefined &&
+      existing?.transactionSetStages?.some(
+        stage => stage.reserveForContinuationWei !== undefined,
+      ) === true
+    let parts =
+        (reservedFor ? select(false, undefined, true) : undefined) ??
+        select(false),
+      fanIn = false
+    if (!parts && legacy) {
+      parts = select(true)
+      fanIn = true
+    }
     if (!parts) {
       this.options.assertFundingObserved?.()
-      const capacity = (coin: EvmListCoin) => capacityWei(false)(coin, context(0).gas * policy.gasPriceWei)
-      const later = this.spendableLater(policy, eligible, request.amountWei, capacity)
-      throw later !== undefined ? new EvmTransactionSetInsufficientFundsError(later)
-        : this.refusal(request.operationId, policy, eligible, request.amountWei, capacity)
+      const capacity = (coin: EvmListCoin) =>
+        capacityWei(false)(coin, context(0).gas * policy.gasPriceWei)
+      const later = this.spendableLater(
+        policy,
+        eligible,
+        request.amountWei,
+        capacity,
+      )
+      throw later !== undefined
+        ? new EvmTransactionSetInsufficientFundsError(later)
+        : this.refusal(
+            request.operationId,
+            policy,
+            eligible,
+            request.amountWei,
+            capacity,
+          )
     }
     let multipart: MultipartContinuation | undefined
     try {
       if (carve && !legacy) {
-        multipart = this.multipartContinuation(parts, request, policy, rules, carve)
+        multipart = this.multipartContinuation(
+          parts,
+          request,
+          policy,
+          rules,
+          carve,
+        )
         const paymentAccounts = new Set(parts.map(part => part.coin.account))
-        const extras = multipart.parts.filter(part => !paymentAccounts.has(part.coin.account))
+        const extras = multipart.parts.filter(
+          part => !paymentAccounts.has(part.coin.account),
+        )
         if (extras.length) {
           const accounts = new Set(extras.map(part => part.coin.account))
-          const selection = rules.selection(false, { deficit: extras.reduce((sum, part) =>
-            sum + part.coin.valueWei - changeFee, 0n), maxCoins: extras.length })
-          const reserved = coins.reserveTransactionSetSources({ ...selection,
-            canSelect: coin => accounts.has(coin.account) && (selection.canSelect?.(coin) ?? true) })
+          const selection = rules.selection(false, {
+            deficit: extras.reduce(
+              (sum, part) => sum + part.coin.valueWei - changeFee,
+              0n,
+            ),
+            maxCoins: extras.length,
+          })
+          const reserved = coins.reserveTransactionSetSources({
+            ...selection,
+            canSelect: coin =>
+              accounts.has(coin.account) &&
+              (selection.canSelect?.(coin) ?? true),
+          })
           if (!reserved) throw new EvmTransactionSetInsufficientFundsError()
-          parts.push(...reserved.map(part => ({ ...part, paymentValueWei: 0n })))
-          if (reserved.length !== extras.length) throw new EvmTransactionSetInsufficientFundsError()
+          parts.push(
+            ...reserved.map(part => ({ ...part, paymentValueWei: 0n })),
+          )
+          if (reserved.length !== extras.length)
+            throw new EvmTransactionSetInsufficientFundsError()
         }
-        heldForContinuation = multipart.feeWei + BigInt(multipart.reserves.size) * changeFee
+        heldForContinuation =
+          multipart.feeWei + BigInt(multipart.reserves.size) * changeFee
       }
     } catch (error) {
-      coins.abandonTransactionSetSources(request.operationId, parts.map(part => part.coin), beforeSelection)
+      coins.abandonTransactionSetSources(
+        request.operationId,
+        parts.map(part => part.coin),
+        beforeSelection,
+      )
       throw error
     }
     let members: LocalMember[]
     const yielder = createCooperativeBatchYielder()
     const carved: { member?: LocalMember } = {}
     const continuationMembers = new Set<LocalMember>()
-    const isCarrier = (member: LocalMember) => member === carved.member || continuationMembers.has(member)
+    const isCarrier = (member: LocalMember) =>
+      member === carved.member || continuationMembers.has(member)
     let changeBudget: bigint | undefined
     // The coin distribution's band: change only as far as the pool stays within it (the same
     // count the quote makes, `changeBand`).
     // A fan-in's sources all move whole into one coin, which pays: that coin is the one source.
-    const residuals = fanIn ? [BIG_RESIDUAL] : this.sourceResiduals(parts, request.amountWei, data, index => context(index).gas * policy.gasPriceWei)
+    const residuals = fanIn
+      ? [BIG_RESIDUAL]
+      : this.sourceResiduals(
+          parts,
+          request.amountWei,
+          data,
+          index => context(index).gas * policy.gasPriceWei,
+        )
     const band = this.changeBand(policy, parts, residuals)
     // A continuation not carved into its own account is carried by this set's change: the band
     // never takes that away (a send is never refused for it).
     const needsChange = reserve > 0n && !carve
-    const changeAllowance = (residual: bigint, atLeastOne = needsChange) => band.allowance(changeBudget === undefined ? policy.maxChangeOutputs
-      : Math.min(policy.maxChangeOutputs, Number(changeBudget / changeFee)), residual, atLeastOne)
+    const changeAllowance = (residual: bigint, atLeastOne = needsChange) =>
+      band.allowance(
+        changeBudget === undefined
+          ? policy.maxChangeOutputs
+          : Math.min(policy.maxChangeOutputs, Number(changeBudget / changeFee)),
+        residual,
+        atLeastOne,
+      )
     const spendChange = (planned: LocalMember[], residual: bigint) => {
-      band.planned(planned.filter(member =>
-        member.plan.transactionSet!.role === 'change' && !isCarrier(member)).length, residual)
+      band.planned(
+        planned.filter(
+          member =>
+            member.plan.transactionSet!.role === 'change' && !isCarrier(member),
+        ).length,
+        residual,
+      )
       if (changeBudget === undefined) return
       for (const member of planned)
         if (member.plan.transactionSet!.role === 'change' && !isCarrier(member))
@@ -1074,54 +1731,101 @@ export class EvmTransactionSetPreparer {
     }
     try {
       if (fanIn) {
-        members = await this.prepareFanIn(request, policy, context(0), parts, yielder, carve && { wei: carve.reserveWei, carved },
-          optionalChangeAllowance(changeAllowance(BIG_RESIDUAL), MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0),
-            parts.length + 1, 0, carve ? 1 : 0))
+        members = await this.prepareFanIn(
+          request,
+          policy,
+          context(0),
+          parts,
+          yielder,
+          carve && { wei: carve.reserveWei, carved },
+          optionalChangeAllowance(
+            changeAllowance(BIG_RESIDUAL),
+            MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0),
+            parts.length + 1,
+            0,
+            carve ? 1 : 0,
+          ),
+        )
         spendChange(members, BIG_RESIDUAL)
-      }
-      else {
-        let remaining = request.amountWei, paymentIndex = 0
+      } else {
+        let remaining = request.amountWei,
+          paymentIndex = 0
         const planned = parts.map(part => {
-          const payment = part.paymentValueWei < remaining ? part.paymentValueWei : remaining
+          const payment =
+            part.paymentValueWei < remaining ? part.paymentValueWei : remaining
           remaining -= payment
           // Only recipient-bearing sources execute calldata. A genuine zero-value
           // call executes once; additional inputs exist solely to fund private change.
-          const hasPayment = payment > 0n || (request.amountWei === 0n && paymentIndex === 0 && data !== '0x')
+          const hasPayment =
+            payment > 0n ||
+            (request.amountWei === 0n && paymentIndex === 0 && data !== '0x')
           const index = paymentIndex
           if (hasPayment) paymentIndex++
           return { part, payment, hasPayment, index }
         })
         if (bound !== undefined) {
-          const paymentFees = planned.reduce((sum, item) =>
-            item.hasPayment ? sum + context(item.index).gas * policy.gasPriceWei : sum, 0n)
+          const paymentFees = planned.reduce(
+            (sum, item) =>
+              item.hasPayment
+                ? sum + context(item.index).gas * policy.gasPriceWei
+                : sum,
+            0n,
+          )
           if (committed + paymentFees + heldForContinuation > bound)
-            throw new EvmTransactionSetFeeExceededError(committed + paymentFees + heldForContinuation)
+            throw new EvmTransactionSetFeeExceededError(
+              committed + paymentFees + heldForContinuation,
+            )
           changeBudget = bound - committed - paymentFees - heldForContinuation
         }
         members = []
         const paymentMembers = planned.filter(item => item.hasPayment).length
-        const memberBudget = MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0) - (multipart?.reserves.size ?? 0)
+        const memberBudget =
+          MAX_TRANSACTION_SET_MEMBERS -
+          (existing?.members.length ?? 0) -
+          (multipart?.reserves.size ?? 0)
         let changeMembers = 0
-        for (const [position, { part, payment, hasPayment, index }] of planned.entries()) {
+        for (const [
+          position,
+          { part, payment, hasPayment, index },
+        ] of planned.entries()) {
           const residual = residuals[position]!
           const carrier: { member?: LocalMember } = {}
           const carrierWei = multipart?.reserves.get(part.coin.account)
           const source = await this.prepareSource(
             hasPayment ? request : { ...request, calldata: undefined },
-            policy, context(hasPayment ? index : 0),
-            { ...part, paymentValueWei: payment }, index, yielder,
-            multipart && !hasPayment ? 0 : optionalChangeAllowance(changeAllowance(residual), memberBudget,
-              paymentMembers, changeMembers, multipart ? multipart.reserves.size - continuationMembers.size
-                : carve && !carved.member ? 1 : 0),
-            carrierWei !== undefined ? { wei: carrierWei, carved: carrier }
-              : !multipart && carve && !carved.member ? { wei: carve.reserveWei, carved } : undefined,
+            policy,
+            context(hasPayment ? index : 0),
+            { ...part, paymentValueWei: payment },
+            index,
+            yielder,
+            multipart && !hasPayment
+              ? 0
+              : optionalChangeAllowance(
+                  changeAllowance(residual),
+                  memberBudget,
+                  paymentMembers,
+                  changeMembers,
+                  multipart
+                    ? multipart.reserves.size - continuationMembers.size
+                    : carve && !carved.member
+                      ? 1
+                      : 0,
+                ),
+            carrierWei !== undefined
+              ? { wei: carrierWei, carved: carrier }
+              : !multipart && carve && !carved.member
+                ? { wei: carve.reserveWei, carved }
+                : undefined,
             multipart !== undefined,
           )
           if (carrierWei !== undefined) {
-            if (!carrier.member) throw new EvmTransactionSetInsufficientFundsError()
+            if (!carrier.member)
+              throw new EvmTransactionSetInsufficientFundsError()
             continuationMembers.add(carrier.member)
           }
-          changeMembers += source.filter(member => member.plan.transactionSet!.role === 'change').length
+          changeMembers += source.filter(
+            member => member.plan.transactionSet!.role === 'change',
+          ).length
           spendChange(source, residual)
           members.push(...source)
         }
@@ -1131,111 +1835,261 @@ export class EvmTransactionSetPreparer {
       // Keep the completed source plans and add change-only sources for any shortfall;
       // never replace their destinations or expose a partly constructed operation.
       // Only change a later stage can be paid from counts (see `privateOutputs`).
-      const privateValue = () => members.reduce((sum, member) =>
-        member.plan.transactionSet!.role === 'change' &&
-        !behindPayment(members.map(item => item.plan), member.plan)
-          ? sum + Transaction.from(member.raw).value : sum, 0n)
+      const privateValue = () =>
+        members.reduce(
+          (sum, member) =>
+            member.plan.transactionSet!.role === 'change' &&
+            !behindPayment(
+              members.map(item => item.plan),
+              member.plan,
+            )
+              ? sum + Transaction.from(member.raw).value
+              : sum,
+          0n,
+        )
       if (!multipart && carve && !carved.member) {
         // No payment source had the reserve left over: one other coin that holds it moves it
         // to its fresh account (selection: the first that covers it alone). What that coin
         // holds beyond it is change under the bound, or stays with it on its next nonce.
-        const remainingMembers = MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0) - members.length
-        if (remainingMembers < 1) throw new Error('Insufficient private change for continuation')
-        const additional = select(false, { deficit: carve.reserveWei, maxCoins: 1 })
+        const remainingMembers =
+          MAX_TRANSACTION_SET_MEMBERS -
+          (existing?.members.length ?? 0) -
+          members.length
+        if (remainingMembers < 1)
+          throw new Error('Insufficient private change for continuation')
+        const additional = select(false, {
+          deficit: carve.reserveWei,
+          maxCoins: 1,
+        })
         if (!additional) {
           this.options.assertFundingObserved?.()
-          throw this.refusal(request.operationId, policy, eligible, carve.reserveWei,
-            coin => capacityWei(false, true)(coin, policy.changeGasLimit * policy.gasPriceWei))
+          throw this.refusal(
+            request.operationId,
+            policy,
+            eligible,
+            carve.reserveWei,
+            coin =>
+              capacityWei(false, true)(
+                coin,
+                policy.changeGasLimit * policy.gasPriceWei,
+              ),
+          )
         }
         parts.push(...additional)
         const extraResidual = additional[0]!.coin.valueWei
         band.addSource(extraResidual)
         const source = await this.prepareSource(
-          { ...request, calldata: undefined }, policy, context(0),
-          { ...additional[0]!, paymentValueWei: 0n }, 0, yielder,
-          optionalChangeAllowance(changeAllowance(extraResidual), remainingMembers, 0, 0, 1),
+          { ...request, calldata: undefined },
+          policy,
+          context(0),
+          { ...additional[0]!, paymentValueWei: 0n },
+          0,
+          yielder,
+          optionalChangeAllowance(
+            changeAllowance(extraResidual),
+            remainingMembers,
+            0,
+            0,
+            1,
+          ),
           { wei: carve.reserveWei, carved },
         )
-        if (!carved.member) throw new Error('Insufficient private change for continuation')
+        if (!carved.member)
+          throw new Error('Insufficient private change for continuation')
         spendChange(source, extraResidual)
         members.push(...source)
       }
       while (privateValue() < (multipart?.reserveWei ?? reserve)) {
-        const remainingMembers = MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0) - members.length
-        const maxCoins = Math.min(remainingMembers, (request.maxPaymentParts ?? MAX_TRANSACTION_SET_MEMBERS) - parts.length)
-        if (maxCoins <= 0) throw new Error('Insufficient private change for continuation')
+        const remainingMembers =
+          MAX_TRANSACTION_SET_MEMBERS -
+          (existing?.members.length ?? 0) -
+          members.length
+        const maxCoins = Math.min(
+          remainingMembers,
+          (request.maxPaymentParts ?? MAX_TRANSACTION_SET_MEMBERS) -
+            parts.length,
+        )
+        if (maxCoins <= 0)
+          throw new Error('Insufficient private change for continuation')
         // A change-only source moves value by change alone: with no change fee left under the
         // bound there is nothing it may sign.
-        if (changeAllowance(BIG_RESIDUAL, true) < 1) throw new EvmTransactionSetFeeExceededError(bound! - changeBudget! + changeFee)
+        if (changeAllowance(BIG_RESIDUAL, true) < 1)
+          throw new EvmTransactionSetFeeExceededError(
+            bound! - changeBudget! + changeFee,
+          )
         const deficit = reserve - privateValue()
         const additional = select(false, { deficit, maxCoins })
         if (!additional) {
           this.options.assertFundingObserved?.()
-          throw this.refusal(request.operationId, policy, eligible, deficit,
-            coin => capacityWei(false, true)(coin, policy.changeGasLimit * policy.gasPriceWei))
+          throw this.refusal(
+            request.operationId,
+            policy,
+            eligible,
+            deficit,
+            coin =>
+              capacityWei(false, true)(
+                coin,
+                policy.changeGasLimit * policy.gasPriceWei,
+              ),
+          )
         }
         parts.push(...additional)
         for (const [position, part] of additional.entries()) {
           const residual = part.coin.valueWei
           band.addSource(residual)
-          if (changeAllowance(residual, true) < 1) throw new EvmTransactionSetFeeExceededError(bound! - changeBudget! + changeFee)
+          if (changeAllowance(residual, true) < 1)
+            throw new EvmTransactionSetFeeExceededError(
+              bound! - changeBudget! + changeFee,
+            )
           const source = await this.prepareSource(
-            { ...request, calldata: undefined }, policy, context(0),
-            { ...part, paymentValueWei: 0n }, 0, yielder,
-            optionalChangeAllowance(changeAllowance(residual, true), MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0),
-              0, members.length, additional.length - position - 1),
+            { ...request, calldata: undefined },
+            policy,
+            context(0),
+            { ...part, paymentValueWei: 0n },
+            0,
+            yielder,
+            optionalChangeAllowance(
+              changeAllowance(residual, true),
+              MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0),
+              0,
+              members.length,
+              additional.length - position - 1,
+            ),
           )
           spendChange(source, residual)
           members.push(...source)
         }
       }
       const offset = existing?.members.length ?? 0
-      const all = [...(existing?.members.map(member => ({ plan: member })) ?? []), ...members]
-      const previous = new Map<string, number>(), incoming = new Map<string, number[]>()
+      const all = [
+        ...(existing?.members.map(member => ({ plan: member })) ?? []),
+        ...members,
+      ]
+      const previous = new Map<string, number>(),
+        incoming = new Map<string, number[]>()
       all.forEach((member, index) => {
-        const meta = member.plan.transactionSet!, tx = Transaction.from(member.plan.unsignedTransaction)
+        const meta = member.plan.transactionSet!,
+          tx = Transaction.from(member.plan.unsignedTransaction)
         if (index >= offset) {
-          const prior = previous.get(member.plan.source.address), funding = incoming.get(member.plan.source.address)
-          member.plan.dependencies = prior !== undefined ? [prior] : funding ?? []
-          if (prior === undefined && funding) meta.fundingWaitBlocks = fundsSettleBlocks(policy.spendRule?.waitBlocks)
+          const prior = previous.get(member.plan.source.address),
+            funding = incoming.get(member.plan.source.address)
+          member.plan.dependencies =
+            prior !== undefined ? [prior] : (funding ?? [])
+          if (prior === undefined && funding)
+            meta.fundingWaitBlocks = fundsSettleBlocks(
+              policy.spendRule?.waitBlocks,
+            )
           if (stageId !== undefined) meta.stageId = stageId
         }
         previous.set(member.plan.source.address, index)
-        if (meta.role !== 'payment') incoming.set(tx.to!.toLowerCase(), [...(incoming.get(tx.to!.toLowerCase()) ?? []), index])
+        if (meta.role !== 'payment')
+          incoming.set(tx.to!.toLowerCase(), [
+            ...(incoming.get(tx.to!.toLowerCase()) ?? []),
+            index,
+          ])
       })
-      const totalFee = all.reduce((sum, member) => { const tx = Transaction.from(member.plan.unsignedTransaction); return sum + tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!) }, 0n)
+      const totalFee = all.reduce((sum, member) => {
+        const tx = Transaction.from(member.plan.unsignedTransaction)
+        return sum + tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!)
+      }, 0n)
       // The continuation's own transfer is counted too: it is paid under this same bound.
-      const authorizedFee = totalFee + (multipart?.feeWei ?? carve?.feeWei ?? 0n)
-      if ((request.maxFeeWei !== undefined && authorizedFee > request.maxFeeWei) || existing?.transactionSetStages?.some(stage => stage.maxFeeWei !== undefined && authorizedFee > BigInt(stage.maxFeeWei))) throw new EvmTransactionSetFeeExceededError(authorizedFee)
-      if (all.length + (multipart?.reserves.size ?? 0) > MAX_TRANSACTION_SET_MEMBERS) throw new Error('Transaction-set exceeds member capacity')
-      if (privateValue() < (multipart?.reserveWei ?? reserve)) throw new Error('Insufficient private change for continuation')
+      const authorizedFee =
+        totalFee + (multipart?.feeWei ?? carve?.feeWei ?? 0n)
+      if (
+        (request.maxFeeWei !== undefined &&
+          authorizedFee > request.maxFeeWei) ||
+        existing?.transactionSetStages?.some(
+          stage =>
+            stage.maxFeeWei !== undefined &&
+            authorizedFee > BigInt(stage.maxFeeWei),
+        )
+      )
+        throw new EvmTransactionSetFeeExceededError(authorizedFee)
+      if (
+        all.length + (multipart?.reserves.size ?? 0) >
+        MAX_TRANSACTION_SET_MEMBERS
+      )
+        throw new Error('Transaction-set exceeds member capacity')
+      if (privateValue() < (multipart?.reserveWei ?? reserve))
+        throw new Error('Insufficient private change for continuation')
     } catch (error) {
-      coins.abandonTransactionSetSources(request.operationId, parts.map(part => part.coin), beforeSelection)
+      coins.abandonTransactionSetSources(
+        request.operationId,
+        parts.map(part => part.coin),
+        beforeSelection,
+      )
       throw error
     }
-    const payments = members.filter(member => member.plan.transactionSet!.role === 'payment').sort((a,b) => a.plan.transactionSet!.logicalIndex - b.plan.transactionSet!.logicalIndex)
+    const payments = members
+      .filter(member => member.plan.transactionSet!.role === 'payment')
+      .sort(
+        (a, b) =>
+          a.plan.transactionSet!.logicalIndex -
+          b.plan.transactionSet!.logicalIndex,
+      )
     const stage: EvmTransactionSetStage = {
-      ...(stageId === undefined ? {} : { stageId }), startIndex: existing?.members.length ?? 0, memberCount: members.length,
-      intendedValueWei: request.amountWei.toString(), calldata: data.toLowerCase(), destinations: payments.map(member => Transaction.from(member.raw).to!.toLowerCase()),
-      ...(request.maxFeeWei === undefined ? {} : { maxFeeWei: request.maxFeeWei.toString() }),
-      ...(request.minimumPaymentWei === undefined ? {} : { minimumPaymentWei: minimum.toString() }),
-      ...(request.reserveForContinuationWei === undefined ? {} : { reserveForContinuationWei: reserve.toString() }),
+      ...(stageId === undefined ? {} : { stageId }),
+      startIndex: existing?.members.length ?? 0,
+      memberCount: members.length,
+      intendedValueWei: request.amountWei.toString(),
+      calldata: data.toLowerCase(),
+      destinations: payments.map(member =>
+        Transaction.from(member.raw).to!.toLowerCase(),
+      ),
+      ...(request.maxFeeWei === undefined
+        ? {}
+        : { maxFeeWei: request.maxFeeWei.toString() }),
+      ...(request.minimumPaymentWei === undefined
+        ? {}
+        : { minimumPaymentWei: minimum.toString() }),
+      ...(request.reserveForContinuationWei === undefined
+        ? {}
+        : { reserveForContinuationWei: reserve.toString() }),
       ...(legacy ? { legacy: true } : {}),
     }
     let row: EvmNativeOperation
     try {
-      row = existing ? await journal.appendTransactionSet(existing.operationId, stage, members.map(member => member.plan), members.map(member => member.raw)) : await journal.prepare({
-      kind: 'transaction-set', preparationId: prefix + request.operationId, recipient: stage.destinations[0]!, intendedValueWei: request.amountWei.toString(),
-      transactionSetStages: [stage], members: members.map(member => member.plan),
-    }, members.map(member => member.raw))
+      row = existing
+        ? await journal.appendTransactionSet(
+            existing.operationId,
+            stage,
+            members.map(member => member.plan),
+            members.map(member => member.raw),
+          )
+        : await journal.prepare(
+            {
+              kind: 'transaction-set',
+              preparationId: prefix + request.operationId,
+              recipient: stage.destinations[0]!,
+              intendedValueWei: request.amountWei.toString(),
+              transactionSetStages: [stage],
+              members: members.map(member => member.plan),
+            },
+            members.map(member => member.raw),
+          )
     } catch (error) {
       let authority: EvmNativeOperation | undefined
-      try { authority = await journal.refreshPreparation(prefix + request.operationId) }
-      catch { throw error } // Uncertain writes keep every reservation fenced until reopen.
-      if (authority && (stageId === undefined || authority.transactionSetStages?.some(stage => stage.stageId === stageId))) {
+      try {
+        authority = await journal.refreshPreparation(
+          prefix + request.operationId,
+        )
+      } catch {
+        throw error
+      } // Uncertain writes keep every reservation fenced until reopen.
+      if (
+        authority &&
+        (stageId === undefined ||
+          authority.transactionSetStages?.some(
+            stage => stage.stageId === stageId,
+          ))
+      ) {
         if (this.getOperation(request.operationId)) this.restoreRow(authority) // Commit-then-throw: the original durable signed bytes win.
       } else
-        coins.abandonTransactionSetSources(request.operationId, parts.map(part => part.coin), beforeSelection)
+        coins.abandonTransactionSetSources(
+          request.operationId,
+          parts.map(part => part.coin),
+          beforeSelection,
+        )
       throw error
     }
     this.restoreRow(row)
@@ -1245,52 +2099,98 @@ export class EvmTransactionSetPreparer {
 
   /** Captured continuation amount/fee allocation. Normal construction plans independent
    * carriers; explicit legacy construction retains its one-transfer carve. */
-  private continuationCarve(request: Pick<ConstructEvmTransactionSetRequest, 'reserveForContinuationWei' | 'continuationFeeWei'>):
-    { reserveWei: bigint; feeWei: bigint } | undefined {
+  private continuationCarve(
+    request: Pick<
+      ConstructEvmTransactionSetRequest,
+      'reserveForContinuationWei' | 'continuationFeeWei'
+    >,
+  ): { reserveWei: bigint; feeWei: bigint } | undefined {
     const reserve = request.reserveForContinuationWei ?? 0n
     if (request.continuationFeeWei === undefined) return undefined
-    if (reserve <= 0n || request.continuationFeeWei < 0n || request.continuationFeeWei >= reserve)
+    if (
+      reserve <= 0n ||
+      request.continuationFeeWei < 0n ||
+      request.continuationFeeWei >= reserve
+    )
       throw new Error('Invalid transaction-set continuation')
     return { reserveWei: reserve, feeWei: request.continuationFeeWei }
   }
 
   /** Plan fee-bearing private carriers from the same eligible pool as the payment. No keys,
    * destinations, reservations or signatures are created here. The signed graph owns replay. */
-  private multipartContinuation(parts: readonly CoinPart[], request: ConstructEvmTransactionSetRequest,
-    policy: EvmTransactionSetPolicy, rules: ReturnType<EvmTransactionSetPreparer['selectionRules']>,
-    continuation: { reserveWei: bigint; feeWei: bigint }): MultipartContinuation {
+  private multipartContinuation(
+    parts: readonly CoinPart[],
+    request: ConstructEvmTransactionSetRequest,
+    policy: EvmTransactionSetPolicy,
+    rules: ReturnType<EvmTransactionSetPreparer['selectionRules']>,
+    continuation: { reserveWei: bigint; feeWei: bigint },
+  ): MultipartContinuation {
     const amount = continuation.reserveWei - continuation.feeWei
     const moveFee = policy.changeGasLimit * policy.gasPriceWei
     const paymentFee = policy.paymentGasLimit('0x') * policy.gasPriceWei
-    const floor = request.minimumPaymentWei !== undefined && request.minimumPaymentWei > policy.dustWei
-      ? request.minimumPaymentWei : policy.dustWei
+    const floor =
+      request.minimumPaymentWei !== undefined &&
+      request.minimumPaymentWei > policy.dustWei
+        ? request.minimumPaymentWei
+        : policy.dustWei
     // The continuation has its own captured recipient floor at append. A smaller total can
     // still be kept as one carrier (as before); it must never be fragmented below this band.
     const minimum = amount < floor ? amount : floor
-    const residuals = this.sourceResiduals(parts, request.amountWei, request.calldata ?? '0x',
-      index => rules.context(index).gas * policy.gasPriceWei)
+    const residuals = this.sourceResiduals(
+      parts,
+      request.amountWei,
+      request.calldata ?? '0x',
+      index => rules.context(index).gas * policy.gasPriceWei,
+    )
     const used = new Set(parts.map(part => part.coin.account))
-    const selection = rules.selection(false, { deficit: amount, maxCoins: rules.remainingMemberBudget })
+    const selection = rules.selection(false, {
+      deficit: amount,
+      maxCoins: rules.remainingMemberBudget,
+    })
     const candidates = [
-      ...parts.map((part, index) => ({ coin: part.coin, residual: residuals[index]! })),
-      ...this.options.coins.transactionSetCandidates(selection).filter(coin => !used.has(coin.account))
+      ...parts.map((part, index) => ({
+        coin: part.coin,
+        residual: residuals[index]!,
+      })),
+      ...this.options.coins
+        .transactionSetCandidates(selection)
+        .filter(coin => !used.has(coin.account))
         .map(coin => ({ coin, residual: coin.valueWei })),
     ].filter(item => rules.capacityWei(false, true)(item.coin, moveFee) > 0n)
-    const paymentMembers = parts.filter(part => part.paymentValueWei > 0n).length || 1
-    const maxParts = Math.min(Math.floor((rules.remainingMemberBudget - paymentMembers) / 2),
-      minimum > 0n ? Number(amount / minimum) : rules.remainingMemberBudget)
+    const paymentMembers =
+      parts.filter(part => part.paymentValueWei > 0n).length || 1
+    const maxParts = Math.min(
+      Math.floor((rules.remainingMemberBudget - paymentMembers) / 2),
+      minimum > 0n ? Number(amount / minimum) : rules.remainingMemberBudget,
+    )
     if (maxParts < 1) throw new EvmTransactionSetInsufficientFundsError()
     let selected: ReturnType<typeof selectStampAccounts>
     try {
-      selected = selectStampAccounts({ amountWei: amount, desiredMinimumTransactions: 1, maxTransactions: maxParts,
-        accounts: candidates.map((item, index) => ({ index, address: item.coin.account,
-          capacityWei: item.residual - moveFee - paymentFee })).filter(item => item.capacityWei >= minimum) })
-    } catch { throw new EvmTransactionSetInsufficientFundsError() }
+      selected = selectStampAccounts({
+        amountWei: amount,
+        desiredMinimumTransactions: 1,
+        maxTransactions: maxParts,
+        accounts: candidates
+          .map((item, index) => ({
+            index,
+            address: item.coin.account,
+            capacityWei: item.residual - moveFee - paymentFee,
+          }))
+          .filter(item => item.capacityWei >= minimum),
+      })
+    } catch {
+      throw new EvmTransactionSetInsufficientFundsError()
+    }
     const last = selected.at(-1)!
     if (last.paymentValueWei < minimum) {
       let deficit = minimum - last.paymentValueWei
-      for (let index = selected.length - 2; index >= 0 && deficit > 0n; index--) {
-        const prior = selected[index]!, surplus = prior.paymentValueWei - minimum
+      for (
+        let index = selected.length - 2;
+        index >= 0 && deficit > 0n;
+        index--
+      ) {
+        const prior = selected[index]!,
+          surplus = prior.paymentValueWei - minimum
         const moved = surplus < deficit ? surplus : deficit
         prior.paymentValueWei -= moved
         deficit -= moved
@@ -1298,19 +2198,37 @@ export class EvmTransactionSetPreparer {
       if (deficit > 0n) throw new EvmTransactionSetInsufficientFundsError()
       last.paymentValueWei = minimum
     }
-    const reserves = new Map(selected.map(part => [part.address, part.paymentValueWei + paymentFee]))
-    const extra = selected.filter(part => !used.has(part.address)).map(part =>
-      ({ coin: candidates[part.index]!.coin, paymentValueWei: 0n }))
-    return { parts: [...parts, ...extra], reserves, feeWei: BigInt(selected.length) * paymentFee,
-      reserveWei: amount + BigInt(selected.length) * paymentFee }
+    const reserves = new Map(
+      selected.map(part => [part.address, part.paymentValueWei + paymentFee]),
+    )
+    const extra = selected
+      .filter(part => !used.has(part.address))
+      .map(part => ({
+        coin: candidates[part.index]!.coin,
+        paymentValueWei: 0n,
+      }))
+    return {
+      parts: [...parts, ...extra],
+      reserves,
+      feeWei: BigInt(selected.length) * paymentFee,
+      reserveWei: amount + BigInt(selected.length) * paymentFee,
+    }
   }
 
   private validateRequest(request: ConstructEvmTransactionSetRequest): void {
-    const data = request.calldata ?? '0x', reserve = request.reserveForContinuationWei ?? 0n
+    const data = request.calldata ?? '0x',
+      reserve = request.reserveForContinuationWei ?? 0n
     const minimum = request.minimumPaymentWei ?? 0n
-    if (minimum < 0n || request.amountWei < minimum) throw new Error('Invalid transaction-set minimum payment')
-    if (!/^0x(?:[0-9a-fA-F]{2})*$/.test(data) || request.amountWei < 0n || reserve < 0n ||
-        request.amountWei + reserve >= 1n << 256n || (request.amountWei === 0n && data === '0x')) throw new Error('Invalid transaction-set payment')
+    if (minimum < 0n || request.amountWei < minimum)
+      throw new Error('Invalid transaction-set minimum payment')
+    if (
+      !/^0x(?:[0-9a-fA-F]{2})*$/.test(data) ||
+      request.amountWei < 0n ||
+      reserve < 0n ||
+      request.amountWei + reserve >= 1n << 256n ||
+      (request.amountWei === 0n && data === '0x')
+    )
+      throw new Error('Invalid transaction-set payment')
   }
 
   /** The rules one transaction set selects its coins by. Construction reserves with them and a
@@ -1323,52 +2241,104 @@ export class EvmTransactionSetPreparer {
     admittedInput: ((source: string, nonce: number) => boolean) | undefined,
   ) {
     const { journal } = this.options
-    const data = request.calldata ?? '0x', reserve = request.reserveForContinuationWei ?? 0n
+    const data = request.calldata ?? '0x',
+      reserve = request.reserveForContinuationWei ?? 0n
     const minimum = request.minimumPaymentWei ?? 0n
     const contexts = new Map<number, PaymentContext>()
     const context = (index: number): PaymentContext => {
       const known = contexts.get(index)
       if (known) return known
-      const destination = getAddress(request.kdf(index)).toLowerCase(), gas = policy.paymentGasLimit(data, destination)
+      const destination = getAddress(request.kdf(index)).toLowerCase(),
+        gas = policy.paymentGasLimit(data, destination)
       this.validatePolicy(policy, gas, data)
-      const feeIsExact = typeof policy.paymentFeeIsExact === 'function' ? policy.paymentFeeIsExact(destination, data) : policy.paymentFeeIsExact
-      if (typeof feeIsExact !== 'boolean') throw new Error('Invalid reviewed fee semantics')
-      const value = { destination, gas, feeIsExact }; contexts.set(index, value); return value
+      const feeIsExact =
+        typeof policy.paymentFeeIsExact === 'function'
+          ? policy.paymentFeeIsExact(destination, data)
+          : policy.paymentFeeIsExact
+      if (typeof feeIsExact !== 'boolean')
+        throw new Error('Invalid reviewed fee semantics')
+      const value = { destination, gas, feeIsExact }
+      contexts.set(index, value)
+      return value
     }
     context(0)
-    const remainingMemberBudget = MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0)
-    const only = request.sourceAccounts === undefined ? undefined
-      : new Set(request.sourceAccounts.map(account => getAddress(account).toLowerCase()))
-    const excluded = new Set((request.excludedSourceAccounts ?? []).map(account => getAddress(account).toLowerCase()))
+    const remainingMemberBudget =
+      MAX_TRANSACTION_SET_MEMBERS - (existing?.members.length ?? 0)
+    const only =
+      request.sourceAccounts === undefined
+        ? undefined
+        : new Set(
+            request.sourceAccounts.map(account =>
+              getAddress(account).toLowerCase(),
+            ),
+          )
+    const excluded = new Set(
+      (request.excludedSourceAccounts ?? []).map(account =>
+        getAddress(account).toLowerCase(),
+      ),
+    )
     const eligible = (coin: EvmListCoin) =>
-      (only === undefined || only.has(coin.account)) && !excluded.has(coin.account) &&
+      (only === undefined || only.has(coin.account)) &&
+      !excluded.has(coin.account) &&
       (admittedInput?.(coin.account, coin.nonce) ?? true) &&
       journal.canSelect(coin.account, coin.nonce) &&
       (this.options.canSelectCoin?.(coin) ?? true) &&
       this.dependencyReady(coin, policy)
     // The chain's spend rule (Monad: an account that sent within `waitBlocks` blocks may not go
     // below `belowWei`) decides how much of a coin one more transaction may move.
-    const capacityWei = (fanIn: boolean, continuation?: unknown) => (coin: EvmListCoin, fee: bigint) => {
-      const capacity = coin.valueWei - fee, rule = policy.spendRule
-      if (continuation && capacity < policy.dustWei) return 0n
-      if (!rule?.waitBlocks || coin.nonce === 0 || (coin.lastSpentInBlock !== undefined && policy.head >= coin.lastSpentInBlock + rule.waitBlocks)) return capacity
-      // Fan-in and change-only continuation move the complete source; partial capacity is insufficient.
-      if (fanIn || continuation) return 0n
-      return capacity > rule.belowWei ? capacity - rule.belowWei : 0n
-    }
-    const carveFee = request.continuationFeeWei === undefined ? 0n : policy.changeGasLimit * policy.gasPriceWei
-    const selection = (fanIn: boolean, continuation?: { deficit: bigint; maxCoins: number }, oneSource = false): TransactionSetSelection => ({
-      holder: request.operationId, ownedCandidates: existing ? this.privateOutputs(existing) : undefined,
+    const capacityWei =
+      (fanIn: boolean, continuation?: unknown) =>
+      (coin: EvmListCoin, fee: bigint) => {
+        const capacity = coin.valueWei - fee,
+          rule = policy.spendRule
+        if (continuation && capacity < policy.dustWei) return 0n
+        if (
+          !rule?.waitBlocks ||
+          coin.nonce === 0 ||
+          (coin.lastSpentInBlock !== undefined &&
+            policy.head >= coin.lastSpentInBlock + rule.waitBlocks)
+        )
+          return capacity
+        // Fan-in and change-only continuation move the complete source; partial capacity is insufficient.
+        if (fanIn || continuation) return 0n
+        return capacity > rule.belowWei ? capacity - rule.belowWei : 0n
+      }
+    const carveFee =
+      request.continuationFeeWei === undefined
+        ? 0n
+        : policy.changeGasLimit * policy.gasPriceWei
+    const selection = (
+      fanIn: boolean,
+      continuation?: { deficit: bigint; maxCoins: number },
+      oneSource = false,
+    ): TransactionSetSelection => ({
+      holder: request.operationId,
+      ownedCandidates: existing ? this.privateOutputs(existing) : undefined,
       // Independent selection funds recipients only. Actual private change determines the
       // later continuation deficit; reserve-only inputs use full-source eligibility there.
-      amountWei: continuation?.deficit ?? (request.amountWei + (fanIn ? reserve + carveFee + context(0).gas * policy.gasPriceWei : 0n)),
+      amountWei:
+        continuation?.deficit ??
+        request.amountWei +
+          (fanIn
+            ? reserve + carveFee + context(0).gas * policy.gasPriceWei
+            : 0n),
       minimumPaymentWei: fanIn || continuation ? undefined : minimum,
-      feeWei: index => (fanIn || continuation ? policy.changeGasLimit : context(index).gas) * policy.gasPriceWei,
-      head: policy.head, sourceOrder: policy.sourceOrder,
+      feeWei: index =>
+        (fanIn || continuation ? policy.changeGasLimit : context(index).gas) *
+        policy.gasPriceWei,
+      head: policy.head,
+      sourceOrder: policy.sourceOrder,
       // Every selected source requires at least one member. Fan-in also needs its
       // final recipient transaction; actual change members are checked after planning.
-      maxCoins: Math.min(remainingMemberBudget - (fanIn ? 1 : 0),
-        oneSource ? 1 : continuation?.maxCoins ?? (legacy && !fanIn ? 1 : request.maxPaymentParts ?? remainingMemberBudget)),
+      maxCoins: Math.min(
+        remainingMemberBudget - (fanIn ? 1 : 0),
+        oneSource
+          ? 1
+          : (continuation?.maxCoins ??
+              (legacy && !fanIn
+                ? 1
+                : (request.maxPaymentParts ?? remainingMemberBudget))),
+      ),
       canSelect: eligible,
       capacityWei: capacityWei(fanIn, continuation),
     })
@@ -1379,23 +2349,39 @@ export class EvmTransactionSetPreparer {
    * with these residuals: the pool coins outside them are what the set's change is counted
    * against. Construction and quotes count the same way, so a quote is the construction's
    * decision. */
-  private changeBand(policy: EvmTransactionSetPolicy, parts: readonly CoinPart[], residualsWei: readonly bigint[]): EvmChangeBand {
+  private changeBand(
+    policy: EvmTransactionSetPolicy,
+    parts: readonly CoinPart[],
+    residualsWei: readonly bigint[],
+  ): EvmChangeBand {
     const distribution = policy.coinDistribution
-    if (distribution === undefined) return new EvmChangeBand(undefined, 0, residualsWei)
+    if (distribution === undefined)
+      return new EvmChangeBand(undefined, 0, residualsWei)
     const excluded = new Set(parts.map(part => part.coin.account))
-    return new EvmChangeBand(distribution,
-      countPoolCoins(this.options.coins.liveUnspent(), distribution, excluded), residualsWei)
+    return new EvmChangeBand(
+      distribution,
+      countPoolCoins(this.options.coins.liveUnspent(), distribution, excluded),
+      residualsWei,
+    )
   }
 
   /** What each source holds beyond its share of `amountWei` and that payment's fee, the shares
    * split as construction splits them (each pays up to its `paymentValueWei`, in order). */
-  private sourceResiduals(parts: readonly CoinPart[], amountWei: bigint, data: string,
-    paymentFee: (paymentIndex: number) => bigint): bigint[] {
-    let remaining = amountWei, paymentIndex = 0
+  private sourceResiduals(
+    parts: readonly CoinPart[],
+    amountWei: bigint,
+    data: string,
+    paymentFee: (paymentIndex: number) => bigint,
+  ): bigint[] {
+    let remaining = amountWei,
+      paymentIndex = 0
     return parts.map(part => {
-      const payment = part.paymentValueWei < remaining ? part.paymentValueWei : remaining
+      const payment =
+        part.paymentValueWei < remaining ? part.paymentValueWei : remaining
       remaining -= payment
-      const hasPayment = payment > 0n || (amountWei === 0n && paymentIndex === 0 && data !== '0x')
+      const hasPayment =
+        payment > 0n ||
+        (amountWei === 0n && paymentIndex === 0 && data !== '0x')
       const fee = hasPayment ? paymentFee(paymentIndex++) : 0n
       return part.coin.valueWei - payment - fee
     })
@@ -1404,8 +2390,12 @@ export class EvmTransactionSetPreparer {
   /** The fresh change outputs a source's residual is split into (none when the radix split
    * cannot carry it: the residual then stays with the sender on the account's next nonce).
    * How many there are depends only on the residual and the payment, never on the entropy. */
-  private changeOutputs(policy: EvmTransactionSetPolicy, remainder: bigint, recipientAmountWei: bigint,
-    maxOutputs = policy.maxChangeOutputs): bigint[] {
+  private changeOutputs(
+    policy: EvmTransactionSetPolicy,
+    remainder: bigint,
+    recipientAmountWei: bigint,
+    maxOutputs = policy.maxChangeOutputs,
+  ): bigint[] {
     const changeFee = policy.changeGasLimit * policy.gasPriceWei
     if (remainder < policy.dustWei + changeFee || maxOutputs < 1) return []
     try {
@@ -1453,19 +2443,32 @@ export class EvmTransactionSetPreparer {
     const changeFee = policy.changeGasLimit * policy.gasPriceWei
     if (request.continuation && request.amountWei === undefined)
       throw new Error('A continuation is quoted only with its amount')
-    const continuation = request.continuation === undefined ? {} : {
-      reserveForContinuationWei: request.continuation.reserveWei,
-      continuationFeeWei: request.continuation.feeWei,
-    }
+    const continuation =
+      request.continuation === undefined
+        ? {}
+        : {
+            reserveForContinuationWei: request.continuation.reserveWei,
+            continuationFeeWei: request.continuation.feeWei,
+          }
     const carve = this.continuationCarve(continuation)
     const rulesFor = (amountWei: bigint) => {
       const quoteRequest: ConstructEvmTransactionSetRequest = {
-        operationId: 'quote', amountWei, kdf: () => destination,
-        ...(request.excludedSourceAccounts ? { excludedSourceAccounts: request.excludedSourceAccounts } : {}),
+        operationId: 'quote',
+        amountWei,
+        kdf: () => destination,
+        ...(request.excludedSourceAccounts
+          ? { excludedSourceAccounts: request.excludedSourceAccounts }
+          : {}),
         ...(request.amountWei === undefined ? {} : continuation),
       }
       this.validateRequest(quoteRequest)
-      return this.selectionRules(quoteRequest, policy, true, undefined, admittedInput)
+      return this.selectionRules(
+        quoteRequest,
+        policy,
+        true,
+        undefined,
+        admittedInput,
+      )
     }
     const insufficient = (): never => {
       this.options.assertFundingObserved?.()
@@ -1473,7 +2476,8 @@ export class EvmTransactionSetPreparer {
     }
     let amountWei = request.amountWei
     if (amountWei === undefined) {
-      const rules = rulesFor(1n), paymentFee = rules.context(0).gas * policy.gasPriceWei
+      const rules = rulesFor(1n),
+        paymentFee = rules.context(0).gas * policy.gasPriceWei
       const candidates = coins.transactionSetCandidates(rules.selection(true))
       // One coin pays the recipient itself: what the best one can move after its fee.
       const single = candidates.reduce((best, coin) => {
@@ -1483,35 +2487,80 @@ export class EvmTransactionSetPreparer {
       }, 0n)
       // Or every coin moves to one fresh account, which pays the recipient: what they hold less
       // a transfer fee each, and the payment's own fee. Selection walks them in this order.
-      const fanIn = candidates
-        .filter(coin => coin.valueWei >= changeFee && rules.capacityWei(true)(coin, changeFee) > 0n)
-        .slice(0, rules.remainingMemberBudget - 1)
-        .reduce((sum, coin) => sum + rules.capacityWei(true)(coin, changeFee), 0n) - paymentFee
+      const fanIn =
+        candidates
+          .filter(
+            coin =>
+              coin.valueWei >= changeFee &&
+              rules.capacityWei(true)(coin, changeFee) > 0n,
+          )
+          .slice(0, rules.remainingMemberBudget - 1)
+          .reduce(
+            (sum, coin) => sum + rules.capacityWei(true)(coin, changeFee),
+            0n,
+          ) - paymentFee
       amountWei = single > fanIn ? single : fanIn
       if (amountWei <= 0n) insufficient()
     }
     const rules = rulesFor(amountWei!)
     const paymentFee = rules.context(0).gas * policy.gasPriceWei
     const single = coins.planTransactionSetSources(rules.selection(false))
-    if (single) return { amountWei: amountWei!, ...this.continuedFee(single, amountWei!, undefined, policy, rules, carve) }
+    if (single)
+      return {
+        amountWei: amountWei!,
+        ...this.continuedFee(
+          single,
+          amountWei!,
+          undefined,
+          policy,
+          rules,
+          carve,
+        ),
+      }
     const parts = coins.planTransactionSetSources(rules.selection(true))
     if (!parts) {
       this.options.assertFundingObserved?.()
-      throw this.refusal(undefined, policy, rules.eligible, amountWei!,
-        coin => rules.capacityWei(false)(coin, paymentFee))
+      throw this.refusal(undefined, policy, rules.eligible, amountWei!, coin =>
+        rules.capacityWei(false)(coin, paymentFee),
+      )
     }
-    const balance = parts.reduce((sum, part) => sum + part.coin.valueWei - changeFee, 0n)
+    const balance = parts.reduce(
+      (sum, part) => sum + part.coin.valueWei - changeFee,
+      0n,
+    )
     const kept = carve ? carve.reserveWei + changeFee : 0n
-    const allowance = optionalChangeAllowance(this.changeBand(policy, parts, [BIG_RESIDUAL]).allowance(policy.maxChangeOutputs, BIG_RESIDUAL),
-      rules.remainingMemberBudget, parts.length + 1, 0, carve ? 1 : 0)
-    const outputs = this.changeOutputs(policy, balance - amountWei! - paymentFee - kept, amountWei!,
-      carve ? Math.min(allowance, policy.maxChangeOutputs - 1) : allowance)
-    if (parts.length + 1 + outputs.length + (carve ? 1 : 0) > rules.remainingMemberBudget)
+    const allowance = optionalChangeAllowance(
+      this.changeBand(policy, parts, [BIG_RESIDUAL]).allowance(
+        policy.maxChangeOutputs,
+        BIG_RESIDUAL,
+      ),
+      rules.remainingMemberBudget,
+      parts.length + 1,
+      0,
+      carve ? 1 : 0,
+    )
+    const outputs = this.changeOutputs(
+      policy,
+      balance - amountWei! - paymentFee - kept,
+      amountWei!,
+      carve ? Math.min(allowance, policy.maxChangeOutputs - 1) : allowance,
+    )
+    if (
+      parts.length + 1 + outputs.length + (carve ? 1 : 0) >
+      rules.remainingMemberBudget
+    )
       throw new Error('Transaction-set exceeds member capacity')
     const consolidationFeeWei = BigInt(parts.length) * changeFee
     const changeFeeWei = BigInt(outputs.length + (carve ? 1 : 0)) * changeFee
-    return { amountWei: amountWei!, inputCount: parts.length, consolidationFeeWei, deliveryFeeWei: paymentFee,
-      changeFeeWei, feeWei: consolidationFeeWei + paymentFee + changeFeeWei + (carve?.feeWei ?? 0n) }
+    return {
+      amountWei: amountWei!,
+      inputCount: parts.length,
+      consolidationFeeWei,
+      deliveryFeeWei: paymentFee,
+      changeFeeWei,
+      feeWei:
+        consolidationFeeWei + paymentFee + changeFeeWei + (carve?.feeWei ?? 0n),
+    }
   }
 
   /**
@@ -1527,17 +2576,27 @@ export class EvmTransactionSetPreparer {
   async quoteSweepTransactionSet(request: {
     destination: string
     sourceAccounts: readonly string[]
-  }): Promise<EvmTransactionSetQuote & { readonly sourceAccounts: readonly string[] }> {
+  }): Promise<
+    EvmTransactionSetQuote & { readonly sourceAccounts: readonly string[] }
+  > {
     const { journal, coins } = this.options
     const destination = getAddress(request.destination).toLowerCase()
     const admittedInput = await journal.captureInputSelection?.()
     const policy = this.options.policy()
     const quoteRequest: ConstructEvmTransactionSetRequest = {
-      operationId: 'quote', amountWei: 1n, kdf: () => destination,
+      operationId: 'quote',
+      amountWei: 1n,
+      kdf: () => destination,
       sourceAccounts: request.sourceAccounts,
     }
     this.validateRequest(quoteRequest)
-    const rules = this.selectionRules(quoteRequest, policy, false, undefined, admittedInput)
+    const rules = this.selectionRules(
+      quoteRequest,
+      policy,
+      false,
+      undefined,
+      admittedInput,
+    )
     const fee = rules.context(0).gas * policy.gasPriceWei
     const seen = new Set<string>()
     const moved: { account: string; value: bigint }[] = []
@@ -1557,8 +2616,12 @@ export class EvmTransactionSetPreparer {
     const feeWei = BigInt(moved.length) * fee
     return {
       amountWei: moved.reduce((sum, coin) => sum + coin.value, 0n),
-      inputCount: moved.length, consolidationFeeWei: 0n, deliveryFeeWei: feeWei,
-      changeFeeWei: 0n, feeWei, sourceAccounts: moved.map(coin => coin.account),
+      inputCount: moved.length,
+      consolidationFeeWei: 0n,
+      deliveryFeeWei: feeWei,
+      changeFeeWei: 0n,
+      feeWei,
+      sourceAccounts: moved.map(coin => coin.account),
     }
   }
 
@@ -1571,57 +2634,143 @@ export class EvmTransactionSetPreparer {
    * and aggregate actual fees are kept as independent construction keeps them: construction under
    * `maxFeeWei: feeWei` then makes the same decision.
    */
-  async quoteTransactionSet(request: Pick<ConstructEvmTransactionSetRequest, 'amountWei' | 'kdf' | 'calldata' | 'maxPaymentParts' | 'minimumPaymentWei' | 'reserveForContinuationWei' | 'continuationFeeWei'>): Promise<EvmTransactionSetQuote> {
+  async quoteTransactionSet(
+    request: Pick<
+      ConstructEvmTransactionSetRequest,
+      | 'amountWei'
+      | 'kdf'
+      | 'calldata'
+      | 'maxPaymentParts'
+      | 'minimumPaymentWei'
+      | 'reserveForContinuationWei'
+      | 'continuationFeeWei'
+    >,
+  ): Promise<EvmTransactionSetQuote> {
     const { journal, coins } = this.options
-    const quoteRequest: ConstructEvmTransactionSetRequest = { ...request, operationId: 'quote' }
+    const quoteRequest: ConstructEvmTransactionSetRequest = {
+      ...request,
+      operationId: 'quote',
+    }
     this.validateRequest(quoteRequest)
     const carve = this.continuationCarve(quoteRequest)
     if (!carve && (request.reserveForContinuationWei ?? 0n) > 0n)
-      throw new Error('Only a one-transfer continuation is quoted with its payment')
+      throw new Error(
+        'Only a one-transfer continuation is quoted with its payment',
+      )
     const admittedInput = await journal.captureInputSelection?.()
     const policy = this.options.policy()
-    const rules = this.selectionRules(quoteRequest, policy, false, undefined, admittedInput)
+    const rules = this.selectionRules(
+      quoteRequest,
+      policy,
+      false,
+      undefined,
+      admittedInput,
+    )
     const parts = coins.planTransactionSetSources(rules.selection(false))
     if (!parts) {
       this.options.assertFundingObserved?.()
-      throw this.refusal(undefined, policy, rules.eligible, request.amountWei,
-        coin => rules.capacityWei(false)(coin, rules.context(0).gas * policy.gasPriceWei))
+      throw this.refusal(
+        undefined,
+        policy,
+        rules.eligible,
+        request.amountWei,
+        coin =>
+          rules.capacityWei(false)(
+            coin,
+            rules.context(0).gas * policy.gasPriceWei,
+          ),
+      )
     }
-    return { amountWei: request.amountWei, ...(carve
-      ? this.multipartContinuedFee(parts, quoteRequest, policy, rules, carve)
-      : this.continuedFee(parts, request.amountWei, request.calldata, policy, rules, carve)) }
+    return {
+      amountWei: request.amountWei,
+      ...(carve
+        ? this.multipartContinuedFee(parts, quoteRequest, policy, rules, carve)
+        : this.continuedFee(
+            parts,
+            request.amountWei,
+            request.calldata,
+            policy,
+            rules,
+            carve,
+          )),
+    }
   }
 
-  private multipartContinuedFee(parts: readonly CoinPart[], request: ConstructEvmTransactionSetRequest,
-    policy: EvmTransactionSetPolicy, rules: ReturnType<EvmTransactionSetPreparer['selectionRules']>,
-    continuation: { reserveWei: bigint; feeWei: bigint }): Omit<EvmTransactionSetQuote, 'amountWei'> {
-    const plan = this.multipartContinuation(parts, request, policy, rules, continuation)
-    const residuals = this.sourceResiduals(plan.parts, request.amountWei, request.calldata ?? '0x',
-      index => rules.context(index).gas * policy.gasPriceWei)
+  private multipartContinuedFee(
+    parts: readonly CoinPart[],
+    request: ConstructEvmTransactionSetRequest,
+    policy: EvmTransactionSetPolicy,
+    rules: ReturnType<EvmTransactionSetPreparer['selectionRules']>,
+    continuation: { reserveWei: bigint; feeWei: bigint },
+  ): Omit<EvmTransactionSetQuote, 'amountWei'> {
+    const plan = this.multipartContinuation(
+      parts,
+      request,
+      policy,
+      rules,
+      continuation,
+    )
+    const residuals = this.sourceResiduals(
+      plan.parts,
+      request.amountWei,
+      request.calldata ?? '0x',
+      index => rules.context(index).gas * policy.gasPriceWei,
+    )
     const band = this.changeBand(policy, plan.parts, residuals)
     const changeFee = policy.changeGasLimit * policy.gasPriceWei
-    let remaining = request.amountWei, index = 0, deliveryFeeWei = 0n, changeMembers = 0, carriers = 0
-    const paymentMembers = parts.filter(part => part.paymentValueWei > 0n).length || 1
+    let remaining = request.amountWei,
+      index = 0,
+      deliveryFeeWei = 0n,
+      changeMembers = 0,
+      carriers = 0
+    const paymentMembers =
+      parts.filter(part => part.paymentValueWei > 0n).length || 1
     for (const [position, part] of plan.parts.entries()) {
-      const payment = part.paymentValueWei < remaining ? part.paymentValueWei : remaining
+      const payment =
+        part.paymentValueWei < remaining ? part.paymentValueWei : remaining
       remaining -= payment
-      const hasPayment = payment > 0n || (request.amountWei === 0n && index === 0 && request.calldata !== '0x')
-      if (hasPayment) deliveryFeeWei += rules.context(index++).gas * policy.gasPriceWei
+      const hasPayment =
+        payment > 0n ||
+        (request.amountWei === 0n && index === 0 && request.calldata !== '0x')
+      if (hasPayment)
+        deliveryFeeWei += rules.context(index++).gas * policy.gasPriceWei
       const carrier = plan.reserves.get(part.coin.account)
       const residual = residuals[position]!
-      const allowance = hasPayment ? optionalChangeAllowance(band.allowance(policy.maxChangeOutputs, residual),
-        rules.remainingMemberBudget - plan.reserves.size, paymentMembers, changeMembers, plan.reserves.size - carriers) : 0
-      const outputs = this.changeOutputs(policy, residual - (carrier === undefined ? 0n : carrier + changeFee),
-        hasPayment ? payment : request.amountWei, carrier === undefined ? allowance : Math.min(allowance, policy.maxChangeOutputs - 1)).length
+      const allowance = hasPayment
+        ? optionalChangeAllowance(
+            band.allowance(policy.maxChangeOutputs, residual),
+            rules.remainingMemberBudget - plan.reserves.size,
+            paymentMembers,
+            changeMembers,
+            plan.reserves.size - carriers,
+          )
+        : 0
+      const outputs = this.changeOutputs(
+        policy,
+        residual - (carrier === undefined ? 0n : carrier + changeFee),
+        hasPayment ? payment : request.amountWei,
+        carrier === undefined
+          ? allowance
+          : Math.min(allowance, policy.maxChangeOutputs - 1),
+      ).length
       changeMembers += outputs + (carrier === undefined ? 0 : 1)
       if (carrier !== undefined) carriers++
       band.planned(outputs, residual)
     }
-    if (paymentMembers + changeMembers + plan.reserves.size > rules.remainingMemberBudget)
+    if (
+      paymentMembers + changeMembers + plan.reserves.size >
+      rules.remainingMemberBudget
+    )
       throw new Error('Transaction-set exceeds member capacity')
     const changeFeeWei = BigInt(changeMembers) * changeFee
-    return { inputCount: plan.parts.length, consolidationFeeWei: 0n, deliveryFeeWei, changeFeeWei,
-      continuationFeeWei: plan.feeWei, feeWei: deliveryFeeWei + changeFeeWei + plan.feeWei }
+    return {
+      inputCount: plan.parts.length,
+      consolidationFeeWei: 0n,
+      deliveryFeeWei,
+      changeFeeWei,
+      continuationFeeWei: plan.feeWei,
+      feeWei: deliveryFeeWei + changeFeeWei + plan.feeWei,
+    }
   }
 
   /** The fee of paying `amountWei` from `parts` (`independentFee`) and, for a one-transfer
@@ -1629,101 +2778,264 @@ export class EvmTransactionSetPreparer {
    * whose residual holds it, else moved by one other coin that covers it alone (what that coin
    * holds beyond it split as change); and the continuation's own transfer. */
   private continuedFee(
-    parts: readonly CoinPart[], amountWei: bigint, calldata: string | undefined,
-    policy: EvmTransactionSetPolicy, rules: ReturnType<EvmTransactionSetPreparer['selectionRules']>,
+    parts: readonly CoinPart[],
+    amountWei: bigint,
+    calldata: string | undefined,
+    policy: EvmTransactionSetPolicy,
+    rules: ReturnType<EvmTransactionSetPreparer['selectionRules']>,
     carve: { reserveWei: bigint; feeWei: bigint } | undefined,
   ): Omit<EvmTransactionSetQuote, 'amountWei'> {
-    const band = this.changeBand(policy, parts, this.sourceResiduals(parts, amountWei, calldata ?? '0x',
-      index => rules.context(index).gas * policy.gasPriceWei))
-    const { carved, memberCount, ...fee } = this.independentFee(parts, amountWei, calldata, policy, rules.context, carve?.reserveWei, band)
+    const band = this.changeBand(
+      policy,
+      parts,
+      this.sourceResiduals(
+        parts,
+        amountWei,
+        calldata ?? '0x',
+        index => rules.context(index).gas * policy.gasPriceWei,
+      ),
+    )
+    const { carved, memberCount, ...fee } = this.independentFee(
+      parts,
+      amountWei,
+      calldata,
+      policy,
+      rules.context,
+      carve?.reserveWei,
+      band,
+    )
     if (!carve) return fee
     const changeFee = policy.changeGasLimit * policy.gasPriceWei
-    let changeFeeWei = fee.changeFeeWei, inputCount = fee.inputCount, totalMembers = memberCount
+    let changeFeeWei = fee.changeFeeWei,
+      inputCount = fee.inputCount,
+      totalMembers = memberCount
     if (!carved) {
       const taken = new Set(parts.map(part => part.coin.account))
-      const selection = rules.selection(false, { deficit: carve.reserveWei, maxCoins: 1 })
-      const extra = this.options.coins.planTransactionSetSources({ ...selection,
-        canSelect: coin => !taken.has(coin.account) && (selection.canSelect?.(coin) ?? true) })
+      const selection = rules.selection(false, {
+        deficit: carve.reserveWei,
+        maxCoins: 1,
+      })
+      const extra = this.options.coins.planTransactionSetSources({
+        ...selection,
+        canSelect: coin =>
+          !taken.has(coin.account) && (selection.canSelect?.(coin) ?? true),
+      })
       if (!extra) {
         this.options.assertFundingObserved?.()
         throw new EvmTransactionSetInsufficientFundsError()
       }
       band.addSource(extra[0]!.coin.valueWei)
-      const outputs = this.changeOutputs(policy, extra[0]!.coin.valueWei - carve.reserveWei - changeFee, amountWei,
-        optionalChangeAllowance(Math.min(band.allowance(policy.maxChangeOutputs, extra[0]!.coin.valueWei), policy.maxChangeOutputs - 1),
-          MAX_TRANSACTION_SET_MEMBERS, totalMembers, 0, 1))
+      const outputs = this.changeOutputs(
+        policy,
+        extra[0]!.coin.valueWei - carve.reserveWei - changeFee,
+        amountWei,
+        optionalChangeAllowance(
+          Math.min(
+            band.allowance(policy.maxChangeOutputs, extra[0]!.coin.valueWei),
+            policy.maxChangeOutputs - 1,
+          ),
+          MAX_TRANSACTION_SET_MEMBERS,
+          totalMembers,
+          0,
+          1,
+        ),
+      )
       changeFeeWei += BigInt(1 + outputs.length) * changeFee
       totalMembers += 1 + outputs.length
       inputCount++
     }
-    if (totalMembers > MAX_TRANSACTION_SET_MEMBERS) throw new Error('Transaction-set exceeds member capacity')
-    return { inputCount, consolidationFeeWei: fee.consolidationFeeWei, deliveryFeeWei: fee.deliveryFeeWei,
-      changeFeeWei, feeWei: fee.deliveryFeeWei + changeFeeWei + carve.feeWei }
+    if (totalMembers > MAX_TRANSACTION_SET_MEMBERS)
+      throw new Error('Transaction-set exceeds member capacity')
+    return {
+      inputCount,
+      consolidationFeeWei: fee.consolidationFeeWei,
+      deliveryFeeWei: fee.deliveryFeeWei,
+      changeFeeWei,
+      feeWei: fee.deliveryFeeWei + changeFeeWei + carve.feeWei,
+    }
   }
 
   /** The fee of paying `amountWei` from these sources, each paying its share directly, split
    * exactly as construction splits it (see `construct` and `prepareSource`). */
   private independentFee(
-    parts: readonly CoinPart[], amountWei: bigint, calldata: string | undefined,
-    policy: EvmTransactionSetPolicy, context: (index: number) => PaymentContext,
+    parts: readonly CoinPart[],
+    amountWei: bigint,
+    calldata: string | undefined,
+    policy: EvmTransactionSetPolicy,
+    context: (index: number) => PaymentContext,
     /** A one-transfer continuation's reserve, kept from the first residual that holds it and
      * its transfer, as `prepareSource` keeps it. */
     carveWei?: bigint,
     /** The coin distribution's band, as construction applies it. */
-    band: EvmChangeBand = this.changeBand(policy, parts, this.sourceResiduals(parts, amountWei, calldata ?? '0x',
-      index => context(index).gas * policy.gasPriceWei)),
-  ): Omit<EvmTransactionSetQuote, 'amountWei'> & { carved: boolean; memberCount: number } {
-    const data = calldata ?? '0x', changeFee = policy.changeGasLimit * policy.gasPriceWei
-    let remaining = amountWei, paymentIndex = 0, deliveryFeeWei = 0n, outputs = 0, carved = false
-    const paymentMembers = amountWei === 0n && data !== '0x' ? 1 : parts.filter(part => part.paymentValueWei > 0n).length
+    band: EvmChangeBand = this.changeBand(
+      policy,
+      parts,
+      this.sourceResiduals(
+        parts,
+        amountWei,
+        calldata ?? '0x',
+        index => context(index).gas * policy.gasPriceWei,
+      ),
+    ),
+  ): Omit<EvmTransactionSetQuote, 'amountWei'> & {
+    carved: boolean
+    memberCount: number
+  } {
+    const data = calldata ?? '0x',
+      changeFee = policy.changeGasLimit * policy.gasPriceWei
+    let remaining = amountWei,
+      paymentIndex = 0,
+      deliveryFeeWei = 0n,
+      outputs = 0,
+      carved = false
+    const paymentMembers =
+      amountWei === 0n && data !== '0x'
+        ? 1
+        : parts.filter(part => part.paymentValueWei > 0n).length
     for (const part of parts) {
-      const payment = part.paymentValueWei < remaining ? part.paymentValueWei : remaining
+      const payment =
+        part.paymentValueWei < remaining ? part.paymentValueWei : remaining
       remaining -= payment
-      const hasPayment = payment > 0n || (amountWei === 0n && paymentIndex === 0 && data !== '0x')
-      const fee = hasPayment ? context(paymentIndex).gas * policy.gasPriceWei : 0n
+      const hasPayment =
+        payment > 0n ||
+        (amountWei === 0n && paymentIndex === 0 && data !== '0x')
+      const fee = hasPayment
+        ? context(paymentIndex).gas * policy.gasPriceWei
+        : 0n
       let residual = part.coin.valueWei - payment - fee
       const before = residual
-      const allowance = optionalChangeAllowance(band.allowance(policy.maxChangeOutputs, before),
-        MAX_TRANSACTION_SET_MEMBERS, paymentMembers, outputs, carveWei !== undefined && !carved ? 1 : 0)
+      const allowance = optionalChangeAllowance(
+        band.allowance(policy.maxChangeOutputs, before),
+        MAX_TRANSACTION_SET_MEMBERS,
+        paymentMembers,
+        outputs,
+        carveWei !== undefined && !carved ? 1 : 0,
+      )
       let made: number
-      if (carveWei !== undefined && !carved && residual >= carveWei + changeFee) {
+      if (
+        carveWei !== undefined &&
+        !carved &&
+        residual >= carveWei + changeFee
+      ) {
         carved = true
         outputs++
         residual -= carveWei + changeFee
-        made = this.changeOutputs(policy, residual, hasPayment ? payment : amountWei, Math.min(allowance, policy.maxChangeOutputs - 1)).length
+        made = this.changeOutputs(
+          policy,
+          residual,
+          hasPayment ? payment : amountWei,
+          Math.min(allowance, policy.maxChangeOutputs - 1),
+        ).length
       } else
-        made = this.changeOutputs(policy, residual, hasPayment ? payment : amountWei, allowance).length
+        made = this.changeOutputs(
+          policy,
+          residual,
+          hasPayment ? payment : amountWei,
+          allowance,
+        ).length
       outputs += made
       band.planned(made, before)
       deliveryFeeWei += fee
       if (hasPayment) paymentIndex++
     }
-    const changeFeeWei = BigInt(outputs) * changeFee, memberCount = paymentMembers + outputs
-    if (memberCount > MAX_TRANSACTION_SET_MEMBERS) throw new Error('Transaction-set exceeds member capacity')
-    return { inputCount: parts.length, consolidationFeeWei: 0n, deliveryFeeWei, changeFeeWei, feeWei: deliveryFeeWei + changeFeeWei, carved, memberCount }
+    const changeFeeWei = BigInt(outputs) * changeFee,
+      memberCount = paymentMembers + outputs
+    if (memberCount > MAX_TRANSACTION_SET_MEMBERS)
+      throw new Error('Transaction-set exceeds member capacity')
+    return {
+      inputCount: parts.length,
+      consolidationFeeWei: 0n,
+      deliveryFeeWei,
+      changeFeeWei,
+      feeWei: deliveryFeeWei + changeFeeWei,
+      carved,
+      memberCount,
+    }
   }
 
-  private async prepareFanIn(request: ConstructEvmTransactionSetRequest, policy: EvmTransactionSetPolicy, context: PaymentContext, parts: CoinPart[], yielder: CooperativeBatchYielder,
-    carve?: { wei: bigint; carved: { member?: LocalMember } }, maxChangeOutputs = policy.maxChangeOutputs): Promise<LocalMember[]> {
-    const { coins } = this.options, minimum = coins.nextChangeIndex()
-    const target = this.options.reserveChange ? await this.options.reserveChange(request.operationId, minimum) : this.options.deriveChange(minimum)
-    if (!Number.isSafeInteger(target.changeIndex) || target.changeIndex < minimum || target.changeIndex >= 0x80000000 || target.account.toLowerCase() === context.destination || computeAddress(target.privateKey).toLowerCase() !== target.account.toLowerCase()) throw new Error('Invalid fan-in destination')
-    coins.reserveChangeTarget(request.operationId, target.changeIndex, target.account)
+  private async prepareFanIn(
+    request: ConstructEvmTransactionSetRequest,
+    policy: EvmTransactionSetPolicy,
+    context: PaymentContext,
+    parts: CoinPart[],
+    yielder: CooperativeBatchYielder,
+    carve?: { wei: bigint; carved: { member?: LocalMember } },
+    maxChangeOutputs = policy.maxChangeOutputs,
+  ): Promise<LocalMember[]> {
+    const { coins } = this.options,
+      minimum = coins.nextChangeIndex()
+    const target = this.options.reserveChange
+      ? await this.options.reserveChange(request.operationId, minimum)
+      : this.options.deriveChange(minimum)
+    if (
+      !Number.isSafeInteger(target.changeIndex) ||
+      target.changeIndex < minimum ||
+      target.changeIndex >= 0x80000000 ||
+      target.account.toLowerCase() === context.destination ||
+      computeAddress(target.privateKey).toLowerCase() !==
+        target.account.toLowerCase()
+    )
+      throw new Error('Invalid fan-in destination')
+    coins.reserveChangeTarget(
+      request.operationId,
+      target.changeIndex,
+      target.account,
+    )
     let balance = 0n
     const members: LocalMember[] = []
     for (const [index, part] of parts.entries()) {
-      const value = part.coin.valueWei - policy.changeGasLimit * policy.gasPriceWei
+      const value =
+        part.coin.valueWei - policy.changeGasLimit * policy.gasPriceWei
       balance += value
-      const tx = Transaction.from({ type: 0, chainId: BigInt(this.options.journal.binding.nativeChainId), nonce: part.coin.nonce,
-        to: target.account, value, gasLimit: policy.changeGasLimit, gasPrice: policy.gasPriceWei })
+      const tx = Transaction.from({
+        type: 0,
+        chainId: BigInt(this.options.journal.binding.nativeChainId),
+        nonce: part.coin.nonce,
+        to: target.account,
+        value,
+        gasLimit: policy.changeGasLimit,
+        gasPrice: policy.gasPriceWei,
+      })
       tx.signature = new SigningKey(part.coin.privateKey).sign(tx.unsignedHash)
-      members.push({ raw: tx.serialized, plan: { source: { kind: 'coin', address: part.coin.account }, unsignedTransaction: tx.unsignedSerialized, dependencies: [], transactionSet: {
-        role: 'funding', logicalIndex: index, changeIndex: target.changeIndex, balanceBeforeWei: part.coin.valueWei.toString(), balanceAfterWei: '0',
-      } } })
+      members.push({
+        raw: tx.serialized,
+        plan: {
+          source: { kind: 'coin', address: part.coin.account },
+          unsignedTransaction: tx.unsignedSerialized,
+          dependencies: [],
+          transactionSet: {
+            role: 'funding',
+            logicalIndex: index,
+            changeIndex: target.changeIndex,
+            balanceBeforeWei: part.coin.valueWei.toString(),
+            balanceAfterWei: '0',
+          },
+        },
+      })
       await yielder.maybeYield()
     }
-    const coin: EvmListCoin = { account: target.account.toLowerCase(), privateKey: target.privateKey, changeIndex: target.changeIndex, origin: 'change', nonce: 0, valueWei: balance, state: 'spend_pending', holder: request.operationId }
-    members.push(...await this.prepareSource(request, policy, context, { coin, paymentValueWei: request.amountWei }, 0, yielder, maxChangeOutputs, carve))
+    const coin: EvmListCoin = {
+      account: target.account.toLowerCase(),
+      privateKey: target.privateKey,
+      changeIndex: target.changeIndex,
+      origin: 'change',
+      nonce: 0,
+      valueWei: balance,
+      state: 'spend_pending',
+      holder: request.operationId,
+    }
+    members.push(
+      ...(await this.prepareSource(
+        request,
+        policy,
+        context,
+        { coin, paymentValueWei: request.amountWei },
+        0,
+        yielder,
+        maxChangeOutputs,
+        carve,
+      )),
+    )
     return members
   }
 
@@ -1775,46 +3087,93 @@ export class EvmTransactionSetPreparer {
 
   /** Public-address projection of current signed graphs, never a spend inventory. Destination
    * ownership must be derived locally; arbitrary recipient addresses are never included. */
-  ownedBalanceProjection(): { accounts: readonly string[]; pendingOperations: number; generation: string } {
-    const accounts = new Set<string>(), generations: unknown[] = []
-    const sources = new Map(this.options.coins.all().map(coin => [coin.account, coin]))
+  ownedBalanceProjection(): {
+    accounts: readonly string[]
+    pendingOperations: number
+    generation: string
+  } {
+    const accounts = new Set<string>(),
+      generations: unknown[] = []
+    const sources = new Map(
+      this.options.coins.all().map(coin => [coin.account, coin]),
+    )
     let pendingOperations = 0
     for (const row of this.options.journal.list()) {
       if (row.cancelled) continue
       const signed = row.members.filter(member => member.signed)
       if (!signed.length) continue
-      if (signed.some(member => member.transactionSet
-          ? member.transactionSet.inventoryApplied !== true || nativeMemberNeedsOwnMoveRecovery(member)
-          : !['included-success', 'included-revert'].includes(member.observation.state) && !nativeMemberSuperseded(member)))
+      if (
+        signed.some(member =>
+          member.transactionSet
+            ? member.transactionSet.inventoryApplied !== true ||
+              nativeMemberNeedsOwnMoveRecovery(member)
+            : !['included-success', 'included-revert'].includes(
+                member.observation.state,
+              ) && !nativeMemberSuperseded(member),
+        )
+      )
         pendingOperations++
-      generations.push([row.operationId, signed.map(member => [member.signed!.transactionHash,
-        member.observation.state, member.exposed, member.transactionSet?.inventoryApplied])])
+      generations.push([
+        row.operationId,
+        signed.map(member => [
+          member.signed!.transactionHash,
+          member.observation.state,
+          member.exposed,
+          member.transactionSet?.inventoryApplied,
+        ]),
+      ])
       // Active exposed own moves can retain old applied checkpoints while recovery is owed.
       // They still discover actual owned addresses; planned transfer values never enter totals.
-      if (row.kind !== 'transaction-set' || signed.every(member =>
-          member.transactionSet?.inventoryApplied === true && !nativeMemberNeedsOwnMoveRecovery(member))) continue
+      if (
+        row.kind !== 'transaction-set' ||
+        signed.every(
+          member =>
+            member.transactionSet?.inventoryApplied === true &&
+            !nativeMemberNeedsOwnMoveRecovery(member),
+        )
+      )
+        continue
       const merge = this.options.mergeTarget?.(row)
-      if (merge && computeAddress(merge.privateKey).toLowerCase() !== merge.account.toLowerCase())
+      if (
+        merge &&
+        computeAddress(merge.privateKey).toLowerCase() !==
+          merge.account.toLowerCase()
+      )
         throw new Error('Merge balance ownership mismatch')
       for (const member of signed) {
-        const source = sources.get(member.source.address) ?? this.sourceOf(row, member)
-        if (!source || computeAddress(source.privateKey).toLowerCase() !== source.account)
-          throw new Error('Transaction-set balance source ownership unavailable')
+        const source =
+          sources.get(member.source.address) ?? this.sourceOf(row, member)
+        if (
+          !source ||
+          computeAddress(source.privateKey).toLowerCase() !== source.account
+        )
+          throw new Error(
+            'Transaction-set balance source ownership unavailable',
+          )
         accounts.add(source.account)
-        const tx = Transaction.from(member.unsignedTransaction), meta = member.transactionSet!
+        const tx = Transaction.from(member.unsignedTransaction),
+          meta = member.transactionSet!
         if (meta.role === 'change' || meta.role === 'funding') {
           const target = this.options.deriveChange(meta.changeIndex!)
-          if (target.account.toLowerCase() !== tx.to?.toLowerCase() ||
-              computeAddress(target.privateKey).toLowerCase() !== target.account.toLowerCase())
+          if (
+            target.account.toLowerCase() !== tx.to?.toLowerCase() ||
+            computeAddress(target.privateKey).toLowerCase() !==
+              target.account.toLowerCase()
+          )
             throw new Error('Change balance ownership mismatch')
           accounts.add(target.account.toLowerCase())
         } else if (merge) {
-          if (tx.to?.toLowerCase() !== merge.account.toLowerCase()) throw new Error('Merge balance destination mismatch')
+          if (tx.to?.toLowerCase() !== merge.account.toLowerCase())
+            throw new Error('Merge balance destination mismatch')
           accounts.add(merge.account.toLowerCase())
         }
       }
     }
-    return { accounts: [...accounts].sort(), pendingOperations, generation: JSON.stringify(generations) }
+    return {
+      accounts: [...accounts].sort(),
+      pendingOperations,
+      generation: JSON.stringify(generations),
+    }
   }
 
   /**
@@ -1830,27 +3189,43 @@ export class EvmTransactionSetPreparer {
     // Admission may await durable reservation owners; do not use observations that failed
     // while it was being captured. The capture is read-only and is reused for the whole pass.
     this.options.assertFundingObserved?.()
-    const policy = this.options.policy(), minimum = evmPaymentFloorWei(policy.gasPriceWei)
-    const rules = this.selectionRules({
-      operationId: '', amountWei: minimum, minimumPaymentWei: minimum,
-      // Plain recipient transfers have no destination-dependent calldata cost.
-      kdf: () => '0x0000000000000000000000000000000000000000',
-    }, policy, false, undefined, admittedInput)
+    const policy = this.options.policy(),
+      minimum = evmPaymentFloorWei(policy.gasPriceWei)
+    const rules = this.selectionRules(
+      {
+        operationId: '',
+        amountWei: minimum,
+        minimumPaymentWei: minimum,
+        // Plain recipient transfers have no destination-dependent calldata cost.
+        kdf: () => '0x0000000000000000000000000000000000000000',
+      },
+      policy,
+      false,
+      undefined,
+      admittedInput,
+    )
     const selection = rules.selection(false)
     const fee = rules.context(0).gas * policy.gasPriceWei
     const capacity = rules.capacityWei(false)
-    const amountWei = this.options.coins.transactionSetCandidates(selection)
+    const amountWei = this.options.coins
+      .transactionSetCandidates(selection)
       .map(coin => capacity(coin, fee))
       .filter(value => value >= minimum && value > 0n)
-      .sort((a, b) => a > b ? -1 : a < b ? 1 : 0)
+      .sort((a, b) => (a > b ? -1 : a < b ? 1 : 0))
       .slice(0, selection.maxCoins)
       .reduce((sum, value) => sum + value, 0n)
     if (amountWei === 0n) return 0n
     // Use construction's own planner to verify the bound in its actual source order. Nothing
     // is reserved. The bound is for recipient transfers; any retained reserve stays on its
     // source, under construction's existing optional-change rules.
-    const parts = this.options.coins.planTransactionSetSources({ ...selection, amountWei })
-    if (!parts) throw new Error('Spendable balance does not match transaction-set selection')
+    const parts = this.options.coins.planTransactionSetSources({
+      ...selection,
+      amountWei,
+    })
+    if (!parts)
+      throw new Error(
+        'Spendable balance does not match transaction-set selection',
+      )
     return parts.reduce((sum, part) => sum + part.paymentValueWei, 0n)
   }
 
@@ -1868,7 +3243,11 @@ export class EvmTransactionSetPreparer {
     capacity: (coin: EvmListCoin) => bigint,
   ): EvmTransactionSetInsufficientFundsError {
     const free = this.options.coins
-      .selectableAt({ sourceOrder: policy.sourceOrder, canSelect: eligible, head: policy.head })
+      .selectableAt({
+        sourceOrder: policy.sourceOrder,
+        canSelect: eligible,
+        head: policy.head,
+      })
       .reduce((sum, coin) => {
         const part = capacity(coin)
         return part > 0n ? sum + part : sum
@@ -1879,7 +3258,14 @@ export class EvmTransactionSetPreparer {
     const tiedUp = outputs.reduce((sum, value) => sum + value, 0n)
     // Each of those outputs is a coin with its own fee to move again.
     const usable = outputs.reduce((sum, valueWei) => {
-      const part = capacity({ account: '', nonce: 0, privateKey: '', origin: 'change', valueWei, state: 'unspent' })
+      const part = capacity({
+        account: '',
+        nonce: 0,
+        privateKey: '',
+        origin: 'change',
+        valueWei,
+        state: 'unspent',
+      })
       return part > 0n ? sum + part : sum
     }, 0n)
     return usable >= shortfall
@@ -1898,7 +3284,8 @@ export class EvmTransactionSetPreparer {
     const values: bigint[] = []
     for (const row of this.options.journal.list()) {
       if (row.kind !== 'transaction-set' || row.cancelled) continue
-      if (holder !== undefined && row.preparationId === prefix + holder) continue
+      if (holder !== undefined && row.preparationId === prefix + holder)
+        continue
       const sources = new Set(row.members.map(member => member.source.address))
       const landed = (member: EvmNativeOperation['members'][number]) =>
         member.transactionSet!.inventoryApplied === true ||
@@ -1908,12 +3295,20 @@ export class EvmTransactionSetPreparer {
         nativeMemberEnded(member)
       row.members.forEach((member, index) => {
         if (!member.signed || landed(member)) return
-        const meta = member.transactionSet!, tx = Transaction.from(member.unsignedTransaction)
+        const meta = member.transactionSet!,
+          tx = Transaction.from(member.unsignedTransaction)
         // Change to an account the same set spends from is spent again by that set.
-        if (meta.role !== 'payment' && !sources.has(tx.to!.toLowerCase())) values.push(tx.value)
-        const last = !row.members.slice(index + 1).some(other =>
-          other.source.address === member.source.address && !nativeMemberAbandoned(other))
-        if (last && BigInt(meta.balanceAfterWei) > 0n) values.push(BigInt(meta.balanceAfterWei))
+        if (meta.role !== 'payment' && !sources.has(tx.to!.toLowerCase()))
+          values.push(tx.value)
+        const last = !row.members
+          .slice(index + 1)
+          .some(
+            other =>
+              other.source.address === member.source.address &&
+              !nativeMemberAbandoned(other),
+          )
+        if (last && BigInt(meta.balanceAfterWei) > 0n)
+          values.push(BigInt(meta.balanceAfterWei))
       })
     }
     return values
@@ -2005,18 +3400,31 @@ export class EvmTransactionSetPreparer {
     // above-reserve partial capacity never authorizes a first change that drains below
     // the threshold before this source's own quiet window has elapsed.
     const rule = policy.spendRule
-    if (!hasPayment && rule?.waitBlocks && part.coin.nonce > 0 &&
-        (part.coin.lastSpentInBlock === undefined || policy.head < part.coin.lastSpentInBlock + rule.waitBlocks))
+    if (
+      !hasPayment &&
+      rule?.waitBlocks &&
+      part.coin.nonce > 0 &&
+      (part.coin.lastSpentInBlock === undefined ||
+        policy.head < part.coin.lastSpentInBlock + rule.waitBlocks)
+    )
       throw new EvmTransactionSetInsufficientFundsError()
-    const residual = part.coin.valueWei - payment - (hasPayment ? paymentFee : 0n)
+    const residual =
+      part.coin.valueWei - payment - (hasPayment ? paymentFee : 0n)
     const carving = carve !== undefined && residual >= carve.wei + changeFee
     const remainder = carving ? residual - carve!.wei - changeFee : residual
     const destination = context.destination
     // The reserve's account is one of the source's change outputs: the rest is split into the
     // others, so keeping it costs no transfer a large residual would not pay anyway.
-    const outputs = this.changeOutputs(policy, remainder, hasPayment ? payment : request.amountWei,
-      carving ? Math.min(maxChangeOutputs, policy.maxChangeOutputs - 1) : maxChangeOutputs)
-    if (!hasPayment && !outputs.length && !carving) throw new Error('Insufficient private change for continuation')
+    const outputs = this.changeOutputs(
+      policy,
+      remainder,
+      hasPayment ? payment : request.amountWei,
+      carving
+        ? Math.min(maxChangeOutputs, policy.maxChangeOutputs - 1)
+        : maxChangeOutputs,
+    )
+    if (!hasPayment && !outputs.length && !carving)
+      throw new Error('Insufficient private change for continuation')
     type Move = {
       role: 'payment' | 'change'
       logicalIndex: number
@@ -2027,16 +3435,18 @@ export class EvmTransactionSetPreparer {
       changeIndex?: number
       carve?: true
     }
-    let moves: Move[] = hasPayment ? [
-      {
-        role: 'payment',
-        logicalIndex: paymentIndex,
-        to: destination,
-        value: payment,
-        gas: paymentGas,
-        data: request.calldata ?? '0x',
-      },
-    ] : []
+    let moves: Move[] = hasPayment
+      ? [
+          {
+            role: 'payment',
+            logicalIndex: paymentIndex,
+            to: destination,
+            value: payment,
+            gas: paymentGas,
+            data: request.calldata ?? '0x',
+          },
+        ]
+      : []
     const planned = outputs.map(value => ({
       role: 'change' as const,
       logicalIndex: 0,
@@ -2047,7 +3457,15 @@ export class EvmTransactionSetPreparer {
     }))
     moves.push(...planned)
     if (carving)
-      moves.push({ role: 'change', logicalIndex: 0, to: '', value: carve!.wei, gas: policy.changeGasLimit, data: '0x', carve: true })
+      moves.push({
+        role: 'change',
+        logicalIndex: 0,
+        to: '',
+        value: carve!.wei,
+        gas: policy.changeGasLimit,
+        data: '0x',
+        carve: true,
+      })
     for (let index = moves.length - 1; index > 0; index--) {
       const other = Math.floor(this.entropy() * (index + 1))
       ;[moves[index], moves[other]] = [moves[other]!, moves[index]!]
@@ -2071,7 +3489,11 @@ export class EvmTransactionSetPreparer {
       let balance = part.coin.valueWei
       const delayedPayment = moves.some((move, index) => {
         balance -= move.value + move.gas * policy.gasPriceWei
-        return move.role === 'payment' && index > 0 && balance < policy.spendRule!.belowWei
+        return (
+          move.role === 'payment' &&
+          index > 0 &&
+          balance < policy.spendRule!.belowWei
+        )
       })
       if (delayedPayment) {
         const paymentIndex = moves.findIndex(move => move.role === 'payment')
@@ -2092,17 +3514,24 @@ export class EvmTransactionSetPreparer {
     const continuation = request.reserveForContinuationWei ?? 0n
     if (hasPayment && continuation > 0n) {
       const paymentAt = moves.findIndex(move => move.role === 'payment')
-      const carries = (move: Move) => move.role === 'change' && move.value >= continuation
+      const carries = (move: Move) =>
+        move.role === 'change' && move.value >= continuation
       // A one-transfer continuation is paid from its carved account; otherwise any change that
       // holds it will do, and one already ahead of the payment needs no move.
-      const carrier = request.continuationFeeWei !== undefined
-        ? moves.findIndex(move => move.carve === true)
-        : moves.slice(0, paymentAt).some(carries) ? -1 : moves.findIndex(carries)
-      if (carrier > paymentAt) moves.splice(paymentAt, 0, moves.splice(carrier, 1)[0]!)
+      const carrier =
+        request.continuationFeeWei !== undefined
+          ? moves.findIndex(move => move.carve === true)
+          : moves.slice(0, paymentAt).some(carries)
+            ? -1
+            : moves.findIndex(carries)
+      if (carrier > paymentAt)
+        moves.splice(paymentAt, 0, moves.splice(carrier, 1)[0]!)
       if (privateCarriersOnly) {
         const funding = moves.filter(move => move.carve)
         const payment = moves.filter(move => move.role === 'payment')
-        const other = moves.filter(move => !move.carve && move.role !== 'payment')
+        const other = moves.filter(
+          move => !move.carve && move.role !== 'payment',
+        )
         moves = [...funding, ...payment, ...other]
       }
     }
@@ -2150,7 +3579,9 @@ export class EvmTransactionSetPreparer {
         dependencies: [],
         transactionSet: {
           role: move.role,
-          ...(move.role === 'payment' ? { intendedValueWei: part.paymentValueWei.toString() } : {}),
+          ...(move.role === 'payment'
+            ? { intendedValueWei: part.paymentValueWei.toString() }
+            : {}),
           logicalIndex: move.logicalIndex,
           ...(move.changeIndex === undefined
             ? {}
@@ -2187,14 +3618,33 @@ export class EvmTransactionSetPreparer {
 
   /** The coin `member` spends, with its key: in the coin list, or (a private change account the
    * same set funds) derived again. Undefined when neither holds it. */
-  private sourceOf(row: EvmNativeOperation, member: EvmNativeOperation['members'][number]): EvmListCoin | undefined {
-    const source = this.options.coins.all().find(coin => coin.account === member.source.address)
+  private sourceOf(
+    row: EvmNativeOperation,
+    member: EvmNativeOperation['members'][number],
+  ): EvmListCoin | undefined {
+    const source = this.options.coins
+      .all()
+      .find(coin => coin.account === member.source.address)
     if (source) return source
-    const creator = row.members.find(candidate => candidate.transactionSet?.role !== 'payment' && Transaction.from(candidate.unsignedTransaction).to!.toLowerCase() === member.source.address)
+    const creator = row.members.find(
+      candidate =>
+        candidate.transactionSet?.role !== 'payment' &&
+        Transaction.from(candidate.unsignedTransaction).to!.toLowerCase() ===
+          member.source.address,
+    )
     if (!creator) return undefined
     const key = this.options.deriveChange(creator.transactionSet!.changeIndex!)
-    if (key.account.toLowerCase() !== member.source.address) throw new Error('Private source key restoration mismatch')
-    return { account: member.source.address, nonce: Transaction.from(member.unsignedTransaction).nonce, privateKey: key.privateKey, origin: 'change', changeIndex: key.changeIndex, valueWei: BigInt(member.transactionSet!.balanceBeforeWei), state: 'unspent' }
+    if (key.account.toLowerCase() !== member.source.address)
+      throw new Error('Private source key restoration mismatch')
+    return {
+      account: member.source.address,
+      nonce: Transaction.from(member.unsignedTransaction).nonce,
+      privateKey: key.privateKey,
+      origin: 'change',
+      changeIndex: key.changeIndex,
+      valueWei: BigInt(member.transactionSet!.balanceBeforeWei),
+      state: 'unspent',
+    }
   }
 
   /**
@@ -2208,22 +3658,41 @@ export class EvmTransactionSetPreparer {
    */
   resignRefused(operationId: string, memberIndex: number): Promise<boolean> {
     if (!operationId.startsWith('legacy-')) return Promise.resolve(false)
-    return this.options.coins.runTransactionSetExclusive(operationId, async () => {
-      const row = this.getOperation(operationId)
-      const member = row?.members[memberIndex]
-      if (!row || this.options.journal.archivedRecoveryAuthority(row.operationId) || row.cancelled || !row.submissionAuthorized || !member?.signed || !member.exposed) return false
-      const source = this.sourceOf(row, member)
-      if (!source) return false
-      let tx: Transaction
-      try {
-        tx = resignedTransaction(Transaction.from(member.signed.rawTransaction))
-      } catch {
-        return false
-      }
-      tx.signature = new SigningKey(source.privateKey).sign(tx.unsignedHash)
-      this.restoreRow(await this.options.journal.recordResigned(row.operationId, memberIndex, tx.serialized))
-      return true
-    })
+    return this.options.coins.runTransactionSetExclusive(
+      operationId,
+      async () => {
+        const row = this.getOperation(operationId)
+        const member = row?.members[memberIndex]
+        if (
+          !row ||
+          this.options.journal.archivedRecoveryAuthority(row.operationId) ||
+          row.cancelled ||
+          !row.submissionAuthorized ||
+          !member?.signed ||
+          !member.exposed
+        )
+          return false
+        const source = this.sourceOf(row, member)
+        if (!source) return false
+        let tx: Transaction
+        try {
+          tx = resignedTransaction(
+            Transaction.from(member.signed.rawTransaction),
+          )
+        } catch {
+          return false
+        }
+        tx.signature = new SigningKey(source.privateKey).sign(tx.unsignedHash)
+        this.restoreRow(
+          await this.options.journal.recordResigned(
+            row.operationId,
+            memberIndex,
+            tx.serialized,
+          ),
+        )
+        return true
+      },
+    )
   }
 
   private restoreRow(row: EvmNativeOperation): void {
@@ -2241,19 +3710,50 @@ export class EvmTransactionSetPreparer {
         )
       const source = this.sourceOf(row, member)
       const reconciled = meta.inventoryApplied === true
-      if (this.options.journal.archivedRecoveryAuthority(row.operationId) === 'observe-only' &&
-          coins.all().some(coin => coin.account === member.source.address && coin.holder &&
-            coin.holder !== logicalId && coin.state !== 'spent' && coin.state !== 'unspent')) {
-        if (!reconciled) coins.requireTransactionSetProjection(member.source.address, `${row.operationId}:${index}`)
+      if (
+        this.options.journal.archivedRecoveryAuthority(row.operationId) ===
+          'observe-only' &&
+        coins
+          .all()
+          .some(
+            coin =>
+              coin.account === member.source.address &&
+              coin.holder &&
+              coin.holder !== logicalId &&
+              coin.state !== 'spent' &&
+              coin.state !== 'unspent',
+          )
+      ) {
+        if (!reconciled)
+          coins.requireTransactionSetProjection(
+            member.source.address,
+            `${row.operationId}:${index}`,
+          )
         continue
       }
-      if (nativeMemberNeedsOwnMoveRecovery(member) && coins.all().some(coin =>
-          coin.account === member.source.address && coin.holder && coin.holder !== logicalId &&
-          coin.state !== 'spent'))
-        throw new Error('Exposed own move conflicts with another operation reservation')
+      if (
+        nativeMemberNeedsOwnMoveRecovery(member) &&
+        coins
+          .all()
+          .some(
+            coin =>
+              coin.account === member.source.address &&
+              coin.holder &&
+              coin.holder !== logicalId &&
+              coin.state !== 'spent',
+          )
+      )
+        throw new Error(
+          'Exposed own move conflicts with another operation reservation',
+        )
       // Given up and already taken out of the list: its account was listed again at what the
       // chain showed, and nothing of it is held.
-      if (reconciled && nativeMemberAbandoned(member) && !nativeMemberNeedsOwnMoveRecovery(member)) continue
+      if (
+        reconciled &&
+        nativeMemberAbandoned(member) &&
+        !nativeMemberNeedsOwnMoveRecovery(member)
+      )
+        continue
       if (
         !reconciled &&
         (member.observation.state === 'abandoned' ||
@@ -2331,7 +3831,10 @@ export class EvmTransactionSetPreparer {
     }
   }
 
-  private result(row: EvmNativeOperation, stageId?: string | null): PreparedEvmTransactionSet {
+  private result(
+    row: EvmNativeOperation,
+    stageId?: string | null,
+  ): PreparedEvmTransactionSet {
     const entries = row.members.map((member): PreparedEvmTransaction => {
       if (!member.signed) throw new Error('Incomplete signed transaction set')
       const tx = Transaction.from(member.signed.rawTransaction)
@@ -2348,7 +3851,9 @@ export class EvmTransactionSetPreparer {
           ? {
               predecessor: {
                 account: row.members[member.dependencies[0]!]!.source.address,
-                nonce: Transaction.from(row.members[member.dependencies[0]!]!.unsignedTransaction).nonce,
+                nonce: Transaction.from(
+                  row.members[member.dependencies[0]!]!.unsignedTransaction,
+                ).nonce,
               },
             }
           : {}),
@@ -2359,11 +3864,17 @@ export class EvmTransactionSetPreparer {
       chainIdentifier: row.binding.chainIdentifier,
       bundle: entries
         .filter(
-          (_, index) => row.members[index]!.transactionSet!.role === 'payment' && (stageId === null || row.members[index]!.transactionSet!.stageId === stageId),
+          (_, index) =>
+            row.members[index]!.transactionSet!.role === 'payment' &&
+            (stageId === null ||
+              row.members[index]!.transactionSet!.stageId === stageId),
         )
         .sort((a, b) => a.logicalIndex - b.logicalIndex),
       otherTransactions: entries.filter(
-        (_, index) => row.members[index]!.transactionSet!.role !== 'payment' && (stageId === null || row.members[index]!.transactionSet!.stageId === stageId),
+        (_, index) =>
+          row.members[index]!.transactionSet!.role !== 'payment' &&
+          (stageId === null ||
+            row.members[index]!.transactionSet!.stageId === stageId),
       ),
     }
   }

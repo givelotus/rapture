@@ -1,4 +1,10 @@
-import { CHAIN_LENGTH, drawCard, entropyChain, linkAt, verifyLink } from './entropy'
+import {
+  CHAIN_LENGTH,
+  drawCard,
+  entropyChain,
+  linkAt,
+  verifyLink,
+} from './entropy'
 
 const seedOf = (n: number) => n.toString(16).padStart(64, '0')
 const GAME = '00112233445566778899aabbccddeeff'
@@ -56,28 +62,43 @@ describe('drawing cards from both chains', () => {
     }
     const cards = deal()
     expect(new Set(cards).size).toBe(CHAIN_LENGTH)
-    expect(cards.every(card => Number.isInteger(card) && card >= 0 && card < 52)).toBe(true)
+    expect(
+      cards.every(card => Number.isInteger(card) && card >= 0 && card < 52),
+    ).toBe(true)
     expect(deal()).toEqual(cards)
     expect(cards.slice(0, 6)).toEqual([17, 47, 11, 26, 5, 24])
   })
 
   it.each([
-    ['dealer', (n: number) => drawCard(GAME, 0, dealer[1], entropyChain(seedOf(n))[1], [])],
-    ['player', (n: number) => drawCard(GAME, 0, entropyChain(seedOf(n))[1], player[1], [])],
-  ])('leaves a %s that fixed its own chain with a card it cannot steer', (_side, draw) => {
-    // Over the other side's possible chains the card is uniform: about 1 in 52 each.
-    const counts = new Array<number>(52).fill(0)
-    const trials = 52 * 60
-    for (let n = 100; n < 100 + trials; n++) counts[draw(n)] += 1
-    expect(Math.min(...counts)).toBeGreaterThan(25)
-    expect(Math.max(...counts)).toBeLessThan(105)
-  })
+    [
+      'dealer',
+      (n: number) =>
+        drawCard(GAME, 0, dealer[1], entropyChain(seedOf(n))[1], []),
+    ],
+    [
+      'player',
+      (n: number) =>
+        drawCard(GAME, 0, entropyChain(seedOf(n))[1], player[1], []),
+    ],
+  ])(
+    'leaves a %s that fixed its own chain with a card it cannot steer',
+    (_side, draw) => {
+      // Over the other side's possible chains the card is uniform: about 1 in 52 each.
+      const counts = new Array<number>(52).fill(0)
+      const trials = 52 * 60
+      for (let n = 100; n < 100 + trials; n++) counts[draw(n)] += 1
+      expect(Math.min(...counts)).toBeGreaterThan(25)
+      expect(Math.max(...counts)).toBeLessThan(105)
+    },
+  )
 
   it('binds the card to the game, the draw and both links', () => {
     const card = (game: string, k: number, d: string, p: string) =>
       Array.from({ length: 12 }, (_, i) => drawCard(game, k + i, d, p, []))
     const base = card(GAME, 0, dealer[1], player[1])
-    expect(card(GAME.replace('0', '1'), 0, dealer[1], player[1])).not.toEqual(base)
+    expect(card(GAME.replace('0', '1'), 0, dealer[1], player[1])).not.toEqual(
+      base,
+    )
     expect(card(GAME, 1, dealer[1], player[1])).not.toEqual(base)
     expect(card(GAME, 0, dealer[2], player[1])).not.toEqual(base)
     expect(card(GAME, 0, dealer[1], player[2])).not.toEqual(base)

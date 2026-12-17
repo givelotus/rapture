@@ -13,7 +13,6 @@
  */
 
 import {
-  computeAddress,
   getBytes,
   hexlify,
   randomBytes,
@@ -185,21 +184,20 @@ export class SimulatedLedger implements MonadTxSubmitter {
    * Creates an ethers Provider handle backed by this simulated ledger.
    */
   asProvider(): Provider {
-    const ledger = this
     return {
-      getBalance: async (address: string) => ledger.getBalance(address),
-      getTransactionCount: async (address: string) => ledger.getNonce(address),
+      getBalance: async (address: string) => this.getBalance(address),
+      getTransactionCount: async (address: string) => this.getNonce(address),
       getFeeData: async (): Promise<FeeData> =>
         ({
           maxFeePerGas: 100n,
           maxPriorityFeePerGas: 10n,
           gasPrice: 100n,
-        } as unknown as FeeData),
+        }) as unknown as FeeData,
       getNetwork: async (): Promise<Network> =>
         ({
           chainId: 10143n,
           name: 'monad-testnet',
-        } as unknown as Network),
+        }) as unknown as Network,
       estimateGas: async () => 21000n,
     } as unknown as Provider
   }
@@ -1221,7 +1219,7 @@ export class CrossLayerSurveillanceEvaluator {
 export function formatCrossLayerComparativeMarkdownReport(
   persistentReport: CrossLayerClusteringReport,
   decoupledReport: CrossLayerClusteringReport,
-  baselineReport: CrossLayerClusteringReport,
+  _baselineReport: CrossLayerClusteringReport,
 ): string {
   return `# Cross-Layer (On-Chain + Off-Chain Relay) Surveillance Benchmark
 ## Evaluating Identity Leaks When Posts & Votes Carry Off-Chain Signatures

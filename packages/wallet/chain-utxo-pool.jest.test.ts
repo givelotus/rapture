@@ -3,17 +3,13 @@ import { Keypair } from '@solana/web3.js'
 import { getBase58Decoder } from '@solana/codecs-strings'
 import {
   ChainUtxoPool,
-  ChainUtxoCoin,
-  ArchiveSpentCoinsParams,
   makeUtxoId,
   inferChainFamily,
   normalizeUtxoAddress,
   formatUtxoAddress,
-  MAX_UNCONFIRMED_MEMPOOL_ANCESTORS,
 } from './chain-utxo-pool'
 import { orderOfMagnitude2 } from './evm-change-distribution'
 import { SolanaWallet } from './solana-wallet'
-import { EcashWallet } from './ecash-wallet'
 
 describe('ChainUtxoPool Unified Chain-Agnostic Pool System', () => {
   const base58Decoder = getBase58Decoder()
@@ -54,17 +50,43 @@ describe('ChainUtxoPool Unified Chain-Agnostic Pool System', () => {
     })
 
     it('formats canonical UTXO id for account and native UTXO', () => {
-      const evmId = makeUtxoId('monad', '0x1111111111111111111111111111111111111111', 0, 'evm')
-      expect(evmId).toBe('monad:evm:0x1111111111111111111111111111111111111111:0')
+      const evmId = makeUtxoId(
+        'monad',
+        '0x1111111111111111111111111111111111111111',
+        0,
+        'evm',
+      )
+      expect(evmId).toBe(
+        'monad:evm:0x1111111111111111111111111111111111111111:0',
+      )
 
-      const solanaId = makeUtxoId('solana', 'GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB', 0, 'solana')
-      expect(solanaId).toBe('solana:solana:GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB:0')
+      const solanaId = makeUtxoId(
+        'solana',
+        'GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB',
+        0,
+        'solana',
+      )
+      expect(solanaId).toBe(
+        'solana:solana:GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB:0',
+      )
 
-      const utxoId = makeUtxoId('ecash', 'ecash:qztest', { txid: 'abc1234', vout: 1 }, 'utxo')
+      const utxoId = makeUtxoId(
+        'ecash',
+        'ecash:qztest',
+        { txid: 'abc1234', vout: 1 },
+        'utxo',
+      )
       expect(utxoId).toBe('ecash:utxo:ecash:qztest:abc1234:1')
 
-      const lotusId = makeUtxoId('lotus', 'lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi', { txid: 'tx_lotus_1', vout: 0 }, 'utxo')
-      expect(lotusId).toBe('lotus:utxo:lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi:tx_lotus_1:0')
+      const lotusId = makeUtxoId(
+        'lotus',
+        'lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi',
+        { txid: 'tx_lotus_1', vout: 0 },
+        'utxo',
+      )
+      expect(lotusId).toBe(
+        'lotus:utxo:lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi:tx_lotus_1:0',
+      )
     })
   })
 
@@ -454,9 +476,13 @@ describe('ChainUtxoPool Unified Chain-Agnostic Pool System', () => {
     it('integrates with SolanaWallet handle to access pool and register coins', () => {
       const mockConn: any = {
         getGenesisHash: jest.fn().mockResolvedValue('solana-genesis-hash'),
-        getSignatureStatus: jest.fn().mockResolvedValue({ value: { confirmationStatus: 'confirmed', err: null } }),
+        getSignatureStatus: jest.fn().mockResolvedValue({
+          value: { confirmationStatus: 'confirmed', err: null },
+        }),
         getBalance: jest.fn().mockResolvedValue(1_000_000_000n),
-        getLatestBlockhash: jest.fn().mockResolvedValue({ blockhash: 'bh1', lastValidBlockHeight: 100 }),
+        getLatestBlockhash: jest
+          .fn()
+          .mockResolvedValue({ blockhash: 'bh1', lastValidBlockHeight: 100 }),
       }
 
       const wallet = new SolanaWallet({
@@ -557,8 +583,9 @@ describe('ChainUtxoPool Unified Chain-Agnostic Pool System', () => {
     })
 
     it('tracks spent outpoints and marks them spent across the pool', () => {
-      const txid = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-      const coin1 = pool.utxo.registerOutpoint({
+      const txid =
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+      pool.utxo.registerOutpoint({
         chain: 'ecash',
         address: 'ecash:qz2708636sn2st080sfs53q9fa2z6q5925d40gv4e5',
         privateKey: '0x' + 'bb'.repeat(32),
@@ -737,7 +764,7 @@ describe('ChainUtxoPool Unified Chain-Agnostic Pool System', () => {
       expect(durationMs).toBeLessThan(5)
     })
   })
-describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', () => {
+  describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', () => {
     let archivePool: ChainUtxoPool
     const walletA = Wallet.createRandom()
     const walletB = Wallet.createRandom()
@@ -810,14 +837,18 @@ describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', ()
       // Active lookup returns undefined
       expect(archivePool.getCoin(oldSpentCoin.id)).toBeUndefined()
       // Querying with includeArchived returns it
-      expect(archivePool.getCoin(oldSpentCoin.id, { includeArchived: true })).toBeDefined()
+      expect(
+        archivePool.getCoin(oldSpentCoin.id, { includeArchived: true }),
+      ).toBeDefined()
 
       // Querying cold archive preserves full queryability
       const coldArchive = archivePool.getArchivedCoins('monad')
       expect(coldArchive).toHaveLength(1)
       expect(coldArchive[0].id).toBe(oldSpentCoin.id)
       expect(archivePool.getArchivedCoin(oldSpentCoin.id)).toBeDefined()
-      expect(archivePool.getArchivedCoin(oldSpentCoin.id)?.address.toLowerCase()).toBe(walletB.address.toLowerCase())
+      expect(
+        archivePool.getArchivedCoin(oldSpentCoin.id)?.address.toLowerCase(),
+      ).toBe(walletB.address.toLowerCase())
     })
 
     it('supports custom maxAgeMs override such as 0 to archive all drained spent coins immediately', () => {
@@ -862,7 +893,10 @@ describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', ()
       expect(archivePool.getAllCoins()).toHaveLength(2)
 
       // Archive only monad coins
-      const archivedMonad = archivePool.archiveSpentCoins({ chain: 'monad', maxAgeMs: 0 })
+      const archivedMonad = archivePool.archiveSpentCoins({
+        chain: 'monad',
+        maxAgeMs: 0,
+      })
       expect(archivedMonad).toHaveLength(1)
       expect(archivedMonad[0].id).toBe(monadCoin.id)
 
@@ -875,7 +909,10 @@ describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', ()
       expect(archivePool.getArchivedCoins()).toHaveLength(1)
 
       // Archive solana coins
-      const archivedSolana = archivePool.archiveSpentCoins({ chain: 'solana', maxAgeMs: 0 })
+      const archivedSolana = archivePool.archiveSpentCoins({
+        chain: 'solana',
+        maxAgeMs: 0,
+      })
       expect(archivedSolana).toHaveLength(1)
       expect(archivePool.getAllCoins()).toHaveLength(0)
       expect(archivePool.getArchivedCoins()).toHaveLength(2)
@@ -1013,9 +1050,15 @@ describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', ()
       })
 
       // Before archiving, all 3 are in utxo:active:*
-      expect(pool.getStorageKey(activeClean.id)).toBe(`utxo:active:${activeClean.id}`)
-      expect(pool.getStorageKey(unconfirmedSpent.id)).toBe(`utxo:active:${unconfirmedSpent.id}`)
-      expect(pool.getStorageKey(confirmedSpent.id)).toBe(`utxo:active:${confirmedSpent.id}`)
+      expect(pool.getStorageKey(activeClean.id)).toBe(
+        `utxo:active:${activeClean.id}`,
+      )
+      expect(pool.getStorageKey(unconfirmedSpent.id)).toBe(
+        `utxo:active:${unconfirmedSpent.id}`,
+      )
+      expect(pool.getStorageKey(confirmedSpent.id)).toBe(
+        `utxo:active:${confirmedSpent.id}`,
+      )
 
       // Archive spent coins with >= 6 confirmations
       const archived = await pool.archiveConfirmedSpentCoins({
@@ -1027,12 +1070,26 @@ describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', ()
       expect(archived[0]!.id).toBe(confirmedSpent.id)
 
       // Confirmed spent coin moved to utxo:archive:*, others remain in utxo:active:*
-      expect(pool.getStorageKey(activeClean.id)).toBe(`utxo:active:${activeClean.id}`)
-      expect(pool.getStorageKey(unconfirmedSpent.id)).toBe(`utxo:active:${unconfirmedSpent.id}`)
-      expect(pool.getStorageKey(confirmedSpent.id)).toBe(`utxo:archive:${confirmedSpent.id}`)
+      expect(pool.getStorageKey(activeClean.id)).toBe(
+        `utxo:active:${activeClean.id}`,
+      )
+      expect(pool.getStorageKey(unconfirmedSpent.id)).toBe(
+        `utxo:active:${unconfirmedSpent.id}`,
+      )
+      expect(pool.getStorageKey(confirmedSpent.id)).toBe(
+        `utxo:archive:${confirmedSpent.id}`,
+      )
 
-      expect(pool.getActiveStorageEntries('monad').has(`utxo:active:${confirmedSpent.id}`)).toBe(false)
-      expect(pool.getArchiveStorageEntries('monad').has(`utxo:archive:${confirmedSpent.id}`)).toBe(true)
+      expect(
+        pool
+          .getActiveStorageEntries('monad')
+          .has(`utxo:active:${confirmedSpent.id}`),
+      ).toBe(false)
+      expect(
+        pool
+          .getArchiveStorageEntries('monad')
+          .has(`utxo:archive:${confirmedSpent.id}`),
+      ).toBe(true)
       expect(pool.getAllCoins('monad')).toHaveLength(2)
       expect(pool.getArchivedCoins('monad')).toHaveLength(1)
 
@@ -1199,7 +1256,11 @@ describe('Two-Tier Storage Archiving (archiveSpentCoins & getArchivedCoins)', ()
       expect(transfer.childCoin).toBeDefined()
       expect(transfer.childCoin?.balanceWei).toBe(18_250n)
       expect(transfer.childCoin?.address).toBe(destSelfAddr)
-      expect(pool.utxo.getMempoolAncestors(transfer.childTxId, 'ecash').has(parentTxId)).toBe(true)
+      expect(
+        pool.utxo
+          .getMempoolAncestors(transfer.childTxId, 'ecash')
+          .has(parentTxId),
+      ).toBe(true)
     })
 
     it('enforces standalone child fee floor when parent already paid near target rate and rejects insufficient change value', () => {

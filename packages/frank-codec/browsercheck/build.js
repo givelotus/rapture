@@ -1,4 +1,3 @@
-/* eslint-env node */
 // Bundles @frank/codec for the browser with esbuild: platform=browser, no Node polyfills, no
 // Node built-ins. Also writes dist/browsercheck.html, the page the headless-Chrome check loads.
 const fs = require('fs')

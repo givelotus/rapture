@@ -1341,10 +1341,10 @@ export function parseDraft(
       const shape = preview
         ? DIRECTORY_STATEMENT_V4_SHAPE
         : schema.effective >= 3
-        ? DIRECTORY_STATEMENT_V3_SHAPE
-        : schema.effective >= 2
-        ? DIRECTORY_STATEMENT_V2_SHAPE
-        : DIRECTORY_STATEMENT_V1_SHAPE
+          ? DIRECTORY_STATEMENT_V3_SHAPE
+          : schema.effective >= 2
+            ? DIRECTORY_STATEMENT_V2_SHAPE
+            : DIRECTORY_STATEMENT_V1_SHAPE
       const m = shaped(payload, P, shape, allow)
       // These allocated old meanings remain unsupported even in a future V6 projection.
       if (
@@ -1775,8 +1775,7 @@ export function parseDraft(
         ),
         sender: bstr(m.get(K.sender), at(P, K.sender), 20, 20),
         direction: u32ish(m.get(K.direction), at(P, K.direction), 0, 1) as
-          | 0
-          | 1,
+          0 | 1,
         value: uintRange(m.get(K.value), at(P, K.value), 0n, U64_MAX),
         revision: uintRange(m.get(K.revision), at(P, K.revision), 0n, U64_MAX),
         epoch: bstr(m.get(K.epoch), at(P, K.epoch), 16, 16),
@@ -2076,12 +2075,7 @@ export function parseDraft(
         ...(mimeType === undefined ? {} : { mimeType }),
         type: TYPE_PLUGIN_MESSAGE_ITEM,
         itemType,
-        data: bstr(
-          m.get(K.data),
-          at(P, K.data),
-          0,
-          MAX_PLUGIN_ITEM_DATA_BYTES,
-        ),
+        data: bstr(m.get(K.data), at(P, K.data), 0, MAX_PLUGIN_ITEM_DATA_BYTES),
         unknownFields: m.unknown,
       }
     }

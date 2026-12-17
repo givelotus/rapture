@@ -7,7 +7,9 @@ use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_opener::OpenerExt;
 #[cfg(all(target_os = "macos", not(debug_assertions)))]
 use url_policy::LOCALHOST_MEDIA_PORT;
@@ -251,7 +253,8 @@ pub fn run() {
 
     #[cfg(all(target_os = "macos", not(debug_assertions)))]
     {
-        builder = builder.plugin(tauri_plugin_localhost::Builder::new(LOCALHOST_MEDIA_PORT).build());
+        builder =
+            builder.plugin(tauri_plugin_localhost::Builder::new(LOCALHOST_MEDIA_PORT).build());
     }
 
     let app = builder

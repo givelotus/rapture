@@ -1,5 +1,8 @@
 import { describeWalletFailure } from './wallet-failure'
-import { EVM_TRANSACTION_SET_SOURCE_ORDER, EvmTransactionSetInsufficientFundsError } from './evm-transaction-set-types'
+import {
+  EVM_TRANSACTION_SET_SOURCE_ORDER,
+  EvmTransactionSetInsufficientFundsError,
+} from './evm-transaction-set-types'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -155,190 +158,408 @@ it('shared selection respects an indexed native claim before that claim has a jo
   const mainAccount = new Wallet('0x' + '11'.repeat(32))
   const pool = new EvmSubAccountPool({ keyring: keys })
   pool.ensureSize(2)
-  const coinList = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
+  const coinList = await EvmCoinList.open(
+    new MemoryRecordStore<StoredEvmListCoin>(),
+  )
   for (const index of [0, 1]) {
     const key = keys.deriveSubAccount(index)
-    await coinList.put({ account: key.address, privateKey: key.privateKey, nonce: 0,
-      valueWei: index === 0 ? 1000000n : 500000n, origin: 'deterministic' })
+    await coinList.put({
+      account: key.address,
+      privateKey: key.privateKey,
+      nonce: 0,
+      valueWei: index === 0 ? 1000000n : 500000n,
+      origin: 'deterministic',
+    })
   }
   pool.restoreClaim('native-original', [0])
-  const journal = new EvmNativeOperationJournal({ testOnlyEphemeral: true,
-    binding: { chainIdentifier: 'monad-testnet', nativeChainId: '10143', publicTuple: 'claim-test' } })
+  const journal = new EvmNativeOperationJournal({
+    testOnlyEphemeral: true,
+    binding: {
+      chainIdentifier: 'monad-testnet',
+      nativeChainId: '10143',
+      publicTuple: 'claim-test',
+    },
+  })
   await journal.Open()
-  const runtime = installEvmTransactionSetRuntime({ mainAccount, identity, pool, coinList, changeKeyring,
-    changePool: new EvmChangePool({ keyring: changeKeyring }), coinStore: new MemoryRecordStore<EvmCoin>(),
-    provider: {} as Provider, journal, kind: 'monad', knownNoCodeAddress: mainAccount.address,
-    policy: () => ({ sourceOrder: EVM_TRANSACTION_SET_SOURCE_ORDER, gasPriceWei: 1n, paymentGasLimit: () => 21000n,
-      changeGasLimit: 21000n, paymentFeeIsExact: true, dustWei: 1000n, radix: 2, jitterBps: 0,
-      maxChangeOutputs: 16, head: 100 }) })
+  const runtime = installEvmTransactionSetRuntime({
+    mainAccount,
+    identity,
+    pool,
+    coinList,
+    changeKeyring,
+    changePool: new EvmChangePool({ keyring: changeKeyring }),
+    coinStore: new MemoryRecordStore<EvmCoin>(),
+    provider: {} as Provider,
+    journal,
+    kind: 'monad',
+    knownNoCodeAddress: mainAccount.address,
+    policy: () => ({
+      sourceOrder: EVM_TRANSACTION_SET_SOURCE_ORDER,
+      gasPriceWei: 1n,
+      paymentGasLimit: () => 21000n,
+      changeGasLimit: 21000n,
+      paymentFeeIsExact: true,
+      dustWei: 1000n,
+      radix: 2,
+      jitterBps: 0,
+      maxChangeOutputs: 16,
+      head: 100,
+    }),
+  })
   const enumerate = jest.spyOn(pool, 'records')
   try {
-    const result = await runtime.transactionSetPreparer.constructTransactionSet({ operationId: 'chat', amountWei: 479000n,
-      kdf: () => new Wallet('0x' + '22'.repeat(32)).address })
+    const result = await runtime.transactionSetPreparer.constructTransactionSet(
+      {
+        operationId: 'chat',
+        amountWei: 479000n,
+        kdf: () => new Wallet('0x' + '22'.repeat(32)).address,
+      },
+    )
     expect(result.bundle).toHaveLength(1)
-    expect(result.bundle[0]!.sourceAccount).toBe(keys.deriveSubAccount(1).address.toLowerCase())
+    expect(result.bundle[0]!.sourceAccount).toBe(
+      keys.deriveSubAccount(1).address.toLowerCase(),
+    )
     expect(pool.claimedBy(0)).toBe('native-original')
     expect(enumerate).not.toHaveBeenCalled()
-    expect(coinList.latestOf(keys.deriveSubAccount(0).address)?.state).toBe('unspent')
-  } finally { enumerate.mockRestore(); await runtime.stop(); await journal.Close() }
+    expect(coinList.latestOf(keys.deriveSubAccount(0).address)?.state).toBe(
+      'unspent',
+    )
+  } finally {
+    enumerate.mockRestore()
+    await runtime.stop()
+    await journal.Close()
+  }
 })
 
-it.each([false, true])('preserves funding observation failures without blocking valid inventory (trusted coin: %s)', async trustedCoin => {
-  const mnemonic = 'test test test test test test test test test test test junk'
-  const mainAccount = new Wallet('0x' + '11'.repeat(32))
-  const identity = MonadIdentity.fromSeed({ mnemonic })
-  const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
-  const unavailable = Object.assign(new Error('RPC rate limited'), { status: 429 })
-  let blocked = true
-  const coinList = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
-  if (trustedCoin) await coinList.put({ account: mainAccount.address, privateKey: mainAccount.privateKey,
-    origin: 'change', nonce: 0, valueWei: 1000000000000000000n })
-  const journal = new EvmNativeOperationJournal({ testOnlyEphemeral: true,
-    binding: { chainIdentifier: 'monad-testnet', nativeChainId: '10143', publicTuple: 'unavailable-funding' } })
-  await journal.Open()
-  const runtime = installEvmTransactionSetRuntime({ mainAccount, identity, coinList, changeKeyring,
-    changePool: new EvmChangePool({ keyring: changeKeyring }),
-    pool: new EvmSubAccountPool({ keyring: MonadHdKeyring.fromMnemonic(mnemonic) }),
-    coinStore: new MemoryRecordStore<EvmCoin>(), journal, kind: 'monad', knownNoCodeAddress: mainAccount.address,
-    provider: { getBlockNumber: async () => 100, getTransactionCount: async () => 0,
-      getBalance: async () => { if (blocked) throw unavailable; return 1000000000000000000n } } as unknown as Provider,
-    policy: () => ({ sourceOrder: EVM_TRANSACTION_SET_SOURCE_ORDER, gasPriceWei: 1n,
-      paymentGasLimit: () => 21000n, changeGasLimit: 21000n, paymentFeeIsExact: true,
-      dustWei: 1000n, radix: 2, jitterBps: 0, maxChangeOutputs: 16, head: 100 }) })
-  try {
-    await runtime.refresh()
-    const preparation = runtime.transactionSetPreparer.constructTransactionSet({
-      operationId: 'original-unfunded-message', amountWei: 474123955331419010n,
-      kdf: () => new Wallet('0x' + '22'.repeat(32)).address,
+it.each([false, true])(
+  'preserves funding observation failures without blocking valid inventory (trusted coin: %s)',
+  async trustedCoin => {
+    const mnemonic =
+      'test test test test test test test test test test test junk'
+    const mainAccount = new Wallet('0x' + '11'.repeat(32))
+    const identity = MonadIdentity.fromSeed({ mnemonic })
+    const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
+    const unavailable = Object.assign(new Error('RPC rate limited'), {
+      status: 429,
     })
-    if (trustedCoin) {
-      const prepared = await preparation
-      expect(prepared.bundle).toHaveLength(1)
-      expect(prepared.bundle[0]!.sourceAccount).toBe(mainAccount.address.toLowerCase())
-    } else {
-      await expect(preparation).rejects.toBe(unavailable)
-      expect(describeWalletFailure(unavailable).observationUnavailable).toBe(true)
-      expect(coinList.all()).toHaveLength(0)
+    let blocked = true
+    const coinList = await EvmCoinList.open(
+      new MemoryRecordStore<StoredEvmListCoin>(),
+    )
+    if (trustedCoin)
+      await coinList.put({
+        account: mainAccount.address,
+        privateKey: mainAccount.privateKey,
+        origin: 'change',
+        nonce: 0,
+        valueWei: 1000000000000000000n,
+      })
+    const journal = new EvmNativeOperationJournal({
+      testOnlyEphemeral: true,
+      binding: {
+        chainIdentifier: 'monad-testnet',
+        nativeChainId: '10143',
+        publicTuple: 'unavailable-funding',
+      },
+    })
+    await journal.Open()
+    const runtime = installEvmTransactionSetRuntime({
+      mainAccount,
+      identity,
+      coinList,
+      changeKeyring,
+      changePool: new EvmChangePool({ keyring: changeKeyring }),
+      pool: new EvmSubAccountPool({
+        keyring: MonadHdKeyring.fromMnemonic(mnemonic),
+      }),
+      coinStore: new MemoryRecordStore<EvmCoin>(),
+      journal,
+      kind: 'monad',
+      knownNoCodeAddress: mainAccount.address,
+      provider: {
+        getBlockNumber: async () => 100,
+        getTransactionCount: async () => 0,
+        getBalance: async () => {
+          if (blocked) throw unavailable
+          return 1000000000000000000n
+        },
+      } as unknown as Provider,
+      policy: () => ({
+        sourceOrder: EVM_TRANSACTION_SET_SOURCE_ORDER,
+        gasPriceWei: 1n,
+        paymentGasLimit: () => 21000n,
+        changeGasLimit: 21000n,
+        paymentFeeIsExact: true,
+        dustWei: 1000n,
+        radix: 2,
+        jitterBps: 0,
+        maxChangeOutputs: 16,
+        head: 100,
+      }),
+    })
+    try {
+      await runtime.refresh()
+      const preparation =
+        runtime.transactionSetPreparer.constructTransactionSet({
+          operationId: 'original-unfunded-message',
+          amountWei: 474123955331419010n,
+          kdf: () => new Wallet('0x' + '22'.repeat(32)).address,
+        })
+      if (trustedCoin) {
+        const prepared = await preparation
+        expect(prepared.bundle).toHaveLength(1)
+        expect(prepared.bundle[0]!.sourceAccount).toBe(
+          mainAccount.address.toLowerCase(),
+        )
+      } else {
+        await expect(preparation).rejects.toBe(unavailable)
+        expect(describeWalletFailure(unavailable).observationUnavailable).toBe(
+          true,
+        )
+        expect(coinList.all()).toHaveLength(0)
+        blocked = false
+        const clock = jest
+          .spyOn(Date, 'now')
+          .mockReturnValue(Date.now() + 61000)
+        try {
+          await runtime.refresh()
+        } finally {
+          clock.mockRestore()
+        }
+        const retry = {
+          operationId: 'original-unfunded-message',
+          amountWei: 474123955331419010n,
+          kdf: () => new Wallet('0x' + '22'.repeat(32)).address,
+        }
+        const prepared =
+          await runtime.transactionSetPreparer.constructTransactionSet(retry)
+        expect(prepared.operationId).toBe(retry.operationId)
+        expect(
+          await runtime.transactionSetPreparer.constructTransactionSet(retry),
+        ).toEqual(prepared)
+        await expect(
+          runtime.transactionSetPreparer.constructTransactionSet({
+            ...retry,
+            operationId: 'truly-insufficient-after-refresh',
+            amountWei: 3000000000000000000n,
+          }),
+        ).rejects.toBeInstanceOf(EvmTransactionSetInsufficientFundsError)
+      }
+    } finally {
+      await runtime.stop()
+      await journal.Close()
+    }
+  },
+)
+
+it.each(['cold', 'warm', 'funded'] as const)(
+  'keeps failed policy observations visible without blocking trusted funding (%s)',
+  async mode => {
+    const mnemonic =
+      'test test test test test test test test test test test junk'
+    const mainAccount = new Wallet('0x' + '11'.repeat(32))
+    const identity = MonadIdentity.fromSeed({ mnemonic })
+    const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
+    const unavailable = Object.assign(
+      new Error('RPC 429 fee quote unavailable'),
+      { status: 429 },
+    )
+    let blocked = mode === 'cold'
+    const coinList = await EvmCoinList.open(
+      new MemoryRecordStore<StoredEvmListCoin>(),
+    )
+    const journal = new EvmNativeOperationJournal({
+      testOnlyEphemeral: true,
+      binding: {
+        chainIdentifier: 'monad-testnet',
+        nativeChainId: '10143',
+        publicTuple: 'unavailable-policy',
+      },
+    })
+    await journal.Open()
+    const runtime = installEvmTransactionSetRuntime({
+      mainAccount,
+      identity,
+      coinList,
+      changeKeyring,
+      changePool: new EvmChangePool({ keyring: changeKeyring }),
+      pool: new EvmSubAccountPool({
+        keyring: MonadHdKeyring.fromMnemonic(mnemonic),
+      }),
+      coinStore: new MemoryRecordStore<EvmCoin>(),
+      journal,
+      kind: 'monad',
+      knownNoCodeAddress: mainAccount.address,
+      provider: {
+        getBlockNumber: async () => 100,
+        getTransactionCount: async () => 0,
+        getBalance: async () => (mode === 'funded' ? 1000000000000000000n : 0n),
+        getFeeData: async () => {
+          if (blocked) throw unavailable
+          return { gasPrice: 1n }
+        },
+      } as unknown as Provider,
+    })
+    try {
+      await runtime.refresh()
+      blocked = true
+      await runtime.refresh()
+      const preparation =
+        runtime.transactionSetPreparer.constructTransactionSet({
+          operationId: 'policy-failure-message',
+          amountWei: 474123955331419010n,
+          kdf: () => new Wallet('0x' + '22'.repeat(32)).address,
+        })
+      if (mode === 'funded') expect((await preparation).bundle).toHaveLength(1)
+      else {
+        await expect(preparation).rejects.toBe(unavailable)
+        expect(describeWalletFailure(unavailable).observationUnavailable).toBe(
+          true,
+        )
+      }
+    } finally {
+      await runtime.stop()
+      await journal.Close()
+    }
+  },
+)
+
+it.each([
+  'head',
+  'finalized',
+  'fee',
+  'outer-inventory',
+  'account-inventory',
+] as const)(
+  'strict spendable balance rejects a failed %s observation, joins refreshes, and recovers',
+  async failure => {
+    const { FinalizedHeadUnavailableError } =
+      await import('./chain/evm-spend-rule')
+    const mnemonic =
+      'test test test test test test test test test test test junk'
+    const mainAccount = new Wallet('0x' + '11'.repeat(32))
+    const identity = MonadIdentity.fromSeed({ mnemonic })
+    const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
+    const coinList = await EvmCoinList.open(
+      new MemoryRecordStore<StoredEvmListCoin>(),
+    )
+    const journal = new EvmNativeOperationJournal({
+      testOnlyEphemeral: true,
+      binding: {
+        chainIdentifier: 'monad-regtest',
+        nativeChainId: '20143',
+        publicTuple: 'spendable-current-head',
+      },
+    })
+    await journal.Open()
+    const unavailable =
+      failure === 'head' || failure === 'finalized'
+        ? new FinalizedHeadUnavailableError(100, 200)
+        : Object.assign(new Error('observation unavailable'), { status: 429 })
+    let blocked = false
+    const runtime = installEvmTransactionSetRuntime({
+      mainAccount,
+      identity,
+      coinList,
+      changeKeyring,
+      changePool: new EvmChangePool({ keyring: changeKeyring }),
+      pool: new EvmSubAccountPool({
+        keyring: MonadHdKeyring.fromMnemonic(mnemonic),
+      }),
+      coinStore: new MemoryRecordStore<EvmCoin>(),
+      journal,
+      kind: 'monad',
+      knownNoCodeAddress: mainAccount.address,
+      spendRuleHead: failure === 'finalized' ? 'finalized' : 'latest',
+      provider: {
+        getBlockNumber: async () => {
+          if (blocked && failure === 'head') throw unavailable
+          return blocked && failure === 'finalized' ? 200 : 100
+        },
+        getBlock: async () => ({ number: 100 }),
+        getTransactionCount: async () => 0,
+        getBalance: async () => {
+          if (blocked && failure === 'account-inventory') throw unavailable
+          return 1000000000000000000n
+        },
+        getFeeData: async () => {
+          if (blocked && failure === 'fee') throw unavailable
+          return { gasPrice: 1000n }
+        },
+      } as unknown as Provider,
+    })
+    const balance = async () => {
+      await runtime.refreshSpendable()
+      return runtime.transactionSetPreparer.spendableNowWei()
+    }
+    const warning = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined)
+    try {
+      expect(await balance()).toBeGreaterThan(0n)
+      blocked = true
+      if (failure === 'outer-inventory')
+        jest
+          .spyOn(runtime.coinListSync, 'refresh')
+          .mockRejectedValueOnce(unavailable)
+      // The strict caller must see the failure even when it joins a tolerant caller's pass.
+      const tolerant = runtime.refresh()
+      const strict = balance()
+      await tolerant
+      if (failure === 'finalized')
+        await expect(strict).rejects.toBeInstanceOf(
+          FinalizedHeadUnavailableError,
+        )
+      else await expect(strict).rejects.toBe(unavailable)
+      expect(describeWalletFailure(unavailable).observationUnavailable).toBe(
+        true,
+      )
+      if (failure === 'head' || failure === 'finalized' || failure === 'fee')
+        await expect(
+          runtime.transactionSetPreparer.spendableNowWei(),
+        ).rejects.toThrow(unavailable)
       blocked = false
       const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000)
-      try { await runtime.refresh() } finally { clock.mockRestore() }
-      const retry = { operationId: 'original-unfunded-message', amountWei: 474123955331419010n,
-        kdf: () => new Wallet('0x' + '22'.repeat(32)).address }
-      const prepared = await runtime.transactionSetPreparer.constructTransactionSet(retry)
-      expect(prepared.operationId).toBe(retry.operationId)
-      expect(await runtime.transactionSetPreparer.constructTransactionSet(retry)).toEqual(prepared)
-      await expect(runtime.transactionSetPreparer.constructTransactionSet({ ...retry,
-        operationId: 'truly-insufficient-after-refresh', amountWei: 3000000000000000000n,
-      })).rejects.toBeInstanceOf(EvmTransactionSetInsufficientFundsError)
-    }
-  } finally {
-    await runtime.stop()
-    await journal.Close()
-  }
-})
-
-it.each(['cold', 'warm', 'funded'] as const)('keeps failed policy observations visible without blocking trusted funding (%s)', async mode => {
-  const mnemonic = 'test test test test test test test test test test test junk'
-  const mainAccount = new Wallet('0x' + '11'.repeat(32))
-  const identity = MonadIdentity.fromSeed({ mnemonic })
-  const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
-  const unavailable = Object.assign(new Error('RPC 429 fee quote unavailable'), { status: 429 })
-  let blocked = mode === 'cold'
-  const coinList = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
-  const journal = new EvmNativeOperationJournal({ testOnlyEphemeral: true,
-    binding: { chainIdentifier: 'monad-testnet', nativeChainId: '10143', publicTuple: 'unavailable-policy' } })
-  await journal.Open()
-  const runtime = installEvmTransactionSetRuntime({ mainAccount, identity, coinList, changeKeyring,
-    changePool: new EvmChangePool({ keyring: changeKeyring }),
-    pool: new EvmSubAccountPool({ keyring: MonadHdKeyring.fromMnemonic(mnemonic) }),
-    coinStore: new MemoryRecordStore<EvmCoin>(), journal, kind: 'monad', knownNoCodeAddress: mainAccount.address,
-    provider: { getBlockNumber: async () => 100, getTransactionCount: async () => 0,
-      getBalance: async () => mode === 'funded' ? 1000000000000000000n : 0n,
-      getFeeData: async () => { if (blocked) throw unavailable; return { gasPrice: 1n } },
-    } as unknown as Provider })
-  try {
-    await runtime.refresh()
-    blocked = true
-    await runtime.refresh()
-    const preparation = runtime.transactionSetPreparer.constructTransactionSet({
-      operationId: 'policy-failure-message', amountWei: 474123955331419010n,
-      kdf: () => new Wallet('0x' + '22'.repeat(32)).address,
-    })
-    if (mode === 'funded') expect((await preparation).bundle).toHaveLength(1)
-    else {
-      await expect(preparation).rejects.toBe(unavailable)
-      expect(describeWalletFailure(unavailable).observationUnavailable).toBe(true)
-    }
-  } finally {
-    await runtime.stop()
-    await journal.Close()
-  }
-})
-
-
-it.each(['head', 'finalized', 'fee', 'outer-inventory', 'account-inventory'] as const)(
-  'strict spendable balance rejects a failed %s observation, joins refreshes, and recovers', async failure => {
-  const { FinalizedHeadUnavailableError } = await import('./chain/evm-spend-rule')
-  const mnemonic = 'test test test test test test test test test test test junk'
-  const mainAccount = new Wallet('0x' + '11'.repeat(32))
-  const identity = MonadIdentity.fromSeed({ mnemonic })
-  const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
-  const coinList = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
-  const journal = new EvmNativeOperationJournal({ testOnlyEphemeral: true,
-    binding: { chainIdentifier: 'monad-regtest', nativeChainId: '20143', publicTuple: 'spendable-current-head' } })
-  await journal.Open()
-  const unavailable = failure === 'head' || failure === 'finalized' ? new FinalizedHeadUnavailableError(100, 200)
-    : Object.assign(new Error('observation unavailable'), { status: 429 })
-  let blocked = false
-  const runtime = installEvmTransactionSetRuntime({ mainAccount, identity, coinList, changeKeyring,
-    changePool: new EvmChangePool({ keyring: changeKeyring }),
-    pool: new EvmSubAccountPool({ keyring: MonadHdKeyring.fromMnemonic(mnemonic) }),
-    coinStore: new MemoryRecordStore<EvmCoin>(), journal, kind: 'monad', knownNoCodeAddress: mainAccount.address,
-    spendRuleHead: failure === 'finalized' ? 'finalized' : 'latest',
-    provider: { getBlockNumber: async () => { if (blocked && failure === 'head') throw unavailable; return blocked && failure === 'finalized' ? 200 : 100 },
-      getBlock: async () => ({ number: 100 }),
-      getTransactionCount: async () => 0,
-      getBalance: async () => { if (blocked && failure === 'account-inventory') throw unavailable; return 1000000000000000000n },
-      getFeeData: async () => { if (blocked && failure === 'fee') throw unavailable; return { gasPrice: 1000n } },
-    } as unknown as Provider })
-  const balance = async () => {
-    await runtime.refreshSpendable()
-    return runtime.transactionSetPreparer.spendableNowWei()
-  }
-  const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-  try {
-    expect(await balance()).toBeGreaterThan(0n)
-    blocked = true
-    if (failure === 'outer-inventory') jest.spyOn(runtime.coinListSync, 'refresh').mockRejectedValueOnce(unavailable)
-    // The strict caller must see the failure even when it joins a tolerant caller's pass.
-    const tolerant = runtime.refresh()
-    const strict = balance()
-    await tolerant
-    if (failure === 'finalized') await expect(strict).rejects.toBeInstanceOf(FinalizedHeadUnavailableError)
-    else await expect(strict).rejects.toBe(unavailable)
-    expect(describeWalletFailure(unavailable).observationUnavailable).toBe(true)
-    if (failure === 'head' || failure === 'finalized' || failure === 'fee')
-      await expect(runtime.transactionSetPreparer.spendableNowWei()).rejects.toThrow(unavailable)
-    blocked = false
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000)
-    try { expect(await balance()).toBeGreaterThan(0n) } finally { clock.mockRestore() }
-    if (failure === 'outer-inventory') {
-      let admit!: (predicate: (account: string, nonce: number) => boolean) => void
-      const capture = jest.fn(() => new Promise<(account: string, nonce: number) => boolean>(resolve => { admit = resolve }))
-      Object.assign(journal, { captureInputSelection: capture })
-      const pending = runtime.transactionSetPreparer.spendableNowWei()
-      jest.spyOn(runtime.coinListSync, 'refresh').mockRejectedValueOnce(unavailable)
-      await runtime.refresh()
-      admit(() => true)
-      await expect(pending).rejects.toBe(unavailable)
-      expect(capture).toHaveBeenCalledTimes(1)
-    }
-    if (failure === 'head') {
-      jest.spyOn(runtime.transactionSetPolicy, 'refresh').mockImplementationOnce(() => new Promise(() => undefined))
-      const pending = balance()
+      try {
+        expect(await balance()).toBeGreaterThan(0n)
+      } finally {
+        clock.mockRestore()
+      }
+      if (failure === 'outer-inventory') {
+        let admit!: (
+          predicate: (account: string, nonce: number) => boolean,
+        ) => void
+        const capture = jest.fn(
+          () =>
+            new Promise<(account: string, nonce: number) => boolean>(
+              resolve => {
+                admit = resolve
+              },
+            ),
+        )
+        Object.assign(journal, { captureInputSelection: capture })
+        const pending = runtime.transactionSetPreparer.spendableNowWei()
+        jest
+          .spyOn(runtime.coinListSync, 'refresh')
+          .mockRejectedValueOnce(unavailable)
+        await runtime.refresh()
+        admit(() => true)
+        await expect(pending).rejects.toBe(unavailable)
+        expect(capture).toHaveBeenCalledTimes(1)
+      }
+      if (failure === 'head') {
+        jest
+          .spyOn(runtime.transactionSetPolicy, 'refresh')
+          .mockImplementationOnce(() => new Promise(() => undefined))
+        const pending = balance()
+        await runtime.stop()
+        await expect(pending).rejects.toThrow('stopped')
+      } else await runtime.stop()
+      await expect(balance()).rejects.toThrow('stopped')
+    } finally {
+      warning.mockRestore()
       await runtime.stop()
-      await expect(pending).rejects.toThrow('stopped')
-    } else await runtime.stop()
-    await expect(balance()).rejects.toThrow('stopped')
-  } finally { warning.mockRestore(); await runtime.stop(); await journal.Close() }
-})
+      await journal.Close()
+    }
+  },
+)

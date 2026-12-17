@@ -118,9 +118,7 @@ it.each(['monad', 'ethereum'])(
     // the remainder stays with the sender at the next nonce.
     expect(knownBurn.result.bundle[0]!.valueWei).toBe(300000n)
     expect(eoa.result.bundle[0]!.valueWei).toBe(300000n)
-    expect(
-      eoa.row.members.at(-1)!.transactionSet!.balanceAfterWei,
-    ).toBe('123')
+    expect(eoa.row.members.at(-1)!.transactionSet!.balanceAfterWei).toBe('123')
     expect(eoa.result.otherTransactions).toEqual([])
     expect(
       eoa.row.members.some(member => member.transactionSet?.refundPending),
@@ -240,8 +238,14 @@ it('splits a large residual into at most four change transactions under the prod
       journal,
       policy: () => cache.snapshot(),
       deriveChange: index => {
-        const child = new Wallet('0x' + (100 + index).toString(16).padStart(64, '0'))
-        return { account: child.address, privateKey: child.privateKey, changeIndex: index }
+        const child = new Wallet(
+          '0x' + (100 + index).toString(16).padStart(64, '0'),
+        )
+        return {
+          account: child.address,
+          privateKey: child.privateKey,
+          changeIndex: index,
+        }
       },
     })
     const result = await preparer.constructTransactionSet({

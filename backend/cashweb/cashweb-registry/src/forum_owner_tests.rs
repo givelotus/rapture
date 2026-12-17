@@ -1,8 +1,7 @@
 //! The forum owner over one shared transaction store: what a client sees through any replica.
 use super::*;
 use crate::store::forum::tests::{
-    distinct_post, facts, observation, optional_observation, proof_reservations, publish, Backend,
-    NETWORK,
+    distinct_post, observation, optional_observation, proof_reservations, publish, Backend, NETWORK,
 };
 use crate::store::forum::Magnitude;
 use crate::store::kv_store::Transact;
@@ -37,8 +36,10 @@ fn topic_query() -> Query {
     }
 }
 
+type PageRows = (Vec<Vec<u8>>, Option<Vec<u8>>, Option<Vec<u8>>);
+
 /// The rows of a page and its next cursor.
-fn rows_of(frame: &[u8]) -> (Vec<Vec<u8>>, Option<Vec<u8>>, Option<Vec<u8>>) {
+fn rows_of(frame: &[u8]) -> PageRows {
     match parsed(frame).typed.as_deref().unwrap() {
         TypedPayload::ForumTopicPage(page) => (
             page.rows.iter().map(|r| r.frame.clone()).collect(),
@@ -390,7 +391,7 @@ fn view_of(
 fn revision(backend: &Backend) -> u64 {
     backend
         .kv
-        .transact(|tx| Ok::<_, crate::store::kv_store::KvError>(tx.get(b"r")?))
+        .transact(|tx| tx.get(b"r"))
         .unwrap()
         .map_or(0, |raw| u64::from_be_bytes(raw.try_into().unwrap()))
 }

@@ -81,7 +81,9 @@ describe('bot profiles (#317)', () => {
       )
       expect(png.subarray(-8, -4).toString()).toBe('IEND')
     }
-    expect(new Set(avatars.map(png => png.toString('hex'))).size).toBe(BOT_PROFILES.length)
+    expect(new Set(avatars.map(png => png.toString('hex'))).size).toBe(
+      BOT_PROFILES.length,
+    )
     expect(generateAvatarPng('qwen', BOT_PROFILES[3].accent)).toEqual(
       avatars[3],
     )

@@ -121,6 +121,7 @@ pub enum SnapshotOperation {
 
 /// Copy-owned admission results; never reconstructed from HTTP evidence bytes.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum AdmittedSnapshot {
     /// The actual result of the public fresh Directory::current operation.
     Current(Current),

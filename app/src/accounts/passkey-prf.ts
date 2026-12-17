@@ -14,11 +14,7 @@ import { getActiveBrand } from 'src/config/brand'
 
 export type PasskeyAccountAction = 'create' | 'login'
 export type PasskeyFailureCode =
-  | 'unsupported'
-  | 'cancelled'
-  | 'prf'
-  | 'not_found'
-  | 'failed'
+  'unsupported' | 'cancelled' | 'prf' | 'not_found' | 'failed'
 
 /** Public error codes only: provider causes and credential material never reach presentation. */
 export class PasskeyAccountError extends Error {
@@ -433,8 +429,7 @@ function isValidVault(entry: unknown): entry is PasskeyWrappedSeedVault {
 
 export function createLocalStoragePasskeyVaultStore(
   storage:
-    | Pick<Storage, 'getItem' | 'setItem'>
-    | undefined = globalThis.localStorage,
+    Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage,
 ): PasskeyVaultStore {
   return {
     listVaults() {

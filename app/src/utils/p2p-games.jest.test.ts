@@ -12,7 +12,6 @@ import {
 
 import {
   automaticP2pGameSteps,
-  buildDiceChallenge,
   buildRpsChallenge,
   clearP2pGameSecretsForTests,
   dealerDiceStepForRoll,
@@ -96,11 +95,16 @@ describe('P2P Satoshi Dice & Rock-Paper-Scissors commit-reveal glue', () => {
     expect(autoSteps).toEqual([])
     const originalRoll = messages[1].items?.[0]
     if (originalRoll?.type !== 'dice') throw new Error('Missing Dice move')
-    const freeMessages = [messages[0], {
-      outbound: false,
-      items: [{ ...originalRoll, wagerWei: '0' }],
-    }]
-    expect(automaticP2pGameSteps(freeMessages, alice, bob)[0]?.key).toBe(`dice:${rollId}`)
+    const freeMessages = [
+      messages[0],
+      {
+        outbound: false,
+        items: [{ ...originalRoll, wagerWei: '0' }],
+      },
+    ]
+    expect(automaticP2pGameSteps(freeMessages, alice, bob)[0]?.key).toBe(
+      `dice:${rollId}`,
+    )
 
     // Winning target requires manual dealer confirmation (payWei > 0n) and is excluded from automaticP2pGameSteps
     const winningTarget = Math.min(65535, rolled + 1)

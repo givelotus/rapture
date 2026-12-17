@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html
   data-app-brand="<%= brandId %>"
   data-app-brand-name="<%= encodeURIComponent(productName) %>"
@@ -93,8 +93,8 @@
                   typeof input === 'string'
                     ? input
                     : input && input.url
-                    ? input.url
-                    : ''
+                      ? input.url
+                      : ''
                 var isNgrok =
                   (url && url.includes('ngrok')) ||
                   (typeof location !== 'undefined' &&

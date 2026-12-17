@@ -102,16 +102,19 @@ describe('dApp persona keys', () => {
   it('gives every site its own persona, and different accounts different personas', () => {
     const master = evmMaster(0)
     const other = evmMaster(1)
-    const shared = deriveDappPersona(master, { kind: 'shared', slot: 0 }).address
+    const shared = deriveDappPersona(master, {
+      kind: 'shared',
+      slot: 0,
+    }).address
     const seen = new Set<string>([shared])
     for (const origin of SITES) {
       const persona = deriveDappPersona(master, { kind: 'site', origin })
       expect(persona.path.startsWith(`${DAPP_PERSONA_SITE_BRANCH}/`)).toBe(true)
       expect(seen.has(persona.address)).toBe(false)
       seen.add(persona.address)
-      expect(deriveDappPersona(other, { kind: 'site', origin }).address).not.toBe(
-        persona.address,
-      )
+      expect(
+        deriveDappPersona(other, { kind: 'site', origin }).address,
+      ).not.toBe(persona.address)
       // The per-site index itself is account-private: another account maps the site elsewhere.
       expect(dappPersonaPath(other, { kind: 'site', origin })).not.toBe(
         persona.path,
@@ -158,7 +161,10 @@ describe('dApp persona keys', () => {
       deriveDappPersona(master, { kind: 'shared', slot: 2 ** 31 }),
     ).toThrow()
     expect(() =>
-      deriveDappPersona(master.derivePath("m/44'"), { kind: 'shared', slot: 0 }),
+      deriveDappPersona(master.derivePath("m/44'"), {
+        kind: 'shared',
+        slot: 0,
+      }),
     ).toThrow(/master/)
   })
 
@@ -189,11 +195,15 @@ describe('dApp persona keys', () => {
     )
     for (let slot = 0; slot < 16; slot += 1)
       expect(
-        roleAddresses.has(deriveDappPersona(master, { kind: 'shared', slot }).address),
+        roleAddresses.has(
+          deriveDappPersona(master, { kind: 'shared', slot }).address,
+        ),
       ).toBe(false)
     for (const origin of SITES)
       expect(
-        roleAddresses.has(deriveDappPersona(master, { kind: 'site', origin }).address),
+        roleAddresses.has(
+          deriveDappPersona(master, { kind: 'site', origin }).address,
+        ),
       ).toBe(false)
   })
 })

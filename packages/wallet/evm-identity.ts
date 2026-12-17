@@ -112,8 +112,6 @@ import {
   ACCOUNT_TYPE_PERSON,
   ACCOUNT_TYPE_BOT,
   ACCOUNT_TYPE_SERVICE,
-  ACCOUNT_TYPE_ORGANIZATION,
-  BOT_ROLE_GENERIC,
   Encodable,
   cborMap,
   compareAccounts,
@@ -191,9 +189,13 @@ export class MonadIdentity implements FrankIdentityHandle {
       throw new Error('Expected the exact historical BIP39 PBKDF2 seed')
     const owned = new Uint8Array(seed)
     try {
-      const node = HDNodeWallet.fromSeed(owned).derivePath(MONAD_IDENTITY_DERIVATION_PATH)
+      const node = HDNodeWallet.fromSeed(owned).derivePath(
+        MONAD_IDENTITY_DERIVATION_PATH,
+      )
       return new MonadIdentity(new Wallet(node.privateKey))
-    } finally { owned.fill(0) }
+    } finally {
+      owned.fill(0)
+    }
   }
 
   /** Rebuilds a previously-generated identity from its raw `0x`-prefixed private key hex. */
@@ -506,7 +508,9 @@ export async function fetchRelayBinding(params: {
     responseType: 'json',
   })
   const info = (
-    typeof response.data === 'string' ? JSON.parse(response.data) : response.data
+    typeof response.data === 'string'
+      ? JSON.parse(response.data)
+      : response.data
   ) as Record<string, unknown> | null
   const hex = /^(?:[0-9a-f]{2})+$/
   if (
@@ -663,7 +667,10 @@ export function buildSignedDirectoryStatement(
       cborMap([
         [PROFILE_ENTRY.kind, 'location'],
         [PROFILE_ENTRY.headers, []],
-        [PROFILE_ENTRY.body, new TextEncoder().encode(options.profile.location.trim())],
+        [
+          PROFILE_ENTRY.body,
+          new TextEncoder().encode(options.profile.location.trim()),
+        ],
       ]),
     )
   }
@@ -685,8 +692,14 @@ export function buildSignedDirectoryStatement(
         )
       }
       headersList.sort((a, b) => {
-        const keyA = ((a as any).entries?.[0]?.[1] ?? '') as string
-        const keyB = ((b as any).entries?.[0]?.[1] ?? '') as string
+        const keyA = String(
+          (a as { entries?: ReadonlyArray<readonly [unknown, unknown]> })
+            .entries?.[0]?.[1] ?? '',
+        )
+        const keyB = String(
+          (b as { entries?: ReadonlyArray<readonly [unknown, unknown]> })
+            .entries?.[0]?.[1] ?? '',
+        )
         return keyA < keyB ? -1 : keyA > keyB ? 1 : 0
       })
       entries.push(
@@ -722,7 +735,10 @@ export function buildSignedDirectoryStatement(
               ]),
             ],
           ],
-          [PROFILE_ENTRY.body, Uint8Array.from(Buffer.from(match[2], 'base64'))],
+          [
+            PROFILE_ENTRY.body,
+            Uint8Array.from(Buffer.from(match[2], 'base64')),
+          ],
         ]),
       )
     }
@@ -733,8 +749,8 @@ export function buildSignedDirectoryStatement(
       sk.keyType === KEY_TYPE.secp256k1
         ? 'secp256k1'
         : sk.keyType === KEY_TYPE.ed25519
-        ? 'ed25519'
-        : 'unknown'
+          ? 'ed25519'
+          : 'unknown'
     entries.push(
       cborMap([
         [PROFILE_ENTRY.kind, 'spend_key'],
@@ -787,8 +803,8 @@ export function buildSignedDirectoryStatement(
     options.profile?.accountType !== undefined
       ? options.profile.accountType
       : options.profile?.bot
-      ? ACCOUNT_TYPE_BOT
-      : undefined
+        ? ACCOUNT_TYPE_BOT
+        : undefined
   if (accountType !== undefined) {
     type4MapEntries.push([S.accountType, BigInt(accountType)])
   }
@@ -828,8 +844,7 @@ export function buildSignedDirectoryStatement(
 
 /** Exact row observed by own-profile sync;404 alone means absent. */
 export type EvmProfilePrecondition =
-  | { kind: 'absent' }
-  | { kind: 'matches'; digest: string }
+  { kind: 'absent' } | { kind: 'matches'; digest: string }
 
 export interface EvmProfileSnapshot {
   profile: ProfileInfo | undefined
@@ -1078,18 +1093,30 @@ export function decodeProfileBytes(
           const keyTypeHeader = entry.headers.find(
             h => h.name === 'key_type',
           )?.value
-          if (curveHeader === 'secp256k1' || keyTypeHeader === String(KEY_TYPE.secp256k1)) {
+          if (
+            curveHeader === 'secp256k1' ||
+            keyTypeHeader === String(KEY_TYPE.secp256k1)
+          ) {
             if (!curveKeys.secp256k1) {
               curveKeys.secp256k1 = entry.body
               if (!spendKeys.some(k => k.keyType === KEY_TYPE.secp256k1)) {
-                spendKeys.push({ keyType: KEY_TYPE.secp256k1, keyBytes: entry.body })
+                spendKeys.push({
+                  keyType: KEY_TYPE.secp256k1,
+                  keyBytes: entry.body,
+                })
               }
             }
-          } else if (curveHeader === 'ed25519' || keyTypeHeader === String(KEY_TYPE.ed25519)) {
+          } else if (
+            curveHeader === 'ed25519' ||
+            keyTypeHeader === String(KEY_TYPE.ed25519)
+          ) {
             if (!curveKeys.ed25519) {
               curveKeys.ed25519 = entry.body
               if (!spendKeys.some(k => k.keyType === KEY_TYPE.ed25519)) {
-                spendKeys.push({ keyType: KEY_TYPE.ed25519, keyBytes: entry.body })
+                spendKeys.push({
+                  keyType: KEY_TYPE.ed25519,
+                  keyBytes: entry.body,
+                })
               }
             }
           }
@@ -1124,8 +1151,8 @@ export function decodeProfileBytes(
       stmt.accountType !== undefined
         ? stmt.accountType
         : bot
-        ? ACCOUNT_TYPE_BOT
-        : ACCOUNT_TYPE_PERSON
+          ? ACCOUNT_TYPE_BOT
+          : ACCOUNT_TYPE_PERSON
     const botRole = stmt.botRole
     const isBot =
       accountType === ACCOUNT_TYPE_BOT ||
@@ -1488,8 +1515,7 @@ export async function fetchCuratedDefaultContacts(params: {
       signal,
     })
     const data = response.data
-    const scoped =
-      data && typeof data === 'object' && 'payment_network' in data
+    const scoped = data && typeof data === 'object' && 'payment_network' in data
     if (
       scoped
         ? data.payment_network !== paymentNetwork
@@ -1503,7 +1529,7 @@ export async function fetchCuratedDefaultContacts(params: {
             typeof entry?.address === 'string' &&
             /^0x[0-9a-f]{40}$/i.test(entry.address) &&
             typeof entry?.name === 'string' &&
-            entry.name.trim() !== ''
+            entry.name.trim() !== '',
         )
       : []
   } catch {

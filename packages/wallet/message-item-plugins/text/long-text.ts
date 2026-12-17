@@ -48,7 +48,9 @@ export function splitTextByUtf8Bytes(
   maxBytes: number = MAX_TEXT_STRING_BYTES,
 ): string[] {
   if (!Number.isInteger(maxBytes) || maxBytes < 4)
-    throw new RangeError(`a text piece must hold at least one code point (${maxBytes})`)
+    throw new RangeError(
+      `a text piece must hold at least one code point (${maxBytes})`,
+    )
   const pieces: string[] = []
   let start = 0
   while (start < text.length) {
@@ -82,7 +84,10 @@ export function splitTextByUtf8Bytes(
 
 /** The text items that carry `text`: one when it fits a text item, else consecutive pieces. */
 export function textItemsOf(text: string): TextItem[] {
-  return splitTextByUtf8Bytes(text).map(piece => ({ type: 'text', text: piece }))
+  return splitTextByUtf8Bytes(text).map(piece => ({
+    type: 'text',
+    text: piece,
+  }))
 }
 
 /**
@@ -92,10 +97,14 @@ export function textItemsOf(text: string): TextItem[] {
  * Returns the same array when nothing needs splitting. Deterministic: the same items always give
  * the same result, so a message sent again under its ID has the same bytes.
  */
-export function splitLongTextItems(items: readonly MessageItem[]): MessageItem[] {
+export function splitLongTextItems(
+  items: readonly MessageItem[],
+): MessageItem[] {
   if (
     !items.some(
-      item => item.type === 'text' && item.text.length * 3 > MAX_TEXT_STRING_BYTES &&
+      item =>
+        item.type === 'text' &&
+        item.text.length * 3 > MAX_TEXT_STRING_BYTES &&
         utf8ByteLength(item.text) > MAX_TEXT_STRING_BYTES,
     )
   )

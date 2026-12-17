@@ -466,8 +466,8 @@ html.frank-keyboard-open {
     margin-top: 8px;
 
     [data-test='pending-identity-address'] {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-        monospace;
+      font-family:
+        ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.8125rem;
       line-height: 1.4;
       background: rgba(128, 128, 128, 0.08);
@@ -556,7 +556,9 @@ html.frank-keyboard-open {
   background-color: var(--q-chat-stamp-bg, rgba(0, 0, 0, 0.05));
   color: var(--q-color-text, inherit);
   font-weight: 600;
-  transition: background-color 0.15s ease, color 0.15s ease,
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
     border-color 0.15s ease;
 
   &:hover:not(:disabled) {
@@ -572,7 +574,9 @@ html.frank-keyboard-open {
   min-width: 36px;
   min-height: 36px;
   color: var(--q-color-text-muted, #757575);
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
 
   &:hover:not(:disabled) {
     color: var(--q-primary);
@@ -595,7 +599,9 @@ html.frank-keyboard-open {
   white-space: nowrap;
   color: var(--q-primary);
   background-color: var(--q-chat-stamp-bg, rgba(0, 0, 0, 0.05));
-  transition: background-color 0.15s ease, opacity 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    opacity 0.15s ease;
 
   .q-btn__content {
     flex-wrap: nowrap !important;
@@ -687,7 +693,10 @@ html.frank-keyboard-open {
   background-color: var(--q-primary) !important;
   color: #ffffff !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    opacity 0.12s ease;
 
   .q-icon {
     font-size: 18px;

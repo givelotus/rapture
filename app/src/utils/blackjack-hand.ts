@@ -382,6 +382,11 @@ export function saveSeed(
   memorySeeds.set(key, seed)
 }
 
+interface KeyExportableWallet {
+  identity?: { toPrivateKeyHex?: () => string | undefined }
+  toPrivateKeyHex?: () => string | undefined
+}
+
 export function loadSeed(
   own: string,
   peer: string,
@@ -390,7 +395,7 @@ export function loadSeed(
   const key = seedKey(own, peer, gameId)
   const held = memorySeeds.get(key)
   if (held) return held
-  const wallet = messagingWallet() as any
+  const wallet = messagingWallet() as KeyExportableWallet | undefined
   const secret =
     wallet?.identity?.toPrivateKeyHex?.() ?? wallet?.toPrivateKeyHex?.()
   if (secret) {
@@ -407,7 +412,7 @@ function randomBytes(length: number): Uint8Array {
 
 export function newSeed(gameId?: string, own?: string): string {
   if (gameId && own) {
-    const wallet = messagingWallet() as any
+    const wallet = messagingWallet() as KeyExportableWallet | undefined
     const secret =
       wallet?.identity?.toPrivateKeyHex?.() ?? wallet?.toPrivateKeyHex?.()
     if (secret) {

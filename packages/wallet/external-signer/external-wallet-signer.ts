@@ -109,7 +109,9 @@ export function canonicalizeExternalSignerAddress(
   address: string,
 ): string {
   if (typeof address !== 'string' || !address.trim()) {
-    throw new Error(`Invalid ${family} address: address must be a non-empty string`)
+    throw new Error(
+      `Invalid ${family} address: address must be a non-empty string`,
+    )
   }
   const trimmed = address.trim()
   if (family === 'evm') {
@@ -268,9 +270,7 @@ export function validateAndNormalizeSignatureBytes(
   const rAllZero = signatureBytes.subarray(0, 32).every(b => b === 0)
   const sAllZero = signatureBytes.subarray(32, 64).every(b => b === 0)
   if (rAllZero || sAllZero) {
-    throw new Error(
-      'External signature rejected: r or s component is all-zero',
-    )
+    throw new Error('External signature rejected: r or s component is all-zero')
   }
 
   const normalized = Uint8Array.from(signatureBytes)

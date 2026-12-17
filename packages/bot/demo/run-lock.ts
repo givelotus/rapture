@@ -61,7 +61,12 @@ export interface LockDeps {
     duringSettle?: () => void
   }
 }
-const REAL: LockDeps = { isAlive, startTime: processStartTime, youngMs: 5000, settleMs: 50 }
+const REAL: LockDeps = {
+  isAlive,
+  startTime: processStartTime,
+  youngMs: 5000,
+  settleMs: 50,
+}
 
 export const lockPath = (stateDir: string) => join(stateDir, 'demo.lock')
 export const pidFilePath = (stateDir: string) => join(stateDir, 'demo.pid')
@@ -200,7 +205,9 @@ export function acquireLock(stateDir: string, deps: LockDeps = REAL): HeldLock {
     sleepSync(deps.settleMs)
     if (holds()) return held()
     // A concurrent launcher took it over after us: it is the holder, back off.
-    throw new LockError(`lost the race for ${path} to another demo launcher; try again`)
+    throw new LockError(
+      `lost the race for ${path} to another demo launcher; try again`,
+    )
   }
   throw new LockError(
     `could not take the demo lock ${path} (another launcher won the race); ${removeHint(path)}`,
@@ -225,7 +232,10 @@ export function writeRunRecord(
   children: Array<{ name: string; pid: number; argv: string[] }>,
 ): void {
   const rec: RunRecord = {
-    launcher: { pid: process.pid, startTime: processStartTime(process.pid) ?? 'unknown' },
+    launcher: {
+      pid: process.pid,
+      startTime: processStartTime(process.pid) ?? 'unknown',
+    },
     // Children are spawned detached, so each is its own group leader: pgid == pid.
     children: children.map(c => ({
       name: c.name,
@@ -260,14 +270,22 @@ export function takeStaleRecord(stateDir: string): RunRecord | undefined {
   return rec
 }
 
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
 /** Text from a file we did not necessarily write: no control characters (terminal escapes), bounded. */
 function clean(value: unknown, max = 120): string {
-  return String(value).replace(CONTROL, '').slice(0, max)
+  const str = String(value)
+  let out = ''
+  for (let i = 0; i < str.length && out.length < max; i++) {
+    const code = str.charCodeAt(i)
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) continue
+    out += str[i]
+  }
+  return out
 }
 
 function ownProcessGroup(): number | undefined {
-  const res = spawnSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' })
+  const res = spawnSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], {
+    encoding: 'utf8',
+  })
   const n = Number((res.stdout ?? '').trim())
   return Number.isInteger(n) && n > 0 ? n : undefined
 }
@@ -304,7 +322,9 @@ export function staleAdvice(rec: RunRecord): string[] {
       }`.trimEnd(),
     )
     lines.push(`    inspect:  ps -p ${pid} -o pid,pgid,lstart,command`)
-    lines.push(`    only if that is really the leftover, stop it:  kill -TERM -- -${pgid}`)
+    lines.push(
+      `    only if that is really the leftover, stop it:  kill -TERM -- -${pgid}`,
+    )
   }
   if (skipped > 0)
     lines.push(

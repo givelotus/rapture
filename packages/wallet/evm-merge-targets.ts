@@ -39,11 +39,15 @@ export interface EvmMergeAnchor {
 }
 
 /** The lowest [account, nonce] among the coins a merge spends. */
-export function evmMergeAnchor(coins: readonly EvmMergeAnchor[]): EvmMergeAnchor {
+export function evmMergeAnchor(
+  coins: readonly EvmMergeAnchor[],
+): EvmMergeAnchor {
   if (coins.length === 0) throw new Error('A merge spends at least one coin')
   return [...coins]
     .map(coin => ({ account: coin.account.toLowerCase(), nonce: coin.nonce }))
-    .sort((a, b) => (coinKey(a.account, a.nonce) < coinKey(b.account, b.nonce) ? -1 : 1))[0]!
+    .sort((a, b) =>
+      coinKey(a.account, a.nonce) < coinKey(b.account, b.nonce) ? -1 : 1,
+    )[0]!
 }
 
 export class EvmMergeTargets {
@@ -58,7 +62,12 @@ export class EvmMergeTargets {
     private readonly keyring: Pick<MonadChangeKeyring, 'deriveChangeAccount'>,
   ) {
     const key = keyring.deriveChangeAccount(SALT_INDEX).privateKey
-    this.salt = sha256(concatBytes(utf8ToBytes('frank/evm-merge-target-salt/v1'), hexToBytes(key.replace(/^0x/, ''))))
+    this.salt = sha256(
+      concatBytes(
+        utf8ToBytes('frank/evm-merge-target-salt/v1'),
+        hexToBytes(key.replace(/^0x/, '')),
+      ),
+    )
   }
 
   /** The target of a merge whose anchor is `anchor`. */
@@ -66,11 +75,27 @@ export class EvmMergeTargets {
     const digest = hmac(
       sha256,
       this.salt,
-      utf8ToBytes(JSON.stringify(['frank/evm-merge-target/v1', this.chainIdentifier, coinKey(anchor.account, anchor.nonce)])),
+      utf8ToBytes(
+        JSON.stringify([
+          'frank/evm-merge-target/v1',
+          this.chainIdentifier,
+          coinKey(anchor.account, anchor.nonce),
+        ]),
+      ),
     )
-    const word = ((digest[0]! << 24) | (digest[1]! << 16) | (digest[2]! << 8) | digest[3]!) >>> 0
+    const word =
+      ((digest[0]! << 24) |
+        (digest[1]! << 16) |
+        (digest[2]! << 8) |
+        digest[3]!) >>>
+      0
     const changeIndex = EVM_MERGE_TARGET_BASE + (word % TARGET_SPAN)
-    return { account: this.keyring.deriveChangeAccount(changeIndex).address.toLowerCase(), changeIndex }
+    return {
+      account: this.keyring
+        .deriveChangeAccount(changeIndex)
+        .address.toLowerCase(),
+      changeIndex,
+    }
   }
 
   /** Watch this target as one of the wallet's own accounts from now on. */
@@ -78,11 +103,16 @@ export class EvmMergeTargets {
     this.watched.set(target.account.toLowerCase(), target.changeIndex)
   }
 
-  watchedTargets(): { account: string; changeIndex: number; privateKey: () => string }[] {
+  watchedTargets(): {
+    account: string
+    changeIndex: number
+    privateKey: () => string
+  }[] {
     return [...this.watched].map(([account, changeIndex]) => ({
       account,
       changeIndex,
-      privateKey: () => this.keyring.deriveChangeAccount(changeIndex).privateKey,
+      privateKey: () =>
+        this.keyring.deriveChangeAccount(changeIndex).privateKey,
     }))
   }
 

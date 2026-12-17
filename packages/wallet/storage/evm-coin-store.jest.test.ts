@@ -115,7 +115,9 @@ describe('received coins', () => {
       spendable: false,
     })
     expect(receivedPaymentOf(forged, LATE).status).toBe('not-received')
-    expect(messagePaymentOf([forged], forged.payloadDigest!, LATE)).toMatchObject({
+    expect(
+      messagePaymentOf([forged], forged.payloadDigest!, LATE),
+    ).toMatchObject({
       status: 'not-received',
       receivedWei: 0n,
     })
@@ -127,12 +129,15 @@ describe('received coins', () => {
 
     // A verified transfer that DID pay this account, found already spent (another device):
     // received, at what that transaction paid, not at what the sender wrote.
-    const spentElsewhere = observeEvmCoin(coin({ claimedAmountWei: '1000000' }), {
-      balanceWei: 0n,
-      transfer: 'included',
-      transferValueWei: 700n,
-      atMs: 10,
-    })
+    const spentElsewhere = observeEvmCoin(
+      coin({ claimedAmountWei: '1000000' }),
+      {
+        balanceWei: 0n,
+        transfer: 'included',
+        transferValueWei: 700n,
+        atMs: 10,
+      },
+    )
     expect(spentElsewhere).toMatchObject({
       state: 'spent',
       receivedAmountWei: '700',
@@ -203,9 +208,9 @@ describe('received coins', () => {
         status: 'unverifiable',
         spendable: false,
       })
-      expect(messagePaymentOf([unclear], unclear.payloadDigest!, LATE).status).toBe(
-        'unverifiable',
-      )
+      expect(
+        messagePaymentOf([unclear], unclear.payloadDigest!, LATE).status,
+      ).toBe('unverifiable')
     }
     // The account has never held money (balance and nonce zero): that is evidence.
     const empty = observeEvmCoin(coin(), {
@@ -249,15 +254,18 @@ describe('received coins', () => {
       ...overrides,
     })
     expect(receivedPaymentOf(set({}), LATE).status).toBe('unverifiable')
-    expect(receivedPaymentOf(set({ transferUnexecuted: true }), LATE).status).toBe(
-      'not-received',
-    )
+    expect(
+      receivedPaymentOf(set({ transferUnexecuted: true }), LATE).status,
+    ).toBe('not-received')
     expect(receivedPaymentOf(set({ accountFunded: false }), LATE).status).toBe(
       'not-received',
     )
     expect(
       receivedPaymentOf(
-        set({ settledTransactions: ['aa'.repeat(32), 'bb'.repeat(32)], receivedAmountWei: '9' }),
+        set({
+          settledTransactions: ['aa'.repeat(32), 'bb'.repeat(32)],
+          receivedAmountWei: '9',
+        }),
         LATE,
       ).status,
     ).toBe('received')
@@ -266,7 +274,11 @@ describe('received coins', () => {
   it('a claim that never arrives is asked about less and less often, and is still found late', () => {
     const MIN = 60_000
     const unseen = (checkedAtMs: number) =>
-      observeEvmCoin(coin(), { balanceWei: 0n, transfer: 'unseen', atMs: checkedAtMs })
+      observeEvmCoin(coin(), {
+        balanceWei: 0n,
+        transfer: 'unseen',
+        atMs: checkedAtMs,
+      })
     // Never read, or early, or known to the node: always due.
     expect(pendingCoinDue(coin(), 5 * MIN)).toBe(true)
     expect(pendingCoinDue(unseen(2 * MIN), 2 * MIN + 1)).toBe(true)
@@ -282,12 +294,20 @@ describe('received coins', () => {
     expect(pendingCoinDue(hourOld, 60 * MIN + 9 * MIN)).toBe(true)
     // Very old: at most the cap between looks, never "never".
     const old = unseen(30 * 24 * 60 * MIN)
-    expect(pendingCoinDue(old, 30 * 24 * 60 * MIN + PENDING_COIN_MAX_BACKOFF_MS - 1)).toBe(false)
-    expect(pendingCoinDue(old, 30 * 24 * 60 * MIN + PENDING_COIN_MAX_BACKOFF_MS)).toBe(true)
+    expect(
+      pendingCoinDue(old, 30 * 24 * 60 * MIN + PENDING_COIN_MAX_BACKOFF_MS - 1),
+    ).toBe(false)
+    expect(
+      pendingCoinDue(old, 30 * 24 * 60 * MIN + PENDING_COIN_MAX_BACKOFF_MS),
+    ).toBe(true)
     // And when it does arrive, that look makes it received.
     expect(
-      observeEvmCoin(old, { balanceWei: 9n, transfer: 'included', transferValueWei: 9n, atMs: 1 })
-        .state,
+      observeEvmCoin(old, {
+        balanceWei: 9n,
+        transfer: 'included',
+        transferValueWei: 9n,
+        atMs: 1,
+      }).state,
     ).toBe('unspent')
   })
 
@@ -342,10 +362,20 @@ describe('received coins', () => {
   it('a message is paid only when every payment it carried is on the chain', () => {
     const digest = 'cd'.repeat(32)
     const landed = observeEvmCoin(
-      coin({ address: '0x01', origin: 'stamp', childIndex: 0, claimedAmountWei: '600' }),
+      coin({
+        address: '0x01',
+        origin: 'stamp',
+        childIndex: 0,
+        claimedAmountWei: '600',
+      }),
       { balanceWei: 600n, transfer: 'included', atMs: 1 },
     )
-    const waiting = coin({ address: '0x02', origin: 'stamp', childIndex: 1, claimedAmountWei: '400' })
+    const waiting = coin({
+      address: '0x02',
+      origin: 'stamp',
+      childIndex: 1,
+      claimedAmountWei: '400',
+    })
     const other = coin({ address: '0x03', payloadDigest: 'ee'.repeat(32) })
 
     expect(messagePaymentOf([other], digest)).toMatchObject({
@@ -354,7 +384,9 @@ describe('received coins', () => {
       statedWei: 0n,
     })
     // Accepts the digest with or without a prefix, in either case.
-    expect(messagePaymentOf([landed, waiting, other], '0x' + digest.toUpperCase())).toMatchObject({
+    expect(
+      messagePaymentOf([landed, waiting, other], '0x' + digest.toUpperCase()),
+    ).toMatchObject({
       status: 'pending',
       receivedWei: 600n,
       statedWei: 1_000n,
@@ -383,7 +415,9 @@ describe('received coins', () => {
       transfer: 'unseen',
       atMs: 2,
     })
-    expect(messagePaymentOf([landed, overdue], digest, EARLY).status).toBe('pending')
+    expect(messagePaymentOf([landed, overdue], digest, EARLY).status).toBe(
+      'pending',
+    )
     expect(messagePaymentOf([landed, overdue], digest, LATE).status).toBe(
       'not-received',
     )
@@ -413,7 +447,9 @@ describe('received coins', () => {
       failedTransactions: [],
       spendable: true,
     })
-    expect(messagePaymentOf([landed, partialStealth], digest, EARLY)).toMatchObject({
+    expect(
+      messagePaymentOf([landed, partialStealth], digest, EARLY),
+    ).toMatchObject({
       status: 'pending',
       partial: true,
       receivedWei: 1_600n,
@@ -435,18 +471,27 @@ describe('received coins', () => {
         transfer: 'included',
         atMs: 10,
       })
-      const first = await LevelRecordStore.open<EvmCoin>(root, EVM_COIN_NAMESPACE)
+      const first = await LevelRecordStore.open<EvmCoin>(
+        root,
+        EVM_COIN_NAMESPACE,
+      )
       await first.put(stored.address, stored)
       await first.put('0xgone', coin({ address: '0xgone' }))
       await first.delete('0xgone')
       await first.close()
 
-      const second = await LevelRecordStore.open<EvmCoin>(root, EVM_COIN_NAMESPACE)
+      const second = await LevelRecordStore.open<EvmCoin>(
+        root,
+        EVM_COIN_NAMESPACE,
+      )
       expect(second.all()).toEqual([stored])
       expect(second.get(stored.address)?.privateKey).toBe(stored.privateKey)
       await second.close()
 
-      const other = await LevelRecordStore.open<EvmCoin>(root, 'another-namespace')
+      const other = await LevelRecordStore.open<EvmCoin>(
+        root,
+        'another-namespace',
+      )
       expect(other.all()).toEqual([])
       await other.close()
     } finally {

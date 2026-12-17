@@ -25,10 +25,7 @@ export const DEFAULT_MONAD_MAX_HOT_BALANCE_ATOMIC = 1500n * 10n ** 18n
 export const DEFAULT_MONAD_TRIGGER_CEILING_ATOMIC = 1800n * 10n ** 18n
 
 export type ColdVaultSweepStatus =
-  | 'planned'
-  | 'submitted'
-  | 'confirmed'
-  | 'failed'
+  'planned' | 'submitted' | 'confirmed' | 'failed'
 
 export interface ColdVaultSweepConfig {
   readonly chainId: string
@@ -700,8 +697,7 @@ export interface ExecuteColdVaultSweepResult {
   readonly plan: ColdVaultSweepPlan
   readonly record?: ColdVaultSweepRecord
   readonly skippedReason?:
-    | ColdVaultSweepSkipReason
-    | 'already-in-flight-or-swept'
+    ColdVaultSweepSkipReason | 'already-in-flight-or-swept'
 }
 
 /**
@@ -717,7 +713,8 @@ export class ColdVaultSweeper {
 
   constructor(options?: ColdVaultSweeperOptions) {
     this.journal =
-      options?.journal ?? new ColdVaultSweepJournal({ storage: options?.storage })
+      options?.journal ??
+      new ColdVaultSweepJournal({ storage: options?.storage })
     this.submitDirectTransfer = options?.submitDirectTransfer
     this.autoConfirmOnBroadcast = options?.autoConfirmOnBroadcast ?? false
   }

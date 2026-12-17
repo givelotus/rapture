@@ -208,7 +208,7 @@ describe('invoice-v1 plugin and lifecycle (#679)', () => {
       expect(wireText).not.toContain('consulting')
       expect(wireText).not.toContain('reimbursable')
     })
-  });
+  })
 
   describe('durable pre-broadcast attempt persistence and outcome_unknown guard', () => {
     it('persists pre-broadcast attempt before send and blocks duplicate payments when outcome_unknown', () => {

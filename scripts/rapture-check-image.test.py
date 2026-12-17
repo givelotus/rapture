@@ -2,12 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 
 class ImageSmokeCheckout(unittest.TestCase):
@@ -21,7 +21,9 @@ class ImageSmokeCheckout(unittest.TestCase):
             shutil.copy2(script_source, script)
 
             docker = root / "docker"
-            docker.write_text(f"#!{sys.executable}\n" + """
+            docker.write_text(
+                f"#!{sys.executable}\n"
+                + """
 import json
 import os
 from pathlib import Path
@@ -45,20 +47,25 @@ if args[0] == "inspect":
     if not owner_file.exists():
         raise SystemExit(1)
     print("a" * 64, owner_file.read_text())
-""")
+"""
+            )
             docker.chmod(0o755)
             calls = root / "calls"
             owner_file = root / "owner"
             env = dict(
-                os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}",
-                DOCKER_CALL_LOG=str(calls), DOCKER_OWNER_FILE=str(owner_file),
+                os.environ,
+                PATH=f"{root}{os.pathsep}{os.environ['PATH']}",
+                DOCKER_CALL_LOG=str(calls),
+                DOCKER_OWNER_FILE=str(owner_file),
             )
 
             def run(revision, fail_mode="", component="gateway"):
                 return subprocess.run(
-                    [str(script), component, revision], cwd=checkout,
+                    [str(script), component, revision],
+                    cwd=checkout,
                     env=dict(env, DOCKER_FAIL_MODE=fail_mode),
-                    capture_output=True, text=True,
+                    capture_output=True,
+                    text=True,
                 )
 
             def commands():
@@ -71,8 +78,16 @@ if args[0] == "inspect":
             git("init", "--quiet", "--template=")
             git("add", ".")
             git(
-                "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
-                "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Fixture",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.test",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "Fixture",
             )
             wrong_revision = run("0" * 40)
             for result in (no_checkout, wrong_revision):
@@ -91,9 +106,7 @@ if args[0] == "inspect":
                     failed = run(revision, fail_mode)
                     self.assertEqual(failed.returncode, 125, failed.stderr)
                     observed = commands()
-                    self.assertEqual(
-                        [c[0] for c in observed], ["build", "run", "inspect", *cleanup, "image"]
-                    )
+                    self.assertEqual([c[0] for c in observed], ["build", "run", "inspect", *cleanup, "image"])
                     args = observed[1]
                     name = args[args.index("--name") + 1]
                     self.assertEqual(observed[2][-1], name)

@@ -149,7 +149,10 @@ export async function runWalletReconcile(
       sinceMs = latest
     }
     if (!mailboxComplete && failures.every(f => f.step !== 'mailbox'))
-      failures.push({ step: 'mailbox', message: 'The mailbox read did not finish' })
+      failures.push({
+        step: 'mailbox',
+        message: 'The mailbox read did not finish',
+      })
   } catch (error) {
     failures.push({ step: 'mailbox', message: message(error) })
   }

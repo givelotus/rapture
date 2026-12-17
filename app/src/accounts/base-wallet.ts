@@ -30,7 +30,10 @@ import {
 } from '@frank/wallet/chain/chains-registry'
 import { readViteEnv } from '@frank/wallet/chain/vite-env'
 import { getActiveBrand } from '../config/brand'
-import { isLotusPaymentNetwork, relayAcceptedPaymentNetworks } from './relay-wallet-route'
+import {
+  isLotusPaymentNetwork,
+  relayAcceptedPaymentNetworks,
+} from './relay-wallet-route'
 
 /** The one public build setting that names the base chain. */
 export const BASE_CHAIN_SETTING = 'QCLI_FRANK_BASE_CHAIN'
@@ -138,10 +141,10 @@ export function resolveStampChainIdForRelay(
     options?.mainWalletChainId && isCanonicalChainId(options.mainWalletChainId)
       ? options.mainWalletChainId
       : options?.configured !== undefined
-      ? resolveStampChainId(options.configured, messaging, brandId)
-      : MAIN_WALLET_CHAIN && isCanonicalChainId(MAIN_WALLET_CHAIN.id)
-      ? MAIN_WALLET_CHAIN.id
-      : fallbackMessagingChainId(messaging)
+        ? resolveStampChainId(options.configured, messaging, brandId)
+        : MAIN_WALLET_CHAIN && isCanonicalChainId(MAIN_WALLET_CHAIN.id)
+          ? MAIN_WALLET_CHAIN.id
+          : fallbackMessagingChainId(messaging)
 
   if (acceptedPaymentNetworks.length === 0) return preferred
   if (acceptedPaymentNetworks.includes(preferred)) return preferred
@@ -230,15 +233,20 @@ export async function loadRelayBaseWallet(): Promise<boolean> {
   if (!relay) return false
   const accepted = await relayAcceptedPaymentNetworks(relay)
   const [preferred] = accepted
-  if (!preferred || (
-    preferred !== activeChain.chainIdentifier && !isLotusPaymentNetwork(preferred)
-  )) return false
+  if (
+    !preferred ||
+    (preferred !== activeChain.chainIdentifier &&
+      !isLotusPaymentNetwork(preferred))
+  )
+    return false
   const next = resolveMainWalletChain(preferred, activeChain, brand)
   const nextStampChainId: ChainId =
     next && isCanonicalChainId(next.id)
       ? next.id
       : fallbackMessagingChainId(activeChain)
-  const changed = next?.id !== MAIN_WALLET_CHAIN?.id || nextStampChainId !== activeStampChainId
+  const changed =
+    next?.id !== MAIN_WALLET_CHAIN?.id ||
+    nextStampChainId !== activeStampChainId
   MAIN_WALLET_CHAIN = next
   setStampChainId(nextStampChainId)
   return changed

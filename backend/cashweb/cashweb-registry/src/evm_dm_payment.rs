@@ -110,6 +110,7 @@ impl CanonicalPaymentInput {
 /// New admission consumes a genuine facade snapshot of the recipient, never a decoded
 /// statement as Current. The sender is whoever the request says: the relay neither looks the
 /// sender up nor checks what the context states about the sender's directory entry.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_canonical_payment_set(
     request: crate::canonical_dm_request::ExactRequest,
     recipient: &crate::directory_admission::Current,

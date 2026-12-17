@@ -99,8 +99,8 @@ function profile(role: Role): DomainPurpose {
   return role === 'auth'
     ? 'identity-authentication'
     : role === 'message'
-    ? 'messaging-encryption'
-    : 'evm-wallet'
+      ? 'messaging-encryption'
+      : 'evm-wallet'
 }
 function pathFor(role: Role, value: unknown): string {
   const g = generation(value)
@@ -356,8 +356,8 @@ function generate() {
         (role === 'auth' || role === 'main'
           ? ['0']
           : role === 'funding' || role === 'change'
-          ? ['0', '1', '2147483647']
-          : ['0', '1', '2', '2147483647']
+            ? ['0', '1', '2147483647']
+            : ['0', '1', '2', '2147483647']
         ).map(g => leaf(root, role, g)),
       )
       assert.equal(

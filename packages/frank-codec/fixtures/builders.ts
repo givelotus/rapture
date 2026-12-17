@@ -230,7 +230,7 @@ export function type6Frame(
   conversationName?: string,
   tokenTransfer?: TokenTransfer,
 ): Uint8Array {
-  const entries: [number, any][] = [
+  const entries: [number, Encodable][] = [
     [ENCRYPTED_MESSAGE_CONTENT.network, NET],
     [ENCRYPTED_MESSAGE_CONTENT.messageId, bytesOf(16, 7)],
     [ENCRYPTED_MESSAGE_CONTENT.revisionFrame, rev8],
@@ -346,7 +346,7 @@ export function deliveryPayload(
   const payments =
     typeof o.payments === 'number'
       ? Array.from({ length: o.payments }, (_, i) => payment(t3, { index: i }))
-      : o.payments ?? [payment(t3, { index: 0 }), payment(t3, { index: 1 })]
+      : (o.payments ?? [payment(t3, { index: 0 }), payment(t3, { index: 1 })])
   const m = M([
     [DIRECT_MESSAGE_DELIVERY.network, o.net ?? NET],
     [DIRECT_MESSAGE_DELIVERY.destination, o.destination ?? stampAccount()],

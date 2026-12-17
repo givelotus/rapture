@@ -34,7 +34,11 @@ import {
   nativeMemberSuperseded,
   type EvmNativeSource,
 } from '../storage/evm-native-operation-journal'
-import { anvilBinary, findAnvil, nodeSuiteReady } from '../node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from '../node-binaries.testutil'
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -56,7 +60,11 @@ const binding = {
 }
 
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-native-observe.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-native-observe.anvil', [
+  anvilBinary(anvilBin),
+])
+  ? describe
+  : describe.skip
 
 suite('a native transfer mined during a look (anvil)', () => {
   jest.setTimeout(60_000)
@@ -118,7 +126,7 @@ suite('a native transfer mined during a look (anvil)', () => {
   })
 
   it('a transfer the node did not know when read by hash, and that took its nonce before the account was read, is recorded mined in its block, never "superseded"', async () => {
-    let target: string | undefined
+    const targetRef: { hash?: string } = {}
     let landed = false
     let byHash: Promise<unknown> | undefined
     // The node's own answers, with one event placed: once both reads by hash for the signed
@@ -136,13 +144,15 @@ suite('a native transfer mined during a look (anvil)', () => {
         if (key === 'getTransaction')
           return (hash: string) => {
             const read = target_.getTransaction(hash)
-            if (hash === target && !landed) byHash = read.catch(() => null)
+            if (hash === targetRef.hash && !landed)
+              byHash = read.catch(() => null)
             return read
           }
         if (key === 'getTransactionReceipt')
           return async (hash: string) => {
             const receipt = await target_.getTransactionReceipt(hash)
-            if (hash === target && !landed && receipt === null) await land()
+            if (hash === targetRef.hash && !landed && receipt === null)
+              await land()
             return receipt
           }
         const value = Reflect.get(target_, key, receiver)
@@ -167,7 +177,7 @@ suite('a native transfer mined during a look (anvil)', () => {
       members: [{ sourceAddress: source.address, value: 10n ** 15n }],
     })
     const hash = row.members[0]!.signed!.transactionHash
-    target = hash
+    targetRef.hash = hash
     // Signed, not yet at the node: the look's reads by hash find nothing.
     expect(await chain.getTransaction(hash)).toBeNull()
 
@@ -186,7 +196,9 @@ suite('a native transfer mined during a look (anvil)', () => {
       blockNumber: receipt.blockNumber,
       blockHash: receipt.blockHash.toLowerCase(),
     })
-    expect(summarizeEvmNativeOperation(journal.get(row.operationId))).toMatchObject({
+    expect(
+      summarizeEvmNativeOperation(journal.get(row.operationId)),
+    ).toMatchObject({
       payment: 'included',
       members: [
         { state: 'included-success', blockNumber: receipt.blockNumber },
@@ -230,9 +242,9 @@ suite('a native transfer mined during a look (anvil)', () => {
     const member = journal.get(row.operationId).members[0]!
     expect(member.observation.state).toBe('missing')
     expect(nativeMemberSuperseded(member)).toBe(true)
-    expect(summarizeEvmNativeOperation(journal.get(row.operationId)).payment).toBe(
-      'superseded',
-    )
+    expect(
+      summarizeEvmNativeOperation(journal.get(row.operationId)).payment,
+    ).toBe('superseded')
     expect(await chain.getBalance(recipient)).toBe(0n)
   })
 })

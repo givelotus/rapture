@@ -61,7 +61,11 @@ import {
   type EvmHtlcTerms,
 } from '../swap-escrow'
 import type { EvmHtlcCallRecord } from '../storage/evm-native-operation-journal'
-import { anvilBinary, findAnvil, nodeSuiteReady } from '../node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from '../node-binaries.testutil'
 
 const mockNode = { url: '' }
 jest.mock('../evm-provider', () => {
@@ -115,7 +119,9 @@ const SWAP_ID = Uint8Array.from({ length: 32 }, (_, i) => 0xa0 + (i % 16))
 const SWAP_ID_HEX = Buffer.from(SWAP_ID).toString('hex')
 
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('htlc-lock-resume.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('htlc-lock-resume.anvil', [anvilBinary(anvilBin)])
+  ? describe
+  : describe.skip
 
 suite(
   'an HTLC lock killed after signing is resumed and lands once, on a real EVM node (anvil)',

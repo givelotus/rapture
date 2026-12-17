@@ -6,4 +6,4 @@ export {
   LOTUS_COMMITMENT_OUTPUT_VALUE,
   lotusCommitmentOutput,
   lotusPaymentOutputs,
-} from "@givelotus/lotus-wallet";
+} from '@givelotus/lotus-wallet'

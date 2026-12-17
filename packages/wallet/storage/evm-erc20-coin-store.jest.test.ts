@@ -29,8 +29,9 @@ const sender = new Wallet('0x' + '01'.repeat(32))
 const recipient = new Wallet('0x' + '02'.repeat(32))
 const deployment = getEvmDexDeployment('monad-testnet')!
 const usdc = deployment.tokens.find(token => token.symbol === 'USDC')!.address!
-const chomp = deployment.tokens.find(token => token.symbol === 'CHOMP')!
-  .address!
+const chomp = deployment.tokens.find(
+  token => token.symbol === 'CHOMP',
+)!.address!
 const abi = new Interface([
   'function transfer(address to, uint256 amount) returns (bool)',
   'function balanceOf(address owner) view returns (uint256)',

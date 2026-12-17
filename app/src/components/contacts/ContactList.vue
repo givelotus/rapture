@@ -35,7 +35,7 @@ export default defineComponent({
     },
     contactClick: {
       type: Function,
-      // eslint-disable-next-line @typescript-eslint/no-empty-function
+
       default: () => () => {},
     },
   },

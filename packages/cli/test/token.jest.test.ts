@@ -16,7 +16,6 @@ import { parseUnits } from 'ethers'
 
 import * as monadIdentityModule from '@frank/wallet/evm-identity'
 import { TokenUtxoStore } from '@frank/wallet/token-utxo-store'
-import { tokenRegistry } from '@frank/wallet/token-registry'
 
 import { createProgram } from '../src/cli'
 import { saveIdentity } from '../src/config'
@@ -60,7 +59,9 @@ describe('CLI Token Commands & Local LevelDB UTXO Integration', () => {
     jest.restoreAllMocks()
     try {
       rmSync(testDataDir, { recursive: true, force: true })
-    } catch {}
+    } catch {
+      // ignore cleanup errors
+    }
   })
 
   describe('token list', () => {

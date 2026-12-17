@@ -45,10 +45,9 @@ beforeEach(() =>
   ),
 )
 Object.assign(globalThis, { TextEncoder, TextDecoder })
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const ChatPage = require('./Chat.vue').default
 const { useChatStore } = require('../stores/chats')
-const { useContactStore } = require('../stores/contacts')
 
 const DEALER = '0x3e3e3e3e3e3E3E3E3e3e3E3E3e3e3E3E3e3E3E3e'
 

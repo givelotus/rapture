@@ -79,7 +79,6 @@ export const FROZEN_FILES = [
   'packages/wallet/message-item-plugins/text/plugin.jest.test.ts',
 ]
 
-type V = Encodable | undefined
 type CborMap = Map<bigint, Encodable>
 
 const MAGIC = '46524e4b01'
@@ -649,8 +648,7 @@ export class Renumber {
       )?.get(1n)
       const recipientMessage = (
         ctx.get(k(DM_CRYPTO_CONTEXT_V1.recipientMessageKey)) as
-          | CborMap
-          | undefined
+          CborMap | undefined
       )?.get(1n)
       if (!isBytes(senderMessage) || !isBytes(recipientMessage)) continue
       const recipientSecret = secrets.get(toHex(recipientMessage))
@@ -900,7 +898,7 @@ function jsonText(r: Renumber, text: string, finalPass: boolean): string {
     },
   )
   out = out.replace(
-    /("supported_schemas":\s*)(\[[^\[\]]*\])/g,
+    /("supported_schemas":\s*)(\[[^[\]]*\])/g,
     (_, head: string, block: string) => {
       // Items are flat objects; reorder their texts in place so the layout is kept.
       const items = block.match(/\{[^{}]*\}/g) ?? []
@@ -930,7 +928,7 @@ function textDoc(r: Renumber, text: string, finalPass: boolean): string {
   return text.replace(HEX_RUN, hex => {
     const out = hexString(r, hex)
     if (out !== hex) return out
-    return finalPass ? r.pairs.get(hex.toLowerCase()) ?? hex : hex
+    return finalPass ? (r.pairs.get(hex.toLowerCase()) ?? hex) : hex
   })
 }
 

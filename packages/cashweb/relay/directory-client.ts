@@ -187,11 +187,11 @@ export function createDirectoryClient(options: DirectoryClientOptions) {
         // A disconnect or 503 after PUT cannot establish that native work never started.
         throw new DirectoryClientError(
           response.headers.get('x-frank-directory-disposition') ===
-          'not-started'
+            'not-started'
             ? 'not-started'
             : response.status === 503
-            ? 'outcome-unknown'
-            : 'rejected',
+              ? 'outcome-unknown'
+              : 'rejected',
           response.status,
         )
       }

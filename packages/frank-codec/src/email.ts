@@ -1,6 +1,6 @@
 // Pure encoder, validator, and projection for Type 23 email bridge message item (RFC 8949 CBOR).
 
-import { cborMap } from './cbor'
+import { cborMap, type Encodable } from './cbor'
 import {
   ACCOUNT_REF,
   EMAIL_ATTACHMENT,
@@ -15,7 +15,6 @@ import { FrankCodecError } from './errors'
 import { encodeFrame } from './frame'
 import { utf8Encode } from './utf8'
 import type {
-  AccountRef,
   EmailAttachment,
   EmailMessageItem,
   EmailParty,
@@ -68,9 +67,12 @@ function requireEmailMessageId(value: string, field: string): void {
 }
 
 function decodeBase64ToBytes(b64: string): Uint8Array {
-  const g = typeof globalThis !== 'undefined' ? (globalThis as any) : undefined
+  const g =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { atob?: (data: string) => string })
+      : undefined
   if (g && typeof g.atob === 'function') {
-    const bin: string = g.atob(b64)
+    const bin = g.atob(b64)
     const bytes = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) {
       bytes[i] = bin.charCodeAt(i)
@@ -117,9 +119,13 @@ export interface CanonicalEmailMessageItem {
   unknownFields?: UnknownFields
 }
 
-export function encodeEmailParty(party: EmailParty): Map<number | bigint, any> {
+export function encodeEmailParty(
+  party: EmailParty,
+): Map<number | bigint, Encodable> {
   requireTextBytes(party.address, 'party address', 3, 320)
-  const entries: Array<[number, any]> = [[EMAIL_PARTY.address, party.address]]
+  const entries: Array<[number, Encodable]> = [
+    [EMAIL_PARTY.address, party.address],
+  ]
   if (party.name !== undefined) {
     requireTextBytes(party.name, 'party name', 1, 256)
     entries.push([EMAIL_PARTY.name, party.name])
@@ -146,7 +152,7 @@ export function encodeEmailParty(party: EmailParty): Map<number | bigint, any> {
 
 export function encodeEmailAttachment(
   att: EmailAttachment,
-): Map<number | bigint, any> {
+): Map<number | bigint, Encodable> {
   requireTextBytes(att.filename, 'attachment filename', 1, 256)
   requireTextBytes(att.contentType, 'attachment contentType', 1, 128)
   let content = att.content
@@ -162,7 +168,7 @@ export function encodeEmailAttachment(
   if (content.length > 8_388_608) {
     throw bad('attachment content exceeds 8388608 bytes')
   }
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [EMAIL_ATTACHMENT.filename, att.filename],
     [EMAIL_ATTACHMENT.contentType, att.contentType],
     [EMAIL_ATTACHMENT.content, content],
@@ -214,7 +220,7 @@ export function encodeEmailMessageItem(
     throw bad(`attachments must not exceed ${MAX_EMAIL_ATTACHMENTS} items`)
   }
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [EMAIL_MESSAGE_ITEM.messageId, email.messageId],
     [EMAIL_MESSAGE_ITEM.from, encodeEmailParty(email.from)],
     [EMAIL_MESSAGE_ITEM.to, email.to.map(encodeEmailParty)],

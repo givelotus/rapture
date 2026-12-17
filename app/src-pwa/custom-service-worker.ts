@@ -43,7 +43,23 @@ export interface SwScopeLike {
       },
     ) => Promise<void>
   }
-  addEventListener?: (type: string, listener: (event: any) => void) => void
+  addEventListener?: (
+    type: string,
+    listener: (event: SwEventLike) => void,
+  ) => void
+}
+
+export interface SwEventLike {
+  data?: {
+    type?: unknown
+    text?: () => string
+  } | null
+  waitUntil?: (promise: Promise<unknown>) => void
+  notification?: {
+    close?: () => void
+    tag?: unknown
+    data?: { conversationId?: unknown }
+  }
 }
 
 export interface BlindWakeupHandleOptions {
@@ -153,17 +169,20 @@ export function registerBlindWakeupServiceWorkerListeners(
 
   let lastClientHandledAtMs = 0
 
-  sw.addEventListener('message', (event: any) => {
+  sw.addEventListener('message', (event: SwEventLike) => {
     const data = event?.data
     if (data && data.type === BLIND_WAKEUP_HANDLED_TYPE) {
       lastClientHandledAtMs = Date.now()
     }
   })
 
-  sw.addEventListener('push', (event: any) => {
+  sw.addEventListener('push', (event: SwEventLike) => {
     let rawText: string | null = null
     try {
-      rawText = event?.data ? event.data.text() : null
+      rawText =
+        event?.data && typeof event.data.text === 'function'
+          ? event.data.text()
+          : null
     } catch {
       rawText = null
     }
@@ -177,7 +196,7 @@ export function registerBlindWakeupServiceWorkerListeners(
     }
   })
 
-  sw.addEventListener('notificationclick', (event: any) => {
+  sw.addEventListener('notificationclick', (event: SwEventLike) => {
     if (event?.notification && typeof event.notification.close === 'function') {
       event.notification.close()
     }

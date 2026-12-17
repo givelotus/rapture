@@ -65,12 +65,12 @@
  *   attachments.
  */
 
-import { createHash, type Hash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto'
 
-import { readHeaderSection } from './message-headers';
+import { readHeaderSection } from './message-headers'
 
-const MAIL_KEY_TAG = 'frank-mail-key/1';
-const ITEM_KEY_TAG = 'frank-email-item-key/1';
+const MAIL_KEY_TAG = 'frank-mail-key/1'
+const ITEM_KEY_TAG = 'frank-email-item-key/1'
 
 /** The headers inside the mail key, lowercased, in the order they are hashed. */
 const MAIL_KEY_HEADERS = [
@@ -82,22 +82,24 @@ const MAIL_KEY_HEADERS = [
   'message-id',
   'in-reply-to',
   'references',
-] as const;
+] as const
 
-const TAB = 0x09;
-const LF = 0x0a;
-const CR = 0x0d;
-const SPACE = 0x20;
-const CRLF = Buffer.from([CR, LF]);
+const TAB = 0x09
+const LF = 0x0a
+const CR = 0x0d
+const SPACE = 0x20
+const CRLF = Buffer.from([CR, LF])
 
 function u32be(value: number): Buffer {
-  const out = Buffer.allocUnsafe(4);
-  out.writeUInt32BE(value, 0);
-  return out;
+  const out = Buffer.allocUnsafe(4)
+  out.writeUInt32BE(value, 0)
+  return out
 }
 
 function tagged(tag: string): Hash {
-  return createHash('sha256').update(tag, 'latin1').update(Buffer.from([0x00]));
+  return createHash('sha256')
+    .update(tag, 'latin1')
+    .update(Buffer.from([0x00]))
 }
 
 /**
@@ -106,25 +108,25 @@ function tagged(tag: string): Hash {
  */
 function canonicalHeaderValue(value: string): Buffer {
   // Latin-1 gives back the bytes the reader decoded, one per character.
-  const bytes = Buffer.from(value, 'latin1');
-  const out = Buffer.allocUnsafe(bytes.length);
-  let written = 0;
-  let inRun = false;
+  const bytes = Buffer.from(value, 'latin1')
+  const out = Buffer.allocUnsafe(bytes.length)
+  let written = 0
+  let inRun = false
   for (let i = 0; i < bytes.length; i++) {
-    const byte = bytes[i];
+    const byte = bytes[i]
     if (byte === SPACE || byte === TAB) {
-      if (!inRun) out[written++] = SPACE;
-      inRun = true;
+      if (!inRun) out[written++] = SPACE
+      inRun = true
     } else {
-      out[written++] = byte;
-      inRun = false;
+      out[written++] = byte
+      inRun = false
     }
   }
-  let start = 0;
-  let end = written;
-  while (start < end && (out[start] === SPACE || out[start] === CR)) start++;
-  while (end > start && (out[end - 1] === SPACE || out[end - 1] === CR)) end--;
-  return out.subarray(start, end);
+  let start = 0
+  let end = written
+  while (start < end && (out[start] === SPACE || out[start] === CR)) start++
+  while (end > start && (out[end - 1] === SPACE || out[end - 1] === CR)) end--
+  return out.subarray(start, end)
 }
 
 /**
@@ -136,38 +138,38 @@ function canonicalHeaderValue(value: string): Buffer {
  */
 function normalisedBody(body: Buffer): Buffer {
   // Each input byte gives at most two output bytes (a lone CR or LF), plus a final CRLF.
-  const out = Buffer.allocUnsafe(body.length * 2 + 2);
-  let written = 0;
+  const out = Buffer.allocUnsafe(body.length * 2 + 2)
+  let written = 0
   /** Length of the output up to and including the last non-empty line. */
-  let kept = 0;
-  let lineHasBytes = false;
+  let kept = 0
+  let lineHasBytes = false
   /** Spaces or tabs were read and no other byte of the line has followed yet. */
-  let pendingSpace = false;
+  let pendingSpace = false
   const endLine = (): void => {
-    out[written++] = CR;
-    out[written++] = LF;
-    if (lineHasBytes) kept = written;
-    lineHasBytes = false;
-    pendingSpace = false;
-  };
+    out[written++] = CR
+    out[written++] = LF
+    if (lineHasBytes) kept = written
+    lineHasBytes = false
+    pendingSpace = false
+  }
   for (let i = 0; i < body.length; i++) {
-    const byte = body[i];
+    const byte = body[i]
     if (byte === CR) {
-      if (body[i + 1] === LF) i++;
-      endLine();
+      if (body[i + 1] === LF) i++
+      endLine()
     } else if (byte === LF) {
-      endLine();
+      endLine()
     } else if (byte === SPACE || byte === TAB) {
-      pendingSpace = true;
+      pendingSpace = true
     } else {
-      if (pendingSpace) out[written++] = SPACE;
-      pendingSpace = false;
-      out[written++] = byte;
-      lineHasBytes = true;
+      if (pendingSpace) out[written++] = SPACE
+      pendingSpace = false
+      out[written++] = byte
+      lineHasBytes = true
     }
   }
-  if (lineHasBytes) endLine();
-  return kept === 0 ? CRLF : out.subarray(0, kept);
+  if (lineHasBytes) endLine()
+  return kept === 0 ? CRLF : out.subarray(0, kept)
 }
 
 /**
@@ -175,54 +177,65 @@ function normalisedBody(body: Buffer): Buffer {
  * any bytes and never throws. See the module comment for the definition.
  */
 export function mailKey(raw: Uint8Array): string {
-  const { fields, bodyOffset } = readHeaderSection(raw);
-  const hash = tagged(MAIL_KEY_TAG);
+  const { fields, bodyOffset } = readHeaderSection(raw)
+  const hash = tagged(MAIL_KEY_TAG)
   for (const name of MAIL_KEY_HEADERS) {
-    const values = fields.filter(([n]) => n === name).map(([, v]) => canonicalHeaderValue(v));
-    hash.update(u32be(values.length));
-    for (const bytes of values) hash.update(u32be(bytes.length)).update(bytes);
+    const values = fields
+      .filter(([n]) => n === name)
+      .map(([, v]) => canonicalHeaderValue(v))
+    hash.update(u32be(values.length))
+    for (const bytes of values) hash.update(u32be(bytes.length)).update(bytes)
   }
-  const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
-  hash.update(normalisedBody(bytes.subarray(bodyOffset)));
-  return hash.digest('hex');
+  const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength)
+  hash.update(normalisedBody(bytes.subarray(bodyOffset)))
+  return hash.digest('hex')
 }
 
 /** The authored fields of an email item that the item key covers. */
 export interface EmailItemKeyInput {
-  readonly messageId: string;
-  readonly inReplyTo?: string;
-  readonly references?: readonly string[];
-  readonly to?: ReadonlyArray<{ readonly address: string }>;
-  readonly cc?: ReadonlyArray<{ readonly address: string }>;
-  readonly subject: string;
-  readonly textBody: string;
-  readonly htmlBody?: string;
+  readonly messageId: string
+  readonly inReplyTo?: string
+  readonly references?: readonly string[]
+  readonly to?: ReadonlyArray<{ readonly address: string }>
+  readonly cc?: ReadonlyArray<{ readonly address: string }>
+  readonly subject: string
+  readonly textBody: string
+  readonly htmlBody?: string
 }
 
 function hashString(hash: Hash, label: string, value: string): void {
   // A value of another type must not be hashed as if it were text.
-  if (typeof value !== 'string') throw new TypeError(`${label} must be a string`);
-  const bytes = Buffer.from(value, 'utf8');
-  hash.update(u32be(bytes.length)).update(bytes);
+  if (typeof value !== 'string')
+    throw new TypeError(`${label} must be a string`)
+  const bytes = Buffer.from(value, 'utf8')
+  hash.update(u32be(bytes.length)).update(bytes)
 }
 
-function hashOptionalString(hash: Hash, label: string, value: string | undefined): void {
+function hashOptionalString(
+  hash: Hash,
+  label: string,
+  value: string | undefined,
+): void {
   if (value === undefined) {
-    hash.update(Buffer.from([0x00]));
-    return;
+    hash.update(Buffer.from([0x00]))
+    return
   }
-  hash.update(Buffer.from([0x01]));
-  hashString(hash, label, value);
+  hash.update(Buffer.from([0x01]))
+  hashString(hash, label, value)
 }
 
-function hashStringList(hash: Hash, label: string, values: readonly string[] | undefined): void {
+function hashStringList(
+  hash: Hash,
+  label: string,
+  values: readonly string[] | undefined,
+): void {
   if (values === undefined) {
-    hash.update(u32be(0));
-    return;
+    hash.update(u32be(0))
+    return
   }
-  if (!Array.isArray(values)) throw new TypeError(`${label} must be an array`);
-  hash.update(u32be(values.length));
-  values.forEach((value, i) => hashString(hash, `${label}[${i}]`, value));
+  if (!Array.isArray(values)) throw new TypeError(`${label} must be an array`)
+  hash.update(u32be(values.length))
+  values.forEach((value, i) => hashString(hash, `${label}[${i}]`, value))
 }
 
 /** The addresses of a party list; undefined stays undefined, anything but an array is refused. */
@@ -230,12 +243,13 @@ function addresses(
   label: string,
   parties: ReadonlyArray<{ readonly address: string }> | undefined,
 ): string[] | undefined {
-  if (parties === undefined) return undefined;
-  if (!Array.isArray(parties)) throw new TypeError(`${label} must be an array`);
+  if (parties === undefined) return undefined
+  if (!Array.isArray(parties)) throw new TypeError(`${label} must be an array`)
   return parties.map((party, i) => {
-    if (party === null || typeof party !== 'object') throw new TypeError(`${label}[${i}] must be an object`);
-    return party.address;
-  });
+    if (party === null || typeof party !== 'object')
+      throw new TypeError(`${label}[${i}] must be an object`)
+    return party.address
+  })
 }
 
 /**
@@ -245,14 +259,14 @@ function addresses(
  * definition.
  */
 export function emailItemKey(item: EmailItemKeyInput): string {
-  const hash = tagged(ITEM_KEY_TAG);
-  hashString(hash, 'messageId', item.messageId);
-  hashOptionalString(hash, 'inReplyTo', item.inReplyTo);
-  hashStringList(hash, 'references', item.references);
-  hashStringList(hash, 'to', addresses('to', item.to));
-  hashStringList(hash, 'cc', addresses('cc', item.cc));
-  hashString(hash, 'subject', item.subject);
-  hashString(hash, 'textBody', item.textBody);
-  hashOptionalString(hash, 'htmlBody', item.htmlBody);
-  return hash.digest('hex');
+  const hash = tagged(ITEM_KEY_TAG)
+  hashString(hash, 'messageId', item.messageId)
+  hashOptionalString(hash, 'inReplyTo', item.inReplyTo)
+  hashStringList(hash, 'references', item.references)
+  hashStringList(hash, 'to', addresses('to', item.to))
+  hashStringList(hash, 'cc', addresses('cc', item.cc))
+  hashString(hash, 'subject', item.subject)
+  hashString(hash, 'textBody', item.textBody)
+  hashOptionalString(hash, 'htmlBody', item.htmlBody)
+  return hash.digest('hex')
 }

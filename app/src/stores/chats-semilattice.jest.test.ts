@@ -75,7 +75,6 @@ import {
 } from './chats'
 import { useContactStore } from './contacts'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 const OWN_ADDRESS = '0x1111111111111111111111111111111111111111'
@@ -112,7 +111,7 @@ function makeInboundWrapper(params: {
     outbound: false,
     senderAddress: PEER_ADDRESS,
     copartyAddress: PEER_ADDRESS,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     copartyPubKey: { toBuffer: () => new Uint8Array(33) } as any,
     index: params.index,
     stampValue: Number(params.stampValueWei),
@@ -150,7 +149,7 @@ function makeSelfNoteWrapper(params: {
     outbound: false,
     senderAddress: OWN_ADDRESS,
     copartyAddress: OWN_ADDRESS,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     copartyPubKey: { toBuffer: () => new Uint8Array(33) } as any,
     index: params.index,
     stampValue: 0,
@@ -405,7 +404,7 @@ describe('chats store semilattice convergence & outbox/tombstone/checkpoint note
       outbound: true,
       senderAddress: OWN_ADDRESS,
       copartyAddress: PEER_ADDRESS,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       copartyPubKey: { toBuffer: () => new Uint8Array(33) } as any,
       index: DIGEST_OUT_1,
       stampValue: 100,

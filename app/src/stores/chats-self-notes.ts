@@ -207,8 +207,8 @@ export function normalizeOutboxWrapper(
   const items: MessageItem[] = Array.isArray(outbox.items)
     ? outbox.items
     : outbox.text !== undefined
-    ? [{ type: 'text', text: outbox.text }]
-    : []
+      ? [{ type: 'text', text: outbox.text }]
+      : []
   // This projection changes the message identity: the self-note's authenticated digest is
   // about the note, not the outbound content it describes. The original digest is unavailable.
   const noteMessage = { ...wrapper.message }

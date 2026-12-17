@@ -302,7 +302,6 @@
 import {
   computed,
   defineComponent,
-  inject,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -451,7 +450,7 @@ export default defineComponent({
         const confirmed = confirmedRelayUsernameOf(address)
         return confirmed === undefined
           ? suggested.get(address.toLowerCase())?.username
-          : confirmed ?? undefined
+          : (confirmed ?? undefined)
       }
       const saved = contactEntries.value.map(([address, contact]) => {
         const verifiedUsername = verifiedUsernameOf(address)

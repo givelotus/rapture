@@ -10,11 +10,18 @@
 import { execFile } from 'child_process'
 import { resolve } from 'path'
 
-import { anvilBinary, findAnvil, nodeSuiteReady } from '@frank/wallet/node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from '@frank/wallet/node-binaries.testutil'
 
 import { availableBitcoinAbc, bitcoinAbcBinary } from './bitcoin-abc'
 
-const suite = nodeSuiteReady('htlc-swap.regtest', [bitcoinAbcBinary(availableBitcoinAbc()), anvilBinary(findAnvil())])
+const suite = nodeSuiteReady('htlc-swap.regtest', [
+  bitcoinAbcBinary(availableBitcoinAbc()),
+  anvilBinary(findAnvil()),
+])
   ? describe
   : describe.skip
 
@@ -30,7 +37,10 @@ suite('HTLC swap runner on xec-regtest and anvil', () => {
           maxBuffer: 16 * 1024 * 1024,
           timeout: 560_000,
         },
-        (error, stdout, stderr) => (error ? fail(new Error(`${error.message}\n${stdout}${stderr}`)) : done(stdout)),
+        (error, stdout, stderr) =>
+          error
+            ? fail(new Error(`${error.message}\n${stdout}${stderr}`))
+            : done(stdout),
       ),
     )
     const checks = output.split('\n').filter(line => line.startsWith('ok - '))

@@ -30,13 +30,13 @@ measured.each([
     const saved = JSON.parse(
       readFileSync(
         join(__dirname, 'fixtures/archived-own-move/baseline-lifecycle.json'),
-        'utf8'
-      )
+        'utf8',
+      ),
     )
     let template = saved.originalOperation as EvmNativeOperation
     if (memberCount !== 2) {
       const coins = await EvmCoinList.open(
-        new MemoryRecordStore<StoredEvmListCoin>()
+        new MemoryRecordStore<StoredEvmListCoin>(),
       )
       const owner = new EvmNativeOperationJournal({
         testOnlyEphemeral: true,
@@ -67,9 +67,9 @@ measured.each([
           maxChangeOutputs: memberCount - 1,
           head: 100,
         }),
-        deriveChange: (index) => {
+        deriveChange: index => {
           const key = new Wallet(
-            '0x' + (8000 + index).toString(16).padStart(64, '0')
+            '0x' + (8000 + index).toString(16).padStart(64, '0'),
           )
           return {
             account: key.address.toLowerCase(),
@@ -101,7 +101,7 @@ measured.each([
           .toString()
           .padStart(11, '0')}`
         const signer = new Wallet(
-          '0x' + (5000 + n).toString(16).padStart(64, '0')
+          '0x' + (5000 + n).toString(16).padStart(64, '0'),
         )
         for (const member of row.members) {
           const old = Transaction.from(member.signed!.rawTransaction)
@@ -161,10 +161,10 @@ measured.each([
             type: 'put',
             key: `preparation:${row.preparationId}`,
             value: row.operationId,
-          }
+          },
         )
         if (n % 64 === 0)
-          await new Promise<void>((resolve) => setImmediate(resolve))
+          await new Promise<void>(resolve => setImmediate(resolve))
       }
       operations.push({
         type: 'put',
@@ -200,11 +200,11 @@ measured.each([
           maxTimerLag = Math.max(maxTimerLag, now - lastTick - 1)
           lastTick = now
         }, 1)
-        const timer = new Promise<void>((resolve) =>
+        const timer = new Promise<void>(resolve =>
           setTimeout(() => {
             timerDelay = performance.now() - at
             resolve()
-          }, 0)
+          }, 0),
         )
         const page = await journal!.historyPage({
           limit: 16,
@@ -247,9 +247,6 @@ measured.each([
         after = page.next
       } while (after)
       await measure('post-sweep-prefix-no-change')
-      const tail = `evm-native-v1:${(count - 16)
-        .toString(16)
-        .padStart(16, '0')}`
       await measure('post-sweep-tail')
       await measure('repeat-tail-no-change')
       parse.mockRestore()
@@ -261,5 +258,5 @@ measured.each([
       await rm(directory, { recursive: true, force: true })
     }
   },
-  120000
+  120000,
 )

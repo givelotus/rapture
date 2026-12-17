@@ -1143,7 +1143,7 @@ describe('SolanaWallet', () => {
   })
 })
 
-async function submitThroughStealthInterface<TMetadata extends {}>(
+async function submitThroughStealthInterface<TMetadata extends object>(
   wallet: StealthTransactionBundleCapability<
     string,
     Uint8Array,

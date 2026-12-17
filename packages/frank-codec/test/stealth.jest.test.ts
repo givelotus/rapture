@@ -1,13 +1,9 @@
 import {
-  defaultContext,
   encodeStealthMessageItem,
   isStealthMessageItemFrame,
   parseFrame,
   projectStealthMessageItem,
-  validateFrame,
-  FrankCodecError,
   TYPE_STEALTH_MESSAGE_ITEM,
-  fromHex,
   toHex,
 } from '../src'
 

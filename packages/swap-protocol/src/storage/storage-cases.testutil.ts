@@ -270,8 +270,7 @@ export async function byteCapacity(store: OwnedNegotiationJournalStore) {
 /** Consumer-shaped replay: durable evidence may precede the scan consumption fact. */
 export async function coverageCases(
   create: () =>
-    | Promise<OwnedNegotiationJournalStore>
-    | OwnedNegotiationJournalStore,
+    Promise<OwnedNegotiationJournalStore> | OwnedNegotiationJournalStore,
 ) {
   let store = await create()
   const chain = 'monad-testnet'

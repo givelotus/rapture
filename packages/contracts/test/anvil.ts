@@ -10,8 +10,10 @@ import { ethers } from 'ethers'
 import { compileSolidity, type ContractArtifact } from '../scripts/compile'
 
 /** `ANVIL_BIN` when set (CI passes the platform binary), else the package's launcher. */
-const ANVIL_BIN = process.env.ANVIL_BIN || path.resolve(__dirname, '../node_modules/.bin/anvil')
-const DEV_MNEMONIC = 'test test test test test test test test test test test junk'
+const ANVIL_BIN =
+  process.env.ANVIL_BIN || path.resolve(__dirname, '../node_modules/.bin/anvil')
+const DEV_MNEMONIC =
+  'test test test test test test test test test test test junk'
 
 export interface Anvil {
   url: string
@@ -37,12 +39,18 @@ function freePort(): Promise<number> {
 async function waitUntilListening(url: string, child: ChildProcess) {
   const deadline = Date.now() + 30_000
   for (;;) {
-    if (child.exitCode !== null) throw new Error(`anvil exited with ${child.exitCode}`)
+    if (child.exitCode !== null)
+      throw new Error(`anvil exited with ${child.exitCode}`)
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_chainId',
+          params: [],
+        }),
       })
       if (res.ok) return
     } catch {
@@ -55,7 +63,8 @@ async function waitUntilListening(url: string, child: ChildProcess) {
 
 export async function startAnvil(): Promise<Anvil> {
   // These suites have no skip: without the node they fail.
-  if (!fs.existsSync(ANVIL_BIN)) throw new Error(`no anvil binary at ${ANVIL_BIN} (set ANVIL_BIN)`)
+  if (!fs.existsSync(ANVIL_BIN))
+    throw new Error(`no anvil binary at ${ANVIL_BIN} (set ANVIL_BIN)`)
   const port = await freePort()
   const child = spawn(
     ANVIL_BIN,
@@ -109,7 +118,11 @@ export async function deploy(
   signer: ethers.Signer,
   args: unknown[] = [],
 ): Promise<ethers.Contract> {
-  const factory = new ethers.ContractFactory(artifact.abi, artifact.bytecode, signer)
+  const factory = new ethers.ContractFactory(
+    artifact.abi,
+    artifact.bytecode,
+    signer,
+  )
   const contract = await factory.deploy(...args)
   await contract.waitForDeployment()
   return contract as ethers.Contract
@@ -136,7 +149,10 @@ export async function expectRevert(call: Promise<unknown>, errorName: string) {
   } catch (err) {
     error = err
   }
-  if (!error) throw new Error(`expected revert ${errorName}, but the call succeeded`)
+  if (!error)
+    throw new Error(`expected revert ${errorName}, but the call succeeded`)
   const selector = ethers.id(`${errorName}()`).slice(0, 10)
-  expect({ revertData: error.data ?? error.message }).toEqual({ revertData: selector })
+  expect({ revertData: error.data ?? error.message }).toEqual({
+    revertData: selector,
+  })
 }

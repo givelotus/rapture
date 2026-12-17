@@ -9,15 +9,27 @@ import {
 
 describe('pickWinnerIndex', () => {
   it('is deterministic for the same inputs', () => {
-    const a = pickWinnerIndex('server-secret', combineEntrantEntropy(['0xaaa', '0xbbb']), 2)
-    const b = pickWinnerIndex('server-secret', combineEntrantEntropy(['0xaaa', '0xbbb']), 2)
+    const a = pickWinnerIndex(
+      'server-secret',
+      combineEntrantEntropy(['0xaaa', '0xbbb']),
+      2,
+    )
+    const b = pickWinnerIndex(
+      'server-secret',
+      combineEntrantEntropy(['0xaaa', '0xbbb']),
+      2,
+    )
     expect(a).toBe(b)
   })
 
   it('stays within [0, entrantCount)', () => {
     for (let n = 1; n <= 20; n++) {
       const entries = Array.from({ length: n }, (_, i) => `0xhash${i}`)
-      const idx = pickWinnerIndex('server-secret', combineEntrantEntropy(entries), n)
+      const idx = pickWinnerIndex(
+        'server-secret',
+        combineEntrantEntropy(entries),
+        n,
+      )
       expect(idx).toBeGreaterThanOrEqual(0)
       expect(idx).toBeLessThan(n)
     }
@@ -146,7 +158,11 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
 
   it('makes no claim without a prior commitment (a hash arriving with the draw proves nothing)', () => {
     expect(verifyRaffleDrawAgainstThread(draw(), [])).toBeNull()
-    expect(verifyRaffleDrawAgainstThread(draw(), [{ ...announce, raffleId: 'other' }])).toBeNull()
+    expect(
+      verifyRaffleDrawAgainstThread(draw(), [
+        { ...announce, raffleId: 'other' },
+      ]),
+    ).toBeNull()
   })
 
   it('only the pre-entry announce counts as a commitment: not joined (sent after the entrant paid), draw or enter', () => {
@@ -170,7 +186,10 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
   })
 
   it('fails when the draw names a different commitment than the announced one', () => {
-    const result = verifyRaffleDrawAgainstThread({ ...draw(), serverSeedHash: 'x' }, [announce])
+    const result = verifyRaffleDrawAgainstThread(
+      { ...draw(), serverSeedHash: 'x' },
+      [announce],
+    )
     expect(result).toEqual({
       valid: false,
       reason: 'the draw names a different commitment than the one announced',
@@ -180,7 +199,10 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
   it('fails when the announced winner is not what the draw computes', () => {
     const item = draw()
     const other = ENTRANTS.find(e => e !== item.winnerAddress)!
-    const result = verifyRaffleDrawAgainstThread({ ...item, winnerAddress: other }, [announce])
+    const result = verifyRaffleDrawAgainstThread(
+      { ...item, winnerAddress: other },
+      [announce],
+    )
     expect(result?.valid).toBe(false)
   })
 
@@ -195,7 +217,8 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
 
   describe('draw shape', () => {
     const sized = { ...announce, maxEntries: 3 }
-    const bad = (over: object) => verifyRaffleDrawAgainstThread({ ...draw(), ...over }, [sized])
+    const bad = (over: object) =>
+      verifyRaffleDrawAgainstThread({ ...draw(), ...over }, [sized])
 
     it('accepts a full, well-formed round of the announced size', () => {
       expect(verifyRaffleDrawAgainstThread(draw(), [sized])).toEqual({
@@ -224,14 +247,17 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
           [sized],
         )?.reason,
       ).toMatch(/2 entrants but the round announced 3/)
-      expect(verifyRaffleDrawAgainstThread(draw(), [{ ...announce, maxEntries: 2 }])?.valid).toBe(
-        false,
-      )
+      expect(
+        verifyRaffleDrawAgainstThread(draw(), [{ ...announce, maxEntries: 2 }])
+          ?.valid,
+      ).toBe(false)
     })
 
     it('rejects entrants/tx-hash length mismatch and a pot that is not price times entrants', () => {
       expect(bad({ entryTxHashes: TXS.slice(0, 2) })?.valid).toBe(false)
-      expect(bad({ potWei: '61' })?.reason).toMatch(/pot is not the entry price/)
+      expect(bad({ potWei: '61' })?.reason).toMatch(
+        /pot is not the entry price/,
+      )
       expect(bad({ entryPriceWei: 'abc' })?.reason).toMatch(/not a number/)
     })
 
@@ -245,32 +271,51 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
       ['numeric seed', { serverSeed: 5 }],
       ['object winner', { winnerAddress: {} }],
       ['numeric named hash', { serverSeedHash: 7 }],
-    ])('never throws on malformed peer data (%s): a failed verification', (_n, over) => {
-      const result = verifyRaffleDrawAgainstThread({ ...draw(), ...over } as never, [sized])
-      expect(result).toEqual({ valid: false, reason: 'the draw is malformed' })
-    })
+    ])(
+      'never throws on malformed peer data (%s): a failed verification',
+      (_n, over) => {
+        const result = verifyRaffleDrawAgainstThread(
+          { ...draw(), ...over } as never,
+          [sized],
+        )
+        expect(result).toEqual({
+          valid: false,
+          reason: 'the draw is malformed',
+        })
+      },
+    )
 
     it('never throws on a malformed announce either', () => {
       const junk = { ...announce, maxEntries: 'x', entryPriceWei: {} } as never
-      expect(() => verifyRaffleDrawAgainstThread(draw(), [junk, null as never])).not.toThrow()
+      expect(() =>
+        verifyRaffleDrawAgainstThread(draw(), [junk, null as never]),
+      ).not.toThrow()
     })
 
     it('binds the draw to the announced price: same price, pot = price * entrants', () => {
       const priced = { ...sized, entryPriceWei: '20' }
-      expect(verifyRaffleDrawAgainstThread(draw(), [priced])).toMatchObject({ valid: true })
+      expect(verifyRaffleDrawAgainstThread(draw(), [priced])).toMatchObject({
+        valid: true,
+      })
       expect(
-        verifyRaffleDrawAgainstThread({ ...draw(), entryPriceWei: '1', potWei: '3' }, [priced])
-          ?.reason,
+        verifyRaffleDrawAgainstThread(
+          { ...draw(), entryPriceWei: '1', potWei: '3' },
+          [priced],
+        )?.reason,
       ).toMatch(/different entry price/)
       const { potWei: _p, ...noPot } = draw()
       expect(verifyRaffleDrawAgainstThread(noPot, [priced])?.reason).toMatch(
         /does not state the pot/,
       )
-      expect(verifyRaffleDrawAgainstThread({ ...draw(), potWei: '61' }, [priced])?.reason).toMatch(
-        /pot is not the entry price/,
-      )
       expect(
-        verifyRaffleDrawAgainstThread(draw(), [priced, { ...priced, entryPriceWei: '21' }])?.reason,
+        verifyRaffleDrawAgainstThread({ ...draw(), potWei: '61' }, [priced])
+          ?.reason,
+      ).toMatch(/pot is not the entry price/)
+      expect(
+        verifyRaffleDrawAgainstThread(draw(), [
+          priced,
+          { ...priced, entryPriceWei: '21' },
+        ])?.reason,
       ).toMatch(/conflicting prices/)
     })
 
@@ -287,7 +332,10 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
 
     it('rejects conflicting announced sizes', () => {
       expect(
-        verifyRaffleDrawAgainstThread(draw(), [sized, { ...sized, maxEntries: 4 }])?.reason,
+        verifyRaffleDrawAgainstThread(draw(), [
+          sized,
+          { ...sized, maxEntries: 4 },
+        ])?.reason,
       ).toMatch(/conflicting sizes/)
     })
   })
@@ -298,7 +346,11 @@ describe('buildRaffleDrawItem and verifyRaffleDrawAgainstThread', () => {
 // the winner derivation so a change shared by the builder and the verifier cannot pass unnoticed.
 describe('winner derivation known answers', () => {
   it.each([
-    ['seed-committed-before-any-entry', ['0xtx0', '0xtx1', '0xtx2', '0xtx3', '0xtx4'], 1],
+    [
+      'seed-committed-before-any-entry',
+      ['0xtx0', '0xtx1', '0xtx2', '0xtx3', '0xtx4'],
+      1,
+    ],
     ['round-secret', ['0xt1', '0xt2', '0xt3'], 2],
   ])('%s -> index %i', (seed, txs, expected) => {
     expect(
@@ -312,7 +364,13 @@ describe('winner derivation known answers', () => {
 
   it('keys the HMAC with the UTF-8 bytes of the seed (non-ASCII seed; Latin-1 would give index 2)', () => {
     // Python: hmac.new('beta-é'.encode('utf-8'), '0xt1:0xt2:0xt3'.encode(), sha256) -> 0 mod 3.
-    expect(pickWinnerIndex('beta-é', combineEntrantEntropy(['0xt1', '0xt2', '0xt3']), 3)).toBe(0)
+    expect(
+      pickWinnerIndex(
+        'beta-é',
+        combineEntrantEntropy(['0xt1', '0xt2', '0xt3']),
+        3,
+      ),
+    ).toBe(0)
   })
 
   it('the built draw names the vector winner (0xb2 for the five-entrant vector)', () => {

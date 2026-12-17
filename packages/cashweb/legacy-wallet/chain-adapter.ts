@@ -20,10 +20,7 @@ export interface ChainUtxo {
 
 /** Outcome of checking whether a previously-seen outpoint is still unspent. */
 export type ChainUtxoState =
-  | 'unspent'
-  | 'spent'
-  | 'no-such-tx'
-  | 'no-such-output'
+  'unspent' | 'spent' | 'no-such-tx' | 'no-such-output'
 
 /** A chain output, decoded just enough to tell whether/who it pays. */
 export interface DecodedOutput {
@@ -51,8 +48,7 @@ export interface ChainTx {
 /** A mempool/confirmation event for a subscribed address, delivered via
  * [[ChainAdapter.onAddressEvent]]. */
 export type AddressEvent =
-  | { type: 'mempool'; txId: string }
-  | { type: 'confirmed'; txId: string }
+  { type: 'mempool'; txId: string } | { type: 'confirmed'; txId: string }
 
 /** A newly connected block, delivered via [[ChainAdapter.subscribeNewBlocks]]. */
 export interface NewBlockEvent {

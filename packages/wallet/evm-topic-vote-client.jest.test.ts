@@ -218,7 +218,11 @@ async function fixture(valueWei = 1700000n) {
     ])
     return {
       data: encodeFrame(
-        { typeId: TYPE_FORUM_OPERATION_STATUS, schemaVersion: 1, minReaderVersion: 1 },
+        {
+          typeId: TYPE_FORUM_OPERATION_STATUS,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
         payload as never,
       ),
       headers: { 'content-type': 'application/cbor' },
@@ -268,7 +272,7 @@ test.each(['up', 'down'] as const)(
         url: 'http://localhost/api/v1/topics/vote',
         headers: {
           'Content-Type': 'application/cbor',
-          Accept: 'application/cbor',
+          'Accept': 'application/cbor',
         },
       })
       expect(f.bundle.topicOperationJournal.getAll()).toEqual([])

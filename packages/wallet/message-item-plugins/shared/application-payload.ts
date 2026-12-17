@@ -41,7 +41,8 @@ export function applicationPayloadPlugin<T extends object>(
     itemType,
     // Validates and normalizes by one canonical round trip, so a value that reads is a value
     // that encodes, and every accepted value has exactly one representation.
-    read: value => decode(encode(value as T), { budget: standaloneItemBudget() }),
+    read: value =>
+      decode(encode(value as T), { budget: standaloneItemBudget() }),
     encode,
     decode,
     previewText,

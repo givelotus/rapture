@@ -15,7 +15,7 @@ import {
 } from './evm-topic-tally-client'
 import { type ForumReadPolicy } from './forum-model'
 import * as forumModel from './forum-model'
-import { Wallet, Transaction, getBytes } from 'ethers'
+import { Wallet, getBytes } from 'ethers'
 import {
   encodeForumPost,
   contentHash,
@@ -122,7 +122,14 @@ function discovery(topics: string[], next?: Uint8Array, echo?: Uint8Array) {
   ])
   if (next) map.set(3, next)
   if (echo) map.set(5, echo)
-  return encodeFrame({ typeId: TYPE_FORUM_DISCOVERY_PAGE, schemaVersion: 1, minReaderVersion: 1 }, map)
+  return encodeFrame(
+    {
+      typeId: TYPE_FORUM_DISCOVERY_PAGE,
+      schemaVersion: 1,
+      minReaderVersion: 1,
+    },
+    map,
+  )
 }
 function response(data: Uint8Array) {
   return { data, headers: { 'content-type': 'application/cbor' } }

@@ -92,8 +92,8 @@ function privateKeyToBytes(key: string | Uint8Array): Uint8Array {
     typeof key === 'string'
       ? hexToBytes(key)
       : key instanceof Uint8Array
-      ? Uint8Array.from(key)
-      : null
+        ? Uint8Array.from(key)
+        : null
   if (!bytes || bytes.length !== 32) {
     throw new Error('Private key must be 32 bytes')
   }

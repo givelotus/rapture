@@ -415,7 +415,10 @@ export interface TrackOptions {
 
 /** Thrown when the network could not be asked; the swap is still pending, not failed. */
 export class SolanaSwapStillPendingError extends Error {
-  constructor(readonly record: SolanaSwapRecord, readonly reason: unknown) {
+  constructor(
+    readonly record: SolanaSwapRecord,
+    readonly reason: unknown,
+  ) {
     super('Swap status could not be checked; it is still pending')
     this.name = 'SolanaSwapStillPendingError'
   }

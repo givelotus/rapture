@@ -263,7 +263,7 @@ const WIDE = { screen: { width: 1280 } }
 function mountSettings(
   router: Router,
   qMocks: Record<string, any> = WIDE,
-  renderSections = false,
+  _renderSections = false,
   translate: (key: string, params?: Record<string, unknown>) => string = key =>
     key,
 ) {
@@ -351,9 +351,8 @@ describe('Settings list and section navigation', () => {
   it('states the inbound email stamp in the running network unit from the registry', async () => {
     const router = await openAt('/settings/gateways')
     const wrapper = mountSettings(router, NARROW)
-    const { activeChain, getChainRegistryEntry } = await import(
-      '@frank/wallet/chain'
-    )
+    const { activeChain, getChainRegistryEntry } =
+      await import('@frank/wallet/chain')
     expect(
       (wrapper.vm as unknown as { emailGatewayFee: unknown }).emailGatewayFee,
     ).toEqual({
@@ -821,9 +820,8 @@ describe('Network Environment & Chains Section', () => {
   it('states the main-balance network (the messaging chain when none is configured)', async () => {
     const router = await openAt('/settings/networking')
     const wrapper = mountSettings(router)
-    const { activeChain, getChainRegistryEntry } = await import(
-      '@frank/wallet/chain'
-    )
+    const { activeChain, getChainRegistryEntry } =
+      await import('@frank/wallet/chain')
     expect(
       wrapper.get('[data-test="settings-main-balance-network"]').text(),
     ).toContain('settings.mainBalanceNetwork')

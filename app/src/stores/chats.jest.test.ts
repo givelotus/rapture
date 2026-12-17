@@ -38,7 +38,6 @@ import {
 import { displayNetwork } from '../utils/constants'
 import type { LevelDB } from 'level'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import {
@@ -51,8 +50,6 @@ import {
   collidedMessageId,
   setConversationIdSalt,
   type Conversation,
-  uuidv5,
-  NULL_CONVERSATION_NAMESPACE,
   getTrustedEmailGatewayAddress,
   type RestorableState,
   type State,
@@ -76,7 +73,6 @@ import {
   CanonicalRecipientNotPublishedError,
   DirectMessageStampBelowFeeError,
 } from '@frank/wallet/chain'
-import { sameCanonicalAddress } from '../utils/own-address'
 import type { WalletHandle } from '@frank/wallet/chain'
 import type { ReceivedMessageWrapper } from '@frank/cashweb/types/user-interface'
 import type { MessageWrapper, EmailItem } from '@frank/cashweb/types/messages'
@@ -222,7 +218,7 @@ describe('stores/chats.ts (ticket #42)', () => {
         items: [],
         senderAddress: THIRD_ADDRESS,
         destinationAddress: SENDER_ADDRESS,
-      } as ChatMessage)
+      }) as ChatMessage
     const a = seedConversation(store, RECIPIENT_ADDRESS, {
       lastRead: 100,
       totalUnreadMessages: 0,
@@ -529,7 +525,7 @@ describe('stores/chats.ts (ticket #42)', () => {
         outbound: false,
         senderAddress: SENDER_ADDRESS,
         copartyAddress: SENDER_ADDRESS,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         copartyPubKey: {} as any,
         index: `delivered-complexity-${index}`,
         stampValue: 1,
@@ -581,7 +577,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: true,
           senderAddress: SENDER_ADDRESS,
           copartyAddress: RECIPIENT_ADDRESS,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'bet-digest',
           stampValue: 5000,
@@ -649,7 +645,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: false,
           senderAddress: SENDER_ADDRESS,
           copartyAddress: SENDER_ADDRESS,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'self-digest',
           stampValue: 7000,
@@ -800,7 +796,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: false,
           senderAddress: SENDER_ADDRESS,
           copartyAddress: SENDER_ADDRESS,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'race-digest',
           stampValue: 9000,
@@ -971,7 +967,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: false,
           senderAddress: SENDER_ADDRESS,
           copartyAddress: SENDER_ADDRESS,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'shared-digest',
           stampValue: 222,
@@ -1050,7 +1046,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: true,
           senderAddress: SENDER_ADDRESS.toLowerCase(),
           copartyAddress: RECIPIENT_ADDRESS.toLowerCase(),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'outbox-replay',
           stampValue: 333,
@@ -1117,7 +1113,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: false,
           senderAddress: SENDER_ADDRESS,
           copartyAddress: SENDER_ADDRESS,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'delivered-old-attempt',
           stampValue: 222,
@@ -1236,7 +1232,7 @@ describe('stores/chats.ts (ticket #42)', () => {
             outbound: false,
             senderAddress: SENDER_ADDRESS,
             copartyAddress: SENDER_ADDRESS,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
             copartyPubKey: {} as any,
             index: 'discard-race-digest',
             stampValue: 9,
@@ -1336,7 +1332,7 @@ describe('stores/chats.ts (ticket #42)', () => {
             outbound: false,
             senderAddress: SENDER_ADDRESS,
             copartyAddress: SENDER_ADDRESS,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
             copartyPubKey: {} as any,
             index: 'identity-race-digest',
             stampValue: 9,
@@ -1388,7 +1384,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           outbound: false,
           senderAddress: THIRD_ADDRESS,
           copartyAddress: THIRD_ADDRESS,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           copartyPubKey: {} as any,
           index: 'unknown-contact',
           stampValue: 1,
@@ -2069,7 +2065,7 @@ describe('stores/chats.ts (ticket #42)', () => {
         outbound: false,
         senderAddress: RECIPIENT_ADDRESS,
         copartyAddress: RECIPIENT_ADDRESS,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         copartyPubKey: {} as any,
         index: 'digest-1',
         stampValue: 5000,
@@ -2324,7 +2320,7 @@ describe('stores/chats.ts (ticket #42)', () => {
       })
 
       const wrapper = makeWrapper()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       delete (wrapper.message as any).stampValueWei
 
       await chats.receiveMessages([wrapper])
@@ -2760,7 +2756,7 @@ describe('stores/chats.ts (ticket #42)', () => {
       outbound: true,
       senderAddress: SENDER_ADDRESS,
       copartyAddress: RECIPIENT_ADDRESS,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       copartyPubKey: {} as any,
       index,
       stampValue: 0,
@@ -2786,7 +2782,7 @@ describe('stores/chats.ts (ticket #42)', () => {
       outbound: false,
       senderAddress: RECIPIENT_ADDRESS,
       copartyAddress: RECIPIENT_ADDRESS,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       copartyPubKey: {} as any,
       index,
       stampValue: 0,
@@ -6117,7 +6113,7 @@ describe('stores/chats.ts (ticket #42)', () => {
         outbound: false,
         senderAddress: from,
         copartyAddress: from,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         copartyPubKey: {} as any,
         index,
         stampValue: Number(paid),
@@ -6295,7 +6291,7 @@ describe('stores/chats.ts (ticket #42)', () => {
           senderAddress: sender,
           destinationAddress: recipient,
         },
-      } as unknown as ReceivedMessageWrapper)
+      }) as unknown as ReceivedMessageWrapper
 
     it('reaches the swaps store and no conversation, is not saved as a message and does not notify', async () => {
       const chats = useChatStore()

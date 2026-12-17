@@ -7,7 +7,8 @@ import { sendCommand } from '../src/commands/send'
 
 const RECIPIENT = '0x1111111111111111111111111111111111111111'
 // The generator point: a valid compressed key whose address is well known.
-const RECIPIENT_KEY = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+const RECIPIENT_KEY =
+  '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
 const RECIPIENT_KEY_ADDRESS = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf'
 
 /** The messaging account is replaced at its one seam; the relay and chain behind it are
@@ -20,7 +21,9 @@ function stubAccount(send: accountModule.CliAccount['send']) {
     receivedSince: jest.fn(async () => []),
     close: jest.fn(async () => {}),
   }
-  const open = jest.spyOn(accountModule, 'openCliAccount').mockResolvedValue(account)
+  const open = jest
+    .spyOn(accountModule, 'openCliAccount')
+    .mockResolvedValue(account)
   return { account, open }
 }
 
@@ -30,7 +33,10 @@ describe('send', () => {
   let errorSpy: jest.SpyInstance
 
   beforeEach(() => {
-    dataDir = join(tmpdir(), `frank-cli-send-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    dataDir = join(
+      tmpdir(),
+      `frank-cli-send-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    )
     mkdirSync(dataDir, { recursive: true })
     logSpy = jest.spyOn(console, 'log').mockImplementation(() => {})
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -42,13 +48,25 @@ describe('send', () => {
     rmSync(dataDir, { recursive: true, force: true })
   })
 
-  const printed = () => JSON.parse(logSpy.mock.calls.map(call => call[0]).join('\n'))
+  const printed = () =>
+    JSON.parse(logSpy.mock.calls.map(call => call[0]).join('\n'))
 
   it('sends a text message from the account to an address, paying the stamp asked for', async () => {
     const { account, open } = stubAccount(async () => 'ab'.repeat(32))
-    await sendCommand(RECIPIENT, 'hello', { dataDir, json: true, stamp: '5wei', relay: 'http://relay.test/' })
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ dataDir, relayUrl: 'http://relay.test' }))
-    expect(account.send).toHaveBeenCalledWith(RECIPIENT, [{ type: 'text', text: 'hello' }], 5n)
+    await sendCommand(RECIPIENT, 'hello', {
+      dataDir,
+      json: true,
+      stamp: '5wei',
+      relay: 'http://relay.test/',
+    })
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({ dataDir, relayUrl: 'http://relay.test' }),
+    )
+    expect(account.send).toHaveBeenCalledWith(
+      RECIPIENT,
+      [{ type: 'text', text: 'hello' }],
+      5n,
+    )
     expect(printed()).toEqual({
       status: 'delivered',
       recipient: RECIPIENT,
@@ -62,8 +80,16 @@ describe('send', () => {
 
   it('accepts a compressed public key as the recipient and a free message', async () => {
     const { account } = stubAccount(async () => 'cd'.repeat(32))
-    await sendCommand(RECIPIENT_KEY, 'free', { dataDir, json: true, stamp: '0' })
-    expect(account.send).toHaveBeenCalledWith(RECIPIENT_KEY_ADDRESS, [{ type: 'text', text: 'free' }], 0n)
+    await sendCommand(RECIPIENT_KEY, 'free', {
+      dataDir,
+      json: true,
+      stamp: '0',
+    })
+    expect(account.send).toHaveBeenCalledWith(
+      RECIPIENT_KEY_ADDRESS,
+      [{ type: 'text', text: 'free' }],
+      0n,
+    )
   })
 
   it('refuses a malformed recipient before opening the account', async () => {

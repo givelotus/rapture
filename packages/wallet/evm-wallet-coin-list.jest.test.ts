@@ -36,16 +36,30 @@ it('registers root, identity, deterministic, received and change sources without
   pool.restoreTerminalEvidence({ ...legacy[1]!, status: 'spent' })
   pool.restoreTerminalEvidence({ ...legacy[2]!, status: 'retired' })
   const fundingRaw = await mainAccount.signTransaction({
-    to: legacy[4]!.address, value: 1_000_000n, nonce: 0,
-    chainId: 10143, gasLimit: 21_000n, gasPrice: 1n,
+    to: legacy[4]!.address,
+    value: 1_000_000n,
+    nonce: 0,
+    chainId: 10143,
+    gasLimit: 21_000n,
+    gasPrice: 1n,
   })
-  poolStore.put({ ...legacy[4]!, status: 'funding', fundingAttempt: {
-    rawTx: fundingRaw, txHash: Transaction.from(fundingRaw).hash!,
-  } })
+  poolStore.put({
+    ...legacy[4]!,
+    status: 'funding',
+    fundingAttempt: {
+      rawTx: fundingRaw,
+      txHash: Transaction.from(fundingRaw).hash!,
+    },
+  })
   pool.setStatus(5, 'in-use')
   pool.restoreClaim('legacy-funding-operation', [4])
   expect(legacy.map(record => pool.getRecord(record.index)?.status)).toEqual([
-    'available', 'spent', 'retired', 'unfunded', 'funding', 'in-use',
+    'available',
+    'spent',
+    'retired',
+    'unfunded',
+    'funding',
+    'in-use',
   ])
   const received = [2, 3, 4, 5].map(
     index => new Wallet('0x' + index.toString(16).padStart(64, '0')),
@@ -78,23 +92,30 @@ it('registers root, identity, deterministic, received and change sources without
   expect(provider.getBalance).not.toHaveBeenCalled()
   await sync.refresh()
   expect(new Set(coinList.all().map(coin => coin.origin))).toEqual(
-    new Set(['root', 'identity', 'deterministic', 'stealth', 'stamp', 'change']),
+    new Set([
+      'root',
+      'identity',
+      'deterministic',
+      'stealth',
+      'stamp',
+      'change',
+    ]),
   )
   // Only received coins the chain verified are watched: a pending or failed claim's account
   // is never listed, whatever money sits there.
-  expect(received.map(account => coinList.latestOf(account.address)?.valueWei)).toEqual([
-    1000000n, undefined, undefined, 1000000n,
-  ])
-  expect(legacy.map(record => coinList.latestOf(record.address)?.valueWei)).toEqual([
-    1000000n, 1000000n, 1000000n, 1000000n, 1000000n, 1000000n,
-  ])
+  expect(
+    received.map(account => coinList.latestOf(account.address)?.valueWei),
+  ).toEqual([1000000n, undefined, undefined, 1000000n])
+  expect(
+    legacy.map(record => coinList.latestOf(record.address)?.valueWei),
+  ).toEqual([1000000n, 1000000n, 1000000n, 1000000n, 1000000n, 1000000n])
   expect(coinList.all().every(coin => coin.nonce === 7)).toBe(true)
   const count = coinList.all().length
   await sync.refresh({ all: true })
   expect(coinList.all()).toHaveLength(count)
-  expect(legacy.map(record => coinList.latestOf(record.address)?.valueWei)).toEqual([
-    1000000n, 1000000n, 1000000n, 1000000n, 1000000n, 1000000n,
-  ])
+  expect(
+    legacy.map(record => coinList.latestOf(record.address)?.valueWei),
+  ).toEqual([1000000n, 1000000n, 1000000n, 1000000n, 1000000n, 1000000n])
   // A real list reservation survives repeated imports, even when a newer observation would
   // change that account's nonce/value. Only its operation may reconcile this held source.
   const heldAddress = legacy[5]!.address.toLowerCase()
@@ -108,26 +129,42 @@ it('registers root, identity, deterministic, received and change sources without
   })
   expect(reserved).toHaveLength(1)
   const held = { ...coinList.get(heldAddress, 7)! }
-  expect(held).toMatchObject({ holder: 'active-payment-operation', state: 'spend_pending' })
+  expect(held).toMatchObject({
+    holder: 'active-payment-operation',
+    state: 'spend_pending',
+  })
   provider.getBalance.mockResolvedValue(2_000_000n)
   provider.getTransactionCount.mockResolvedValue(9)
   await sync.refresh({ all: true })
   const refreshed = coinList.all()
   for (const record of legacy.slice(0, 5))
-    expect(coinList.latestOf(record.address)).toMatchObject({ nonce: 9, valueWei: 2_000_000n })
+    expect(coinList.latestOf(record.address)).toMatchObject({
+      nonce: 9,
+      valueWei: 2_000_000n,
+    })
   expect(coinList.get(heldAddress, 7)).toEqual(held)
   expect(coinList.get(heldAddress, 9)).toBeUndefined()
   expect(pool.claimedBy(4)).toBe('legacy-funding-operation')
-  expect(coinList.reserveTransactionSetSources({
-    holder: 'competing-operation', amountWei: 1000n, feeWei: 1n, head: 100,
-    sourceOrder: ['deterministic'], canSelect: coin => coin.account === heldAddress,
-  })).toBeUndefined()
+  expect(
+    coinList.reserveTransactionSetSources({
+      holder: 'competing-operation',
+      amountWei: 1000n,
+      feeWei: 1n,
+      head: 100,
+      sourceOrder: ['deterministic'],
+      canSelect: coin => coin.account === heldAddress,
+    }),
+  ).toBeUndefined()
   await sync.refresh({ all: true })
   expect(coinList.all()).toEqual(refreshed)
   expect(coinList.heldBy('active-payment-operation')).toEqual([held])
   expect(pool.claimedBy(4)).toBe('legacy-funding-operation')
   expect(pool.getRecord(4)).toMatchObject({
-    status: 'funding', fundingAttempt: { rawTx: fundingRaw, txHash: Transaction.from(fundingRaw).hash },
+    status: 'funding',
+    fundingAttempt: {
+      rawTx: fundingRaw,
+      txHash: Transaction.from(fundingRaw).hash,
+    },
   })
   expect(coinList.latestOf(change.address)?.changeIndex).toBe(7)
   expect(sync.keyOf(change.address)).toBe(change.privateKey)
@@ -136,11 +173,14 @@ it('registers root, identity, deterministic, received and change sources without
 describe('a seed this device generated', () => {
   const NOW = 1_800_000_000_000
   /** A wallet's inventory on an empty chain; `walkReads` counts the seed walk's nonce reads. */
-  async function open(options: { generatedAtMs?: number; changePool?: EvmChangePool } = {}) {
+  async function open(
+    options: { generatedAtMs?: number; changePool?: EvmChangePool } = {},
+  ) {
     jest.spyOn(Date, 'now').mockImplementation(() => NOW)
     const keyring = MonadHdKeyring.fromMnemonic(mnemonic)
     const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
-    const changePool = options.changePool ?? new EvmChangePool({ keyring: changeKeyring })
+    const changePool =
+      options.changePool ?? new EvmChangePool({ keyring: changeKeyring })
     const mainAccount = new Wallet('0x' + '11'.repeat(32))
     const provider = {
       getBalance: jest.fn(async () => 0n),
@@ -162,11 +202,17 @@ describe('a seed this device generated', () => {
       watcher: { current: async () => 100 } as EvmBlockWatcher,
       seedDiscovery: {
         keyring,
-        ...(options.generatedAtMs === undefined ? {} : { generatedAtMs: options.generatedAtMs }),
+        ...(options.generatedAtMs === undefined
+          ? {}
+          : { generatedAtMs: options.generatedAtMs }),
       },
     })
     await sync.refresh({ all: true })
-    return { sync, changePool, walkReads: () => provider.getTransactionCount.mock.calls.length }
+    return {
+      sync,
+      changePool,
+      walkReads: () => provider.getTransactionCount.mock.calls.length,
+    }
   }
   afterEach(() => jest.restoreAllMocks())
 
@@ -190,9 +236,14 @@ describe('a seed this device generated', () => {
   it('walks in full when an existing store has state but no walk record, however recent the mark', async () => {
     const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
     const changePool = new EvmChangePool({ keyring: changeKeyring })
-    changePool.applyRecoveredAccounts([{
-      index: 0, address: changeKeyring.deriveChangeAccount(0).address, nonce: 1, balanceWei: '0',
-    }])
+    changePool.applyRecoveredAccounts([
+      {
+        index: 0,
+        address: changeKeyring.deriveChangeAccount(0).address,
+        nonce: 1,
+        balanceWei: '0',
+      },
+    ])
     const f = await open({ generatedAtMs: NOW - 60_000, changePool })
     expect(f.walkReads()).toBeGreaterThanOrEqual(100)
   })
@@ -216,7 +267,9 @@ describe('activity on a chain (decides the periodic change-branch walk)', () => 
   /** Opens the wallet's inventory over the persisted change pool in `dir`, with a seed generated
    * here moments ago (no initial walk), then reads every account once. `chain` gives an account's
    * nonce and balance (zero by default). */
-  async function open(chain: Map<string, { nonce: number; balance: bigint }> = new Map()) {
+  async function open(
+    chain: Map<string, { nonce: number; balance: bigint }> = new Map(),
+  ) {
     const store = new LevelChangePoolStore(dir)
     await store.Open()
     const changePool = new EvmChangePool({ keyring: changeKeyring, store })
@@ -228,10 +281,13 @@ describe('activity on a chain (decides the periodic change-branch walk)', () => 
     })
     // What every open derives: deterministic accounts nothing has been seen at.
     const unfunded = pool.ensureUnfundedSize(3)
-    const at = (account: string) => chain.get(account.toLowerCase()) ?? { nonce: 0, balance: 0n }
+    const at = (account: string) =>
+      chain.get(account.toLowerCase()) ?? { nonce: 0, balance: 0n }
     const provider = {
       getBalance: jest.fn(async (account: string) => at(account).balance),
-      getTransactionCount: jest.fn(async (account: string) => at(account).nonce),
+      getTransactionCount: jest.fn(
+        async (account: string) => at(account).nonce,
+      ),
       getBlockNumber: jest.fn(async () => 100),
     }
     const coinList = await EvmCoinList.open(new MemoryRecordStore())
@@ -262,7 +318,15 @@ describe('activity on a chain (decides the periodic change-branch walk)', () => 
         await new Promise(resolve => setImmediate(resolve))
       return readsChange()
     }
-    return { sync, store, coinList, mainAccount, unfunded, provider, rewalksChange }
+    return {
+      sync,
+      store,
+      coinList,
+      mainAccount,
+      unfunded,
+      provider,
+      rewalksChange,
+    }
   }
 
   it('a chain with only the unfunded accounts every open derives is inactive', async () => {
@@ -278,22 +342,30 @@ describe('activity on a chain (decides the periodic change-branch walk)', () => 
     const drained = keyring.deriveSubAccount(0).address.toLowerCase()
     const put = durability.durablePut
     let failed = 0
-    const spy = jest.spyOn(durability, 'durablePut').mockImplementation((db, key, value) => {
-      if (key === '__seed_activity__' && failed++ === 0)
-        return Promise.reject(new Error('disk full'))
-      return put(db, key, value)
-    })
+    const spy = jest
+      .spyOn(durability, 'durablePut')
+      .mockImplementation((db, key, value) => {
+        if (key === '__seed_activity__' && failed++ === 0)
+          return Promise.reject(new Error('disk full'))
+        return put(db, key, value)
+      })
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const chain = new Map([[drained, { nonce: 3, balance: 0n }]])
     const f = await open(chain)
     // Let the failed write settle: only that failure, nothing durable yet.
     for (let turn = 0; turn < 100 && warn.mock.calls.length === 0; turn++)
       await new Promise(resolve => setImmediate(resolve))
-    expect(warn.mock.calls.some(([message]) => String(message).includes('recording chain activity failed'))).toBe(true)
+    expect(
+      warn.mock.calls.some(([message]) =>
+        String(message).includes('recording chain activity failed'),
+      ),
+    ).toBe(true)
     // The next read of an account in use writes the mark again.
     await f.sync.refresh({ accounts: [drained] })
     await f.sync.stop()
-    expect(spy.mock.calls.filter(([, key]) => key === '__seed_activity__')).toHaveLength(2)
+    expect(
+      spy.mock.calls.filter(([, key]) => key === '__seed_activity__'),
+    ).toHaveLength(2)
     await f.store.Close()
     const reopened = await open()
     expect(reopened.store.getSeedActivityObserved()).toBe(true)

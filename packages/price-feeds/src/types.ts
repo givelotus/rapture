@@ -1,10 +1,5 @@
 export type PriceProviderId =
-  | 'chainlink'
-  | 'pyth'
-  | 'coinbase'
-  | 'kraken'
-  | 'coingecko'
-  | 'binance'
+  'chainlink' | 'pyth' | 'coinbase' | 'kraken' | 'coingecko' | 'binance'
 
 export type SupportedFeedAsset =
   | 'ETH'

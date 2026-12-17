@@ -24,7 +24,11 @@ export function cancellationOf(
   from: string,
   current: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint },
 ): Transaction | undefined {
-  if (call.type !== 2 || call.maxFeePerGas === null || call.maxPriorityFeePerGas === null)
+  if (
+    call.type !== 2 ||
+    call.maxFeePerGas === null ||
+    call.maxPriorityFeePerGas === null
+  )
     return undefined
   const maxPriorityFeePerGas = [
     bumped(call.maxPriorityFeePerGas),

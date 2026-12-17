@@ -294,7 +294,8 @@ export function hexBytes(minBytes: number, maxBytes: number): Field<string> {
       return fromHex(digits)
     },
     dec: (v, path) => {
-      if (!(v instanceof Uint8Array)) return fail(path, 'expected a byte string')
+      if (!(v instanceof Uint8Array))
+        return fail(path, 'expected a byte string')
       sized(v.length, path)
       return toHex(v)
     },
@@ -488,7 +489,9 @@ export function cborItemCodec<T extends { type: string }>(
       try {
         if ((item as { type?: unknown } | null)?.type !== type)
           fail('item.type', `expected ${type}`)
-        const { mimeType: _mimeType, ...content } = item as T & { mimeType?: string }
+        const { mimeType: _mimeType, ...content } = item as T & {
+          mimeType?: string
+        }
         return encodeCanonical(encodeStruct(entries, content, 'item', 'type'))
       } catch (error) {
         throw new MessageItemEncodeError(type, detailOf(error))

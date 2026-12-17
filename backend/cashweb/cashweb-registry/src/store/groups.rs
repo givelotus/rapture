@@ -115,7 +115,7 @@ fn parse_fixed_hex<const N: usize>(value: &str, field: &str) -> Result<[u8; N], 
 
 fn parse_var_hex(value: &str, field: &str, max_bytes: usize) -> Result<Vec<u8>, GroupError> {
     let clean = value.strip_prefix("0x").unwrap_or(value);
-    if clean.len() > max_bytes * 2 || clean.len() % 2 != 0 {
+    if clean.len() > max_bytes * 2 || !clean.len().is_multiple_of(2) {
         return Err(GroupError::InvalidInput(format!(
             "{field} hex length out of bounds"
         )));
@@ -313,6 +313,7 @@ impl GroupEpochFrame {
     }
 
     /// The parsed recovery boxes: at most one per admin, recipients sorted and unique.
+    #[allow(clippy::type_complexity)]
     fn parsed_recovery_boxes(
         &self,
         admins: &[[u8; 33]],
@@ -3267,7 +3268,7 @@ mod tests {
             prefix: &[u8],
             after: Option<&[u8]>,
             limit: usize,
-        ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError>;
+        ) -> Result<Vec<crate::store::kv_store::KvRow>, KvError>;
     }
 
     impl<S: RelayKvStore + ?Sized> Direct for S {
@@ -3282,7 +3283,7 @@ mod tests {
             prefix: &[u8],
             after: Option<&[u8]>,
             limit: usize,
-        ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError> {
+        ) -> Result<Vec<crate::store::kv_store::KvRow>, KvError> {
             self.transact(|tx| tx.scan_prefix(prefix, after, limit))
         }
     }
@@ -3300,10 +3301,12 @@ mod tests {
             .clone()
     }
 
+    type OnGetHook<'a> = &'a dyn Fn(&[u8], &Option<Vec<u8>>);
+
     /// Delegates to a real store; `on_get` and `on_write` observe each operation first.
     struct ObservedTransaction<'a> {
         inner: &'a mut dyn KvTransaction,
-        on_get: &'a dyn Fn(&[u8], &Option<Vec<u8>>),
+        on_get: OnGetHook<'a>,
         on_write: &'a mut dyn FnMut(),
     }
 

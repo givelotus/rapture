@@ -100,7 +100,10 @@ export function describeChainError(err: unknown): string {
 
 /** A swap problem the user can act on. `detail` is the venue's or chain's own wording. */
 export class SolanaSwapError extends Error {
-  constructor(readonly code: SolanaSwapErrorCode, readonly detail?: string) {
+  constructor(
+    readonly code: SolanaSwapErrorCode,
+    readonly detail?: string,
+  ) {
     super(detail ? `${code}: ${detail}` : code)
     this.name = 'SolanaSwapError'
   }
@@ -862,7 +865,7 @@ export async function prepareOrcaSwap(
   if (
     (wallet.input.native
       ? wallet.lamports
-      : wallet.input.account?.amount ?? 0n) < amount
+      : (wallet.input.account?.amount ?? 0n)) < amount
   ) {
     throw new SolanaSwapError('insufficient-balance')
   }

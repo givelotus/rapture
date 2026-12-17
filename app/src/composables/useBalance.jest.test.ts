@@ -8,9 +8,7 @@ import {
   APP_STATE_EVENT,
   BALANCE_BACKOFF_MAX_MS,
   BALANCE_POLL_MS,
-  CORDONED_POLL_MS,
   nextBalanceDelay,
-  readCordonedBalance,
   SPENDABLE_POLL_MS,
   useBalance,
 } from './useBalance'
@@ -105,7 +103,6 @@ describe('useBalance', () => {
   })
 
   it('waits quietly (no error log) while no seed exists yet, then loads once it does', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const useActiveWallet = jest.requireMock('src/composables/useActiveWallet')
       .useActiveWallet as jest.Mock
     const debugSpy = jest

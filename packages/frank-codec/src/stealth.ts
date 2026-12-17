@@ -1,5 +1,5 @@
 import { cborMap, decodeCanonical, encodeCanonical } from './cbor'
-import type { FrankValue } from './cbor'
+import type { Encodable, FrankValue } from './cbor'
 import {
   ACCOUNT_REF,
   KEY_TYPE,
@@ -12,7 +12,6 @@ import { FrankCodecError } from './errors'
 import { encodeFrame } from './frame'
 import { fromHex, toHex } from './hash'
 import type {
-  AccountRef,
   ParsedFrame,
   PaymentMember,
   StealthMessageItem,
@@ -109,7 +108,7 @@ export function encodeStealthMessageItem(
     throw bad('amount cannot be negative')
   }
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [STEALTH_MESSAGE_ITEM.networkTag, item.networkTag],
     [
       STEALTH_MESSAGE_ITEM.ephemeralPubKey,
@@ -233,7 +232,7 @@ function parseValue(
 
 function parseStealthMetadata(
   meta: CanonicalStealthMetadata | StealthMetadata,
-): Map<number | bigint, any> {
+): Map<number | bigint, Encodable> {
   if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
     throw bad('stealthMetadata must be an object')
   }
@@ -264,7 +263,7 @@ function parseStealthMetadata(
     throw bad(`keyType 2 requires 32 key bytes, got ${keyBytes.length}`)
   }
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [
       STEALTH_METADATA.ephemeralPubKey,
       cborMap([
@@ -367,7 +366,7 @@ export function encodePaymentMember(member: PaymentMemberInput): Uint8Array {
     throw bad('token identifier is allowed only on a stealth payment')
   }
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [PAYMENT_MEMBER.network, member.network],
     [PAYMENT_MEMBER.transactionId, transactionId],
     [PAYMENT_MEMBER.value, value],
@@ -378,7 +377,8 @@ export function encodePaymentMember(member: PaymentMemberInput): Uint8Array {
   if (member.vout !== undefined)
     entries.push([PAYMENT_MEMBER.vout, member.vout])
   if (rawTx !== undefined) entries.push([PAYMENT_MEMBER.rawTx, rawTx])
-  if (stamp) entries.push([PAYMENT_MEMBER.childIndex, member.childIndex])
+  if (member.childIndex !== undefined)
+    entries.push([PAYMENT_MEMBER.childIndex, member.childIndex])
   if (stealth !== undefined)
     entries.push([PAYMENT_MEMBER.stealthMetadata, stealth])
   if (token !== undefined) entries.push([PAYMENT_MEMBER.token, token])

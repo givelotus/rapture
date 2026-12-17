@@ -74,7 +74,6 @@ jest.mock('../composables/useBalance', () => ({
   useBalance: () => ({ refresh: jest.fn() }),
 }))
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const { useChatStore } = require('../stores/chats')
 const { useSettingsStore } = require('../stores/settings')
 const { setStartupRestoration } = require('../boot/startup-state')
@@ -83,7 +82,7 @@ const Chat = require('./Chat.vue').default
 const { activeChain } = require('@frank/wallet/chain')
 const EmailThreadView =
   require('../components/chat/email/EmailThreadView.vue').default
-/* eslint-enable @typescript-eslint/no-var-requires */
+
 const PEER = '0x3333333333333333333333333333333333333333'
 const simple = { template: '<div><slot /></div>' }
 const controls = Object.fromEntries(
@@ -331,8 +330,8 @@ it.each(['unchanged', 'renamed', 'deleted'])(
         disposition === 'renamed'
           ? 'User subject'
           : disposition === 'deleted'
-          ? 'alice@example.com'
-          : 'Re: Thread 0',
+            ? 'alice@example.com'
+            : 'Re: Thread 0',
       )
     } finally {
       app.root.unmount()
@@ -349,8 +348,8 @@ it.each(['missing', 'foreign', 'deleted'])(
         kind === 'missing'
           ? '00000000-0000-4000-8000-000000000000'
           : kind === 'foreign'
-          ? app.roots[1].id
-          : app.roots[0].id
+            ? app.roots[1].id
+            : app.roots[0].id
       if (kind === 'deleted') app.roots[0].deletedAt = 1
       await app
         .page()

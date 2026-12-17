@@ -34,10 +34,10 @@ const server = createServer(async (req, res) => {
       req.url === '/fixture-vue.js'
         ? await readFile(vuePath)
         : req.url === '/'
-        ? Buffer.from(
-            '<script src="/fixture-vue.js"></script><main id="host"></main>',
-          )
-        : await readFile(join(root, req.url))
+          ? Buffer.from(
+              '<script src="/fixture-vue.js"></script><main id="host"></main>',
+            )
+          : await readFile(join(root, req.url))
     res.setHeader(
       'Content-Type',
       req.url === '/' ? 'text/html' : 'text/javascript',

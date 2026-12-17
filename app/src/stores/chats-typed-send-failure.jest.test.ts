@@ -94,8 +94,8 @@ const keptDigest = (
   error instanceof MonadStampAbandonedError
     ? other
     : reason === 'unreachable' || reason === 'error'
-    ? ownDigest
-    : undefined
+      ? ownDigest
+      : undefined
 
 it.each(examples)(
   'keeps the same attempt digest as before for actual producer %s',

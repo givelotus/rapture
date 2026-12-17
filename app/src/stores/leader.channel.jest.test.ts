@@ -20,9 +20,8 @@ const open: Leader[] = []
 function openTab(accountKey: string): Leader {
   let leader: Leader | undefined
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const pinia = require('pinia') as typeof PiniaModule
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+
     const module = require('./leader') as typeof LeaderModule
     pinia.setActivePinia(pinia.createPinia())
     leader = module.useLeaderStore()

@@ -50,7 +50,12 @@ function monadNode(stealth: string, funded = FUNDED, spentAt?: number) {
   // from another replica, and it answers no number above it. `failing`: every numbered read
   // fails (a timeout, a 5xx). `voted`: it also answers the blocks it voted on, here every
   // block to the newest.
-  const replica: { lagging: boolean; finalized?: number; failing: boolean; voted: boolean } = {
+  const replica: {
+    lagging: boolean
+    finalized?: number
+    failing: boolean
+    voted: boolean
+  } = {
     lagging: false,
     failing: false,
     voted: false,
@@ -59,7 +64,11 @@ function monadNode(stealth: string, funded = FUNDED, spentAt?: number) {
     address.toLowerCase() === stealth && block >= funded ? BET : 0n
   // `spentAt`: the account's one transfer was mined in that block.
   const nonceAt = (address: string, block: number) =>
-    address.toLowerCase() === stealth && spentAt !== undefined && block >= spentAt ? 1 : 0
+    address.toLowerCase() === stealth &&
+    spentAt !== undefined &&
+    block >= spentAt
+      ? 1
+      : 0
   const blockOf = (tag?: number | string) => {
     if (typeof tag !== 'number') return heads.latest
     if (replica.failing) throw new Error('504 Gateway Timeout')
@@ -82,8 +91,9 @@ function monadNode(stealth: string, funded = FUNDED, spentAt?: number) {
     getBalance: jest.fn(async (address: string, tag?: number | string) =>
       balanceAt(address, blockOf(tag)),
     ),
-    getTransactionCount: jest.fn(async (address: string, tag?: number | string) =>
-      nonceAt(address, tag === 'pending' ? heads.latest : blockOf(tag)),
+    getTransactionCount: jest.fn(
+      async (address: string, tag?: number | string) =>
+        nonceAt(address, tag === 'pending' ? heads.latest : blockOf(tag)),
     ),
     getFeeData: jest.fn(async () => ({ gasPrice: GAS_PRICE })),
   }
@@ -117,17 +127,25 @@ async function dealer(
   const changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
   const journal = new EvmNativeOperationJournal({
     testOnlyEphemeral: true,
-    binding: { chainIdentifier: 'monad-regtest', nativeChainId: '20143', publicTuple: 'spend-rule-head' },
+    binding: {
+      chainIdentifier: 'monad-regtest',
+      nativeChainId: '20143',
+      publicTuple: 'spend-rule-head',
+    },
   })
   await journal.Open()
-  const coinList = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
+  const coinList = await EvmCoinList.open(
+    new MemoryRecordStore<StoredEvmListCoin>(),
+  )
   const runtime = installEvmTransactionSetRuntime({
     mainAccount: new Wallet('0x' + '11'.repeat(32)),
     identity: MonadIdentity.fromSeed({ mnemonic }),
     coinList,
     changeKeyring,
     changePool: new EvmChangePool({ keyring: changeKeyring }),
-    pool: new EvmSubAccountPool({ keyring: MonadHdKeyring.fromMnemonic(mnemonic) }),
+    pool: new EvmSubAccountPool({
+      keyring: MonadHdKeyring.fromMnemonic(mnemonic),
+    }),
     coinStore,
     provider: node.provider as unknown as Provider,
     journal,
@@ -153,9 +171,15 @@ it('the Monad networks count the spend rule from the finalized head', () => {
 
 it('readSpendRuleHead names the finalized block on Monad and the newest one elsewhere', async () => {
   const { provider, heads } = monadNode('0x')
-  await expect(readSpendRuleHead(provider, 'finalized')).resolves.toBe(heads.finalized)
-  await expect(readSpendRuleHead(provider, undefined)).resolves.toBe(heads.latest)
-  await expect(readSpendRuleHead(provider, 'latest')).resolves.toBe(heads.latest)
+  await expect(readSpendRuleHead(provider, 'finalized')).resolves.toBe(
+    heads.finalized,
+  )
+  await expect(readSpendRuleHead(provider, undefined)).resolves.toBe(
+    heads.latest,
+  )
+  await expect(readSpendRuleHead(provider, 'latest')).resolves.toBe(
+    heads.latest,
+  )
 })
 
 /** Every head step: refresh, then pay. Whatever the wallet signs, the node must admit. */
@@ -178,8 +202,12 @@ async function payAsHeadsMove(
       continue
     }
     if (result instanceof Error) throw result
-    const raws = [...result.bundle, ...result.otherTransactions].map(tx => tx.rawTransaction)
-    const payout = raws.map(raw => Transaction.from(raw)).find(tx => tx.to === RECIPIENT)!
+    const raws = [...result.bundle, ...result.otherTransactions].map(
+      tx => tx.rawTransaction,
+    )
+    const payout = raws
+      .map(raw => Transaction.from(raw))
+      .find(tx => tx.to === RECIPIENT)!
     expect(payout.from!.toLowerCase()).toBe(f.stealth)
     expect(payout.value).toBe(PAYOUT)
     for (const raw of raws) expect(f.node.admits(raw)).toBe(true)
@@ -220,7 +248,12 @@ it('money that arrived after the finalized head waits from the newest block, and
       { finalized: FUNDED + 3, latest: FUNDED + 8 },
       { finalized: FUNDED + 6, latest: FUNDED + 9 },
     ])
-    expect(outcomes).toEqual([FUNDED + 2 + 4, FUNDED + 2 + 4, FUNDED + 2 + 4, 'paid'])
+    expect(outcomes).toEqual([
+      FUNDED + 2 + 4,
+      FUNDED + 2 + 4,
+      FUNDED + 2 + 4,
+      'paid',
+    ])
   } finally {
     await f.runtime.stop()
     await f.journal.Close()
@@ -242,7 +275,8 @@ it('a lagging replica that answers no number above its finalized block still lis
     })
     for (const call of f.node.provider.getBalance.mock.calls) {
       const tag = call[1]
-      if (typeof tag === 'number') expect(tag).toBeLessThanOrEqual(f.node.heads.finalized)
+      if (typeof tag === 'number')
+        expect(tag).toBeLessThanOrEqual(f.node.heads.finalized)
     }
     expect(f.runtime.coinListSync.assertFundingObserved()).toBeUndefined()
   } finally {
@@ -277,7 +311,12 @@ for (const [name, breakReads] of [
       ])
       // Unknown is not settled: dated by the newest block when it was read, and kept there
       // (re-reading the same coin does not push it further out).
-      expect(outcomes).toEqual([FUNDED + 9 + 4, FUNDED + 9 + 4, FUNDED + 9 + 4, 'paid'])
+      expect(outcomes).toEqual([
+        FUNDED + 9 + 4,
+        FUNDED + 9 + 4,
+        FUNDED + 9 + 4,
+        'paid',
+      ])
     } finally {
       await f.runtime.stop()
       await f.journal.Close()
@@ -350,7 +389,7 @@ it('the finalized head is read again only when the newest block moved, and at mo
   await expect(plain()).resolves.toBe(heads.latest)
 })
 
-it('the quiet window after an account\'s own transfer is counted on the finalized head', async () => {
+it("the quiet window after an account's own transfer is counted on the finalized head", async () => {
   // The account's last transfer was mined in block 500; the proposed head is 509, so counted on
   // it the window (3 blocks) is over. The finalized head is 499 and the nonce there is still 0:
   // the transfer counts as one the node holds until the finalized head passes 503.
@@ -360,10 +399,16 @@ it('the quiet window after an account\'s own transfer is counted on the finalize
     getBlockNumber: async () => heads.latest,
     getBlock: async () => ({ number: heads.finalized }),
     getTransactionCount: async (_address: string, tag: number | string) =>
-      tag === 'pending' || tag === 'latest' || (typeof tag === 'number' && tag >= 500) ? 1 : 0,
+      tag === 'pending' ||
+      tag === 'latest' ||
+      (typeof tag === 'number' && tag >= 500)
+        ? 1
+        : 0,
   } as unknown as Provider
   let done = false
-  const wait = waitForSpendSpacing(provider, account, SPACING, { spendRuleHead: 'finalized' }).then(() => {
+  const wait = waitForSpendSpacing(provider, account, SPACING, {
+    spendRuleHead: 'finalized',
+  }).then(() => {
     done = true
   })
   await new Promise(resolve => setTimeout(resolve, 900))
@@ -408,7 +453,9 @@ it('a node whose finalized block stops moving fails the send with that reason, i
     expect(refused).toBeInstanceOf(FinalizedHeadUnavailableError)
     // The app shows "the network is busy" for this, not a generic failure.
     expect(describeWalletFailure(refused).retry).toBe('transient')
-    expect(f.journal.list().filter(row => row.members.some(m => m.signed))).toHaveLength(0)
+    expect(
+      f.journal.list().filter(row => row.members.some(m => m.signed)),
+    ).toHaveLength(0)
     // The node reports final blocks again: the payout goes out, and the node admits it.
     f.node.heads.finalized = f.node.heads.latest - 2
     clock += 3_000
@@ -446,9 +493,18 @@ it('after a Forum burn, money that arrived with it waits four blocks, whatever t
   // The burn of 0.01 MON left the account 0.99; at the head it holds 1.49: 0.5 arrived by then.
   const MON = 10n ** 18n
   const FEE = 21_000n * 102_000_000_000n
-  const burn = { head: 500, spendSpacingBlocks: SPACING, burnValue: MON / 100n, fee: FEE }
+  const burn = {
+    head: 500,
+    spendSpacingBlocks: SPACING,
+    burnValue: MON / 100n,
+    fee: FEE,
+  }
   expect(
-    retainedForumNextCoinWaits({ ...burn, heldBefore: MON, balance: MON + MON / 2n - MON / 100n }),
+    retainedForumNextCoinWaits({
+      ...burn,
+      heldBefore: MON,
+      balance: MON + MON / 2n - MON / 100n,
+    }),
   ).toEqual({ spendableFromBlock: 504, fundsVisibleFromBlock: 504 })
   // What it held before is not known: the same.
   expect(retainedForumNextCoinWaits({ ...burn, balance: MON })).toEqual({
@@ -458,15 +514,27 @@ it('after a Forum burn, money that arrived with it waits four blocks, whatever t
   // Nothing arrived: the quiet window, with the same margin, which a transfer above the
   // reserve may skip.
   expect(
-    retainedForumNextCoinWaits({ ...burn, heldBefore: MON, balance: MON - MON / 100n - FEE }),
+    retainedForumNextCoinWaits({
+      ...burn,
+      heldBefore: MON,
+      balance: MON - MON / 100n - FEE,
+    }),
   ).toEqual({ spendableFromBlock: 504, fundsVisibleFromBlock: 500 })
   // 1,000 wei arrived, far less than the fee: still money the node does not see yet.
   expect(
-    retainedForumNextCoinWaits({ ...burn, heldBefore: MON, balance: MON - MON / 100n - FEE + 1_000n }),
+    retainedForumNextCoinWaits({
+      ...burn,
+      heldBefore: MON,
+      balance: MON - MON / 100n - FEE + 1_000n,
+    }),
   ).toEqual({ spendableFromBlock: 504, fundsVisibleFromBlock: 504 })
   // The receipt does not show the fee: counted as fresh.
   const { fee: _fee, ...noFee } = burn
   expect(
-    retainedForumNextCoinWaits({ ...noFee, heldBefore: MON, balance: MON - MON / 100n - FEE }),
+    retainedForumNextCoinWaits({
+      ...noFee,
+      heldBefore: MON,
+      balance: MON - MON / 100n - FEE,
+    }),
   ).toEqual({ spendableFromBlock: 504, fundsVisibleFromBlock: 504 })
 })

@@ -28,7 +28,11 @@ import {
 } from './evm-deposit-scan'
 import { readCanonicalNativeTransfers } from './evm-native-receipt'
 import { LevelRecordStore, MemoryRecordStore } from './storage/evm-coin-store'
-import { anvilBinary, findAnvil, nodeSuiteReady } from './node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from './node-binaries.testutil'
 
 /* TOKEN_SOURCE
 // SPDX-License-Identifier: MIT
@@ -70,7 +74,10 @@ function relayServes(call: { method: string; params: unknown[] }): boolean {
   if (call.method === 'eth_getBlockByNumber') return call.params[1] === false
   if (call.method === 'eth_getLogs') {
     const filter = call.params[0] as { fromBlock?: unknown; toBlock?: unknown }
-    if (typeof filter.fromBlock !== 'string' || typeof filter.toBlock !== 'string')
+    if (
+      typeof filter.fromBlock !== 'string' ||
+      typeof filter.toBlock !== 'string'
+    )
       return false
     const span = BigInt(filter.toBlock) - BigInt(filter.fromBlock) + 1n
     return span >= 1n && span <= 10n
@@ -87,7 +94,9 @@ function relayServes(call: { method: string; params: unknown[] }): boolean {
 }
 
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-deposit-scan.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-deposit-scan.anvil', [anvilBinary(anvilBin)])
+  ? describe
+  : describe.skip
 
 suite('deposits from outside Frank (anvil)', () => {
   jest.setTimeout(120_000)
@@ -128,7 +137,10 @@ suite('deposits from outside Frank (anvil)', () => {
     dirs.push(dir)
     return {
       dir,
-      store: await LevelRecordStore.open<EvmDepositRow>(dir, EVM_EXTERNAL_DEPOSITS_NAMESPACE),
+      store: await LevelRecordStore.open<EvmDepositRow>(
+        dir,
+        EVM_EXTERNAL_DEPOSITS_NAMESPACE,
+      ),
     }
   }
 
@@ -157,7 +169,11 @@ suite('deposits from outside Frank (anvil)', () => {
     ).wait()
     token = new Contract(deployed!.contractAddress!, TOKEN_ABI, dev)
     tokens = [
-      { contract: deployed!.contractAddress!.toLowerCase(), symbol: 'TT', decimals: 18 },
+      {
+        contract: deployed!.contractAddress!.toLowerCase(),
+        symbol: 'TT',
+        decimals: 18,
+      },
     ]
   })
   afterAll(() => {
@@ -173,7 +189,9 @@ suite('deposits from outside Frank (anvil)', () => {
       await dev.sendTransaction({ to: watched, value: parseEther('1.5') })
     ).wait()
     await mine(7)
-    const tokenTx = await (await token.transfer!(watched, 42n * 10n ** 18n)).wait()
+    const tokenTx = await (
+      await token.transfer!(watched, 42n * 10n ** 18n)
+    ).wait()
     await mine(5)
     const { store } = await level()
     requests.length = 0
@@ -196,7 +214,12 @@ suite('deposits from outside Frank (anvil)', () => {
         logIndex: tokenTx!.logs[0]!.index,
         to: watched,
         from: dev.address.toLowerCase(),
-        asset: { kind: 'erc20', contract: tokens[0]!.contract, symbol: 'TT', decimals: 18 },
+        asset: {
+          kind: 'erc20',
+          contract: tokens[0]!.contract,
+          symbol: 'TT',
+          decimals: 18,
+        },
         amount: (42n * 10n ** 18n).toString(),
         blockNumber: tokenTx!.blockNumber,
         blockHash: tokenTx!.blockHash.toLowerCase(),
@@ -221,12 +244,21 @@ suite('deposits from outside Frank (anvil)', () => {
         .filter(call => call.method === 'eth_getBlockByNumber')
         .map(call => Number(BigInt(call.params[0] as string)))
         .sort(),
-    ).toEqual([plain!.blockNumber, plain!.blockNumber, plain!.blockNumber, tokenTx!.blockNumber].sort())
+    ).toEqual(
+      [
+        plain!.blockNumber,
+        plain!.blockNumber,
+        plain!.blockNumber,
+        tokenTx!.blockNumber,
+      ].sort(),
+    )
 
     // Nothing new: the next refresh reads no block and lists the same deposits.
     requests.length = 0
     await scan.refresh()
-    expect(requests.map(call => call.method)).not.toContain('eth_getBlockByNumber')
+    expect(requests.map(call => call.method)).not.toContain(
+      'eth_getBlockByNumber',
+    )
     expect(scan.deposits()).toHaveLength(2)
   })
 
@@ -269,19 +301,35 @@ suite('deposits from outside Frank (anvil)', () => {
   it('retains canonical unprotected legacy deposits without a transaction chain ID', async () => {
     const watched = Wallet.createRandom().address.toLowerCase()
     const raw = await dev.signTransaction({
-      type: 0, chainId: 0, nonce: await chain.getTransactionCount(dev.address, 'pending'),
-      to: watched, value: 123n, gasLimit: 21000n,
+      type: 0,
+      chainId: 0,
+      nonce: await chain.getTransactionCount(dev.address, 'pending'),
+      to: watched,
+      value: 123n,
+      gasLimit: 21000n,
       gasPrice: (await chain.getFeeData()).gasPrice!,
     })
     const receipt = await (await chain.broadcastTransaction(raw)).wait()
-    const facts = await readCanonicalNativeTransfers({ rpc, chainIdentifier: 'monad-testnet',
-      address: watched, blockNumber: receipt!.blockNumber, maximumBlock: receipt!.blockNumber })
-    expect(facts).toEqual([expect.objectContaining({ txHash: receipt!.hash.toLowerCase(), amount: '123' })])
+    const facts = await readCanonicalNativeTransfers({
+      rpc,
+      chainIdentifier: 'monad-testnet',
+      address: watched,
+      blockNumber: receipt!.blockNumber,
+      maximumBlock: receipt!.blockNumber,
+    })
+    expect(facts).toEqual([
+      expect.objectContaining({
+        txHash: receipt!.hash.toLowerCase(),
+        amount: '123',
+      }),
+    ])
   })
 
   it('a restart reads no block again and lists nothing twice; two devices list the same rows', async () => {
     const watched = Wallet.createRandom().address.toLowerCase()
-    await (await dev.sendTransaction({ to: watched, value: parseEther('0.25') })).wait()
+    await (
+      await dev.sendTransaction({ to: watched, value: parseEther('0.25') })
+    ).wait()
     await mine(3)
     const first = await level()
     await scanner(first.store, [watched]).refresh()
@@ -289,7 +337,9 @@ suite('deposits from outside Frank (anvil)', () => {
     await first.store.close()
 
     // The same wallet opened again from disk, after another deposit.
-    const second = await (await other.sendTransaction({ to: watched, value: parseEther('0.75') })).wait()
+    const second = await (
+      await other.sendTransaction({ to: watched, value: parseEther('0.75') })
+    ).wait()
     await mine(2)
     const reopened = await LevelRecordStore.open<EvmDepositRow>(
       first.dir,
@@ -301,7 +351,11 @@ suite('deposits from outside Frank (anvil)', () => {
     const read = requests
       .filter(call => call.method === 'eth_getBlockByNumber')
       .map(call => Number(BigInt(call.params[0] as string)))
-    expect(read).toEqual([second!.blockNumber, second!.blockNumber, second!.blockNumber])
+    expect(read).toEqual([
+      second!.blockNumber,
+      second!.blockNumber,
+      second!.blockNumber,
+    ])
     const rows = scan.deposits()
     expect(rows.map(row => row.amount)).toEqual([
       parseEther('0.75').toString(),
@@ -320,19 +374,32 @@ suite('deposits from outside Frank (anvil)', () => {
     const watched = new Wallet(Wallet.createRandom().privateKey, chain)
     const address = watched.address.toLowerCase()
     const own = new Wallet(Wallet.createRandom().privateKey, chain)
-    await (await dev.sendTransaction({ to: own.address, value: parseEther('1') })).wait()
+    await (
+      await dev.sendTransaction({ to: own.address, value: parseEther('1') })
+    ).wait()
     const store = new MemoryRecordStore<EvmDepositRow>()
     const known: string[] = []
     const scan = scanner(store, [address], [own.address.toLowerCase()], known)
     await scan.refresh()
 
-    const fromOwn = await (await own.sendTransaction({ to: address, value: parseEther('0.5') })).wait()
-    const frank = await (await dev.sendTransaction({ to: address, value: parseEther('1') })).wait()
+    const fromOwn = await (
+      await own.sendTransaction({ to: address, value: parseEther('0.5') })
+    ).wait()
+    const frank = await (
+      await dev.sendTransaction({ to: address, value: parseEther('1') })
+    ).wait()
     known.push(frank!.hash.toLowerCase())
     await mine(2)
     // The address sends; then an outside deposit after it is still found.
-    await (await watched.sendTransaction({ to: dev.address, value: parseEther('0.2') })).wait()
-    const outside = await (await other.sendTransaction({ to: address, value: parseEther('0.05') })).wait()
+    await (
+      await watched.sendTransaction({
+        to: dev.address,
+        value: parseEther('0.2'),
+      })
+    ).wait()
+    const outside = await (
+      await other.sendTransaction({ to: address, value: parseEther('0.05') })
+    ).wait()
     await mine(2)
     await scan.refresh()
     expect(fromOwn!.status).toBe(1)
@@ -347,7 +414,11 @@ suite('deposits from outside Frank (anvil)', () => {
     requests.length = 0
     await scan.refresh()
     const head = await chain.getBlockNumber()
-    expect(scan.cursorOf(address)).toEqual({ block: head, scannedFrom: head, unreadable: [] })
+    expect(scan.cursorOf(address)).toEqual({
+      block: head,
+      scannedFrom: head,
+      unreadable: [],
+    })
     expect(
       requests.filter(
         call =>
@@ -359,80 +430,98 @@ suite('deposits from outside Frank (anvil)', () => {
   })
 })
 
-suite('deposits on a node that keeps only recent state (anvil --prune-history)', () => {
-  jest.setTimeout(120_000)
-  let node: ChildProcess
-  let chain: JsonRpcProvider
-  let dev: Wallet
-  const rpc = {
-    send: (method: string, params: unknown[]) => chain.send(method, params),
-  }
-  const mine = async (blocks: number) => {
-    for (let i = 0; i < blocks; i++) await chain.send('evm_mine', [])
-  }
-
-  beforeAll(async () => {
-    const port = await freePort()
-    // Like a Monad node, it serves the state of recent blocks only.
-    node = spawn(
-      anvilBin!,
-      ['--port', String(port), '--chain-id', '10143', '--prune-history', '20'],
-      { stdio: 'ignore' },
-    )
-    chain = new JsonRpcProvider(`http://127.0.0.1:${port}`, 10143, {
-      staticNetwork: true,
-      cacheTimeout: -1,
-    })
-    for (let i = 0; ; i++) {
-      try {
-        await chain.getBlockNumber()
-        break
-      } catch (error) {
-        if (i > 100) throw error
-        await new Promise(resolve => setTimeout(resolve, 100))
-      }
+suite(
+  'deposits on a node that keeps only recent state (anvil --prune-history)',
+  () => {
+    jest.setTimeout(120_000)
+    let node: ChildProcess
+    let chain: JsonRpcProvider
+    let dev: Wallet
+    const rpc = {
+      send: (method: string, params: unknown[]) => chain.send(method, params),
     }
-    dev = new Wallet(DEV_KEY, chain)
-  })
-  afterAll(() => {
-    chain?.destroy()
-    node?.kill()
-  })
+    const mine = async (blocks: number) => {
+      for (let i = 0; i < blocks; i++) await chain.send('evm_mine', [])
+    }
 
-  it('starts a first scan at the oldest block the node serves, and records blocks it can no longer read', async () => {
-    const address = Wallet.createRandom().address.toLowerCase()
-    const old = await (await dev.sendTransaction({ to: address, value: 1000n })).wait()
-    await mine(40)
-    const recent = await (await dev.sendTransaction({ to: address, value: 2000n })).wait()
-    await mine(2)
-    const scan = new EvmDepositScanner({
-      chainIdentifier: 'monad-testnet',
-      rpc,
-      store: new MemoryRecordStore<EvmDepositRow>(),
-      watched: () => [address],
-      tokens: [],
-      isOwnAccount: () => false,
+    beforeAll(async () => {
+      const port = await freePort()
+      // Like a Monad node, it serves the state of recent blocks only.
+      node = spawn(
+        anvilBin!,
+        [
+          '--port',
+          String(port),
+          '--chain-id',
+          '10143',
+          '--prune-history',
+          '20',
+        ],
+        { stdio: 'ignore' },
+      )
+      chain = new JsonRpcProvider(`http://127.0.0.1:${port}`, 10143, {
+        staticNetwork: true,
+        cacheTimeout: -1,
+      })
+      for (let i = 0; ; i++) {
+        try {
+          await chain.getBlockNumber()
+          break
+        } catch (error) {
+          if (i > 100) throw error
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }
+      }
+      dev = new Wallet(DEV_KEY, chain)
     })
-    await scan.refresh()
-    const first = scan.cursorOf(address)!
-    // Nothing before the node's oldest served block is listed; what came after it is.
-    expect(first.scannedFrom).toBeGreaterThan(old!.blockNumber)
-    expect(first.scannedFrom).toBeLessThan(recent!.blockNumber)
-    expect(scan.deposits().map(row => row.txHash)).toEqual([recent!.hash.toLowerCase()])
+    afterAll(() => {
+      chain?.destroy()
+      node?.kill()
+    })
 
-    // The wallet is closed for longer than the node keeps state: the blocks it can no longer
-    // read are recorded as passed over, and what arrives after them is still listed.
-    await (await dev.sendTransaction({ to: address, value: 3000n })).wait()
-    await mine(40)
-    const later = await (await dev.sendTransaction({ to: address, value: 4000n })).wait()
-    await mine(2)
-    await scan.refresh()
-    const cursor = scan.cursorOf(address)!
-    expect(cursor.unreadable).toHaveLength(1)
-    expect(cursor.unreadable[0]![0]).toBe(first.block + 1)
-    expect(scan.deposits().map(row => row.txHash)).toEqual([
-      later!.hash.toLowerCase(),
-      recent!.hash.toLowerCase(),
-    ])
-  })
-})
+    it('starts a first scan at the oldest block the node serves, and records blocks it can no longer read', async () => {
+      const address = Wallet.createRandom().address.toLowerCase()
+      const old = await (
+        await dev.sendTransaction({ to: address, value: 1000n })
+      ).wait()
+      await mine(40)
+      const recent = await (
+        await dev.sendTransaction({ to: address, value: 2000n })
+      ).wait()
+      await mine(2)
+      const scan = new EvmDepositScanner({
+        chainIdentifier: 'monad-testnet',
+        rpc,
+        store: new MemoryRecordStore<EvmDepositRow>(),
+        watched: () => [address],
+        tokens: [],
+        isOwnAccount: () => false,
+      })
+      await scan.refresh()
+      const first = scan.cursorOf(address)!
+      // Nothing before the node's oldest served block is listed; what came after it is.
+      expect(first.scannedFrom).toBeGreaterThan(old!.blockNumber)
+      expect(first.scannedFrom).toBeLessThan(recent!.blockNumber)
+      expect(scan.deposits().map(row => row.txHash)).toEqual([
+        recent!.hash.toLowerCase(),
+      ])
+
+      // The wallet is closed for longer than the node keeps state: the blocks it can no longer
+      // read are recorded as passed over, and what arrives after them is still listed.
+      await (await dev.sendTransaction({ to: address, value: 3000n })).wait()
+      await mine(40)
+      const later = await (
+        await dev.sendTransaction({ to: address, value: 4000n })
+      ).wait()
+      await mine(2)
+      await scan.refresh()
+      const cursor = scan.cursorOf(address)!
+      expect(cursor.unreadable).toHaveLength(1)
+      expect(cursor.unreadable[0]![0]).toBe(first.block + 1)
+      expect(scan.deposits().map(row => row.txHash)).toEqual([
+        later!.hash.toLowerCase(),
+        recent!.hash.toLowerCase(),
+      ])
+    })
+  },
+)

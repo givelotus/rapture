@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from 'node:child_process'
 
 // Production SDK/WASM runs in Node outside Jest's CJS transform. Every indexer and transport
 // response is synthetic; no socket, browser profile, funded key or owner storage is opened.
@@ -45,24 +45,24 @@ async function make(options = {}) {
   return { wallet, store, old, chronik, sent, key: nativeTransactionAttemptKey({ family: 'bitcoin', chainIdentifier: chain, address: wallet.identity.address.raw }) };
 }
 const binding = (wallet, operation) => ({ chainIdentifier: wallet.chainIdentifier, walletAddress: wallet.identity.address.raw, transactionHashes: operation.transactions.map(tx => tx.txid), externalPayloadDigest: 'ab'.repeat(32) });
-`;
+`
 
 function run(body: string): void {
   const output = execFileSync(
     process.execPath,
     [
-      "--import",
-      "tsx",
-      "--eval",
+      '--import',
+      'tsx',
+      '--eval',
       `${fixture}\n(async () => {\n${body}\nconsole.log('PASS');\n})().catch(error => { console.error(error); process.exitCode = 1; });`,
     ],
-    { cwd: __dirname, encoding: "utf8", timeout: 30_000 }
-  );
-  expect(output.trim()).toBe("PASS");
+    { cwd: __dirname, encoding: 'utf8', timeout: 30_000 },
+  )
+  expect(output.trim()).toBe('PASS')
 }
 
 it(
-  "publishes immutable local observations during coalesced refresh and preserves them on failure",
+  'publishes immutable local observations during coalesced refresh and preserves them on failure',
   () =>
     run(`
   const first = await make();
@@ -97,11 +97,11 @@ it(
   assert.deepEqual(first.wallet.getBalanceObservation(), complete);
   assert.equal(first.store.get(first.key), undefined);
 `),
-  35000
-);
+  35000,
+)
 
 it(
-  "filters cross-instance reservations, ambiguous attempts and canonical chain isolation from cached observations",
+  'filters cross-instance reservations, ambiguous attempts and canonical chain isolation from cached observations',
   () =>
     run(`
   const store = new InMemoryEcashOperationStore();
@@ -121,8 +121,8 @@ it(
   assert.equal(reopened.wallet.getBalanceObservation().balance, 70000n);
   assert.equal(test.wallet.getBalanceObservation().balance, 80000n);
 `),
-  35000
-);
+  35000,
+)
 
 it(
   "does not publish a competing SDK refresh's partial inventory when its final tip read fails",
@@ -156,11 +156,11 @@ it(
   rejectTip(new Error('tip offline')); await failedEstimate;
   assert.equal(first.wallet.getBalanceObservation().balance, 160000n);
 `),
-  35000
-);
+  35000,
+)
 
 it(
-  "claims disjoint inputs and change across shared-store instances while other broadcasts wait",
+  'claims disjoint inputs and change across shared-store instances while other broadcasts wait',
   () =>
     run(`
   const store = new InMemoryEcashOperationStore();
@@ -182,11 +182,11 @@ it(
   assert.notEqual(pair[0].inputs[0].txid, pair[1].inputs[0].txid);
   assert.equal(store.get(first.key).nextChangeIndex, 4);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "reopens prepared operations without writes or broadcasts and releases only unexposed claims",
+  'reopens prepared operations without writes or broadcasts and releases only unexposed claims',
   () =>
     run(`
   const first = await make();
@@ -210,11 +210,11 @@ it(
   assert.equal(first.store.get(first.key).nextChangeIndex, 2);
   assert.notEqual(Tx.fromHex(next.transactions[0].rawTransaction).outputs[1].script.toHex(), Tx.fromHex(operation.transactions[0].rawTransaction).outputs[1].script.toHex());
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "binds external exposure and retains claims through rejection, restart and repeated replay",
+  'binds external exposure and retains claims through rejection, restart and repeated replay',
   () =>
     run(`
   const first = await make({ transport: async () => { throw new Error('Failed getting /broadcast-txs: txn-mempool-conflict'); } });
@@ -238,11 +238,11 @@ it(
   await assert.rejects(restored.wallet.releaseNativeOperation('external'), /cannot be released/);
   assert.equal(await restored.wallet.getBalance(), 70000n);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "persists before exposure, survives native RPC interruption and never substitutes another payment",
+  'persists before exposure, survives native RPC interruption and never substitutes another payment',
   () =>
     run(`
   const first = await make({ transport: async () => { throw new Error('timeout'); } });
@@ -263,11 +263,11 @@ it(
   assert.equal(callback.sent.length, 0);
   assert.equal(callback.wallet.getEcashOperations()[0].state, 'exposed');
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "fails closed on durable-write failure, fee rises and intent mutation across indexer awaits",
+  'fails closed on durable-write failure, fee rises and intent mutation across indexer awaits',
   () =>
     run(`
   const first = await make();
@@ -301,11 +301,11 @@ it(
   const replayed = await make({ store: late.store });
   assert.deepEqual(replayed.sent[0], late.sent[0]);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "keeps old signed obligations in their original owner while deriving exclusions",
+  'keeps old signed obligations in their original owner while deriving exclusions',
   () =>
     run(`
   const source = await make();
@@ -331,11 +331,11 @@ it(
   old.put(source.key, { ...transaction, txHash: 'ff'.repeat(32) });
   await assert.rejects(make({ old }), /bytes do not match/);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "isolates canonical networks and preserves claims until actual confirmation",
+  'isolates canonical networks and preserves claims until actual confirmation',
   () =>
     run(`
   const store = new InMemoryEcashOperationStore();
@@ -358,11 +358,11 @@ it(
   const next = await main.wallet.prepareNativeOperation(params('after-confirmation'));
   assert.notEqual(next.inputs[0].txid, a.inputs[0].txid);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "retains consumed prior inputs across both confirmation paths, restart and write failure",
+  'retains consumed prior inputs across both confirmation paths, restart and write failure',
   () =>
     run(`
   const source = await make();
@@ -392,11 +392,11 @@ it(
     assert.equal((await reopened.wallet.getBalance()), 60000n);
   }
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "uses the same SDK derivation and durable preparation through the legacy mnemonic entry point",
+  'uses the same SDK derivation and durable preparation through the legacy mnemonic entry point',
   () =>
     run(`
   const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -409,11 +409,11 @@ it(
   await legacy.wallet.submitNativeOperation(op.operationId);
   assert.deepEqual(legacy.sent, [[op.transactions[0].rawTransaction]]);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "reconciles an operation whose input another device spent finally as conflicted, releases its other inputs and retries the same intent",
+  'reconciles an operation whose input another device spent finally as conflicted, releases its other inputs and retries the same intent',
   () =>
     run(`
   const store = new InMemoryEcashOperationStore();
@@ -480,11 +480,11 @@ it(
   const tampered = { ...ledger, operations: ledger.operations.map(op => op.operationId === 'other' ? { ...op, state: 'conflicted', exposure: { kind: 'native-rpc' }, conflict: { input: { txid: 'ab'.repeat(32), vout: 0 }, spentBy: 'cd'.repeat(32) } } : op) };
   assert.throws(() => store.put(device2.key, tampered), /conflict/);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "finds a plain send conflicted on the ordinary balance refresh, reports its txid failed, and retries it once as the same send",
+  'finds a plain send conflicted on the ordinary balance refresh, reports its txid failed, and retries it once as the same send',
   () =>
     run(`
   const { ecashSendsOf } = require('./ecash-wallet.ts');
@@ -537,11 +537,11 @@ it(
   // The dead attempt's txid stays failed after the retry.
   assert.equal(await device2.wallet.getNativeTransactionStatus(dead), 'failed');
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "backs off reconciling a stuck send on the balance refresh and keeps a failed read observable",
+  'backs off reconciling a stuck send on the balance refresh and keeps a failed read observable',
   () =>
     run(`
   let lookups = 0;
@@ -597,5 +597,5 @@ it(
   await known.wallet.getBalance();
   assert.equal(known.wallet.getEcashOperations()[0].state, 'confirmed');
 `),
-  35_000
-);
+  35_000,
+)

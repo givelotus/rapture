@@ -30,7 +30,9 @@ describe('CLI State Storage and Configuration', () => {
   afterEach(() => {
     try {
       rmSync(testDataDir, { recursive: true, force: true })
-    } catch {}
+    } catch {
+      // ignore cleanup errors
+    }
   })
 
   describe('resolveDataDir', () => {

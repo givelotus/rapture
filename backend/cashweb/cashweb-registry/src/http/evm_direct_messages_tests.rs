@@ -2,6 +2,7 @@
 use super::*;
 use crate::canonical_dm_request::{transaction_ranges, MAX_RAW_TRANSACTION_BYTES};
 use crate::evm_dm_payment::{judge_payments, DeadPayment, SenderState};
+use frank_cbor::encode_canonical;
 
 // Captured from T8a4a46c public freezeCanonicalRequest, offline key1/chain10143/value1.
 // Every body below was re-signed as a plain transfer with empty calldata (#826) by
@@ -711,11 +712,8 @@ async fn zero_stamp_message_is_admitted_and_delivered_immediately() {
     );
     body.push(0x80);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    let request = ExactRequest::parse(
-        body,
-        format!("multipart/form-data; boundary={boundary}").into(),
-    )
-    .unwrap();
+    let request =
+        ExactRequest::parse(body, format!("multipart/form-data; boundary={boundary}")).unwrap();
     assert_eq!(request.transaction_count(), 0);
 
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));

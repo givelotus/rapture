@@ -132,10 +132,9 @@ live('two devices of one account, through the real relay', () => {
     // process may hold an account open once, and two devices are two processes.
     let load: (() => Promise<Device>) | undefined
     // Vue looks at `document` when it is loaded; the store only asks it for focus.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     delete (global as any).document
     jest.isolateModules(() => {
-      /* eslint-disable @typescript-eslint/no-var-requires */
       const {
         openRealWallet,
       } = require('../../../packages/bot/demo/real-stack')
@@ -148,7 +147,7 @@ live('two devices of one account, through the real relay', () => {
       const {
         toReceivedMessageWrapper,
       } = require('../adapters/pinia-chain-adapter')
-      /* eslint-enable @typescript-eslint/no-var-requires */
+
       const loadDevice = async (deviceName: string, deviceDir: string) => {
         const wallet: RealWallet = await openRealWallet({
           label: 'me',
@@ -187,7 +186,7 @@ live('two devices of one account, through the real relay', () => {
       }
       load = () => loadDevice(name, dir)
     })
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     ;(global as any).document = { hasFocus: () => true }
     if (!load) throw new Error('device was not loaded')
     const made = await load()
@@ -199,11 +198,10 @@ live('two devices of one account, through the real relay', () => {
   async function openPeer(): Promise<RealWallet> {
     let open: (() => Promise<RealWallet>) | undefined
     jest.isolateModules(() => {
-      /* eslint-disable @typescript-eslint/no-var-requires */
       const {
         openRealWallet,
       } = require('../../../packages/bot/demo/real-stack')
-      /* eslint-enable @typescript-eslint/no-var-requires */
+
       open = () =>
         openRealWallet({
           label: 'peer',

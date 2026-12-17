@@ -7,7 +7,13 @@ import type {
   EvmNativeObservation,
   EvmNativeOperation,
 } from './storage/evm-native-operation-journal'
-import { memberSignings, nativeMemberAbandoned, nativeMemberEnded, nativeMemberNeedsOwnMoveRecovery, nativeMemberSuperseded } from './storage/evm-native-operation-journal'
+import {
+  memberSignings,
+  nativeMemberAbandoned,
+  nativeMemberEnded,
+  nativeMemberNeedsOwnMoveRecovery,
+  nativeMemberSuperseded,
+} from './storage/evm-native-operation-journal'
 import { EVM_FAILURE_CONFIRMATIONS } from './chain/evm-settlement'
 import { RefusalLedger } from './chain/evm-refused-resign'
 
@@ -47,9 +53,14 @@ interface MemberMetadata {
  * replaced), the block of that look (the nonce was consumed at or before it). Undefined while the
  * chain shows neither.
  */
-export function predecessorConsumedAt(prior: EvmNativeMember): number | undefined {
+export function predecessorConsumedAt(
+  prior: EvmNativeMember,
+): number | undefined {
   const observation = prior.observation
-  if (observation.state === 'included-success' || observation.state === 'included-revert')
+  if (
+    observation.state === 'included-success' ||
+    observation.state === 'included-revert'
+  )
     return observation.blockNumber
   return nativeMemberSuperseded(prior) ? prior.account!.blockNumber : undefined
 }
@@ -65,11 +76,13 @@ export class EvmTransactionSetLifecycle {
     },
   ) {}
 
-  private validateOperation(row: EvmNativeOperation | undefined): EvmNativeOperation {
+  private validateOperation(
+    row: EvmNativeOperation | undefined,
+  ): EvmNativeOperation {
     if (!row || row.cancelled) throw new Error('Unknown active transaction set')
     if (
       row.members.some(
-        (member) =>
+        member =>
           !member.signed ||
           !(member as EvmNativeMember & MemberMetadata).transactionSet,
       )
@@ -79,62 +92,138 @@ export class EvmTransactionSetLifecycle {
   }
 
   private ready(row: EvmNativeOperation, index: number): boolean {
-    const member = row.members[index]!, meta = member.transactionSet!
+    const member = row.members[index]!,
+      meta = member.transactionSet!
     return member.dependencies.every(dependency => {
-      const prior = row.members[dependency]!, observation = prior.observation
+      const prior = row.members[dependency]!,
+        observation = prior.observation
       // Given up: nothing that stands on it is handed out.
       if (nativeMemberAbandoned(prior)) return false
       const funding = prior.source.address !== member.source.address
-      if (funding) return observation.state === 'included-success' && this.options.head() >= observation.blockNumber + (meta.fundingWaitBlocks ?? 0)
+      if (funding)
+        return (
+          observation.state === 'included-success' &&
+          this.options.head() >=
+            observation.blockNumber + (meta.fundingWaitBlocks ?? 0)
+        )
       if (meta.predecessorWaitBlocks !== undefined) {
         const consumed = predecessorConsumedAt(prior)
-        return consumed !== undefined && this.options.head() >= consumed + meta.predecessorWaitBlocks
+        return (
+          consumed !== undefined &&
+          this.options.head() >= consumed + meta.predecessorWaitBlocks
+        )
       }
-      return prior.exposed || observation.state === 'included-success' || observation.state === 'included-revert'
+      return (
+        prior.exposed ||
+        observation.state === 'included-success' ||
+        observation.state === 'included-revert'
+      )
     })
   }
 
   /** Cached readiness only. Relays must not receive a payment whose funding is still private. */
   canSubmitPayments(id: string, stageId?: string): boolean {
     const row = this.validateOperation(this.options.authority.getOperation(id))
-    const indexes = row.members.flatMap((member, index) => member.transactionSet!.role === 'payment' && member.transactionSet!.stageId === stageId ? [index] : [])
-    return indexes.length > 0 && indexes.every(index => !nativeMemberEnded(row.members[index]!) && row.members[index]!.observation.state !== 'included-revert' && this.ready(row, index))
+    const indexes = row.members.flatMap((member, index) =>
+      member.transactionSet!.role === 'payment' &&
+      member.transactionSet!.stageId === stageId
+        ? [index]
+        : [],
+    )
+    return (
+      indexes.length > 0 &&
+      indexes.every(
+        index =>
+          !nativeMemberEnded(row.members[index]!) &&
+          row.members[index]!.observation.state !== 'included-revert' &&
+          this.ready(row, index),
+      )
+    )
   }
 
   /** Historical readiness is available without reactivating archived inventory. */
   async readCanSubmitPayments(id: string, stageId?: string): Promise<boolean> {
-    const row = this.validateOperation(await this.options.authority.readOperation(id))
-    const indexes = row.members.flatMap((member, index) => member.transactionSet!.role === 'payment' && member.transactionSet!.stageId === stageId ? [index] : [])
-    return indexes.length > 0 && indexes.every(index => !nativeMemberEnded(row.members[index]!) && row.members[index]!.observation.state !== 'included-revert' && this.ready(row, index))
+    const row = this.validateOperation(
+      await this.options.authority.readOperation(id),
+    )
+    const indexes = row.members.flatMap((member, index) =>
+      member.transactionSet!.role === 'payment' &&
+      member.transactionSet!.stageId === stageId
+        ? [index]
+        : [],
+    )
+    return (
+      indexes.length > 0 &&
+      indexes.every(
+        index =>
+          !nativeMemberEnded(row.members[index]!) &&
+          row.members[index]!.observation.state !== 'included-revert' &&
+          this.ready(row, index),
+      )
+    )
   }
 
   /** Called only after the complete encrypted message and signed graph are durable. */
   async replayDependencies(id: string, stageId?: string): Promise<void> {
-    const row = this.validateOperation(await this.options.authority.readOperation(id)), selected = new Set<number>()
+    const row = this.validateOperation(
+        await this.options.authority.readOperation(id),
+      ),
+      selected = new Set<number>()
     const visit = (index: number) => {
       if (selected.has(index)) return
       selected.add(index)
-      for (const dependency of row.members[index]!.dependencies) visit(dependency)
+      for (const dependency of row.members[index]!.dependencies)
+        visit(dependency)
     }
-    const targets = row.members.flatMap((member, index) => member.transactionSet!.role === 'payment' && member.transactionSet!.stageId === stageId ? [index] : [])
+    const targets = row.members.flatMap((member, index) =>
+      member.transactionSet!.role === 'payment' &&
+      member.transactionSet!.stageId === stageId
+        ? [index]
+        : [],
+    )
     if (!targets.length) throw new Error('Unknown transaction-set stage')
-    for (const index of targets) for (const dependency of row.members[index]!.dependencies) visit(dependency)
+    for (const index of targets)
+      for (const dependency of row.members[index]!.dependencies)
+        visit(dependency)
     await this.replayMembers(id, selected)
   }
 
   /** Existing standalone consumers may withhold recipient transactions until acceptance. */
   async replay(id: string, input: { payments: boolean }): Promise<void> {
-    const row = this.validateOperation(await this.options.authority.readOperation(id))
-    await this.replayMembers(id, new Set(row.members.flatMap((member, index) => input.payments || member.transactionSet!.role !== 'payment' ? [index] : [])))
+    const row = this.validateOperation(
+      await this.options.authority.readOperation(id),
+    )
+    await this.replayMembers(
+      id,
+      new Set(
+        row.members.flatMap((member, index) =>
+          input.payments || member.transactionSet!.role !== 'payment'
+            ? [index]
+            : [],
+        ),
+      ),
+    )
   }
 
-  private async replayMembers(id: string, selected: Set<number>): Promise<void> {
+  private async replayMembers(
+    id: string,
+    selected: Set<number>,
+  ): Promise<void> {
     // Member order is a validated topological order. Independent sources still proceed when
     // one source is awaiting inclusion; no network wait owns a wallet-wide reservation lock.
     const failures: unknown[] = []
-    for (const index of [...selected].sort((a,b) => a-b)) {
-      const row = this.validateOperation(await this.options.authority.readOperation(id)), member = row.members[index]!
-      if (member.observation.state === 'included-success' || member.observation.state === 'included-revert' || nativeMemberEnded(member) || !this.ready(row, index)) continue
+    for (const index of [...selected].sort((a, b) => a - b)) {
+      const row = this.validateOperation(
+          await this.options.authority.readOperation(id),
+        ),
+        member = row.members[index]!
+      if (
+        member.observation.state === 'included-success' ||
+        member.observation.state === 'included-revert' ||
+        nativeMemberEnded(member) ||
+        !this.ready(row, index)
+      )
+        continue
       try {
         // Only a member that has left the wallet can already be on a node; one never exposed is
         // marked exposed (durably, before its bytes leave) and broadcast without asking first.
@@ -148,31 +237,49 @@ export class EvmTransactionSetLifecycle {
         // looked for (`observe`) until one of them lands.
         if (
           !this.options.authority.resignRefused ||
-          !this.refusals.due(member.signed!.rawTransaction, memberSignings(member).length) ||
+          !this.refusals.due(
+            member.signed!.rawTransaction,
+            memberSignings(member).length,
+          ) ||
           !(await this.options.authority.resignRefused(id, index))
         )
           throw refusal
-        const again = (await this.options.authority.readOperation(id))!.members[index]!.signed!
+        const again = (await this.options.authority.readOperation(id))!.members[
+          index
+        ]!.signed!
         console.warn(
           `[evm-transaction-set] the node kept refusing ${member.signed!.transactionHash}; the same transaction is signed again at its nonce as ${again.transactionHash}`,
         )
         const refused = await this.hand(again)
         if (refused !== undefined) throw refused
-      } catch (error) { failures.push(error) }
+      } catch (error) {
+        failures.push(error)
+      }
     }
     if (failures.length) throw failures[0]
   }
 
   /** Hands `signing` to the node. Undefined when the node has it; else what the node said. */
-  private async hand(signing: { rawTransaction: string; transactionHash: string }): Promise<unknown> {
+  private async hand(signing: {
+    rawTransaction: string
+    transactionHash: string
+  }): Promise<unknown> {
     try {
-      const response = await this.options.provider.broadcastTransaction(signing.rawTransaction)
-      if (response.hash.toLowerCase() !== signing.transactionHash.toLowerCase()) throw new Error('Unexpected transaction-set broadcast hash')
+      const response = await this.options.provider.broadcastTransaction(
+        signing.rawTransaction,
+      )
+      if (response.hash.toLowerCase() !== signing.transactionHash.toLowerCase())
+        throw new Error('Unexpected transaction-set broadcast hash')
       this.refusals.note(signing.rawTransaction)
       return undefined
     } catch (error) {
-      const alreadyKnown = error instanceof Error && /already known|known transaction/i.test(error.message)
-      if (alreadyKnown || (await this.options.provider.getTransaction(signing.transactionHash))) {
+      const alreadyKnown =
+        error instanceof Error &&
+        /already known|known transaction/i.test(error.message)
+      if (
+        alreadyKnown ||
+        (await this.options.provider.getTransaction(signing.transactionHash))
+      ) {
         this.refusals.note(signing.rawTransaction)
         return undefined
       }
@@ -182,7 +289,10 @@ export class EvmTransactionSetLifecycle {
   }
 
   /** Whether the node holds any signing of `member` (a node need not serve pending ones). */
-  private async knownOn(member: EvmNativeMember, provider: Pick<Provider, 'getTransaction'>): Promise<boolean> {
+  private async knownOn(
+    member: EvmNativeMember,
+    provider: Pick<Provider, 'getTransaction'>,
+  ): Promise<boolean> {
     for (const signing of memberSignings(member))
       if (await provider.getTransaction(signing.transactionHash)) return true
     return false
@@ -191,7 +301,9 @@ export class EvmTransactionSetLifecycle {
   /** The receipt of whichever signing of `member` the chain included, if any. */
   private async receiptOf(member: EvmNativeMember, provider: Provider) {
     for (const signing of memberSignings(member)) {
-      const receipt = await provider.getTransactionReceipt(signing.transactionHash)
+      const receipt = await provider.getTransactionReceipt(
+        signing.transactionHash,
+      )
       if (receipt) return { receipt, signing }
     }
     return undefined
@@ -199,19 +311,38 @@ export class EvmTransactionSetLifecycle {
 
   /** Read one canonical block's account state; never update inventory from relay answers. */
   async observe(id: string, provider: Provider): Promise<void> {
-    const row = this.validateOperation(await this.options.authority.readOperation(id))
+    const row = this.validateOperation(
+      await this.options.authority.readOperation(id),
+    )
     for (let index = 0; index < row.members.length; index++) {
       const member = row.members[index]!,
         signed = member.signed!
       // Terminal history must never be fed through inventory observation again.
-      if (!this.options.authority.getOperation(id) && member.transactionSet?.inventoryApplied && (member.observation.state === 'included-success' || member.observation.state === 'included-revert' || nativeMemberEnded(member))) continue
+      if (
+        !this.options.authority.getOperation(id) &&
+        member.transactionSet?.inventoryApplied &&
+        (member.observation.state === 'included-success' ||
+          member.observation.state === 'included-revert' ||
+          nativeMemberEnded(member))
+      )
+        continue
       const found = await this.receiptOf(member, provider)
       // The durable abandonment may have committed just before interruption of its inventory
       // projection. Resume that same evidence under the exact-member CAS; never invent a new
       // chain observation or broadcast. A newly discovered actual receipt takes precedence.
-      if (nativeMemberAbandoned(member) && !nativeMemberNeedsOwnMoveRecovery(member) && !found) {
+      if (
+        nativeMemberAbandoned(member) &&
+        !nativeMemberNeedsOwnMoveRecovery(member) &&
+        !found
+      ) {
         if (!member.transactionSet?.inventoryApplied)
-          await this.options.authority.recordObservation(id, index, member.observation, member.account, member)
+          await this.options.authority.recordObservation(
+            id,
+            index,
+            member.observation,
+            member.account,
+            member,
+          )
         continue
       }
       const receipt = found?.receipt ?? null
@@ -223,7 +354,8 @@ export class EvmTransactionSetLifecycle {
       if (
         receipt &&
         (receipt.blockHash !== block.hash ||
-          receipt.hash.toLowerCase() !== found!.signing.transactionHash.toLowerCase())
+          receipt.hash.toLowerCase() !==
+            found!.signing.transactionHash.toLowerCase())
       )
         throw new Error('Transaction-set receipt is not canonical')
       if (
@@ -272,7 +404,13 @@ export class EvmTransactionSetLifecycle {
         // archived observe-only restoration). Resume the retained consumption bound through
         // the same guarded owner; a newer member or closed lifetime must still win.
         if (!member.transactionSet?.inventoryApplied)
-          await this.options.authority.recordObservation(id, index, member.observation, member.account, member)
+          await this.options.authority.recordObservation(
+            id,
+            index,
+            member.observation,
+            member.account,
+            member,
+          )
         continue
       }
       const observation: EvmNativeObservation = receipt
@@ -296,7 +434,8 @@ export class EvmTransactionSetLifecycle {
             // receipt of ours is evidence the member will not land (`nativeMemberSuperseded`).
             state:
               (await this.knownOn(member, provider)) ||
-              (member.exposed && nonce <= Transaction.from(signed.rawTransaction).nonce)
+              (member.exposed &&
+                nonce <= Transaction.from(signed.rawTransaction).nonce)
                 ? 'pending'
                 : 'missing',
           }

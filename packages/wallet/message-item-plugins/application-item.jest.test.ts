@@ -13,7 +13,10 @@ import {
   validateFrame,
   type ChildFrame,
 } from '@frank/codec'
-import { messageItemType, validateApplicationValue } from '@frank/cashweb/message-items/application-item'
+import {
+  messageItemType,
+  validateApplicationValue,
+} from '@frank/cashweb/message-items/application-item'
 import {
   createMessageItemRegistry,
   MessageItemDecodeError,
@@ -157,7 +160,11 @@ describe('typed application item bridge', () => {
       { label: 'ok', bad: NaN },
       new Date(),
       new CustomArray(1),
-      [, 1],
+      (() => {
+        const sparse = new Array<number>(2)
+        sparse[1] = 1
+        return sparse
+      })(),
     ]) {
       expect(() => registry.encodeItem(item('note-a', value))).toThrow(
         MessageItemEncodeError,

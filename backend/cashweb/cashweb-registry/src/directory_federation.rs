@@ -37,9 +37,11 @@ const MEDIA: &str = "application/vnd.frank.cbor";
 pub(crate) const REPLICA_HEADER: &str = "x-frank-directory-replica";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_CHAIN_BYTES: usize = crate::directory_admission::MAX_CHARGED_BYTES + 1024 * 1024;
+#[allow(dead_code)]
 const NEGATIVE_TTL: Duration = Duration::from_secs(3);
 const LIST_PAGE: usize = 256;
 /// Forwards waiting for the recipient's relay. More are refused as "busy, retry".
+#[allow(dead_code)]
 pub(crate) const MAX_PENDING_FORWARDS: usize = 1024;
 /// A forward the recipient's relay never accepted is given up after this long.
 const FORWARD_LIFETIME_MS: i64 = 24 * 3600 * 1000;
@@ -61,6 +63,7 @@ pub struct Federation {
     /// Relay endpoint (as written in entries) of each configured peer, to its configured URL.
     endpoints: Mutex<HashMap<String, Url>>,
     /// Keys and addresses peers recently did not know.
+    #[allow(dead_code)]
     unknown: Mutex<HashMap<String, Instant>>,
     announcements: Arc<tokio::sync::Semaphore>,
     coordinator: Option<Arc<tokio::sync::Mutex<crate::p2p::cluster::ClusterPeeringCoordinator>>>,
@@ -198,6 +201,7 @@ impl Federation {
     pub fn forwarding(&self) -> bool {
         self.forwarding
     }
+    #[allow(dead_code)]
     fn recently_unknown(&self, key: &str) -> bool {
         let mut unknown = self.unknown.lock().unwrap();
         if unknown.len() > 10_000 {
@@ -207,6 +211,7 @@ impl Federation {
             .get(key)
             .is_some_and(|at| at.elapsed() < NEGATIVE_TTL)
     }
+    #[allow(dead_code)]
     fn remember_unknown(&self, key: String) {
         self.unknown.lock().unwrap().insert(key, Instant::now());
     }
@@ -274,6 +279,7 @@ impl Federation {
         }
     }
     /// Ask peers for a key this relay does not hold. True when it is held afterwards.
+    #[allow(dead_code)]
     pub(crate) async fn learn(
         &self,
         runtime: &DirectoryRuntime,
@@ -298,6 +304,7 @@ impl Federation {
     }
     /// Ask peers which key has `address`, and copy that key's chain. The key returned was
     /// checked against the address; its entry is still verified by the directory itself.
+    #[allow(dead_code)]
     pub(crate) async fn learn_address(
         &self,
         runtime: &DirectoryRuntime,
@@ -358,6 +365,7 @@ impl Federation {
         }
     }
     /// A peer said `subject` changed: copy it from the configured peers.
+    #[allow(dead_code)]
     pub(crate) async fn announced(&self, runtime: &DirectoryRuntime, network: &str, subject: &str) {
         for peer in &self.peers {
             self.pull(runtime, peer, network, subject).await;

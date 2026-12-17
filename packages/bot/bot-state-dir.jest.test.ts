@@ -1,18 +1,16 @@
-import { readFileSync } from 'fs'
-import { join } from 'path'
-
 import {
   botStateDir,
   defaultBotStateDir,
   legacyBotStateDir,
   persistentStateDir,
   planBotStateDir,
-  StateDirBot,
 } from './bot-state-dir'
 
 const HOME = '/home/dummy'
 const plan = (
-  over: Partial<Parameters<typeof planBotStateDir>[0]> & { existing?: string[] } = {},
+  over: Partial<Parameters<typeof planBotStateDir>[0]> & {
+    existing?: string[]
+  } = {},
 ) =>
   planBotStateDir({
     bot: 'vendor',
@@ -26,18 +24,20 @@ const plan = (
 
 describe('bot state directories', () => {
   it('defaults to a persistent per-user path, XDG-aware', () => {
-    expect(defaultBotStateDir('qwen', {}, HOME)).toBe('/home/dummy/.frank-bots/qwen')
-    expect(defaultBotStateDir('raffle', { XDG_STATE_HOME: '/state' }, HOME)).toBe(
-      '/state/frank-bots/raffle',
+    expect(defaultBotStateDir('qwen', {}, HOME)).toBe(
+      '/home/dummy/.frank-bots/qwen',
     )
+    expect(
+      defaultBotStateDir('raffle', { XDG_STATE_HOME: '/state' }, HOME),
+    ).toBe('/state/frank-bots/raffle')
     expect(plan().dir).toBe('/home/dummy/.frank-bots/vendor')
     expect(plan().notices).toEqual([])
   })
 
   it('ignores a relative XDG_STATE_HOME (per the XDG spec)', () => {
-    expect(defaultBotStateDir('qwen', { XDG_STATE_HOME: 'relative/state' }, HOME)).toBe(
-      '/home/dummy/.frank-bots/qwen',
-    )
+    expect(
+      defaultBotStateDir('qwen', { XDG_STATE_HOME: 'relative/state' }, HOME),
+    ).toBe('/home/dummy/.frank-bots/qwen')
   })
 
   it('refuses to start when no absolute home or state dir can be determined', () => {
@@ -45,9 +45,9 @@ describe('bot state directories', () => {
       expect(() => defaultBotStateDir('qwen', {}, home)).toThrow(
         /Cannot determine a persistent state directory/,
       )
-      expect(() => defaultBotStateDir('qwen', { XDG_STATE_HOME: 'rel' }, home)).toThrow(
-        /HOME is unset or not absolute/,
-      )
+      expect(() =>
+        defaultBotStateDir('qwen', { XDG_STATE_HOME: 'rel' }, home),
+      ).toThrow(/HOME is unset or not absolute/)
     }
     // An absolute XDG dir needs no home.
     expect(defaultBotStateDir('qwen', { XDG_STATE_HOME: '/state' }, '')).toBe(
@@ -56,25 +56,35 @@ describe('bot state directories', () => {
   })
 
   it('an explicit env override must be absolute', () => {
-    expect(() => plan({ env: { VENDOR_BOT_STATE_DIR: 'state/vendor' } })).toThrow(
-      /VENDOR_BOT_STATE_DIR must be an absolute path/,
-    )
+    expect(() =>
+      plan({ env: { VENDOR_BOT_STATE_DIR: 'state/vendor' } }),
+    ).toThrow(/VENDOR_BOT_STATE_DIR must be an absolute path/)
   })
 
   it('the env variable overrides the default', () => {
-    expect(plan({ env: { VENDOR_BOT_STATE_DIR: '/data/vendor' } }).dir).toBe('/data/vendor')
+    expect(plan({ env: { VENDOR_BOT_STATE_DIR: '/data/vendor' } }).dir).toBe(
+      '/data/vendor',
+    )
   })
 
   it('warns when the directory is under the system temp dir', () => {
     const p = plan({ env: { VENDOR_BOT_STATE_DIR: '/tmp/x' } })
     expect(p.notices).toHaveLength(1)
-    expect(p.notices[0]).toMatch(/under a temporary directory.*stranded.*VENDOR_BOT_STATE_DIR/)
-    expect(plan({ env: { VENDOR_BOT_STATE_DIR: '/var/folders/x/T/y' } }).notices).toHaveLength(1)
-    expect(plan({ env: { VENDOR_BOT_STATE_DIR: '/tmpfoo/y' } }).notices).toEqual([])
+    expect(p.notices[0]).toMatch(
+      /under a temporary directory.*stranded.*VENDOR_BOT_STATE_DIR/,
+    )
+    expect(
+      plan({ env: { VENDOR_BOT_STATE_DIR: '/var/folders/x/T/y' } }).notices,
+    ).toHaveLength(1)
+    expect(
+      plan({ env: { VENDOR_BOT_STATE_DIR: '/tmpfoo/y' } }).notices,
+    ).toEqual([])
     // macOS: /tmp is /private/tmp, /var/tmp is /private/var/tmp.
     const macTmp = ['/tmp', '/var/tmp', '/private/tmp', '/private/var/tmp']
     for (const d of ['/private/tmp/x', '/var/tmp/x', '/private/var/tmp/x']) {
-      expect(plan({ env: { VENDOR_BOT_STATE_DIR: d }, tmpDirs: macTmp }).notices).toHaveLength(1)
+      expect(
+        plan({ env: { VENDOR_BOT_STATE_DIR: d }, tmpDirs: macTmp }).notices,
+      ).toHaveLength(1)
     }
   })
 
@@ -94,9 +104,14 @@ describe('bot state directories', () => {
 
   it('no migration notice when the new dir already exists, or the operator chose a path', () => {
     const old = legacyBotStateDir('vendor')
-    expect(plan({ existing: [old, '/home/dummy/.frank-bots/vendor'] }).notices).toEqual([])
     expect(
-      plan({ existing: [old], env: { VENDOR_BOT_STATE_DIR: old } }).notices.join(),
+      plan({ existing: [old, '/home/dummy/.frank-bots/vendor'] }).notices,
+    ).toEqual([])
+    expect(
+      plan({
+        existing: [old],
+        env: { VENDOR_BOT_STATE_DIR: old },
+      }).notices.join(),
     ).not.toMatch(/moved from/)
   })
 
@@ -134,8 +149,7 @@ describe('bot state directories', () => {
         ),
       ).toThrow(/must be an absolute path/)
     } finally {
-      if (saved === undefined)
-        delete process.env.QWEN_SENDER_WALLET_STATE_DIR
+      if (saved === undefined) delete process.env.QWEN_SENDER_WALLET_STATE_DIR
       else process.env.QWEN_SENDER_WALLET_STATE_DIR = saved
     }
   })

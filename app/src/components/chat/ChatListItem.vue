@@ -92,8 +92,7 @@
                 <span aria-hidden="true">
                   <span data-testid="chat-timestamp-date">{{
                     timestampParts.date
-                  }}</span
-                  >{{ ' '
+                  }}</span>{{ ' '
                   }}<span data-testid="chat-timestamp-time">{{
                     timestampParts.time
                   }}</span>
@@ -327,10 +326,7 @@ import {
 } from 'src/stores/chats'
 import { picturePreviewText } from '../../utils/chat-attachments'
 import { systemLineText } from '../../utils/message-item-renderers'
-import {
-  markdownPlainText,
-  formatSnippet,
-} from '../../utils/markdown-plain-text'
+import { formatSnippet } from '../../utils/markdown-plain-text'
 import { useContactStore } from 'src/stores/contacts'
 import { useProfileStore } from 'src/stores/my-profile'
 import { defineComponent, ref, type PropType } from 'vue'
@@ -447,7 +443,7 @@ export default defineComponent({
       if (this.conversation) {
         return Boolean(
           this.conversation.mutedUntil &&
-            this.conversation.mutedUntil > Date.now(),
+          this.conversation.mutedUntil > Date.now(),
         )
       }
       if (this.effectiveId && this.chats.isMuted) {
@@ -460,8 +456,8 @@ export default defineComponent({
       if (this.isGroup) return true
       return Boolean(
         this.effectiveAddress &&
-          isChainAddress(this.effectiveAddress) &&
-          !sameCanonicalAddress(this.effectiveAddress, this.ownAddress),
+        isChainAddress(this.effectiveAddress) &&
+        !sameCanonicalAddress(this.effectiveAddress, this.ownAddress),
       )
     },
     isEmail(): boolean {
@@ -685,8 +681,9 @@ export default defineComponent({
   },
   props: {
     conversation: {
-      type: Object as PropType<Conversation>,
+      type: Object as PropType<Conversation | undefined>,
       required: false,
+      default: undefined,
     },
     conversationId: {
       type: String,

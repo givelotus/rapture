@@ -148,6 +148,7 @@ impl Feed {
     /// fewer than `electricity_min_days` prices in that window is left out of that day; a day
     /// on which no region qualifies has no point. Only days some region has a price for are
     /// considered: the series is never carried past the newest data.
+    #[allow(clippy::type_complexity)]
     fn aggregate(&self) -> Result<(Vec<(u64, f64)>, BTreeMap<String, u64>)> {
         let window = self.plan.conf.electricity_window_days;
         let min_days = self.plan.conf.electricity_min_days as usize;

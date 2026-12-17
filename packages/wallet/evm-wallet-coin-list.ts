@@ -9,10 +9,7 @@ import {
 import type { EvmBlockWatcher } from './evm-block-watcher'
 import type { EvmSubAccountPool } from './evm-account-pool'
 import type { EvmChangePool } from './evm-change-pool'
-import type {
-  MonadChangeKeyring,
-  MonadHdKeyring,
-} from './secp256k1-hd-keyring'
+import type { MonadChangeKeyring, MonadHdKeyring } from './secp256k1-hd-keyring'
 import { discoverSeedBranch } from './evm-seed-discovery'
 import type { EvmMergeAnchor, EvmMergeTargets } from './evm-merge-targets'
 import type { MonadIdentity } from './evm-identity'
@@ -93,92 +90,93 @@ export function installEvmWalletCoinList(params: {
     changePool.recordSeedActivity()
     await changePool.flush()
   }
-  const discover = params.seedDiscovery && (async (
-    stopped: () => boolean,
-    scope: 'all' | 'change',
-  ) => {
-    const { keyring, gap } = params.seedDiscovery!
-    // Change branch: the change pool owns its derivation high-water mark, so what the walk
-    // finds is persisted there (recovered accounts) before any later allocation could reuse it.
-    const knownChange = new Set<number>([
-      ...changePool.records().map(record => record.index),
-      ...changePool.recoveredAccounts().map(record => record.index),
-      ...coinList
-        .all()
-        .flatMap(coin =>
-          coin.changeIndex === undefined ? [] : [coin.changeIndex],
-        ),
-    ])
-    const change = await discoverSeedBranch({
-      provider: params.provider,
-      addressOf: index => changeKeyring.deriveChangeAccount(index).address,
-      isKnown: index => knownChange.has(index),
-      highWater: Math.max(
-        changePool.nextUnusedIndex(),
-        coinList.nextChangeIndex(),
-      ),
-      gap,
-      stopped,
-    })
-    if (change.length > 0) {
-      changePool.applyRecoveredAccounts(
-        change.map(found => ({
-          index: found.index,
-          address: changeKeyring.deriveChangeAccount(found.index).address,
-          nonce: found.nonce,
-          balanceWei: found.balanceWei.toString(),
-        })),
-      )
-      await changePool.flush()
-    }
-    if (change.length > 0) await recordActivity()
-    // Merge targets: a merge's anchor is the last transaction of an account it emptied. Look for
-    // the target of each such account this walk or the list knows (`evm-merge-targets.ts`).
-    const merged: string[] = []
-    if (params.mergeTargets) {
-      const anchors: EvmMergeAnchor[] = [
-        ...change
-          .filter(found => found.nonce > 0 && found.balanceWei === 0n)
-          .map(found => ({ account: found.account, nonce: found.nonce - 1 })),
+  const discover =
+    params.seedDiscovery &&
+    (async (stopped: () => boolean, scope: 'all' | 'change') => {
+      const { keyring, gap } = params.seedDiscovery!
+      // Change branch: the change pool owns its derivation high-water mark, so what the walk
+      // finds is persisted there (recovered accounts) before any later allocation could reuse it.
+      const knownChange = new Set<number>([
+        ...changePool.records().map(record => record.index),
+        ...changePool.recoveredAccounts().map(record => record.index),
         ...coinList
           .all()
-          .filter(coin => coin.state === 'spent')
-          .map(coin => ({ account: coin.account, nonce: coin.nonce })),
-      ]
-      merged.push(...await params.mergeTargets.probeAnchors(anchors, async account => {
-        if (stopped()) return false
-        const [nonce, balance] = await Promise.all([
-          params.provider.getTransactionCount(account, 'latest'),
-          params.provider.getBalance(account, 'latest'),
-        ])
-        return nonce > 0 || balance > 0n
-      }))
-    }
-    // Deterministic branch: nothing allocates here any more, but accounts an older wallet used
-    // still belong to the seed. Only full walks look here; the periodic one is for change.
-    if (scope !== 'all') return merged
-    const knownDeterministic = new Set<number>(
-      pool.records().map(record => record.index),
-    )
-    const deterministic = await discoverSeedBranch({
-      provider: params.provider,
-      addressOf: index => keyring.deriveSubAccount(index).address,
-      isKnown: index =>
-        knownDeterministic.has(index) ||
-        coinList.latestOf(keyring.deriveSubAccount(index).address) !==
-          undefined,
-      highWater: pool.nextUnusedIndex(),
-      gap,
-      stopped,
+          .flatMap(coin =>
+            coin.changeIndex === undefined ? [] : [coin.changeIndex],
+          ),
+      ])
+      const change = await discoverSeedBranch({
+        provider: params.provider,
+        addressOf: index => changeKeyring.deriveChangeAccount(index).address,
+        isKnown: index => knownChange.has(index),
+        highWater: Math.max(
+          changePool.nextUnusedIndex(),
+          coinList.nextChangeIndex(),
+        ),
+        gap,
+        stopped,
+      })
+      if (change.length > 0) {
+        changePool.applyRecoveredAccounts(
+          change.map(found => ({
+            index: found.index,
+            address: changeKeyring.deriveChangeAccount(found.index).address,
+            nonce: found.nonce,
+            balanceWei: found.balanceWei.toString(),
+          })),
+        )
+        await changePool.flush()
+      }
+      if (change.length > 0) await recordActivity()
+      // Merge targets: a merge's anchor is the last transaction of an account it emptied. Look for
+      // the target of each such account this walk or the list knows (`evm-merge-targets.ts`).
+      const merged: string[] = []
+      if (params.mergeTargets) {
+        const anchors: EvmMergeAnchor[] = [
+          ...change
+            .filter(found => found.nonce > 0 && found.balanceWei === 0n)
+            .map(found => ({ account: found.account, nonce: found.nonce - 1 })),
+          ...coinList
+            .all()
+            .filter(coin => coin.state === 'spent')
+            .map(coin => ({ account: coin.account, nonce: coin.nonce })),
+        ]
+        merged.push(
+          ...(await params.mergeTargets.probeAnchors(anchors, async account => {
+            if (stopped()) return false
+            const [nonce, balance] = await Promise.all([
+              params.provider.getTransactionCount(account, 'latest'),
+              params.provider.getBalance(account, 'latest'),
+            ])
+            return nonce > 0 || balance > 0n
+          })),
+        )
+      }
+      // Deterministic branch: nothing allocates here any more, but accounts an older wallet used
+      // still belong to the seed. Only full walks look here; the periodic one is for change.
+      if (scope !== 'all') return merged
+      const knownDeterministic = new Set<number>(
+        pool.records().map(record => record.index),
+      )
+      const deterministic = await discoverSeedBranch({
+        provider: params.provider,
+        addressOf: index => keyring.deriveSubAccount(index).address,
+        isKnown: index =>
+          knownDeterministic.has(index) ||
+          coinList.latestOf(keyring.deriveSubAccount(index).address) !==
+            undefined,
+        highWater: pool.nextUnusedIndex(),
+        gap,
+        stopped,
+      })
+      // A deterministic account spent to zero lists no coin: its history is kept as activity.
+      if (deterministic.length > 0) await recordActivity()
+      const funded = deterministic.filter(found => found.balanceWei > 0n)
+      for (const found of funded)
+        discoveredDeterministic.set(found.index, found.account)
+      // Not yet coins of the list: read before the walk is recorded as done.
+      return [...merged, ...funded.map(found => found.account)]
     })
-    // A deterministic account spent to zero lists no coin: its history is kept as activity.
-    if (deterministic.length > 0) await recordActivity()
-    const funded = deterministic.filter(found => found.balanceWei > 0n)
-    for (const found of funded)
-      discoveredDeterministic.set(found.index, found.account)
-    // Not yet coins of the list: read before the walk is recorded as done.
-    return [...merged, ...funded.map(found => found.account)]
-  })
   // Activity on this chain: any account of the wallet seen with a nonce or balance above zero
   // (recorded in the change pool's store, beside the walk record, so it survives a restart and an
   // account spent to zero, which lists no coin), any coin (a spent one included), any allocated or

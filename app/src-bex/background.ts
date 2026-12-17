@@ -10,6 +10,11 @@ import {
   FRANK_EXT_LAUNCH_MODE_KEY,
   FRANK_PWA_EXTENSION_SYNC_CHANNEL,
   FRANK_SYNC_NAVIGATION_TIMEOUT_MS,
+  type ExtensionMessageSender,
+  type ExtensionRuntimeScope,
+  type ExtensionSessionStorageArea,
+  type ExtensionTab,
+  type RawExtensionApi,
   type SyncSenderNavigationResult,
   getRawExtensionApi,
   getExtensionRuntime,
@@ -63,8 +68,7 @@ export interface PendingDappApproval {
   requiresCompanionApproval: boolean
   personaAddress?: string
   personaRef?:
-    | { kind: 'shared'; slot: number }
-    | { kind: 'site'; origin: string }
+    { kind: 'shared'; slot: number } | { kind: 'site'; origin: string }
   /** Frank's custody-derived per-site persona, once Frank has provided it. */
   suggestedBurnerAddress?: string
   primaryPersonaAddress?: string
@@ -149,10 +153,13 @@ const APPROVAL_REQUIRED_METHODS = new Set([
 const SOLANA_CONNECT_METHODS = new Set(['solana_connect'])
 
 async function previewSolanaAccount(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<string | undefined> {
   try {
-    const response: any = await sendRuntimeMessage(
+    const response = await sendRuntimeMessage<
+      Record<string, unknown>,
+      { ok?: boolean; account?: { address?: unknown } }
+    >(
       {
         channel: FRANK_DAPP_BRIDGE_CHANNEL,
         type: 'preview-dapp-account',
@@ -297,8 +304,8 @@ export function assignOriginPersona(
     options?.personaIndex === 0
       ? false
       : options?.useBurnerPersona !== undefined
-      ? Boolean(options.useBurnerPersona)
-      : true
+        ? Boolean(options.useBurnerPersona)
+        : true
 
   let binding: OriginPersonaBinding
   if (!useBurner) {
@@ -328,7 +335,7 @@ export function assignOriginPersona(
     const index =
       typeof options?.personaIndex === 'number' && options.personaIndex > 0
         ? options.personaIndex
-        : existingBurnerIdx ?? maxExistingIdx + 1
+        : (existingBurnerIdx ?? maxExistingIdx + 1)
     // A per-site persona is a hardened custody derivation; only Frank can supply it.
     const address = connectPersonaAddress(
       state,
@@ -363,7 +370,7 @@ async function forwardReadOnlyRpc(
   chainIdHex: string,
   method: string,
   params: unknown,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<{
   ok: boolean
   result?: unknown
@@ -391,7 +398,14 @@ async function forwardReadOnlyRpc(
     }
   }
   try {
-    const response: any = await sendRuntimeMessage(
+    const response = await sendRuntimeMessage<
+      Record<string, unknown>,
+      {
+        ok?: boolean
+        result?: unknown
+        error?: { code: number; message: string; data?: unknown }
+      }
+    >(
       {
         channel: FRANK_DAPP_BRIDGE_CHANNEL,
         type: 'read-only-evm-rpc',
@@ -453,7 +467,7 @@ function configuredProviderChainId(): string {
 
 export function createBackgroundBridgeState(
   overrides: Partial<BackgroundBridgeState> = {},
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): BackgroundBridgeState {
   let chainIdHex = ''
   let providerChainError: BackgroundBridgeState['providerChainError']
@@ -530,7 +544,7 @@ const USER_REJECTED = { code: 4001, message: 'User rejected the request.' }
  */
 export function rejectAllPendingApprovals(
   state: BackgroundBridgeState,
-  runtimeScope: Record<string, any> | undefined,
+  runtimeScope: ExtensionRuntimeScope | undefined,
   error: { code: number; message: string } = USER_REJECTED,
 ): void {
   const ids = Array.from(state.pendingApprovals.keys())
@@ -545,7 +559,7 @@ export function rejectAllPendingApprovals(
 
 function approvalWindowFor(
   state: BackgroundBridgeState,
-  runtimeScope: Record<string, any> | undefined,
+  runtimeScope: ExtensionRuntimeScope | undefined,
 ): ApprovalWindow {
   if (!state.approvalWindow) {
     state.approvalWindow = createApprovalWindow({
@@ -557,7 +571,7 @@ function approvalWindowFor(
 }
 
 export function configureSidePanelBehavior(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
   openPanelOnActionClick = false,
 ): boolean {
   const api = getRawExtensionApi(runtimeScope)
@@ -595,7 +609,7 @@ export function configureSidePanelBehavior(
  * - window: no popup; `action.onClicked` opens the pop-out window.
  */
 export function applyToolbarClickBehavior(
-  runtimeScope: Record<string, any> | undefined,
+  runtimeScope: ExtensionRuntimeScope | undefined,
   mode: ExtensionLaunchMode,
 ): void {
   const api = getRawExtensionApi(runtimeScope)
@@ -621,7 +635,7 @@ export function applyToolbarClickBehavior(
 export async function handleToolbarClick(
   tab: { windowId?: number } | undefined,
   state: BackgroundBridgeState,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<void> {
   const api = getRawExtensionApi(runtimeScope)
   if (
@@ -654,12 +668,12 @@ export async function handleToolbarClick(
 }
 
 export async function ensureOffscreenWarmup(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<boolean> {
   const scope =
     runtimeScope ??
     (typeof globalThis !== 'undefined'
-      ? (globalThis as Record<string, any>)
+      ? (globalThis as unknown as ExtensionRuntimeScope)
       : {})
   const api = getRawExtensionApi(scope)
 
@@ -690,7 +704,8 @@ export async function ensureOffscreenWarmup(
 
   // 2. Safari (WebKit) & Firefox (Gecko) background DOM window fallback (<iframe id="frank-warmup-frame">)
   const doc =
-    scope.document ?? (typeof document !== 'undefined' ? document : undefined)
+    (scope.document as Document | undefined) ??
+    (typeof document !== 'undefined' ? document : undefined)
   if (doc && typeof doc.createElement === 'function') {
     const container = doc.body ?? doc.documentElement
     if (container && typeof container.appendChild === 'function') {
@@ -731,7 +746,7 @@ export async function ensureOffscreenWarmup(
 }
 
 export async function reinjectContentScriptsIntoOpenTabs(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<number> {
   const api = getRawExtensionApi(runtimeScope)
   if (
@@ -786,8 +801,8 @@ export async function reinjectContentScriptsIntoOpenTabs(
 }
 
 function broadcastToTabs(
-  runtimeScope: Record<string, any> | undefined,
-  messageBuilder: (tab: Record<string, any>) => Record<string, any> | null,
+  runtimeScope: ExtensionRuntimeScope | undefined,
+  messageBuilder: (tab: ExtensionTab) => Record<string, unknown> | null,
 ) {
   const extApi = getRawExtensionApi(runtimeScope)
   if (
@@ -804,7 +819,7 @@ function broadcastToTabs(
               const msg = messageBuilder(tab)
               if (msg) {
                 void Promise.resolve(
-                  extApi.tabs.sendMessage(tab.id, msg),
+                  extApi.tabs!.sendMessage!(tab.id, msg),
                 ).catch(() => {
                   // Browser capabilities and tab broadcasts are best effort.
                 })
@@ -822,7 +837,7 @@ function broadcastToTabs(
 }
 
 function notifyExtensionViewsOfApprovals(
-  runtimeScope: Record<string, any> | undefined,
+  runtimeScope: ExtensionRuntimeScope | undefined,
 ) {
   const extApi = getRawExtensionApi(runtimeScope)
   if (typeof extApi?.runtime?.sendMessage !== 'function') return
@@ -841,7 +856,7 @@ function notifyExtensionViewsOfApprovals(
 
 async function persistOriginStateToStorage(
   state: BackgroundBridgeState,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ) {
   const extApi = getRawExtensionApi(runtimeScope)
   if (extApi?.storage?.local?.set) {
@@ -858,7 +873,7 @@ async function persistOriginStateToStorage(
 
 async function persistSolanaOrigins(
   state: BackgroundBridgeState,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ) {
   const extApi = getRawExtensionApi(runtimeScope)
   if (!extApi?.storage?.local?.set) return
@@ -873,8 +888,8 @@ async function persistSolanaOrigins(
 
 /** True when the runtime message came from one of this extension's own pages. */
 function isExtensionPageSender(
-  sender: any,
-  extApi: Record<string, any> | null,
+  sender: ExtensionMessageSender | undefined,
+  extApi: RawExtensionApi | null,
 ): boolean {
   const base =
     typeof extApi?.runtime?.getURL === 'function'
@@ -885,7 +900,7 @@ function isExtensionPageSender(
 }
 
 /** The web origin a content-script sender runs in, as reported by the browser. */
-function senderWebOrigin(sender: any): string {
+function senderWebOrigin(sender: ExtensionMessageSender | undefined): string {
   if (typeof sender?.origin === 'string' && sender.origin) return sender.origin
   return urlOrigin(sender?.url)
 }
@@ -905,8 +920,8 @@ function isSyncOfferId(value: unknown): value is string {
 
 /** Navigation is an extension UI capability, never a web-page sync command. */
 function isSyncNavigationRequester(
-  sender: any,
-  api: Record<string, any> | null,
+  sender: ExtensionMessageSender | undefined,
+  api: RawExtensionApi | null,
 ): boolean {
   if (
     !isExtensionPageSender(sender, api) ||
@@ -915,14 +930,14 @@ function isSyncNavigationRequester(
   )
     return false
   try {
-    const actual = new URL(sender.url)
-    const expected = new URL(api!.runtime.getURL(EXTENSION_POPUP_PATH))
+    const actual = new URL(sender!.url!)
+    const expected = new URL(api!.runtime.getURL!(EXTENSION_POPUP_PATH))
     return (
       actual.protocol === expected.protocol &&
       actual.host === expected.host &&
       (actual.pathname === expected.pathname ||
         actual.pathname ===
-          new URL(api!.runtime.getURL(SAFARI_POPUP_PATH)).pathname)
+          new URL(api!.runtime.getURL!(SAFARI_POPUP_PATH)).pathname)
     )
   } catch {
     return false
@@ -938,7 +953,7 @@ const syncNavigationRequests = new WeakMap<
 >()
 
 async function openExistingSyncSender(
-  api: Record<string, any> | null,
+  api: RawExtensionApi | null,
   deadline: number,
 ): Promise<SyncSenderNavigationResult> {
   if (
@@ -963,7 +978,8 @@ async function openExistingSyncSender(
       if (Date.now() >= deadline) return { ok: false, reason: 'timeout' }
       try {
         // Browser query results can already be stale; never relay to a navigated tab.
-        const tab = await api.tabs.get(candidate.id)
+        const candidateId = candidate.id!
+        const tab = await api.tabs.get(candidateId)
         if (Date.now() >= deadline) return { ok: false, reason: 'timeout' }
         if (!isFrankWebAppOrigin(urlOrigin(tab?.url))) continue
         const id =
@@ -971,15 +987,15 @@ async function openExistingSyncSender(
           Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
             byte.toString(16).padStart(2, '0'),
           ).join('')
-        const response = await api.tabs.sendMessage(
-          candidate.id,
+        const response = (await api.tabs.sendMessage(
+          candidateId,
           {
             channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
             type: 'open-sync-sender',
             id,
           },
           { frameId: 0 },
-        )
+        )) as { ok?: boolean; reason?: string } | null | undefined
         if (response?.ok === true) return { ok: true }
         if (response?.ok === false && response.reason === 'not-ready') continue
         return {
@@ -996,8 +1012,8 @@ async function openExistingSyncSender(
       reason: unavailable
         ? 'unavailable'
         : candidates.length
-        ? 'not-ready'
-        : 'no-tab',
+          ? 'not-ready'
+          : 'no-tab',
     }
   } catch {
     return { ok: false, reason: 'unavailable' }
@@ -1006,7 +1022,7 @@ async function openExistingSyncSender(
 
 function requestSyncSenderNavigation(
   state: BackgroundBridgeState,
-  api: Record<string, any> | null,
+  api: RawExtensionApi | null,
 ): Promise<SyncSenderNavigationResult> {
   const prior = syncNavigationRequests.get(state)
   if (prior && prior.until > Date.now()) return prior.pending
@@ -1044,8 +1060,8 @@ function requestSyncSenderNavigation(
  * Chrome has it; where it is missing the pairing stays in the background state.
  */
 function syncSessionStorage(
-  extApi: Record<string, any> | null,
-): Record<string, any> | null {
+  extApi: RawExtensionApi | null,
+): ExtensionSessionStorageArea | null {
   const session = extApi?.storage?.session
   return typeof session?.get === 'function' &&
     typeof session?.set === 'function' &&
@@ -1083,12 +1099,16 @@ function pruneSyncPairing(
  */
 async function readSyncPairing(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
 ): Promise<{ pairing: PendingSyncPairing; expiredOfferId: string | null }> {
   const session = syncSessionStorage(extApi)
-  const held = session
-    ? (await session.get(SYNC_PAIRING_SESSION_KEY))?.[SYNC_PAIRING_SESSION_KEY]
-    : state.syncPairing
+  const held = (
+    session
+      ? (await session.get(SYNC_PAIRING_SESSION_KEY))?.[
+          SYNC_PAIRING_SESSION_KEY
+        ]
+      : state.syncPairing
+  ) as Partial<PendingSyncPairing> | undefined
   const sender = held?.sender ?? null
   const pairing = pruneSyncPairing({
     sender,
@@ -1106,7 +1126,7 @@ async function readSyncPairing(
 
 async function saveSyncPairing(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
   pairing: PendingSyncPairing,
 ): Promise<void> {
   const session = syncSessionStorage(extApi)
@@ -1124,7 +1144,7 @@ let syncPairingSteps: Promise<unknown> = Promise.resolve()
 
 function withSyncPairing<T>(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
   step: (pairing: PendingSyncPairing) => Promise<[PendingSyncPairing, T]>,
 ): Promise<T> {
   const run = syncPairingSteps.then(async () => {
@@ -1142,7 +1162,7 @@ function withSyncPairing<T>(
 /** The current pairing, read in turn with every other pairing step. */
 function currentSyncPairing(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
 ): Promise<PendingSyncPairing> {
   return withSyncPairing(state, extApi, async pairing => [pairing, pairing])
 }
@@ -1152,7 +1172,7 @@ const SYNC_PAIRING_ALARM = 'frank-sync-pairing-expiry'
 /** Wipes whatever has expired. Runs at expiry and when the background starts. */
 function purgeExpiredSyncPairing(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
 ): Promise<void> {
   return withSyncPairing(state, extApi, async pairing => [pairing, undefined])
 }
@@ -1163,7 +1183,7 @@ function purgeExpiredSyncPairing(
  */
 function scheduleSyncPairingPurge(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
   at: number,
 ): void {
   try {
@@ -1184,7 +1204,7 @@ function scheduleSyncPairingPurge(
 
 /** Tells open extension pages how the extension's sending session is going. */
 function announceSyncSender(
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
   status: 'new-pin' | 'sent' | 'ended' | 'expired',
   offerId: string,
   pin = '',
@@ -1208,7 +1228,7 @@ function announceSyncSender(
 /** Relays an extension page's pairing message to the Frank tab offering its account. */
 async function relayPairingToOfferTab(
   state: BackgroundBridgeState,
-  extApi: Record<string, any> | null,
+  extApi: RawExtensionApi | null,
   type: 'pair-hello' | 'pair-confirm',
   payload: unknown,
 ): Promise<unknown> {
@@ -1246,19 +1266,25 @@ async function relayPairingToOfferTab(
  * messages from an extension page go to the tab offering its account. Only
  * extension pages and the Frank origin's tabs take part.
  */
+type BackgroundMessage = Record<string, unknown> & {
+  payload?: Record<string, unknown>
+}
+
 async function handleAccountSyncMessage(
-  message: any,
-  sender: any,
+  message: BackgroundMessage,
+  sender: ExtensionMessageSender | undefined,
   state: BackgroundBridgeState,
-  runtimeScope?: Record<string, any>,
-): Promise<any> {
+  runtimeScope?: ExtensionRuntimeScope,
+): Promise<unknown> {
   const extApi = getRawExtensionApi(runtimeScope)
   const fromExtensionPage = isExtensionPageSender(sender, extApi)
+  const senderTabId = sender?.tab?.id
   const fromFrankTab =
     !fromExtensionPage &&
     sender?.frameId === 0 &&
-    Number.isInteger(sender?.tab?.id) &&
-    sender.tab.id >= 0 &&
+    typeof senderTabId === 'number' &&
+    Number.isInteger(senderTabId) &&
+    senderTabId >= 0 &&
     isFrankWebAppOrigin(senderWebOrigin(sender))
   const rejected = (reason: string) => ({
     ok: false,
@@ -1285,7 +1311,7 @@ async function handleAccountSyncMessage(
       if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
         return rejected('Missing sync bundle')
       }
-      const created = createSyncSender(bundle)
+      const created = createSyncSender(bundle as Record<string, unknown>)
       await withSyncPairing(state, extApi, async pairing => [
         { ...pairing, sender: created, senderOfferId: offerId },
         null,
@@ -1427,14 +1453,15 @@ async function handleAccountSyncMessage(
 }
 
 export async function handleBackgroundMessage(
-  message: any,
-  sender: any = {},
+  rawMessage: unknown,
+  sender: ExtensionMessageSender = {},
   state: BackgroundBridgeState = createBackgroundBridgeState(),
-  runtimeScope?: Record<string, any>,
-): Promise<any> {
-  if (!message || typeof message !== 'object') {
+  runtimeScope?: ExtensionRuntimeScope,
+): Promise<unknown> {
+  if (!rawMessage || typeof rawMessage !== 'object') {
     return undefined
   }
+  const message = rawMessage as BackgroundMessage
 
   function broadcastProviderEventToTabs(
     event: string,
@@ -1665,7 +1692,7 @@ export async function handleBackgroundMessage(
         error: { code: 4100, message: 'Unauthorized persona sender.' },
       }
     }
-    const payload =
+    const payload: Record<string, unknown> =
       message.payload && typeof message.payload === 'object'
         ? message.payload
         : message
@@ -1809,14 +1836,20 @@ export async function handleBackgroundMessage(
         if (mode === 'sidepanel') {
           await openCompanionPanel(
             {
-              windowId: message.windowId ?? sender?.tab?.windowId,
-              tabId: message.tabId ?? sender?.tab?.id,
+              windowId:
+                typeof message.windowId === 'number'
+                  ? message.windowId
+                  : sender?.tab?.windowId,
+              tabId:
+                typeof message.tabId === 'number'
+                  ? message.tabId
+                  : sender?.tab?.id,
             },
             runtimeScope,
           )
         } else if (mode === 'window') {
           await focusOrOpenMainExtensionWindow(
-            message.options ?? {},
+            (message.options as { width?: number; height?: number }) ?? {},
             runtimeScope,
           )
         }
@@ -1839,7 +1872,7 @@ export async function handleBackgroundMessage(
     message.type === 'open-extension-window'
   ) {
     const res = await focusOrOpenMainExtensionWindow(
-      message.options ?? {},
+      (message.options as { width?: number; height?: number }) ?? {},
       runtimeScope,
     )
     return {
@@ -2012,9 +2045,10 @@ export async function handleBackgroundMessage(
       method === 'wallet_switchEthereumChain' ||
       method === 'wallet_addEthereumChain'
     ) {
-      const rawChainId = Array.isArray(params)
-        ? params[0]?.chainId
-        : params?.chainId
+      const firstParam = Array.isArray(params)
+        ? (params[0] as { chainId?: unknown } | undefined)
+        : (params as { chainId?: unknown } | undefined)
+      const rawChainId = firstParam?.chainId
       const selection = await selectProviderChain(rawChainId)
       return selection.ok ? { ok: true, result: null } : selection
     }
@@ -2078,10 +2112,10 @@ export async function handleBackgroundMessage(
         method === 'wallet_requestPermissions'
           ? 'permissions'
           : isConnectMethod
-          ? 'connect'
-          : method === 'eth_sendTransaction'
-          ? 'transaction'
-          : 'sign'
+            ? 'connect'
+            : method === 'eth_sendTransaction'
+              ? 'transaction'
+              : 'sign'
 
       // Nothing to approve with until Frank has provisioned the shared persona.
       if (
@@ -2113,11 +2147,11 @@ export async function handleBackgroundMessage(
         personaRef: state.originPersonas[effectiveOrigin]?.isBurner
           ? { kind: 'site', origin: effectiveOrigin }
           : state.originPersonas[effectiveOrigin]
-          ? {
-              kind: 'shared',
-              slot: state.originPersonas[effectiveOrigin]!.index,
-            }
-          : { kind: 'shared', slot: 0 },
+            ? {
+                kind: 'shared',
+                slot: state.originPersonas[effectiveOrigin]!.index,
+              }
+            : { kind: 'shared', slot: 0 },
         suggestedBurnerAddress: state.sitePersonaAddresses[effectiveOrigin],
         primaryPersonaAddress: state.activePersonaAddress,
       }
@@ -2156,13 +2190,20 @@ export async function handleBackgroundMessage(
           ok: true,
           result: resolvedResult,
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const errObj =
+          err && typeof err === 'object'
+            ? (err as { code?: unknown; message?: unknown; data?: unknown })
+            : null
         return {
           ok: false,
           error: {
-            code: typeof err?.code === 'number' ? err.code : USER_REJECTED.code,
-            message: String(err?.message || USER_REJECTED.message),
-            ...(err?.data !== undefined ? { data: err.data } : {}),
+            code:
+              typeof errObj?.code === 'number'
+                ? errObj.code
+                : USER_REJECTED.code,
+            message: String(errObj?.message || USER_REJECTED.message),
+            ...(errObj?.data !== undefined ? { data: errObj.data } : {}),
           },
         }
       }
@@ -2189,7 +2230,7 @@ export async function handleBackgroundMessage(
         error: { code: 4100, message: 'Unauthorized approval sender.' },
       }
     }
-    const decision =
+    const decision: Record<string, unknown> =
       message.payload && typeof message.payload === 'object'
         ? message.payload
         : message
@@ -2234,10 +2275,12 @@ export async function handleBackgroundMessage(
         decision.personaIndex === 0 || message.personaIndex === 0
           ? false
           : rawUseBurner !== undefined
-          ? Boolean(rawUseBurner)
-          : true
-      const suppliedPersonaAddress =
+            ? Boolean(rawUseBurner)
+            : true
+      const rawPersonaAddress =
         decision.personaAddress ?? message.personaAddress
+      const suppliedPersonaAddress =
+        typeof rawPersonaAddress === 'string' ? rawPersonaAddress : undefined
       // Approving a connection needs a custody-derived address for the chosen persona. Until
       // Frank provides it the request stays queued and the decision fails explicitly.
       if (
@@ -2296,7 +2339,10 @@ export async function handleBackgroundMessage(
         // without a top-up does not need an unlocked wallet or a balance read.
         if (fundingAmountAtomic !== '0' || useBurnerPersona) {
           try {
-            const funded: any = await sendRuntimeMessage(
+            const funded = await sendRuntimeMessage<
+              Record<string, unknown>,
+              { ok?: boolean; error?: { code: number; message: string } }
+            >(
               {
                 channel: FRANK_DAPP_BRIDGE_CHANNEL,
                 type: 'fund-dapp-persona',
@@ -2390,11 +2436,14 @@ export async function handleBackgroundMessage(
           waiter?.resolve(connection)
           return { ok: true, result: connection }
         }
+        const rawPersonaIndex = decision.personaIndex ?? message.personaIndex
+        const rawLabel = decision.label ?? message.label
         const binding = assignOriginPersona(state, pending.origin, {
           useBurnerPersona,
           personaAddress: suppliedPersonaAddress,
-          personaIndex: decision.personaIndex ?? message.personaIndex,
-          label: decision.label ?? message.label,
+          personaIndex:
+            typeof rawPersonaIndex === 'number' ? rawPersonaIndex : undefined,
+          label: typeof rawLabel === 'string' ? rawLabel : undefined,
         })
 
         await persistOriginStateToStorage(state, runtimeScope)
@@ -2469,13 +2518,20 @@ export async function handleBackgroundMessage(
 
 async function executeApprovedDappRequest(
   pending: PendingDappApproval,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<
   | { ok: true; result: unknown }
   | { ok: false; error: { code: number; message: string } }
 > {
   try {
-    const response: any = await sendRuntimeMessage(
+    const response = await sendRuntimeMessage<
+      Record<string, unknown>,
+      {
+        ok?: boolean
+        result?: unknown
+        error?: { code?: unknown; message?: unknown }
+      }
+    >(
       {
         channel: FRANK_DAPP_BRIDGE_CHANNEL,
         type: 'execute-approved-dapp-request',
@@ -2517,20 +2573,21 @@ async function executeApprovedDappRequest(
  */
 export async function restoreStoredBridgeState(
   state: BackgroundBridgeState,
-  api: any,
+  api: RawExtensionApi | null | undefined,
 ): Promise<void> {
   if (typeof api?.storage?.local?.get !== 'function') return
-  const stored: Record<string, any> | undefined = await api.storage.local.get([
-    FRANK_EXT_LAUNCH_MODE_KEY,
-    'frankDappPersonaAddress',
-    'frankPoolBalanceWeiHex',
-    'frankDappApprovedOrigins',
-    'frankDappSolanaConnectedOrigins',
-    'frankDappOriginPersonas',
-    'frankDappSitePersonas',
-    'frankAnnounceMode',
-    'frankChainIdHex',
-  ])
+  const stored: Record<string, unknown> | undefined =
+    await api.storage.local.get([
+      FRANK_EXT_LAUNCH_MODE_KEY,
+      'frankDappPersonaAddress',
+      'frankPoolBalanceWeiHex',
+      'frankDappApprovedOrigins',
+      'frankDappSolanaConnectedOrigins',
+      'frankDappOriginPersonas',
+      'frankDappSitePersonas',
+      'frankAnnounceMode',
+      'frankChainIdHex',
+    ])
   if (!stored) return
   // Validate selection before applying any restored provider observations.
   if (stored.frankChainIdHex !== undefined) {
@@ -2607,7 +2664,7 @@ export async function restoreStoredBridgeState(
 }
 
 export function installBackgroundBridge(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
   state: BackgroundBridgeState = createBackgroundBridgeState({}, runtimeScope),
 ): {
   state: BackgroundBridgeState
@@ -2676,7 +2733,7 @@ export function installBackgroundBridge(
     api.runtime.onStartup.addListener(reapplyToolbarClick)
   }
   if (typeof api?.action?.onClicked?.addListener === 'function') {
-    api.action.onClicked.addListener((tab: { windowId?: number }) => {
+    api.action.onClicked.addListener((tab?: ExtensionTab) => {
       // Once restored, act within the click (Firefox's sidebar needs the
       // user gesture); a click that woke the worker waits for the choice.
       const click = () =>
@@ -2706,20 +2763,25 @@ export function installBackgroundBridge(
   const nostr = installNostrBackground(runtimeScope, {
     registerListener: false,
   })
-  const unsubscribe = onRuntimeMessage((message: any, sender: any) => {
-    if (message?.channel === FRANK_NOSTR_BRIDGE_CHANNEL) {
-      return nostr.handleMessage(message, sender)
-    }
-    if (
-      message?.channel !== FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
-      (message?.channel !== FRANK_DAPP_BRIDGE_CHANNEL ||
-        !backgroundMessageTypes.has(message?.type))
-    )
-      return undefined
-    return restored.then(() =>
-      handleBackgroundMessage(message, sender, state, runtimeScope),
-    )
-  }, runtimeScope)
+  const unsubscribe = onRuntimeMessage(
+    (rawMessage: unknown, sender: ExtensionMessageSender) => {
+      const message = rawMessage as BackgroundMessage | null | undefined
+      if (message?.channel === FRANK_NOSTR_BRIDGE_CHANNEL) {
+        return nostr.handleMessage(message, sender)
+      }
+      if (
+        message?.channel !== FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
+        (message?.channel !== FRANK_DAPP_BRIDGE_CHANNEL ||
+          typeof message?.type !== 'string' ||
+          !backgroundMessageTypes.has(message.type))
+      )
+        return undefined
+      return restored.then(() =>
+        handleBackgroundMessage(message, sender, state, runtimeScope),
+      )
+    },
+    runtimeScope,
+  )
 
   return {
     state,
@@ -2738,7 +2800,7 @@ export function installBackgroundBridge(
  * messages too (each "open window" request then opened one window per page).
  */
 export function isExtensionBackgroundContext(
-  scope: Record<string, any> = globalThis as Record<string, any>,
+  scope: ExtensionRuntimeScope = globalThis as unknown as ExtensionRuntimeScope,
 ): boolean {
   const workerScope = scope.ServiceWorkerGlobalScope
   if (typeof workerScope === 'function' && scope instanceof workerScope) {
@@ -2757,5 +2819,5 @@ if (
   isBrowserExtensionRuntime() &&
   isExtensionBackgroundContext()
 ) {
-  installBackgroundBridge(globalThis as Record<string, any>)
+  installBackgroundBridge(globalThis as unknown as ExtensionRuntimeScope)
 }

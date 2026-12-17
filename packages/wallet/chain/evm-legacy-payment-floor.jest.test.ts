@@ -29,22 +29,46 @@ const OWN = key(50).address
 
 function network() {
   const head = 10
-  const mined = new Map<string, { tx: Transaction; block: number; index: number }>()
+  const mined = new Map<
+    string,
+    { tx: Transaction; block: number; index: number }
+  >()
   const broadcasts: string[] = []
   const provider = {
     getNetwork: async () => ({ chainId: 10143n }),
-    getBlock: async (block: number) => ({ hash: blockHash, number: typeof block === 'number' ? block : head }),
+    getBlock: async (block: number) => ({
+      hash: blockHash,
+      number: typeof block === 'number' ? block : head,
+    }),
     getBlockNumber: async () => head,
     getTransactionReceipt: async (hash: string) => {
       const item = mined.get(hash)
       return item
-        ? { hash, from: item.tx.from, to: item.tx.to, status: 1, blockHash, blockNumber: item.block, index: item.index, fee: item.tx.gasLimit }
+        ? {
+            hash,
+            from: item.tx.from,
+            to: item.tx.to,
+            status: 1,
+            blockHash,
+            blockNumber: item.block,
+            index: item.index,
+            fee: item.tx.gasLimit,
+          }
         : null
     },
     getTransaction: async (hash: string) => {
       const item = mined.get(hash)
       return item
-        ? { hash, from: item.tx.from, to: item.tx.to, chainId: 10143n, value: item.tx.value, data: item.tx.data, blockNumber: item.block, index: item.index }
+        ? {
+            hash,
+            from: item.tx.from,
+            to: item.tx.to,
+            chainId: 10143n,
+            value: item.tx.value,
+            data: item.tx.data,
+            blockNumber: item.block,
+            index: item.index,
+          }
         : null
     },
     getTransactionCount: async (address: string) =>
@@ -59,13 +83,20 @@ function network() {
       return { hash: tx.hash! }
     }),
   }
-  return { provider: provider as unknown as Provider, broadcasts, head: () => head }
+  return {
+    provider: provider as unknown as Provider,
+    broadcasts,
+    head: () => head,
+  }
 }
 
 async function fixture(coinValueWei: bigint) {
   const location = await mkdtemp(join(tmpdir(), 'legacy-floor-'))
   const chain = network()
-  const store = await LevelRecordStore.open<StoredEvmListCoin>(location, 'inventory')
+  const store = await LevelRecordStore.open<StoredEvmListCoin>(
+    location,
+    'inventory',
+  )
   const coins = await EvmCoinList.open(store)
   await coins.put({
     account: key(1).address,
@@ -76,7 +107,11 @@ async function fixture(coinValueWei: bigint) {
   })
   const journal = new EvmNativeOperationJournal({
     location,
-    binding: { chainIdentifier: 'monad-testnet', nativeChainId: '10143', publicTuple: 'legacy-floor-test' },
+    binding: {
+      chainIdentifier: 'monad-testnet',
+      nativeChainId: '10143',
+      publicTuple: 'legacy-floor-test',
+    },
   })
   await journal.Open()
   const preparer = new EvmTransactionSetPreparer({
@@ -100,7 +135,11 @@ async function fixture(coinValueWei: bigint) {
       changeIndex: index,
     }),
   })
-  const lifecycle = new EvmTransactionSetLifecycle({ authority: preparer, provider: chain.provider, head: chain.head })
+  const lifecycle = new EvmTransactionSetLifecycle({
+    authority: preparer,
+    provider: chain.provider,
+    head: chain.head,
+  })
   const submission = createEvmTransactionSetSubmission({
     preparer,
     lifecycle,
@@ -148,7 +187,10 @@ test('a transfer to an outside address below the payment floor is refused, namin
     expect(f.coins.latestOf(key(1).address)?.state).toBe('unspent')
     // The review's quote says the same, so the page can say it before Confirm.
     await expect(
-      f.legacy.estimateLegacyFee({ recipient: { raw: external }, value: FLOOR - 1n }),
+      f.legacy.estimateLegacyFee({
+        recipient: { raw: external },
+        value: FLOOR - 1n,
+      }),
     ).rejects.toBeInstanceOf(ContactPaymentBelowFloorError)
   } finally {
     await f.close()
@@ -158,12 +200,20 @@ test('a transfer to an outside address below the payment floor is refused, namin
 test('a transfer to an outside address at the payment floor is sent', async () => {
   const f = await fixture(10_000_000n)
   try {
-    const quote = await f.legacy.estimateLegacyFee({ recipient: { raw: external }, value: FLOOR })
+    const quote = await f.legacy.estimateLegacyFee({
+      recipient: { raw: external },
+      value: FLOOR,
+    })
     expect(quote.totalFee).toBeGreaterThan(0n)
-    const sent = await f.legacy.sendLegacy({ recipient: { raw: external }, value: FLOOR })
+    const sent = await f.legacy.sendLegacy({
+      recipient: { raw: external },
+      value: FLOOR,
+    })
     expect(sent.totalValueSent).toBe(FLOOR)
     const paid = f.chain.broadcasts.map(raw => Transaction.from(raw))
-    expect(paid.find(tx => tx.to?.toLowerCase() === external.toLowerCase())?.value).toBe(FLOOR)
+    expect(
+      paid.find(tx => tx.to?.toLowerCase() === external.toLowerCase())?.value,
+    ).toBe(FLOOR)
   } finally {
     await f.close()
   }
@@ -189,9 +239,15 @@ test('Send max is refused, naming the minimum, when everything the wallet can se
 test('Send max at or above the payment floor is offered, and sends', async () => {
   const f = await fixture(21_000n + FLOOR)
   try {
-    const max = await f.legacy.estimateLegacyMax({ recipient: { raw: external } })
+    const max = await f.legacy.estimateLegacyMax({
+      recipient: { raw: external },
+    })
     expect(max.value).toBe(FLOOR)
-    const sent = await f.legacy.sendLegacy({ recipient: { raw: external }, value: max.value, maxFee: max.totalFee })
+    const sent = await f.legacy.sendLegacy({
+      recipient: { raw: external },
+      value: max.value,
+      maxFee: max.totalFee,
+    })
     expect(sent.totalValueSent).toBe(FLOOR)
   } finally {
     await f.close()
@@ -202,9 +258,15 @@ test('moving value to an account the wallet owns is not held to the payment floo
   const f = await fixture(10_000_000n)
   try {
     await expect(
-      f.legacy.estimateLegacyFee({ recipient: { raw: OWN }, value: FLOOR - 1n }),
+      f.legacy.estimateLegacyFee({
+        recipient: { raw: OWN },
+        value: FLOOR - 1n,
+      }),
     ).resolves.toMatchObject({ inputCount: 1 })
-    const sent = await f.legacy.sendLegacy({ recipient: { raw: OWN }, value: FLOOR - 1n })
+    const sent = await f.legacy.sendLegacy({
+      recipient: { raw: OWN },
+      value: FLOOR - 1n,
+    })
     expect(sent.totalValueSent).toBe(FLOOR - 1n)
     // The same amount to an address the wallet does not own is still refused.
     await expect(

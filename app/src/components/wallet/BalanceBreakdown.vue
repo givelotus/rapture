@@ -164,8 +164,8 @@ export default defineComponent({
       source.value.kind === 'loading'
         ? 'loading'
         : rows.value.length > 0
-        ? 'ready'
-        : 'unavailable',
+          ? 'ready'
+          : 'unavailable',
     )
     return {
       state,

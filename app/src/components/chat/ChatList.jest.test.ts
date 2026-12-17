@@ -87,8 +87,8 @@ jest.mock('src/utils/stamp-display', () => ({
     chain === 'monad-testnet'
       ? (Number(units) / 1e18) * 2
       : chain === 'solana-devnet'
-      ? (Number(units) / 1e9) * 300
-      : undefined,
+        ? (Number(units) / 1e9) * 300
+        : undefined,
 }))
 const mockReceipts: Record<
   string,

@@ -54,9 +54,8 @@ jest.mock('../utils/markdown', () => ({ renderMarkdown: () => '' }))
 
 // Jest aliases `legacy UI` to its SSR build, whose form controls do not render. Load the real UMD
 // components for the regression that must observe the disabled Post button's truthful state.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureResizeObserver(): any {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
   globals.ResizeObserver ??= class {
     observe = jest.fn()

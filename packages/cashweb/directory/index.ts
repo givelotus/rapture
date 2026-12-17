@@ -1,3 +1,3 @@
-export * from './domain-discovery';
-export * from './external-naming';
-export * from './open-handle';
+export * from './domain-discovery'
+export * from './external-naming'
+export * from './open-handle'

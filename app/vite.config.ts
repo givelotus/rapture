@@ -159,8 +159,8 @@ function brandPublicIconsPlugin(brand: BrandConfig): Plugin {
           ext === '.svg'
             ? 'image/svg+xml'
             : ext === '.ico'
-            ? 'image/x-icon'
-            : 'image/png'
+              ? 'image/x-icon'
+              : 'image/png'
         res.setHeader('Content-Type', mime)
         fs.createReadStream(absPath).pipe(res)
       })
@@ -305,16 +305,16 @@ export default defineConfig(({ command, mode }) => {
     mergedEnv.APP_MODE === 'electron' || mode === 'electron'
       ? 'electron'
       : mergedEnv.APP_MODE === 'spa' || mode === 'spa'
-      ? 'spa'
-      : 'pwa'
+        ? 'spa'
+        : 'pwa'
 
   const outDir = mergedEnv.APP_DIST_DIR
     ? path.resolve(__dirname, mergedEnv.APP_DIST_DIR)
     : appMode === 'electron'
-    ? path.resolve(__dirname, 'dist/electron/UnPackaged')
-    : appMode === 'spa'
-    ? path.resolve(__dirname, 'dist/spa')
-    : path.resolve(__dirname, 'dist/pwa')
+      ? path.resolve(__dirname, 'dist/electron/UnPackaged')
+      : appMode === 'spa'
+        ? path.resolve(__dirname, 'dist/spa')
+        : path.resolve(__dirname, 'dist/pwa')
 
   const rawClientEnv: Record<string, string> = {}
   for (const [key, value] of Object.entries(mergedEnv)) {

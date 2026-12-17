@@ -59,7 +59,7 @@ function must<T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T {
   return r.value
 }
 const concat = (...b: Uint8Array[]) =>
-  new Uint8Array(Buffer.concat(b.map((x) => Buffer.from(x))))
+  new Uint8Array(Buffer.concat(b.map(x => Buffer.from(x))))
 function p2pkh(publicKey: Uint8Array) {
   const hash = createHash('ripemd160')
     .update(createHash('sha256').update(publicKey).digest())
@@ -67,7 +67,7 @@ function p2pkh(publicKey: Uint8Array) {
   return concat(
     new Uint8Array([0x76, 0xa9, 0x14]),
     new Uint8Array(hash),
-    new Uint8Array([0x88, 0xac])
+    new Uint8Array([0x88, 0xac]),
   )
 }
 function push(b: Uint8Array): Uint8Array {
@@ -79,7 +79,7 @@ function drive<S, R>(
   a: ThresholdResult<Step<S, R>>,
   b: ThresholdResult<Step<S, R>>,
   step: (s: S, m: Uint8Array) => ThresholdResult<Step<S, R>>,
-  before?: (r: R | null, m: Uint8Array) => boolean
+  before?: (r: R | null, m: Uint8Array) => boolean,
 ) {
   let left = must(a),
     right = must(b),
@@ -166,7 +166,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
       payA.address,
       ethers.ZeroAddress,
       bSignature,
-      jSignature
+      jSignature,
     )
   const balance = (who: string) => node.provider.getBalance(who)
   function persist(packages: unknown) {
@@ -200,8 +200,8 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
           true,
           patch.contract ?? address,
           patch.chainId ?? chainId,
-        ]
-      )
+        ],
+      ),
     )
   }
   const open = () => mined(as(b)[OPEN](id, jointAddress, D, { value: M }))
@@ -212,7 +212,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     address = await contract.getAddress()
     chainId = (await node.provider.getNetwork()).chainId
     expect(await node.provider.getCode(address)).toBe(
-      StateChannel.deployedBytecode
+      StateChannel.deployedBytecode,
     )
     directory = mkdtempSync(join(tmpdir(), 'frank-b0-public-packages-'))
     const sessionId = rng(32),
@@ -233,7 +233,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         peerId: aId,
         randomBytes: rng,
       }),
-      keygenStep
+      keygenStep,
     )
     if (!keys.left.result || !keys.right.result)
       throw new Error('keygen incomplete')
@@ -262,7 +262,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
       push(encodeScriptNum(BigInt(TX))),
       new Uint8Array([0xb1, 0x75]),
       push(bytes(aRefund.signingKey.compressedPublicKey.slice(2))),
-      new Uint8Array([0xac, 0x68])
+      new Uint8Array([0xac, 0x68]),
     )
     const redeemHash = createHash('ripemd160')
       .update(createHash('sha256').update(redeem).digest())
@@ -270,7 +270,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     p2sh = concat(
       new Uint8Array([0xa9, 0x14]),
       new Uint8Array(redeemHash),
-      new Uint8Array([0x87])
+      new Uint8Array([0x87]),
     )
     xec = {
       version: 2,
@@ -294,7 +294,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
           algorithm: 'forkid',
           scriptCode: redeem,
           amount: INPUT,
-        })
+        }),
       ),
       evmDigest = bytes(ethers.hashMessage(ethers.getBytes(inner())).slice(2))
     expect(`0x${hex(evmDigest)}`).toBe(
@@ -304,8 +304,8 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         balances,
         payA.address,
         ethers.ZeroAddress,
-        true
-      )
+        true,
+      ),
     )
     bSignature = await b.signMessage(ethers.getBytes(inner()))
     let sessions = 0,
@@ -342,7 +342,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
             }
           }
           return true
-        }
+        },
       )
       if (!stored) throw new Error('initiator package unavailable')
       return { trace, stored, finalFrame }
@@ -363,11 +363,11 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     expect(second.trace.held).not.toBeNull()
     expect(second.trace.right.result).toBeNull()
     expect(signStep(second.trace.right.session, first.finalFrame!).ok).toBe(
-      false
+      false,
     )
     // Exact final-frame interruption: responder lacks completion authority until persisted release.
     const reopened = JSON.parse(
-      readFileSync(join(directory, 'public-packages.json'), 'utf8')
+      readFileSync(join(directory, 'public-packages.json'), 'utf8'),
     ) as { evm: PublicPackage; xec: PublicPackage; bSignature: string }
     expect(reopened.evm).toEqual(evmPackage)
     expect(reopened.xec).toEqual(xecPackage)
@@ -375,22 +375,22 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     expect(sessions).toBe(2)
     expect(evmPackage.digest).not.toBe(xecPackage.digest)
     expect(evmPackage.signature.slice(0, 66)).not.toBe(
-      xecPackage.signature.slice(0, 66)
+      xecPackage.signature.slice(0, 66),
     )
     expect(evmPackage.point).toBe(xecPackage.point)
     expect(evmPackage.publicKey).toBe(xecPackage.publicKey)
     expect(
       must(
-        verifyAdaptorSignature({ ...context(xecPackage), digest: evmDigest })
-      )
+        verifyAdaptorSignature({ ...context(xecPackage), digest: evmDigest }),
+      ),
     ).toBe(false)
     expect(
       must(
         verifyAdaptorSignature({
           ...context(evmPackage),
           signature: context(xecPackage).signature,
-        })
-      )
+        }),
+      ),
     ).toBe(false)
     must(destroyKeyShare(aShare))
     must(destroyKeyShare(bShare))
@@ -401,28 +401,28 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         keyShare: aShare,
         lock: lock.lock,
         randomBytes: rng,
-      }).ok
+      }).ok,
     ).toBe(false)
     // Everything below uses reloaded public packages and the lock secret, never J handles.
     evmPackage = reopened.evm
     xecPackage = reopened.xec
     bSignature = reopened.bSignature
     successSignature = must(
-      completeAdaptorSignature({ ...context(xecPackage), secret: lock.secret })
+      completeAdaptorSignature({ ...context(xecPackage), secret: lock.secret }),
     )
     const extracted = must(
       extractAdaptorSecret({
         ...context(xecPackage),
         completedSignature: must(
-          compactEcdsaSignatureFromBytes(successSignature)
+          compactEcdsaSignatureFromBytes(successSignature),
         ),
-      })
+      }),
     )
     expect(hex(extracted)).toBe(hex(lock.secret))
     const low = secp256k1.Signature.fromCompact(successSignature),
       high = new secp256k1.Signature(
         low.r,
-        secp256k1.CURVE.n - low.s
+        secp256k1.CURVE.n - low.s,
       ).toCompactRawBytes()
     expect(
       hex(
@@ -430,12 +430,12 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
           extractAdaptorSecret({
             ...context(xecPackage),
             completedSignature: must(compactEcdsaSignatureFromBytes(high)),
-          })
-        )
-      )
+          }),
+        ),
+      ),
     ).toBe(hex(extracted))
     const completed = must(
-        completeAdaptorSignature({ ...context(evmPackage), secret: extracted })
+        completeAdaptorSignature({ ...context(evmPackage), secret: extracted }),
       ),
       parity = recoveryBit(publicKey, evmDigest, completed)
     if (parity === null) throw new Error('bad recovery')
@@ -452,7 +452,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         {
           value: X,
           scriptPubKey: p2pkh(
-            bytes(aRefund.signingKey.compressedPublicKey.slice(2))
+            bytes(aRefund.signingKey.compressedPublicKey.slice(2)),
           ),
         },
       ],
@@ -462,7 +462,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         algorithm: 'forkid',
         scriptCode: redeem,
         amount: INPUT,
-      })
+      }),
     )
     refundSignature = new Uint8Array(
       secp256k1
@@ -470,7 +470,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
           prehash: false,
           lowS: true,
         })
-        .toDERRawBytes()
+        .toDERRawBytes(),
     )
     snapshot = await node.provider.send('evm_snapshot', [])
   }, 120000)
@@ -496,8 +496,8 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
               redeemScript: redeem && hex(redeem),
             },
             null,
-            2
-          )
+            2,
+          ),
         )
         fsyncSync(file)
       } finally {
@@ -520,14 +520,14 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     expect((await balance(payA.address)) - before).toBe(M)
     expect(await balance(jointAddress)).toBe(jointBefore)
     const event = receipt.logs
-      .map((log) => {
+      .map(log => {
         try {
           return contract.interface.parseLog(log)
         } catch {
           return null
         }
       })
-      .find((log) => log?.name === 'ChannelSettled')
+      .find(log => log?.name === 'ChannelSettled')
     evidence.successReceipt = receipt.toJSON()
     expect(event?.args.cooperative).toBe(true)
     expect(event?.args.finalBalances).toEqual(balances)
@@ -535,7 +535,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     await expectRevert(as(b).startChallenge(id), 'ChannelAlreadySettled')
     await expectRevert(
       as(relayer).closeAfterChallenge(id),
-      'ChannelAlreadySettled'
+      'ChannelAlreadySettled',
     )
   })
   it('binds payouts, amount, sequence, channel, native chain and contract; authorizes no checkpoint/join', async () => {
@@ -545,7 +545,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
       seq = 1,
       amount: [bigint, bigint] = balances,
       payout = payA.address,
-      sig = bSignature
+      sig = bSignature,
     ) =>
       as(relayer)[CLOSE].staticCall(
         channel,
@@ -554,11 +554,11 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         payout,
         ethers.ZeroAddress,
         sig,
-        jSignature
+        jSignature,
       )
     await expectRevert(
       call(id, 1, balances, relayer.address),
-      'InvalidSignature'
+      'InvalidSignature',
     )
     await expectRevert(call(id, 1, [M - 1n, 0n]), 'InvalidBalanceSum')
     await expectRevert(call(id, 2), 'InvalidSignature')
@@ -573,9 +573,9 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
           1,
           balances,
           payA.address,
-          await b.signMessage(ethers.getBytes(inner(altered)))
+          await b.signMessage(ethers.getBytes(inner(altered))),
         ),
-        'InvalidSignature'
+        'InvalidSignature',
       )
     const intended = contract.interface.encodeFunctionData(CLOSE, [
         id,
@@ -607,17 +607,17 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
       maxPriorityFeePerGas: 0,
     }
     expect(
-      ethers.Transaction.from({ ...native, data: intended }).unsignedHash
+      ethers.Transaction.from({ ...native, data: intended }).unsignedHash,
     ).not.toBe(
-      ethers.Transaction.from({ ...native, data: changed }).unsignedHash
+      ethers.Transaction.from({ ...native, data: changed }).unsignedHash,
     )
     await expectRevert(
       as(relayer).checkpoint(id, 1, balances, bSignature, jSignature),
-      'InvalidSignature'
+      'InvalidSignature',
     )
     await expectRevert(
       as(relayer)['joinChannel(bytes32)'](id, { value: 1 }),
-      'Unauthorized'
+      'Unauthorized',
     )
   })
   it('refunds only B at exact expiry; refund-first blocks success, but XEC success remains valid', async () => {
@@ -631,7 +631,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     await node.provider.send('evm_mine', [])
     await expectRevert(
       as(relayer).closeAfterChallenge.staticCall(id),
-      'ChallengeNotExpired'
+      'ChallengeNotExpired',
     )
     const before = await balance(b.address),
       jointBefore = await balance(jointAddress)
@@ -639,7 +639,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     const receipt = await mined(as(relayer).closeAfterChallenge(id))
     evidence.refundReceipt = receipt.toJSON()
     expect((await node.provider.getBlock(receipt.blockNumber))?.timestamp).toBe(
-      expiry
+      expiry,
     )
     expect((await balance(b.address)) - before).toBe(M)
     expect(await balance(jointAddress)).toBe(jointBefore)
@@ -648,11 +648,11 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
       push(
         concat(
           secp256k1.Signature.fromCompact(successSignature).toDERRawBytes(),
-          new Uint8Array([0x41])
-        )
+          new Uint8Array([0x41]),
+        ),
       ),
       new Uint8Array([0x51]),
-      push(redeem)
+      push(redeem),
     )
     expect(
       verifyScript(unlock, p2sh, {
@@ -660,7 +660,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
         transaction: xec,
         inputIndex: 0,
         spent: [{ value: INPUT, scriptPubKey: p2sh }],
-      })
+      }),
     ).toEqual({ ok: true, value: true })
   })
   it('accepts success until just before expiry; success-first blocks refund', async () => {
@@ -671,7 +671,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     await mined(close())
     await expectRevert(
       as(relayer).closeAfterChallenge(id),
-      'ChannelAlreadySettled'
+      'ChannelAlreadySettled',
     )
   })
   it('refuses success from expiry on; only the fallback settles', async () => {
@@ -689,7 +689,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
     const unlock = concat(
         push(concat(refundSignature, new Uint8Array([0x41]))),
         new Uint8Array([0]),
-        push(redeem)
+        push(redeem),
       ),
       verify = (tx: Transaction) =>
         verifyScript(unlock, p2sh, {
@@ -704,7 +704,7 @@ describe('experimental two-session StateChannel/XEC adaptor composition', () => 
       verify({
         ...refund,
         inputs: [{ ...refund.inputs[0]!, sequence: 0xffffffff }],
-      }).ok
+      }).ok,
     ).toBe(false)
     // Interpreter only: actual ABC MTP/off-by-one inclusion is expressly a B1 gate.
   })

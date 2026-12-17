@@ -4,7 +4,7 @@
  * Evaluates the best 5-card poker hand out of up to 7 cards (2 hole cards + 5 board cards).
  * Produces deterministic rank scores for showdown comparison with tie-breaking kickers.
  */
-import { cardRank, cardSuit, formatCard, RANK_NAMES } from './deck'
+import { cardRank, cardSuit, RANK_NAMES } from './deck'
 
 export enum HandCategory {
   HighCard = 0,
@@ -107,7 +107,8 @@ export function evaluate5CardHand(cards: number[]): {
     const fourRank = freqEntries[0][0]
     const kicker = freqEntries[1][0]
     const desc = `Four of a Kind, ${RANK_NAMES[fourRank]}s`
-    const score = (HandCategory.FourOfAKind << 20) | (fourRank << 16) | (kicker << 12)
+    const score =
+      (HandCategory.FourOfAKind << 20) | (fourRank << 16) | (kicker << 12)
     return { score, category: HandCategory.FourOfAKind, description: desc }
   }
 
@@ -116,7 +117,8 @@ export function evaluate5CardHand(cards: number[]): {
     const threeRank = freqEntries[0][0]
     const pairRank = freqEntries[1][0]
     const desc = `Full House, ${RANK_NAMES[threeRank]}s full of ${RANK_NAMES[pairRank]}s`
-    const score = (HandCategory.FullHouse << 20) | (threeRank << 16) | (pairRank << 12)
+    const score =
+      (HandCategory.FullHouse << 20) | (threeRank << 16) | (pairRank << 12)
     return { score, category: HandCategory.FullHouse, description: desc }
   }
 
@@ -219,7 +221,11 @@ export function evaluate7CardHand(cards: number[]): HandEvaluation {
 
   const allCombos = combinations(cards, 5)
   let bestScore = -1
-  let bestEvaluation!: { score: number; category: HandCategory; description: string }
+  let bestEvaluation!: {
+    score: number
+    category: HandCategory
+    description: string
+  }
   let best5: number[] = []
 
   for (const combo of allCombos) {

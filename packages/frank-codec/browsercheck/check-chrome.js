@@ -1,4 +1,3 @@
-/* eslint-env node */
 // A page result alone is not success: require bounded startup, execution, explicit
 // close, clean native exit, and cleanup of only this launcher's disposable state.
 const fs = require('fs')
@@ -237,9 +236,11 @@ async function runChrome(
           const call = pending.get(message.id)
           if (call) {
             pending.delete(message.id)
-            message.error
-              ? call.reject(new Error(JSON.stringify(message.error)))
-              : call.resolve(message.result)
+            if (message.error) {
+              call.reject(new Error(JSON.stringify(message.error)))
+            } else {
+              call.resolve(message.result)
+            }
           } else if (message.method === 'Runtime.exceptionThrown') {
             fail('page exception: ' + JSON.stringify(message.params))
           }

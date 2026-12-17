@@ -327,4 +327,3 @@ export {
   EvmHdKeyring as MonadHdKeyring,
   EvmChangeKeyring as MonadChangeKeyring,
 }
-

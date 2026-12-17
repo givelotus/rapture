@@ -15,7 +15,10 @@ export type SeriesPoint = readonly [number, number]
 export type Timeseries = readonly SeriesPoint[]
 
 /** The latest point whose time is <= t, or undefined when t is before the first point. */
-export function at(series: Timeseries | undefined, t: number): SeriesPoint | undefined {
+export function at(
+  series: Timeseries | undefined,
+  t: number,
+): SeriesPoint | undefined {
   if (!series || series.length === 0 || !(t >= series[0][0])) return undefined
   let low = 0
   let high = series.length - 1
@@ -31,7 +34,10 @@ export function at(series: Timeseries | undefined, t: number): SeriesPoint | und
  * One series from two: every point of both, in time order; where both have a point at the
  * same time, the one from `newer` is kept. Points fetched later replace what was held.
  */
-export function mergeSeries(held: Timeseries, newer: Timeseries): SeriesPoint[] {
+export function mergeSeries(
+  held: Timeseries,
+  newer: Timeseries,
+): SeriesPoint[] {
   const merged: SeriesPoint[] = []
   let i = 0
   let j = 0

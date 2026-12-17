@@ -14,7 +14,11 @@ import { spawn, type ChildProcess } from 'child_process'
 import { createServer } from 'net'
 import { JsonRpcProvider, Wallet } from 'ethers'
 import { readEvmBlockTimes } from './evm-block-times'
-import { anvilBinary, findAnvil, nodeSuiteReady } from '../node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from '../node-binaries.testutil'
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -45,7 +49,9 @@ function relayServes(call: { method: string; params: unknown[] }): boolean {
 }
 
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-block-times.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-block-times.anvil', [anvilBinary(anvilBin)])
+  ? describe
+  : describe.skip
 
 suite('block times of sent transactions (anvil)', () => {
   jest.setTimeout(60_000)
@@ -98,17 +104,24 @@ suite('block times of sent transactions (anvil)', () => {
       blockHash: receipt.blockHash,
     }))
     // A hash that is not the block at that height (a block replaced since) is left out.
-    const replaced = { blockNumber: sent[0]!.blockNumber, blockHash: '0x' + '12'.repeat(32) }
+    const replaced = {
+      blockNumber: sent[0]!.blockNumber,
+      blockHash: '0x' + '12'.repeat(32),
+    }
     const times = await readEvmBlockTimes(chain, [...blocks, replaced], known)
 
     for (const receipt of sent) {
       const block = (await chain.getBlock(receipt.blockNumber))!
-      expect(times.get(receipt.blockHash.toLowerCase())).toBe(block.timestamp * 1000)
+      expect(times.get(receipt.blockHash.toLowerCase())).toBe(
+        block.timestamp * 1000,
+      )
     }
     expect(times.has(replaced.blockHash)).toBe(false)
     expect(requests.length).toBeGreaterThan(0)
     expect(requests.filter(call => !relayServes(call))).toEqual([])
-    expect(requests.map(call => call.method)).not.toContain('eth_getBlockByHash')
+    expect(requests.map(call => call.method)).not.toContain(
+      'eth_getBlockByHash',
+    )
 
     // A block's time is read once.
     requests.length = 0

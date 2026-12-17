@@ -16,8 +16,6 @@ const esModules = [
   'defu',
   'ohash',
 ].join('|')
-
-/* eslint-env node */
 module.exports = {
   globals: {
     '__DEV__': true,

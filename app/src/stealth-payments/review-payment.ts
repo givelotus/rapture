@@ -177,14 +177,14 @@ export async function reviewStealthPayment({
           excludedAddresses,
         })
       : stampValue === 0n
-      ? {
-          status: 'available' as const,
-          chainIdentifier: messagingChain.chainIdentifier,
-          stampValueAtomic: 0n,
-          spendableCapacityAtomic: 0n,
-          maximumNativeFeeAtomic: 0n,
-        }
-      : undefined
+        ? {
+            status: 'available' as const,
+            chainIdentifier: messagingChain.chainIdentifier,
+            stampValueAtomic: 0n,
+            spendableCapacityAtomic: 0n,
+            maximumNativeFeeAtomic: 0n,
+          }
+        : undefined
     await binding.assertCurrent()
     await assertCurrent()
     if (

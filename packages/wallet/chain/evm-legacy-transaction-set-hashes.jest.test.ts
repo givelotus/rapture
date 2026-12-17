@@ -17,7 +17,10 @@ const signed = async (nonce: number, value: bigint) => {
   })
   return { rawTransaction: raw, transactionHash: Transaction.from(raw).hash! }
 }
-const included = (transactionHash: string, state: 'included-success' | 'included-revert') => ({
+const included = (
+  transactionHash: string,
+  state: 'included-success' | 'included-revert',
+) => ({
   state,
   transactionHash,
   blockNumber: 5,
@@ -38,12 +41,18 @@ async function finishedSend(): Promise<EvmNativeOperation> {
     observation: Record<string, unknown>,
   ) => ({
     source: { kind: 'main', address: signer.address.toLowerCase() },
-    unsignedTransaction: Transaction.from(signing.rawTransaction).unsignedSerialized,
+    unsignedTransaction: Transaction.from(signing.rawTransaction)
+      .unsignedSerialized,
     dependencies: [],
     signed: signing,
     exposed,
     observation,
-    account: { nonce: 9, balanceWei: '0', blockNumber: 6, blockHash: '0x' + 'cd'.repeat(32) },
+    account: {
+      nonce: 9,
+      balanceWei: '0',
+      blockNumber: 6,
+      blockHash: '0x' + 'cd'.repeat(32),
+    },
     syncApplied: false,
     transactionSet: { role, inventoryApplied: true },
   })
@@ -53,11 +62,26 @@ async function finishedSend(): Promise<EvmNativeOperation> {
     cancelled: false,
     preparationId: 'evm-transaction-set:legacy-1',
     members: [
-      member(landed, 'change', true, included(landed.transactionHash, 'included-success')),
-      member(reverted, 'change', true, included(reverted.transactionHash, 'included-revert')),
+      member(
+        landed,
+        'change',
+        true,
+        included(landed.transactionHash, 'included-success'),
+      ),
+      member(
+        reverted,
+        'change',
+        true,
+        included(reverted.transactionHash, 'included-revert'),
+      ),
       member(givenUp, 'change', false, { state: 'abandoned', blockNumber: 6 }),
       member(taken, 'change', true, { state: 'missing' }),
-      member(payment, 'payment', true, included(payment.transactionHash, 'included-success')),
+      member(
+        payment,
+        'payment',
+        true,
+        included(payment.transactionHash, 'included-success'),
+      ),
     ],
   } as unknown as EvmNativeOperation
 }

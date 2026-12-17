@@ -1,4 +1,3 @@
-/* eslint-env node */
 module.exports = {
   testTimeout: 20000,
   testMatch: ['<rootDir>/**/*.jest.(spec|test).+(ts|js)'],

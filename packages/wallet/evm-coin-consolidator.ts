@@ -27,7 +27,11 @@ import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
 import { ZeroAddress } from 'ethers'
 import type { EvmCoinList, EvmListCoin } from './evm-coin-list'
-import { EVM_MAX_POOL_COINS, EVM_POOL_COIN_ORIGINS, planEvmCoinMerge } from './evm-coin-distribution'
+import {
+  EVM_MAX_POOL_COINS,
+  EVM_POOL_COIN_ORIGINS,
+  planEvmCoinMerge,
+} from './evm-coin-distribution'
 import type { EvmTransactionSetPreparer } from './evm-transaction-set'
 import {
   EvmTransactionSetInsufficientFundsError,
@@ -66,9 +70,14 @@ export interface EvmCoinConsolidatorDeps {
   /** The wallet's active journal rows (no request). */
   readonly operations: () => readonly EvmNativeOperation[]
   /** The fresh account a merge with this anchor goes to (`EvmMergeTargets.targetFor`). */
-  readonly targetFor: (anchor: EvmMergeAnchor) => { account: string; changeIndex: number }
+  readonly targetFor: (anchor: EvmMergeAnchor) => {
+    account: string
+    changeIndex: number
+  }
   /** Hands a journalled set to the network (the wallet's transaction-set submission). */
-  readonly submit: (prepared: PreparedEvmTransactionSet) => Promise<TransactionSetSubmission>
+  readonly submit: (
+    prepared: PreparedEvmTransactionSet,
+  ) => Promise<TransactionSetSubmission>
   /** Reads the wallet's coins and what its fee quote needs (gas price, head) from the node. */
   readonly refresh?: () => Promise<void>
 }
@@ -80,19 +89,33 @@ export function consolidationId(
   target: string,
   coins: readonly Pick<EvmListCoin, 'account' | 'nonce'>[],
 ): string {
-  const keys = coins.map(coin => `${coin.account.toLowerCase()}:${coin.nonce}`).sort()
+  const keys = coins
+    .map(coin => `${coin.account.toLowerCase()}:${coin.nonce}`)
+    .sort()
   const digest = bytesToHex(
-    sha256(utf8ToBytes(JSON.stringify([chainIdentifier, target.toLowerCase(), keys]))),
+    sha256(
+      utf8ToBytes(
+        JSON.stringify([chainIdentifier, target.toLowerCase(), keys]),
+      ),
+    ),
   )
   return EVM_CONSOLIDATION_PREFIX + digest.slice(0, 32)
 }
 
-export function isConsolidation(row: Pick<EvmNativeOperation, 'preparationId'>): boolean {
-  return row.preparationId?.startsWith(PREPARATION_PREFIX + EVM_CONSOLIDATION_PREFIX) === true
+export function isConsolidation(
+  row: Pick<EvmNativeOperation, 'preparationId'>,
+): boolean {
+  return (
+    row.preparationId?.startsWith(
+      PREPARATION_PREFIX + EVM_CONSOLIDATION_PREFIX,
+    ) === true
+  )
 }
 
 /** The anchor a journalled merge's target is derived from: the lowest [account, nonce] it spends. */
-export function mergeAnchorOf(row: Pick<EvmNativeOperation, 'members'>): EvmMergeAnchor {
+export function mergeAnchorOf(
+  row: Pick<EvmNativeOperation, 'members'>,
+): EvmMergeAnchor {
   return evmMergeAnchor(
     row.members.map(member => ({
       account: member.source.address,
@@ -112,16 +135,22 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
   const unfinished = () =>
     deps
       .operations()
-      .filter(row => !row.cancelled && isConsolidation(row) && !row.members.every(settled))
+      .filter(
+        row =>
+          !row.cancelled && isConsolidation(row) && !row.members.every(settled),
+      )
 
   /** Whether a merge may move this coin whole now. The quote checks the rest (the journal's
    * claims, the wallet's selection rules, the chain's spend rule for this exact coin). */
-  const movable = (head: number, waitBlocks: number | undefined) => (coin: EvmListCoin) =>
-    !deps.preparer.isSourceReserved(coin.account) &&
-    (coin.spendableFromBlock === undefined || coin.spendableFromBlock <= head) &&
-    (!waitBlocks ||
-      coin.nonce === 0 ||
-      (coin.lastSpentInBlock !== undefined && head >= coin.lastSpentInBlock + waitBlocks))
+  const movable =
+    (head: number, waitBlocks: number | undefined) => (coin: EvmListCoin) =>
+      !deps.preparer.isSourceReserved(coin.account) &&
+      (coin.spendableFromBlock === undefined ||
+        coin.spendableFromBlock <= head) &&
+      (!waitBlocks ||
+        coin.nonce === 0 ||
+        (coin.lastSpentInBlock !== undefined &&
+          head >= coin.lastSpentInBlock + waitBlocks))
 
   const once = async (startNew: boolean): Promise<EvmCoinMaintenance> => {
     const open = unfinished()
@@ -129,7 +158,9 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
       const row = open[0]!
       const logicalId = row.preparationId!.slice(PREPARATION_PREFIX.length)
       // The same signed set again, never a new one.
-      await deps.submit(await deps.preparer.readTransactionSet(logicalId)).catch(pendingHandoff)
+      await deps
+        .submit(await deps.preparer.readTransactionSet(logicalId))
+        .catch(pendingHandoff)
       return { outcome: 'waiting', operationId: logicalId }
     }
     // Offering a signed merge again finishes what was already signed; planning a new merge is
@@ -137,7 +168,9 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
     if (!startNew) return { outcome: 'idle' }
     // Without more pool coins than the band's top, whatever their value, there is nothing to
     // merge: an idle wallet's step ends here, with no node request.
-    const pooled = deps.coins.liveUnspent().filter(coin => EVM_POOL_COIN_ORIGINS.has(coin.origin)).length
+    const pooled = deps.coins
+      .liveUnspent()
+      .filter(coin => EVM_POOL_COIN_ORIGINS.has(coin.origin)).length
     if (pooled <= EVM_MAX_POOL_COINS) return { outcome: 'idle' }
     // There may be: read the coins, the head and the gas price now (a merge planned on a stale
     // head could take a coin listed fewer than the confirmation depth ago).
@@ -161,7 +194,8 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
         sourceAccounts: plan.map(coin => coin.account),
       })
     } catch (error) {
-      if (error instanceof EvmTransactionSetInsufficientFundsError) return { outcome: 'idle' }
+      if (error instanceof EvmTransactionSetInsufficientFundsError)
+        return { outcome: 'idle' }
       throw error
     }
     if (quote.sourceAccounts.length < 2) return { outcome: 'idle' }
@@ -169,7 +203,11 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
     const coins = plan.filter(coin => moved.has(coin.account))
     // Everything below is a function of these coins: the same merge on every device.
     const target = deps.targetFor(evmMergeAnchor(coins))
-    const operationId = consolidationId(deps.chainIdentifier, target.account, coins)
+    const operationId = consolidationId(
+      deps.chainIdentifier,
+      target.account,
+      coins,
+    )
     const sourceAccounts = coins.map(coin => coin.account).sort()
     let prepared: PreparedEvmTransactionSet
     try {
@@ -184,7 +222,8 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
     } catch (error) {
       // A payment took one of the coins between the quote and the construction: nothing was
       // signed. The next idle tick plans again.
-      if (error instanceof EvmTransactionSetInsufficientFundsError) return { outcome: 'idle' }
+      if (error instanceof EvmTransactionSetInsufficientFundsError)
+        return { outcome: 'idle' }
       throw error
     }
     // Journalled: from here a failed handoff is resumed on the next tick, never rebuilt.
@@ -204,14 +243,18 @@ export function createEvmCoinConsolidator(deps: EvmCoinConsolidatorDeps) {
      * merges already signed (lists their target, offers their signed set again) and plans none:
      * a host that is not the account's active device calls it so.
      */
-    maintain({ startNew = true }: { startNew?: boolean } = {}): Promise<EvmCoinMaintenance> {
+    maintain({
+      startNew = true,
+    }: { startNew?: boolean } = {}): Promise<EvmCoinMaintenance> {
       return (running ??= once(startNew).finally(() => {
         running = undefined
       }))
     },
     /** Merges still on their way (journal rows), by logical ID. */
     pending(): string[] {
-      return unfinished().map(row => row.preparationId!.slice(PREPARATION_PREFIX.length))
+      return unfinished().map(row =>
+        row.preparationId!.slice(PREPARATION_PREFIX.length),
+      )
     },
   }
 }

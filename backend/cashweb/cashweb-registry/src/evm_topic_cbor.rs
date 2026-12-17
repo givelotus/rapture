@@ -1834,11 +1834,13 @@ mod tests {
         (parse_topic_event(&frame, NET).unwrap(), decoded)
     }
 
+    type RecordedTx = (u128, Vec<u8>, u64);
+
     /// A chain that knows each transaction by hash: it confirms every member of `confirmed`,
     /// refuses to accept any raw transaction in `refused`, and records the order of sends.
     #[derive(Clone, Default)]
     struct SetChain {
-        txs: Arc<Mutex<HashMap<String, (u128, Vec<u8>, u64)>>>,
+        txs: Arc<Mutex<HashMap<String, RecordedTx>>>,
         refused: Arc<Mutex<Vec<String>>>,
         sent: Arc<Mutex<Vec<String>>>,
     }

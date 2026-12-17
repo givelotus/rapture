@@ -1,4 +1,7 @@
-import { evmWalletStateOwner, walletStateLocation } from '../storage/wallet-state-location'
+import {
+  evmWalletStateOwner,
+  walletStateLocation,
+} from '../storage/wallet-state-location'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -59,7 +62,7 @@ function node(wallet: EvmChainWalletHandle) {
   const provider = wallet.provider
   jest
     .spyOn(provider, 'getBlock')
-    .mockImplementation(async () => ({ hash: blockHash, number: 1 } as never))
+    .mockImplementation(async () => ({ hash: blockHash, number: 1 }) as never)
   jest.spyOn(provider, 'getBlockNumber').mockResolvedValue(1)
   jest
     .spyOn(provider, 'getBalance')
@@ -294,9 +297,7 @@ test('public native estimate survives reopen, then construction reserves fragmen
     }),
   ).rejects.toThrow(/fee exceeds authorized bound/)
   // Fee approval itself is immutable: release this unused operation before making a fresh approval.
-  expect(await wallet.stealthPayments!.release(payment.operationId)).toBe(
-    true,
-  )
+  expect(await wallet.stealthPayments!.release(payment.operationId)).toBe(true)
   const approved = { ...payment, operationId: 'fragmented-approved' }
   const prepared = await wallet.stealthPayments!.prepare(approved)
   expect(prepared.members).toHaveLength(2)
@@ -324,8 +325,7 @@ test('public native estimate survives reopen, then construction reserves fragmen
   ).toMatchObject({
     status: 'partial',
     intendedAmountAtomic: 600000n,
-    verifiedReceivedAmountAtomic:
-      prepared.members[0]!.recipientAmountAtomic,
+    verifiedReceivedAmountAtomic: prepared.members[0]!.recipientAmountAtomic,
   })
   const firstNonce =
     wallet.getNativeOperations!()[0]!.members[0]!.observation.state
@@ -452,10 +452,7 @@ test('recipient records the complete native set, retries every original, and kee
   await expect(
     wallet.stealthReceipts!.record({
       ...claim,
-      rawTransactions: [
-        claim.rawTransactions[0]!,
-        claim.rawTransactions[0]!,
-      ],
+      rawTransactions: [claim.rawTransactions[0]!, claim.rawTransactions[0]!],
     }),
   ).rejects.toThrow(/duplicate/)
 })
@@ -540,15 +537,17 @@ test('the native fee authorization bounds private change as well as the recipien
   const bounded = wallet.transactionSetPreparer!.getOperation(
     evmStealthTransactionSetOperationId(payment.operationId),
   )!
-  expect(bounded.members.map(member => member.transactionSet?.role)).toEqual(['payment'])
-  expect(bounded.members.reduce((sum, member) => {
-    const tx = Transaction.from(member.signed!.rawTransaction)
-    return sum + tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!)
-  }, 0n)).toBeLessThanOrEqual(payment.maxNativeFeeAtomic)
+  expect(bounded.members.map(member => member.transactionSet?.role)).toEqual([
+    'payment',
+  ])
+  expect(
+    bounded.members.reduce((sum, member) => {
+      const tx = Transaction.from(member.signed!.rawTransaction)
+      return sum + tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!)
+    }, 0n),
+  ).toBeLessThanOrEqual(payment.maxNativeFeeAtomic)
   expect(state.broadcast).not.toHaveBeenCalled()
-  expect(await wallet.stealthPayments!.release(payment.operationId)).toBe(
-    true,
-  )
+  expect(await wallet.stealthPayments!.release(payment.operationId)).toBe(true)
   const approved = {
     ...payment,
     operationId: 'change-fee-approved',
@@ -733,16 +732,12 @@ test.each([
         const members = operation.members.filter(
           member => member.source.address === source,
         )
-        const residual = BigInt(
-          members.at(-1)!.transactionSet!.balanceAfterWei,
-        )
+        const residual = BigInt(members.at(-1)!.transactionSet!.balanceAfterWei)
         const spent = members
           .map(member => Transaction.from(member.signed!.rawTransaction))
           .reduce(
             (sum, tx) =>
-              sum +
-              tx.value +
-              tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!),
+              sum + tx.value + tx.gasLimit * (tx.gasPrice ?? tx.maxFeePerGas!),
             0n,
           )
         expect(spent + residual).toBe(state.balances.get(source))
@@ -826,9 +821,9 @@ test('concurrent complete preparations have one reservation winner while an unre
     wallet.stealthPayments!.prepare(a),
     wallet.stealthPayments!.prepare(b),
   ])
-  expect(
-    results.filter(result => result.status === 'fulfilled'),
-  ).toHaveLength(1)
+  expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(
+    1,
+  )
   expect(wallet.getNativeOperations!()).toHaveLength(1)
   const winner = results.find(result => result.status === 'fulfilled')!
   if (winner.status !== 'fulfilled')
@@ -860,7 +855,11 @@ test('an obsolete preparation format fails reopen without deleting its records o
   await wallet.stealthPayments!.quote!(unsigned)
   await wallet.close()
   jest.restoreAllMocks()
-  const location = walletStateLocation({ base: cfg.walletStorageLocation as string, chainIdentifier: 'monad-testnet', owner: evmWalletStateOwner(MAIN) })
+  const location = walletStateLocation({
+    base: cfg.walletStorageLocation as string,
+    chainIdentifier: 'monad-testnet',
+    owner: evmWalletStateOwner(MAIN),
+  })
   const store = await LevelRecordStore.open<EvmStealthPreparation>(
     location,
     EVM_STEALTH_PREPARATION_NAMESPACE,
@@ -958,46 +957,66 @@ test('an exposed singleton waiting for RPC does not serialize another fixed paym
     release()
     await slow
   }
-  expect(state.broadcast).toHaveBeenCalledWith(
-    first.members[0]!.rawTransaction,
-  )
+  expect(state.broadcast).toHaveBeenCalledWith(first.members[0]!.rawTransaction)
 })
 
-test.each([1, 2])('late native receipt with %i members refreshes spendable inventory after empty observation', async count => {
-  const derived = deriveEvmStealthAddress({
-    recipientSpendPubKey: wallet.identity!.compressedPubKey,
-  })
-  const address = derived.stealthAddress.toLowerCase()
-  const raws = await Promise.all([external, contact].slice(0, count).map(sender =>
-    sender.signTransaction({ type: 2, chainId: 10143n, nonce: 0,
-      to: address, value: 1000000n, gasLimit: 21000n,
-      maxFeePerGas: 1n, maxPriorityFeePerGas: 1n }),
-  ))
-  const claim: StealthPaymentReceiptClaim = {
-    chainIdentifier: 'monad-testnet', asset: { kind: 'native' },
-    recipientDestination: getBytes(address), ephemeralPublicKey: derived.ephemeralPubKey,
-    amountAtomic: BigInt(count) * 1000000n,
-    rawTransactions: raws.map(raw => raw.slice(2)), payloadDigest: 'ef'.repeat(32),
-  }
-  await wallet.stealthReceipts!.record(claim)
-  expect(await wallet.stealthReceipts!.observe(claim)).toMatchObject({ status: 'pending' })
-  const build = (operationId: string, amountWei: bigint) => wallet.constructTransactionSet!({
-    operationId, amountAtomic: amountWei, kdf: () => getBytes(contact.address),
-  })
-  // This public construction caches the received account's empty chain observation.
-  await expect(build('empty-receipt', 100000n)).rejects.toThrow('Insufficient available EVM coins')
-  for (let index = 0; index < count; index++) {
-    state.mine(raws[index]!)
-    const total = BigInt(index + 1) * 1000000n
-    expect(await wallet.stealthReceipts!.observe(claim)).toMatchObject({
-      status: index + 1 === count ? 'succeeded' : 'partial',
-      verifiedReceivedAmountAtomic: total,
+test.each([1, 2])(
+  'late native receipt with %i members refreshes spendable inventory after empty observation',
+  async count => {
+    const derived = deriveEvmStealthAddress({
+      recipientSpendPubKey: wallet.identity!.compressedPubKey,
     })
-    // The second amount exceeds the first partial receipt. Ordinary construction must
-    // reread the increased chain balance, without a full scan or reopening the wallet.
-    const operationId = `included-receipt-${index}`
-    const prepared = await build(operationId, total - 100000n)
-    expect(prepared).toBeDefined()
-    await wallet.transactionSetPreparer!.releaseUnexposed(operationId)
-  }
-})
+    const address = derived.stealthAddress.toLowerCase()
+    const raws = await Promise.all(
+      [external, contact].slice(0, count).map(sender =>
+        sender.signTransaction({
+          type: 2,
+          chainId: 10143n,
+          nonce: 0,
+          to: address,
+          value: 1000000n,
+          gasLimit: 21000n,
+          maxFeePerGas: 1n,
+          maxPriorityFeePerGas: 1n,
+        }),
+      ),
+    )
+    const claim: StealthPaymentReceiptClaim = {
+      chainIdentifier: 'monad-testnet',
+      asset: { kind: 'native' },
+      recipientDestination: getBytes(address),
+      ephemeralPublicKey: derived.ephemeralPubKey,
+      amountAtomic: BigInt(count) * 1000000n,
+      rawTransactions: raws.map(raw => raw.slice(2)),
+      payloadDigest: 'ef'.repeat(32),
+    }
+    await wallet.stealthReceipts!.record(claim)
+    expect(await wallet.stealthReceipts!.observe(claim)).toMatchObject({
+      status: 'pending',
+    })
+    const build = (operationId: string, amountWei: bigint) =>
+      wallet.constructTransactionSet!({
+        operationId,
+        amountAtomic: amountWei,
+        kdf: () => getBytes(contact.address),
+      })
+    // This public construction caches the received account's empty chain observation.
+    await expect(build('empty-receipt', 100000n)).rejects.toThrow(
+      'Insufficient available EVM coins',
+    )
+    for (let index = 0; index < count; index++) {
+      state.mine(raws[index]!)
+      const total = BigInt(index + 1) * 1000000n
+      expect(await wallet.stealthReceipts!.observe(claim)).toMatchObject({
+        status: index + 1 === count ? 'succeeded' : 'partial',
+        verifiedReceivedAmountAtomic: total,
+      })
+      // The second amount exceeds the first partial receipt. Ordinary construction must
+      // reread the increased chain balance, without a full scan or reopening the wallet.
+      const operationId = `included-receipt-${index}`
+      const prepared = await build(operationId, total - 100000n)
+      expect(prepared).toBeDefined()
+      await wallet.transactionSetPreparer!.releaseUnexposed(operationId)
+    }
+  },
+)

@@ -65,8 +65,7 @@ export const IMAGE_REASON_KEYS: Record<string, string> = {
 export const MAX_RENDERED_CATALOG_ENTRIES = 50
 
 export type ImageCheck =
-  | { ok: true; width: number; height: number }
-  | { ok: false; reason: string }
+  { ok: true; width: number; height: number } | { ok: false; reason: string }
 
 const URI = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/
 // JPEG headers can sit behind EXIF/ICC segments; 48 KiB of decoded prefix is plenty and bounded.

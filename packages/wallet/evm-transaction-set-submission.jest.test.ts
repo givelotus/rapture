@@ -12,13 +12,20 @@ import {
 } from 'ethers'
 import { EvmCoinList, type StoredEvmListCoin } from './evm-coin-list'
 import { LevelRecordStore } from './storage/evm-coin-store'
-import { EvmNativeOperationJournal, type EvmNativeMember } from './storage/evm-native-operation-journal'
+import {
+  EvmNativeOperationJournal,
+  type EvmNativeMember,
+} from './storage/evm-native-operation-journal'
 import { EvmTransactionSetPreparer } from './evm-transaction-set'
 import { EvmTransactionSetLifecycle } from './evm-transaction-set-lifecycle'
 import { createEvmTransactionSetSubmission } from './evm-transaction-set-submission'
 import { abandonTakenMembers } from './evm-transaction-set-taken'
 import { evmTransactionSetCapability } from './evm-transaction-set-public'
-import { MAX_SIGNINGS, REFUSALS_BEFORE_RESIGN, RESIGN_AFTER_MS } from './chain/evm-refused-resign'
+import {
+  MAX_SIGNINGS,
+  REFUSALS_BEFORE_RESIGN,
+  RESIGN_AFTER_MS,
+} from './chain/evm-refused-resign'
 import {
   EVM_TRANSACTION_SET_SOURCE_ORDER,
   type PreparedEvmTransactionSet,
@@ -271,15 +278,19 @@ test('a fresh set is never recorded missing: a member not yet sent is not missin
     const result = await f.submission.sendTransaction(prepared)
     expect(result.status).toBe('pending')
     expect(recorded).not.toContain('missing')
-    expect(f.preparer.getOperation('fresh')!.members.map(member => member.observation.state)).toEqual(
-      members.map(() => 'pending'),
-    )
+    expect(
+      f.preparer
+        .getOperation('fresh')!
+        .members.map(member => member.observation.state),
+    ).toEqual(members.map(() => 'pending'))
     // They land in one block; the next look sees every one of them included.
     for (const raw of chain.raws) chain.mine(raw)
     await f.submission.reconcileAuthorized()
-    expect(f.preparer.getOperation('fresh')!.members.map(member => member.observation.state)).toEqual(
-      members.map(() => 'included-success'),
-    )
+    expect(
+      f.preparer
+        .getOperation('fresh')!
+        .members.map(member => member.observation.state),
+    ).toEqual(members.map(() => 'included-success'))
   } finally {
     await f.close()
   }
@@ -679,40 +690,81 @@ test('an append winning the validation-to-authorization race rejects the stale w
   }
 })
 
-test.each([[false, false], [true, false], [false, true], [true, true]])('reconciles terminal chain state with unfinished inventory without rebroadcast (reopen=%s, projection=%s)', async (reopen, projection) => {
-  const chain = node()
-  let wallet = await fixture(location, chain)
-  try {
-    const prepared = await wallet.preparer.constructTransactionSet({ operationId: 'projection-fault', amountWei: 979000n, kdf: () => key(50).address })
-    expect(prepared.bundle).toHaveLength(1)
-    expect(prepared.otherTransactions).toHaveLength(0)
-    if (projection) chain.beforeBroadcast(() => { jest.spyOn(wallet.coins, 'projectTransactionSetAccount').mockRejectedValueOnce(new Error('transient inventory projection failure')) })
-    else jest.spyOn(wallet.journal, 'markTransactionSetInventoryApplied').mockRejectedValueOnce(new Error('transient inventory checkpoint failure'))
-    const report = await wallet.submission.sendTransaction(prepared)
-    expect(report.status).toBe('pending')
-    expect(report.pendingTransactionIds).toEqual([prepared.bundle[0]!.txHash])
-    expect(wallet.preparer.getOperation('projection-fault')!.members[0]!.transactionSet!.inventoryApplied).toBeUndefined()
-    const broadcasts = [...chain.raws]
-    if (reopen) { await wallet.close(); wallet = await fixture(location, chain) }
-    const reports = await wallet.submission.reconcileAuthorized()
-    expect(reports).toHaveLength(1)
-    expect(reports[0]!.status).toBe('confirmed')
-    expect(wallet.preparer.getOperation('projection-fault')!.members[0]!.transactionSet!.inventoryApplied).toBe(true)
-    expect(wallet.coins.isAccountReserved(prepared.bundle[0]!.sourceAccount)).toBe(false)
-    expect(chain.raws).toEqual(broadcasts)
-    expect(await wallet.submission.reconcileAuthorized()).toEqual([])
-  } finally { await wallet.close() }
-})
+test.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+])(
+  'reconciles terminal chain state with unfinished inventory without rebroadcast (reopen=%s, projection=%s)',
+  async (reopen, projection) => {
+    const chain = node()
+    let wallet = await fixture(location, chain)
+    try {
+      const prepared = await wallet.preparer.constructTransactionSet({
+        operationId: 'projection-fault',
+        amountWei: 979000n,
+        kdf: () => key(50).address,
+      })
+      expect(prepared.bundle).toHaveLength(1)
+      expect(prepared.otherTransactions).toHaveLength(0)
+      if (projection)
+        chain.beforeBroadcast(() => {
+          jest
+            .spyOn(wallet.coins, 'projectTransactionSetAccount')
+            .mockRejectedValueOnce(
+              new Error('transient inventory projection failure'),
+            )
+        })
+      else
+        jest
+          .spyOn(wallet.journal, 'markTransactionSetInventoryApplied')
+          .mockRejectedValueOnce(
+            new Error('transient inventory checkpoint failure'),
+          )
+      const report = await wallet.submission.sendTransaction(prepared)
+      expect(report.status).toBe('pending')
+      expect(report.pendingTransactionIds).toEqual([prepared.bundle[0]!.txHash])
+      expect(
+        wallet.preparer.getOperation('projection-fault')!.members[0]!
+          .transactionSet!.inventoryApplied,
+      ).toBeUndefined()
+      const broadcasts = [...chain.raws]
+      if (reopen) {
+        await wallet.close()
+        wallet = await fixture(location, chain)
+      }
+      const reports = await wallet.submission.reconcileAuthorized()
+      expect(reports).toHaveLength(1)
+      expect(reports[0]!.status).toBe('confirmed')
+      expect(
+        wallet.preparer.getOperation('projection-fault')!.members[0]!
+          .transactionSet!.inventoryApplied,
+      ).toBe(true)
+      expect(
+        wallet.coins.isAccountReserved(prepared.bundle[0]!.sourceAccount),
+      ).toBe(false)
+      expect(chain.raws).toEqual(broadcasts)
+      expect(await wallet.submission.reconcileAuthorized()).toEqual([])
+    } finally {
+      await wallet.close()
+    }
+  },
+)
 
 test('completed history validates exact wrappers and never replays inventory or broadcasts after reopen', async () => {
-  const { transactionSetFinancialCompletionReceipt } = await import('./evm-operation-completion')
+  const { transactionSetFinancialCompletionReceipt } =
+    await import('./evm-operation-completion')
   const chain = node()
   let f = await fixture(location, chain)
   const prepared = await f.construct('retained')
-  expect((await f.submission.sendTransaction(prepared)).status).toBe('confirmed')
+  expect((await f.submission.sendTransaction(prepared)).status).toBe(
+    'confirmed',
+  )
   let row = (await f.preparer.readOperation('retained'))!
   expect(transactionSetFinancialCompletionReceipt(row)).toBeUndefined()
-  for (let i = 0; i < row.members.length; i++) await f.journal.markSyncApplied(row.operationId, i)
+  for (let i = 0; i < row.members.length; i++)
+    await f.journal.markSyncApplied(row.operationId, i)
   row = (await f.preparer.readOperation('retained'))!
   const receipt = transactionSetFinancialCompletionReceipt(row)!
   await f.journal.archiveCompleted(row.operationId, receipt)
@@ -724,16 +776,28 @@ test('completed history validates exact wrappers and never replays inventory or 
     const observations = chain.provider.getTransactionReceipt.mock.calls.length
     const inventory = f.coins.all()
     expect(f.preparer.getOperation('retained')).toBeUndefined()
-    expect(JSON.stringify(await f.preparer.readOperation('retained'))).toBe(bytes)
+    expect(JSON.stringify(await f.preparer.readOperation('retained'))).toBe(
+      bytes,
+    )
     expect(await f.preparer.readTransactionSet('retained')).toEqual(prepared)
-    expect((await f.submission.sendTransaction(prepared)).status).toBe('confirmed')
+    expect((await f.submission.sendTransaction(prepared)).status).toBe(
+      'confirmed',
+    )
     await f.lifecycle.observe('retained', chain.provider as unknown as Provider)
     await f.lifecycle.replay('retained', { payments: true })
-    expect(chain.provider.broadcastTransaction.mock.calls.length).toBe(broadcastCount)
-    expect(chain.provider.getTransactionReceipt.mock.calls.length).toBe(observations)
+    expect(chain.provider.broadcastTransaction.mock.calls.length).toBe(
+      broadcastCount,
+    )
+    expect(chain.provider.getTransactionReceipt.mock.calls.length).toBe(
+      observations,
+    )
     expect(f.coins.all()).toEqual(inventory)
-    await expect(f.submission.sendTransaction({ ...prepared, bundle: [] })).rejects.toThrow('complete wallet operation')
-  } finally { await f.close() }
+    await expect(
+      f.submission.sendTransaction({ ...prepared, bundle: [] }),
+    ).rejects.toThrow('complete wallet operation')
+  } finally {
+    await f.close()
+  }
 })
 
 describe('a member the node keeps refusing (Send to Address)', () => {
@@ -746,15 +810,22 @@ describe('a member the node keeps refusing (Send to Address)', () => {
   afterEach(() => {
     RESIGN_AFTER_MS.value = resignAfterMs
   })
-  const constructLegacy = (f: Awaited<ReturnType<typeof fixture>>, operationId = 'legacy-refused') =>
+  const constructLegacy = (
+    f: Awaited<ReturnType<typeof fixture>>,
+    operationId = 'legacy-refused',
+  ) =>
     f.preparer.constructLegacyTransactionSet({
       operationId,
       amountWei: 100000n,
       kdf: () => key(50).address,
     })
   /** The set's one payment member (owned change comes first). */
-  const paymentOf = (row: { members: { transactionSet?: { role: string } }[] }) =>
-    row.members.find(member => member.transactionSet?.role === 'payment')! as EvmNativeMember
+  const paymentOf = (row: {
+    members: { transactionSet?: { role: string } }[]
+  }) =>
+    row.members.find(
+      member => member.transactionSet?.role === 'payment',
+    )! as EvmNativeMember
   /** Everything the node was handed or mined at one account's nonce. */
   const atNonce = (chain: ReturnType<typeof node>, raw: string) => {
     const tx = Transaction.from(raw)
@@ -776,11 +847,16 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       expect(first.status).toBe('pending')
       // Refused fewer times than the threshold: nothing is signed again yet.
       expect(REFUSALS_BEFORE_RESIGN).toBe(2)
-      expect(paymentOf(f.preparer.getOperation('legacy-refused')!).earlierSignings).toBeUndefined()
+      expect(
+        paymentOf(f.preparer.getOperation('legacy-refused')!).earlierSignings,
+      ).toBeUndefined()
       const result = (await f.submission.reconcileAuthorized())[0]!
       const member = paymentOf(f.preparer.getOperation('legacy-refused')!)
       expect(member.earlierSignings).toEqual([
-        { rawTransaction: payment.rawTransaction, transactionHash: payment.txHash },
+        {
+          rawTransaction: payment.rawTransaction,
+          transactionHash: payment.txHash,
+        },
       ])
       const again = Transaction.from(member.signed!.rawTransaction)
       expect(again.hash).not.toBe(original.hash)
@@ -796,14 +872,25 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       expect(again.maxFeePerGas).toBe(original.gasPrice)
       expect(again.maxPriorityFeePerGas).toBe(original.gasPrice! - 1n)
       // Recorded durably before the node was handed it.
-      expect(member.observation).toMatchObject({ state: 'included-success', transactionHash: again.hash })
+      expect(member.observation).toMatchObject({
+        state: 'included-success',
+        transactionHash: again.hash,
+      })
       expect(result.status).toBe('confirmed')
       // The old bytes were offered twice, the new once; one transaction at that nonce was mined.
-      const sameNonce = chain.raws.filter(atNonce(chain, payment.rawTransaction))
-      expect(sameNonce).toEqual([payment.rawTransaction, payment.rawTransaction, again.serialized])
+      const sameNonce = chain.raws.filter(
+        atNonce(chain, payment.rawTransaction),
+      )
+      expect(sameNonce).toEqual([
+        payment.rawTransaction,
+        payment.rawTransaction,
+        again.serialized,
+      ])
       expect(
         await Promise.all(
-          [original.hash!, again.hash!].map(hash => chain.provider.getTransactionReceipt(hash)),
+          [original.hash!, again.hash!].map(hash =>
+            chain.provider.getTransactionReceipt(hash),
+          ),
         ).then(receipts => receipts.filter(Boolean).length),
       ).toBe(1)
       // Nothing more is handed to the node.
@@ -832,9 +919,13 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       const result = (await f.submission.reconcileAuthorized())[0]!
       expect(result.status).toBe('confirmed')
       const settled = paymentOf(
-        f.preparer.getOperation('legacy-refused') ?? (await f.preparer.readOperation('legacy-refused'))!,
+        f.preparer.getOperation('legacy-refused') ??
+          (await f.preparer.readOperation('legacy-refused'))!,
       )
-      expect(settled.observation).toMatchObject({ state: 'included-success', transactionHash: payment.txHash })
+      expect(settled.observation).toMatchObject({
+        state: 'included-success',
+        transactionHash: payment.txHash,
+      })
       expect(settled.signed!.transactionHash).not.toBe(payment.txHash)
     } finally {
       await f.close()
@@ -864,9 +955,13 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       const result = (await f.submission.reconcileAuthorized())[0]!
       expect(result.status).toBe('confirmed')
       // After the restart the newest signing is what the node is handed; it is not signed a third time.
-      const sameNonce = chain.raws.filter(atNonce(chain, payment.rawTransaction))
+      const sameNonce = chain.raws.filter(
+        atNonce(chain, payment.rawTransaction),
+      )
       expect(sameNonce.at(-1)).toBe(recorded.signed!.rawTransaction)
-      expect(new Set(sameNonce)).toEqual(new Set([payment.rawTransaction, recorded.signed!.rawTransaction]))
+      expect(new Set(sameNonce)).toEqual(
+        new Set([payment.rawTransaction, recorded.signed!.rawTransaction]),
+      )
     } finally {
       await f.close()
     }
@@ -879,15 +974,21 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       // The node refuses every signing of the payment.
       chain.beforeBroadcast(raw => {
         const tx = Transaction.from(raw)
-        if (tx.to?.toLowerCase() === key(50).address.toLowerCase()) chain.refuse(raw)
+        if (tx.to?.toLowerCase() === key(50).address.toLowerCase())
+          chain.refuse(raw)
       })
       const prepared = await constructLegacy(f)
       await f.submission.sendTransaction(prepared)
-      for (let pass = 0; pass < 3 * MAX_SIGNINGS; pass++) await f.submission.reconcileAuthorized()
+      for (let pass = 0; pass < 3 * MAX_SIGNINGS; pass++)
+        await f.submission.reconcileAuthorized()
       const member = paymentOf(f.preparer.getOperation('legacy-refused')!)
       expect(member.earlierSignings).toHaveLength(MAX_SIGNINGS - 1)
       expect(member.observation.state).not.toBe('included-success')
-      expect(new Set(chain.raws.filter(atNonce(chain, prepared.bundle[0]!.rawTransaction))).size).toBe(MAX_SIGNINGS)
+      expect(
+        new Set(
+          chain.raws.filter(atNonce(chain, prepared.bundle[0]!.rawTransaction)),
+        ).size,
+      ).toBe(MAX_SIGNINGS)
     } finally {
       await f.close()
     }
@@ -901,9 +1002,16 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       const payment = prepared.bundle[0]!
       chain.refuse(payment.rawTransaction)
       await f.submission.sendTransaction(prepared)
-      for (let pass = 0; pass < 3; pass++) await f.submission.reconcileAuthorized()
-      expect(f.preparer.getOperation('one')!.members.every(member => member.earlierSignings === undefined)).toBe(true)
-      expect(new Set(chain.raws.filter(atNonce(chain, payment.rawTransaction)))).toEqual(new Set([payment.rawTransaction]))
+      for (let pass = 0; pass < 3; pass++)
+        await f.submission.reconcileAuthorized()
+      expect(
+        f.preparer
+          .getOperation('one')!
+          .members.every(member => member.earlierSignings === undefined),
+      ).toBe(true)
+      expect(
+        new Set(chain.raws.filter(atNonce(chain, payment.rawTransaction))),
+      ).toEqual(new Set([payment.rawTransaction]))
     } finally {
       await f.close()
     }
@@ -920,12 +1028,23 @@ describe('a member the node keeps refusing (Send to Address)', () => {
       const row = f.preparer.getOperation('legacy-refused')!
       const index = row.members.indexOf(paymentOf(row))
       const original = Transaction.from(payment.rawTransaction)
-      const signer = new SigningKey(key(1).address === original.from ? key(1).privateKey : key(2).privateKey)
+      const signer = new SigningKey(
+        key(1).address === original.from
+          ? key(1).privateKey
+          : key(2).privateKey,
+      )
       const variant = (change: Record<string, unknown>) => {
         const tx = Transaction.from({
-          type: 2, chainId: original.chainId, nonce: original.nonce, to: original.to, value: original.value,
-          data: original.data, gasLimit: original.gasLimit, maxFeePerGas: original.gasPrice,
-          maxPriorityFeePerGas: original.gasPrice! - 1n, ...change,
+          type: 2,
+          chainId: original.chainId,
+          nonce: original.nonce,
+          to: original.to,
+          value: original.value,
+          data: original.data,
+          gasLimit: original.gasLimit,
+          maxFeePerGas: original.gasPrice,
+          maxPriorityFeePerGas: original.gasPrice! - 1n,
+          ...change,
         })
         tx.signature = signer.sign(tx.unsignedHash)
         return tx.serialized
@@ -938,17 +1057,22 @@ describe('a member the node keeps refusing (Send to Address)', () => {
         { maxFeePerGas: original.gasPrice! + 1n },
         { maxPriorityFeePerGas: original.gasPrice! },
       ])
-        await expect(f.journal.recordResigned(row.operationId, index, variant(change))).rejects.toThrow()
-      expect(paymentOf(f.preparer.getOperation('legacy-refused')!).earlierSignings).toBeUndefined()
+        await expect(
+          f.journal.recordResigned(row.operationId, index, variant(change)),
+        ).rejects.toThrow()
+      expect(
+        paymentOf(f.preparer.getOperation('legacy-refused')!).earlierSignings,
+      ).toBeUndefined()
       // The rule's own signing is accepted.
       await f.journal.recordResigned(row.operationId, index, variant({}))
-      expect(f.journal.get(row.operationId).members[index]!.earlierSignings).toHaveLength(1)
+      expect(
+        f.journal.get(row.operationId).members[index]!.earlierSignings,
+      ).toHaveLength(1)
     } finally {
       await f.close()
     }
   })
 })
-
 
 test('restart respects durable message delivery even for an already authorized recipient graph', async () => {
   const chain = node()
@@ -966,157 +1090,269 @@ test('restart respects durable message delivery even for an already authorized r
     expect(mayBroadcast).toHaveBeenCalledWith('message-bound')
     delivered = true
     await f.submission.reconcileAuthorized()
-    expect(chain.raws.filter(raw => paymentBytes.includes(raw))).toEqual(paymentBytes)
+    expect(chain.raws.filter(raw => paymentBytes.includes(raw))).toEqual(
+      paymentBytes,
+    )
   } finally {
     await f.close()
   }
 })
 
-
-test.each(['exposed', 'included', 'unchanged'] as const)('abandonment compares the inspected member atomically after pending RPC (%s)', async transition => {
-  const chain = node()
-  const f = await fixture(location, chain, false, 1n, undefined, 1)
-  try {
-    await f.construct('taken-race')
-    const original = (await f.preparer.readOperation('taken-race'))!
-    const paymentIndex = original.members.findIndex(member => member.transactionSet?.role === 'payment')
-    const payment = original.members[paymentIndex]!
-    const tx = Transaction.from(payment.signed!.rawTransaction)
-    expect(tx.nonce).toBe(1)
-    const firstIndex = original.members.findIndex(member => Transaction.from(member.signed!.rawTransaction).nonce === 0)
-    await f.preparer.recordObservation('taken-race', firstIndex, {state: 'missing'},
-      {blockHash, blockNumber: 5, nonce: 1, balanceWei: '1000000'})
-    let reached!: () => void
-    const paused = new Promise<void>(resolve => { reached = resolve })
-    let release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    let first = true
-    const provider = {
-      getBlockNumber: async () => 10,
-      getBlock: async (number: number) => ({number, hash: blockHash, transactions: ['0x' + 'ff'.repeat(32)]}),
-      getTransactionCount: async (_address: string, number: number) => number >= 5 ? 1 : 0,
-      getBalance: async () => {
-        if (first) { first = false; reached(); await gate }
-        return 1000000n
-      },
+test.each(['exposed', 'included', 'unchanged'] as const)(
+  'abandonment compares the inspected member atomically after pending RPC (%s)',
+  async transition => {
+    const chain = node()
+    const f = await fixture(location, chain, false, 1n, undefined, 1)
+    try {
+      await f.construct('taken-race')
+      const original = (await f.preparer.readOperation('taken-race'))!
+      const paymentIndex = original.members.findIndex(
+        member => member.transactionSet?.role === 'payment',
+      )
+      const payment = original.members[paymentIndex]!
+      const tx = Transaction.from(payment.signed!.rawTransaction)
+      expect(tx.nonce).toBe(1)
+      const firstIndex = original.members.findIndex(
+        member => Transaction.from(member.signed!.rawTransaction).nonce === 0,
+      )
+      await f.preparer.recordObservation(
+        'taken-race',
+        firstIndex,
+        { state: 'missing' },
+        { blockHash, blockNumber: 5, nonce: 1, balanceWei: '1000000' },
+      )
+      let reached!: () => void
+      const paused = new Promise<void>(resolve => {
+        reached = resolve
+      })
+      let release!: () => void
+      const gate = new Promise<void>(resolve => {
+        release = resolve
+      })
+      let first = true
+      const provider = {
+        getBlockNumber: async () => 10,
+        getBlock: async (number: number) => ({
+          number,
+          hash: blockHash,
+          transactions: ['0x' + 'ff'.repeat(32)],
+        }),
+        getTransactionCount: async (_address: string, number: number) =>
+          number >= 5 ? 1 : 0,
+        getBalance: async () => {
+          if (first) {
+            first = false
+            reached()
+            await gate
+          }
+          return 1000000n
+        },
+      }
+      const abandoning = abandonTakenMembers({
+        authority: f.preparer,
+        provider: provider as unknown as Provider,
+        operationId: 'taken-race',
+      })
+      await paused
+      if (transition !== 'unchanged')
+        await f.preparer.markExposed('taken-race', paymentIndex)
+      if (transition === 'included')
+        await f.preparer.recordObservation(
+          'taken-race',
+          paymentIndex,
+          {
+            state: 'included-success',
+            transactionHash: payment.signed!.transactionHash,
+            blockHash,
+            blockNumber: 7,
+            transactionIndex: 0,
+            feeWei: '21000',
+          },
+          { blockHash, blockNumber: 7, nonce: 2, balanceWei: '800000' },
+        )
+      const memberBeforeCommit = (await f.preparer.readOperation('taken-race'))!
+        .members[paymentIndex]!
+      const coinsBeforeCommit = structuredClone(f.coins.all())
+      release()
+      const result = await abandoning
+      const current = (await f.preparer.readOperation('taken-race'))!.members[
+        paymentIndex
+      ]!
+      if (transition === 'unchanged') {
+        expect(result.abandoned).toContain(paymentIndex)
+        expect(current.observation.state).toBe('abandoned')
+        // A replay that read the old graph before abandonment may still try to expose it.
+        await expect(
+          f.preparer.markExposed('taken-race', paymentIndex),
+        ).rejects.toThrow()
+        const { transactionSetFinancialCompletionReceipt } =
+          await import('./evm-operation-completion')
+        const ended = (await f.preparer.readOperation('taken-race'))!
+        const receipt = transactionSetFinancialCompletionReceipt(ended)!
+        expect(receipt).toBeDefined()
+        await f.journal.archiveCompleted(ended.operationId, receipt)
+        // Completed-history idempotence must not turn this rejected exposure into success for
+        // a stale replay that would broadcast after markExposed returns.
+        await expect(
+          f.preparer.markExposed('taken-race', paymentIndex),
+        ).rejects.toThrow()
+        expect(chain.raws).toEqual([])
+      } else {
+        expect(result.abandoned).not.toContain(paymentIndex)
+        expect(current).toEqual(memberBeforeCommit)
+        expect(f.coins.all()).toEqual(coinsBeforeCommit)
+        expect(current.exposed).toBe(true)
+        expect(current.observation.state).not.toBe('abandoned')
+        expect(f.preparer.isSourceReserved(payment.source.address)).toBe(
+          transition !== 'included',
+        )
+      }
+    } finally {
+      await f.close()
     }
-    const abandoning = abandonTakenMembers({authority: f.preparer, provider: provider as unknown as Provider, operationId: 'taken-race'})
-    await paused
-    if (transition !== 'unchanged') await f.preparer.markExposed('taken-race', paymentIndex)
-    if (transition === 'included')
-      await f.preparer.recordObservation('taken-race', paymentIndex, {
-        state: 'included-success', transactionHash: payment.signed!.transactionHash,
-        blockHash, blockNumber: 7, transactionIndex: 0, feeWei: '21000',
-      }, {blockHash, blockNumber: 7, nonce: 2, balanceWei: '800000'})
-    const memberBeforeCommit = (await f.preparer.readOperation('taken-race'))!.members[paymentIndex]!
-    const coinsBeforeCommit = structuredClone(f.coins.all())
-    release()
-    const result = await abandoning
-    const current = (await f.preparer.readOperation('taken-race'))!.members[paymentIndex]!
-    if (transition === 'unchanged') {
-      expect(result.abandoned).toContain(paymentIndex)
-      expect(current.observation.state).toBe('abandoned')
-      // A replay that read the old graph before abandonment may still try to expose it.
-      await expect(f.preparer.markExposed('taken-race', paymentIndex)).rejects.toThrow()
-      const { transactionSetFinancialCompletionReceipt } = await import('./evm-operation-completion')
-      const ended = (await f.preparer.readOperation('taken-race'))!
-      const receipt = transactionSetFinancialCompletionReceipt(ended)!
-      expect(receipt).toBeDefined()
-      await f.journal.archiveCompleted(ended.operationId, receipt)
-      // Completed-history idempotence must not turn this rejected exposure into success for
-      // a stale replay that would broadcast after markExposed returns.
-      await expect(f.preparer.markExposed('taken-race', paymentIndex)).rejects.toThrow()
-      expect(chain.raws).toEqual([])
-    } else {
-      expect(result.abandoned).not.toContain(paymentIndex)
-      expect(current).toEqual(memberBeforeCommit)
-      expect(f.coins.all()).toEqual(coinsBeforeCommit)
-      expect(current.exposed).toBe(true)
-      expect(current.observation.state).not.toBe('abandoned')
-      expect(f.preparer.isSourceReserved(payment.source.address)).toBe(transition !== 'included')
-    }
-  } finally {
-    await f.close()
-  }
-})
-
+  },
+)
 
 test.each([
-  ['journal', false], ['inventory', false], ['journal', true], ['inventory', true],
-] as const)('reopen resumes abandoned inventory after %s commit (newer local nonce=%s)', async (cut, newerNonce) => {
-  const { transactionSetFinancialCompletionReceipt } = await import('./evm-operation-completion')
-  const chain = node()
-  let f = await fixture(location, chain, false, 1n, undefined, 1)
-  const evidenceProvider = {
-    getBlockNumber: async () => 10,
-    getBlock: async (number: number) => ({number, hash: blockHash, transactions: ['0x' + 'ff'.repeat(32)]}),
-    getTransactionCount: async (_address: string, number: number) => number >= 5 ? 1 : 0,
-    getBalance: async () => 1000000n,
-  }
-  try {
-    await f.construct('abandoned-restart')
-    await f.preparer.authorizeSubmission('abandoned-restart')
-    const original = (await f.preparer.readOperation('abandoned-restart'))!
-    const paymentIndex = original.members.findIndex(member => member.transactionSet?.role === 'payment')
-    const firstIndex = original.members.findIndex(member => Transaction.from(member.signed!.rawTransaction).nonce === 0)
-    const account = original.members[paymentIndex]!.source.address
-    await f.preparer.recordObservation('abandoned-restart', firstIndex, {state: 'missing'},
-      {blockHash, blockNumber: 5, nonce: 1, balanceWei: '1000000'})
-    const write = f.journal.recordObservation.bind(f.journal)
-    const interruption = cut === 'journal'
-      ? jest.spyOn(f.journal, 'recordObservation').mockImplementation(async (...args) => {
-          const committed = await write(...args)
-          if (args[1].state === 'abandoned' && committed) throw new Error('closed after durable abandonment')
-          return committed
-        })
-      : jest.spyOn(f.journal, 'markTransactionSetInventoryApplied').mockRejectedValueOnce(new Error('closed after inventory write'))
-    const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    await abandonTakenMembers({authority: f.preparer, provider: evidenceProvider as unknown as Provider, operationId: 'abandoned-restart'})
-    interruption.mockRestore()
-    warning.mockRestore()
-    const interrupted = (await f.preparer.readOperation('abandoned-restart'))!
-    expect(interrupted.members[paymentIndex]!.observation.state).toBe('abandoned')
-    expect(interrupted.members[paymentIndex]!.transactionSet!.inventoryApplied).not.toBe(true)
-    await f.close()
-    f = await fixture(location, chain, false, 1n, undefined, 1)
-    chain.provider.getTransactionCount.mockImplementation(async () => 1)
-    chain.provider.getBalance.mockImplementation(async () => 1000000n)
-    const atOpen = (await f.preparer.readOperation('abandoned-restart'))!
-    // Opening restores claims only: projection is an explicit recovery mutation.
-    expect(atOpen.members[paymentIndex]!.transactionSet!.inventoryApplied).not.toBe(true)
-    const selectedAtOpen = f.preparer.undecidedSupersededOperations()
-    if (newerNonce) {
-      const known = f.coins.all().find(coin => coin.account === account)!
-      await f.coins.put({account, nonce: 2, privateKey: known.privateKey, origin: known.origin, valueWei: 765432n, listedInBlock: 12})
+  ['journal', false],
+  ['inventory', false],
+  ['journal', true],
+  ['inventory', true],
+] as const)(
+  'reopen resumes abandoned inventory after %s commit (newer local nonce=%s)',
+  async (cut, newerNonce) => {
+    const { transactionSetFinancialCompletionReceipt } =
+      await import('./evm-operation-completion')
+    const chain = node()
+    let f = await fixture(location, chain, false, 1n, undefined, 1)
+    const evidenceProvider = {
+      getBlockNumber: async () => 10,
+      getBlock: async (number: number) => ({
+        number,
+        hash: blockHash,
+        transactions: ['0x' + 'ff'.repeat(32)],
+      }),
+      getTransactionCount: async (_address: string, number: number) =>
+        number >= 5 ? 1 : 0,
+      getBalance: async () => 1000000n,
     }
-    const broadcasts = [...chain.raws]
-    await f.submission.reconcileAuthorized()
-    await f.submission.reconcileAuthorized()
-    const recovered = (await f.preparer.readOperation('abandoned-restart'))!
-    expect(recovered.members[paymentIndex]!.transactionSet!.inventoryApplied).toBe(true)
-    expect(selectedAtOpen).toContain('abandoned-restart')
-    expect(recovered.members[paymentIndex]!.signed).toEqual(original.members[paymentIndex]!.signed)
-    expect(f.preparer.isSourceReserved(account)).toBe(false)
-    expect(f.coins.liveUnspent().some(coin => coin.account === account && coin.nonce === (newerNonce ? 2 : 1) && coin.valueWei === (newerNonce ? 765432n : 1000000n))).toBe(true)
-    if (newerNonce) expect(f.coins.liveUnspent().some(coin => coin.account === account && coin.nonce === 1)).toBe(false)
-    expect(transactionSetFinancialCompletionReceipt(recovered)).toBeDefined()
-    expect(f.preparer.undecidedSupersededOperations()).not.toContain('abandoned-restart')
-    expect(chain.raws).toEqual(broadcasts)
-    const inventory = structuredClone(f.coins.all())
-    await f.submission.reconcileAuthorized()
-    expect(f.coins.all()).toEqual(inventory)
-  } finally {
-    await f.close()
-  }
-})
-
+    try {
+      await f.construct('abandoned-restart')
+      await f.preparer.authorizeSubmission('abandoned-restart')
+      const original = (await f.preparer.readOperation('abandoned-restart'))!
+      const paymentIndex = original.members.findIndex(
+        member => member.transactionSet?.role === 'payment',
+      )
+      const firstIndex = original.members.findIndex(
+        member => Transaction.from(member.signed!.rawTransaction).nonce === 0,
+      )
+      const account = original.members[paymentIndex]!.source.address
+      await f.preparer.recordObservation(
+        'abandoned-restart',
+        firstIndex,
+        { state: 'missing' },
+        { blockHash, blockNumber: 5, nonce: 1, balanceWei: '1000000' },
+      )
+      const write = f.journal.recordObservation.bind(f.journal)
+      const interruption =
+        cut === 'journal'
+          ? jest
+              .spyOn(f.journal, 'recordObservation')
+              .mockImplementation(async (...args) => {
+                const committed = await write(...args)
+                if (args[1].state === 'abandoned' && committed)
+                  throw new Error('closed after durable abandonment')
+                return committed
+              })
+          : jest
+              .spyOn(f.journal, 'markTransactionSetInventoryApplied')
+              .mockRejectedValueOnce(new Error('closed after inventory write'))
+      const warning = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined)
+      await abandonTakenMembers({
+        authority: f.preparer,
+        provider: evidenceProvider as unknown as Provider,
+        operationId: 'abandoned-restart',
+      })
+      interruption.mockRestore()
+      warning.mockRestore()
+      const interrupted = (await f.preparer.readOperation('abandoned-restart'))!
+      expect(interrupted.members[paymentIndex]!.observation.state).toBe(
+        'abandoned',
+      )
+      expect(
+        interrupted.members[paymentIndex]!.transactionSet!.inventoryApplied,
+      ).not.toBe(true)
+      await f.close()
+      f = await fixture(location, chain, false, 1n, undefined, 1)
+      chain.provider.getTransactionCount.mockImplementation(async () => 1)
+      chain.provider.getBalance.mockImplementation(async () => 1000000n)
+      const atOpen = (await f.preparer.readOperation('abandoned-restart'))!
+      // Opening restores claims only: projection is an explicit recovery mutation.
+      expect(
+        atOpen.members[paymentIndex]!.transactionSet!.inventoryApplied,
+      ).not.toBe(true)
+      const selectedAtOpen = f.preparer.undecidedSupersededOperations()
+      if (newerNonce) {
+        const known = f.coins.all().find(coin => coin.account === account)!
+        await f.coins.put({
+          account,
+          nonce: 2,
+          privateKey: known.privateKey,
+          origin: known.origin,
+          valueWei: 765432n,
+          listedInBlock: 12,
+        })
+      }
+      const broadcasts = [...chain.raws]
+      await f.submission.reconcileAuthorized()
+      await f.submission.reconcileAuthorized()
+      const recovered = (await f.preparer.readOperation('abandoned-restart'))!
+      expect(
+        recovered.members[paymentIndex]!.transactionSet!.inventoryApplied,
+      ).toBe(true)
+      expect(selectedAtOpen).toContain('abandoned-restart')
+      expect(recovered.members[paymentIndex]!.signed).toEqual(
+        original.members[paymentIndex]!.signed,
+      )
+      expect(f.preparer.isSourceReserved(account)).toBe(false)
+      expect(
+        f.coins
+          .liveUnspent()
+          .some(
+            coin =>
+              coin.account === account &&
+              coin.nonce === (newerNonce ? 2 : 1) &&
+              coin.valueWei === (newerNonce ? 765432n : 1000000n),
+          ),
+      ).toBe(true)
+      if (newerNonce)
+        expect(
+          f.coins
+            .liveUnspent()
+            .some(coin => coin.account === account && coin.nonce === 1),
+        ).toBe(false)
+      expect(transactionSetFinancialCompletionReceipt(recovered)).toBeDefined()
+      expect(f.preparer.undecidedSupersededOperations()).not.toContain(
+        'abandoned-restart',
+      )
+      expect(chain.raws).toEqual(broadcasts)
+      const inventory = structuredClone(f.coins.all())
+      await f.submission.reconcileAuthorized()
+      expect(f.coins.all()).toEqual(inventory)
+    } finally {
+      await f.close()
+    }
+  },
+)
 
 /** Baseline ACTIVE data, with genuine replay exposure before the old erroneous classification.
  * The node fixture is narrow; the separate Anvil regression proves the reachable financial path. */
 async function exposedAbandonedOwnMove(
   f: Awaited<ReturnType<typeof fixture>>,
   chain: ReturnType<typeof node>,
-  id = 'recover-own'
+  id = 'recover-own',
 ) {
   chain.automine(false)
   await f.construct(id)
@@ -1124,7 +1360,7 @@ async function exposedAbandonedOwnMove(
   await f.lifecycle.replay(id, { payments: true })
   const original = (await f.preparer.readOperation(id))!
   const index = original.members.findIndex(
-    (member) => member.transactionSet?.role === 'change'
+    member => member.transactionSet?.role === 'change',
   )
   expect(index).toBeGreaterThanOrEqual(0)
   const member = original.members[index]!
@@ -1134,7 +1370,7 @@ async function exposedAbandonedOwnMove(
     index,
     { state: 'abandoned', blockNumber: 5 },
     { blockHash, blockNumber: 10, nonce: 0, balanceWei: '1000000' },
-    member
+    member,
   )
   return {
     index,
@@ -1145,7 +1381,7 @@ async function exposedAbandonedOwnMove(
 
 test.each(['pending', 'inclusion'] as const)(
   'active exposed own-move restoration rejects a stale snapshot after %s',
-  async (transition) => {
+  async transition => {
     const chain = node(),
       f = await fixture(location, chain)
     try {
@@ -1153,7 +1389,7 @@ test.each(['pending', 'inclusion'] as const)(
       const raw = member.signed!.rawTransaction
       const capture = f.journal.beginCapture(
         f.preparer.getOperation('recover-own')!.operationId,
-        index
+        index,
       )
       const fresh =
         transition === 'pending'
@@ -1177,13 +1413,13 @@ test.each(['pending', 'inclusion'] as const)(
             balanceWei: '1000000',
           },
           undefined,
-          member
-        )
+          member,
+        ),
       ).toBe(true)
       // Even a capture obtained AFTER inclusion must not turn stale abandoned RPC into pending.
       const later = f.journal.beginCapture(
         f.preparer.getOperation('recover-own')!.operationId,
-        index
+        index,
       )
       expect(
         await f.journal.recordObservation(
@@ -1191,21 +1427,21 @@ test.each(['pending', 'inclusion'] as const)(
           { state: 'pending' },
           { blockHash, blockNumber: 10, nonce: 0, balanceWei: '1000000' },
           undefined,
-          member
-        )
+          member,
+        ),
       ).toBe(false)
       expect(
         (await f.preparer.readOperation('recover-own'))!.members[index]!
-          .observation
+          .observation,
       ).toEqual(fresh)
       expect(
         (await f.preparer.readOperation('recover-own'))!.members[index]!.signed!
-          .rawTransaction
+          .rawTransaction,
       ).toBe(raw)
     } finally {
       await f.close()
     }
-  }
+  },
 )
 
 test('unavailable or unbound observations do not restore or release exposed abandoned own bytes', async () => {
@@ -1228,18 +1464,18 @@ test('unavailable or unbound observations do not restore or release exposed aban
           observation,
           account,
           undefined,
-          expected
-        )
+          expected,
+        ),
       ).toBe(false)
     }
     expect(
-      (await f.preparer.readOperation('recover-own'))!.members[index]
+      (await f.preparer.readOperation('recover-own'))!.members[index],
     ).toEqual(member)
     expect(
       f.journal.canSelect(
         member.source.address,
-        Transaction.from(member.unsignedTransaction).nonce
-      )
+        Transaction.from(member.unsignedTransaction).nonce,
+      ),
     ).toBe(false)
     expect(f.preparer.isSourceReserved(member.source.address)).toBe(true)
   } finally {
@@ -1253,18 +1489,18 @@ test('reopen recovers the original reservation after restoring the journal but i
   try {
     const { index, member } = await exposedAbandonedOwnMove(f, chain)
     const bytes = (await f.preparer.readOperation('recover-own'))!.members.map(
-      (member) => member.signed!.rawTransaction
+      member => member.signed!.rawTransaction,
     )
     const checkpoint = jest
       .spyOn(f.coins, 'checkpointTransactionSetReservations')
       .mockRejectedValueOnce(new Error('interrupted restored inventory'))
     await expect(
-      f.lifecycle.observe('recover-own', chain.provider as unknown as Provider)
+      f.lifecycle.observe('recover-own', chain.provider as unknown as Provider),
     ).rejects.toThrow('interrupted restored inventory')
     checkpoint.mockRestore()
     expect(
       (await f.preparer.readOperation('recover-own'))!.members[index]!
-        .observation.state
+        .observation.state,
     ).toBe('pending')
     await f.close()
     f = await fixture(location, chain)
@@ -1272,17 +1508,17 @@ test('reopen recovers the original reservation after restoring the journal but i
     expect(
       f.journal.canSelect(
         member.source.address,
-        Transaction.from(member.unsignedTransaction).nonce
-      )
+        Transaction.from(member.unsignedTransaction).nonce,
+      ),
     ).toBe(false)
     expect(
       (await f.preparer.readOperation('recover-own'))!.members.map(
-        (member) => member.signed!.rawTransaction
-      )
+        member => member.signed!.rawTransaction,
+      ),
     ).toEqual(bytes)
     await f.lifecycle.observe(
       'recover-own',
-      chain.provider as unknown as Provider
+      chain.provider as unknown as Provider,
     )
     const other = await f.preparer.constructTransactionSet({
       operationId: 'disjoint-restart',
@@ -1292,8 +1528,8 @@ test('reopen recovers the original reservation after restoring the journal but i
     })
     expect(
       other.bundle.every(
-        (tx) => tx.sourceAccount === key(2).address.toLowerCase()
-      )
+        tx => tx.sourceAccount === key(2).address.toLowerCase(),
+      ),
     ).toBe(true)
   } finally {
     await f.close()
@@ -1306,9 +1542,8 @@ test('prospective completion and archive reject exposed abandoned own moves with
     transactionSetFinanciallyComplete,
     transactionSetCancellationReceipt,
   } = await import('./evm-operation-completion')
-  const { evmNativeOperationDigest } = await import(
-    './storage/evm-native-operation-journal'
-  )
+  const { evmNativeOperationDigest } =
+    await import('./storage/evm-native-operation-journal')
   const chain = node(),
     f = await fixture(location, chain)
   try {
@@ -1323,10 +1558,10 @@ test('prospective completion and archive reject exposed abandoned own moves with
         sync: 'not-required',
         delivery: 'not-required',
         dependencies: 'complete',
-      })
+      }),
     ).rejects.toThrow()
     await expect(f.preparer.releaseUnexposed('recover-own')).resolves.toBe(
-      false
+      false,
     )
     await expect(f.journal.cancelUnsigned(row.operationId)).rejects.toThrow()
     const prepared = await f.preparer.constructTransactionSet({
@@ -1339,14 +1574,14 @@ test('prospective completion and archive reject exposed abandoned own moves with
     const cancelled = (await f.preparer.readOperation(prepared.operationId))!
     expect(cancelled.cancelled).toBe(true)
     expect(
-      cancelled.members.every((member) => !member.signed && !member.exposed)
+      cancelled.members.every(member => !member.signed && !member.exposed),
     ).toBe(true)
     expect(transactionSetCancellationReceipt(cancelled)).toBeDefined()
     await expect(
       f.lifecycle.observe(
         prepared.operationId,
-        chain.provider as unknown as Provider
-      )
+        chain.provider as unknown as Provider,
+      ),
     ).rejects.toThrow('Unknown active transaction set')
   } finally {
     await f.close()
@@ -1366,7 +1601,7 @@ test('retains a newer active native reservation when restoring a baseline expose
     chain.mine(original.members[0]!.signed!.rawTransaction)
     await f.lifecycle.observe(
       'baseline-conflict',
-      chain.provider as unknown as Provider
+      chain.provider as unknown as Provider,
     )
     for (let index = 1; index < original.members.length; index++) {
       const member = (await f.preparer.readOperation('baseline-conflict'))!
@@ -1376,7 +1611,7 @@ test('retains a newer active native reservation when restoring a baseline expose
         index,
         { state: 'abandoned', blockNumber: 5 },
         { blockHash, blockNumber: 10, nonce: 1, balanceWei: '0' },
-        member
+        member,
       )
     }
     const old = (await f.preparer.readOperation('baseline-conflict'))!,
@@ -1409,7 +1644,7 @@ test('retains a newer active native reservation when restoring a baseline expose
           },
         ],
       },
-      [await key(1).signTransaction(unsigned)]
+      [await key(1).signTransaction(unsigned)],
     )
     oldSelection.mockRestore()
     await expect(
@@ -1418,12 +1653,12 @@ test('retains a newer active native reservation when restoring a baseline expose
         1,
         { state: 'pending' },
         { blockHash, blockNumber: 11, nonce: 1, balanceWei: '1000000' },
-        own
-      )
+        own,
+      ),
     ).rejects.toThrow()
     expect(await f.journal.readOperation(newer.operationId)).toEqual(newer)
     expect(
-      (await f.preparer.readOperation('baseline-conflict'))!.members[1]
+      (await f.preparer.readOperation('baseline-conflict'))!.members[1],
     ).toEqual(own)
   } finally {
     await f.close()
@@ -1431,12 +1666,10 @@ test('retains a newer active native reservation when restoring a baseline expose
 })
 
 test('immutable baseline archives containing exposed abandoned own moves remain readable', async () => {
-  const { transactionSetFinancialCompletionReceipt } = await import(
-    './evm-operation-completion'
-  )
-  const { evmNativeOperationDigest } = await import(
-    './storage/evm-native-operation-journal'
-  )
+  const { transactionSetFinancialCompletionReceipt } =
+    await import('./evm-operation-completion')
+  const { evmNativeOperationDigest } =
+    await import('./storage/evm-native-operation-journal')
   const chain = node()
   let f = await fixture(location, chain)
   try {
@@ -1452,7 +1685,7 @@ test('immutable baseline archives containing exposed abandoned own moves remain 
         index,
         { state: 'abandoned', blockNumber: 5 },
         { blockHash, blockNumber: 10, nonce: 0, balanceWei: '0' },
-        member
+        member,
       )
     }
     row = (await f.preparer.readOperation('old-archive'))!
@@ -1477,7 +1710,7 @@ test('immutable baseline archives containing exposed abandoned own moves remain 
     expect(f.preparer.getOperation('old-archive')).toBeUndefined()
     // Reading leaves archived evidence exact; automatic archived recovery is separately owned.
     expect(
-      (await f.journal.historyPage({ limit: 10 })).operations
+      (await f.journal.historyPage({ limit: 10 })).operations,
     ).toContainEqual(history)
   } finally {
     await f.close()
@@ -1488,11 +1721,11 @@ test('held recovery RPC neither blocks disjoint construction nor overwrites a co
   const chain = node(),
     f = await fixture(location, chain)
   let release!: () => void
-  const gate = new Promise<void>((resolve) => {
+  const gate = new Promise<void>(resolve => {
     release = resolve
   })
   let reached!: () => void
-  const paused = new Promise<void>((resolve) => {
+  const paused = new Promise<void>(resolve => {
     reached = resolve
   })
   try {
@@ -1511,7 +1744,7 @@ test('held recovery RPC neither blocks disjoint construction nor overwrites a co
       })
     const observing = f.lifecycle.observe(
       'recover-own',
-      chain.provider as unknown as Provider
+      chain.provider as unknown as Provider,
     )
     await paused
     await expect(
@@ -1520,7 +1753,7 @@ test('held recovery RPC neither blocks disjoint construction nor overwrites a co
         amountWei: 100000n,
         kdf: () => key(52).address,
         sourceAccounts: [member.source.address],
-      })
+      }),
     ).rejects.toThrow('Insufficient')
     const other = await f.preparer.constructTransactionSet({
       operationId: 'other-held-rpc',
@@ -1530,13 +1763,13 @@ test('held recovery RPC neither blocks disjoint construction nor overwrites a co
     })
     expect(
       other.bundle.every(
-        (tx) => tx.sourceAccount === key(2).address.toLowerCase()
-      )
+        tx => tx.sourceAccount === key(2).address.toLowerCase(),
+      ),
     ).toBe(true)
     chain.mine(member.signed!.rawTransaction)
     await f.lifecycle.observe(
       'recover-own',
-      chain.provider as unknown as Provider
+      chain.provider as unknown as Provider,
     )
     const included = (await f.preparer.readOperation('recover-own'))!.members[
       index
@@ -1546,7 +1779,7 @@ test('held recovery RPC neither blocks disjoint construction nor overwrites a co
     await observing
     held.mockRestore()
     expect(
-      (await f.preparer.readOperation('recover-own'))!.members[index]
+      (await f.preparer.readOperation('recover-own'))!.members[index],
     ).toEqual(included)
   } finally {
     release()
@@ -1557,7 +1790,7 @@ test('held recovery RPC neither blocks disjoint construction nor overwrites a co
 async function settleOtherMembers(
   f: Awaited<ReturnType<typeof fixture>>,
   id: string,
-  except: number
+  except: number,
 ) {
   const row = (await f.preparer.readOperation(id))!
   for (const [index, member] of row.members.entries())
@@ -1578,7 +1811,7 @@ async function settleOtherMembers(
           blockNumber: 10,
           nonce: Transaction.from(member.unsignedTransaction).nonce + 1,
           balanceWei: '1000000',
-        }
+        },
       )
 }
 
@@ -1587,16 +1820,15 @@ test('old active own moves remain pending in legacy send and member status while
     createLegacyTransactionSetPayments,
     LegacyTransactionSetPendingError,
   } = await import('./chain/evm-legacy-transaction-set')
-  const { summarizeEvmNativeOperation } = await import(
-    './chain/evm-native-operation-status'
-  )
+  const { summarizeEvmNativeOperation } =
+    await import('./chain/evm-native-operation-status')
   const chain = node(),
     f = await fixture(location, chain)
   try {
     const { index } = await exposedAbandonedOwnMove(
       f,
       chain,
-      'legacy-recover-own'
+      'legacy-recover-own',
     )
     await settleOtherMembers(f, 'legacy-recover-own', index)
     const row = (await f.preparer.readOperation('legacy-recover-own'))!
@@ -1604,21 +1836,21 @@ test('old active own moves remain pending in legacy send and member status while
     expect(summary.members[index]!.state).toBe('pending')
     expect(summary.payment).toBe('included')
     chain.provider.getTransactionReceipt.mockRejectedValue(
-      new Error('receipt RPC unavailable')
+      new Error('receipt RPC unavailable'),
     )
     const legacy = createLegacyTransactionSetPayments({
       preparer: f.preparer,
       sendTransaction: f.submission.sendTransaction,
       refresh: async () => undefined,
       operations: () => f.journal.list(),
-      readOperation: (id) => f.journal.readOperation(id),
+      readOperation: id => f.journal.readOperation(id),
     })
     await expect(
-      legacy.resumeLegacySend(row.operationId)
+      legacy.resumeLegacySend(row.operationId),
     ).rejects.toBeInstanceOf(LegacyTransactionSetPendingError)
     expect(
       (await f.preparer.readOperation('legacy-recover-own'))!.members[index]!
-        .signed
+        .signed,
     ).toEqual(row.members[index]!.signed)
   } finally {
     await f.close()

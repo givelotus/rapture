@@ -46,17 +46,20 @@ export interface SolanaSpendPosition {
 
 export type SolanaSigningReference =
   | { kind: 'primary' }
-  | { kind: 'received'; descriptor: {
-    chainIdentifier: string
-    asset: SolanaPaymentAsset
-    recipientSpendPoint: string
-    ephemeralPoint: string
-    cryptoOperationId32: string
-    derivationContext32: string
-    memberIndex: number
-    recipientAmount: string
-    publicKey: string
-  } }
+  | {
+      kind: 'received'
+      descriptor: {
+        chainIdentifier: string
+        asset: SolanaPaymentAsset
+        recipientSpendPoint: string
+        ephemeralPoint: string
+        cryptoOperationId32: string
+        derivationContext32: string
+        memberIndex: number
+        recipientAmount: string
+        publicKey: string
+      }
+    }
 
 export interface SolanaPaymentReviewEvidence {
   /** Unreserved immutable proposal; prepare claims these exact sources or fails. */
@@ -160,5 +163,10 @@ export interface SolanaPaymentSnapshot {
  * commit before resolving; failed writes must leave the previous snapshot intact. */
 export interface SolanaPaymentPersistence {
   read(): Promise<unknown | undefined>
-  update<T>(mutate: (previous: unknown | undefined) => { value: SolanaPaymentSnapshot; result: T }): Promise<T>
+  update<T>(
+    mutate: (previous: unknown | undefined) => {
+      value: SolanaPaymentSnapshot
+      result: T
+    },
+  ): Promise<T>
 }

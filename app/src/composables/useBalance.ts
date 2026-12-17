@@ -337,7 +337,7 @@ async function fetchBalance(
           String(err) +
           (err instanceof Error ? ' ' + err.message : '') +
           (typeof err === 'object' && err !== null && 'info' in err
-            ? ' ' + JSON.stringify((err as any).info)
+            ? ' ' + JSON.stringify((err as { info?: unknown }).info)
             : '')
         const isTransientRpc =
           (typeof isChainUnreachableError === 'function' &&

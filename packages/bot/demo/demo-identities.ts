@@ -15,7 +15,10 @@ import { dirname, join } from 'path'
 import { provisionBotProfile } from '@frank/bot-framework/bot-profile-admission'
 import { deriveDomainRoot } from '@frank/domain-roots'
 import { bip32MasterFromDomainRoot } from '@frank/wallet/bip32-domain-root'
-import { MONAD_IDENTITY_DERIVATION_PATH, MonadIdentity } from '@frank/wallet/evm-identity'
+import {
+  MONAD_IDENTITY_DERIVATION_PATH,
+  MonadIdentity,
+} from '@frank/wallet/evm-identity'
 
 import { CuratedEntry } from '../print-curated-defaults'
 import { BOT_PROFILES } from '../bot-directory'
@@ -33,24 +36,35 @@ export interface BotIdentities {
 
 function writeIdentityFile(path: string, identity: MonadIdentity): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  writeFileSync(path, JSON.stringify({ privateKeyHex: identity.toPrivateKeyHex() }, null, 2), { mode: 0o600 })
+  writeFileSync(
+    path,
+    JSON.stringify({ privateKeyHex: identity.toPrivateKeyHex() }, null, 2),
+    { mode: 0o600 },
+  )
 }
 
 /** The address of the profile's EVM main account, derived the way the wallet derives it
  * (`domainRootWalletMaterial`): the bot host funds it and every reply's stamp is paid from it. */
 export function mainAccountAddress(profileDir: string): string {
   const accountRoot = Uint8Array.from(
-    Buffer.from(readFileSync(join(profileDir, 'account-root.hex'), 'utf8').trim(), 'hex'),
+    Buffer.from(
+      readFileSync(join(profileDir, 'account-root.hex'), 'utf8').trim(),
+      'hex',
+    ),
   )
   try {
     const evm = deriveDomainRoot(accountRoot, 'evm-wallet')
-    return bip32MasterFromDomainRoot(evm, 'evm-wallet').derivePath(MONAD_IDENTITY_DERIVATION_PATH).address
+    return bip32MasterFromDomainRoot(evm, 'evm-wallet').derivePath(
+      MONAD_IDENTITY_DERIVATION_PATH,
+    ).address
   } finally {
     accountRoot.fill(0)
   }
 }
 
-export async function prepareBotIdentities(config: DemoConfig): Promise<BotIdentities> {
+export async function prepareBotIdentities(
+  config: DemoConfig,
+): Promise<BotIdentities> {
   const addresses: Record<string, string> = {}
   const mainAccounts: Record<string, string> = {}
   const hostStateDir = config.botProcess.hostStateDir
@@ -78,7 +92,9 @@ export async function prepareBotIdentities(config: DemoConfig): Promise<BotIdent
     mainAccounts[bot.name] = mainAccountAddress(profileDir)
   }
   const curated = BOT_PROFILES.flatMap(spec =>
-    addresses[spec.key] ? [{ address: addresses[spec.key], name: spec.name }] : [],
+    addresses[spec.key]
+      ? [{ address: addresses[spec.key], name: spec.name }]
+      : [],
   )
   return { addresses, mainAccounts, curated }
 }

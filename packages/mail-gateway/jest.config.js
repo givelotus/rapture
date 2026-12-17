@@ -1,4 +1,3 @@
-/* eslint-env node */
 module.exports = {
   testEnvironment: 'node',
   testTimeout: 30000,
@@ -6,7 +5,8 @@ module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   moduleNameMapper: {
     '^@frank/group-messaging/(.*)$': '<rootDir>/../group-messaging/$1',
-    '^@frank/directory-admission$': '<rootDir>/../directory-admission/src/index.ts',
+    '^@frank/directory-admission$':
+      '<rootDir>/../directory-admission/src/index.ts',
     '^@frank/domain-roots$': '<rootDir>/../domain-roots/src/index.ts',
     '^@frank/crypto-box/(.*)$': '<rootDir>/../crypto-box/src/$1',
     '^@frank/crypto-box$': '<rootDir>/../crypto-box/src/index.ts',
@@ -27,4 +27,4 @@ module.exports = {
   },
   transformIgnorePatterns: ['/node_modules/(?!kysely)/'],
   testPathIgnorePatterns: ['/node_modules/'],
-};
+}

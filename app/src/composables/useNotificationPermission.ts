@@ -1,8 +1,7 @@
 import { onMounted, onUnmounted, readonly, ref } from 'vue'
 
 export type BrowserNotificationPermission =
-  | NotificationPermission
-  | 'unsupported'
+  NotificationPermission | 'unsupported'
 
 export const NOTIFICATIONS_ENABLED_KEY = 'frank:notifications-enabled'
 export const NOTIFICATION_PROMPT_DISMISSED_KEY =
@@ -29,7 +28,10 @@ export function isExtensionNotificationContext(): boolean {
       return true
     }
   }
-  const g = globalThis as Record<string, any>
+  const g = globalThis as unknown as {
+    chrome?: { runtime?: { id?: string } }
+    browser?: { runtime?: { id?: string } }
+  }
   if (g?.chrome?.runtime?.id || g?.browser?.runtime?.id) {
     return true
   }

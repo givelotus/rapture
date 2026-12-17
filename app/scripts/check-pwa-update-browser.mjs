@@ -98,9 +98,9 @@ async function scenario(force) {
     console.log(JSON.stringify({ forceSkipWaiting: force, result }))
     if (!force) {
       await page.evaluate(async () =>
-        (
-          await navigator.serviceWorker.getRegistration()
-        ).waiting.postMessage({ type: 'SKIP_WAITING' }),
+        (await navigator.serviceWorker.getRegistration()).waiting.postMessage({
+          type: 'SKIP_WAITING',
+        }),
       )
       await page.waitForFunction(
         async () => !(await navigator.serviceWorker.getRegistration()).waiting,

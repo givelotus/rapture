@@ -28,10 +28,8 @@ jest.mock('../accounts/session', () => ({
   accountSession: { initialize: jest.fn(async () => undefined) },
 }))
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const createAppRouter = require('./index').default
 const { setStartupRestoration } = require('../boot/startup-state')
-/* eslint-enable @typescript-eslint/no-var-requires */
 
 let router: Router
 

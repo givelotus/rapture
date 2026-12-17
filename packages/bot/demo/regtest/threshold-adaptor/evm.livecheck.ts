@@ -31,7 +31,7 @@ async function main() {
     // Public local-solonet genesis faucet only; no external wallet or configurable private key.
     const faucet = new Wallet(
       '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
-      provider
+      provider,
     )
     if (
       faucet.address !== '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' ||
@@ -61,7 +61,7 @@ async function main() {
       throw new Error('proof accounts are not fresh')
     const faucetNonce = await provider.getTransactionCount(
       faucet.address,
-      'pending'
+      'pending',
     )
     for (let i = 0; i < 3; i++) {
       if (
@@ -69,17 +69,17 @@ async function main() {
           await provider.send('eth_getTransactionCount', [
             faucet.address,
             'latest',
-          ])
+          ]),
         ) !== faucetNonce ||
         Number(
           await provider.send('eth_getTransactionCount', [
             faucet.address,
             'pending',
-          ])
+          ]),
         ) !== faucetNonce
       )
         throw new Error('faucet nonce is busy')
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      await new Promise(resolve => setTimeout(resolve, 500))
     }
     if ((await provider.getBlock(height))?.hash !== hash)
       throw new Error('checkpoint changed before funding')
@@ -119,7 +119,7 @@ async function main() {
         recipient,
         value: built.transaction.value.toString(),
         nonce: 0,
-      })
+      }),
     )
     const yParity = recoveryBit(joint.publicKey, built.digest, signed.completed)
     if (yParity === null) throw new Error('signature parity failed')
@@ -175,13 +175,13 @@ async function main() {
       Buffer.from(parsed.unsignedHash.slice(2), 'hex'),
       Buffer.from(
         observed.signature.r.slice(2) + observed.signature.s.slice(2),
-        'hex'
-      )
+        'hex',
+      ),
     )
     if (
       (await provider.getTransactionCount(
         joint.address,
-        receipt.blockNumber
+        receipt.blockNumber,
       )) !== 1
     )
       throw new Error('joint nonce accounting mismatch')
@@ -223,8 +223,8 @@ async function main() {
           ...extraction,
         },
         null,
-        2
-      )
+        2,
+      ),
     )
     console.log(`PASS MON native acceptance: ${stateDir}/evidence.json`)
   } finally {
@@ -233,7 +233,7 @@ async function main() {
   }
 }
 if (require.main === module) {
-  void main().catch((error) => {
+  void main().catch(error => {
     console.error(error)
     process.exitCode = 1
   })

@@ -21,7 +21,7 @@ export const negotiationRecoveryStatus = readonly({
   get snapshot(): NegotiationRecoverySnapshot | null {
     // Reading the published ref subscribes Vue; the runtime rebuilds copied evidence.
     const published = status.value
-    return published === null ? null : inspectCurrent?.() ?? published
+    return published === null ? null : (inspectCurrent?.() ?? published)
   },
 })
 /** Pause between negotiation mailbox scans while no swap journal is open. */

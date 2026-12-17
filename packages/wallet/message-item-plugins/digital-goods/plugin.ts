@@ -32,7 +32,8 @@ export function initDigitalGoodsPlugin(
     hydrate(raw, context) {
       return {
         ...raw,
-        paidWei: raw.action === 'request' ? context.message.stampValueWei : undefined,
+        paidWei:
+          raw.action === 'request' ? context.message.stampValueWei : undefined,
       }
     },
     previewText(raw) {

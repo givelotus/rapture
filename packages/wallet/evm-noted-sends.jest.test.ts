@@ -10,7 +10,12 @@ const CHAIN_ID = 20143n
 const BURN = '0x000000000000000000000000000000000000dEaD'
 const signer = Wallet.createRandom()
 
-async function signed(to: string, value: bigint, nonce: number, chainId = CHAIN_ID) {
+async function signed(
+  to: string,
+  value: bigint,
+  nonce: number,
+  chainId = CHAIN_ID,
+) {
   return signer.signTransaction({
     type: 2,
     chainId,
@@ -26,7 +31,10 @@ async function signed(to: string, value: bigint, nonce: number, chainId = CHAIN_
 describe('EvmNotedSends', () => {
   it("names what each of a note's transactions was for, once, whatever note reports it", async () => {
     const store = new MemoryRecordStore<NotedSend>()
-    const noted = new EvmNotedSends(store, { chainId: CHAIN_ID, burnAddress: BURN })
+    const noted = new EvmNotedSends(store, {
+      chainId: CHAIN_ID,
+      burnAddress: BURN,
+    })
     const stamp = await signed('0x' + '11'.repeat(20), parseEther('0.03'), 0)
     const payment = await signed('0x' + '22'.repeat(20), parseEther('0.5'), 1)
     const burn = await signed(BURN, parseEther('0.01'), 2)
@@ -91,7 +99,9 @@ describe('EvmNotedSends', () => {
       [0, 1, 2].map(nonce => signed(recipient, parseEther('0.3'), nonce)),
     )
     const stamps = await Promise.all(
-      [3, 4].map(nonce => signed('0x' + '66'.repeat(20), parseEther('0.025'), nonce)),
+      [3, 4].map(nonce =>
+        signed('0x' + '66'.repeat(20), parseEther('0.025'), nonce),
+      ),
     )
     const groupWrite = await signer.signTransaction({
       type: 2,
@@ -108,7 +118,9 @@ describe('EvmNotedSends', () => {
     const memberNotes = [
       ...payments.map(rawTx => ({ transactions: [{ rawTx, operation }] })),
       ...stamps.map(rawTx => ({
-        transactions: [{ rawTx, operation: { ...operation, stage: `stamp-${messageId}` } }],
+        transactions: [
+          { rawTx, operation: { ...operation, stage: `stamp-${messageId}` } },
+        ],
       })),
       { transactions: [{ rawTx: groupWrite }] },
     ]
@@ -123,7 +135,11 @@ describe('EvmNotedSends', () => {
         burnAddress: BURN,
       })
       const record = (note: (typeof memberNotes)[number]) =>
-        noted.recordNote({ ...note, itemTransactions: new Set(), notedAtMs: 1000 })
+        noted.recordNote({
+          ...note,
+          itemTransactions: new Set(),
+          notedAtMs: 1000,
+        })
       if (order === 'message-first')
         await noted.recordNote({ ...messageNote, notedAtMs: 1000 })
       for (const note of memberNotes) await record(note)

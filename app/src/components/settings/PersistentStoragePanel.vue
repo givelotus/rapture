@@ -26,12 +26,12 @@
         status === 'granted'
           ? $t('persistentStorage.explainGranted')
           : status === 'unsupported'
-          ? $t('persistentStorage.explainUnsupported')
-          : status === 'not-granted'
-          ? $t('persistentStorage.explainNotGranted')
-          : $t(
-              'accountRecovery.browser_persistence_reduces_automatic_eviction_it_is',
-            )
+            ? $t('persistentStorage.explainUnsupported')
+            : status === 'not-granted'
+              ? $t('persistentStorage.explainNotGranted')
+              : $t(
+                  'accountRecovery.browser_persistence_reduces_automatic_eviction_it_is',
+                )
       }}
     </p>
 

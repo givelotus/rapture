@@ -464,7 +464,9 @@ export class StampBlockedError extends MonadStampError {
   constructor(blockingPayloadDigest: string, blockingReason?: string) {
     super(
       `This payment waits for an earlier message (${blockingPayloadDigest}) whose payment cannot finish by itself${
-        blockingReason === undefined ? '' : ` (the relay answers ${blockingReason})`
+        blockingReason === undefined
+          ? ''
+          : ` (the relay answers ${blockingReason})`
       }. The background resend keeps trying it; its coin is not released while its payment could still land.`,
     )
     this.name = 'StampBlockedError'
@@ -530,14 +532,12 @@ import {
 import {
   freezeCanonicalRequest,
   equalCanonicalRequests,
-  matchesRelayOrigin,
   submitCanonicalRequest,
   type CanonicalFetch,
   type CanonicalAcceptedBody,
   type CanonicalTerminalReason,
 } from '@frank/cashweb/relay/canonical-dm-transport'
-import type { Current, HistoricalEvidence } from '../directory-admission/src'
-import { openDirectMessage } from '@frank/cashweb/relay/canonical-dm'
+import type { Current } from '../directory-admission/src'
 import type { MonadCanonicalWalletHandle } from './evm-wallet-handle'
 import {
   isJournalPrepared,
@@ -547,11 +547,7 @@ import {
   type CanonicalPaymentObservation,
   type CanonicalPaymentObservations,
 } from './storage/stamp-attempt-journal'
-import {
-  assertMonadWalletBundleProvenance,
-  assertOrdinaryMonadPoolSelection,
-  runMonadPoolFinancialOperation,
-} from './storage/evm-wallet-bundle'
+import { assertMonadWalletBundleProvenance } from './storage/evm-wallet-bundle'
 
 export interface CanonicalWorkflowLink {
   readonly attemptRef: string
@@ -1053,7 +1049,6 @@ export class MonadCanonicalStampClient {
           .filter(a => !a.cleanupComplete)
           .flatMap(a => a.reservations.map(r => r.index)),
       ])
-      let baseNonce = 0
       let baseGasLimit = input.overrides?.gasLimit ?? 21_000n
       let baseChainId = BigInt(input.prepared.chainId)
       let baseMaxFeePerGas = input.overrides?.maxFeePerGas
@@ -1078,7 +1073,7 @@ export class MonadCanonicalStampClient {
           baseGasPrice =
             baseMaxFeePerGas !== undefined
               ? undefined
-              : feeData.gasPrice ?? undefined
+              : (feeData.gasPrice ?? undefined)
         } catch {
           // Fall back to sample signer if feeData query fails
         }
@@ -1101,7 +1096,6 @@ export class MonadCanonicalStampClient {
                 )
               ).unsignedSerialized,
             )
-            baseNonce = sampleQuote.nonce
             baseChainId = sampleQuote.chainId
             baseGasLimit = sampleQuote.gasLimit
             baseMaxFeePerGas = sampleQuote.maxFeePerGas ?? undefined
@@ -1110,7 +1104,7 @@ export class MonadCanonicalStampClient {
             baseGasPrice =
               baseMaxFeePerGas !== undefined
                 ? undefined
-                : sampleQuote.gasPrice ?? undefined
+                : (sampleQuote.gasPrice ?? undefined)
           } catch {
             // Keep default fees
           }

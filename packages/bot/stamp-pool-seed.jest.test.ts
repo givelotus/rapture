@@ -26,7 +26,6 @@ jest.mock('ethers', () => {
   return { ...actual, JsonRpcProvider: FakeProvider }
 })
 
-import { setUpFundedStampClient } from './qwen-bot-common'
 import {
   assertOwnedAndPrivate,
   loadOrCreatePoolMnemonic,
@@ -34,8 +33,6 @@ import {
   POOL_META_FILE,
   POOL_SEED_FILE,
 } from './stamp-pool-seed'
-
-const DUMMY_WALLET = { address: `0x${'22'.repeat(20)}`, privateKey: `0x${'11'.repeat(32)}` }
 
 describe('stamp pool seed persistence (#313)', () => {
   let dir: string
@@ -102,7 +99,10 @@ describe('stamp pool seed persistence (#313)', () => {
     const file = join(state, POOL_SEED_FILE)
     expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(statSync(state).mode & 0o777).toBe(0o700)
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, mnemonic })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      version: 1,
+      mnemonic,
+    })
     expect(loadOrCreatePoolMnemonic(state, 'test')).toBe(mnemonic)
   })
 
@@ -131,19 +131,32 @@ describe('stamp pool seed persistence (#313)', () => {
   it.each([
     ['garbage', 'not json'],
     ['wrong version', JSON.stringify({ version: 2, mnemonic: 'x' })],
-    ['invalid mnemonic', JSON.stringify({ version: 1, mnemonic: 'abandon abandon abandon' })],
-  ])('refuses a %s seed file instead of generating a new seed', (_n, content) => {
-    const file = join(dir, POOL_SEED_FILE)
-    writeFileSync(file, content, { mode: 0o600 })
-    expect(() => loadOrCreatePoolMnemonic(dir, 'test')).toThrow(/Refusing to continue/)
-    expect(readFileSync(file, 'utf8')).toBe(content) // untouched
-  })
+    [
+      'invalid mnemonic',
+      JSON.stringify({ version: 1, mnemonic: 'abandon abandon abandon' }),
+    ],
+  ])(
+    'refuses a %s seed file instead of generating a new seed',
+    (_n, content) => {
+      const file = join(dir, POOL_SEED_FILE)
+      writeFileSync(file, content, { mode: 0o600 })
+      expect(() => loadOrCreatePoolMnemonic(dir, 'test')).toThrow(
+        /Refusing to continue/,
+      )
+      expect(readFileSync(file, 'utf8')).toBe(content) // untouched
+    },
+  )
 
   it('refuses a symlinked seed file', () => {
     const real = join(dir, 'real.json')
-    writeFileSync(real, JSON.stringify({ version: 1, mnemonic: bip39.generateMnemonic() }))
+    writeFileSync(
+      real,
+      JSON.stringify({ version: 1, mnemonic: bip39.generateMnemonic() }),
+    )
     symlinkSync(real, join(dir, POOL_SEED_FILE))
-    expect(() => loadOrCreatePoolMnemonic(dir, 'test')).toThrow(/not a regular file/)
+    expect(() => loadOrCreatePoolMnemonic(dir, 'test')).toThrow(
+      /not a regular file/,
+    )
   })
 
   it('an existing bot (identity and state files, no seed yet) keeps working and gains a seed', async () => {
@@ -151,7 +164,9 @@ describe('stamp pool seed persistence (#313)', () => {
     writeFileSync(join(dir, 'other-state'), 'x')
     const address = await firstSubAccount(dir)
     expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/)
-    expect(readFileSync(join(dir, 'identity.json'), 'utf8')).toBe('{"privateKeyHex":"aa"}')
+    expect(readFileSync(join(dir, 'identity.json'), 'utf8')).toBe(
+      '{"privateKeyHex":"aa"}',
+    )
     expect(await firstSubAccount(dir)).toBe(address)
   })
 })
@@ -172,27 +187,39 @@ describe('stamp pool seed hardening (#313 review)', () => {
     it('refuses a file or directory owned by another user, and one writable by group or others', () => {
       const ok = { uid: 1000, mode: 0o100600 }
       expect(() => assertOwnedAndPrivate(ok, 1000, '/x', 'file')).not.toThrow()
-      expect(() => assertOwnedAndPrivate({ ...ok, uid: 0 }, 1000, '/x', 'file')).toThrow(
-        /owned by another user/,
-      )
-      expect(() => assertOwnedAndPrivate({ ...ok, uid: 4242 }, 1000, '/x', 'directory')).toThrow(
-        /directory \/x is owned by another user/,
-      )
-      expect(() => assertOwnedAndPrivate({ ...ok, mode: 0o100620 }, 1000, '/x', 'file')).toThrow(
-        /writable by group or others/,
-      )
       expect(() =>
-        assertOwnedAndPrivate({ ...ok, mode: 0o040777 }, 1000, '/x', 'directory'),
+        assertOwnedAndPrivate({ ...ok, uid: 0 }, 1000, '/x', 'file'),
+      ).toThrow(/owned by another user/)
+      expect(() =>
+        assertOwnedAndPrivate({ ...ok, uid: 4242 }, 1000, '/x', 'directory'),
+      ).toThrow(/directory \/x is owned by another user/)
+      expect(() =>
+        assertOwnedAndPrivate({ ...ok, mode: 0o100620 }, 1000, '/x', 'file'),
+      ).toThrow(/writable by group or others/)
+      expect(() =>
+        assertOwnedAndPrivate(
+          { ...ok, mode: 0o040777 },
+          1000,
+          '/x',
+          'directory',
+        ),
       ).toThrow(/writable by group or others/)
       // Readable by others is tightened elsewhere, not refused; no uids (Windows): owner check skipped.
       expect(() =>
-        assertOwnedAndPrivate({ uid: 1, mode: 0o100644 }, undefined, '/x', 'file'),
+        assertOwnedAndPrivate(
+          { uid: 1, mode: 0o100644 },
+          undefined,
+          '/x',
+          'file',
+        ),
       ).not.toThrow()
     })
 
     it('refuses a pre-existing state directory that belongs to someone else, planted seed and all', () => {
       const mnemonic = loadOrCreatePoolMnemonic(dir, 'test') // a "planted" but valid seed
-      jest.spyOn(process, 'getuid').mockReturnValue((process.getuid?.() ?? 0) + 1)
+      jest
+        .spyOn(process, 'getuid')
+        .mockReturnValue((process.getuid?.() ?? 0) + 1)
       let message = ''
       try {
         loadOrCreatePoolMnemonic(dir, 'test')
@@ -205,7 +232,9 @@ describe('stamp pool seed hardening (#313 review)', () => {
 
     it('refuses a pre-existing group/world-writable state directory', () => {
       chmodSync(dir, 0o777)
-      expect(() => loadOrCreatePoolMnemonic(dir, 'test')).toThrow(/writable by group or others/)
+      expect(() => loadOrCreatePoolMnemonic(dir, 'test')).toThrow(
+        /writable by group or others/,
+      )
       expect(existsSync(join(dir, POOL_SEED_FILE))).toBe(false)
     })
 
@@ -213,7 +242,9 @@ describe('stamp pool seed hardening (#313 review)', () => {
       const real = join(dir, 'real')
       mkdirSync(real, { mode: 0o700 })
       symlinkSync(real, join(dir, 'link'))
-      expect(() => loadOrCreatePoolMnemonic(join(dir, 'link'), 'test')).toThrow(/not a directory/)
+      expect(() => loadOrCreatePoolMnemonic(join(dir, 'link'), 'test')).toThrow(
+        /not a directory/,
+      )
     })
 
     it('tightens a directory it creates to 0700 even under a permissive umask', () => {
@@ -234,7 +265,9 @@ describe('stamp pool seed hardening (#313 review)', () => {
       first.pool.ensureSize(1)
       await first.close()
       expect(existsSync(join(dir, POOL_META_FILE))).toBe(true)
-      expect(readFileSync(join(dir, POOL_META_FILE), 'utf8')).not.toMatch(/mnemonic|abandon/)
+      expect(readFileSync(join(dir, POOL_META_FILE), 'utf8')).not.toMatch(
+        /mnemonic|abandon/,
+      )
       rmSync(join(dir, 'sub-account-pool'), { recursive: true })
       await expect(openPersistentStampPool(dir, 'test')).rejects.toThrow(
         /records directory .* is missing/,
@@ -259,7 +292,9 @@ describe('stamp pool seed hardening (#313 review)', () => {
       const first = await openPersistentStampPool(dir, 'test')
       await first.close()
       rmSync(join(dir, 'change-pool'), { recursive: true })
-      await expect(openPersistentStampPool(dir, 'test')).rejects.toThrow(/change-pool is missing/)
+      await expect(openPersistentStampPool(dir, 'test')).rejects.toThrow(
+        /change-pool is missing/,
+      )
     })
 
     it('a fresh directory, or one whose marker was deliberately deleted, starts normally', async () => {
@@ -294,7 +329,8 @@ describe('stamp pool seed hardening (#313 review)', () => {
         writeFileSync(f, '{"version":1,"mnemonic":"x"}', { mode: 0o600 })
       }
       const longAgo = new Date(Date.now() - 10 * 60 * 1000)
-      for (const f of [old, ...decoys.map(d => join(dir, d))]) utimesSync(f, longAgo, longAgo)
+      for (const f of [old, ...decoys.map(d => join(dir, d))])
+        utimesSync(f, longAgo, longAgo)
       writeFileSync(join(dir, 'identity.json'), '{}')
       loadOrCreatePoolMnemonic(dir, 'test')
       expect(existsSync(old)).toBe(false)

@@ -1767,6 +1767,7 @@ pub(crate) async fn handle_proxy_ws(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn proxy_ws_connection<S>(
     socket: WebSocket,
     upstream: tokio_tungstenite::WebSocketStream<S>,
@@ -4949,10 +4950,10 @@ mod tests {
                 let chunk = Bytes::from(vec![b'x'; CHUNK_BYTES]);
                 let suffix = Bytes::from_static(br#""}"#);
                 let chunks = std::iter::once(Ok::<_, std::convert::Infallible>(prefix))
-                    .chain(
-                        std::iter::repeat(Ok::<_, std::convert::Infallible>(chunk))
-                            .take(RESULT_BYTES / CHUNK_BYTES),
-                    )
+                    .chain(std::iter::repeat_n(
+                        Ok::<_, std::convert::Infallible>(chunk),
+                        RESULT_BYTES / CHUNK_BYTES,
+                    ))
                     .chain(std::iter::once(Ok::<_, std::convert::Infallible>(suffix)));
                 let mut response = axum::response::Response::new(boxed(Body::wrap_stream(
                     futures::stream::iter(chunks),

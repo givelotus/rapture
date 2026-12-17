@@ -388,7 +388,8 @@ export const rawFrFR = {
     },
   },
   gameFairness: {
-    offerNetworkUnavailable: "Demandez une nouvelle offre pour payer avec votre portefeuille actuel.",
+    offerNetworkUnavailable:
+      'Demandez une nouvelle offre pour payer avec votre portefeuille actuel.',
     diceRejected: 'Aucun lancer n’a été effectué.',
     diceRejectionReasons: {
       'roll-not-offered': 'Ce lancer n’a pas été proposé.',
@@ -923,7 +924,8 @@ export const rawFrFR = {
     receiveQrCode: 'Afficher le code QR de réception',
     switchNetworkAria: 'Changer de réseau du portefeuille',
     switchNetworkTooltip: 'Changer de réseau / chaîne',
-    faucetHint: 'Écrivez à Rapture Faucet dans Contacts pour recevoir des pièces de test gratuites.',
+    faucetHint:
+      'Écrivez à Rapture Faucet dans Contacts pour recevoir des pièces de test gratuites.',
     nativeCoin: 'Pièce native',
     splToken: 'Jeton SPL',
     tokenMint: 'Adresse de contrat (Mint)',

@@ -21,8 +21,7 @@ const t = (key: string) =>
   (key
     .split('.')
     .reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], enUS) as
-    | string
-    | undefined) ?? key
+    string | undefined) ?? key
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 const payment = (
   overrides: Partial<ContactPaymentInfo>,

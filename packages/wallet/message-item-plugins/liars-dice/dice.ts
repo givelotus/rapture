@@ -173,18 +173,14 @@ export function validateBid(
   nextBid: Bid,
   totalDiceInPlay: number,
 ): { valid: boolean; reason?: string } {
-  if (
-    !Number.isInteger(nextBid.face) ||
-    nextBid.face < 1 ||
-    nextBid.face > 6
-  ) {
-    return { valid: false, reason: 'Die face must be an integer between 1 and 6' }
+  if (!Number.isInteger(nextBid.face) || nextBid.face < 1 || nextBid.face > 6) {
+    return {
+      valid: false,
+      reason: 'Die face must be an integer between 1 and 6',
+    }
   }
 
-  if (
-    !Number.isInteger(nextBid.quantity) ||
-    nextBid.quantity < 1
-  ) {
+  if (!Number.isInteger(nextBid.quantity) || nextBid.quantity < 1) {
     return { valid: false, reason: 'Quantity must be at least 1' }
   }
 

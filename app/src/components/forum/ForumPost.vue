@@ -283,8 +283,7 @@ export default defineComponent({
     const forumStore = useForumStore()
     const contactStore = useContactStore()
     let profileStore:
-      | ReturnType<typeof useProfileStore>
-      | { profile: Record<string, unknown> }
+      ReturnType<typeof useProfileStore> | { profile: Record<string, unknown> }
     try {
       profileStore = useProfileStore()
     } catch {
@@ -297,8 +296,8 @@ export default defineComponent({
       getMessage: forumStore.getMessage,
       forumStore,
       isOwnPost: (digest?: string) =>
-        typeof (forumStore as any)?.isOwnPost === 'function'
-          ? (forumStore as any).isOwnPost(digest)
+        typeof forumStore?.isOwnPost === 'function'
+          ? forumStore.isOwnPost(digest)
           : false,
       topics,
       getContactProfile: contactStore.getContactProfile,
@@ -389,7 +388,7 @@ export default defineComponent({
     formatExactVoteWeight(value: string) {
       return formatRawAmount(activeChain, value)
     },
-    getAnnouncement(entry?: any) {
+    getAnnouncement(entry?: Parameters<typeof parseGameAnnouncement>[0]) {
       return parseGameAnnouncement(entry, this.message)
     },
     displayTitle(title?: string): string {
@@ -430,7 +429,12 @@ export default defineComponent({
     isAuthorMe(message?: MessageWithReplies): boolean {
       const msg = message ?? this.message
       if (!msg) return false
-      if ((msg as any).isOwn || (msg as any).isLocal || (msg as any).own) {
+      const msgFlags = msg as MessageWithReplies & {
+        isOwn?: boolean
+        isLocal?: boolean
+        own?: boolean
+      }
+      if (msgFlags.isOwn || msgFlags.isLocal || msgFlags.own) {
         return true
       }
       if (
@@ -449,7 +453,7 @@ export default defineComponent({
           typeof this.ownAddress === 'object' &&
           this.ownAddress !== null &&
           'value' in this.ownAddress
-            ? (this.ownAddress as any).value
+            ? (this.ownAddress as { value?: string }).value
             : this.ownAddress
         if (
           own &&
@@ -458,7 +462,9 @@ export default defineComponent({
         ) {
           return true
         }
-        const profileAddr = (this.myProfile?.profile as any)?.address
+        const profileAddr = (
+          this.myProfile?.profile as { address?: string } | undefined
+        )?.address
         if (
           profileAddr &&
           (sameCanonicalAddress(poster, profileAddr) ||
@@ -515,13 +521,15 @@ export default defineComponent({
     authorAddress(message?: MessageWithReplies): string {
       const msg = message ?? this.message
       if (this.isAuthorMe(msg)) {
-        const profileAddr = (this.myProfile?.profile as any)?.address
+        const profileAddr = (
+          this.myProfile?.profile as { address?: string } | undefined
+        )?.address
         if (profileAddr) return profileAddr
         const own =
           typeof this.ownAddress === 'object' &&
           this.ownAddress !== null &&
           'value' in this.ownAddress
-            ? (this.ownAddress as any).value
+            ? (this.ownAddress as { value?: string }).value
             : this.ownAddress
         return own || msg?.poster || ''
       }
@@ -750,7 +758,9 @@ export default defineComponent({
   border: 1px solid var(--q-color-border, rgba(0, 0, 0, 0.08));
   background: var(--q-card-bg, #ffffff);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  transition: transform 0.15s ease, box-shadow 0.15s ease,
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
     border-color 0.15s ease;
   overflow: hidden;
 
@@ -785,7 +795,9 @@ body.body--dark .forum-vote-pill {
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.05);
   color: inherit;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
   &:hover:not(:disabled) {
     background: rgba(0, 0, 0, 0.1);
   }
@@ -800,7 +812,10 @@ body.body--dark .forum-action-pill {
 
 .vote-btn {
   opacity: 0.7;
-  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
   &:hover:not(:disabled) {
     opacity: 1;
   }

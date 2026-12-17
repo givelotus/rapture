@@ -32,7 +32,11 @@ import { InMemoryNativeTransactionAttemptStore } from '@frank/wallet/chain/chain
 import { InMemoryEcashOperationStore } from '@frank/wallet/ecash-operation-store'
 import { EcashWallet } from '@frank/wallet/ecash-wallet'
 
-import { ECASH_REGTEST_CHAIN, startEcashRegtest, type EcashRegtest } from './ecash-regtest'
+import {
+  ECASH_REGTEST_CHAIN,
+  startEcashRegtest,
+  type EcashRegtest,
+} from './ecash-regtest'
 import { sleep } from './regtest-chain'
 
 const CHAIN = ECASH_REGTEST_CHAIN
@@ -43,7 +47,9 @@ interface VerboseTx {
   vout: Array<{ n: number; value: number; scriptPubKey: { hex: string } }>
 }
 
-export async function ecashSharedSeedCheck(xec: EcashRegtest): Promise<string[]> {
+export async function ecashSharedSeedCheck(
+  xec: EcashRegtest,
+): Promise<string[]> {
   const steps: string[] = []
   const step = (line: string) => {
     steps.push(line)
@@ -67,7 +73,10 @@ export async function ecashSharedSeedCheck(xec: EcashRegtest): Promise<string[]>
         for (const raw of raws) await chronik.broadcastTx(raw)
       },
     })
-  const waitFor = async <T>(label: string, read: () => Promise<T | undefined>): Promise<T> => {
+  const waitFor = async <T>(
+    label: string,
+    read: () => Promise<T | undefined>,
+  ): Promise<T> => {
     let last: unknown
     for (let i = 0; i < 100; i++) {
       const value = await read().catch(error => {
@@ -77,43 +86,72 @@ export async function ecashSharedSeedCheck(xec: EcashRegtest): Promise<string[]>
       if (value !== undefined) return value
       await sleep(100)
     }
-    throw new Error(`timed out waiting for ${label}${last ? `: ${String(last)}` : ''}`)
+    throw new Error(
+      `timed out waiting for ${label}${last ? `: ${String(last)}` : ''}`,
+    )
   }
   const balanceOf = (wallet: EcashWallet, expected: bigint, label: string) =>
     waitFor(label, async () => {
       const balance = await wallet.getBalance()
       return balance === expected ? balance : undefined
     }).catch(async error => {
-      throw new Error(`${error.message} (expected ${expected}, saw ${await wallet.getBalance()})`)
+      throw new Error(
+        `${error.message} (expected ${expected}, saw ${await wallet.getBalance()})`,
+      )
     })
-  const inMempool = async (txid: string) => (await xec.rpc<string[]>('getrawmempool')).includes(txid)
+  const inMempool = async (txid: string) =>
+    (await xec.rpc<string[]>('getrawmempool')).includes(txid)
 
   const root = new Uint8Array(randomBytes(32))
   const device1 = await open(root)
   const device2 = await open(root)
-  const payee = (await (await open(new Uint8Array(randomBytes(32)))).getReceiveAddress()).raw
+  const payee = (
+    await (await open(new Uint8Array(randomBytes(32)))).getReceiveAddress()
+  ).raw
   const payeeScript = Address.fromCashAddress(payee).toScript().toHex()
 
   let expected = FUNDING
   /** Change scripts of every payment so far, in order: no device may reuse one. */
   const changeScripts: string[] = []
   /** Pays the payee; `mine: false` leaves the payment in the mempool. */
-  const pay = async (wallet: EcashWallet, value: bigint, label: string, mine = true) => {
+  const pay = async (
+    wallet: EcashWallet,
+    value: bigint,
+    label: string,
+    mine = true,
+  ) => {
     const operationId = `shared-seed:${randomBytes(16).toString('hex')}`
-    const operation = await wallet.prepareNativeOperation({ operationId, recipient: { raw: payee }, value })
+    const operation = await wallet.prepareNativeOperation({
+      operationId,
+      recipient: { raw: payee },
+      value,
+    })
     const sent = await wallet.submitNativeOperation(operationId)
     // Read while it is in the mempool: the node keeps no txindex.
     const tx = await waitFor(`${label} in the mempool`, () =>
       xec.rpc<VerboseTx>('getrawtransaction', [sent.txHash, true]),
     )
-    const change = tx.vout.filter(output => output.scriptPubKey.hex !== payeeScript)
+    const change = tx.vout.filter(
+      output => output.scriptPubKey.hex !== payeeScript,
+    )
     assert.equal(change.length, 1, `${label}: one change output`)
-    assert.ok(!changeScripts.includes(change[0].scriptPubKey.hex), `${label}: change goes to a fresh address`)
+    assert.ok(
+      !changeScripts.includes(change[0].scriptPubKey.hex),
+      `${label}: change goes to a fresh address`,
+    )
     changeScripts.push(change[0].scriptPubKey.hex)
-    assert.equal(operation.inputs.length, 1, `${label}: spends the single coin the account holds`)
+    assert.equal(
+      operation.inputs.length,
+      1,
+      `${label}: spends the single coin the account holds`,
+    )
     expected -= value + BigInt(operation.fee)
     if (mine) await xec.mine(1)
-    return { operation, txid: sent.txHash, changeScript: change[0].scriptPubKey.hex }
+    return {
+      operation,
+      txid: sent.txHash,
+      changeScript: change[0].scriptPubKey.hex,
+    }
   }
 
   // 1. Device 1 is funded and pays three times, each spending the previous change.
@@ -124,12 +162,16 @@ export async function ecashSharedSeedCheck(xec: EcashRegtest): Promise<string[]>
   await pay(device1, 100_000n, 'device 1 payment 2')
   await balanceOf(device1, expected, 'device 1 after payment 2')
   const third = await pay(device1, 100_000n, 'device 1 payment 3', false)
-  step(`device 1 paid three times; the account's ${expected} sats sit on its third change address`)
+  step(
+    `device 1 paid three times; the account's ${expected} sats sit on its third change address`,
+  )
 
   // 2. Device 2 opened before any of that and never allocated those change addresses.
   await balanceOf(device2, expected, 'device 2 balance from the same seed')
   assert.ok(await inMempool(third.txid), 'device 1 change is still unconfirmed')
-  step(`device 2 of the same seed (separate operation store) sees the full ${expected} sats from unconfirmed change`)
+  step(
+    `device 2 of the same seed (separate operation store) sees the full ${expected} sats from unconfirmed change`,
+  )
   await xec.mine(1)
 
   // 3. Device 2 spends that change twice over; its second change lands on 1/4.
@@ -137,12 +179,19 @@ export async function ecashSharedSeedCheck(xec: EcashRegtest): Promise<string[]>
   await balanceOf(device2, expected, 'device 2 after payment 1')
   const fourth = await pay(device2, 50_000n, 'device 2 payment 2', false)
   await balanceOf(device2, expected, 'device 2 after payment 2')
-  step(`device 2 spent device 1's change, then its own; each change on a fresh address`)
+  step(
+    `device 2 spent device 1's change, then its own; each change on a fresh address`,
+  )
 
   // 4. Device 1, still running, has allocated change only up to 1/3: 1/4 needs discovery.
   await balanceOf(device1, expected, 'device 1 sees device 2 change')
-  assert.ok(await inMempool(fourth.txid), 'device 2 change is still unconfirmed')
-  step(`device 1 sees device 2's unconfirmed change beyond its own change index: both report ${expected} sats`)
+  assert.ok(
+    await inMempool(fourth.txid),
+    'device 2 change is still unconfirmed',
+  )
+  step(
+    `device 1 sees device 2's unconfirmed change beyond its own change index: both report ${expected} sats`,
+  )
   await xec.mine(1)
 
   // 5. Device 1 restarts with a wiped operation store.
@@ -150,15 +199,24 @@ export async function ecashSharedSeedCheck(xec: EcashRegtest): Promise<string[]>
   await balanceOf(restarted, expected, 'restarted device 1 balance')
   await pay(restarted, 50_000n, 'restarted device 1 payment')
   await balanceOf(restarted, expected, 'restarted device 1 after its payment')
-  await balanceOf(device2, expected, 'device 2 sees the restarted device change')
-  step(`device 1 restarted with a wiped operation store sees ${expected} sats and spends from them`)
+  await balanceOf(
+    device2,
+    expected,
+    'device 2 sees the restarted device change',
+  )
+  step(
+    `device 1 restarted with a wiped operation store sees ${expected} sats and spends from them`,
+  )
   return steps
 }
 
 async function main() {
   const stateDir = mkdtempSync(join(tmpdir(), 'frank-ecash-shared-seed-'))
   // Blocks only when the check mines.
-  const xec = await startEcashRegtest({ stateDir, blockIntervalMs: 24 * 3600_000 })
+  const xec = await startEcashRegtest({
+    stateDir,
+    blockIntervalMs: 24 * 3600_000,
+  })
   try {
     const steps = await ecashSharedSeedCheck(xec)
     console.log(`eCash shared-seed regtest: OK (${steps.length} checks)`)

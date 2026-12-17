@@ -371,9 +371,8 @@ export default defineComponent({
       const context = this.journal.context
       try {
         // The actual admitted offer is required even when rendering a response card.
-        const { encodeSignedSwapEvent } = await import(
-          '@frank/swap-protocol/src'
-        )
+        const { encodeSignedSwapEvent } =
+          await import('@frank/swap-protocol/src')
         const encoded = encodeSignedSwapEvent(offer.event)
         if (!encoded.ok) throw new Error(encoded.error.code)
         const captured = await captureNegotiation({

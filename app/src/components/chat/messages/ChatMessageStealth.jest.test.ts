@@ -544,9 +544,7 @@ describe('ChatMessageStealth', () => {
       expect(text(wrapper, 'stealth-sent-stamp')).toBe(
         'Message stamp: 0.001 tXPI',
       )
-      expect(text(wrapper, 'stealth-sent-fee')).toBe(
-        'Network fee: 0.0005 tXPI',
-      )
+      expect(text(wrapper, 'stealth-sent-fee')).toBe('Network fee: 0.0005 tXPI')
     })
   })
 })

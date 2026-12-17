@@ -89,6 +89,13 @@ These rules record owner-confirmed design intent. They do not assert that the cu
 ## 7. Verification and engineering workflow
 
 - All configured projects must compile cleanly under `yarn typecheck:fast`. Compilation is necessary but does not prove architecture or financial correctness.
+- All monorepo static checks must pass with zero warnings or errors before pushing or opening a PR:
+  - `yarn lint` (`eslint --max-warnings=0 .` + `prettier --check .` across `app/`, `packages/*`, and `scripts/`)
+  - `yarn lint:py` (`ruff check` + `ruff format --check` across tracked Python scripts)
+  - `yarn lint:shell` (`shellcheck` across tracked shell scripts and hooks)
+  - `yarn lint:rust` (`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` via `.agents/scripts/with-cargo-slot` across `backend/cashweb` and `app/src-tauri`)
+  - `yarn lint:all` runs all of the above plus `yarn typecheck:fast`, `yarn message-types:check`, and `yarn vectors:check`.
+  - Git `pre-push` enforcement lives in `.githooks/pre-push` (installed automatically via `yarn install` / `scripts/setup-git-hooks.sh`). Do not bypass lint rules with blanket `eslint-disable` / `#[allow(clippy::all)]` suppressions.
 - Validate the boundary affected: registry/client/relay agreement, canonical identifier round trips, dependency direction, or end-to-end behavior. Use all existing chain families when verifying a shared family/configuration boundary.
 - Wallet-state changes require meaningful coverage of concurrent selection, chain isolation, interrupted submission, restart recovery, and repeated sync as applicable. Messaging/plugin changes require send/receive integration and explicit unsupported/malformed-item behavior. Exercise the app-to-bot flow when its boundaries change.
 - Back architectural rules with focused automated checks when changing the relevant boundary: generated-output/registry consistency, prohibited imports, and behavioral invariants. Documentation alone is not enforcement; do not claim a check exists until it does.

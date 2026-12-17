@@ -49,7 +49,11 @@ export class TopicVoteClient {
       })
     } catch (error) {
       if (error instanceof TopicOperationPendingError)
-        throw new TopicVoteAbandonedError(error.message, toHex(target), error.cause)
+        throw new TopicVoteAbandonedError(
+          error.message,
+          toHex(target),
+          error.cause,
+        )
       throw error
     }
   }

@@ -29,7 +29,9 @@ describe('the spend rule an EVM wallet signs with comes from the registry', () =
       spendRuleHead: entry.spendRuleHead,
       reserveBalanceWei: BigInt(entry.reserveBalanceWei!),
     })
-    expect(registrySpendRule('monad-testnet').spendSpacingBlocks).toBeGreaterThan(0)
+    expect(
+      registrySpendRule('monad-testnet').spendSpacingBlocks,
+    ).toBeGreaterThan(0)
     // A network without one has none; an unknown network has none to give.
     expect(registrySpendRule('ethereum-sepolia')).toEqual({})
     expect(registrySpendRule('no-such-network')).toEqual({})
@@ -49,9 +51,9 @@ describe('the spend rule an EVM wallet signs with comes from the registry', () =
       { reserveBalanceWei: rule.reserveBalanceWei! / 10n },
       { spendSpacingBlocks: undefined },
     ])
-      expect(() => createEvmChain({ ...base, ...rule, ...contradiction })).toThrow(
-        /EVM spend rule mismatch for monad-testnet/,
-      )
+      expect(() =>
+        createEvmChain({ ...base, ...rule, ...contradiction }),
+      ).toThrow(/EVM spend rule mismatch for monad-testnet/)
   })
 
   it('refuses a rule stated for a network whose row has none', () => {
@@ -62,14 +64,18 @@ describe('the spend rule an EVM wallet signs with comes from the registry', () =
   })
 
   it('accepts the registry rule, as the app and loadMonadChainConfigFromEnv take it', () => {
-    expect(() => createEvmChain({ ...base, ...registrySpendRule('monad-testnet') })).not.toThrow()
+    expect(() =>
+      createEvmChain({ ...base, ...registrySpendRule('monad-testnet') }),
+    ).not.toThrow()
     const fromEnv = loadMonadChainConfigFromEnv({ isTestnet: true })
     expect({
       spendSpacingBlocks: fromEnv.spendSpacingBlocks,
       spendRuleHead: fromEnv.spendRuleHead,
       reserveBalanceWei: fromEnv.reserveBalanceWei,
     }).toEqual(registrySpendRule('monad-testnet'))
-    expect(() => createEvmChain({ ...fromEnv, walletStorageLocation: false })).not.toThrow()
+    expect(() =>
+      createEvmChain({ ...fromEnv, walletStorageLocation: false }),
+    ).not.toThrow()
   })
 
   it('taken over a configuration built for Monad, gives a peer chain its own rule, never Monad’s', () => {
@@ -84,7 +90,9 @@ describe('the spend rule an EVM wallet signs with comes from the registry', () =
       networkTag: sepolia.networkTag!,
     }
     // Monad's rule carried along is refused: Sepolia's row has none.
-    expect(() => createEvmChain(peer)).toThrow(/EVM spend rule mismatch for ethereum-sepolia/)
+    expect(() => createEvmChain(peer)).toThrow(
+      /EVM spend rule mismatch for ethereum-sepolia/,
+    )
     const own = { ...peer, ...registrySpendRule(sepolia.id) }
     expect(own.spendSpacingBlocks).toBeUndefined()
     expect(own.spendRuleHead).toBeUndefined()
@@ -93,7 +101,9 @@ describe('the spend rule an EVM wallet signs with comes from the registry', () =
   })
 
   it('a local development node standing in for the network says so explicitly', () => {
-    expect(() => createEvmChain({ ...base, localNodeWithoutSpendRule: true })).not.toThrow()
+    expect(() =>
+      createEvmChain({ ...base, localNodeWithoutSpendRule: true }),
+    ).not.toThrow()
     expect(() =>
       createEvmChain({
         ...base,

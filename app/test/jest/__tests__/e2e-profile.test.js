@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* eslint-env node, jest */
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const ts = require('typescript')

@@ -210,7 +210,7 @@ async function sessionFor(wallet: EvmChainWalletHandle) {
         close() {
           // Synthetic custody owns no external resource.
         },
-      } as unknown as import('../accounts/custody').AccountCustody),
+      }) as unknown as import('../accounts/custody').AccountCustody,
     createWallet: async () =>
       wallet as import('../accounts/session').RuntimeWallet,
   })

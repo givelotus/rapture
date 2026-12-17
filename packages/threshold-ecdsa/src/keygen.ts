@@ -767,8 +767,8 @@ export function startKeygen(
       seed !== null
         ? deriveShare(seed, shareContext, role)
         : initiator
-        ? drawInRange(rng, SHARE_LOW, SHARE_HIGH)
-        : drawInRange(rng, 1n, CURVE_ORDER)
+          ? drawInRange(rng, SHARE_LOW, SHARE_HIGH)
+          : drawInRange(rng, 1n, CURVE_ORDER)
     share = intToBytes(shareValue, SCALAR_BYTES)
     const localPoint = pointBytes(multiply(G, shareValue))
     const base: KeygenState = {

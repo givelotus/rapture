@@ -804,7 +804,7 @@ fn payment_member(v: &CborValue, path: &str) -> Result<PaymentMember, CodecError
     if stamp == stealth {
         return Err(bad(
             path,
-            &format!(
+            format!(
                 "payment member requires exactly one of field {} or field {}",
                 k::CHILD_INDEX,
                 k::STEALTH_METADATA

@@ -116,7 +116,11 @@ export class TopicPostClient {
       return { ...result, payloadHashHex, postFrame }
     } catch (error) {
       if (error instanceof TopicOperationPendingError)
-        throw new TopicPostAbandonedError(error.message, payloadHashHex, error.cause)
+        throw new TopicPostAbandonedError(
+          error.message,
+          payloadHashHex,
+          error.cause,
+        )
       throw error
     }
   }

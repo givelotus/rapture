@@ -79,36 +79,55 @@ async function main() {
   }
 
   // 1. HD sub-account & change keyring derivation
-  await measureAsync('BIP-44 HD sub-account derivation (10 accts)', 200, async () => {
-    const keyring = MonadHdKeyring.fromDomainRoot(evmRoot)
-    for (let idx = 0; idx < 10; idx++) {
-      if (!keyring.deriveSubAccount(idx).address) throw new Error('keyring derive')
-    }
-  })
+  await measureAsync(
+    'BIP-44 HD sub-account derivation (10 accts)',
+    200,
+    async () => {
+      const keyring = MonadHdKeyring.fromDomainRoot(evmRoot)
+      for (let idx = 0; idx < 10; idx++) {
+        if (!keyring.deriveSubAccount(idx).address)
+          throw new Error('keyring derive')
+      }
+    },
+  )
 
-  await measureAsync('Unhardened change derivation (10 accts)', 200, async () => {
-    const change = MonadChangeKeyring.fromDomainRoot(evmRoot)
-    for (let idx = 0; idx < 10; idx++) {
-      if (!change.deriveChangeAccount(idx).address) throw new Error('change derive')
-    }
-  })
+  await measureAsync(
+    'Unhardened change derivation (10 accts)',
+    200,
+    async () => {
+      const change = MonadChangeKeyring.fromDomainRoot(evmRoot)
+      for (let idx = 0; idx < 10; idx++) {
+        if (!change.deriveChangeAccount(idx).address)
+          throw new Error('change derive')
+      }
+    },
+  )
 
   // 2. DKSAP stealth address derivation + recipient recovery
   const recipientKey = new Wallet('0x' + '22'.repeat(32))
-  const recipientCompressedPub = getBytes(recipientKey.signingKey.compressedPublicKey)
+  const recipientCompressedPub = getBytes(
+    recipientKey.signingKey.compressedPublicKey,
+  )
   const recipientPrivBytes = getBytes(recipientKey.privateKey)
-  await measureAsync('DKSAP stealth derive + recipient key recovery', 250, async () => {
-    const stealth = deriveEvmStealthAddress({
-      recipientSpendPubKey: recipientCompressedPub,
-    })
-    const recovered = deriveEvmStealthPrivateKey({
-      recipientSpendSecret: recipientPrivBytes,
-      ephemeralPubKey: stealth.ephemeralPubKey,
-    })
-    if (recovered.stealthAddress.toLowerCase() !== stealth.stealthAddress.toLowerCase()) {
-      throw new Error('stealth mismatch')
-    }
-  })
+  await measureAsync(
+    'DKSAP stealth derive + recipient key recovery',
+    250,
+    async () => {
+      const stealth = deriveEvmStealthAddress({
+        recipientSpendPubKey: recipientCompressedPub,
+      })
+      const recovered = deriveEvmStealthPrivateKey({
+        recipientSpendSecret: recipientPrivBytes,
+        ephemeralPubKey: stealth.ephemeralPubKey,
+      })
+      if (
+        recovered.stealthAddress.toLowerCase() !==
+        stealth.stealthAddress.toLowerCase()
+      ) {
+        throw new Error('stealth mismatch')
+      }
+    },
+  )
 
   // 3. Wallet-side EIP-1559 transfer build + sign (and simulated node submit)
   const ledger = new SimulatedLedger()
@@ -121,20 +140,28 @@ async function main() {
     httpClient: ledger,
   })
   const recipientAddr = '0x' + '44'.repeat(20)
-  await measureAsync('EIP-1559 wallet build + sign (no node verify)', 250, async i => {
-    const signed = await txSigner.buildAndSignTransfer(recipientAddr, 1000n, {
-      nonce: i,
-      gasLimit: 21000n,
-      maxFeePerGas: 100n,
-      maxPriorityFeePerGas: 10n,
-      chainId: 10143n,
-    })
-    if (!signed.txHash) throw new Error('missing txHash')
-  })
-  await measureAsync('EIP-1559 build + sign + simulated submit', 200, async () => {
-    const signed = await txSigner.buildAndSignTransfer(recipientAddr, 1000n)
-    await ledger.submitRawTransaction(signed.rawTx)
-  })
+  await measureAsync(
+    'EIP-1559 wallet build + sign (no node verify)',
+    250,
+    async i => {
+      const signed = await txSigner.buildAndSignTransfer(recipientAddr, 1000n, {
+        nonce: i,
+        gasLimit: 21000n,
+        maxFeePerGas: 100n,
+        maxPriorityFeePerGas: 10n,
+        chainId: 10143n,
+      })
+      if (!signed.txHash) throw new Error('missing txHash')
+    },
+  )
+  await measureAsync(
+    'EIP-1559 build + sign + simulated submit',
+    200,
+    async () => {
+      const signed = await txSigner.buildAndSignTransfer(recipientAddr, 1000n)
+      await ledger.submitRawTransaction(signed.rawTx)
+    },
+  )
 
   // 4. EvmNativeOperationJournal reservation lookup scaling
   const root = await mkdtemp(join(tmpdir(), 'frank-wallet-bench-'))
@@ -184,8 +211,10 @@ async function main() {
       'Journal reservation query (100 ops in store)',
       1000,
       async () => {
-        if (!journal.referencesSpendIndex(85)) throw new Error('expected reserved')
-        if (journal.canSelect(addresses[85], 0)) throw new Error('expected blocked')
+        if (!journal.referencesSpendIndex(85))
+          throw new Error('expected reserved')
+        if (journal.canSelect(addresses[85], 0))
+          throw new Error('expected blocked')
       },
     )
   } finally {

@@ -3,7 +3,7 @@ const { SignedPayload } = __pb_signed_payload_payload_pb
 import __pb_registry_metadata_pb from '@frank/cashweb/registry/metadata_pb'
 const { AddressMetadata, Entry } = __pb_registry_metadata_pb
 
-import { BotLoopGuard, parseAddressList } from './bot-loop-guard'
+import { BotLoopGuard } from './bot-loop-guard'
 
 const A = `0x${'aa'.repeat(20)}`
 const B = `0x${'bb'.repeat(20)}`

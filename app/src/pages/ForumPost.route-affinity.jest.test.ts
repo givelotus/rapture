@@ -65,9 +65,8 @@ function deferred() {
   return { promise, resolve, reject }
 }
 async function routedPage() {
-  const { createRouter, createMemoryHistory, RouterView } = await import(
-    'vue-router'
-  )
+  const { createRouter, createMemoryHistory, RouterView } =
+    await import('vue-router')
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/forum/:payloadDigest', component: ForumPost }],
@@ -202,9 +201,8 @@ test('a cancelled B navigation retains A even after B was fetched into the store
   try {
     const result = await router.push('/forum/b')
     await flushPromises()
-    const { isNavigationFailure, NavigationFailureType } = await import(
-      'vue-router'
-    )
+    const { isNavigationFailure, NavigationFailureType } =
+      await import('vue-router')
     expect(isNavigationFailure(result, NavigationFailureType.aborted)).toBe(
       true,
     )

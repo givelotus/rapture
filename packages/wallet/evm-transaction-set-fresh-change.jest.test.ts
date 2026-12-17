@@ -7,7 +7,10 @@ import { Transaction, Wallet, parseEther } from 'ethers'
 import { EvmCoinList, type StoredEvmListCoin } from './evm-coin-list'
 import { MemoryRecordStore } from './storage/evm-coin-store'
 import { EvmNativeOperationJournal } from './storage/evm-native-operation-journal'
-import { constructWhenSpendable, EvmTransactionSetPreparer } from './evm-transaction-set'
+import {
+  constructWhenSpendable,
+  EvmTransactionSetPreparer,
+} from './evm-transaction-set'
 import {
   EvmTransactionSetInsufficientFundsError,
   type EvmTransactionSetPolicy,
@@ -15,14 +18,22 @@ import {
 } from './evm-transaction-set-types'
 import { fundsSettleBlocks } from './chain/evm-spend-rule'
 
-const signer = (index: number) => new Wallet('0x' + index.toString(16).padStart(64, '0'))
+const signer = (index: number) =>
+  new Wallet('0x' + index.toString(16).padStart(64, '0'))
 const RECIPIENT = signer(50).address
 const kdf = () => RECIPIENT
 // The Monad rule as the registry configures it (chains-registry.ts): 10 MON, 3 blocks.
 const spendRule = { belowWei: parseEther('10'), waitBlocks: 3 }
 const MINED = 101
 const policyAt = (head: number): EvmTransactionSetPolicy => ({
-  sourceOrder: ['stealth', 'stamp', 'change', 'deterministic', 'root', 'identity'],
+  sourceOrder: [
+    'stealth',
+    'stamp',
+    'change',
+    'deterministic',
+    'root',
+    'identity',
+  ],
   gasPriceWei: 1n,
   paymentGasLimit: () => 21000n,
   changeGasLimit: 21000n,
@@ -44,7 +55,9 @@ const feePaid = (set: PreparedEvmTransactionSet) =>
 
 async function withLargeChange(arrivedAtSourceWei = 0n) {
   let head = 100
-  const coins = await EvmCoinList.open(new MemoryRecordStore<StoredEvmListCoin>())
+  const coins = await EvmCoinList.open(
+    new MemoryRecordStore<StoredEvmListCoin>(),
+  )
   await coins.put({
     account: signer(1).address,
     privateKey: signer(1).privateKey,
@@ -54,7 +67,11 @@ async function withLargeChange(arrivedAtSourceWei = 0n) {
   })
   const journal = new EvmNativeOperationJournal({
     testOnlyEphemeral: true,
-    binding: { chainIdentifier: 'monad-testnet', nativeChainId: '10143', publicTuple: 'fresh-change' },
+    binding: {
+      chainIdentifier: 'monad-testnet',
+      nativeChainId: '10143',
+      publicTuple: 'fresh-change',
+    },
   })
   await journal.Open()
   const preparer = new EvmTransactionSetPreparer({
@@ -69,9 +86,15 @@ async function withLargeChange(arrivedAtSourceWei = 0n) {
       changeIndex: index,
     }),
   })
-  await preparer.constructTransactionSet({ operationId: 'first', amountWei: parseEther('5'), kdf })
+  await preparer.constructTransactionSet({
+    operationId: 'first',
+    amountWei: parseEther('5'),
+    kdf,
+  })
   const row = preparer.getOperation('first')!
-  const changeIndex = row.members.findIndex(member => member.transactionSet?.role === 'change')
+  const changeIndex = row.members.findIndex(
+    member => member.transactionSet?.role === 'change',
+  )
   const member = row.members[changeIndex]!
   const tx = Transaction.from(member.signed!.rawTransaction)
   expect(tx.value).toBeGreaterThanOrEqual(spendRule.belowWei)
@@ -97,7 +120,9 @@ async function withLargeChange(arrivedAtSourceWei = 0n) {
         // `arrivedAtSourceWei`: a deposit to the paying account mined in the same block.
         balanceWei: (
           BigInt(each.transactionSet!.balanceAfterWei) +
-          (each.source.address === signer(1).address.toLowerCase() ? arrivedAtSourceWei : 0n)
+          (each.source.address === signer(1).address.toLowerCase()
+            ? arrivedAtSourceWei
+            : 0n)
         ).toString(),
       },
     )
@@ -115,7 +140,7 @@ async function withLargeChange(arrivedAtSourceWei = 0n) {
 }
 
 describe('money that reached the paying account with the payment is fresh money', () => {
-  it('above the reserve, the account\'s next coin waits for it like any deposit', async () => {
+  it("above the reserve, the account's next coin waits for it like any deposit", async () => {
     // 20 MON more than the send left it: well above the 10 MON reserve, so the quiet window
     // would not hold the coin back; the node still does not see the 20 MON before MINED + 2.
     const f = await withLargeChange(parseEther('20'))
@@ -123,7 +148,10 @@ describe('money that reached the paying account with the payment is fresh money'
       const source = signer(1).address.toLowerCase()
       const next = f.coins.latestOf(source)!
       expect(next.valueWei).toBeGreaterThanOrEqual(parseEther('20'))
-      expect(next).toMatchObject({ spendableFromBlock: MINED + 4, fundsVisibleFromBlock: MINED + 4 })
+      expect(next).toMatchObject({
+        spendableFromBlock: MINED + 4,
+        fundsVisibleFromBlock: MINED + 4,
+      })
     } finally {
       await f.journal.Close()
     }
@@ -160,7 +188,9 @@ describe('change of 10 MON or more is fresh money', () => {
       const request = { amountWei: parseEther('3'), kdf }
       for (const head of [MINED, MINED + 3]) {
         f.setHead(head)
-        const quoted = await f.preparer.quoteTransactionSet(request).catch(error => error)
+        const quoted = await f.preparer
+          .quoteTransactionSet(request)
+          .catch(error => error)
         expect(quoted).toBeInstanceOf(EvmTransactionSetInsufficientFundsError)
         const refused = await f.preparer
           .constructTransactionSet({ ...request, operationId: `early-${head}` })
@@ -190,7 +220,12 @@ describe('change of 10 MON or more is fresh money', () => {
       f.setHead(MINED + 1)
       const waited: number[] = []
       const set = await constructWhenSpendable(
-        () => f.preparer.constructTransactionSet({ operationId: 'waits', amountWei: parseEther('3'), kdf }),
+        () =>
+          f.preparer.constructTransactionSet({
+            operationId: 'waits',
+            amountWei: parseEther('3'),
+            kdf,
+          }),
         {
           untilBlock: async block => {
             waited.push(block)
@@ -225,7 +260,9 @@ describe('change of 10 MON or more is fresh money', () => {
         operationId: 'other-coin',
         maxFeeWei: quote.feeWei,
       })
-      expect(set.bundle.map(tx => tx.sourceAccount)).toEqual([other.address.toLowerCase()])
+      expect(set.bundle.map(tx => tx.sourceAccount)).toEqual([
+        other.address.toLowerCase(),
+      ])
       expect(feePaid(set)).toBe(quote.feeWei)
     } finally {
       await f.journal.Close()

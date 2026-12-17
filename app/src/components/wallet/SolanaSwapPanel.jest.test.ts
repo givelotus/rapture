@@ -18,7 +18,10 @@ const mockOpenSession = jest.fn()
 
 jest.mock('src/composables/useSolanaSwap', () => {
   class SolanaSwapError extends Error {
-    constructor(readonly code: string, readonly detail?: string) {
+    constructor(
+      readonly code: string,
+      readonly detail?: string,
+    ) {
       super(code)
     }
   }
@@ -31,12 +34,11 @@ jest.mock('src/composables/useSolanaSwap', () => {
 })
 
 const { SolanaSwapError, PendingSwapsUnreadableError } =
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   require('src/composables/useSolanaSwap') as {
     SolanaSwapError: new (code: string, detail?: string) => Error
     PendingSwapsUnreadableError: new () => Error
   }
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const SolanaSwapPanel = require('./SolanaSwapPanel.vue').default
 
 function translator(messages: unknown) {

@@ -92,11 +92,7 @@ export async function handlePageSyncNavigationRequest(
  * whether the last PIN was wrong, the account went out, or the session ended.
  */
 export type SyncSenderStatus =
-  | 'waiting'
-  | 'new-pin'
-  | 'sent'
-  | 'ended'
-  | 'expired'
+  'waiting' | 'new-pin' | 'sent' | 'ended' | 'expired'
 
 export interface SyncSenderView {
   pin: string
@@ -231,12 +227,15 @@ async function sendSyncPairMessage(
   if (signal?.aborted) return null
   if (isBrowserExtensionRuntime()) {
     // The background relays it to the web app tab that offered an account.
-    const response = await sendRuntimeMessage<Record<string, unknown>, any>({
+    const response = await sendRuntimeMessage<
+      Record<string, unknown>,
+      { result?: unknown }
+    >({
       channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
       type,
       payload,
     }).catch(() => null)
-    return signal?.aborted ? null : response?.result ?? null
+    return signal?.aborted ? null : (response?.result ?? null)
   }
   // The extension's content script relays it to the background, which holds
   // the extension's sending session.
@@ -314,7 +313,7 @@ export async function receiveAccountOverBridge(
 }
 
 export function extractValidBackupShares(
-  bundle: Record<string, any> | null | undefined,
+  bundle: Record<string, unknown> | null | undefined,
 ): string[] {
   if (!bundle || typeof bundle !== 'object') return []
   if (!Array.isArray(bundle.backupShares)) return []
@@ -325,7 +324,7 @@ export function extractValidBackupShares(
 
 /** Restores and activates a bundle received with the PIN the user typed. */
 export async function restoreAccountFromExtensionBundle(
-  bundle: Record<string, any> | null | undefined,
+  bundle: Record<string, unknown> | null | undefined,
   options?: {
     preferredDisplayName?: string
     onActivated?: () => Promise<void> | void
@@ -342,13 +341,34 @@ export async function restoreAccountFromExtensionBundle(
     return restoreInFlight
   }
 
-  const ceremony = createAccountCeremony()
+  interface RestoreCapableCeremony {
+    beginRestore: (
+      arg?: unknown,
+      opts?: { keepPending?: boolean },
+    ) => Promise<unknown>
+    confirm: (
+      shares: string[],
+      displayName: string,
+    ) => Promise<
+      | {
+          discoveredRelayUrl?: string
+          attemptId?: string
+        }
+      | null
+      | undefined
+    >
+    cancel?: () => void
+  }
+  const ceremony =
+    createAccountCeremony() as unknown as Partial<RestoreCapableCeremony>
   if (
-    typeof (ceremony as any).beginRestore !== 'function' ||
-    typeof (ceremony as any).confirm !== 'function'
+    typeof ceremony.beginRestore !== 'function' ||
+    typeof ceremony.confirm !== 'function'
   ) {
     return false
   }
+  const beginRestore = ceremony.beginRestore.bind(ceremony)
+  const confirm = ceremony.confirm.bind(ceremony)
 
   restoreInFlight = (async () => {
     try {
@@ -360,8 +380,8 @@ export async function restoreAccountFromExtensionBundle(
         ).trim() || `${getActiveBrand().productName} User`
 
       // Never cancel a signup another tab may have started meanwhile.
-      await (ceremony as any).beginRestore(undefined, { keepPending: true })
-      const outcome = await (ceremony as any).confirm(shares, chosenName)
+      await beginRestore(undefined, { keepPending: true })
+      const outcome = await confirm(shares, chosenName)
       if (outcome?.discoveredRelayUrl) {
         setCustomRelayBaseUrl(outcome.discoveredRelayUrl)
       }
@@ -400,7 +420,7 @@ export async function restoreAccountFromExtensionBundle(
       return true
     } catch {
       try {
-        ceremony.cancel()
+        ceremony.cancel?.()
       } catch {
         // Ignore cancel errors
       }

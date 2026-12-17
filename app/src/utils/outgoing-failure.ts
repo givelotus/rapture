@@ -31,8 +31,7 @@ export function unretryableFailure(reason: string | undefined): boolean {
  */
 export function failedBeforePayment(
   delivery:
-    | Pick<OutgoingDelivery, 'failureReason' | 'attemptDigest'>
-    | undefined,
+    Pick<OutgoingDelivery, 'failureReason' | 'attemptDigest'> | undefined,
 ): boolean {
   const reason = delivery?.failureReason
   if (unretryableFailure(reason)) return delivery?.attemptDigest === undefined

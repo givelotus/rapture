@@ -64,7 +64,7 @@ pub enum ParseSignedPayloadError {
 
     /// Claimed `payload_hash` does not match actual hash of `payload`.
     #[invalid_client_input()]
-    #[error("Payload hash does not match payload")]
+    #[error("Payload hash does not match payload: expected {expected:?}, actual {actual:?}")]
     IncorrectPayloadHash {
         /// Expected hash claimed in the protobuf.
         expected: Sha256,
@@ -118,7 +118,7 @@ impl<T: prost::Message + Default> SignedPayload<T> {
             .as_slice()
             .try_into()
             .map_err(|_| InvalidPubKeyLen(signed_payload.pubkey.len()))?;
-        let payload_raw = if signed_payload.payload.len() > 0 {
+        let payload_raw = if !signed_payload.payload.is_empty() {
             Some(Bytes::from(signed_payload.payload.as_slice()))
         } else {
             None

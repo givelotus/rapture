@@ -3,7 +3,6 @@
  */
 
 import { Wallet } from 'ethers'
-import * as bip39 from 'bip39'
 import {
   DAppPluginRegistry,
   defaultPluginRegistry,
@@ -12,14 +11,9 @@ import {
   DEFAULT_PREDICTION_ESCROW_DOMAIN,
   type PredictionOrder,
   type DAppPlugin,
-  type DAppQuoteRequest,
 } from './plugins'
-import { EvmChangeKeyring } from './secp256k1-hd-keyring'
 
 describe('DAppPlugin Host & Triple Reference Plugins (Ticket #1154)', () => {
-  const TEST_MNEMONIC =
-    'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
-
   describe('DAppPluginRegistry Host', () => {
     let registry: DAppPluginRegistry
     // The registry host is tested with a stand-in: it is not a swap and quotes nothing.

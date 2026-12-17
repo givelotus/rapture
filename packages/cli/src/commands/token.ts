@@ -9,12 +9,7 @@
  */
 
 import { computeAddress, formatUnits, getAddress, parseUnits } from 'ethers'
-import {
-  TokenRegistry,
-  tokenRegistry,
-  normalizeChainId,
-  type TokenDefinition,
-} from '@frank/wallet/token-registry'
+import { tokenRegistry, normalizeChainId } from '@frank/wallet/token-registry'
 import {
   TokenUtxoStore,
   type TokenUtxoRecord,
@@ -331,7 +326,9 @@ export async function tokenBalanceCommand(
   } finally {
     try {
       await store?.close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }
 
@@ -430,7 +427,9 @@ export async function tokenRecordCommand(
   } finally {
     try {
       await store?.close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }
 
@@ -512,7 +511,7 @@ export async function tokenSendCommand(
       tokenDef.contractAddress,
     )
 
-    let spentNoteIds: string[] = []
+    const spentNoteIds: string[] = []
     let changeCreated: TokenUtxoRecord | undefined
 
     if (unspent.length > 0) {
@@ -656,6 +655,8 @@ export async function tokenSendCommand(
   } finally {
     try {
       await store?.close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }

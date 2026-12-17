@@ -6,7 +6,10 @@ import { EvmTransactionSetPolicyCache } from './evm-transaction-set-policy'
 import { EvmTransactionSetPreparer } from './evm-transaction-set'
 import { EvmTransactionSetLifecycle } from './evm-transaction-set-lifecycle'
 import { isConsolidation, mergeAnchorOf } from './evm-coin-consolidator'
-import { FinalizedHeadUnavailableError, spendRuleHeadReader } from './chain/evm-spend-rule'
+import {
+  FinalizedHeadUnavailableError,
+  spendRuleHeadReader,
+} from './chain/evm-spend-rule'
 import type { EvmListCoin } from './evm-coin-list'
 import type {
   EvmTransactionSetJournal,
@@ -32,8 +35,7 @@ export function installEvmTransactionSetRuntime(
     canSelectCoin?: (coin: EvmListCoin) => boolean
   },
 ) {
-  const { coinList, provider, changeKeyring, changePool, pool } =
-    params
+  const { coinList, provider, changeKeyring, changePool, pool } = params
   // Every block the wallet's spend decisions count (when a coin may be spent, what the
   // coin-list sync reads, what a waiting send waits for) is a block of the head the node judges
   // a new transaction from: on Monad the finalized one, not the proposed one.
@@ -87,8 +89,12 @@ export function installEvmTransactionSetRuntime(
             waitBlocks: params.spendSpacingBlocks,
           },
     policy: () => {
-      try { return transactionSetPolicy.snapshot() } catch (error) {
-        throw recordWalletFailure(policyFailure?.error ?? error, { observationUnavailable: true })
+      try {
+        return transactionSetPolicy.snapshot()
+      } catch (error) {
+        throw recordWalletFailure(policyFailure?.error ?? error, {
+          observationUnavailable: true,
+        })
       }
     },
     assertFundingObserved,
@@ -110,7 +116,8 @@ export function installEvmTransactionSetRuntime(
       const target = params.mergeTargets.targetFor(mergeAnchorOf(row))
       return {
         account: target.account,
-        privateKey: changeKeyring.deriveChangeAccount(target.changeIndex).privateKey,
+        privateKey: changeKeyring.deriveChangeAccount(target.changeIndex)
+          .privateKey,
         changeIndex: target.changeIndex,
       }
     },
@@ -124,24 +131,44 @@ export function installEvmTransactionSetRuntime(
         throw new Error('Merge target chain observation incomplete')
     },
     observeOwnedRecoveryTarget: async (target, minimumBlock) => {
-      if (stopped) throw new Error('Archived target observation runtime is stopped')
+      if (stopped)
+        throw new Error('Archived target observation runtime is stopped')
       // Original derivation authority comes from the signed archive. If the old allocator's
       // target is no longer watched, register actual chain state through its existing owner.
       const at = await spendRuleHead.getBlockNumber()
-      if (at < minimumBlock) throw new Error('Archived own receipt is beyond the configured canonical head')
+      if (at < minimumBlock)
+        throw new Error(
+          'Archived own receipt is beyond the configured canonical head',
+        )
       const [nonce, balance] = await Promise.all([
-        provider.getTransactionCount(target.account, at), provider.getBalance(target.account, at),
+        provider.getTransactionCount(target.account, at),
+        provider.getBalance(target.account, at),
       ])
-      if (stopped) throw new Error('Archived target observation runtime is stopped')
-      const registered = [...changePool.records(), ...changePool.recoveredAccounts()]
-        .some(record => record.index === target.changeIndex && record.address.toLowerCase() === target.account)
+      if (stopped)
+        throw new Error('Archived target observation runtime is stopped')
+      const registered = [
+        ...changePool.records(),
+        ...changePool.recoveredAccounts(),
+      ].some(
+        record =>
+          record.index === target.changeIndex &&
+          record.address.toLowerCase() === target.account,
+      )
       if (!registered) {
-        changePool.applyRecoveredAccounts([{index: target.changeIndex, address: target.account, nonce, balanceWei: balance.toString()}])
+        changePool.applyRecoveredAccounts([
+          {
+            index: target.changeIndex,
+            address: target.account,
+            nonce,
+            balanceWei: balance.toString(),
+          },
+        ])
         await changePool.flush()
       }
       coinListSync.markDirty(target.account)
       await coinListSync.refreshAccounts([target.account])
-      if (stopped || coinListSync.isDirty(target.account)) throw new Error('Archived own target chain observation incomplete')
+      if (stopped || coinListSync.isDirty(target.account))
+        throw new Error('Archived own target chain observation incomplete')
     },
     canSelectCoin: coin =>
       !coinListSync.isDirty(coin.account) &&
@@ -167,7 +194,9 @@ export function installEvmTransactionSetRuntime(
   }
   // A periodic tick joins the current complete pass. It must never enqueue another sync pass
   // behind one whose completion a balance caller already awaits.
-  const refresh = (options: { policyMaxAgeMs?: number } = {}): Promise<void> => {
+  const refresh = (
+    options: { policyMaxAgeMs?: number } = {},
+  ): Promise<void> => {
     if (stopped) return Promise.resolve()
     // A recorded policy failure is always read again: it must not linger behind a recent quote.
     const policy =
@@ -177,8 +206,12 @@ export function installEvmTransactionSetRuntime(
     // The policy part is per caller (the cache itself joins a quote being read): a display read
     // may reuse a recent quote (`SPENDABLE_POLICY_MAX_AGE_MS`); construction always reads anew.
     const policyPass = policy.then(
-      () => { policyFailure = undefined },
-      error => { policyFailure = { error } },
+      () => {
+        policyFailure = undefined
+      },
+      error => {
+        policyFailure = { error }
+      },
     )
     // The coin pass is shared: a periodic tick joins the one already running.
     const coinPass = (refreshing ??= Promise.race([
@@ -198,7 +231,8 @@ export function installEvmTransactionSetRuntime(
           }
         })(),
       ]).then(([coins]) => {
-        coinFailure = coins.status === 'rejected' ? { error: coins.reason } : undefined
+        coinFailure =
+          coins.status === 'rejected' ? { error: coins.reason } : undefined
       }),
       stoppedRefresh,
     ]).finally(() => {

@@ -23,8 +23,8 @@ export function initRpsPlugin(
           raw.outcome === 'win'
             ? 'You won!'
             : raw.outcome === 'lose'
-            ? 'You lost'
-            : 'Tie'
+              ? 'You lost'
+              : 'Tie'
         }`
       }
       return 'Rock-Paper-Scissors'

@@ -108,7 +108,9 @@ export default defineComponent({
     busy: { type: Boolean, default: false },
   },
   emits: ['submit', 'cancel'],
-  setup() { return { stampChain: useStampChain().stampChain } },
+  setup() {
+    return { stampChain: useStampChain().stampChain }
+  },
   inject: {
     /** The wallet's payment floor for this chain (`PAYMENT_FLOOR_INJECTION`), zero if unknown. */
     paymentFloorWei: {
@@ -147,7 +149,9 @@ export default defineComponent({
       ]
     },
     wagerWei(): bigint | undefined {
-      return parseWager(this.stakeText, a => this.stampChain.fromDisplayAmount(a))
+      return parseWager(this.stakeText, a =>
+        this.stampChain.fromDisplayAmount(a),
+      )
     },
     /** Why the stake cannot be sent, as the player is told it; '' when it can. */
     stakeError(): string {
@@ -186,7 +190,11 @@ export default defineComponent({
         })
         return
       }
-      this.$emit('submit', { move: this.move, wagerWei, stampNetwork: this.stampChain.chainId })
+      this.$emit('submit', {
+        move: this.move,
+        wagerWei,
+        stampNetwork: this.stampChain.chainId,
+      })
     },
   },
 })

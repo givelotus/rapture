@@ -13,7 +13,7 @@ jest.mock('src/stores/contacts', () => ({
     deleteContact: (...args: unknown[]) => mockDeleteContact(...args),
   }),
 }))
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const DeleteContactDialog = require('./DeleteContactDialog.vue').default
 function render() {
   return mount(DeleteContactDialog, {

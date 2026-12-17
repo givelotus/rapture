@@ -15,8 +15,19 @@ import { createServer, connect, type Server, type Socket } from 'net'
 import { FetchRequest, JsonRpcProvider } from 'ethers'
 
 import type { CheckStack } from '../../parallel-send.livecheck'
-import { fundsLine, openRealWallet, type RealWallet, type SweepOutcome } from '../real-stack'
-import { MONAD_REGTEST_CHAIN, MONAD_REGTEST_CHAIN_ID, MONAD_REGTEST_NETWORK_TAG, ensureSolonet, payAtFreshNonce } from './monad-regtest'
+import {
+  fundsLine,
+  openRealWallet,
+  type RealWallet,
+  type SweepOutcome,
+} from '../real-stack'
+import {
+  MONAD_REGTEST_CHAIN,
+  MONAD_REGTEST_CHAIN_ID,
+  MONAD_REGTEST_NETWORK_TAG,
+  ensureSolonet,
+  payAtFreshNonce,
+} from './monad-regtest'
 import { monadOf, openMonadWallet, returnToFaucet } from './monad-wallets'
 import { freePort } from './regtest-chain'
 import { startRegtestStack, type RegtestStack } from './regtest-stack'
@@ -56,7 +67,9 @@ async function switchablePort(target: { host: string; port: number }) {
   return { url: `http://127.0.0.1:${port}`, up, down }
 }
 
-export async function startCheckStack(options: { relayUrl?: string } = {}): Promise<CheckStack> {
+export async function startCheckStack(
+  options: { relayUrl?: string } = {},
+): Promise<CheckStack> {
   const { rpcUrl } = await ensureSolonet(process.env)
   // Reads for the check's own assertions: straight to the chain.
   // The solonet's port is forwarded from a VM, and that forward now and then drops a connection
@@ -73,7 +86,10 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
       }
     }
   }
-  const provider = new JsonRpcProvider(connection, MONAD_REGTEST_CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  const provider = new JsonRpcProvider(connection, MONAD_REGTEST_CHAIN_ID, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+  })
   const wallets: RealWallet[] = []
   const track = (wallet: RealWallet) => {
     const earlier = wallets.findIndex(opened => opened.label === wallet.label)
@@ -87,7 +103,10 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
     // Another process of the same run (the one that is killed): the relay is already up and the
     // wallets' state is the run's.
     const stateDir = process.env.PSEND_STATE_DIR
-    if (!stateDir) throw new Error('PSEND_STATE_DIR is required with a relay that is already running')
+    if (!stateDir)
+      throw new Error(
+        'PSEND_STATE_DIR is required with a relay that is already running',
+      )
     const stop = async () => {
       for (const wallet of wallets) await wallet.close().catch(() => undefined)
       provider.destroy()
@@ -105,7 +124,10 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
             relayUrl: options.relayUrl!,
             stateDir,
             stampValueWei: walletOptions?.stampValueWei,
-            network: { rpcChain: MONAD_REGTEST_CHAIN, networkTag: MONAD_REGTEST_NETWORK_TAG },
+            network: {
+              rpcChain: MONAD_REGTEST_CHAIN,
+              networkTag: MONAD_REGTEST_NETWORK_TAG,
+            },
           }),
         ),
       fund: async () => {
@@ -118,13 +140,20 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
   }
 
   const target = new URL(rpcUrl)
-  const gate = await switchablePort({ host: target.hostname, port: Number(target.port) })
+  const gate = await switchablePort({
+    host: target.hostname,
+    port: Number(target.port),
+  })
   let stack: RegtestStack
   try {
     stack = await startRegtestStack({
       chains: ['monad-regtest'],
       // The relay's upstream reaches the chain through the switchable gate.
-      env: { ...process.env, FRANK_SOLONET_RPC_URL: gate.url, FRANK_REGTEST_KEEP: '1' },
+      env: {
+        ...process.env,
+        FRANK_SOLONET_RPC_URL: gate.url,
+        FRANK_REGTEST_KEEP: '1',
+      },
     })
   } catch (error) {
     provider.destroy()
@@ -140,9 +169,16 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
   let unresolvedFunding = false
   const fund = (to: string, valueWei: bigint): Promise<string> => {
     const next = paying.then(async () => {
-      if (unresolvedFunding) throw new Error('original setup funding is unresolved; no new funding authorized')
+      if (unresolvedFunding)
+        throw new Error(
+          'original setup funding is unresolved; no new funding authorized',
+        )
       try {
-        const hash = await payAtFreshNonce(faucet, { to, value: valueWei, gasLimit: 21_000n })
+        const hash = await payAtFreshNonce(faucet, {
+          to,
+          value: valueWei,
+          gasLimit: 21_000n,
+        })
         fundedWei += valueWei
         return hash
       } catch (error) {
@@ -154,37 +190,65 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
     return next
   }
   let closed: Promise<void> | undefined
-  const closeWallets = () => (closed ??= (async () => {
-    const results = await Promise.allSettled(wallets.map(wallet => wallet.close()))
-    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
-    if (failure) throw failure.reason
-  })())
+  const closeWallets = () =>
+    (closed ??= (async () => {
+      const results = await Promise.allSettled(
+        wallets.map(wallet => wallet.close()),
+      )
+      const failure = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === 'rejected',
+      )
+      if (failure) throw failure.reason
+    })())
   let swept: Promise<SweepOutcome> | undefined
-  const sweep = () => (swept ??= (async () => {
-    await paying
-    await gate.up()
-    await closeWallets()
-    const result = await returnToFaucet(stack)
-    if (result.unswept !== 0 || unresolvedFunding)
-      throw new Error(`original setup remains unresolved: ${result.unswept} return checks failed; state retained at ${stack.stateDir}`)
-    return { returnedWei: result.returnedWei, floatWei: 0n, left: result.left }
-  })())
+  const sweep = () =>
+    (swept ??= (async () => {
+      await paying
+      await gate.up()
+      await closeWallets()
+      const result = await returnToFaucet(stack)
+      if (result.unswept !== 0 || unresolvedFunding)
+        throw new Error(
+          `original setup remains unresolved: ${result.unswept} return checks failed; state retained at ${stack.stateDir}`,
+        )
+      return {
+        returnedWei: result.returnedWei,
+        floatWei: 0n,
+        left: result.left,
+      }
+    })())
   let stopped: Promise<void> | undefined
   const stop = () =>
     (stopped ??= (async () => {
-      try { await closeWallets() }
-      finally {
-        try { await stack.stop() }
-        finally { provider.destroy(); await gate.down() }
+      try {
+        await closeWallets()
+      } finally {
+        try {
+          await stack.stop()
+        } finally {
+          provider.destroy()
+          await gate.down()
+        }
       }
     })())
   let finished: Promise<void> | undefined
-  const finish = () => (finished ??= (async () => {
-    try {
-      const outcome = await sweep()
-      console.log(fundsLine({ fundedWei, outcome, to: monad.faucetAddress, where: stack.stateDir }))
-    } finally { await stop() }
-  })())
+  const finish = () =>
+    (finished ??= (async () => {
+      try {
+        const outcome = await sweep()
+        console.log(
+          fundsLine({
+            fundedWei,
+            outcome,
+            to: monad.faucetAddress,
+            where: stack.stateDir,
+          }),
+        )
+      } finally {
+        await stop()
+      }
+    })())
   return {
     relayUrl: stack.relayUrl,
     rpcUrl,
@@ -192,7 +256,11 @@ export async function startCheckStack(options: { relayUrl?: string } = {}): Prom
     provider,
     fundingAddress: monad.faucetAddress,
     openWallet: async (label, walletOptions) =>
-      track(await openMonadWallet(stack, label, { stampValueWei: walletOptions?.stampValueWei })),
+      track(
+        await openMonadWallet(stack, label, {
+          stampValueWei: walletOptions?.stampValueWei,
+        }),
+      ),
     fund,
     sweep,
     finish,

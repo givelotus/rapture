@@ -18,7 +18,6 @@ import {
   defaultContext,
   encodeChannelUpdateItem,
   encodeDiceGamePayload,
-  encodeFrame,
   encodePokerGamePayload,
   encodeRafflePayload,
   encodeSwapOfferPayload,
@@ -52,7 +51,10 @@ import {
   prepareDirectMessage,
   type DirectMessageRoles,
 } from '@frank/cashweb/relay/canonical-dm'
-import type { ChannelUpdateItem, MessageItem } from '@frank/cashweb/types/messages'
+import type {
+  ChannelUpdateItem,
+  MessageItem,
+} from '@frank/cashweb/types/messages'
 import { createDefaultMessageItemRegistry } from '../message-item-plugins/default-registry'
 import { pluginCapabilitiesNotYetAvailable } from '@frank/cashweb/message-items/registry'
 import { decodeItemFrames } from '../message-item-plugins/wire'
@@ -257,7 +259,9 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
       })
 
       // Verify game state decodes cleanly from projected appState
-      const decodedDice = decodeDiceGamePayload(projected.appState as Uint8Array)
+      const decodedDice = decodeDiceGamePayload(
+        projected.appState as Uint8Array,
+      )
       expect(decodedDice.round).toBe(3n)
       expect(decodedDice.action).toBe('roll')
       expect(decodedDice.targetRoll).toBe(64)
@@ -362,7 +366,9 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
       expect(projected.allocations[1].networkTag).toBe('sol1')
       expect(projected.allocations[1].token).toBe(sampleToken.toLowerCase())
 
-      const decodedPoker = decodePokerGamePayload(projected.appState as Uint8Array)
+      const decodedPoker = decodePokerGamePayload(
+        projected.appState as Uint8Array,
+      )
       expect(decodedPoker.phase).toBe('turn')
       expect(decodedPoker.action).toBe('bet')
       expect(toHex(decodedPoker.handId)).toBe('dd'.repeat(32))
@@ -674,7 +680,10 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
           networkTag: 'mont',
           token: '',
           balances: [
-            { participant: { keyType: 1, pubKey: alicePubHex }, balance: '500' },
+            {
+              participant: { keyType: 1, pubKey: alicePubHex },
+              balance: '500',
+            },
             { participant: { keyType: 1, pubKey: bobPubHex }, balance: '500' },
           ],
         },
@@ -744,8 +753,14 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
             networkTag: 'mont',
             token: '',
             balances: [
-              { participant: { keyType: 1, pubKey: alicePubHex }, balance: '50000' },
-              { participant: { keyType: 1, pubKey: bobPubHex }, balance: '50000' },
+              {
+                participant: { keyType: 1, pubKey: alicePubHex },
+                balance: '50000',
+              },
+              {
+                participant: { keyType: 1, pubKey: bobPubHex },
+                balance: '50000',
+              },
             ],
           },
         ],
@@ -767,7 +782,9 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
       expect(projected.appId).toBe('raffle')
       expect(projected.sequenceNumber).toBe(3)
 
-      const decodedRaffle = decodeRafflePayload(projected.appState as Uint8Array)
+      const decodedRaffle = decodeRafflePayload(
+        projected.appState as Uint8Array,
+      )
       expect(toHex(decodedRaffle.raffleId)).toBe('55'.repeat(32))
       expect(decodedRaffle.ticketPrice).toBe(10_000n)
       expect(decodedRaffle.ticketsSold).toBe(50n)
@@ -795,7 +812,10 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
             networkTag: 'mont',
             token: '',
             balances: [
-              { participant: { keyType: 1, pubKey: alicePubHex }, balance: '1000000' },
+              {
+                participant: { keyType: 1, pubKey: alicePubHex },
+                balance: '1000000',
+              },
               { participant: { keyType: 1, pubKey: bobPubHex }, balance: '0' },
             ],
           },
@@ -818,7 +838,9 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
       expect(projected.appId).toBe('swap-offer')
       expect(projected.sequenceNumber).toBe(0)
 
-      const decodedSwap = decodeSwapOfferPayload(projected.appState as Uint8Array)
+      const decodedSwap = decodeSwapOfferPayload(
+        projected.appState as Uint8Array,
+      )
       expect(toHex(decodedSwap.swapId)).toBe('66'.repeat(32))
       expect(toHex(decodedSwap.makerAsset)).toBe('aa'.repeat(20))
       expect(decodedSwap.makerAmount).toBe(1_000_000n)
@@ -836,7 +858,10 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
           networkTag: 'mont',
           token: '',
           balances: [
-            { participant: { keyType: 1, pubKey: alicePubHex }, balance: '100' },
+            {
+              participant: { keyType: 1, pubKey: alicePubHex },
+              balance: '100',
+            },
             { participant: { keyType: 1, pubKey: bobPubHex }, balance: '100' },
           ],
         },
@@ -890,7 +915,10 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
             networkTag: 'mont',
             token: '',
             balances: [
-              { participant: { keyType: 1, pubKey: alicePubHex }, balance: '10' },
+              {
+                participant: { keyType: 1, pubKey: alicePubHex },
+                balance: '10',
+              },
               { participant: { keyType: 1, pubKey: bobPubHex }, balance: '20' },
             ],
           },
@@ -949,8 +977,5 @@ describe('canonical DM pipeline: channel-update items (#965)', () => {
         frame: toHex(unknownFrame),
       })
     })
-
   })
 })
-
-

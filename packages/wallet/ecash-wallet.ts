@@ -1,34 +1,34 @@
 import {
   defaultEcashOperationStore,
   parseEcashOperationLedger,
-} from "./ecash-operation-store";
+} from './ecash-operation-store'
 import type {
   EcashNativeOperation,
   EcashOperationConflict,
   EcashOperationStore,
   EcashOperationLedger,
   EcashOperationExposureBinding,
-} from "./ecash-operation-store";
+} from './ecash-operation-store'
 import type {
   EcashInputReference,
   EcashNativeConstruction,
   EcashBalanceObservation,
-} from "./ecash-sdk-backend";
-import type { ReceivedCoinItem } from "@frank/cashweb/types/messages";
+} from './ecash-sdk-backend'
+import type { ReceivedCoinItem } from '@frank/cashweb/types/messages'
 import type {
   XecHtlcBranch,
   XecHtlcFundingOutput,
   XecHtlcSpend,
   XecHtlcTerms,
-} from "./ecash-htlc";
-import { isXecHtlcLockOperationId } from "./ecash-htlc";
-import { validateEcashStealthReceipt } from "./ecash-stealth";
+} from './ecash-htlc'
+import { isXecHtlcLockOperationId } from './ecash-htlc'
+import { validateEcashStealthReceipt } from './ecash-stealth'
 import type {
   EcashStealthDerivation,
   EcashStealthReceipt,
-} from "./ecash-stealth";
-import type { HistoricalBip39Seed } from "../domain-roots/src";
-import { BIP39_DERIVATION } from "../domain-roots/src";
+} from './ecash-stealth'
+import type { HistoricalBip39Seed } from '../domain-roots/src'
+import { BIP39_DERIVATION } from '../domain-roots/src'
 import {
   ChainAddress,
   ChainTransaction,
@@ -42,80 +42,78 @@ import {
   NativeWalletHandle,
   runNativeTransactionExclusive,
   sameChainTransaction,
-} from "./chain/chain-wallet";
-import { Address } from "ecash-lib/dist/address/address";
-import type { ChronikClient } from "chronik-client";
-import type { DomainRoot } from "../domain-roots/src";
+} from './chain/chain-wallet'
+import { Address } from 'ecash-lib/dist/address/address'
+import type { ChronikClient } from 'chronik-client'
+import type { DomainRoot } from '../domain-roots/src'
 import {
   createEcashSeedBackend,
   createEcashBip39SeedBackend,
   snapshotEcashDomainRoot,
-} from "./ecash-seed-boundary";
-import type { LegacyEcashSeedOptions } from "./ecash-legacy-seed";
+} from './ecash-seed-boundary'
+import type { LegacyEcashSeedOptions } from './ecash-legacy-seed'
 import type {
   ChainUtxoPool,
   ChainUtxoCoin,
   ChainUtxoOrigin,
-} from "./chain-utxo-pool";
+} from './chain-utxo-pool'
 
-export type EcashAddressPrefix = "ecash" | "ectest" | "ecregtest";
+export type EcashAddressPrefix = 'ecash' | 'ectest' | 'ecregtest'
 export type EcashNetworkId =
-  | "xec-mainnet"
-  | "xec-testnet"
-  | "xec-regtest"
-  | "ecash-mainnet"
-  | "ecash-testnet";
+  | 'xec-mainnet'
+  | 'xec-testnet'
+  | 'xec-regtest'
+  | 'ecash-mainnet'
+  | 'ecash-testnet'
 
-export const ECASH_MAINNET_CHECKPOINT_HEIGHT = 661_648;
+export const ECASH_MAINNET_CHECKPOINT_HEIGHT = 661_648
 export const ECASH_MAINNET_CHECKPOINT_HASH =
-  "000000000000000004284c9d8b2c8ff731efeaec6be50729bdc9bd07f910757d";
-export const ECASH_TESTNET_CHECKPOINT_HEIGHT = 1_421_481;
+  '000000000000000004284c9d8b2c8ff731efeaec6be50729bdc9bd07f910757d'
+export const ECASH_TESTNET_CHECKPOINT_HEIGHT = 1_421_481
 export const ECASH_TESTNET_CHECKPOINT_HASH =
-  "00000000062c7f32591d883c99fc89ebe74a83287c0f2b7ffeef72e62217d40b";
+  '00000000062c7f32591d883c99fc89ebe74a83287c0f2b7ffeef72e62217d40b'
 
 export const ECASH_CHECKPOINTS: Record<
-  "xec-mainnet" | "xec-testnet",
+  'xec-mainnet' | 'xec-testnet',
   { height: number; hash: string }
 > = {
-  "xec-mainnet": {
+  'xec-mainnet': {
     height: ECASH_MAINNET_CHECKPOINT_HEIGHT,
     hash: ECASH_MAINNET_CHECKPOINT_HASH,
   },
-  "xec-testnet": {
+  'xec-testnet': {
     height: ECASH_TESTNET_CHECKPOINT_HEIGHT,
     hash: ECASH_TESTNET_CHECKPOINT_HASH,
   },
-};
+}
 
 export type CanonicalEcashNetworkId =
-  | "xec-mainnet"
-  | "xec-testnet"
-  | "xec-regtest";
+  'xec-mainnet' | 'xec-testnet' | 'xec-regtest'
 
 export function canonicalEcashNetworkId(
-  networkId: EcashNetworkId
+  networkId: EcashNetworkId,
 ): CanonicalEcashNetworkId {
-  if (networkId === "xec-regtest") return "xec-regtest";
-  if (networkId === "ecash-testnet" || networkId === "xec-testnet")
-    return "xec-testnet";
-  if (networkId === "ecash-mainnet" || networkId === "xec-mainnet")
-    return "xec-mainnet";
-  throw new Error("Unknown eCash network identifier");
+  if (networkId === 'xec-regtest') return 'xec-regtest'
+  if (networkId === 'ecash-testnet' || networkId === 'xec-testnet')
+    return 'xec-testnet'
+  if (networkId === 'ecash-mainnet' || networkId === 'xec-mainnet')
+    return 'xec-mainnet'
+  throw new Error('Unknown eCash network identifier')
 }
 
 export const ECASH_ADDRESS_PREFIXES: Record<
   CanonicalEcashNetworkId,
   EcashAddressPrefix
 > = {
-  "xec-mainnet": "ecash",
-  "xec-testnet": "ectest",
-  "xec-regtest": "ecregtest",
-};
+  'xec-mainnet': 'ecash',
+  'xec-testnet': 'ectest',
+  'xec-regtest': 'ecregtest',
+}
 
 export interface EcashCheckpoint {
-  readonly height: number;
+  readonly height: number
   /** Block hash in the usual hex order. */
-  readonly hash: string;
+  readonly hash: string
 }
 
 /**
@@ -125,10 +123,10 @@ export interface EcashCheckpoint {
  */
 export function ecashCheckpoint(
   networkId: EcashNetworkId,
-  operatorCheckpoint?: EcashCheckpoint
+  operatorCheckpoint?: EcashCheckpoint,
 ): EcashCheckpoint {
-  const canonicalId = canonicalEcashNetworkId(networkId);
-  if (canonicalId === "xec-regtest") {
+  const canonicalId = canonicalEcashNetworkId(networkId)
+  if (canonicalId === 'xec-regtest') {
     if (
       operatorCheckpoint === undefined ||
       !Number.isSafeInteger(operatorCheckpoint.height) ||
@@ -136,238 +134,238 @@ export function ecashCheckpoint(
       !/^[0-9a-f]{64}$/.test(operatorCheckpoint.hash)
     ) {
       throw new Error(
-        "xec-regtest needs the checkpoint block (height above 0 and hash) of the node it runs on"
-      );
+        'xec-regtest needs the checkpoint block (height above 0 and hash) of the node it runs on',
+      )
     }
-    return operatorCheckpoint;
+    return operatorCheckpoint
   }
   if (operatorCheckpoint !== undefined) {
     throw new Error(
-      `The checkpoint of ${canonicalId} is fixed and cannot be given`
-    );
+      `The checkpoint of ${canonicalId} is fixed and cannot be given`,
+    )
   }
-  return ECASH_CHECKPOINTS[canonicalId];
+  return ECASH_CHECKPOINTS[canonicalId]
 }
 
 /** When an eCash transaction counts as final: Avalanche (testnet, mainnet), or a number of
  * confirmations (a single regtest node has no Avalanche quorum). */
 export type XecFinality =
-  | { readonly kind: "avalanche" }
-  | { readonly kind: "confirmations"; readonly depth: number };
+  | { readonly kind: 'avalanche' }
+  | { readonly kind: 'confirmations'; readonly depth: number }
 
 /** The finality rule of a network: Avalanche on mainnet and testnet; on regtest one confirmation
  * unless the host gives another rule (one regtest node has no Avalanche quorum). */
 export function ecashFinality(
   networkId: EcashNetworkId,
-  given?: XecFinality
+  given?: XecFinality,
 ): XecFinality {
   if (
     given !== undefined &&
-    given.kind === "confirmations" &&
+    given.kind === 'confirmations' &&
     (!Number.isSafeInteger(given.depth) || given.depth < 1)
   )
-    throw new Error("eCash confirmation finality needs a depth of at least 1");
-  const regtest = canonicalEcashNetworkId(networkId) === "xec-regtest";
-  if (given?.kind === "confirmations" && !regtest)
+    throw new Error('eCash confirmation finality needs a depth of at least 1')
+  const regtest = canonicalEcashNetworkId(networkId) === 'xec-regtest'
+  if (given?.kind === 'confirmations' && !regtest)
     throw new Error(
-      "Confirmation-count finality is for xec-regtest only; eCash mainnet and testnet use Avalanche"
-    );
-  if (given !== undefined) return given;
-  return regtest ? { kind: "confirmations", depth: 1 } : { kind: "avalanche" };
+      'Confirmation-count finality is for xec-regtest only; eCash mainnet and testnet use Avalanche',
+    )
+  if (given !== undefined) return given
+  return regtest ? { kind: 'confirmations', depth: 1 } : { kind: 'avalanche' }
 }
 
 /** Who spent an outpoint, if anyone has, and whether that spend is final. */
 export type EcashInputSpender = (input: {
-  readonly txid: string;
-  readonly vout: number;
-}) => Promise<{ txid: string; final: boolean } | undefined>;
+  readonly txid: string
+  readonly vout: number
+}) => Promise<{ txid: string; final: boolean } | undefined>
 
 /** Chronik's view of who spent an outpoint (mempool or block) and whether that spend is final. */
 export function chronikInputSpender(
-  chronik: Pick<ChronikClient, "tx" | "blockchainInfo">,
-  finality: XecFinality
+  chronik: Pick<ChronikClient, 'tx' | 'blockchainInfo'>,
+  finality: XecFinality,
 ): EcashInputSpender {
-  return async (input) => {
-    const source = await chronik.tx(input.txid);
-    const output = source.outputs[input.vout];
+  return async input => {
+    const source = await chronik.tx(input.txid)
+    const output = source.outputs[input.vout]
     if (output === undefined)
-      throw new Error("eCash input is not an output of its transaction");
-    if (output.spentBy === undefined) return undefined;
-    const spending = await chronik.tx(output.spentBy.txid);
-    if (finality.kind === "avalanche")
-      return { txid: spending.txid, final: spending.isFinal === true };
+      throw new Error('eCash input is not an output of its transaction')
+    if (output.spentBy === undefined) return undefined
+    const spending = await chronik.tx(output.spentBy.txid)
+    if (finality.kind === 'avalanche')
+      return { txid: spending.txid, final: spending.isFinal === true }
     if (spending.block === undefined)
-      return { txid: spending.txid, final: false };
-    const { tipHeight } = await chronik.blockchainInfo();
+      return { txid: spending.txid, final: false }
+    const { tipHeight } = await chronik.blockchainInfo()
     return {
       txid: spending.txid,
       final: tipHeight - spending.block.height + 1 >= finality.depth,
-    };
-  };
+    }
+  }
 }
 
-type EcashCheckpointClient = Pick<ChronikClient, "block">;
-type EcashChronikConstructor = new (urls: string[]) => ChronikClient;
+type EcashCheckpointClient = Pick<ChronikClient, 'block'>
+type EcashChronikConstructor = new (urls: string[]) => ChronikClient
 
 async function verifyEcashChronikEndpoints(params: {
-  chronik: ChronikClient;
-  networkId: EcashNetworkId;
-  checkpoint?: EcashCheckpoint;
-  allowStructuralTestClient: boolean;
-  checkpointClientFactory?: (url: string) => EcashCheckpointClient;
+  chronik: ChronikClient
+  networkId: EcashNetworkId
+  checkpoint?: EcashCheckpoint
+  allowStructuralTestClient: boolean
+  checkpointClientFactory?: (url: string) => EcashCheckpointClient
 }): Promise<void> {
   const proxyInterface = (
     params.chronik as ChronikClient & {
       proxyInterface?: () => {
-        getEndpointArray(): ReadonlyArray<{ url: string }>;
-      };
+        getEndpointArray(): ReadonlyArray<{ url: string }>
+      }
     }
-  ).proxyInterface;
+  ).proxyInterface
   let checkpointClients: ReadonlyArray<{
-    label: string;
-    client: EcashCheckpointClient;
-  }>;
-  if (typeof proxyInterface === "function") {
+    label: string
+    client: EcashCheckpointClient
+  }>
+  if (typeof proxyInterface === 'function') {
     const urls = Array.from(
       new Set(
         proxyInterface
           .call(params.chronik)
           .getEndpointArray()
-          .map((endpoint) => endpoint.url)
-      )
-    );
+          .map(endpoint => endpoint.url),
+      ),
+    )
     if (urls.length === 0) {
-      throw new Error("eCash Chronik client has no configured endpoints");
+      throw new Error('eCash Chronik client has no configured endpoints')
     }
-    checkpointClients = urls.map((url) => ({
+    checkpointClients = urls.map(url => ({
       label: url,
       client:
         params.checkpointClientFactory?.(url) ??
         new (params.chronik.constructor as EcashChronikConstructor)([url]),
-    }));
+    }))
   } else if (params.allowStructuralTestClient) {
-    checkpointClients = [{ label: "injected Chronik", client: params.chronik }];
+    checkpointClients = [{ label: 'injected Chronik', client: params.chronik }]
   } else {
-    throw new Error("eCash wallet requires chronik-client 4.3 or newer");
+    throw new Error('eCash wallet requires chronik-client 4.3 or newer')
   }
 
-  const checkpointSpec = ecashCheckpoint(params.networkId, params.checkpoint);
+  const checkpointSpec = ecashCheckpoint(params.networkId, params.checkpoint)
 
   await Promise.all(
     checkpointClients.map(async ({ label, client }) => {
-      const checkpoint = await client.block(checkpointSpec.height);
+      const checkpoint = await client.block(checkpointSpec.height)
       if (checkpoint.blockInfo.hash !== checkpointSpec.hash) {
         throw new Error(
-          `eCash Chronik checkpoint mismatch for ${label} at height ${checkpointSpec.height}: expected ${checkpointSpec.hash}, got ${checkpoint.blockInfo.hash}`
-        );
+          `eCash Chronik checkpoint mismatch for ${label} at height ${checkpointSpec.height}: expected ${checkpointSpec.hash}, got ${checkpoint.blockInfo.hash}`,
+        )
       }
-    })
-  );
+    }),
+  )
 }
 
 function canonicalEcashAddress(
   input: string,
-  expectedPrefix: EcashAddressPrefix = "ecash"
+  expectedPrefix: EcashAddressPrefix = 'ecash',
 ): string {
   try {
-    const parsed = Address.fromCashAddress(input.toLowerCase());
-    if (parsed.prefix !== expectedPrefix) throw new Error("wrong prefix");
-    return parsed.toString().toLowerCase();
+    const parsed = Address.fromCashAddress(input.toLowerCase())
+    if (parsed.prefix !== expectedPrefix) throw new Error('wrong prefix')
+    return parsed.toString().toLowerCase()
   } catch {
-    throw new Error("Invalid eCash address for the configured network");
+    throw new Error('Invalid eCash address for the configured network')
   }
 }
 
 interface EcashPreparationBackend extends EcashWalletBackend {
   buildNativeConstruction(params: {
-    recipient: string;
-    value: bigint;
-    excludedInputs: ReadonlyArray<EcashInputReference>;
-    changeIndexFloor?: number;
-  }): EcashNativeConstruction;
-  restoreChangeIndex(floor: number): void;
-  getAvailableBalance(excluded: ReadonlyArray<EcashInputReference>): bigint;
+    recipient: string
+    value: bigint
+    excludedInputs: ReadonlyArray<EcashInputReference>
+    changeIndexFloor?: number
+  }): EcashNativeConstruction
+  restoreChangeIndex(floor: number): void
+  getAvailableBalance(excluded: ReadonlyArray<EcashInputReference>): bigint
   inputReferencesFromTransactions(
-    raw: ReadonlyArray<string>
-  ): EcashInputReference[];
-  validateNativeOperation(operation: EcashNativeOperation): void;
-  validateLegacyTransaction(transaction: ChainTransaction): void;
+    raw: ReadonlyArray<string>,
+  ): EcashInputReference[]
+  validateNativeOperation(operation: EcashNativeOperation): void
+  validateLegacyTransaction(transaction: ChainTransaction): void
 }
 
 export interface EcashWalletBackend {
-  getStealthIdentityPublicKey?(): string;
+  getStealthIdentityPublicKey?(): string
   describeStealthDerivation?(
-    derivation: EcashStealthDerivation
-  ): Promise<{ address: string; publicKey: string }>;
+    derivation: EcashStealthDerivation,
+  ): Promise<{ address: string; publicKey: string }>
   importStealthDerivation?(
     derivation: EcashStealthDerivation,
-    expected: { address: string; publicKey: string }
-  ): Promise<{ address: string; publicKey: string }>;
+    expected: { address: string; publicKey: string },
+  ): Promise<{ address: string; publicKey: string }>
   /** Custody-internal per-swap keys (frank/xec-htlc-key/v1); see ecash-htlc-keys.ts. */
   htlcPublicKey?(
     chainIdentifier: string,
     swapId: string,
-    role: XecHtlcBranch
-  ): Uint8Array;
+    role: XecHtlcBranch,
+  ): Uint8Array
   signHtlcSpend?(params: {
-    chainIdentifier: string;
-    swapId: string;
-    terms: XecHtlcTerms;
-    funding: XecHtlcFundingOutput;
-    principalSats: bigint;
-    branch: XecHtlcBranch;
-    preimage?: Uint8Array;
-    destination: string;
-  }): XecHtlcSpend;
-  buildNativeConstruction?: EcashPreparationBackend["buildNativeConstruction"];
-  restoreChangeIndex?: EcashPreparationBackend["restoreChangeIndex"];
-  getAvailableBalance?: EcashPreparationBackend["getAvailableBalance"];
-  inputReferencesFromTransactions?: EcashPreparationBackend["inputReferencesFromTransactions"];
-  validateNativeOperation?: EcashPreparationBackend["validateNativeOperation"];
-  validateLegacyTransaction?: EcashPreparationBackend["validateLegacyTransaction"];
+    chainIdentifier: string
+    swapId: string
+    terms: XecHtlcTerms
+    funding: XecHtlcFundingOutput
+    principalSats: bigint
+    branch: XecHtlcBranch
+    preimage?: Uint8Array
+    destination: string
+  }): XecHtlcSpend
+  buildNativeConstruction?: EcashPreparationBackend['buildNativeConstruction']
+  restoreChangeIndex?: EcashPreparationBackend['restoreChangeIndex']
+  getAvailableBalance?: EcashPreparationBackend['getAvailableBalance']
+  inputReferencesFromTransactions?: EcashPreparationBackend['inputReferencesFromTransactions']
+  validateNativeOperation?: EcashPreparationBackend['validateNativeOperation']
+  validateLegacyTransaction?: EcashPreparationBackend['validateLegacyTransaction']
   /** Last complete public display projection; never the SDK's in-progress mutable inventory. */
-  getCompleteBalanceObservation?(): EcashBalanceObservation | undefined;
-  readonly balanceSats: bigint;
-  readonly receiveIndex: number;
-  sync(): Promise<void>;
-  syncAndDiscoverAddresses(): Promise<void>;
-  getReceiveAddress(index: number): string;
+  getCompleteBalanceObservation?(): EcashBalanceObservation | undefined
+  readonly balanceSats: bigint
+  readonly receiveIndex: number
+  sync(): Promise<void>
+  syncAndDiscoverAddresses(): Promise<void>
+  getReceiveAddress(index: number): string
 }
 
 export type EcashWalletFactory = (params: {
-  domainRoot: DomainRoot<"ecash-bch-wallet">;
-  chronik: ChronikClient;
-  addressPrefix: EcashAddressPrefix;
-}) => EcashWalletBackend | Promise<EcashWalletBackend>;
+  domainRoot: DomainRoot<'ecash-bch-wallet'>
+  chronik: ChronikClient
+  addressPrefix: EcashAddressPrefix
+}) => EcashWalletBackend | Promise<EcashWalletBackend>
 
 export type EcashBip39WalletFactory = (params: {
-  material: HistoricalBip39Seed;
-  chronik: ChronikClient;
-  addressPrefix: EcashAddressPrefix;
-}) => EcashWalletBackend | Promise<EcashWalletBackend>;
+  material: HistoricalBip39Seed
+  chronik: ChronikClient
+  addressPrefix: EcashAddressPrefix
+}) => EcashWalletBackend | Promise<EcashWalletBackend>
 
 export interface EcashWalletOptions {
-  chronik: ChronikClient;
-  networkId: EcashNetworkId;
+  chronik: ChronikClient
+  networkId: EcashNetworkId
   /** Required for `xec-regtest` and refused for every other network. See `ecashCheckpoint`. */
-  checkpoint?: EcashCheckpoint;
+  checkpoint?: EcashCheckpoint
   /** Test seam for independently checking every URL reported by a failover client. */
-  checkpointClientFactory?: (url: string) => EcashCheckpointClient;
-  nativeAttemptStore?: NativeTransactionAttemptStore;
-  operationStore?: EcashOperationStore;
-  chainUtxoPool?: ChainUtxoPool;
+  checkpointClientFactory?: (url: string) => EcashCheckpointClient
+  nativeAttemptStore?: NativeTransactionAttemptStore
+  operationStore?: EcashOperationStore
+  chainUtxoPool?: ChainUtxoPool
   getTransactionStatus?: (
-    transaction: ChainTransaction
-  ) => Promise<"confirmed" | "failed" | "pending" | "unknown">;
+    transaction: ChainTransaction,
+  ) => Promise<'confirmed' | 'failed' | 'pending' | 'unknown'>
   /**
    * Sends already signed transactions (hex, in order) again. Chronik's "Failed getting <path>:
    * <reason>" error means the node answered and refused them; anything else means unknown.
    */
-  rebroadcast?: (rawTransactions: ReadonlyArray<string>) => Promise<void>;
+  rebroadcast?: (rawTransactions: ReadonlyArray<string>) => Promise<void>
   /** When a conflicting spend of an operation's input counts as final. See `ecashFinality`. */
-  finality?: XecFinality;
+  finality?: XecFinality
   /** Who spent an outpoint. Defaults to Chronik under `finality`. */
-  inputSpender?: EcashInputSpender;
+  inputSpender?: EcashInputSpender
 }
 
 /**
@@ -378,85 +376,88 @@ export interface EcashWalletOptions {
  */
 export function ecashOutputScriptHex(address: string): string | undefined {
   try {
-    const parsed = Address.fromCashAddress(address.toLowerCase());
-    const hash = parsed.hash.toLowerCase();
-    if (!/^[0-9a-f]{40}$/.test(hash)) return undefined;
-    return parsed.type === "p2sh"
-      ? `a914${hash}87`
-      : `76a914${hash}88ac`;
+    const parsed = Address.fromCashAddress(address.toLowerCase())
+    const hash = parsed.hash.toLowerCase()
+    if (!/^[0-9a-f]{40}$/.test(hash)) return undefined
+    return parsed.type === 'p2sh' ? `a914${hash}87` : `76a914${hash}88ac`
   } catch {
-    return undefined;
+    return undefined
   }
 }
 
 async function readChronikEcashReceipts(
   chronik: ChronikClient,
   addresses: readonly string[],
-  ownTxids: ReadonlySet<string>
+  ownTxids: ReadonlySet<string>,
 ): Promise<readonly NativeTransferRecord[]> {
-  if (typeof chronik.address !== "function" || addresses.length === 0) return [];
-  const scripts = new Set<string>();
+  if (typeof chronik.address !== 'function' || addresses.length === 0) return []
+  const scripts = new Set<string>()
   for (const addr of addresses) {
-    const script = ecashOutputScriptHex(addr);
-    if (script) scripts.add(script);
+    const script = ecashOutputScriptHex(addr)
+    if (script) scripts.add(script)
   }
-  if (scripts.size === 0) return [];
+  if (scripts.size === 0) return []
   const byTxid = new Map<
     string,
-    { value: bigint; state: "confirmed" | "pending"; height?: number; recordedAt?: number }
-  >();
+    {
+      value: bigint
+      state: 'confirmed' | 'pending'
+      height?: number
+      recordedAt?: number
+    }
+  >()
   for (const addr of addresses) {
-    const page = await chronik.address(addr).history(0, 50);
+    const page = await chronik.address(addr).history(0, 50)
     for (const tx of page.txs) {
-      const txid = tx.txid.toLowerCase();
-      if (ownTxids.has(txid) || byTxid.has(txid)) continue;
-      let received = 0n;
+      const txid = tx.txid.toLowerCase()
+      if (ownTxids.has(txid) || byTxid.has(txid)) continue
+      let received = 0n
       for (const out of tx.outputs) {
         if (scripts.has(out.outputScript.toLowerCase())) {
-          received += typeof out.sats === "bigint" ? out.sats : BigInt(out.sats);
+          received += typeof out.sats === 'bigint' ? out.sats : BigInt(out.sats)
         }
       }
-      if (received <= 0n) continue;
-      const height = tx.block?.height;
-      const tsSec = tx.block?.timestamp ?? tx.timeFirstSeen;
+      if (received <= 0n) continue
+      const height = tx.block?.height
+      const tsSec = tx.block?.timestamp ?? tx.timeFirstSeen
       byTxid.set(txid, {
         value: received,
-        state: height !== undefined ? "confirmed" : "pending",
+        state: height !== undefined ? 'confirmed' : 'pending',
         ...(height !== undefined ? { height } : {}),
         ...(tsSec > 0 ? { recordedAt: tsSec * 1000 } : {}),
-      });
+      })
     }
   }
   return [...byTxid.entries()].map(([txid, row]) => ({
-    direction: "received" as const,
+    direction: 'received' as const,
     txid,
     value: row.value,
     state: row.state,
     ...(row.height !== undefined ? { height: row.height } : {}),
     ...(row.recordedAt !== undefined ? { recordedAt: row.recordedAt } : {}),
-  }));
+  }))
 }
 
 export class EcashWallet implements NativeWalletHandle {
-  readonly family = "bitcoin" as const;
-  readonly chainIdentifier: string;
-  readonly networkId: string;
-  readonly chainUtxoPool?: ChainUtxoPool;
-  private readonly nativeAttemptKey: string;
-  private balanceRefresh: Promise<bigint> | undefined;
+  readonly family = 'bitcoin' as const
+  readonly chainIdentifier: string
+  readonly networkId: string
+  readonly chainUtxoPool?: ChainUtxoPool
+  private readonly nativeAttemptKey: string
+  private balanceRefresh: Promise<bigint> | undefined
   /** Where the next balance refresh resumes reconciling open operations. */
-  private reconcileCursor = 0;
+  private reconcileCursor = 0
   /** Balance refreshes so far: the clock the reconcile back-off counts in. */
-  private refreshCount = 0;
+  private refreshCount = 0
   /** Open operations the chain told nothing new last time, skipped until `skipUntil`. */
   private readonly reconcileBackoff = new Map<
     string,
     { misses: number; skipUntil: number }
-  >();
+  >()
   /** The last reconcile failure of each open operation, until it reconciles again. */
-  private readonly reconcileFailures = new Map<string, string>();
+  private readonly reconcileFailures = new Map<string, string>()
   /** Derived in-memory display projection; never used by selection or signing. */
-  private balanceObservation: EcashBalanceObservation | undefined;
+  private balanceObservation: EcashBalanceObservation | undefined
 
   private constructor(
     private readonly backend: EcashWalletBackend,
@@ -465,58 +466,58 @@ export class EcashWallet implements NativeWalletHandle {
     attemptNetworkId: string,
     private readonly nativeAttemptStore: NativeTransactionAttemptStore,
     private readonly getTransactionStatus: (
-      transaction: ChainTransaction
-    ) => Promise<"confirmed" | "failed" | "pending" | "unknown">,
+      transaction: ChainTransaction,
+    ) => Promise<'confirmed' | 'failed' | 'pending' | 'unknown'>,
     chainUtxoPool: ChainUtxoPool | undefined,
     private readonly rebroadcast: (
-      rawTransactions: ReadonlyArray<string>
+      rawTransactions: ReadonlyArray<string>,
     ) => Promise<void>,
     private readonly operationStore: EcashOperationStore,
     private readonly inputSpender: EcashInputSpender,
     private readonly readReceipts?: (
       addresses: readonly string[],
-      ownTxids: ReadonlySet<string>
-    ) => Promise<readonly NativeTransferRecord[]>
+      ownTxids: ReadonlySet<string>,
+    ) => Promise<readonly NativeTransferRecord[]>,
   ) {
-    this.chainUtxoPool = chainUtxoPool;
-    this.networkId = networkId;
-    this.chainIdentifier = attemptNetworkId;
+    this.chainUtxoPool = chainUtxoPool
+    this.networkId = networkId
+    this.chainIdentifier = attemptNetworkId
     this.nativeAttemptKey = nativeTransactionAttemptKey({
-      family: "bitcoin",
+      family: 'bitcoin',
       chainIdentifier: this.chainIdentifier,
       address: this.primaryAddress,
-    });
+    })
     // A corrupt financial journal is observable before wallet activation.
-    this.loadLedger();
-    const obligation = this.nativeAttemptStore.get(this.nativeAttemptKey);
+    this.loadLedger()
+    const obligation = this.nativeAttemptStore.get(this.nativeAttemptKey)
     if (obligation?.rawTransactions !== undefined)
-      this.preparationBackend().validateLegacyTransaction(obligation);
+      this.preparationBackend().validateLegacyTransaction(obligation)
   }
 
   static async fromDerivationMaterial(
     params: EcashWalletOptions & {
-      material: DomainRoot<"ecash-bch-wallet"> | HistoricalBip39Seed;
-      walletFactory?: EcashWalletFactory;
-      bip39WalletFactory?: EcashBip39WalletFactory;
-    }
+      material: DomainRoot<'ecash-bch-wallet'> | HistoricalBip39Seed
+      walletFactory?: EcashWalletFactory
+      bip39WalletFactory?: EcashBip39WalletFactory
+    },
   ): Promise<EcashWallet> {
-    if (!("seed" in params.material))
+    if (!('seed' in params.material))
       return EcashWallet.fromDomainRoot({
         ...params,
         domainRoot: params.material,
-      });
+      })
     if (
       params.material.derivation !== BIP39_DERIVATION ||
       !(params.material.seed instanceof Uint8Array) ||
       params.material.seed.length !== 64
     )
-      throw new Error("Expected the original 64-byte historical BIP39 seed");
+      throw new Error('Expected the original 64-byte historical BIP39 seed')
     // Snapshot before endpoint verification or SDK loading; the caller may wipe its copy.
-    const seed = new Uint8Array(params.material.seed);
+    const seed = new Uint8Array(params.material.seed)
     const factory: EcashBip39WalletFactory =
       params.bip39WalletFactory ??
       (({ material, chronik, addressPrefix }) =>
-        createEcashBip39SeedBackend(material, chronik, addressPrefix));
+        createEcashBip39SeedBackend(material, chronik, addressPrefix))
     try {
       return await EcashWallet.initialize(
         params,
@@ -527,21 +528,21 @@ export class EcashWallet implements NativeWalletHandle {
             addressPrefix:
               ECASH_ADDRESS_PREFIXES[canonicalEcashNetworkId(params.networkId)],
           }),
-        false
-      );
+        false,
+      )
     } finally {
-      seed.fill(0);
+      seed.fill(0)
     }
   }
 
   static async fromDomainRoot(
     params: EcashWalletOptions & {
-      domainRoot: DomainRoot<"ecash-bch-wallet">;
-      walletFactory?: EcashWalletFactory;
-    }
+      domainRoot: DomainRoot<'ecash-bch-wallet'>
+      walletFactory?: EcashWalletFactory
+    },
   ): Promise<EcashWallet> {
     // Validate and own a snapshot before the first await, endpoint probe, or SDK load.
-    const domainRoot = snapshotEcashDomainRoot(params.domainRoot);
+    const domainRoot = snapshotEcashDomainRoot(params.domainRoot)
     try {
       return await EcashWallet.initialize(
         params,
@@ -552,30 +553,30 @@ export class EcashWallet implements NativeWalletHandle {
             addressPrefix:
               ECASH_ADDRESS_PREFIXES[canonicalEcashNetworkId(params.networkId)],
           }),
-        params.walletFactory !== undefined
-      );
+        params.walletFactory !== undefined,
+      )
     } finally {
-      domainRoot.bytes.fill(0);
+      domainRoot.bytes.fill(0)
     }
   }
 
   /** Legacy import only. Application activation/removal is owned by #692. */
   static async fromLegacyMnemonic(
-    params: EcashWalletOptions & LegacyEcashSeedOptions
+    params: EcashWalletOptions & LegacyEcashSeedOptions,
   ): Promise<EcashWallet> {
-    const { legacyEcashBackendFactory } = await import("./ecash-legacy-seed");
-    const createBackend = legacyEcashBackendFactory(params);
+    const { legacyEcashBackendFactory } = await import('./ecash-legacy-seed')
+    const createBackend = legacyEcashBackendFactory(params)
     return EcashWallet.initialize(
       params,
       createBackend,
-      params.walletFactory !== undefined
-    );
+      params.walletFactory !== undefined,
+    )
   }
 
   private static async initialize(
     params: EcashWalletOptions,
     createBackend: () => EcashWalletBackend | Promise<EcashWalletBackend>,
-    allowStructuralTestClient: boolean
+    allowStructuralTestClient: boolean,
   ): Promise<EcashWallet> {
     await verifyEcashChronikEndpoints({
       chronik: params.chronik,
@@ -583,14 +584,14 @@ export class EcashWallet implements NativeWalletHandle {
       checkpoint: params.checkpoint,
       allowStructuralTestClient,
       checkpointClientFactory: params.checkpointClientFactory,
-    });
-    const backend = await createBackend();
-    const canonicalId = canonicalEcashNetworkId(params.networkId);
-    const addressPrefix = ECASH_ADDRESS_PREFIXES[canonicalId];
+    })
+    const backend = await createBackend()
+    const canonicalId = canonicalEcashNetworkId(params.networkId)
+    const addressPrefix = ECASH_ADDRESS_PREFIXES[canonicalId]
     const primaryAddress = canonicalEcashAddress(
       backend.getReceiveAddress(0),
-      addressPrefix
-    );
+      addressPrefix,
+    )
     const wallet = new EcashWallet(
       backend,
       primaryAddress,
@@ -599,76 +600,80 @@ export class EcashWallet implements NativeWalletHandle {
       // the checkpoint hash, which no caller comparing against `xec-testnet` could match.
       canonicalId,
       params.nativeAttemptStore ?? defaultNativeTransactionAttemptStore,
-      params.getTransactionStatus ?? (async () => "unknown"),
+      params.getTransactionStatus ?? (async () => 'unknown'),
       params.chainUtxoPool,
       params.rebroadcast ??
-        (async (rawTransactions) => {
+        (async rawTransactions => {
           for (const raw of rawTransactions)
-            await params.chronik.broadcastTx(raw);
+            await params.chronik.broadcastTx(raw)
         }),
       params.operationStore ?? defaultEcashOperationStore,
       params.inputSpender ??
         chronikInputSpender(
           params.chronik,
-          ecashFinality(params.networkId, params.finality)
+          ecashFinality(params.networkId, params.finality),
         ),
       (addresses, ownTxids) =>
-        readChronikEcashReceipts(params.chronik, addresses, ownTxids)
-    );
-    const ledger = wallet.loadLedger();
-    await wallet.restoreStealthReceipts();
+        readChronikEcashReceipts(params.chronik, addresses, ownTxids),
+    )
+    const ledger = wallet.loadLedger()
+    await wallet.restoreStealthReceipts()
     if (ledger.nextChangeIndex > 0) {
-      wallet.preparationBackend().restoreChangeIndex(ledger.nextChangeIndex);
+      wallet.preparationBackend().restoreChangeIndex(ledger.nextChangeIndex)
     }
-    await backend.syncAndDiscoverAddresses();
-    wallet.captureBalanceObservation();
+    await backend.syncAndDiscoverAddresses()
+    wallet.captureBalanceObservation()
     // Resume still-authorized RPC attempts independently of new sends. Prepared operations
     // never broadcast here; parse/affinity failures above remain activation failures.
-    await wallet.finishInterruptedSend().catch(() => undefined);
-    return wallet;
+    await wallet.finishInterruptedSend().catch(() => undefined)
+    return wallet
   }
 
   /** Plain incoming receipts to this wallet's receive addresses, excluding own sends. */
   async getReceivedTransfers(): Promise<readonly NativeTransferRecord[]> {
-    if (!this.readReceipts) return [];
+    if (!this.readReceipts) return []
     const prefix =
-      ECASH_ADDRESS_PREFIXES[canonicalEcashNetworkId(this.networkId as EcashNetworkId)];
-    const maxIndex = Math.max(0, this.backend.receiveIndex);
-    const addresses = new Set<string>([this.primaryAddress]);
+      ECASH_ADDRESS_PREFIXES[
+        canonicalEcashNetworkId(this.networkId as EcashNetworkId)
+      ]
+    const maxIndex = Math.max(0, this.backend.receiveIndex)
+    const addresses = new Set<string>([this.primaryAddress])
     for (let i = 0; i <= maxIndex; i++) {
       try {
-        addresses.add(canonicalEcashAddress(this.backend.getReceiveAddress(i), prefix));
+        addresses.add(
+          canonicalEcashAddress(this.backend.getReceiveAddress(i), prefix),
+        )
       } catch {
         // Ignore unparsable backend addresses during best-effort history read.
       }
     }
-    const ownTxids = new Set<string>();
+    const ownTxids = new Set<string>()
     for (const op of this.getEcashOperations()) {
-      for (const tx of op.transactions) ownTxids.add(tx.txid.toLowerCase());
+      for (const tx of op.transactions) ownTxids.add(tx.txid.toLowerCase())
       for (const attempt of op.conflictedAttempts ?? []) {
-        ownTxids.add(attempt.txid.toLowerCase());
+        ownTxids.add(attempt.txid.toLowerCase())
       }
     }
-    return this.readReceipts([...addresses], ownTxids);
+    return this.readReceipts([...addresses], ownTxids)
   }
 
   getChainUtxoPool(): ChainUtxoPool | undefined {
-    return this.chainUtxoPool;
+    return this.chainUtxoPool
   }
 
   registerUtxoCoin(params: {
-    address: string;
-    privateKey: string;
-    txid: string;
-    vout: number;
-    satoshis: bigint;
-    origin?: ChainUtxoOrigin;
-    label?: string;
-    pool?: ChainUtxoPool;
+    address: string
+    privateKey: string
+    txid: string
+    vout: number
+    satoshis: bigint
+    origin?: ChainUtxoOrigin
+    label?: string
+    pool?: ChainUtxoPool
   }): ChainUtxoCoin {
-    const targetPool = params.pool ?? this.chainUtxoPool;
+    const targetPool = params.pool ?? this.chainUtxoPool
     if (!targetPool) {
-      throw new Error("No ChainUtxoPool provided or attached to EcashWallet");
+      throw new Error('No ChainUtxoPool provided or attached to EcashWallet')
     }
     return targetPool.utxo.registerOutpoint({
       chain: this.chainIdentifier,
@@ -677,24 +682,24 @@ export class EcashWallet implements NativeWalletHandle {
       txid: params.txid,
       vout: params.vout,
       balanceWei: params.satoshis,
-      origin: params.origin ?? "utxo",
+      origin: params.origin ?? 'utxo',
       label: params.label,
-    });
+    })
   }
 
-  get identity(): NativeWalletHandle["identity"] {
+  get identity(): NativeWalletHandle['identity'] {
     return {
       address: { raw: this.primaryAddress },
       displayAddress: this.primaryAddress,
-    };
+    }
   }
 
   private stealthBackend(): Required<
     Pick<
       EcashWalletBackend,
-      | "describeStealthDerivation"
-      | "importStealthDerivation"
-      | "getStealthIdentityPublicKey"
+      | 'describeStealthDerivation'
+      | 'importStealthDerivation'
+      | 'getStealthIdentityPublicKey'
     >
   > {
     if (
@@ -703,57 +708,57 @@ export class EcashWallet implements NativeWalletHandle {
       this.backend.getStealthIdentityPublicKey === undefined
     )
       throw new Error(
-        "eCash backend does not support recipient stealth custody"
-      );
+        'eCash backend does not support recipient stealth custody',
+      )
     return this.backend as Required<
       Pick<
         EcashWalletBackend,
-        | "describeStealthDerivation"
-        | "importStealthDerivation"
-        | "getStealthIdentityPublicKey"
+        | 'describeStealthDerivation'
+        | 'importStealthDerivation'
+        | 'getStealthIdentityPublicKey'
       >
-    >;
+    >
   }
 
   private async restoreStealthReceipts(): Promise<void> {
     for (const receipt of this.loadLedger().stealthReceipts ?? []) {
       const imported = await this.stealthBackend().importStealthDerivation(
         receipt.derivation,
-        receipt
-      );
+        receipt,
+      )
       if (
         imported.address !== receipt.address ||
         imported.publicKey !== receipt.publicKey
       )
-        throw new Error("Restored eCash stealth derivation mismatch");
+        throw new Error('Restored eCash stealth derivation mismatch')
     }
   }
 
   /** Public claim validation only. Receipt arrival does not credit SDK inventory or balance. */
   async recordStealthPayment(params: {
-    chainIdentifier: string;
-    ephemeralPubKey: string;
-    claimedAmount: bigint;
-    transactions: ReadonlyArray<string>;
-    payloadDigest: string;
-    timestamp: number;
-    expectedAddress?: string;
+    chainIdentifier: string
+    ephemeralPubKey: string
+    claimedAmount: bigint
+    transactions: ReadonlyArray<string>
+    payloadDigest: string
+    timestamp: number
+    expectedAddress?: string
   }): Promise<EcashStealthReceipt> {
-    const snapshot = { ...params, transactions: [...params.transactions] };
+    const snapshot = { ...params, transactions: [...params.transactions] }
     if (snapshot.chainIdentifier !== this.chainIdentifier)
-      throw new Error("eCash stealth payment belongs to another chain");
-    const backend = this.stealthBackend();
+      throw new Error('eCash stealth payment belongs to another chain')
+    const backend = this.stealthBackend()
     const derivation = Object.freeze({
       chainIdentifier: this.chainIdentifier,
       identityPublicKey: backend.getStealthIdentityPublicKey(),
       ephemeralPubKey: snapshot.ephemeralPubKey,
-    });
-    const imported = await backend.describeStealthDerivation(derivation);
+    })
+    const imported = await backend.describeStealthDerivation(derivation)
     if (
       snapshot.expectedAddress !== undefined &&
       snapshot.expectedAddress !== imported.address
     )
-      throw new Error("eCash received coin address mismatch");
+      throw new Error('eCash received coin address mismatch')
     const receipt: EcashStealthReceipt = {
       derivation,
       ...imported,
@@ -761,27 +766,25 @@ export class EcashWallet implements NativeWalletHandle {
       payloadDigest: snapshot.payloadDigest,
       timestamp: snapshot.timestamp,
       transactions: snapshot.transactions,
-    };
+    }
     const prefix =
-      ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId];
+      ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId]
     const incoming = validateEcashStealthReceipt(
       receipt,
       this.chainIdentifier,
-      prefix
-    );
+      prefix,
+    )
     const recorded = await this.exclusive(() => {
-      const ledger = this.loadLedger();
-      const receipts = ledger.stealthReceipts ?? [];
+      const ledger = this.loadLedger()
+      const receipts = ledger.stealthReceipts ?? []
       for (const previous of receipts) {
         const outpoints = validateEcashStealthReceipt(
           previous,
           this.chainIdentifier,
-          prefix
-        );
-        const overlap = outpoints.some((outpoint) =>
-          incoming.includes(outpoint)
-        );
-        const sameDigest = previous.payloadDigest === receipt.payloadDigest;
+          prefix,
+        )
+        const overlap = outpoints.some(outpoint => incoming.includes(outpoint))
+        const sameDigest = previous.payloadDigest === receipt.payloadDigest
         if (sameDigest || overlap) {
           if (
             previous.address === receipt.address &&
@@ -793,44 +796,44 @@ export class EcashWallet implements NativeWalletHandle {
             previous.claimedAmount === receipt.claimedAmount &&
             previous.transactions.length === receipt.transactions.length &&
             previous.transactions.every(
-              (raw, index) => raw === receipt.transactions[index]
+              (raw, index) => raw === receipt.transactions[index],
             )
           )
-            return previous;
+            return previous
           throw new Error(
-            "Conflicting eCash stealth receipt or duplicate outpoint"
-          );
+            'Conflicting eCash stealth receipt or duplicate outpoint',
+          )
         }
       }
       this.operationStore.put(this.nativeAttemptKey, {
         ...ledger,
         stealthReceipts: [...receipts, receipt],
-      });
-      return receipt;
-    });
+      })
+      return receipt
+    })
     const restored = await backend.importStealthDerivation(
       recorded.derivation,
-      recorded
-    );
+      recorded,
+    )
     if (
       restored.address !== recorded.address ||
       restored.publicKey !== recorded.publicKey
     )
-      throw new Error("Restored eCash stealth derivation mismatch");
-    return recorded;
+      throw new Error('Restored eCash stealth derivation mismatch')
+    return recorded
   }
 
   async recordReceivedCoin(note: ReceivedCoinItem): Promise<boolean> {
     if (
-      note.type !== "received-coin" ||
-      note.origin !== "stealth" ||
-      typeof note.ephemeralPubKey !== "string" ||
-      typeof note.payloadDigest !== "string" ||
+      note.type !== 'received-coin' ||
+      note.origin !== 'stealth' ||
+      typeof note.ephemeralPubKey !== 'string' ||
+      typeof note.payloadDigest !== 'string' ||
       !Array.isArray(note.transactions) ||
-      typeof note.claimedAmountWei !== "string" ||
+      typeof note.claimedAmountWei !== 'string' ||
       !/^[1-9][0-9]*$/.test(note.claimedAmountWei)
     )
-      throw new Error("Invalid eCash received coin note");
+      throw new Error('Invalid eCash received coin note')
     await this.recordStealthPayment({
       chainIdentifier: note.chainIdentifier,
       ephemeralPubKey: note.ephemeralPubKey,
@@ -839,32 +842,32 @@ export class EcashWallet implements NativeWalletHandle {
       transactions: note.transactions,
       payloadDigest: note.payloadDigest,
       timestamp: note.timestamp,
-    });
-    return true;
+    })
+    return true
   }
 
   getStealthReceipts(): ReadonlyArray<EcashStealthReceipt> {
-    return this.loadLedger().stealthReceipts ?? [];
+    return this.loadLedger().stealthReceipts ?? []
   }
 
   private preparationBackend(): EcashPreparationBackend {
-    const backend = this.backend as Partial<EcashPreparationBackend>;
+    const backend = this.backend as Partial<EcashPreparationBackend>
     if (
-      typeof backend.buildNativeConstruction !== "function" ||
-      typeof backend.restoreChangeIndex !== "function" ||
-      typeof backend.getAvailableBalance !== "function" ||
-      typeof backend.inputReferencesFromTransactions !== "function" ||
-      typeof backend.validateNativeOperation !== "function" ||
-      typeof backend.validateLegacyTransaction !== "function"
+      typeof backend.buildNativeConstruction !== 'function' ||
+      typeof backend.restoreChangeIndex !== 'function' ||
+      typeof backend.getAvailableBalance !== 'function' ||
+      typeof backend.inputReferencesFromTransactions !== 'function' ||
+      typeof backend.validateNativeOperation !== 'function' ||
+      typeof backend.validateLegacyTransaction !== 'function'
     )
       throw new Error(
-        "eCash backend does not support durable input preparation"
-      );
-    return backend as EcashPreparationBackend;
+        'eCash backend does not support durable input preparation',
+      )
+    return backend as EcashPreparationBackend
   }
 
   private loadLedger(): EcashOperationLedger {
-    const stored = this.operationStore.get(this.nativeAttemptKey);
+    const stored = this.operationStore.get(this.nativeAttemptKey)
     if (stored === undefined)
       return {
         version: 1,
@@ -872,49 +875,49 @@ export class EcashWallet implements NativeWalletHandle {
         walletAddress: this.primaryAddress,
         nextChangeIndex: 0,
         operations: [],
-      };
-    const ledger = parseEcashOperationLedger(JSON.stringify(stored));
+      }
+    const ledger = parseEcashOperationLedger(JSON.stringify(stored))
     if (
       ledger.chainIdentifier !== this.chainIdentifier ||
       ledger.walletAddress !== this.primaryAddress
     )
       throw new Error(
-        "eCash operation ledger belongs to another wallet or chain"
-      );
-    const backend = this.preparationBackend();
+        'eCash operation ledger belongs to another wallet or chain',
+      )
+    const backend = this.preparationBackend()
     for (const operation of ledger.operations)
-      backend.validateNativeOperation(operation);
-    const outpoints = new Set<string>();
-    const digests = new Set<string>();
+      backend.validateNativeOperation(operation)
+    const outpoints = new Set<string>()
+    const digests = new Set<string>()
     for (const receipt of ledger.stealthReceipts ?? []) {
       const inputs = validateEcashStealthReceipt(
         receipt,
         this.chainIdentifier,
-        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId]
-      );
+        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId],
+      )
       if (
         digests.has(receipt.payloadDigest) ||
-        inputs.some((input) => outpoints.has(input))
+        inputs.some(input => outpoints.has(input))
       )
-        throw new Error("Duplicate persisted eCash stealth receipt");
-      digests.add(receipt.payloadDigest);
-      inputs.forEach((input) => outpoints.add(input));
+        throw new Error('Duplicate persisted eCash stealth receipt')
+      digests.add(receipt.payloadDigest)
+      inputs.forEach(input => outpoints.add(input))
     }
-    return ledger;
+    return ledger
   }
 
   private exclusive<T>(operation: () => T | Promise<T>): Promise<T> {
-    if (this.nativeAttemptStore.coordinationScope !== "single-realm")
+    if (this.nativeAttemptStore.coordinationScope !== 'single-realm')
       return Promise.reject(
         new Error(
-          "Cross-process eCash obligation stores require an external coordinator"
-        )
-      );
+          'Cross-process eCash obligation stores require an external coordinator',
+        ),
+      )
     return runNativeTransactionExclusive(
       this.nativeAttemptKey,
       this.operationStore.coordinationScope,
-      async () => operation()
-    );
+      async () => operation(),
+    )
   }
 
   private exclusions(ledger: EcashOperationLedger): EcashInputReference[] {
@@ -925,14 +928,14 @@ export class EcashWallet implements NativeWalletHandle {
       ...(ledger.consumedInputs ?? []),
       ...ledger.operations
         .filter(
-          (operation) =>
-            operation.state !== "released" && operation.state !== "conflicted"
+          operation =>
+            operation.state !== 'released' && operation.state !== 'conflicted',
         )
-        .flatMap((operation) =>
-          operation.inputs.map(({ txid, vout }) => ({ txid, vout }))
+        .flatMap(operation =>
+          operation.inputs.map(({ txid, vout }) => ({ txid, vout })),
         ),
-    ];
-    const obligation = this.nativeAttemptStore.get(this.nativeAttemptKey);
+    ]
+    const obligation = this.nativeAttemptStore.get(this.nativeAttemptKey)
     if (obligation !== undefined) {
       // These are derived exclusions, not a copied lifecycle/bytes owner. The original store
       // retains this still-authorized obligation until chain confirmation reconciles it.
@@ -943,61 +946,61 @@ export class EcashWallet implements NativeWalletHandle {
         throw new NativeTransactionSubmissionError({
           transaction: obligation,
           reason: new Error(
-            "Existing eCash obligation lacks signed input evidence; reconcile it before selecting new inputs"
+            'Existing eCash obligation lacks signed input evidence; reconcile it before selecting new inputs',
           ),
-        });
-      this.preparationBackend().validateLegacyTransaction(obligation);
+        })
+      this.preparationBackend().validateLegacyTransaction(obligation)
       claims.push(
         ...this.preparationBackend().inputReferencesFromTransactions(
-          obligation.rawTransactions
-        )
-      );
+          obligation.rawTransactions,
+        ),
+      )
     }
-    return claims;
+    return claims
   }
 
   getEcashOperations(): ReadonlyArray<EcashNativeOperation> {
-    return this.loadLedger().operations;
+    return this.loadLedger().operations
   }
 
   private transaction(operation: EcashNativeOperation): ChainTransaction {
     return {
       txHash: operation.transactions[0].txid,
-      rawTransactions: operation.transactions.map((tx) => tx.rawTransaction),
-    };
+      rawTransactions: operation.transactions.map(tx => tx.rawTransaction),
+    }
   }
 
   private sameIntent(
-    left: EcashNativeOperation["intent"],
-    right: EcashNativeOperation["intent"]
+    left: EcashNativeOperation['intent'],
+    right: EcashNativeOperation['intent'],
   ): boolean {
     return (
       left.recipient === right.recipient &&
       left.value === right.value &&
       left.maxFee === right.maxFee
-    );
+    )
   }
 
   private async updateOperation(
     operationId: string,
-    change: (operation: EcashNativeOperation) => EcashNativeOperation
+    change: (operation: EcashNativeOperation) => EcashNativeOperation,
   ): Promise<EcashNativeOperation> {
     return this.exclusive(() => {
-      const ledger = this.loadLedger();
+      const ledger = this.loadLedger()
       const current = ledger.operations.find(
-        (operation) => operation.operationId === operationId
-      );
-      if (current === undefined) throw new Error("Unknown eCash operation");
-      const updated = change(current);
+        operation => operation.operationId === operationId,
+      )
+      if (current === undefined) throw new Error('Unknown eCash operation')
+      const updated = change(current)
       if (updated !== current)
         this.operationStore.put(this.nativeAttemptKey, {
           ...ledger,
-          operations: ledger.operations.map((operation) =>
-            operation.operationId === operationId ? updated : operation
+          operations: ledger.operations.map(operation =>
+            operation.operationId === operationId ? updated : operation,
           ),
-        });
-      return updated;
-    });
+        })
+      return updated
+    })
   }
 
   /**
@@ -1006,8 +1009,8 @@ export class EcashWallet implements NativeWalletHandle {
    */
   htlcPublicKey(swapId: string, role: XecHtlcBranch): Uint8Array {
     if (this.backend.htlcPublicKey === undefined)
-      throw new Error("eCash HTLC keys are unavailable for this wallet");
-    return this.backend.htlcPublicKey(this.chainIdentifier, swapId, role);
+      throw new Error('eCash HTLC keys are unavailable for this wallet')
+    return this.backend.htlcPublicKey(this.chainIdentifier, swapId, role)
   }
 
   /**
@@ -1017,27 +1020,27 @@ export class EcashWallet implements NativeWalletHandle {
    * caller persists the raw transaction before handing it to any broadcaster.
    */
   signHtlcSpend(params: {
-    swapId: string;
-    terms: XecHtlcTerms;
-    funding: XecHtlcFundingOutput;
-    principalSats: bigint;
-    branch: XecHtlcBranch;
-    preimage?: Uint8Array;
+    swapId: string
+    terms: XecHtlcTerms
+    funding: XecHtlcFundingOutput
+    principalSats: bigint
+    branch: XecHtlcBranch
+    preimage?: Uint8Array
   }): XecHtlcSpend {
     if (this.backend.signHtlcSpend === undefined)
-      throw new Error("eCash HTLC keys are unavailable for this wallet");
-    const own = this.htlcPublicKey(params.swapId, params.branch);
+      throw new Error('eCash HTLC keys are unavailable for this wallet')
+    const own = this.htlcPublicKey(params.swapId, params.branch)
     const expected =
-      params.branch === "claim"
+      params.branch === 'claim'
         ? params.terms.claimPublicKey
-        : params.terms.refundPublicKey;
+        : params.terms.refundPublicKey
     if (
       !(expected instanceof Uint8Array) ||
       Buffer.compare(Buffer.from(own), Buffer.from(expected)) !== 0
     )
       throw new Error(
-        `This wallet does not hold the ${params.branch} key of this HTLC`
-      );
+        `This wallet does not hold the ${params.branch} key of this HTLC`,
+      )
     return this.backend.signHtlcSpend({
       chainIdentifier: this.chainIdentifier,
       swapId: params.swapId,
@@ -1047,77 +1050,77 @@ export class EcashWallet implements NativeWalletHandle {
       branch: params.branch,
       ...(params.preimage === undefined ? {} : { preimage: params.preimage }),
       destination: this.primaryAddress,
-    });
+    })
   }
 
   async prepareNativeOperation(params: {
-    operationId: string;
-    recipient: ChainAddress;
-    value: bigint;
-    maxFee?: bigint;
+    operationId: string
+    recipient: ChainAddress
+    value: bigint
+    maxFee?: bigint
   }): Promise<EcashNativeOperation> {
-    const { operationId, value, maxFee } = params;
-    if (typeof operationId !== "string" || operationId.length === 0)
-      throw new Error("eCash operation id is required");
+    const { operationId, value, maxFee } = params
+    if (typeof operationId !== 'string' || operationId.length === 0)
+      throw new Error('eCash operation id is required')
     if (value <= 0n || (maxFee !== undefined && maxFee < 0n))
       throw new RangeError(
-        "Transfer value must be greater than zero and fee ceiling nonnegative"
-      );
-    let recipient: string;
+        'Transfer value must be greater than zero and fee ceiling nonnegative',
+      )
+    let recipient: string
     try {
       recipient = canonicalEcashAddress(
         params.recipient.raw,
-        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId]
-      );
+        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId],
+      )
     } catch {
-      throw new Error("Invalid eCash recipient for the configured network");
+      throw new Error('Invalid eCash recipient for the configured network')
     }
     const intent = {
       recipient,
       value: value.toString(),
       ...(maxFee === undefined ? {} : { maxFee: maxFee.toString() }),
-    };
+    }
     const existing = this.loadLedger().operations.find(
-      (operation) => operation.operationId === operationId
-    );
+      operation => operation.operationId === operationId,
+    )
     if (existing !== undefined) {
       if (!this.sameIntent(existing.intent, intent))
-        throw new Error("eCash operation id is bound to another intent");
-      if (existing.state === "released")
-        throw new Error("Released eCash operation cannot be reused");
-      return existing;
+        throw new Error('eCash operation id is bound to another intent')
+      if (existing.state === 'released')
+        throw new Error('Released eCash operation cannot be reused')
+      return existing
     }
-    const backend = this.preparationBackend();
-    backend.restoreChangeIndex(this.loadLedger().nextChangeIndex);
+    const backend = this.preparationBackend()
+    backend.restoreChangeIndex(this.loadLedger().nextChangeIndex)
     // Indexer waits occur outside the shared atomic selection section. A stale indexer cannot
     // make already claimed inputs selectable because claims are reloaded after this await.
-    await this.restoreStealthReceipts();
-    await this.backend.sync();
+    await this.restoreStealthReceipts()
+    await this.backend.sync()
     return this.exclusive(() => {
-      const ledger = this.loadLedger();
+      const ledger = this.loadLedger()
       const repeated = ledger.operations.find(
-        (operation) => operation.operationId === operationId
-      );
+        operation => operation.operationId === operationId,
+      )
       if (repeated !== undefined) {
         if (
           !this.sameIntent(repeated.intent, intent) ||
-          repeated.state === "released"
+          repeated.state === 'released'
         )
-          throw new Error("eCash operation id is already bound");
-        return repeated;
+          throw new Error('eCash operation id is already bound')
+        return repeated
       }
-      const operation = this.construct(ledger, operationId, intent);
+      const operation = this.construct(ledger, operationId, intent)
       this.operationStore.put(this.nativeAttemptKey, {
         ...ledger,
         nextChangeIndex: Math.max(
           ledger.nextChangeIndex,
-          operation.nextChangeIndex
+          operation.nextChangeIndex,
         ),
         operations: [...ledger.operations, operation],
-      });
-      backend.restoreChangeIndex(operation.nextChangeIndex);
-      return operation;
-    });
+      })
+      backend.restoreChangeIndex(operation.nextChangeIndex)
+      return operation
+    })
   }
 
   /** Signs a fresh prepared transaction for `intent` from currently unclaimed inputs. Runs under
@@ -1125,31 +1128,31 @@ export class EcashWallet implements NativeWalletHandle {
   private construct(
     ledger: EcashOperationLedger,
     operationId: string,
-    intent: EcashNativeOperation["intent"]
+    intent: EcashNativeOperation['intent'],
   ): EcashNativeOperation {
-    const backend = this.preparationBackend();
+    const backend = this.preparationBackend()
     const construction = backend.buildNativeConstruction({
       recipient: intent.recipient,
       value: BigInt(intent.value),
       excludedInputs: this.exclusions(ledger),
       changeIndexFloor: ledger.nextChangeIndex,
-    });
+    })
     if (intent.maxFee !== undefined && construction.fee > BigInt(intent.maxFee))
-      throw new NativeFeeExceededError(construction.fee);
+      throw new NativeFeeExceededError(construction.fee)
     const operation: EcashNativeOperation = {
       operationId,
       intent,
-      state: "prepared",
+      state: 'prepared',
       transactions: construction.transactions,
-      inputs: construction.selectedInputs.map((input) => ({
+      inputs: construction.selectedInputs.map(input => ({
         ...input,
         satoshis: input.satoshis.toString(),
       })),
       fee: construction.fee.toString(),
       nextChangeIndex: construction.nextChangeIndex,
-    };
-    backend.validateNativeOperation(operation);
-    return operation;
+    }
+    backend.validateNativeOperation(operation)
+    return operation
   }
 
   /**
@@ -1159,199 +1162,199 @@ export class EcashWallet implements NativeWalletHandle {
    * attempt is kept in `conflictedAttempts`. Repeating the call returns the same retry.
    */
   async retryConflictedNativeOperation(
-    operationId: string
+    operationId: string,
   ): Promise<EcashNativeOperation> {
     const before = this.loadLedger().operations.find(
-      (operation) => operation.operationId === operationId
-    );
-    if (before === undefined) throw new Error("Unknown eCash operation");
-    if (before.state !== "conflicted") {
-      if (before.conflictedAttempts !== undefined) return before;
-      throw new Error("Only a conflicted eCash operation can be retried");
+      operation => operation.operationId === operationId,
+    )
+    if (before === undefined) throw new Error('Unknown eCash operation')
+    if (before.state !== 'conflicted') {
+      if (before.conflictedAttempts !== undefined) return before
+      throw new Error('Only a conflicted eCash operation can be retried')
     }
-    const backend = this.preparationBackend();
-    backend.restoreChangeIndex(this.loadLedger().nextChangeIndex);
-    await this.restoreStealthReceipts();
-    await this.backend.sync();
+    const backend = this.preparationBackend()
+    backend.restoreChangeIndex(this.loadLedger().nextChangeIndex)
+    await this.restoreStealthReceipts()
+    await this.backend.sync()
     return this.exclusive(() => {
-      const ledger = this.loadLedger();
+      const ledger = this.loadLedger()
       const current = ledger.operations.find(
-        (operation) => operation.operationId === operationId
-      );
-      if (current === undefined) throw new Error("Unknown eCash operation");
-      if (current.state !== "conflicted") {
-        if (current.conflictedAttempts !== undefined) return current;
-        throw new Error("Only a conflicted eCash operation can be retried");
+        operation => operation.operationId === operationId,
+      )
+      if (current === undefined) throw new Error('Unknown eCash operation')
+      if (current.state !== 'conflicted') {
+        if (current.conflictedAttempts !== undefined) return current
+        throw new Error('Only a conflicted eCash operation can be retried')
       }
-      const fresh = this.construct(ledger, operationId, current.intent);
+      const fresh = this.construct(ledger, operationId, current.intent)
       const retried: EcashNativeOperation = {
         ...fresh,
         conflictedAttempts: [
           ...(current.conflictedAttempts ?? []),
           { txid: current.transactions[0].txid, conflict: current.conflict! },
         ],
-      };
+      }
       this.operationStore.put(this.nativeAttemptKey, {
         ...ledger,
         nextChangeIndex: Math.max(
           ledger.nextChangeIndex,
-          retried.nextChangeIndex
+          retried.nextChangeIndex,
         ),
-        operations: ledger.operations.map((operation) =>
-          operation.operationId === operationId ? retried : operation
+        operations: ledger.operations.map(operation =>
+          operation.operationId === operationId ? retried : operation,
         ),
-      });
-      backend.restoreChangeIndex(retried.nextChangeIndex);
-      return retried;
-    });
+      })
+      backend.restoreChangeIndex(retried.nextChangeIndex)
+      return retried
+    })
   }
 
   /** Trusted host assertion: host MUST durably save its complete payload/intent before this call,
    * await this transition's success, and only then hand bytes to any relay/broadcaster.
    * The bound digest is an audit association, not proof that an application DB write occurred. */
   recordNativeOperationExposure(params: {
-    operationId: string;
-    binding: EcashOperationExposureBinding;
+    operationId: string
+    binding: EcashOperationExposureBinding
   }): Promise<EcashNativeOperation> {
     const binding = {
       ...params.binding,
       transactionHashes: [...params.binding.transactionHashes],
-    };
-    return this.updateOperation(params.operationId, (operation) => {
+    }
+    return this.updateOperation(params.operationId, operation => {
       if (
         binding.chainIdentifier !== this.chainIdentifier ||
         binding.walletAddress !== this.primaryAddress ||
         !/^[0-9a-f]{64}$/.test(binding.externalPayloadDigest) ||
         binding.transactionHashes.length !== operation.transactions.length ||
         binding.transactionHashes.some(
-          (hash, i) => hash !== operation.transactions[i].txid
+          (hash, i) => hash !== operation.transactions[i].txid,
         )
       )
-        throw new Error("eCash exposure binding does not match operation");
-      if (operation.state === "released")
-        throw new Error("Released eCash operation cannot be exposed");
-      if (operation.state === "conflicted")
+        throw new Error('eCash exposure binding does not match operation')
+      if (operation.state === 'released')
+        throw new Error('Released eCash operation cannot be exposed')
+      if (operation.state === 'conflicted')
         throw new Error(
-          "Conflicted eCash operation can never land; retry it with fresh inputs first"
-        );
+          'Conflicted eCash operation can never land; retry it with fresh inputs first',
+        )
       if (operation.exposure !== undefined) {
         if (
-          operation.exposure.kind !== "external-payload" ||
+          operation.exposure.kind !== 'external-payload' ||
           operation.exposure.binding.chainIdentifier !==
             binding.chainIdentifier ||
           operation.exposure.binding.walletAddress !== binding.walletAddress ||
           operation.exposure.binding.externalPayloadDigest !==
             binding.externalPayloadDigest ||
           operation.exposure.binding.transactionHashes.some(
-            (hash, i) => hash !== binding.transactionHashes[i]
+            (hash, i) => hash !== binding.transactionHashes[i],
           )
         )
-          throw new Error("eCash exposure is already bound");
-        return operation;
+          throw new Error('eCash exposure is already bound')
+        return operation
       }
       return {
         ...operation,
-        state: "exposed",
-        exposure: { kind: "external-payload", binding },
-      };
-    });
+        state: 'exposed',
+        exposure: { kind: 'external-payload', binding },
+      }
+    })
   }
 
   releaseNativeOperation(operationId: string): Promise<EcashNativeOperation> {
-    return this.updateOperation(operationId, (operation) => {
+    return this.updateOperation(operationId, operation => {
       // A conflicted operation already holds no inputs and stays a record of what happened.
-      if (operation.state === "released" || operation.state === "conflicted")
-        return operation;
-      if (operation.state !== "prepared")
-        throw new Error("Exposed eCash input claims cannot be released");
-      return { ...operation, state: "released" };
-    });
+      if (operation.state === 'released' || operation.state === 'conflicted')
+        return operation
+      if (operation.state !== 'prepared')
+        throw new Error('Exposed eCash input claims cannot be released')
+      return { ...operation, state: 'released' }
+    })
   }
 
   private exposeNativeRpc(operationId: string): Promise<EcashNativeOperation> {
-    return this.updateOperation(operationId, (operation) => {
-      if (operation.state === "released")
-        throw new Error("Released eCash operation cannot be submitted");
-      if (operation.state === "conflicted")
+    return this.updateOperation(operationId, operation => {
+      if (operation.state === 'released')
+        throw new Error('Released eCash operation cannot be submitted')
+      if (operation.state === 'conflicted')
         throw new Error(
-          "Conflicted eCash operation can never land; retry it with fresh inputs first"
-        );
-      if (operation.state !== "prepared") return operation;
+          'Conflicted eCash operation can never land; retry it with fresh inputs first',
+        )
+      if (operation.state !== 'prepared') return operation
       return {
         ...operation,
-        state: "exposed",
-        exposure: { kind: "native-rpc" },
-      };
-    });
+        state: 'exposed',
+        exposure: { kind: 'native-rpc' },
+      }
+    })
   }
 
   async submitNativeOperation(operationId: string): Promise<ChainTransaction> {
-    const operation = await this.exposeNativeRpc(operationId);
-    const transaction = this.transaction(operation);
-    if (operation.state === "confirmed") return transaction;
+    const operation = await this.exposeNativeRpc(operationId)
+    const transaction = this.transaction(operation)
+    if (operation.state === 'confirmed') return transaction
     try {
-      await this.rebroadcast(transaction.rawTransactions!);
-      await this.updateOperation(operationId, (current) =>
-        current.state === "confirmed" || current.state === "conflicted"
+      await this.rebroadcast(transaction.rawTransactions!)
+      await this.updateOperation(operationId, current =>
+        current.state === 'confirmed' || current.state === 'conflicted'
           ? current
-          : { ...current, state: "submitted" }
-      );
+          : { ...current, state: 'submitted' },
+      )
     } catch (reason) {
       // Refusal or a journal failure after acceptance does not prove signed bytes cannot land.
-      throw new NativeTransactionSubmissionError({ transaction, reason });
+      throw new NativeTransactionSubmissionError({ transaction, reason })
     }
-    return transaction;
+    return transaction
   }
 
   async reconcileNativeOperation(
-    operationId: string
+    operationId: string,
   ): Promise<EcashNativeOperation> {
-    return (await this.reconcileOperation(operationId)).operation;
+    return (await this.reconcileOperation(operationId)).operation
   }
 
   /** `reconcileNativeOperation`, also saying whether the chain knew its transaction (in a
    * block or the mempool), as opposed to scanning its inputs for a conflict. */
   private async reconcileOperation(
-    operationId: string
+    operationId: string,
   ): Promise<{ operation: EcashNativeOperation; known: boolean }> {
     const operation = this.loadLedger().operations.find(
-      (item) => item.operationId === operationId
-    );
-    if (operation === undefined) throw new Error("Unknown eCash operation");
-    if (
-      operation.state === "prepared" ||
-      operation.state === "released" ||
-      operation.state === "confirmed" ||
-      operation.state === "conflicted"
+      item => item.operationId === operationId,
     )
-      return { operation, known: false };
-    const status = await this.getTransactionStatus(this.transaction(operation));
-    if (status === "confirmed" || status === "pending")
+    if (operation === undefined) throw new Error('Unknown eCash operation')
+    if (
+      operation.state === 'prepared' ||
+      operation.state === 'released' ||
+      operation.state === 'confirmed' ||
+      operation.state === 'conflicted'
+    )
+      return { operation, known: false }
+    const status = await this.getTransactionStatus(this.transaction(operation))
+    if (status === 'confirmed' || status === 'pending')
       return {
         known: true,
-        operation: await this.updateOperation(operationId, (current) =>
-          current.state === "confirmed" || current.state === "conflicted"
+        operation: await this.updateOperation(operationId, current =>
+          current.state === 'confirmed' || current.state === 'conflicted'
             ? current
             : {
                 ...current,
-                state: status === "confirmed" ? "confirmed" : "submitted",
-              }
+                state: status === 'confirmed' ? 'confirmed' : 'submitted',
+              },
         ),
-      };
+      }
     // The indexer does not know this transaction. A refused broadcast or an unknown status proves
     // nothing; only a final spend of one of its inputs by another transaction does: then these
     // signed bytes can never land. A conflicting spend still in the mempool is waited on.
-    const conflict = await this.finalConflict(operation);
-    if (conflict === undefined) return { operation, known: false };
+    const conflict = await this.finalConflict(operation)
+    if (conflict === undefined) return { operation, known: false }
     return {
       known: false,
-      operation: await this.updateOperation(operationId, (current) =>
-        (current.state === "exposed" || current.state === "submitted") &&
+      operation: await this.updateOperation(operationId, current =>
+        (current.state === 'exposed' || current.state === 'submitted') &&
         current.transactions[0].txid === operation.transactions[0].txid
-          ? { ...current, state: "conflicted", conflict }
-          : current
+          ? { ...current, state: 'conflicted', conflict }
+          : current,
       ),
-    };
+    }
   }
 
   /**
@@ -1369,60 +1372,60 @@ export class EcashWallet implements NativeWalletHandle {
    * operation reconciles again.
    */
   private async reconcileOpenOperations(): Promise<void> {
-    const now = ++this.refreshCount;
+    const now = ++this.refreshCount
     const all = this.loadLedger().operations.filter(
-      (operation) =>
-        operation.state === "exposed" || operation.state === "submitted"
-    );
-    const openIds = new Set(all.map((operation) => operation.operationId));
+      operation =>
+        operation.state === 'exposed' || operation.state === 'submitted',
+    )
+    const openIds = new Set(all.map(operation => operation.operationId))
     for (const id of [...this.reconcileBackoff.keys()])
-      if (!openIds.has(id)) this.reconcileBackoff.delete(id);
+      if (!openIds.has(id)) this.reconcileBackoff.delete(id)
     for (const id of [...this.reconcileFailures.keys()])
-      if (!openIds.has(id)) this.reconcileFailures.delete(id);
+      if (!openIds.has(id)) this.reconcileFailures.delete(id)
     const open = all.filter(
-      (operation) =>
+      operation =>
         (this.reconcileBackoff.get(operation.operationId)?.skipUntil ?? 0) <=
-        now
-    );
-    if (open.length === 0) return;
-    const count = Math.min(open.length, ECASH_RECONCILE_PER_REFRESH);
-    const start = this.reconcileCursor % open.length;
-    this.reconcileCursor = start + count;
+        now,
+    )
+    if (open.length === 0) return
+    const count = Math.min(open.length, ECASH_RECONCILE_PER_REFRESH)
+    const start = this.reconcileCursor % open.length
+    this.reconcileCursor = start + count
     const backOff = (operationId: string) => {
-      const misses = (this.reconcileBackoff.get(operationId)?.misses ?? 0) + 1;
+      const misses = (this.reconcileBackoff.get(operationId)?.misses ?? 0) + 1
       this.reconcileBackoff.set(operationId, {
         misses,
         skipUntil:
           now + Math.min(2 ** (misses - 1), ECASH_RECONCILE_MAX_BACKOFF),
-      });
-    };
+      })
+    }
     for (let i = 0; i < count; i++) {
-      const before = open[(start + i) % open.length];
-      const id = before.operationId;
+      const before = open[(start + i) % open.length]
+      const id = before.operationId
       try {
-        const after = await this.reconcileOperation(id);
-        this.reconcileFailures.delete(id);
-        if (!after.known && after.operation.state === before.state) backOff(id);
-        else this.reconcileBackoff.delete(id);
+        const after = await this.reconcileOperation(id)
+        this.reconcileFailures.delete(id)
+        if (!after.known && after.operation.state === before.state) backOff(id)
+        else this.reconcileBackoff.delete(id)
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error)
         if (!this.reconcileFailures.has(id))
-          console.warn("ecash-reconcile-failed", { operationId: id, message });
-        this.reconcileFailures.set(id, message);
-        backOff(id);
+          console.warn('ecash-reconcile-failed', { operationId: id, message })
+        this.reconcileFailures.set(id, message)
+        backOff(id)
       }
     }
   }
 
   /** Open operations whose last reconcile failed, with why; empty once each reconciles. */
   getReconcileFailures(): ReadonlyArray<{
-    operationId: string;
-    message: string;
+    operationId: string
+    message: string
   }> {
     return [...this.reconcileFailures].map(([operationId, message]) => ({
       operationId,
       message,
-    }));
+    }))
   }
 
   /**
@@ -1433,35 +1436,35 @@ export class EcashWallet implements NativeWalletHandle {
    * found when it is asked about. Otherwise "unknown".
    */
   async getNativeTransactionStatus(
-    transaction: ChainTransaction
-  ): Promise<"confirmed" | "failed" | "pending" | "unknown"> {
-    const status = await this.getTransactionStatus(transaction);
-    if (status !== "unknown") return status;
-    const txid = transaction.txHash;
+    transaction: ChainTransaction,
+  ): Promise<'confirmed' | 'failed' | 'pending' | 'unknown'> {
+    const status = await this.getTransactionStatus(transaction)
+    if (status !== 'unknown') return status
+    const txid = transaction.txHash
     const operation = this.loadLedger().operations.find(
-      (item) =>
+      item =>
         item.transactions[0].txid === txid ||
-        item.conflictedAttempts?.some((attempt) => attempt.txid === txid)
-    );
-    if (operation === undefined) return "unknown";
-    if (operation.transactions[0].txid !== txid) return "failed";
-    const current = await this.reconcileNativeOperation(operation.operationId);
-    if (current.transactions[0].txid !== txid) return "failed";
-    if (current.state === "conflicted") return "failed";
-    if (current.state === "confirmed") return "confirmed";
-    return "unknown";
+        item.conflictedAttempts?.some(attempt => attempt.txid === txid),
+    )
+    if (operation === undefined) return 'unknown'
+    if (operation.transactions[0].txid !== txid) return 'failed'
+    const current = await this.reconcileNativeOperation(operation.operationId)
+    if (current.transactions[0].txid !== txid) return 'failed'
+    if (current.state === 'conflicted') return 'failed'
+    if (current.state === 'confirmed') return 'confirmed'
+    return 'unknown'
   }
 
   private async finalConflict(
-    operation: EcashNativeOperation
+    operation: EcashNativeOperation,
   ): Promise<EcashOperationConflict | undefined> {
-    const own = operation.transactions[0].txid;
+    const own = operation.transactions[0].txid
     for (const { txid, vout } of operation.inputs) {
-      const spender = await this.inputSpender({ txid, vout });
+      const spender = await this.inputSpender({ txid, vout })
       if (spender !== undefined && spender.txid !== own && spender.final)
-        return { input: { txid, vout }, spentBy: spender.txid };
+        return { input: { txid, vout }, spentBy: spender.txid }
     }
-    return undefined;
+    return undefined
   }
 
   /** The receive address recorded locally. It does not ask the indexer whether it was paid. */
@@ -1469,46 +1472,46 @@ export class EcashWallet implements NativeWalletHandle {
     return {
       raw: canonicalEcashAddress(
         this.backend.getReceiveAddress(this.backend.receiveIndex),
-        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId]
+        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId],
       ),
-    };
+    }
   }
 
   async getReceiveAddress(): Promise<ChainAddress> {
-    await this.restoreStealthReceipts();
-    await this.backend.syncAndDiscoverAddresses();
-    const ledger = this.loadLedger();
+    await this.restoreStealthReceipts()
+    await this.backend.syncAndDiscoverAddresses()
+    const ledger = this.loadLedger()
     if (ledger.nextChangeIndex > 0)
-      this.preparationBackend().restoreChangeIndex(ledger.nextChangeIndex);
+      this.preparationBackend().restoreChangeIndex(ledger.nextChangeIndex)
     return {
       raw: canonicalEcashAddress(
         this.backend.getReceiveAddress(this.backend.receiveIndex),
-        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId]
+        ECASH_ADDRESS_PREFIXES[this.chainIdentifier as CanonicalEcashNetworkId],
       ),
-    };
+    }
   }
 
   /** Last complete SDK observation, excluding the authoritative journal's current claims. */
   getBalanceObservation(): { balance: bigint; observedAt: number } | undefined {
-    const observation = this.balanceObservation;
-    if (!observation) return undefined;
+    const observation = this.balanceObservation
+    if (!observation) return undefined
     const excluded = new Set(
       this.exclusions(this.loadLedger()).map(
-        (input) => `${input.txid}:${input.vout}`
-      )
-    );
+        input => `${input.txid}:${input.vout}`,
+      ),
+    )
     return {
       observedAt: observation.observedAt,
       balance: observation.coins.reduce(
         (sum, coin) =>
           excluded.has(`${coin.txid}:${coin.vout}`) ? sum : sum + coin.satoshis,
-        0n
+        0n,
       ),
-    };
+    }
   }
 
   private captureBalanceObservation(): void {
-    const observation = this.backend.getCompleteBalanceObservation?.();
+    const observation = this.backend.getCompleteBalanceObservation?.()
     if (observation)
       this.balanceObservation = {
         observedAt: observation.observedAt,
@@ -1517,225 +1520,225 @@ export class EcashWallet implements NativeWalletHandle {
           vout,
           satoshis,
         })),
-      };
+      }
   }
 
   getBalance(): Promise<bigint> {
-    if (this.balanceRefresh) return this.balanceRefresh;
-    const refresh = this.refreshBalance();
-    this.balanceRefresh = refresh;
+    if (this.balanceRefresh) return this.balanceRefresh
+    const refresh = this.refreshBalance()
+    this.balanceRefresh = refresh
     const clear = () => {
-      if (this.balanceRefresh === refresh) this.balanceRefresh = undefined;
-    };
-    void refresh.then(clear, clear);
-    return refresh;
+      if (this.balanceRefresh === refresh) this.balanceRefresh = undefined
+    }
+    void refresh.then(clear, clear)
+    return refresh
   }
 
   private async refreshBalance(): Promise<bigint> {
-    const floor = this.loadLedger().nextChangeIndex;
-    if (floor > 0) this.preparationBackend().restoreChangeIndex(floor);
-    await this.restoreStealthReceipts();
-    await this.backend.sync();
-    await this.reconcileOpenOperations();
+    const floor = this.loadLedger().nextChangeIndex
+    if (floor > 0) this.preparationBackend().restoreChangeIndex(floor)
+    await this.restoreStealthReceipts()
+    await this.backend.sync()
+    await this.reconcileOpenOperations()
     return this.exclusive(() => {
-      const ledger = this.loadLedger();
-      const excluded = this.exclusions(ledger);
-      this.captureBalanceObservation();
-      const observation = this.getBalanceObservation();
-      if (observation) return observation.balance;
+      const ledger = this.loadLedger()
+      const excluded = this.exclusions(ledger)
+      this.captureBalanceObservation()
+      const observation = this.getBalanceObservation()
+      if (observation) return observation.balance
       return excluded.length === 0 &&
         this.backend.getAvailableBalance === undefined
         ? this.backend.balanceSats
-        : this.preparationBackend().getAvailableBalance(excluded);
-    });
+        : this.preparationBackend().getAvailableBalance(excluded)
+    })
   }
 
   async estimateFee(params: {
-    recipient: ChainAddress;
-    value: bigint;
+    recipient: ChainAddress
+    value: bigint
   }): Promise<bigint> {
-    const recipient = params.recipient.raw;
-    const value = params.value;
-    const floor = this.loadLedger().nextChangeIndex;
-    if (floor > 0) this.preparationBackend().restoreChangeIndex(floor);
-    await this.restoreStealthReceipts();
-    await this.backend.sync();
+    const recipient = params.recipient.raw
+    const value = params.value
+    const floor = this.loadLedger().nextChangeIndex
+    if (floor > 0) this.preparationBackend().restoreChangeIndex(floor)
+    await this.restoreStealthReceipts()
+    await this.backend.sync()
     return this.exclusive(() => {
-      const ledger = this.loadLedger();
+      const ledger = this.loadLedger()
       return this.preparationBackend().buildNativeConstruction({
         recipient,
         value,
         excludedInputs: this.exclusions(ledger),
         changeIndexFloor: ledger.nextChangeIndex,
-      }).fee;
-    });
+      }).fee
+    })
   }
 
   getUnresolvedNativeTransaction(): ChainTransaction | undefined {
-    const old = this.nativeAttemptStore.get(this.nativeAttemptKey);
-    if (old !== undefined) return old;
+    const old = this.nativeAttemptStore.get(this.nativeAttemptKey)
+    if (old !== undefined) return old
     const operation = this.loadLedger().operations.find(
-      (item) => item.state === "exposed"
-    );
-    return operation === undefined ? undefined : this.transaction(operation);
+      item => item.state === 'exposed',
+    )
+    return operation === undefined ? undefined : this.transaction(operation)
   }
 
   async retryUnresolvedNativeTransaction(): Promise<ChainTransaction> {
-    const old = this.nativeAttemptStore.get(this.nativeAttemptKey);
+    const old = this.nativeAttemptStore.get(this.nativeAttemptKey)
     if (old !== undefined) {
       if (old.rawTransactions === undefined || old.rawTransactions.length === 0)
         throw new NativeTransactionSubmissionError({
           transaction: old,
-          reason: new Error("Existing obligation has no signed replay bytes"),
-        });
-      this.preparationBackend().validateLegacyTransaction(old);
-      await this.rebroadcast(old.rawTransactions);
-      return old;
+          reason: new Error('Existing obligation has no signed replay bytes'),
+        })
+      this.preparationBackend().validateLegacyTransaction(old)
+      await this.rebroadcast(old.rawTransactions)
+      return old
     }
     const operation = this.loadLedger().operations.find(
-      (item) => item.state === "exposed"
-    );
+      item => item.state === 'exposed',
+    )
     if (operation === undefined)
-      throw new Error("No unresolved native transaction to retry");
-    return this.submitNativeOperation(operation.operationId);
+      throw new Error('No unresolved native transaction to retry')
+    return this.submitNativeOperation(operation.operationId)
   }
 
   /** Under the shared lock, transfer only confirmed spent-input evidence before retiring its
    * original journal owner. If persistence fails, the original obligation remains recoverable.
    */
   private retireConfirmedPriorObligation(old: ChainTransaction): void {
-    const current = this.nativeAttemptStore.get(this.nativeAttemptKey);
-    if (current === undefined || !sameChainTransaction(current, old)) return;
-    const backend = this.preparationBackend();
-    backend.validateLegacyTransaction(current);
+    const current = this.nativeAttemptStore.get(this.nativeAttemptKey)
+    if (current === undefined || !sameChainTransaction(current, old)) return
+    const backend = this.preparationBackend()
+    backend.validateLegacyTransaction(current)
     const inputs = backend.inputReferencesFromTransactions(
-      current.rawTransactions!
-    );
-    const ledger = this.loadLedger();
+      current.rawTransactions!,
+    )
+    const ledger = this.loadLedger()
     const consumed = new Map(
-      (ledger.consumedInputs ?? []).map((input) => [
+      (ledger.consumedInputs ?? []).map(input => [
         `${input.txid}:${input.vout}`,
         input,
-      ])
-    );
+      ]),
+    )
     for (const input of inputs)
-      consumed.set(`${input.txid}:${input.vout}`, input);
+      consumed.set(`${input.txid}:${input.vout}`, input)
     this.operationStore.put(this.nativeAttemptKey, {
       ...ledger,
       consumedInputs: [...consumed.values()],
-    });
-    this.nativeAttemptStore.delete(this.nativeAttemptKey);
+    })
+    this.nativeAttemptStore.delete(this.nativeAttemptKey)
   }
 
   private async finishPriorObligation(): Promise<void> {
-    const old = this.nativeAttemptStore.get(this.nativeAttemptKey);
+    const old = this.nativeAttemptStore.get(this.nativeAttemptKey)
     if (old !== undefined) {
-      const status = await this.getTransactionStatus(old);
-      if (status === "confirmed")
-        await this.exclusive(() => this.retireConfirmedPriorObligation(old));
+      const status = await this.getTransactionStatus(old)
+      if (status === 'confirmed')
+        await this.exclusive(() => this.retireConfirmedPriorObligation(old))
       else if (
-        status === "unknown" &&
+        status === 'unknown' &&
         old.rawTransactions !== undefined &&
         old.rawTransactions.length > 0
       ) {
-        this.preparationBackend().validateLegacyTransaction(old);
-        await this.rebroadcast(old.rawTransactions);
+        this.preparationBackend().validateLegacyTransaction(old)
+        await this.rebroadcast(old.rawTransactions)
       }
     }
   }
 
   async finishInterruptedSend(): Promise<void> {
-    const failures: unknown[] = [];
-    await this.finishPriorObligation().catch((error) => {
-      failures.push(error);
-    });
+    const failures: unknown[] = []
+    await this.finishPriorObligation().catch(error => {
+      failures.push(error)
+    })
     for (const operation of this.loadLedger().operations) {
       if (
-        (operation.state === "exposed" || operation.state === "submitted") &&
-        operation.exposure?.kind === "native-rpc"
+        (operation.state === 'exposed' || operation.state === 'submitted') &&
+        operation.exposure?.kind === 'native-rpc'
       ) {
         try {
           const reconciled = await this.reconcileNativeOperation(
-            operation.operationId
-          );
+            operation.operationId,
+          )
           // A conflicted operation is settled: it can never land, and its record says why. Its
           // owner decides whether to retry the intent with fresh inputs.
           if (
-            reconciled.state !== "confirmed" &&
-            reconciled.state !== "conflicted"
+            reconciled.state !== 'confirmed' &&
+            reconciled.state !== 'conflicted'
           )
-            await this.submitNativeOperation(operation.operationId);
+            await this.submitNativeOperation(operation.operationId)
         } catch (error) {
-          failures.push(error);
+          failures.push(error)
         }
       }
     }
     if (failures.length > 0)
       throw new AggregateError(
         failures,
-        "eCash recovery has unresolved operations"
-      );
+        'eCash recovery has unresolved operations',
+      )
   }
 
   async resolveUnresolvedNativeTransaction(params: {
-    transaction: ChainTransaction;
-    outcome: "submitted" | "not-submitted";
+    transaction: ChainTransaction
+    outcome: 'submitted' | 'not-submitted'
   }): Promise<void> {
-    const status = await this.getTransactionStatus(params.transaction);
-    if (status !== "confirmed")
+    const status = await this.getTransactionStatus(params.transaction)
+    if (status !== 'confirmed')
       throw new Error(
-        "Exposed eCash obligations require chain confirmation; caller assertion cannot release claims"
-      );
-    const old = this.nativeAttemptStore.get(this.nativeAttemptKey);
+        'Exposed eCash obligations require chain confirmation; caller assertion cannot release claims',
+      )
+    const old = this.nativeAttemptStore.get(this.nativeAttemptKey)
     if (old !== undefined && sameChainTransaction(old, params.transaction)) {
-      await this.exclusive(() => this.retireConfirmedPriorObligation(old));
-      return;
+      await this.exclusive(() => this.retireConfirmedPriorObligation(old))
+      return
     }
-    const operation = this.loadLedger().operations.find((item) =>
-      sameChainTransaction(this.transaction(item), params.transaction)
-    );
+    const operation = this.loadLedger().operations.find(item =>
+      sameChainTransaction(this.transaction(item), params.transaction),
+    )
     if (operation === undefined)
-      throw new Error("Transaction does not match an eCash operation");
-    await this.updateOperation(operation.operationId, (current) => ({
+      throw new Error('Transaction does not match an eCash operation')
+    await this.updateOperation(operation.operationId, current => ({
       ...current,
-      state: "confirmed",
-    }));
+      state: 'confirmed',
+    }))
   }
 
   async sendNative(params: {
-    recipient: ChainAddress;
-    minimumRemainingBalance?: bigint;
-    commitment?: Uint8Array;
-    value: bigint;
-    maxFee?: bigint;
-    onSigned?: (signed: ChainTransaction) => Promise<void>;
+    recipient: ChainAddress
+    minimumRemainingBalance?: bigint
+    commitment?: Uint8Array
+    value: bigint
+    maxFee?: bigint
+    onSigned?: (signed: ChainTransaction) => Promise<void>
   }): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
-      throw new Error("Minimum native reserve is unsupported by this wallet");
+      throw new Error('Minimum native reserve is unsupported by this wallet')
     if (params.commitment !== undefined)
-      throw new NativeCommitmentUnsupportedError("bitcoin");
-    const onSigned = params.onSigned;
+      throw new NativeCommitmentUnsupportedError('bitcoin')
+    const onSigned = params.onSigned
     const operation = await this.prepareNativeOperation({
       ...params,
       operationId: globalThis.crypto.randomUUID(),
-    });
-    const exposed = await this.exposeNativeRpc(operation.operationId);
-    const transaction = this.transaction(exposed);
+    })
+    const exposed = await this.exposeNativeRpc(operation.operationId)
+    const transaction = this.transaction(exposed)
     if (onSigned !== undefined) {
       try {
-        await onSigned(transaction);
+        await onSigned(transaction)
       } catch (reason) {
-        throw new NativeTransactionSubmissionError({ transaction, reason });
+        throw new NativeTransactionSubmissionError({ transaction, reason })
       }
     }
-    return this.submitNativeOperation(operation.operationId);
+    return this.submitNativeOperation(operation.operationId)
   }
 }
 
 /** At most this many open eCash operations are reconciled per balance refresh. */
-const ECASH_RECONCILE_PER_REFRESH = 8;
+const ECASH_RECONCILE_PER_REFRESH = 8
 /** The most balance refreshes an open operation with nothing new is skipped for. */
-const ECASH_RECONCILE_MAX_BACKOFF = 16;
+const ECASH_RECONCILE_MAX_BACKOFF = 16
 
 /**
  * One plain eCash send of this device, as its operation journal records it. `pending`: signed,
@@ -1745,48 +1748,47 @@ const ECASH_RECONCILE_MAX_BACKOFF = 16;
  * send is `conflicted` until the retry is handed to the network.
  */
 export interface EcashSend {
-  readonly operationId: string;
-  readonly recipient: string;
-  readonly valueSats: string;
-  readonly feeSats: string;
+  readonly operationId: string
+  readonly recipient: string
+  readonly valueSats: string
+  readonly feeSats: string
   /** The transaction of its current attempt. */
-  readonly txid: string;
-  readonly state: "pending" | "sent" | "confirmed" | "conflicted";
+  readonly txid: string
+  readonly state: 'pending' | 'sent' | 'confirmed' | 'conflicted'
   /** Transactions of earlier attempts that did not go through, oldest first. */
-  readonly conflictedTxids: readonly string[];
+  readonly conflictedTxids: readonly string[]
 }
 
 /** The plain-send capability of an eCash wallet: its sends, and an explicit retry of one. */
 export interface EcashSends {
-  readonly chainIdentifier: string;
+  readonly chainIdentifier: string
   /** This device's plain sends (not swap locks), as recorded; a local read only. */
-  sends(): readonly EcashSend[];
+  sends(): readonly EcashSend[]
   /** Plain incoming eCash receipts from Chronik receive-address history. */
-  received?(): Promise<readonly NativeTransferRecord[]>;
+  received?(): Promise<readonly NativeTransferRecord[]>
   /**
    * Sends a conflicted send again: same recipient, amount and fee ceiling, fresh coins. Only on
    * the user's explicit request. Repeating it (a second click, or after a restart) hands the
    * same retry to the network again and never signs a second payment.
    */
-  retry(operationId: string): Promise<EcashSend>;
+  retry(operationId: string): Promise<EcashSend>
 }
 
 function ecashSendOf(operation: EcashNativeOperation): EcashSend | undefined {
   const retrying =
-    operation.state === "prepared" &&
-    operation.conflictedAttempts !== undefined;
+    operation.state === 'prepared' && operation.conflictedAttempts !== undefined
   const state =
-    operation.state === "conflicted" || retrying
-      ? "conflicted"
-      : operation.state === "exposed"
-      ? "pending"
-      : operation.state === "submitted"
-      ? "sent"
-      : operation.state === "confirmed"
-      ? "confirmed"
-      : undefined;
+    operation.state === 'conflicted' || retrying
+      ? 'conflicted'
+      : operation.state === 'exposed'
+        ? 'pending'
+        : operation.state === 'submitted'
+          ? 'sent'
+          : operation.state === 'confirmed'
+            ? 'confirmed'
+            : undefined
   // Unexposed or released operations moved nothing: no row.
-  if (state === undefined) return undefined;
+  if (state === undefined) return undefined
   return {
     operationId: operation.operationId,
     recipient: operation.intent.recipient,
@@ -1795,57 +1797,57 @@ function ecashSendOf(operation: EcashNativeOperation): EcashSend | undefined {
     txid: operation.transactions[0].txid,
     state,
     conflictedTxids: (operation.conflictedAttempts ?? []).map(
-      (attempt) => attempt.txid
+      attempt => attempt.txid,
     ),
-  };
+  }
 }
 
 /** `wallet`'s plain-send capability when it is an eCash wallet, otherwise `undefined`. */
 export function ecashSendsOf(
-  wallet: NativeWalletHandle
+  wallet: NativeWalletHandle,
 ): EcashSends | undefined {
-  if (!(wallet instanceof EcashWallet)) return undefined;
+  if (!(wallet instanceof EcashWallet)) return undefined
   const plainSend = (operation: EcashNativeOperation) =>
     // A swap's lock is shown and retried by its swap, never here.
-    !isXecHtlcLockOperationId(operation.operationId);
+    !isXecHtlcLockOperationId(operation.operationId)
   return Object.freeze({
     chainIdentifier: wallet.chainIdentifier,
     sends: () =>
       wallet
         .getEcashOperations()
         .filter(plainSend)
-        .flatMap((operation) => ecashSendOf(operation) ?? []),
+        .flatMap(operation => ecashSendOf(operation) ?? []),
     received: () => wallet.getReceivedTransfers(),
     async retry(operationId: string) {
       const operation = wallet
         .getEcashOperations()
-        .find((item) => item.operationId === operationId);
+        .find(item => item.operationId === operationId)
       if (operation === undefined || !plainSend(operation))
-        throw new Error("Unknown eCash send");
-      await wallet.retryConflictedNativeOperation(operationId);
-      await wallet.submitNativeOperation(operationId);
+        throw new Error('Unknown eCash send')
+      await wallet.retryConflictedNativeOperation(operationId)
+      await wallet.submitNativeOperation(operationId)
       const sent = wallet
         .getEcashOperations()
-        .find((item) => item.operationId === operationId)!;
-      return ecashSendOf(sent)!;
+        .find(item => item.operationId === operationId)!
+      return ecashSendOf(sent)!
     },
-  });
+  })
 }
 
 /** The per-swap eCash HTLC public-key capability of a wallet: public keys only, never secrets. */
 export interface XecHtlcKeys {
-  htlcPublicKey(swapId: string, role: XecHtlcBranch): Uint8Array;
+  htlcPublicKey(swapId: string, role: XecHtlcBranch): Uint8Array
 }
 /**
  * `wallet`'s HTLC key capability when it is an eCash wallet, otherwise `undefined`. The typed
  * way for hosts to reach `EcashWallet.htlcPublicKey` from a generic wallet handle.
  */
 export function xecHtlcKeysOf(
-  wallet: NativeWalletHandle
+  wallet: NativeWalletHandle,
 ): XecHtlcKeys | undefined {
-  if (!(wallet instanceof EcashWallet)) return undefined;
+  if (!(wallet instanceof EcashWallet)) return undefined
   return Object.freeze({
     htlcPublicKey: (swapId: string, role: XecHtlcBranch) =>
       wallet.htlcPublicKey(swapId, role),
-  });
+  })
 }

@@ -50,9 +50,7 @@ export interface TransactionSetSubmission {
   readonly pendingTransactionIds: readonly string[]
   readonly failedTransactionIds: readonly string[]
   readonly pendingReason?:
-    | 'dependency-pending'
-    | 'submission-uncertain'
-    | 'observation-unavailable'
+    'dependency-pending' | 'submission-uncertain' | 'observation-unavailable'
 }
 
 export interface TransactionSetCapability {

@@ -47,7 +47,10 @@ export interface JupiterClientOptions {
 }
 
 export class JupiterApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
     super(message)
     this.name = 'JupiterApiError'
   }
@@ -135,9 +138,7 @@ export async function fetchJupiterQuote(
   }
   // The quote must carry exactly the fee that was asked for: none, or the configured rate.
   const fee = quote.platformFee as
-    | { amount?: unknown; feeBps?: unknown }
-    | null
-    | undefined
+    { amount?: unknown; feeBps?: unknown } | null | undefined
   const feeMatches = params.platformFeeBps
     ? fee != null &&
       fee.feeBps === params.platformFeeBps &&

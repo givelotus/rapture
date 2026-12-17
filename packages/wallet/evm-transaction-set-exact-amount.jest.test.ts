@@ -21,7 +21,14 @@ const signer = (index: number) =>
 const PRICE = 102_000_000_000n
 const FEE = 21_000n * PRICE
 const basePolicy: EvmTransactionSetPolicy = {
-  sourceOrder: ['stealth', 'stamp', 'change', 'deterministic', 'root', 'identity'],
+  sourceOrder: [
+    'stealth',
+    'stamp',
+    'change',
+    'deterministic',
+    'root',
+    'identity',
+  ],
   gasPriceWei: PRICE,
   paymentGasLimit: () => 21_000n,
   changeGasLimit: 21_000n,
@@ -132,7 +139,9 @@ async function payExactly(
   random?: () => number,
 ) {
   const { coins, preparer } = await setup(values, policy, random)
-  const original = new Map(coins.all().map(coin => [coin.account, coin.valueWei]))
+  const original = new Map(
+    coins.all().map(coin => [coin.account, coin.valueWei]),
+  )
   const set = await preparer.constructTransactionSet({
     operationId: `exact-${recipients}`,
     amountWei,
@@ -155,7 +164,7 @@ describe.each([
     await payExactly([parseEther('1')], parseEther('0.3'), policy)
   })
 
-  it('pays from several coins without gifting the last coin\'s residual (vendor 0.05)', async () => {
+  it("pays from several coins without gifting the last coin's residual (vendor 0.05)", async () => {
     // QA F4: 0xaa565a63 + 0xdabc24f2 paid 0.063792679774997897 for 0.05.
     const { set, coins } = await payExactly(
       [45_716_000_000_000_000n + FEE, 18_076_679_774_997_897n + FEE],
@@ -181,7 +190,11 @@ describe.each([
   it('pays a DM stamp at the stamp price from a coin about ten times larger (#1853)', async () => {
     // 20570393559449098 wei carried for a 2142000000000000 wei stamp.
     const stamp = 2_142_000_000_000_000n
-    const { set } = await payExactly([20_570_393_559_449_098n + FEE], stamp, policy)
+    const { set } = await payExactly(
+      [20_570_393_559_449_098n + FEE],
+      stamp,
+      policy,
+    )
     expect(set.bundle).toHaveLength(1)
     expect(set.bundle[0]!.valueWei).toBe(stamp)
   })
@@ -200,8 +213,10 @@ describe('F5 shape: about 1.05 spread over many coins, paying 0.02', () => {
       const count = 2 + Math.floor(random() * 30)
       const weights = Array.from({ length: count }, () => 0.05 + random())
       const total = weights.reduce((a, b) => a + b, 0)
-      const values = weights.map(weight =>
-        (parseEther('1.05') * BigInt(Math.floor((weight / total) * 1e9))) / 1_000_000_000n,
+      const values = weights.map(
+        weight =>
+          (parseEther('1.05') * BigInt(Math.floor((weight / total) * 1e9))) /
+          1_000_000_000n,
       )
       for (const policy of [basePolicy, monadPolicy])
         await payExactly(values, parseEther('0.02'), policy, prng(trial + 1))

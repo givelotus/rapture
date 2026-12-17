@@ -490,7 +490,6 @@
 </template>
 
 <script lang="ts">
-/* global globalThis */
 import { getActiveBrand } from 'src/config/brand'
 import {
   computed,
@@ -793,8 +792,7 @@ export default defineComponent({
     const instance = getCurrentInstance()
     const t = (key: string, params?: Record<string, unknown>): string => {
       const fn = instance?.proxy?.$t as
-        | ((k: string, p?: Record<string, unknown>) => string)
-        | undefined
+        ((k: string, p?: Record<string, unknown>) => string) | undefined
       return fn ? fn(key, params) : key
     }
     const productName = getActiveBrand().productName
@@ -879,7 +877,7 @@ export default defineComponent({
         if (!personaAddressesBySlot.value[slot]) missing.push(slot)
       if (missing.length > 0) {
         const derived = await signer.addresses(
-          missing.map(slot => ({ kind: 'shared', slot } as const)),
+          missing.map(slot => ({ kind: 'shared', slot }) as const),
         )
         const next = { ...personaAddressesBySlot.value }
         missing.forEach((slot, i) => {
@@ -1025,8 +1023,8 @@ export default defineComponent({
           showFunding && bal !== undefined && bal > 0n
             ? `${name} (${formatWei(bal)})`
             : i > 0 && used
-            ? `${name} (${usedWord})`
-            : name
+              ? `${name} (${usedWord})`
+              : name
         const statusSuffix = [
           showFunding ? formatWei(bal) : undefined,
           i > 0 && used ? usedWord : undefined,
@@ -1709,7 +1707,7 @@ export default defineComponent({
       try {
         chosenConnectAddr = chosenUseBurner
           ? await resolveSitePersonaAddress(normOrigin)
-          : (await loadSlotAddresses(0))[0] ?? ''
+          : ((await loadSlotAddresses(0))[0] ?? '')
       } catch {
         chosenConnectAddr = ''
       }

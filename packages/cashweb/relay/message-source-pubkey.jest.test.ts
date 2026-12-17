@@ -8,8 +8,7 @@ import {
   SEC1_SECRET,
 } from '../sec1-pins'
 
-const N_HEX =
-  'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+const N_HEX = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
 
 it('matches the pinned message source public keys', () => {
   const secret = Buffer.from(SEC1_SECRET, 'hex')
@@ -54,9 +53,9 @@ it('matches the pinned message source public keys', () => {
     destination,
     0,
   )
-  expect(Buffer.from(uncompressedBuilt.message.getSourcePublicKey_asU8())).toEqual(
-    sec1Point(SEC1_SECRET, false),
-  )
+  expect(
+    Buffer.from(uncompressedBuilt.message.getSourcePublicKey_asU8()),
+  ).toEqual(sec1Point(SEC1_SECRET, false))
   expect(uncompressed.toPublicKey().toBuffer().length).toBe(65)
   expect(Buffer.from(uncompressed.toBuffer()).toString('hex')).toBe(SEC1_SECRET)
 })

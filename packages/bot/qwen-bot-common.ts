@@ -10,33 +10,17 @@ import { readFileSync, existsSync, statSync, writeFileSync } from 'fs'
 import { JsonRpcProvider } from 'ethers'
 
 import { MonadHttpClient } from '@frank/wallet/evm-http'
-import {
-  MonadAccountTxSigner,
-  MonadTxSubmitter,
-} from '@frank/wallet/evm-account-tx'
+import { MonadAccountTxSigner } from '@frank/wallet/evm-account-tx'
 import {
   fetchMonadProfile,
   MonadIdentity,
   MonadProfileFields,
-  registerMonadIdentity,
   registerMonadIdentityCbor,
 } from '@frank/wallet/evm-identity'
 import type { ProfileInfo } from '@frank/wallet/chain/active-chain'
 import { randomBytes } from 'crypto'
-import {
-  directMessageText,
-  prepareDirectMessage,
-} from '@frank/cashweb/relay/canonical-dm'
-import {
-  canonicalNetworkDescriptor,
-  type CanonicalFetch,
-} from '@frank/cashweb/relay/canonical-dm-transport'
-import type { MonadTxOverrides } from '@frank/wallet/evm-account-tx'
-import {
-  canonicalMonadStampClient,
-  loadMonadChainConfigFromEnv,
-} from "@frank/wallet/chain/evm-chain";
-import type { EvmChainConfig } from "@frank/wallet/chain/evm-chain-config";
+import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
+import type { EvmChainConfig } from '@frank/wallet/chain/evm-chain-config'
 import type { MonadRootBundle } from '@frank/wallet/evm-wallet-material'
 import { computeAddress } from 'ethers'
 import { mkdirSync } from 'fs'
@@ -49,14 +33,7 @@ import {
   openBotDirectory,
   publishBotDirectoryEntry,
 } from './bot-open-directory'
-import {
-  fetchCanonicalInboxPage,
-  type CanonicalMailboxAuthParams,
-} from '@frank/cashweb/relay/mailbox-client'
-import {
-  createCanonicalMessageRoles,
-} from "@frank/wallet/chain/evm-chain";
-import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
+import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 export function requiredEnv(name: string): string {
   const value = process.env[name]
   if (!value) {
@@ -368,9 +345,11 @@ export async function openQwenCanonicalWallet(params: {
   chain: EvmChainConfig
   roots: MonadRootBundle
 }): Promise<QwenCanonicalWallet> {
-  if (params.chain.networkTag !== 'MONT' &&
+  if (
+    params.chain.networkTag !== 'MONT' &&
     params.chain.networkTag !== 'MON1' &&
-    params.chain.networkTag !== 'MONR')
+    params.chain.networkTag !== 'MONR'
+  )
     throw new QwenStartRefusal('network-not-monad')
   if (params.chain.walletStorageLocation === false)
     throw new QwenStartRefusal('wallet-storage-not-durable')

@@ -1,4 +1,4 @@
-import type { VoiceNoteItem } from "@frank/cashweb/types/messages";
+import type { VoiceNoteItem } from '@frank/cashweb/types/messages'
 
 export {
   VOICE_NOTE_ITEM_TYPE,
@@ -9,14 +9,14 @@ export {
   bareVoiceNoteMime,
   voiceNoteCodec,
   type VoiceNoteMimeType,
-} from "./codec";
-export { formatVoiceNoteDuration, initVoiceNotePlugin } from "./plugin";
+} from './codec'
+export { formatVoiceNoteDuration, initVoiceNotePlugin } from './plugin'
 
-export type VoiceNoteValue = Omit<VoiceNoteItem, "type">;
+export type VoiceNoteValue = Omit<VoiceNoteItem, 'type'>
 
 export function voiceNoteItem(value: VoiceNoteValue): VoiceNoteItem {
   return {
-    type: "voice-note",
+    type: 'voice-note',
     ...value,
-  };
+  }
 }

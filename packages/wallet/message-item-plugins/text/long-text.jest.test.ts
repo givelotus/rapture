@@ -88,20 +88,17 @@ describe('splitTextByUtf8Bytes', () => {
     ['two-byte', 'é'],
     ['three-byte', '€'],
     ['four-byte (a surrogate pair)', '\u{1F600}'],
-  ])(
-    'never cuts a %s character that straddles the limit',
-    (_name, char) => {
-      // One ASCII byte first, so a character of every width straddles a 16-byte limit.
-      for (let lead = 0; lead < 4; lead++) {
-        const text = 'a'.repeat(lead) + char.repeat(40)
-        const pieces = splitTextByUtf8Bytes(text, 16)
-        expectPieces(text, pieces, 16)
-        // Each piece is as full as a whole character allows.
-        for (const piece of pieces.slice(0, -1))
-          expect(bytes(piece)).toBeGreaterThan(16 - bytes(char))
-      }
-    },
-  )
+  ])('never cuts a %s character that straddles the limit', (_name, char) => {
+    // One ASCII byte first, so a character of every width straddles a 16-byte limit.
+    for (let lead = 0; lead < 4; lead++) {
+      const text = 'a'.repeat(lead) + char.repeat(40)
+      const pieces = splitTextByUtf8Bytes(text, 16)
+      expectPieces(text, pieces, 16)
+      // Each piece is as full as a whole character allows.
+      for (const piece of pieces.slice(0, -1))
+        expect(bytes(piece)).toBeGreaterThan(16 - bytes(char))
+    }
+  })
 
   it('ends a piece after a line break, else a space, near the limit', () => {
     const line = 'word '.repeat(10_000) + '\n'
@@ -122,7 +119,9 @@ describe('splitTextByUtf8Bytes', () => {
     const text = unit.repeat(Math.floor((8 * 1024 * 1024) / bytes(unit)))
     const pieces = splitTextByUtf8Bytes(text)
     expectPieces(text, pieces, MAX_TEXT_STRING_BYTES)
-    expect(pieces.length).toBe(Math.ceil(bytes(text) / (MAX_TEXT_STRING_BYTES - 4096)))
+    expect(pieces.length).toBe(
+      Math.ceil(bytes(text) / (MAX_TEXT_STRING_BYTES - 4096)),
+    )
   })
 
   it('refuses a limit that cannot hold one code point', () => {
@@ -135,7 +134,8 @@ describe('textItemsOf', () => {
     const text = '\u{1F600}'.repeat(MAX_TEXT_STRING_BYTES / 2) // 512 KiB
     const items = textItemsOf(text)
     expect(items.length).toBe(2)
-    for (const item of items) expect(() => registry.encodeItem(item)).not.toThrow()
+    for (const item of items)
+      expect(() => registry.encodeItem(item)).not.toThrow()
     expect(() => registry.encodeItem({ type: 'text', text })).toThrow(
       /longer than 262144/,
     )
@@ -146,7 +146,8 @@ describe('textItemsOf', () => {
         registry.encodeItem(item).bytes,
         standaloneDecodeContext(),
       )
-      if (result.kind !== 'item') throw new Error('expected a decoded text item')
+      if (result.kind !== 'item')
+        throw new Error('expected a decoded text item')
       return result.item as MessageItem
     })
     const joined = joinConsecutiveTextItems(decoded)
@@ -175,13 +176,17 @@ describe('joinConsecutiveTextItems', () => {
       image,
       { type: 'text', text: 'three four' },
     ])
-    expect(joinConsecutiveTextItemsIndexed(items).map(entry => entry.index)).toEqual([
-      0, 1, 3, 4,
-    ])
+    expect(
+      joinConsecutiveTextItemsIndexed(items).map(entry => entry.index),
+    ).toEqual([0, 1, 3, 4])
   })
 
   it('returns the same items when nothing is consecutive', () => {
-    const items: MessageItem[] = [{ type: 'text', text: 'a' }, image, { type: 'text', text: 'b' }]
+    const items: MessageItem[] = [
+      { type: 'text', text: 'a' },
+      image,
+      { type: 'text', text: 'b' },
+    ]
     expect(joinConsecutiveTextItems(items)).toBe(items)
   })
 })
@@ -190,28 +195,43 @@ describe('splitLongTextItems', () => {
   const reply: MessageItem = { type: 'reply', payloadDigest: 'ab'.repeat(32) }
   it('splits only the texts longer than a text item holds, in place, and a reader shows the items given', () => {
     const long = 'ä long line\n'.repeat(60_000)
-    const items: MessageItem[] = [reply, { type: 'text', text: 'short' }, { type: 'text', text: long }]
+    const items: MessageItem[] = [
+      reply,
+      { type: 'text', text: 'short' },
+      { type: 'text', text: long },
+    ]
     const split = splitLongTextItems(items)
     expect(split.slice(0, 2)).toEqual(items.slice(0, 2))
     expect(split.length).toBeGreaterThan(3)
-    for (const item of split.slice(1)) expect(() => registry.encodeItem(item)).not.toThrow()
-    expect(joinConsecutiveTextItems(split)).toEqual([reply, { type: 'text', text: 'short' + long }])
+    for (const item of split.slice(1))
+      expect(() => registry.encodeItem(item)).not.toThrow()
+    expect(joinConsecutiveTextItems(split)).toEqual([
+      reply,
+      { type: 'text', text: 'short' + long },
+    ])
     // The same items again give the same items: a message sent again has the same bytes.
     expect(splitLongTextItems(items)).toEqual(split)
   })
   it('returns the same items when every text fits', () => {
-    const items: MessageItem[] = [reply, { type: 'text', text: 'x'.repeat(MAX_TEXT_STRING_BYTES) }]
+    const items: MessageItem[] = [
+      reply,
+      { type: 'text', text: 'x'.repeat(MAX_TEXT_STRING_BYTES) },
+    ]
     expect(splitLongTextItems(items)).toBe(items)
   })
 })
 
 describe('sealedMessageOverLimit', () => {
   it('admits the largest text a sealed message carries and refuses one byte more, saying why', () => {
-    const largest = (text: number) => [{ type: 'text', text: 'z'.repeat(text) }] as MessageItem[]
+    const largest = (text: number) =>
+      [{ type: 'text', text: 'z'.repeat(text) }] as MessageItem[]
     // Each text item of the split counts its allowance on top of its text.
-    const fits = (n: number) => sealedMessageOverLimit(splitLongTextItems(largest(n))) === undefined
+    const fits = (n: number) =>
+      sealedMessageOverLimit(splitLongTextItems(largest(n))) === undefined
     // ASCII with no break splits at exactly 256 KiB: 32 items for the largest text.
-    const n = MAX_SEALED_MESSAGE_CONTENT_BYTES - DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES * 32
+    const n =
+      MAX_SEALED_MESSAGE_CONTENT_BYTES -
+      DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES * 32
     expect(splitLongTextItems(largest(n))).toHaveLength(32)
     expect(fits(n)).toBe(true)
     expect(sealedMessageOverLimit(splitLongTextItems(largest(n + 1)))).toMatch(
@@ -219,7 +239,10 @@ describe('sealedMessageOverLimit', () => {
     )
   })
   it('refuses more items than a message holds', () => {
-    const items = Array.from({ length: 257 }, () => ({ type: 'text', text: 'a' }) as MessageItem)
+    const items = Array.from(
+      { length: 257 },
+      () => ({ type: 'text', text: 'a' }) as MessageItem,
+    )
     expect(sealedMessageOverLimit(items)).toMatch(/257 items .* at most 256/)
   })
 })

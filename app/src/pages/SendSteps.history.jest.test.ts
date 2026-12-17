@@ -10,7 +10,6 @@ import { defineComponent, h } from 'vue'
 import { RouterView, type Router } from 'vue-router'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { getAddress } from 'ethers'
 
 import Send from './Send.vue'
 import SendContact from './SendContact.vue'
@@ -125,7 +124,6 @@ jest.mock('src/composables/useBalance', () => ({
   }),
 }))
 
-const Blank = { render: () => null }
 const RECIPIENT = '0x000000000000000000000000000000000000dEaD'
 const CONTACT = '0x2222222222222222222222222222222222222222'
 

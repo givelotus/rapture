@@ -1,62 +1,64 @@
-import type { BotContext } from "@frank/bot-framework";
-import type { ForumMessageEntry } from "@frank/wallet/forum-model";
+import type { BotContext } from '@frank/bot-framework'
+import type { ForumMessageEntry } from '@frank/wallet/forum-model'
 
-export const DEFAULT_GAMES_TOPIC = "games";
+export const DEFAULT_GAMES_TOPIC = 'games'
 
 export interface GameTableDetails {
   /** Display name of the game (e.g. "Texas Hold'em Poker", "Liar's Dice"). */
-  gameName: string;
+  gameName: string
   /** Unique table or game identifier. */
-  tableId: string;
+  tableId: string
   /** Address of the user who created / is hosting the table. */
-  hostAddress: string;
+  hostAddress: string
   /** Human-readable buy-in amount or limits (e.g. "1000 chips (Blinds: 10/20)", "0.1 MONT"). */
-  buyInAmount: string;
+  buyInAmount: string
   /** Current number of seated / joined players. */
-  currentPlayers: number;
+  currentPlayers: number
   /** Maximum capacity of the table. */
-  maxPlayers: number;
+  maxPlayers: number
   /** Address of the bot referee hosting the game table. */
-  botAddress?: string;
+  botAddress?: string
   /** Direct action link / URI to join the table (e.g. "/chat/0xBot?join=tableId"). */
-  actionLink?: string;
+  actionLink?: string
   /** Machine-readable game type identifier (e.g. "poker", "liars-dice"). */
-  gameType?: "poker" | "liars-dice" | "blackjack" | "rps" | string;
+  gameType?: 'poker' | 'liars-dice' | 'blackjack' | 'rps' | string
   /** Call-to-action button or link text (defaults to "Join Table"). */
-  callToAction?: string;
+  callToAction?: string
 }
 
 export interface GameAnnouncementPayload {
-  version: 1;
-  kind: "game-table-announcement";
-  gameName: string;
-  gameType?: string;
-  tableId: string;
-  hostAddress: string;
-  buyInAmount: string;
-  currentPlayers: number;
-  maxPlayers: number;
-  botAddress?: string;
-  actionLink: string;
-  callToAction: string;
+  version: 1
+  kind: 'game-table-announcement'
+  gameName: string
+  gameType?: string
+  tableId: string
+  hostAddress: string
+  buyInAmount: string
+  currentPlayers: number
+  maxPlayers: number
+  botAddress?: string
+  actionLink: string
+  callToAction: string
 }
 
 /**
  * Formats a clean markdown message for topic and forum readers,
  * embedding machine-readable metadata in an HTML comment.
  */
-export function formatGameAnnouncementMarkdown(details: GameTableDetails): string {
-  const botTarget = details.botAddress || "";
+export function formatGameAnnouncementMarkdown(
+  details: GameTableDetails,
+): string {
+  const botTarget = details.botAddress || ''
   const actionLink =
     details.actionLink ||
     (botTarget
       ? `/chat/${botTarget}?join=${details.tableId}`
-      : `/chat/${details.hostAddress}`);
-  const callToAction = details.callToAction || "Join Table";
+      : `/chat/${details.hostAddress}`)
+  const callToAction = details.callToAction || 'Join Table'
 
   const payload: GameAnnouncementPayload = {
     version: 1,
-    kind: "game-table-announcement",
+    kind: 'game-table-announcement',
     gameName: details.gameName,
     gameType: details.gameType,
     tableId: details.tableId,
@@ -67,9 +69,9 @@ export function formatGameAnnouncementMarkdown(details: GameTableDetails): strin
     botAddress: details.botAddress,
     actionLink,
     callToAction,
-  };
+  }
 
-  const metadataComment = `<!-- GAME_ANNOUNCEMENT:${JSON.stringify(payload)} -->`;
+  const metadataComment = `<!-- GAME_ANNOUNCEMENT:${JSON.stringify(payload)} -->`
 
   return [
     `🎮 **${details.gameName} Table Created!**`,
@@ -82,21 +84,21 @@ export function formatGameAnnouncementMarkdown(details: GameTableDetails): strin
     `[${callToAction}](${actionLink}) | [Message Host](/chat/${details.hostAddress})`,
     ``,
     metadataComment,
-  ].join("\n");
+  ].join('\n')
 }
 
 /**
  * Builds a structured ForumMessageEntry (kind "game") suitable for publishing to topic feeds or forum boards.
  */
 export function buildGameAnnouncementEntry(
-  details: GameTableDetails
+  details: GameTableDetails,
 ): ForumMessageEntry {
-  const title = `🎮 [${details.gameName}] Table #${details.tableId} (${details.currentPlayers}/${details.maxPlayers} players)`;
-  const message = formatGameAnnouncementMarkdown(details);
+  const title = `🎮 [${details.gameName}] Table #${details.tableId} (${details.currentPlayers}/${details.maxPlayers} players)`
+  const message = formatGameAnnouncementMarkdown(details)
 
   return {
-    kind: "game",
-    gameType: details.gameType || "game",
+    kind: 'game',
+    gameType: details.gameType || 'game',
     tableId: details.tableId,
     hostAddress: details.hostAddress,
     buyInAmount: details.buyInAmount,
@@ -105,30 +107,30 @@ export function buildGameAnnouncementEntry(
     botAddress: details.botAddress,
     title,
     message,
-  };
+  }
 }
 
 /**
  * Builds a legacy text post entry (kind "post") with markdown formatting.
  */
 export function buildLegacyGameAnnouncementEntry(
-  details: GameTableDetails
+  details: GameTableDetails,
 ): ForumMessageEntry {
-  const botTarget = details.botAddress || "";
+  const botTarget = details.botAddress || ''
   const actionLink =
     details.actionLink ||
     (botTarget
       ? `/chat/${botTarget}?join=${details.tableId}`
-      : `/chat/${details.hostAddress}`);
-  const title = `🎮 [${details.gameName}] Table #${details.tableId} (${details.currentPlayers}/${details.maxPlayers} players)`;
-  const message = formatGameAnnouncementMarkdown(details);
+      : `/chat/${details.hostAddress}`)
+  const title = `🎮 [${details.gameName}] Table #${details.tableId} (${details.currentPlayers}/${details.maxPlayers} players)`
+  const message = formatGameAnnouncementMarkdown(details)
 
   return {
-    kind: "post",
+    kind: 'post',
     title,
     url: actionLink,
     message,
-  };
+  }
 }
 
 /**
@@ -137,7 +139,7 @@ export function buildLegacyGameAnnouncementEntry(
 export async function announceTableToTopic(
   ctx: BotContext,
   topic: string = DEFAULT_GAMES_TOPIC,
-  gameDetails: GameTableDetails
+  gameDetails: GameTableDetails,
 ): Promise<{ payloadDigest?: string; entry: ForumMessageEntry }> {
   const detailsWithBot: GameTableDetails = {
     ...gameDetails,
@@ -147,44 +149,55 @@ export async function announceTableToTopic(
       (ctx.address
         ? `/chat/${ctx.address}?join=${gameDetails.tableId}`
         : `/chat/${gameDetails.hostAddress}`),
-  };
+  }
 
-  const entry = buildGameAnnouncementEntry(detailsWithBot);
+  const entry = buildGameAnnouncementEntry(detailsWithBot)
 
-  let payloadDigest: string | undefined;
+  type TopicCapableContext = BotContext & {
+    publishTopicMessage?: (args: {
+      topic: string
+      entries: unknown[]
+    }) => Promise<{ payloadDigest?: string } | undefined>
+    postToTopic?: (args: {
+      topic: string
+      entries: unknown[]
+    }) => Promise<{ payloadDigest?: string } | undefined>
+  }
+  const topicCtx = ctx as TopicCapableContext
+  let payloadDigest: string | undefined
   try {
-    if (typeof (ctx as any).publishTopicMessage === "function") {
-      const res = await (ctx as any).publishTopicMessage({
+    if (typeof topicCtx.publishTopicMessage === 'function') {
+      const res = await topicCtx.publishTopicMessage({
         topic,
         entries: [entry],
-      });
-      payloadDigest = res?.payloadDigest;
-    } else if (typeof (ctx as any).postToTopic === "function") {
-      const res = await (ctx as any).postToTopic({
+      })
+      payloadDigest = res?.payloadDigest
+    } else if (typeof topicCtx.postToTopic === 'function') {
+      const res = await topicCtx.postToTopic({
         topic,
         entries: [entry],
-      });
-      payloadDigest = res?.payloadDigest;
+      })
+      payloadDigest = res?.payloadDigest
     } else if (
       ctx.subscriptions &&
-      typeof ctx.subscriptions.broadcast === "function"
+      typeof ctx.subscriptions.broadcast === 'function'
     ) {
       await ctx.subscriptions.broadcast(
         [
           {
-            type: "text",
-            text: entry.message || entry.title || "Game Table Announcement",
+            type: 'text',
+            text: entry.message || entry.title || 'Game Table Announcement',
           },
         ],
-        topic
-      );
+        topic,
+      )
     }
   } catch (err) {
     console.warn(
       `[game-announcement] Failed to publish announcement to topic "${topic}":`,
-      err
-    );
+      err,
+    )
   }
 
-  return { payloadDigest, entry };
+  return { payloadDigest, entry }
 }

@@ -38,7 +38,14 @@ import { createRelayPricedEvmChain } from '@frank/wallet/chain/evm-host'
  * the next pending nonce and waited for, so parallel test runs cannot collide.
  */
 import { randomBytes } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmdirSync,
+  statSync,
+  writeFileSync,
+} from 'fs'
 import { createServer } from 'net'
 import { homedir } from 'os'
 import { dirname, join, resolve } from 'path'
@@ -49,9 +56,16 @@ import { DirectoryManager } from '@frank/bot-framework/directory-manager'
 import { RelayProfileManager } from '@frank/bot-framework/relay-profile-manager'
 import type { MessageItem } from '@frank/cashweb/types/messages'
 import { deriveDomainRoot } from '@frank/domain-roots'
-import type { ActiveChain, DirectMessageReceived, DirectMessageSendResult } from '@frank/wallet/chain/active-chain'
+import type {
+  ActiveChain,
+  DirectMessageReceived,
+  DirectMessageSendResult,
+} from '@frank/wallet/chain/active-chain'
 import { installMessageItemRegistry } from '@frank/wallet/chain/canonical-dm'
-import { installCanonicalDirectory, loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
+import {
+  installCanonicalDirectory,
+  loadMonadChainConfigFromEnv,
+} from '@frank/wallet/chain/evm-chain'
 import { registrySpendRule } from '@frank/wallet/chain/evm-spend-rule'
 import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 import { monadProtocolIdentity } from '@frank/wallet/evm-provider'
@@ -87,14 +101,23 @@ export async function freePort(): Promise<number> {
 }
 
 /** The process environment over the repo's `.env` (or `FRANK_DEMO_ENV_FILE`). Values are never printed. */
-export function realStackEnv(env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
-  const file = env.FRANK_DEMO_ENV_FILE ? resolve(env.FRANK_DEMO_ENV_FILE) : join(REPO_ROOT, '.env')
+export function realStackEnv(
+  env: Record<string, string | undefined> = process.env,
+): Record<string, string | undefined> {
+  const file = env.FRANK_DEMO_ENV_FILE
+    ? resolve(env.FRANK_DEMO_ENV_FILE)
+    : join(REPO_ROOT, '.env')
   const fromFile = readEnvFile(file)
   // A relative wallet path in the file means relative to the file.
   for (const name of ['E2E_DEMO_MAIN_WALLET_JSON', 'FRANK_TEST_WALLET_JSON']) {
     if (fromFile[name]) fromFile[name] = resolve(dirname(file), fromFile[name])
   }
-  return { ...fromFile, ...Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined)) }
+  return {
+    ...fromFile,
+    ...Object.fromEntries(
+      Object.entries(env).filter(([, v]) => v !== undefined),
+    ),
+  }
 }
 
 function fileSize(path: string): number {
@@ -130,7 +153,10 @@ export async function startRealRelay(options: {
 }): Promise<RealRelay> {
   const env = options.env ?? realStackEnv()
   const rpcUrl = env.MONAD_TESTNET_HTTP_RPC_URL
-  if (!rpcUrl) throw new Error('MONAD_TESTNET_HTTP_RPC_URL is required (environment or .env)')
+  if (!rpcUrl)
+    throw new Error(
+      'MONAD_TESTNET_HTTP_RPC_URL is required (environment or .env)',
+    )
   const port = options.port
   const url = `http://127.0.0.1:${port}`
   const logPath = join(options.stateDir, 'logs', 'relay.log')
@@ -145,18 +171,30 @@ export async function startRealRelay(options: {
     env: {
       ...relayUpstreamEnv(env),
       MONAD_TESTNET_HTTP_RPC_URL: rpcUrl,
-      ...(env.MONAD_TESTNET_WS_RPC_URL ? { MONAD_TESTNET_WS_RPC_URL: env.MONAD_TESTNET_WS_RPC_URL } : {}),
-      ...(env.XEC_TESTNET_CHRONIK_URL ? { XEC_TESTNET_CHRONIK_URL: env.XEC_TESTNET_CHRONIK_URL } : {}),
-      ...(env.SOLANA_DEVNET_HTTP_RPC_URL ? { SOLANA_DEVNET_HTTP_RPC_URL: env.SOLANA_DEVNET_HTTP_RPC_URL } : {}),
-      MONAD_STAMP_BURN_ADDRESS: env.MONAD_STAMP_BURN_ADDRESS ?? DEMO_DEFAULT_BURN_ADDRESS,
+      ...(env.MONAD_TESTNET_WS_RPC_URL
+        ? { MONAD_TESTNET_WS_RPC_URL: env.MONAD_TESTNET_WS_RPC_URL }
+        : {}),
+      ...(env.XEC_TESTNET_CHRONIK_URL
+        ? { XEC_TESTNET_CHRONIK_URL: env.XEC_TESTNET_CHRONIK_URL }
+        : {}),
+      ...(env.SOLANA_DEVNET_HTTP_RPC_URL
+        ? { SOLANA_DEVNET_HTTP_RPC_URL: env.SOLANA_DEVNET_HTTP_RPC_URL }
+        : {}),
+      MONAD_STAMP_BURN_ADDRESS:
+        env.MONAD_STAMP_BURN_ADDRESS ?? DEMO_DEFAULT_BURN_ADDRESS,
       FRANK_RELAY_LISTEN: `127.0.0.1:${port}`,
       FRANK_RELAY_DB_PATH: join(options.stateDir, 'relay-db'),
       FRANK_RUN_LOCAL_SKIP_DOTENV: '1',
       ...(env.CASHWEBD_BIN ? { CASHWEBD_BIN: env.CASHWEBD_BIN } : {}),
       ...Object.fromEntries(
-        ['PROTOC', 'CARGO', 'CARGO_HOME', 'CARGO_TARGET_DIR', 'RUSTUP_HOME', 'RUSTUP_TOOLCHAIN'].flatMap(name =>
-          env[name] ? [[name, env[name] as string]] : [],
-        ),
+        [
+          'PROTOC',
+          'CARGO',
+          'CARGO_HOME',
+          'CARGO_TARGET_DIR',
+          'RUSTUP_HOME',
+          'RUSTUP_TOOLCHAIN',
+        ].flatMap(name => (env[name] ? [[name, env[name] as string]] : [])),
       ),
     },
   })
@@ -215,13 +253,22 @@ export async function fundFromWallet(params: {
       mkdirSync(lock)
       break
     } catch {
-      if (Date.now() > lockDeadline) throw new Error(`could not take the funding lock ${lock}; remove it if no test is running`)
+      if (Date.now() > lockDeadline)
+        throw new Error(
+          `could not take the funding lock ${lock}; remove it if no test is running`,
+        )
       await sleep(500)
     }
   }
-  const provider = new JsonRpcProvider(rpcUrlList(params.rpcUrl)[0], MONAD_TESTNET_CHAIN_ID, { staticNetwork: true })
+  const provider = new JsonRpcProvider(
+    rpcUrlList(params.rpcUrl)[0],
+    MONAD_TESTNET_CHAIN_ID,
+    { staticNetwork: true },
+  )
   try {
-    const { privateKey } = JSON.parse(readFileSync(params.walletJsonPath, 'utf8')) as { privateKey: string }
+    const { privateKey } = JSON.parse(
+      readFileSync(params.walletJsonPath, 'utf8'),
+    ) as { privateKey: string }
     const wallet = new Wallet(privateKey, provider)
     const balance = await provider.getBalance(wallet.address)
     if (balance <= params.valueWei) {
@@ -230,9 +277,14 @@ export async function fundFromWallet(params: {
       )
     }
     const nonce = await provider.getTransactionCount(wallet.address, 'pending')
-    const tx = await wallet.sendTransaction({ to: params.to, value: params.valueWei, nonce })
+    const tx = await wallet.sendTransaction({
+      to: params.to,
+      value: params.valueWei,
+      nonce,
+    })
     const receipt = await tx.wait(1, 120_000)
-    if (!receipt || receipt.status !== 1) throw new Error(`funding transfer ${tx.hash} did not succeed`)
+    if (!receipt || receipt.status !== 1)
+      throw new Error(`funding transfer ${tx.hash} did not succeed`)
     return { txHash: tx.hash, from: wallet.address }
   } finally {
     provider.destroy()
@@ -256,9 +308,17 @@ export interface RealWallet {
   /** Sends and waits until the relay has delivered it. The relay may first answer "accepted,
    * payment not confirmed yet"; the same attempt is then reconciled (never sent again) until it is
    * delivered, as the app and the bot host do. Returns the message's payload digest. */
-  send(to: string, items: MessageItem[], stampValueWei?: bigint, timeoutMs?: number): Promise<string>
+  send(
+    to: string,
+    items: MessageItem[],
+    stampValueWei?: bigint,
+    timeoutMs?: number,
+  ): Promise<string>
   /** Polls this wallet's mailbox until an inbound message matches, and returns it. */
-  receive(match: (message: DirectMessageReceived) => boolean, timeoutMs?: number): Promise<DirectMessageReceived>
+  receive(
+    match: (message: DirectMessageReceived) => boolean,
+    timeoutMs?: number,
+  ): Promise<DirectMessageReceived>
   close(): Promise<void>
 }
 
@@ -280,18 +340,26 @@ export async function openRealWallet(params: {
     contracts?: { stateChannel?: string; htlc?: string }
   }
 }): Promise<RealWallet> {
-  const network = params.network ?? { rpcChain: 'monad-testnet', networkTag: 'MONT' as const }
+  const network = params.network ?? {
+    rpcChain: 'monad-testnet',
+    networkTag: 'MONT' as const,
+  }
   const identity = monadProtocolIdentity(network.rpcChain)
   if (!identity || identity.networkTag !== network.networkTag) {
-    throw new Error(`${network.rpcChain} / ${network.networkTag} is not a Monad network the wallet knows`)
+    throw new Error(
+      `${network.rpcChain} / ${network.networkTag} is not a Monad network the wallet knows`,
+    )
   }
   const dir = join(params.stateDir, 'wallets', params.label)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   // The account root is kept (0600) so the money in the account can be recovered after a crash.
   const rootFile = join(dir, 'account-root.hex')
   const reused = existsSync(rootFile)
-  if (!reused) writeFileSync(rootFile, randomBytes(32).toString('hex'), { mode: 0o600 })
-  const accountRoot = Uint8Array.from(Buffer.from(readFileSync(rootFile, 'utf8').trim(), 'hex'))
+  if (!reused)
+    writeFileSync(rootFile, randomBytes(32).toString('hex'), { mode: 0o600 })
+  const accountRoot = Uint8Array.from(
+    Buffer.from(readFileSync(rootFile, 'utf8').trim(), 'hex'),
+  )
   const roots = {
     evm: deriveDomainRoot(accountRoot, 'evm-wallet'),
     authentication: deriveDomainRoot(accountRoot, 'identity-authentication'),
@@ -321,10 +389,13 @@ export async function openRealWallet(params: {
   })
   await directory.publishWithRetry(params.label)
   installCanonicalDirectory(handle, directory.rawDirectory)
-  installMessageItemRegistry(handle, installGroupMessageItemPlugins(
-    createDefaultMessageItemRegistry(pluginCapabilitiesNotYetAvailable),
-    pluginCapabilitiesNotYetAvailable,
-  ))
+  installMessageItemRegistry(
+    handle,
+    installGroupMessageItemPlugins(
+      createDefaultMessageItemRegistry(pluginCapabilitiesNotYetAvailable),
+      pluginCapabilitiesNotYetAvailable,
+    ),
+  )
   await RelayProfileManager.registerProfile({
     relayBaseUrl: params.relayUrl,
     identity: handle.identity,
@@ -361,11 +432,21 @@ export async function openRealWallet(params: {
       }
       const deadline = Date.now() + timeoutMs
       for (;;) {
-        const status = (await chain.directMessages.reconcileAttempts({ wallet: handle, payloadDigests: [digest] }))[digest]
+        const status = (
+          await chain.directMessages.reconcileAttempts({
+            wallet: handle,
+            payloadDigests: [digest],
+          })
+        )[digest]
         if (status === 'delivered') return digest
-        if (status === 'dead') throw new Error(`the relay ended ${params.label}'s message ${digest}; it will never be delivered`)
+        if (status === 'dead')
+          throw new Error(
+            `the relay ended ${params.label}'s message ${digest}; it will never be delivered`,
+          )
         if (Date.now() > deadline) {
-          throw new Error(`${params.label}'s message ${digest} was accepted but not delivered within ${timeoutMs}ms (status ${status})`)
+          throw new Error(
+            `${params.label}'s message ${digest} was accepted but not delivered within ${timeoutMs}ms (status ${status})`,
+          )
         }
         await sleep(3000)
       }
@@ -373,7 +454,10 @@ export async function openRealWallet(params: {
     async receive(match, timeoutMs = 120_000) {
       const deadline = Date.now() + timeoutMs
       for (;;) {
-        const messages = await chain.directMessages.fetchSince({ wallet: handle, sinceMs: startedAt })
+        const messages = await chain.directMessages.fetchSince({
+          wallet: handle,
+          sinceMs: startedAt,
+        })
         const found = messages.find(m => !m.outbound && match(m))
         if (found) return found
         if (Date.now() > deadline) {
@@ -389,8 +473,14 @@ export async function openRealWallet(params: {
         Promise.resolve().then(() => directory.close()),
         Promise.resolve().then(() => handle.close()),
       ])
-      const failures = closed.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
-      if (failures.length) throw new AggregateError(failures, 'Wallet close failed; preserve original state')
+      const failures = closed.flatMap(result =>
+        result.status === 'rejected' ? [result.reason] : [],
+      )
+      if (failures.length)
+        throw new AggregateError(
+          failures,
+          'Wallet close failed; preserve original state',
+        )
     },
   }
 }
@@ -401,12 +491,23 @@ export interface SweepOutcome {
   /** What the persistent accounts keep on purpose (TEST_ACCOUNT_FLOAT_WEI each, at most). */
   floatWei: bigint
   /** Accounts that still hold something, each with the reason it was not moved. */
-  left: { wallet: string; account: string; address: string; balanceWei: bigint; reason: string }[]
+  left: {
+    wallet: string
+    account: string
+    address: string
+    balanceWei: bigint
+    reason: string
+  }[]
 }
 
 /** One line per account a sweep left money in, for a script's output. */
 /** The one line a run that funded anything ends with: funded X, returned Y, left Z where (why). */
-export function fundsLine(params: { fundedWei: bigint; outcome: SweepOutcome; to: string; where: string }): string {
+export function fundsLine(params: {
+  fundedWei: bigint
+  outcome: SweepOutcome
+  to: string
+  where: string
+}): string {
   const { outcome } = params
   const stuck = outcome.left.reduce((sum, l) => sum + l.balanceWei, 0n)
   const reasons = new Map<string, number>()
@@ -415,8 +516,15 @@ export function fundsLine(params: { fundedWei: bigint; outcome: SweepOutcome; to
     reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
   }
   const why = [
-    ...(outcome.floatWei > 0n ? [`${formatEther(outcome.floatWei)} is the float the persistent accounts keep for the next run`] : []),
-    ...[...reasons].map(([reason, count]) => `${count} account${count === 1 ? '' : 's'}: ${reason}`),
+    ...(outcome.floatWei > 0n
+      ? [
+          `${formatEther(outcome.floatWei)} is the float the persistent accounts keep for the next run`,
+        ]
+      : []),
+    ...[...reasons].map(
+      ([reason, count]) =>
+        `${count} account${count === 1 ? '' : 's'}: ${reason}`,
+    ),
   ]
   const leftWei = outcome.floatWei + stuck
   return `funded ${formatEther(params.fundedWei)} MON, returned ${formatEther(outcome.returnedWei)} MON to ${params.to || '(no test wallet configured)'}, left ${formatEther(leftWei)} MON in ${params.where}${why.length ? ` (${why.join('; ')})` : ''}`
@@ -431,9 +539,16 @@ export interface RealStack {
   fundingAddress: string
   /** `keepIdentityFunds`: the sweep leaves this wallet's identity account alone (the smoke's
    * test user: the faucet's one grant per profile sits there and is what the smoke checks). */
-  openWallet(label: string, options?: { stampValueWei?: bigint; keepIdentityFunds?: boolean }): Promise<RealWallet>
+  openWallet(
+    label: string,
+    options?: { stampValueWei?: bigint; keepIdentityFunds?: boolean },
+  ): Promise<RealWallet>
   /** Sends from the test wallet; refuses above the per-call limit unless `maxWei` raises it. */
-  fund(to: string, valueWei: bigint, options?: { maxWei?: bigint }): Promise<string>
+  fund(
+    to: string,
+    valueWei: bigint,
+    options?: { maxWei?: bigint },
+  ): Promise<string>
   /** Sends what the opened wallets' main and identity accounts and their spent sender accounts
    * hold back to the test wallet, where it is worth the fee, and says what it left and why.
    * Every script that funds a wallet calls this in a `finally`, before `stop`. */
@@ -448,34 +563,62 @@ export interface RealStack {
 
 /** Relay + chain + test wallet, ready for wallets. `relayUrl` uses a relay that is already
  * running (for example the demo's) instead of starting one. */
-export async function startRealStack(options: {
-  env?: Record<string, string | undefined>
-  relayUrl?: string
-  relayPort?: number
-  stateDir?: string
-} = {}): Promise<RealStack> {
+export async function startRealStack(
+  options: {
+    env?: Record<string, string | undefined>
+    relayUrl?: string
+    relayPort?: number
+    stateDir?: string
+  } = {},
+): Promise<RealStack> {
   const env = options.env ?? realStackEnv()
   const rpcUrl = env.MONAD_TESTNET_HTTP_RPC_URL
-  if (!rpcUrl) throw new Error('MONAD_TESTNET_HTTP_RPC_URL is required (environment or .env)')
+  if (!rpcUrl)
+    throw new Error(
+      'MONAD_TESTNET_HTTP_RPC_URL is required (environment or .env)',
+    )
   const id = await chainId(rpcUrl)
   if (id !== MONAD_TESTNET_CHAIN_ID) {
-    throw new Error(`MONAD_TESTNET_HTTP_RPC_URL answers chain id ${id}, not Monad testnet (${MONAD_TESTNET_CHAIN_ID})`)
+    throw new Error(
+      `MONAD_TESTNET_HTTP_RPC_URL answers chain id ${id}, not Monad testnet (${MONAD_TESTNET_CHAIN_ID})`,
+    )
   }
   // The test wallet only. The demo's funding wallet is never used here: see the header.
-  const walletJsonPath = env.FRANK_TEST_WALLET_JSON ? resolve(REPO_ROOT, env.FRANK_TEST_WALLET_JSON) : undefined
+  const walletJsonPath = env.FRANK_TEST_WALLET_JSON
+    ? resolve(REPO_ROOT, env.FRANK_TEST_WALLET_JSON)
+    : undefined
   const fundingAddress = walletJsonPath
-    ? (JSON.parse(readFileSync(walletJsonPath, 'utf8')) as { address: string }).address
+    ? (JSON.parse(readFileSync(walletJsonPath, 'utf8')) as { address: string })
+        .address
     : ''
-  const maxFundWei = env.FRANK_TEST_MAX_FUND_WEI ? BigInt(env.FRANK_TEST_MAX_FUND_WEI) : DEFAULT_MAX_FUND_WEI
-  const baseDir = options.stateDir ?? env.FRANK_REAL_STACK_DIR ?? join(homedir(), '.frank-real-stack')
-  const port = options.relayPort ?? (env.FRANK_REAL_STACK_RELAY_PORT ? Number(env.FRANK_REAL_STACK_RELAY_PORT) : DEFAULT_RELAY_PORT)
+  const maxFundWei = env.FRANK_TEST_MAX_FUND_WEI
+    ? BigInt(env.FRANK_TEST_MAX_FUND_WEI)
+    : DEFAULT_MAX_FUND_WEI
+  const baseDir =
+    options.stateDir ??
+    env.FRANK_REAL_STACK_DIR ??
+    join(homedir(), '.frank-real-stack')
+  const port =
+    options.relayPort ??
+    (env.FRANK_REAL_STACK_RELAY_PORT
+      ? Number(env.FRANK_REAL_STACK_RELAY_PORT)
+      : DEFAULT_RELAY_PORT)
   const relayUrlWanted = options.relayUrl ?? `http://127.0.0.1:${port}`
   // An account's directory entry lives on one relay, so state is kept per relay.
-  const stateDir = join(baseDir, relayUrlWanted.replace(/^https?:\/\//, '').replace(/[^A-Za-z0-9.-]+/g, '_'))
+  const stateDir = join(
+    baseDir,
+    relayUrlWanted.replace(/^https?:\/\//, '').replace(/[^A-Za-z0-9.-]+/g, '_'),
+  )
   mkdirSync(stateDir, { recursive: true, mode: 0o700 })
-  const relay = options.relayUrl ? undefined : await startRealRelay({ env, port, stateDir })
+  const relay = options.relayUrl
+    ? undefined
+    : await startRealRelay({ env, port, stateDir })
   const relayUrl = relayUrlWanted
-  const provider = new JsonRpcProvider(rpcUrlList(rpcUrl)[0], MONAD_TESTNET_CHAIN_ID, { staticNetwork: true })
+  const provider = new JsonRpcProvider(
+    rpcUrlList(rpcUrl)[0],
+    MONAD_TESTNET_CHAIN_ID,
+    { staticNetwork: true },
+  )
   const wallets: RealWallet[] = []
   const keepIdentity = new Set<RealWallet>()
   const openingWallets = new Set<Promise<RealWallet>>()
@@ -487,24 +630,49 @@ export async function startRealStack(options: {
   const sweepKey = async (
     privateKey: string,
     keepWei = 0n,
-  ): Promise<{ address: string; returnedWei: bigint; balanceWei: bigint; keptWei: bigint; left?: string }> => {
+  ): Promise<{
+    address: string
+    returnedWei: bigint
+    balanceWei: bigint
+    keptWei: bigint
+    left?: string
+  }> => {
     const moved = await sweepAbove(privateKey, keepWei)
     const kept = moved.balanceWei < keepWei ? moved.balanceWei : keepWei
     // What stays as the float is not a failure to return.
-    return { ...moved, balanceWei: moved.balanceWei - kept, keptWei: kept, left: moved.balanceWei - kept > 0n ? moved.left : undefined }
+    return {
+      ...moved,
+      balanceWei: moved.balanceWei - kept,
+      keptWei: kept,
+      left: moved.balanceWei - kept > 0n ? moved.left : undefined,
+    }
   }
   /** `balanceWei` in the answer is what the account still holds afterwards. */
-  const sweepAbove = async (privateKey: string, keepWei: bigint): Promise<{ address: string; returnedWei: bigint; balanceWei: bigint; left?: string }> => {
+  const sweepAbove = async (
+    privateKey: string,
+    keepWei: bigint,
+  ): Promise<{
+    address: string
+    returnedWei: bigint
+    balanceWei: bigint
+    left?: string
+  }> => {
     const signer = new Wallet(privateKey, provider)
     const held = await provider.getBalance(signer.address)
-    if (held <= keepWei) return { address: signer.address, returnedWei: 0n, balanceWei: held }
+    if (held <= keepWei)
+      return { address: signer.address, returnedWei: 0n, balanceWei: held }
     const balance = held - keepWei
     // A plain transfer at the node's gas price costs exactly 21000 x that price. Not worth
     // sending unless it returns at least as much as it costs.
     const gasPrice = BigInt(await provider.send('eth_gasPrice', []))
     const cost = gasPrice * 21_000n
     if (balance < cost * 2n) {
-      return { address: signer.address, returnedWei: 0n, balanceWei: held, left: `dust: under twice the transfer fee of ${formatEther(cost)} MON` }
+      return {
+        address: signer.address,
+        returnedWei: 0n,
+        balanceWei: held,
+        left: `dust: under twice the transfer fee of ${formatEther(cost)} MON`,
+      }
     }
     try {
       const tx = await signer.sendTransaction({
@@ -515,8 +683,18 @@ export async function startRealStack(options: {
         gasPrice,
       })
       const receipt = await tx.wait(1, 120_000)
-      if (receipt?.status !== 1) return { address: signer.address, returnedWei: 0n, balanceWei: held, left: `transfer reverted: ${tx.hash}` }
-      return { address: signer.address, returnedWei: balance - cost, balanceWei: keepWei }
+      if (receipt?.status !== 1)
+        return {
+          address: signer.address,
+          returnedWei: 0n,
+          balanceWei: held,
+          left: `transfer reverted: ${tx.hash}`,
+        }
+      return {
+        address: signer.address,
+        returnedWei: balance - cost,
+        balanceWei: keepWei,
+      }
     } catch (err) {
       return {
         address: signer.address,
@@ -530,7 +708,9 @@ export async function startRealStack(options: {
   let finished: Promise<void> | undefined
   const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
   const onSignal = (signal: NodeJS.Signals) => {
-    console.error(`[real-stack] ${signal}: returning test funds before stopping`)
+    console.error(
+      `[real-stack] ${signal}: returning test funds before stopping`,
+    )
     void stack
       .finish()
       .catch(() => undefined)
@@ -547,7 +727,10 @@ export async function startRealStack(options: {
     provider,
     fundingAddress,
     openWallet(label, walletOptions) {
-      if (closing) return Promise.reject(new Error('Real stack is stopping; wallet admission is closed'))
+      if (closing)
+        return Promise.reject(
+          new Error('Real stack is stopping; wallet admission is closed'),
+        )
       const request = {
         label,
         relayUrl,
@@ -557,32 +740,50 @@ export async function startRealStack(options: {
       }
       const keepIdentityFunds = walletOptions?.keepIdentityFunds
       // Register admission before the factory can run or reenter stop.
-      const opening = Promise.resolve().then(() => openRealWallet(request)).then(wallet => {
-        if (closing) {
-          // Stop drains this acquisition; never await stop from inside it.
-          return Promise.resolve().then(() => wallet.close()).then(
-            () => { throw new Error('Real stack stopped while opening wallet') },
-            error => { lateCloseFailures.push(error); throw error },
-          )
-        }
-        // Opening a label again (after the caller closed it) replaces the earlier handle.
-        const earlier = wallets.findIndex(opened => opened.label === label)
-        if (earlier >= 0) wallets.splice(earlier, 1)
-        wallets.push(wallet)
-        if (keepIdentityFunds) keepIdentity.add(wallet)
-        return wallet
-      })
+      const opening = Promise.resolve()
+        .then(() => openRealWallet(request))
+        .then(wallet => {
+          if (closing) {
+            // Stop drains this acquisition; never await stop from inside it.
+            return Promise.resolve()
+              .then(() => wallet.close())
+              .then(
+                () => {
+                  throw new Error('Real stack stopped while opening wallet')
+                },
+                error => {
+                  lateCloseFailures.push(error)
+                  throw error
+                },
+              )
+          }
+          // Opening a label again (after the caller closed it) replaces the earlier handle.
+          const earlier = wallets.findIndex(opened => opened.label === label)
+          if (earlier >= 0) wallets.splice(earlier, 1)
+          wallets.push(wallet)
+          if (keepIdentityFunds) keepIdentity.add(wallet)
+          return wallet
+        })
       openingWallets.add(opening)
-      void opening.then(() => openingWallets.delete(opening), () => openingWallets.delete(opening))
+      void opening.then(
+        () => openingWallets.delete(opening),
+        () => openingWallets.delete(opening),
+      )
       return opening
     },
     async fund(to, valueWei, fundOptions) {
       if (!walletJsonPath) {
         throw new Error(
-          'FRANK_TEST_WALLET_JSON is required to fund a wallet: a funded testnet wallet used only by tests (never E2E_DEMO_MAIN_WALLET_JSON, which belongs to the demo\'s bot host)',
+          "FRANK_TEST_WALLET_JSON is required to fund a wallet: a funded testnet wallet used only by tests (never E2E_DEMO_MAIN_WALLET_JSON, which belongs to the demo's bot host)",
         )
       }
-      const { txHash } = await fundFromWallet({ rpcUrl, walletJsonPath, to, valueWei, maxWei: fundOptions?.maxWei ?? maxFundWei })
+      const { txHash } = await fundFromWallet({
+        rpcUrl,
+        walletJsonPath,
+        to,
+        valueWei,
+        maxWei: fundOptions?.maxWei ?? maxFundWei,
+      })
       fundedWei += valueWei
       return txHash
     },
@@ -600,24 +801,48 @@ export async function startRealStack(options: {
         const pool = wallet.handle.pool as unknown as
           | {
               records(): { index: number; status: string }[]
-              keyring: { deriveSubAccount(index: number): { privateKey: string } }
+              keyring: {
+                deriveSubAccount(index: number): { privateKey: string }
+              }
             }
           | undefined
         const spent = (pool?.records() ?? [])
-          .filter(record => record.status === 'spent' || record.status === 'retired')
-          .map(record => ({ account: `spent sender ${record.index}`, key: pool!.keyring.deriveSubAccount(record.index).privateKey }))
+          .filter(
+            record => record.status === 'spent' || record.status === 'retired',
+          )
+          .map(record => ({
+            account: `spent sender ${record.index}`,
+            key: pool!.keyring.deriveSubAccount(record.index).privateKey,
+          }))
         const accounts = [
           { account: 'main account', key: wallet.handle.mainPrivateKey },
-          ...(keepIdentity.has(wallet) ? [] : [{ account: 'identity account', key: wallet.handle.identity.toPrivateKeyHex() }]),
+          ...(keepIdentity.has(wallet)
+            ? []
+            : [
+                {
+                  account: 'identity account',
+                  key: wallet.handle.identity.toPrivateKeyHex(),
+                },
+              ]),
           ...spent,
         ]
         for (const { account, key } of accounts) {
           if (!key) continue
           // The main account is the persistent one: it keeps the float, nothing else does.
-          const moved = await sweepKey(key, account === 'main account' ? TEST_ACCOUNT_FLOAT_WEI : 0n)
+          const moved = await sweepKey(
+            key,
+            account === 'main account' ? TEST_ACCOUNT_FLOAT_WEI : 0n,
+          )
           outcome.returnedWei += moved.returnedWei
           outcome.floatWei += moved.keptWei
-          if (moved.left) outcome.left.push({ wallet: wallet.label, account, address: moved.address, balanceWei: moved.balanceWei, reason: moved.left })
+          if (moved.left)
+            outcome.left.push({
+              wallet: wallet.label,
+              account,
+              address: moved.address,
+              balanceWei: moved.balanceWei,
+              reason: moved.left,
+            })
         }
       }
       return outcome
@@ -627,7 +852,11 @@ export async function startRealStack(options: {
       return (stopped ??= (async () => {
         const failures: unknown[] = []
         const attempt = async (close: () => unknown) => {
-          try { await close() } catch (error) { failures.push(error) }
+          try {
+            await close()
+          } catch (error) {
+            failures.push(error)
+          }
         }
         // Factory failures belong to their callers; late-owner close failures belong to stop.
         await Promise.allSettled([...openingWallets])
@@ -636,15 +865,25 @@ export async function startRealStack(options: {
         for (const wallet of wallets) await attempt(() => wallet.close())
         await attempt(() => provider.destroy())
         await attempt(() => relay?.stop())
-        for (const signal of signals) await attempt(() => process.off(signal, onSignal))
-        if (failures.length) throw new AggregateError(failures, 'Real stack stop failed; preserve original state')
+        for (const signal of signals)
+          await attempt(() => process.off(signal, onSignal))
+        if (failures.length)
+          throw new AggregateError(
+            failures,
+            'Real stack stop failed; preserve original state',
+          )
       })())
     },
     finish: () =>
       (finished ??= (async () => {
         let line: string
         try {
-          line = fundsLine({ fundedWei, outcome: await stack.sweep(), to: fundingAddress, where: stateDir })
+          line = fundsLine({
+            fundedWei,
+            outcome: await stack.sweep(),
+            to: fundingAddress,
+            where: stateDir,
+          })
         } catch (err) {
           line = `funded ${formatEther(fundedWei)} MON, returned NOTHING (${err instanceof Error ? err.message.split('\n')[0] : 'error'}); it is still in the accounts under ${stateDir}`
         }

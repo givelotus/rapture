@@ -366,7 +366,10 @@ export function joinRevisionEntry(
   }
   for (const d of b.deliveries) {
     const existing = deliveryMap.get(d.deliveryDigest)
-    deliveryMap.set(d.deliveryDigest, existing ? joinDeliveryEntry(existing, d) : d)
+    deliveryMap.set(
+      d.deliveryDigest,
+      existing ? joinDeliveryEntry(existing, d) : d,
+    )
   }
   const deliveries = [...deliveryMap.values()].sort((x, y) =>
     compareCanonicalOrder(
@@ -683,10 +686,7 @@ export function joinJournalState(
   return {
     conversations,
     lastReceived,
-    checkpointTimestamp: Math.max(
-      a.checkpointTimestamp,
-      b.checkpointTimestamp,
-    ),
+    checkpointTimestamp: Math.max(a.checkpointTimestamp, b.checkpointTimestamp),
   }
 }
 
@@ -724,7 +724,9 @@ export type JournalEvent =
  * Because every event acts by semilattice join ($\sqcup$), applying any set of events in any
  * permutation order or with arbitrary duplication produces the exact same state.
  */
-export function eventToDeltaState(event: JournalEvent): JournalSemilatticeState {
+export function eventToDeltaState(
+  event: JournalEvent,
+): JournalSemilatticeState {
   switch (event.kind) {
     case 'message': {
       const { record, peer } = event
@@ -753,8 +755,12 @@ export function eventToDeltaState(event: JournalEvent): JournalSemilatticeState 
 
     case 'conversation-state': {
       const { item } = event
-      const peerOrGroup = item.peer ?? (item.groupId ? `group:${item.groupId}` : '')
-      const base = createBottomConversationState(item.conversationId, peerOrGroup)
+      const peerOrGroup =
+        item.peer ?? (item.groupId ? `group:${item.groupId}` : '')
+      const base = createBottomConversationState(
+        item.conversationId,
+        peerOrGroup,
+      )
       const hasSubject =
         item.subject !== undefined && item.subjectSetAt !== undefined
       const conv: ConversationSemilatticeState = {

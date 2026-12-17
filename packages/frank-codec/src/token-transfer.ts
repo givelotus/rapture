@@ -1,6 +1,11 @@
 // Encoding, decoding, and validation for Type 12 CBOR token transfers (docs/protocol/cbor).
 
-import { cborMap, decodeCanonical, encodeCanonical } from './cbor'
+import {
+  cborMap,
+  decodeCanonical,
+  encodeCanonical,
+  type Encodable,
+} from './cbor'
 import {
   ENCRYPTED_MESSAGE_CONTENT,
   TOKEN_TRANSFER,
@@ -19,10 +24,10 @@ import { defaultContext, validateFrame } from './validate'
 
 export function encodeTokenTransferMap(
   transfer: TokenTransfer,
-): Map<number | bigint, any> {
+): Map<number | bigint, Encodable> {
   checkTokenTransferSemantics(transfer, 'token-transfer')
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [TOKEN_TRANSFER.chainNamespace, transfer.chainNamespace],
     [TOKEN_TRANSFER.contractAddress, transfer.contractAddress],
     [TOKEN_TRANSFER.amount, transfer.amount],
@@ -61,7 +66,7 @@ export function encodeEncryptedMessageContent(
 ): Uint8Array {
   const digest =
     fields.contentDigest ?? messageContentDigest(fields.revisionFrame)
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [ENCRYPTED_MESSAGE_CONTENT.network, fields.network],
     [ENCRYPTED_MESSAGE_CONTENT.messageId, fields.messageId],
     [ENCRYPTED_MESSAGE_CONTENT.revisionFrame, fields.revisionFrame],

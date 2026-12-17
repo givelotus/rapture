@@ -229,12 +229,12 @@ describe('ownership, snapshots and atomic failure', () => {
     probe.dispose()
     const dispose = prototype.dispose
     const disposed: RoleLeaf[] = []
-    jest
-      .spyOn(prototype, 'dispose')
-      .mockImplementation(function (this: RoleLeaf) {
-        disposed.push(this)
-        dispose.call(this)
-      })
+    jest.spyOn(prototype, 'dispose').mockImplementation(function (
+      this: RoleLeaf,
+    ) {
+      disposed.push(this)
+      dispose.call(this)
+    })
     const master = hd.hdPrivateFromSeed
     let calls = 0
     jest.spyOn(hd, 'hdPrivateFromSeed').mockImplementation(seed => {
@@ -253,12 +253,15 @@ describe('ownership, snapshots and atomic failure', () => {
     const fill = Uint8Array.prototype.fill
     const wiped: Uint8Array[] = []
     const sentinel = hex(input.authRoot.bytes)
-    jest
-      .spyOn(Uint8Array.prototype, 'fill')
-      .mockImplementation(function (this: Uint8Array, value, start, end) {
-        if (hex(this) === sentinel) wiped.push(this)
-        return fill.call(this, value, start, end)
-      })
+    jest.spyOn(Uint8Array.prototype, 'fill').mockImplementation(function (
+      this: Uint8Array,
+      value,
+      start,
+      end,
+    ) {
+      if (hex(this) === sentinel) wiped.push(this)
+      return fill.call(this, value, start, end)
+    })
     expect(() =>
       deriveRoleLeaves({
         ...input,

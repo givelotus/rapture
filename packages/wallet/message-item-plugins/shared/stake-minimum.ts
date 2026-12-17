@@ -19,7 +19,8 @@ export function stakeMinimumWei(
   paymentFloorWei: bigint,
   configuredWei: bigint = 0n,
 ): bigint {
-  if (paymentFloorWei < 0n) throw new RangeError('Payment floor must be nonnegative')
+  if (paymentFloorWei < 0n)
+    throw new RangeError('Payment floor must be nonnegative')
   const minimum = STAKE_FLOOR_MULTIPLE * paymentFloorWei
   return minimum > configuredWei ? minimum : configuredWei
 }

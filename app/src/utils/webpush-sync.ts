@@ -295,8 +295,7 @@ export async function ensureBrowserPushSubscription(options?: {
 
 async function resolveActiveMonadIdentity(): Promise<MonadIdentity | null> {
   const liveWallet = messagingWallet() as unknown as
-    | { identity?: MonadIdentity }
-    | undefined
+    { identity?: MonadIdentity } | undefined
   if (liveWallet?.identity) {
     return liveWallet.identity
   }

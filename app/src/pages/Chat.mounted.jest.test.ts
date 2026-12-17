@@ -44,7 +44,7 @@ beforeEach(() =>
   ),
 )
 Object.assign(globalThis, { TextEncoder, TextDecoder })
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const ChatPage = require('./Chat.vue').default
 const ChatInput = require('../components/chat/ChatInput.vue').default
 const InvoiceComposeForm =
