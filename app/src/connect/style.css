@@ -68,3 +68,56 @@ body {
   border-color: light-dark(#a8b2a7, #465449);
   background: transparent;
 }
+.connect-trade-preview {
+  margin-top: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid light-dark(#a8b2a7, #3d4a40);
+  border-radius: 0.6rem;
+  background: light-dark(#e9ede4, #1a211b);
+}
+.connect-trade-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.connect-trade-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.connect-trade-badge--verified {
+  background: light-dark(#d8f3dc, #183d27);
+  color: light-dark(#14532d, #86efac);
+}
+.connect-trade-badge--info {
+  background: light-dark(#e2e8f0, #28323c);
+  color: light-dark(#334155, #cbd5e1);
+}
+.connect-trade-summary {
+  margin: 0 0 0.6rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.connect-trade-details {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+.connect-trade-detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.connect-trade-detail-row dt {
+  opacity: 0.75;
+}
+.connect-trade-detail-row dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
