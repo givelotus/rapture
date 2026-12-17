@@ -174,9 +174,11 @@
                     unelevated
                     no-caps
                     color="primary"
+                    :loading="preparing"
+                    :disabled="preparing"
                     :label="$t('pairDevice.regenerateButton')"
                     data-test="pair-receive-regenerate-btn"
-                    @click="startReceiveQrSession"
+                    @click="regenerateQrSession"
                   />
                 </div>
 
@@ -427,10 +429,13 @@ const qrSession = ref<{
   manualCode: string
 } | null>(null)
 
+const MAX_CONSECUTIVE_AUTO_REFRESHES = 5
+
 let abortController: AbortController | null = null
 let activeClient: RelayPairingClient | null = null
 let activeSessionId: string | null = null
 let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let consecutiveAutoRefreshes = 0
 let disposed = false
 
 const phaseLabel = computed(() => {
@@ -479,6 +484,7 @@ function goBack() {
 
 function switchMode(next: 'show-qr' | 'scan') {
   abortActive()
+  consecutiveAutoRefreshes = 0
   errorMessage.value = ''
   qrSession.value = null
   phase.value = 'waiting'
@@ -486,6 +492,11 @@ function switchMode(next: 'show-qr' | 'scan') {
   if (next === 'show-qr' && canReceive.value) {
     void startReceiveQrSession()
   }
+}
+
+function regenerateQrSession() {
+  consecutiveAutoRefreshes = 0
+  void startReceiveQrSession()
 }
 
 async function restoreBundle(bundle: Record<string, unknown>) {
@@ -514,9 +525,12 @@ async function restoreBundle(bundle: Record<string, unknown>) {
   }
 }
 
-async function startReceiveQrSession() {
-  if (!canReceive.value || disposed) return
+async function startReceiveQrSession(isAutoRefresh = false) {
+  if (!canReceive.value || preparing.value || disposed) return
   abortActive()
+  if (!isAutoRefresh) {
+    consecutiveAutoRefreshes = 0
+  }
   errorMessage.value = ''
   preparing.value = true
   phase.value = 'waiting'
@@ -532,6 +546,13 @@ async function startReceiveQrSession() {
       signal: controller.signal,
     })
     if (controller.signal.aborted || disposed) return
+
+    const sessionStartedAt = Date.now()
+    const sessionTtlMs = (session.expiresInSecs || 120) * 1000
+    const minAutoRefreshElapsedMs = Math.max(
+      5000,
+      Math.floor(sessionTtlMs * 0.5),
+    )
 
     activeClient = client
     activeSessionId = session.sessionId
@@ -553,9 +574,11 @@ async function startReceiveQrSession() {
         mode.value === 'show-qr' &&
         phase.value === 'waiting' &&
         !complete.value &&
-        !restoring.value
+        !restoring.value &&
+        consecutiveAutoRefreshes < MAX_CONSECUTIVE_AUTO_REFRESHES
       ) {
-        void startReceiveQrSession()
+        consecutiveAutoRefreshes += 1
+        void startReceiveQrSession(true)
       }
     }, refreshDelayMs)
 
@@ -571,17 +594,29 @@ async function startReceiveQrSession() {
     clearAutoRefreshTimer()
     if (disposed || controller.signal.aborted) return
     if (result.ok) {
+      consecutiveAutoRefreshes = 0
       await restoreBundle(result.bundle)
     } else if (
       result.reason === 'expired' &&
       mode.value === 'show-qr' &&
-      !complete.value
+      !complete.value &&
+      qrSession.value !== null &&
+      Date.now() - sessionStartedAt >= minAutoRefreshElapsedMs &&
+      consecutiveAutoRefreshes < MAX_CONSECUTIVE_AUTO_REFRESHES
     ) {
-      void startReceiveQrSession()
+      consecutiveAutoRefreshes += 1
+      void startReceiveQrSession(true)
     } else {
+      if (
+        result.reason === 'expired' &&
+        Date.now() - sessionStartedAt < minAutoRefreshElapsedMs
+      ) {
+        phase.value = 'failed'
+      }
       errorMessage.value = phaseLabel.value
     }
   } catch {
+    clearAutoRefreshTimer()
     if (!disposed && !controller.signal.aborted) {
       phase.value = 'failed'
       errorMessage.value = t('pairDevice.statusFailed')

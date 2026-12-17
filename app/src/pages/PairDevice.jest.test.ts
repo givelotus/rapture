@@ -448,33 +448,90 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     wrapper.unmount()
   })
 
-  it('auto-regenerates a fresh pairing session when the current session expires', async () => {
-    mockStartSession
-      .mockResolvedValueOnce({
-        sessionId: '11111111111111111111111111111111',
-        pin: '111111',
-        qrUri: 'lotus-pair:v1?s=11111111111111111111111111111111&p=111111&m=r',
-        manualCode: '11111111111111111111111111111111-111111',
-        expiresInSecs: 600,
+  it('auto-regenerates a fresh pairing session when a valid session actually expires', async () => {
+    let now = 1_700_000_000_000
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      mockStartSession
+        .mockResolvedValueOnce({
+          sessionId: '11111111111111111111111111111111',
+          pin: '111111',
+          qrUri:
+            'lotus-pair:v1?s=11111111111111111111111111111111&p=111111&m=r',
+          manualCode: '11111111111111111111111111111111-111111',
+          expiresInSecs: 120,
+        })
+        .mockResolvedValueOnce({
+          sessionId: '22222222222222222222222222222222',
+          pin: '222222',
+          qrUri:
+            'lotus-pair:v1?s=22222222222222222222222222222222&p=222222&m=r',
+          manualCode: '22222222222222222222222222222222-222222',
+          expiresInSecs: 120,
+        })
+      mockReceiveOverRelay
+        .mockImplementationOnce(async () => {
+          // Simulate the session genuinely reaching its expiry window.
+          now += 120_000
+          return { ok: false, reason: 'expired' }
+        })
+        .mockImplementationOnce(() => new Promise(() => undefined))
+
+      const wrapper = mount(PairDeviceReceive, {
+        global: { mocks: { $t: translate }, stubs: commonStubs },
       })
-      .mockResolvedValueOnce({
-        sessionId: '22222222222222222222222222222222',
-        pin: '222222',
-        qrUri: 'lotus-pair:v1?s=22222222222222222222222222222222&p=222222&m=r',
-        manualCode: '22222222222222222222222222222222-222222',
-        expiresInSecs: 600,
-      })
-    mockReceiveOverRelay
-      .mockResolvedValueOnce({ ok: false, reason: 'expired' })
-      .mockImplementationOnce(() => new Promise(() => undefined))
+      await flushPromises()
+
+      expect(mockStartSession).toHaveBeenCalledTimes(2)
+      expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe(
+        '222 222',
+      )
+      wrapper.unmount()
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it('stops cleanly without auto-regenerating when pairing session creation fails', async () => {
+    mockStartSession.mockRejectedValue(new Error('Network error'))
 
     const wrapper = mount(PairDeviceReceive, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
     await flushPromises()
 
-    expect(mockStartSession).toHaveBeenCalledTimes(2)
-    expect(wrapper.get('[data-test="pair-receive-pin"]').text()).toBe('222 222')
+    expect(mockStartSession).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-test="pair-receive-error"]').text()).toBe(
+      enUS.pairDevice.statusFailed,
+    )
+    expect(
+      wrapper.find('[data-test="pair-receive-regenerate-btn"]').exists(),
+    ).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('stops cleanly without looping when relay immediately returns expired (404)', async () => {
+    mockStartSession.mockResolvedValue({
+      sessionId: '33333333333333333333333333333333',
+      pin: '333333',
+      qrUri: 'lotus-pair:v1?s=33333333333333333333333333333333&p=333333&m=r',
+      manualCode: '33333333333333333333333333333333-333333',
+      expiresInSecs: 120,
+    })
+    mockReceiveOverRelay.mockResolvedValue({ ok: false, reason: 'expired' })
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    expect(mockStartSession).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-test="pair-receive-error"]').text()).toBe(
+      enUS.pairDevice.statusFailed,
+    )
+    expect(
+      wrapper.find('[data-test="pair-receive-regenerate-btn"]').exists(),
+    ).toBe(true)
     wrapper.unmount()
   })
 

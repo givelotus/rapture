@@ -1,5 +1,5 @@
 <template>
-  <div class="setup-shell column full-height full-width overflow-hidden">
+  <div class="setup-shell column no-wrap full-height full-width overflow-hidden">
     <UiHeader
       ><UiToolbar>
         <UiButton
@@ -1769,16 +1769,23 @@ onBeforeUnmount(() => {
 <style scoped>
 .setup-shell {
   width: 100%;
+  max-width: 100%;
   min-width: 0;
+  min-height: 0;
+  flex-wrap: nowrap;
+  box-sizing: border-box;
 }
 .setup-page {
   padding: 28px 24px 40px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
 }
 .account-setup {
   width: 100%;
   max-width: 34rem;
+  min-width: 0;
   box-sizing: border-box;
   overflow-wrap: break-word;
 }

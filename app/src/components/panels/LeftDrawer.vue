@@ -219,7 +219,7 @@
             </UiListItem>
             <UiListItem
               clickable
-              :active="!selectedForumTopic && !isWelcomeActive"
+              :active="isForumActive && !selectedForumTopic"
               active-class="active-topic-item active-chat-list-item"
               class="topic-list-item"
               data-test="topic-all"
@@ -238,7 +238,7 @@
               v-for="name in discoveredTopicNames"
               :key="name"
               clickable
-              :active="name === selectedForumTopic"
+              :active="isForumActive && name === selectedForumTopic"
               active-class="active-topic-item active-chat-list-item"
               class="topic-list-item"
               :data-test="`topic-${name}`"
@@ -708,6 +708,7 @@ export default defineComponent({
     )
 
     const isWelcomeActive = computed(() => route?.path === '/welcome')
+    const isForumActive = computed(() => route?.path === '/forum')
     const isDappBridgeActive = computed(() =>
       Boolean(route?.path?.startsWith('/dapp-bridge')),
     )
@@ -752,6 +753,7 @@ export default defineComponent({
       isExtension,
       openFullPage,
       isWelcomeActive,
+      isForumActive,
       isDappBridgeActive,
       openWelcome,
       openChatsTab,

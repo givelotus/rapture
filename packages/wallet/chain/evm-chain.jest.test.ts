@@ -544,6 +544,41 @@ describe("custom relay configuration", () => {
     }
   });
 
+  it("defaults to https://relay.rapture.im in production Tauri macOS localhost:14280 builds", () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const configured = process.env.MONAD_RELAY_BASE_URL;
+    const demo = process.env.E2E_DEMO_RELAY_URL;
+    const prevViteDev = process.env.FRANK_VITE_DEV_MODE;
+    delete process.env.MONAD_RELAY_BASE_URL;
+    delete process.env.E2E_DEMO_RELAY_URL;
+    delete process.env.FRANK_VITE_DEV_MODE;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        __TAURI_INTERNALS__: {},
+        location: {
+          origin: "http://localhost:14280",
+          protocol: "http:",
+          hostname: "localhost",
+          port: "14280",
+        },
+      },
+    });
+    try {
+      expect(getDefaultRelayBaseUrl()).toBe("https://relay.rapture.im");
+      process.env.MONAD_RELAY_BASE_URL = "https://relay.custom.example/";
+      expect(getDefaultRelayBaseUrl()).toBe("https://relay.custom.example");
+    } finally {
+      if (before) Object.defineProperty(globalThis, "window", before);
+      else Reflect.deleteProperty(globalThis, "window");
+      if (configured === undefined) delete process.env.MONAD_RELAY_BASE_URL;
+      else process.env.MONAD_RELAY_BASE_URL = configured;
+      if (demo !== undefined) process.env.E2E_DEMO_RELAY_URL = demo;
+      if (prevViteDev === undefined) delete process.env.FRANK_VITE_DEV_MODE;
+      else process.env.FRANK_VITE_DEV_MODE = prevViteDev;
+    }
+  });
+
   it("stores and retrieves custom relay url", () => {
     expect(getCustomRelayBaseUrl()).toBeUndefined();
     setCustomRelayBaseUrl("https://relay.custom.org");

@@ -456,11 +456,18 @@ export function setCustomRelayBaseUrl(url: string | undefined): void {
 export function getDefaultRelayBaseUrl(): string {
   const configured =
     readEnv("MONAD_RELAY_BASE_URL") ?? readEnv("E2E_DEMO_RELAY_URL");
-  if (
+  const isTauriRuntime =
     typeof window !== "undefined" &&
-    window.location &&
-    (window.location.protocol === "tauri:" ||
-      window.location.hostname === "tauri.localhost")
+    (Boolean(
+      (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
+    ) ||
+      window.location?.protocol === "tauri:" ||
+      window.location?.hostname === "tauri.localhost");
+  if (
+    isTauriRuntime &&
+    (!isViteDevMode() ||
+      window.location?.protocol === "tauri:" ||
+      window.location?.hostname === "tauri.localhost")
   ) {
     return configured
       ? normalizeSignetRelayUrl(configured.replace(/\/+$/, ""))
@@ -497,6 +504,11 @@ export function getDefaultRelayBaseUrl(): string {
         } catch {
           // ignore
         }
+      }
+      // Production macOS Tauri loads from tauri-plugin-localhost on port 14280, which only serves
+      // static assets and never proxies relay APIs.
+      if (!isViteDevMode() && window.location.port === "14280") {
+        return "https://relay.rapture.im";
       }
       const port = readEnv("FRANK_DEMO_RELAY_PORT") ?? "8098";
       if (window.location.port && window.location.port !== port) {

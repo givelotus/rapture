@@ -569,4 +569,24 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       ).toHaveLength(0)
     })
   })
+
+  describe('forum topic active state', () => {
+    it('does not highlight All topics when on /setup, and highlights it only on /forum', async () => {
+      mockForumStore.selectedTopic = ''
+      mockRoute.path = '/setup'
+      const wrapper = mountDrawer(false)
+      await nextTick()
+
+      expect(wrapper.get('[data-test="topic-all"]').attributes('active')).toBe(
+        'false',
+      )
+
+      mockRoute.path = '/forum'
+      await nextTick()
+      expect(wrapper.get('[data-test="topic-all"]').attributes('active')).toBe(
+        'true',
+      )
+      wrapper.unmount()
+    })
+  })
 })
