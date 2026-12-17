@@ -9,6 +9,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
+#[cfg(all(target_os = "macos", not(debug_assertions)))]
+use url_policy::LOCALHOST_MEDIA_PORT;
 use url_policy::{is_allowed_webview_navigation, validate_external_url};
 
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -176,16 +178,29 @@ fn create_hardened_main_window(app: &AppHandle, product_name: &str) -> tauri::Re
         .find(|w| w.label == MAIN_WINDOW_LABEL)
         .cloned();
 
-    let mut builder = if let Some(cfg) = window_config {
+    #[allow(unused_mut)]
+    let mut builder = if let Some(mut cfg) = window_config {
+        #[cfg(all(target_os = "macos", not(debug_assertions)))]
+        {
+            cfg.url = tauri::WebviewUrl::External(
+                format!("http://localhost:{LOCALHOST_MEDIA_PORT}")
+                    .parse()
+                    .expect("valid localhost media URL"),
+            );
+        }
         WebviewWindowBuilder::from_config(app, &cfg)?
     } else {
-        WebviewWindowBuilder::new(
-            app,
-            MAIN_WINDOW_LABEL,
-            tauri::WebviewUrl::App("index.html".into()),
-        )
-        .inner_size(1000.0, 600.0)
-        .resizable(true)
+        #[cfg(all(target_os = "macos", not(debug_assertions)))]
+        let initial_url = tauri::WebviewUrl::External(
+            format!("http://localhost:{LOCALHOST_MEDIA_PORT}")
+                .parse()
+                .expect("valid localhost media URL"),
+        );
+        #[cfg(not(all(target_os = "macos", not(debug_assertions))))]
+        let initial_url = tauri::WebviewUrl::App("index.html".into());
+        WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, initial_url)
+            .inner_size(1000.0, 600.0)
+            .resizable(true)
     };
 
     builder = builder
@@ -232,6 +247,11 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             focus_main_window(app);
         }));
+    }
+
+    #[cfg(all(target_os = "macos", not(debug_assertions)))]
+    {
+        builder = builder.plugin(tauri_plugin_localhost::Builder::new(LOCALHOST_MEDIA_PORT).build());
     }
 
     let app = builder
@@ -321,6 +341,9 @@ mod config_tests {
         let store_entitlements = include_str!("../entitlements.store.plist");
         assert!(store_entitlements.contains("com.apple.security.app-sandbox"));
         assert!(store_entitlements.contains("com.apple.security.network.client"));
+        assert!(store_entitlements.contains("com.apple.security.network.server"));
+        assert!(store_entitlements.contains("com.apple.security.device.audio-input"));
+        assert!(store_entitlements.contains("com.apple.security.device.camera"));
         assert!(store_entitlements.contains("keychain-access-groups"));
         assert!(store_entitlements.contains("7X8T87XZN3.$(CFBundleIdentifier)"));
         assert!(!store_entitlements.contains("allow-jit"));
@@ -328,14 +351,20 @@ mod config_tests {
 
         let direct_entitlements = include_str!("../entitlements.direct.plist");
         assert!(direct_entitlements.contains("7X8T87XZN3.$(CFBundleIdentifier)"));
+        assert!(direct_entitlements.contains("com.apple.security.device.audio-input"));
+        assert!(direct_entitlements.contains("com.apple.security.device.camera"));
 
         let info_store = include_str!("../Info.store.plist");
         assert!(info_store.contains("ITSAppUsesNonExemptEncryption"));
         assert!(info_store.contains("<false/>"));
+        assert!(info_store.contains("NSMicrophoneUsageDescription"));
+        assert!(info_store.contains("NSCameraUsageDescription"));
 
         let info_direct = include_str!("../Info.direct.plist");
         assert!(info_direct.contains("ITSAppUsesNonExemptEncryption"));
         assert!(info_direct.contains("<false/>"));
+        assert!(info_direct.contains("NSMicrophoneUsageDescription"));
+        assert!(info_direct.contains("NSCameraUsageDescription"));
     }
 
     #[test]

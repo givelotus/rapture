@@ -6,6 +6,12 @@
   <true/>
   <key>com.apple.security.network.client</key>
   <true/>
+  <key>com.apple.security.network.server</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.device.camera</key>
+  <true/>
   <key>keychain-access-groups</key>
   <array>
     <string>7X8T87XZN3.$(CFBundleIdentifier)</string>

@@ -4,5 +4,9 @@
 <dict>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Rapture uses your microphone for voice messages and encrypted audio/video calls.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Rapture uses your camera for encrypted video calls and QR code scanning.</string>
 </dict>
 </plist>
