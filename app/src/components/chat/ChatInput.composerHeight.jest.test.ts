@@ -67,8 +67,8 @@ it('no size container encloses the content-sized textarea; the bottom bar is the
   expect(bar.some(r => r.decls['container-type'] === 'inline-size')).toBe(true)
 })
 
-it('the empty field is exactly one typed line tall (36px single-line minimum)', () => {
-  const oneLine = '36px'
+it('the empty field is exactly one typed line tall (32px single-line minimum)', () => {
+  const oneLine = '32px'
 
   const empty = rules().find(r =>
     r.selectors.some(

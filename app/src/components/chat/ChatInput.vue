@@ -2079,28 +2079,28 @@ body.body--dark {
   }
 }
 
-.chat-input-toolbar {
+.chat-input-root .chat-input-toolbar {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  min-height: 64px;
-  padding: 8px 14px;
-  padding-top: 8px;
-  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
-  padding-left: max(14px, env(safe-area-inset-left, 0px));
-  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 12px;
+  padding-top: 6px;
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
   overflow: visible;
 }
 
-html.frank-keyboard-open .chat-input-toolbar {
-  min-height: 52px;
-  padding-bottom: 6px !important;
+html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
+  min-height: 0;
+  padding-bottom: 4px !important;
 }
 
 .chat-input-bottom-bar {
-  min-height: 38px;
-  gap: 8px;
+  min-height: 32px;
+  gap: 6px;
   /* The size container for the narrow-composer stamp pill (app.scss). Only this row, never the
    * toolbar: size containment gives a container no intrinsic width, and Chrome sizes the composer
    * footer by laying out its content at that intrinsic width. Around the content-sized textarea
@@ -2112,10 +2112,10 @@ html.frank-keyboard-open .chat-input-toolbar {
 
 .chat-attach-btn {
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
   color: var(--q-color-text-muted, #757575);
   transition: color 0.15s ease, background-color 0.15s ease;
 
@@ -2124,14 +2124,20 @@ html.frank-keyboard-open .chat-input-toolbar {
   }
 }
 
+.chat-stamp-btn {
+  min-height: 28px;
+  height: auto;
+  padding: 1px 8px;
+}
+
 .chat-input-container {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 34px;
   margin: 0;
-  border-radius: 16px;
-  padding: 0 12px;
+  border-radius: 14px;
+  padding: 0 10px;
   background-color: var(--q-chat-input-bg, rgba(0, 0, 0, 0.04));
   border: 1px solid var(--q-chat-input-border, rgba(0, 0, 0, 0.12));
   transition: border-color 0.2s ease, box-shadow 0.2s ease,
@@ -2159,12 +2165,19 @@ html.frank-keyboard-open .chat-input-toolbar {
   flex: 1 1 0%;
   min-width: 0;
   font-size: 16px;
-  line-height: 1.4;
+  line-height: 1.35;
+
+  :deep(.ui-input__control) {
+    min-height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 
   :deep(.ui-input__native) {
     font-size: 16px;
-    padding: 6px 0;
-    min-height: 36px;
+    line-height: 1.35;
+    padding: 5px 0;
+    min-height: 32px;
     max-height: 140px;
     overflow-y: auto !important;
   }
@@ -2174,9 +2187,9 @@ html.frank-keyboard-open .chat-input-toolbar {
   /* One line's height, matching a dense single-line textarea so the first
    * keystroke does not move the composer. */
   :deep(.ui-input__native) {
-    height: 36px !important;
-    min-height: 36px !important;
-    max-height: 36px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    max-height: 32px !important;
     overflow: hidden !important;
     white-space: nowrap !important;
     text-overflow: ellipsis !important;
@@ -2186,19 +2199,19 @@ html.frank-keyboard-open .chat-input-toolbar {
 .chat-send-btn {
   align-self: center;
   flex-shrink: 0;
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0 !important;
-  border-radius: 12px;
+  border-radius: 10px !important;
   background-color: var(--q-primary) !important;
   color: #ffffff !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
   transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
 
   :deep(.ui-icon) {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   &:hover:not(:disabled) {
@@ -2214,6 +2227,31 @@ html.frank-keyboard-open .chat-input-toolbar {
   &:disabled {
     opacity: 0.45 !important;
     box-shadow: none !important;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .chat-input-bottom-bar {
+    min-height: 36px;
+  }
+
+  .chat-attach-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .chat-send-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 11px !important;
+
+    :deep(.ui-icon) {
+      font-size: 18px;
+    }
   }
 }
 
@@ -2246,8 +2284,8 @@ body.body--dark {
 }
 
 .chat-voice-recording-bar {
-  min-height: 40px;
-  border-radius: 16px;
+  min-height: 34px;
+  border-radius: 14px;
   background-color: rgba(211, 47, 47, 0.08);
   border: 1px solid rgba(211, 47, 47, 0.28);
 }
