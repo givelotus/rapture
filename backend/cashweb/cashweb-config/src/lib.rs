@@ -3099,7 +3099,7 @@ continuity_file = "/var/lib/frank/continuity"
             [
                 (
                     1,
-                    "00000002ea7ce0549f5ad5546268730e42049f582f1e16dd68e5fe8c9086689b"
+                    "000000024ba67bff413d883b6c59bb6239481e55f040c3fe47eab39151bc0868"
                 ),
                 (
                     0,
@@ -3113,21 +3113,15 @@ continuity_file = "/var/lib/frank/continuity"
                 .pinned_blocks(ProtocolProxyCapability::Chronik)
                 .next()
         );
-        // The CAIP-2 reference is the first 16 bytes of the genesis block id in digest order.
+        // The CAIP-2 reference is the first 16 bytes of the genesis block hash in display order.
         let genesis_display = lotus_testnet
             .pinned_blocks(ProtocolProxyCapability::Chronik)
             .find(|(height, _)| *height == 0)
             .expect("pinned genesis")
             .1;
-        let genesis_digest: String = genesis_display
-            .as_bytes()
-            .chunks(2)
-            .rev()
-            .map(|byte| std::str::from_utf8(byte).unwrap())
-            .collect();
         assert_eq!(
             lotus_testnet.caip2,
-            format!("bip122:{}", &genesis_digest[..32])
+            format!("bip122:{}", &genesis_display[..32])
         );
         // An operator row for it states no block: the registry is the one source.
         let lotus_row: BitcoinProxyChainConf = toml::from_str(
@@ -3141,7 +3135,7 @@ continuity_file = "/var/lib/frank/continuity"
             lotus_row.checkpoint(),
             Ok((
                 1,
-                "00000002ea7ce0549f5ad5546268730e42049f582f1e16dd68e5fe8c9086689b".to_string()
+                "000000024ba67bff413d883b6c59bb6239481e55f040c3fe47eab39151bc0868".to_string()
             ))
         );
 

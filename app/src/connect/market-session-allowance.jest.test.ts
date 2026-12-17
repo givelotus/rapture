@@ -17,7 +17,7 @@ describe('MarketSessionAllowanceStore', () => {
     const status = store.grant(
       ORIGIN,
       {
-        caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+        caip2: 'bip122:00000003bcd153666757a5cfe795200b',
         allowedContractRoots: [`0x${ROOT_SWAP.toUpperCase()}`, ROOT_ORDERBOOK],
         allowedMethods: ['swap', 'place_order', 'cancel'],
         maxPerCallAtoms: '10000000',
@@ -38,7 +38,7 @@ describe('MarketSessionAllowanceStore', () => {
     // Valid call within per-call & total budget
     const afterFirst = store.recordSpend({
       origin: ORIGIN,
-      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+      caip2: 'bip122:00000003bcd153666757a5cfe795200b',
       contractRoot: ROOT_SWAP,
       method: 'swap',
       amountAtoms: 10_000_000n,
@@ -51,7 +51,7 @@ describe('MarketSessionAllowanceStore', () => {
     // Unverified contract root rejected
     const badRoot = store.evaluateCall({
       origin: ORIGIN,
-      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+      caip2: 'bip122:00000003bcd153666757a5cfe795200b',
       contractRoot: ROOT_UNTRUSTED,
       method: 'swap',
       amountAtoms: 1_000n,
@@ -65,7 +65,7 @@ describe('MarketSessionAllowanceStore', () => {
     // Disallowed method rejected
     const badMethod = store.evaluateCall({
       origin: ORIGIN,
-      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+      caip2: 'bip122:00000003bcd153666757a5cfe795200b',
       contractRoot: ROOT_SWAP,
       method: 'transfer_all',
       amountAtoms: 1_000n,
@@ -79,7 +79,7 @@ describe('MarketSessionAllowanceStore', () => {
     // Per-call cap enforced
     const overPerCall = store.evaluateCall({
       origin: ORIGIN,
-      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+      caip2: 'bip122:00000003bcd153666757a5cfe795200b',
       contractRoot: ROOT_SWAP,
       method: 'swap',
       amountAtoms: 10_000_001n,
@@ -107,7 +107,7 @@ describe('MarketSessionAllowanceStore', () => {
     // Total cumulative cap enforced across calls
     store.recordSpend({
       origin: ORIGIN,
-      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+      caip2: 'bip122:00000003bcd153666757a5cfe795200b',
       contractRoot: ROOT_ORDERBOOK,
       method: 'place_order',
       amountAtoms: 10_000_000n,
@@ -116,7 +116,7 @@ describe('MarketSessionAllowanceStore', () => {
     expect(() =>
       store.recordSpend({
         origin: ORIGIN,
-        caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+        caip2: 'bip122:00000003bcd153666757a5cfe795200b',
         contractRoot: ROOT_SWAP,
         method: 'swap',
         amountAtoms: 6_000_000n,
@@ -127,7 +127,7 @@ describe('MarketSessionAllowanceStore', () => {
     // Expiry enforced
     const expired = store.evaluateCall({
       origin: ORIGIN,
-      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+      caip2: 'bip122:00000003bcd153666757a5cfe795200b',
       contractRoot: ROOT_SWAP,
       method: 'swap',
       amountAtoms: 1_000n,
