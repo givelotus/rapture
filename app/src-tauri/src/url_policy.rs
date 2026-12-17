@@ -4,6 +4,10 @@ use url::Url;
 /// Maximum length accepted for an external URL request.
 pub const MAX_EXTERNAL_URL_LEN: usize = 8192;
 
+/// Fixed loopback port used on macOS release builds via `tauri-plugin-localhost`
+/// so WKWebView treats the bundled SPA as a secure media-capable origin (`getUserMedia` / WebRTC).
+pub const LOCALHOST_MEDIA_PORT: u16 = 14280;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UrlPolicyError {
     Empty,
@@ -75,6 +79,9 @@ pub fn is_allowed_webview_navigation(url: &Url, dev_mode: bool) -> bool {
         return true;
     }
     if (scheme == "http" || scheme == "https") && host == Some("tauri.localhost") {
+        return true;
+    }
+    if scheme == "http" && host == Some("localhost") && url.port() == Some(LOCALHOST_MEDIA_PORT) {
         return true;
     }
     if dev_mode
