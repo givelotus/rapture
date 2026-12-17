@@ -4543,6 +4543,7 @@ export const useChatStore = defineStore('chats', {
       onPreparationProgress,
       financialOperations,
       operationId,
+      discardOnPreflightInsufficientFunds,
     }: {
       wallet: WalletHandle
       address: string
@@ -4557,6 +4558,10 @@ export const useChatStore = defineStore('chats', {
        * sender typed or the items state (a bet, a purchase, a payment) leaves it unset, and a
        * Retry never changes it. */
       stampIsDeliveryFee?: boolean
+      /** When true, if the initial send fails with `insufficient-funds` before any payment
+       * attempt was created/journaled, remove the local pending bubble instead of leaving a
+       * Failed message in the thread. */
+      discardOnPreflightInsufficientFunds?: boolean
       onPreparationProgress?: (
         progress: DirectMessagePreparationProgress,
       ) => void
@@ -4682,7 +4687,7 @@ export const useChatStore = defineStore('chats', {
             strict: !!financialOperations?.length,
           })
         })
-        return await this.runOutgoing({
+        const outcome = await this.runOutgoing({
           wallet,
           address: displayAddress,
           id: pendingMessageId,
@@ -4692,6 +4697,49 @@ export const useChatStore = defineStore('chats', {
           lockHeld: await lock.held,
           onPreparationProgress,
         })
+        if (
+          discardOnPreflightInsufficientFunds &&
+          outcome.state === 'failed' &&
+          outcome.reason === 'insufficient-funds' &&
+          !financialOperations?.length
+        ) {
+          const failedRow = this.messages[pendingMessageId]
+          if (failedRow && !failedRow.delivery?.attemptDigest) {
+            await serializeDeliveryMutation(async () => {
+              await lock.held
+              const messageStore = await store
+              await messageStore.deleteMessage(pendingMessageId)
+              delete this.messages[pendingMessageId]
+              const remaining = conv.messages.filter(
+                m =>
+                  m.payloadDigest !== pendingMessageId &&
+                  (m as { index?: string }).index !== pendingMessageId,
+              )
+              if (remaining.length !== conv.messages.length) {
+                conv.messages.splice(0, conv.messages.length, ...remaining)
+                conv.messages = remaining
+                recomputeChatAccounting(conv, this.activeConversationId)
+              }
+              const logicalId =
+                failedRow.logicalMessageId || pendingMessageId
+              const logRecord = this.logicalMessages[logicalId]
+              if (logRecord) {
+                for (const rev of logRecord.revisions) {
+                  rev.deliveries = rev.deliveries.filter(
+                    d => d.deliveryDigest !== pendingMessageId,
+                  )
+                }
+                logRecord.revisions = logRecord.revisions.filter(
+                  rev => rev.deliveries.length > 0,
+                )
+                if (logRecord.revisions.length === 0) {
+                  delete this.logicalMessages[logicalId]
+                }
+              }
+            })
+          }
+        }
+        return outcome
       } finally {
         startingOutgoing.delete(pendingMessageId)
         await lock.release()

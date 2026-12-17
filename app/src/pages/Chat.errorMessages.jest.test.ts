@@ -211,7 +211,15 @@ describe('error notifications show app-authored messages', () => {
     )
   })
 
-  it('Chat send surfaces an actionable toast when sendDirectMessage returns failed insufficient-funds outcome', async () => {
+  it('Chat send surfaces an actionable toast, preserves draft, and passes discardOnPreflightInsufficientFunds when sendDirectMessage returns failed insufficient-funds outcome', async () => {
+    const attachment = {
+      name: 'photo.png',
+      mimeType: 'image/png',
+      dataUrl: 'data:image/png;base64,AA==',
+      bytes: new Uint8Array([1, 2, 3]),
+      width: 1,
+      height: 1,
+    }
     const self = {
       $t,
       stampUnavailable: '',
@@ -223,8 +231,8 @@ describe('error notifications show app-authored messages', () => {
       availableBalanceWei: 28_942_000_000_000_000n,
       messagingState: { status: 'ready' },
       getAcceptancePrice: () => 0n,
-      attachments: [],
-      replyDigest: null,
+      attachments: [attachment],
+      replyDigest: 'reply-digest-1',
       activeSendCount: 0,
       sendingMessage: false,
       restoringDraft: false,
@@ -235,6 +243,111 @@ describe('error notifications show app-authored messages', () => {
         .mockResolvedValue({ state: 'failed', reason: 'insufficient-funds' }),
     }
     await page.methods.sendMessage.call(self, 'Test')
+    expect(self.sendDirectMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        discardOnPreflightInsufficientFunds: true,
+      }),
+    )
+    expect(self.message).toBe('Test')
+    expect(self.attachments).toEqual([attachment])
+    expect(self.replyDigest).toBe('reply-digest-1')
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          'Not enough MONT to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.',
+      }),
+    )
+  })
+
+  it('Chat send preflight refuses Lotus stamp + estimated fee > balance without queuing a message or clearing draft', async () => {
+    const attachment = {
+      name: 'note.png',
+      mimeType: 'image/png',
+      dataUrl: 'data:image/png;base64,AA==',
+      bytes: new Uint8Array([1, 2, 3]),
+      width: 1,
+      height: 1,
+    }
+    const sendDirectMessage = jest.fn()
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampChain: {
+        chainId: 'lotus-testnet',
+        unit: 'tXPI',
+        decimals: 6,
+        fromDisplayAmount: (s: string) => BigInt(Math.round(Number(s) * 1e6)),
+        toDisplayAmount: (n: bigint) => String(Number(n) / 1e6),
+        estimateFee: jest.fn().mockResolvedValue({ estimatedFee: 3_000n }),
+      },
+      stampAmount: '0.02772',
+      isDefaultStampMode: true,
+      availableBalanceWei: 28_942n,
+      messagingState: { status: 'ready' },
+      getAcceptancePrice: () => 0n,
+      attachments: [attachment],
+      replyDigest: 'reply-digest-lotus',
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'test',
+      bottom: true,
+      sendDirectMessage,
+    }
+    await page.methods.sendMessage.call(self, 'test')
+    expect(sendDirectMessage).not.toHaveBeenCalled()
+    expect(self.message).toBe('test')
+    expect(self.attachments).toEqual([attachment])
+    expect(self.replyDigest).toBe('reply-digest-lotus')
+    expect(createNotification).toHaveBeenCalledTimes(1)
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          'Not enough tXPI to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.',
+      }),
+    )
+  })
+
+  it('Chat send preflight refuses EVM stamp + estimated fee > balance without queuing a message or clearing draft', async () => {
+    const sendDirectMessage = jest.fn()
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampChain: {
+        chainId: 'monad-testnet',
+        unit: 'MONT',
+        decimals: 18,
+        fromDisplayAmount: (s: string) =>
+          BigInt(Math.round(Number(s) * 1e6)) * 1_000_000_000_000n,
+        toDisplayAmount: (n: bigint) => String(Number(n) / 1e18),
+        estimateFee: jest
+          .fn()
+          .mockResolvedValue({ estimatedFee: 2_000_000_000_000_000n }),
+      },
+      stampAmount: '0.02772',
+      isDefaultStampMode: true,
+      availableBalanceWei: 28_942_000_000_000_000n,
+      messagingState: { status: 'ready' },
+      getAcceptancePrice: () => 0n,
+      attachments: [],
+      replyDigest: null,
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'test',
+      bottom: true,
+      sendDirectMessage,
+    }
+    await page.methods.sendMessage.call(self, 'test')
+    expect(sendDirectMessage).not.toHaveBeenCalled()
+    expect(self.message).toBe('test')
+    expect(createNotification).toHaveBeenCalledTimes(1)
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         message:

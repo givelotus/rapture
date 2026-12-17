@@ -754,7 +754,10 @@ import {
   setStampOracleRate,
   useStampChain,
 } from 'src/composables/useStampChain'
-import { selectOutgoingDmStampRoute } from '../accounts/lotus-payments'
+import {
+  estimateLotusStampFeeAtomic,
+  selectOutgoingDmStampRoute,
+} from '../accounts/lotus-payments'
 import {
   approveScreenerConversation,
   dismissScreenerConversation,
@@ -847,6 +850,44 @@ function notifySendFailure(
     return
   }
   errorNotify(error)
+}
+
+/** Estimate the minimum network fee for sending a stamp on `chain`.
+ * Uses `ChainAdapter.estimateFee` chain-agnostically and, for Lotus networks with an opened
+ * wallet, also reads the live 1-input/1-output wallet fee quote so preflight checks never
+ * under-estimate against the node's current relay fee rate. Never throws. */
+async function estimateStampNetworkFee(
+  chain: ChainAdapter,
+  recipient: string,
+  stampValue: bigint,
+): Promise<bigint | undefined> {
+  if (stampValue <= 0n) return 0n
+  let estimated: bigint | undefined
+  if (typeof chain.estimateFee === 'function') {
+    try {
+      const result = await chain.estimateFee({
+        recipient,
+        value: stampValue,
+      })
+      if (typeof result?.estimatedFee === 'bigint' && result.estimatedFee > 0n) {
+        estimated = result.estimatedFee
+      }
+    } catch {
+      // Non-fatal: fall back to live wallet quote or send-time check.
+    }
+  }
+  if (chain.chainId && typeof estimateLotusStampFeeAtomic === 'function') {
+    const liveLotusFee = await estimateLotusStampFeeAtomic(chain.chainId).catch(
+      () => undefined,
+    )
+    if (
+      liveLotusFee !== undefined &&
+      (estimated === undefined || liveLotusFee > estimated)
+    ) {
+      estimated = liveLotusFee
+    }
+  }
+  return estimated
 }
 
 /** Surface an actionable plain-English toast when `sendDirectMessage` returns a failed outcome
@@ -1859,17 +1900,6 @@ export default defineComponent({
         errorNotify(new Error(text), { safeMessage: text })
         return
       }
-      const rawPrice = this.getAcceptancePrice(recipient)
-      const acceptancePrice =
-        typeof rawPrice === 'number' && Number.isFinite(rawPrice)
-          ? BigInt(Math.trunc(rawPrice))
-          : typeof rawPrice === 'bigint'
-          ? rawPrice
-          : BigInt(defaultAcceptancePrice)
-      // A message deliberately sent free is not a stamp that fell short: nothing is said.
-      if (stampValue > 0n && stampValue < acceptancePrice) {
-        insufficientStampNotify()
-      }
       const attachmentsToSend = this.attachments
       if (!message.trim() && attachmentsToSend.length === 0) {
         return
@@ -1880,6 +1910,34 @@ export default defineComponent({
         const text = messageTooLargeText(message, attachmentsToSend, this.$t)
         errorNotify(new Error(text), { safeMessage: text })
         return
+      }
+      // Preflight fee check: refuse before queuing a Failed bubble or clearing the composer
+      // when the known balance covers the stamp alone but not stamp + estimated network fee.
+      if (this.availableBalanceWei !== undefined && stampValue > 0n) {
+        const estimatedFee = await estimateStampNetworkFee(
+          chain,
+          recipient,
+          stampValue,
+        )
+        if (
+          estimatedFee !== undefined &&
+          estimatedFee > 0n &&
+          stampValue + estimatedFee > this.availableBalanceWei
+        ) {
+          notifyOutgoingFailureOutcome('insufficient-funds', chain, this.$t)
+          return
+        }
+      }
+      const rawPrice = this.getAcceptancePrice(recipient)
+      const acceptancePrice =
+        typeof rawPrice === 'number' && Number.isFinite(rawPrice)
+          ? BigInt(Math.trunc(rawPrice))
+          : typeof rawPrice === 'bigint'
+          ? rawPrice
+          : BigInt(defaultAcceptancePrice)
+      // A message deliberately sent free is not a stamp that fell short: nothing is said.
+      if (stampValue > 0n && stampValue < acceptancePrice) {
+        insufficientStampNotify()
       }
       // Move the submitted text into the optimistic outbox bubble immediately. The user should
       // never be editing the contents of a message whose accounts and stamp payments are already
@@ -1926,6 +1984,7 @@ export default defineComponent({
           stampValue,
           ...(stampValue > 0n ? { stampNetwork: chain.chainId } : {}),
           stampIsDeliveryFee,
+          discardOnPreflightInsufficientFunds: true,
           onPreparationProgress: (
             progress: DirectMessagePreparationProgress,
           ) => {
@@ -1948,6 +2007,28 @@ export default defineComponent({
         }
         const outcome = await sendPromise
         if (outcome && outcome.state === 'failed') {
+          if (outcome.reason === 'insufficient-funds') {
+            // Restore the composer draft if the user hasn't started typing a replacement
+            // (and hasn't switched conversations) so they can adjust the stamp and resend.
+            const stillSameTarget =
+              (this.recipientAddress || this.address) === recipient
+            if (
+              stillSameTarget &&
+              !this.message &&
+              (!this.attachments || this.attachments.length === 0)
+            ) {
+              this.restoringDraft = true
+              this.message = submittedMessage
+              this.attachments = attachmentsToSend
+              this.replyDigest = replyDigestToSend
+              this.restoringDraft = false
+              saveChatDraft(this.conversation?.id || this.address, {
+                message: submittedMessage,
+                attachments: attachmentsToSend,
+                replyDigest: replyDigestToSend,
+              })
+            }
+          }
           notifyOutgoingFailureOutcome(outcome.reason, chain, this.$t)
         }
       } catch (err) {
