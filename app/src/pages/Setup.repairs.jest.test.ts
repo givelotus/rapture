@@ -6,7 +6,6 @@ import {
   accountSession as mockSession,
   accountStatus,
 } from '../accounts/session'
-import * as sessionApi from '../accounts/session'
 import fr from '../i18n/fr-fr'
 import Setup from './Setup.vue'
 import { inspectLegacyWallet } from '../accounts/legacy'
@@ -14,7 +13,10 @@ import { usePersistentStorageStore } from '../stores/persistent-storage'
 import en from '../i18n/en-us'
 
 jest.mock('../accounts/ceremony', () => ({
-  createAccountCeremony: () => ({ cancel: jest.fn() }),
+  createAccountCeremony: () => ({
+    cancel: jest.fn(),
+    beginRestore: jest.fn(async () => ''),
+  }),
   recoveryErrorMessage: () => 'Account operation failed',
 }))
 const mockPush = jest.fn(async () => undefined)
@@ -191,49 +193,26 @@ test.each(['denied', 'hanging'])(
   },
 )
 
-const PUBLIC_PHRASE =
-  'test test test test test test test test test test test junk'
 test.each(['en', 'fr'] as const)(
-  'BIP39 input enters the shared pending activation flow in %s',
-  async locale => {
+  'BIP39 restore button is hidden on the account choice screen in %s',
+  locale => {
     Object.assign(mockAccount, {
       status: 'fresh',
       account: null,
       pending: null,
     })
-    const stage = jest
-      .spyOn(sessionApi, 'importBip39Wallet')
-      .mockImplementation(async () => {
-        Object.assign(mockAccount, {
-          status: 'pending',
-          pending,
-          pendingReady: true,
-          pendingIdentityAddress: '0x8C8d35429F74ec245F8Ef2f4Fd1e551cFF97d650',
-        })
-      })
     const view = render(locale)
-    try {
-      await view.get('[data-test="legacy-recovery"]').trigger('click')
-      await view.get('[data-test="legacy-phrase"]').setValue(PUBLIC_PHRASE)
-      await view.get('form').trigger('submit')
-      await flushPromises()
-      expect(stage).toHaveBeenCalledWith(
-        PUBLIC_PHRASE,
-        undefined,
-        expect.any(Function),
-      )
-      expect(view.find('[data-test="activate-account"]').exists()).toBe(true)
-      expect(mockSession.activatePending).not.toHaveBeenCalled()
-      expect(mockReplace).not.toHaveBeenCalled()
-      expect(view.emitted('setupCompleted')).toBeUndefined()
-    } finally {
-      view.unmount()
-      stage.mockRestore()
-    }
+    expect(view.find('[data-test="legacy-recovery"]').exists()).toBe(false)
+    expect(view.find('[data-test="new-account"]').exists()).toBe(true)
+    expect(view.find('[data-test="restore-account"]').exists()).toBe(true)
+    expect(view.find('[data-test="pair-from-another-device"]').exists()).toBe(
+      true,
+    )
+    view.unmount()
   },
 )
 
-test('locked account shows retry, restore, legacy recovery, and reset options', () => {
+test('locked account shows retry, restore, and reset options without BIP39 recovery', () => {
   Object.assign(mockAccount, {
     status: 'locked',
     account: { displayName: 'Corrupted' },
@@ -241,20 +220,8 @@ test('locked account shows retry, restore, legacy recovery, and reset options', 
   const view = render()
   expect(view.find('[data-test="retry-account"]').exists()).toBe(true)
   expect(view.find('[data-test="restore-locked-account"]').exists()).toBe(true)
-  expect(view.find('[data-test="legacy-locked-recovery"]').exists()).toBe(true)
+  expect(view.find('[data-test="legacy-locked-recovery"]').exists()).toBe(false)
   expect(view.find('[data-test="reset-account-storage"]').exists()).toBe(true)
-  view.unmount()
-})
-
-test('clicking legacy recovery on locked account opens legacy phrase form', async () => {
-  Object.assign(mockAccount, {
-    status: 'locked',
-    account: { displayName: 'Corrupted' },
-  })
-  const view = render()
-  await view.get('[data-test="legacy-locked-recovery"]').trigger('click')
-  await flushPromises()
-  expect(view.find('[data-test="legacy-phrase"]').exists()).toBe(true)
   view.unmount()
 })
 
@@ -276,28 +243,6 @@ test('clicking reset storage on locked account invokes accountSession.reset()', 
   } finally {
     window.confirm = originalConfirm
   }
-})
-
-test('invalid identification stays local and retains its input without claiming a candidate', async () => {
-  const view = render()
-  await view.get('[data-test="legacy-recovery"]').trigger('click')
-  const phrase = 'not a valid mnemonic'
-  await view.get('[data-test="legacy-phrase"]').setValue(phrase)
-  await view.get('form').trigger('submit')
-  await flushPromises()
-  expect(
-    (view.get('[data-test="legacy-phrase"]').element as HTMLTextAreaElement)
-      .value,
-  ).toBe(phrase)
-  expect(view.find('[data-test="account-error"]').exists()).toBe(true)
-  expect(view.find('[data-test="detected-account"]').exists()).toBe(false)
-  expect(view.find('[data-test="legacy-unavailable"]').exists()).toBe(false)
-  expect(mockSession.snapshot).not.toHaveBeenCalled()
-  expect(mockSession.reset).not.toHaveBeenCalled()
-  expect(mockSession.stage).not.toHaveBeenCalled()
-  expect(mockSession.activatePending).not.toHaveBeenCalled()
-  expect(mockReplace).not.toHaveBeenCalled()
-  view.unmount()
 })
 
 test.each(['en', 'fr'] as const)(
@@ -392,13 +337,13 @@ test.each(['en', 'fr'] as const)(
   },
 )
 
-test('BIP39 recovery still offers existing-account retry with a truthful network mismatch', async () => {
+test('restore recovery still offers existing-account retry with a truthful network mismatch', async () => {
   Object.assign(mockAccount, {
     status: 'unavailable',
     error: 'wallet-chain-mismatch',
   })
   const view = render()
-  await view.find('[data-test="legacy-locked-recovery"]').trigger('click')
+  await view.find('[data-test="restore-locked-account"]').trigger('click')
   await flushPromises()
   expect(view.find('[data-test="account-status"]').text()).toBe(
     en.accountRecovery.wallet_chain_mismatch,
@@ -480,16 +425,14 @@ test.each(['wallet-open', 'application-restore'] as const)(
 )
 
 test.each(['fresh', 'locked', 'unavailable', 'standby'] as const)(
-  'app updates remain reachable while the account is %s',
+  'app updates button is not shown on the setup screen while the account is %s',
   status => {
     Object.assign(mockAccount, {
       status,
       error: status === 'unavailable' ? 'unavailable' : null,
     })
     const view = render()
-    const update = view.get('[data-test="account-app-updates"]')
-    expect(update.text()).toBe(en.accountRecovery.app_updates)
-    expect(update.attributes('to')).toBe('/about')
+    expect(view.find('[data-test="account-app-updates"]').exists()).toBe(false)
     expect(mockSession.getWallet).not.toHaveBeenCalled()
     expect(mockSession.reset).not.toHaveBeenCalled()
     view.unmount()
