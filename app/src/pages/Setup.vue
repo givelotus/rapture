@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="setup-shell column full-height full-width overflow-hidden">
     <UiHeader
       ><UiToolbar>
         <UiButton
@@ -16,7 +16,7 @@
       </UiToolbar></UiHeader
     >
     <UiPageContainer
-      ><UiPage class="q-pa-md">
+      ><UiPage class="setup-page">
         <section
           class="account-setup q-mx-auto"
           aria-labelledby="account-heading"
@@ -56,18 +56,6 @@
           >
             {{ statusText }}
           </p>
-          <UiButton
-            v-if="mode === 'choice'"
-            flat
-            no-caps
-            icon="system_update"
-            color="primary"
-            :label="$t('accountRecovery.app_updates')"
-            :disabled="busy"
-            to="/about"
-            data-test="account-app-updates"
-            class="q-mb-md"
-          />
           <p
             v-if="
               error &&
@@ -255,15 +243,6 @@
                 data-test="restore-locked-account"
                 :disabled="busy"
                 @click="startRestoreLocked"
-              />
-              <UiButton
-                outline
-                color="primary"
-                no-caps
-                :label="$t('accountRecovery.identify_legacy_account_locally')"
-                data-test="legacy-locked-recovery"
-                :disabled="busy"
-                @click="startLegacyLocked"
               />
               <UiButton
                 v-if="
@@ -488,7 +467,7 @@
           </template>
           <template v-else-if="account.status !== 'loading' && !activating">
             <template v-if="mode === 'choice'">
-              <p>
+              <p class="setup-intro-text">
                 {{
                   $t('accountRecovery.create_a_frank_account_backup_or_restore')
                 }}
@@ -520,7 +499,7 @@
               </div>
               <section
                 v-if="showPasskeyOptions"
-                class="q-mt-lg q-mb-lg"
+                class="setup-primary-cta"
                 data-test="passkey-options"
               >
                 <UiButton
@@ -540,10 +519,10 @@
                   class="q-mt-md"
                   data-test="passkey-choices"
                 >
-                  <p class="q-my-sm">
+                  <p class="q-my-sm setup-muted">
                     {{ $t('accountRecovery.passkey_choose') }}
                   </p>
-                  <div class="row q-gutter-sm items-center">
+                  <div class="setup-actions-row">
                     <UiButton
                       outline
                       color="primary"
@@ -566,13 +545,13 @@
                 </div>
                 <p
                   v-if="!passkeysSupported"
-                  class="q-mt-sm"
+                  class="q-mt-sm setup-muted"
                   data-test="passkey-unsupported"
                 >
                   {{ $t('accountRecovery.passkey_unsupported') }}
                 </p>
               </section>
-              <div class="row q-gutter-sm items-center">
+              <div class="setup-secondary-actions">
                 <UiButton
                   color="primary"
                   no-caps
@@ -600,15 +579,6 @@
                   to="/pair-device/receive"
                   data-test="pair-from-another-device"
                   :disabled="!mayBegin || busy"
-                />
-                <UiButton
-                  outline
-                  color="primary"
-                  no-caps
-                  :label="$t('accountRecovery.identify_legacy_account_locally')"
-                  data-test="legacy-recovery"
-                  :disabled="!mayBegin || busy"
-                  @click="changeMode('legacy')"
                 />
               </div>
 
@@ -1769,9 +1739,6 @@ function startRestoreLocked() {
   replaceAccepted.value = true
   return startRestore()
 }
-function startLegacyLocked() {
-  changeMode('legacy')
-}
 function resetStorage() {
   const confirmMsg = t('accountRecovery.reset_account_storage_confirm')
   if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -1800,8 +1767,41 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
+.setup-shell {
+  width: 100%;
+  min-width: 0;
+}
+.setup-page {
+  padding: 28px 24px 40px;
+  width: 100%;
+  box-sizing: border-box;
+}
 .account-setup {
-  max-width: 48rem;
+  width: 100%;
+  max-width: 34rem;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+.setup-intro-text {
+  color: var(--q-color-text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  margin: 0 0 24px;
+}
+.setup-primary-cta {
+  margin: 0 0 20px;
+}
+.setup-actions-row,
+.setup-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.setup-secondary-actions {
+  padding-top: 16px;
+  border-top: 1px solid
+    var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.2)));
 }
 .recovery-text {
   overflow-wrap: anywhere;
@@ -1840,6 +1840,9 @@ onBeforeUnmount(() => {
   }
 }
 .passkey-continue-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -1871,7 +1874,10 @@ onBeforeUnmount(() => {
 }
 .setup-status-text {
   color: var(--q-color-text);
-  font-weight: 500;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0 0 12px;
 }
 .setup-advanced-accordion {
   margin-top: 16px;

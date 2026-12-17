@@ -76,7 +76,7 @@ export const en = {
     'The attempt is incomplete or awaiting cleanup. Cancel it explicitly before starting another account.',
   cancel_pending_attempt: 'Cancel',
   create_a_frank_account_backup_or_restore:
-    'Create a Frank account, or restore one from your saved recovery shards. No funds are required to activate locally. Make the backup from the backup page once the account is open.',
+    'Create a Frank account, restore from your backup codes, or pair an existing device. No funds are needed to get started.',
   an_existing_legacy_account_is_quarantined_its:
     'An existing legacy account is quarantined. Its saved data remains untouched and is not opened as the normal account.',
   changing_accounts_replaces_the_active_local_account:
@@ -303,7 +303,7 @@ export const fr = {
     'La tentative est incomplète ou en attente de nettoyage. Annulez-la explicitement avant de créer un autre compte.',
   cancel_pending_attempt: 'Annuler',
   create_a_frank_account_backup_or_restore:
-    'Créez un compte Frank, ou restaurez-en un avec vos parts de récupération enregistrées. Aucun fonds n’est nécessaire pour l’activation locale. Faites la sauvegarde depuis la page de sauvegarde une fois le compte ouvert.',
+    'Créez un compte Frank, restaurez-le depuis vos codes de secours ou associez un appareil existant. Aucun fonds n’est nécessaire pour commencer.',
   an_existing_legacy_account_is_quarantined_its:
     'Un ancien compte est en quarantaine. Ses données enregistrées restent intactes et ne sont pas ouvertes comme compte courant.',
   changing_accounts_replaces_the_active_local_account:

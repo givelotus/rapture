@@ -758,37 +758,6 @@ describe('Setup page advanced relay configuration', () => {
     probeSpy.mockRestore()
     view.unmount()
   })
-
-  test('BIP39 identification leaves the configured home relay unchanged', async () => {
-    const discoveredRelay = 'https://legacy-discovered.example.com'
-    const existingRelay = 'https://existing.example.com'
-    setCustomRelayBaseUrl(existingRelay)
-    const cashwebRelay = await import('@frank/cashweb/relay')
-    const probeSpy = jest
-      .spyOn(cashwebRelay, 'probeDirectoryRelay')
-      .mockResolvedValueOnce(discoveredRelay)
-
-    const view = render()
-    await view.get('[data-test="legacy-recovery"]').trigger('click')
-    await flushPromises()
-
-    const input = view.get('[data-test="legacy-phrase"] input')
-    await input.setValue(
-      'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
-    )
-    await flushPromises()
-
-    await view.get('form').trigger('submit')
-    await flushPromises()
-
-    expect(probeSpy).not.toHaveBeenCalled()
-    expect(getCustomRelayBaseUrl()).toBe(existingRelay)
-    expect(view.find('[data-test="custom-relay-input"]').exists()).toBe(false)
-    expect(mockReplace).not.toHaveBeenCalled()
-
-    probeSpy.mockRestore()
-    view.unmount()
-  })
 })
 
 describe('Setup page restore from more shares than the threshold', () => {
