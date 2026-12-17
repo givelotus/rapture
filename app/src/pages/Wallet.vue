@@ -210,7 +210,7 @@
                     <!-- This chain cannot be reached: said here as well as on the messages
                          that are queued because of it. -->
                     <UiBanner
-                      v-if="chainUnreachable && isPrimaryStampChain"
+                      v-if="chainUnreachable && isMessagingChain"
                       dense
                       rounded
                       tone="warning"
@@ -641,7 +641,7 @@
 
                   <!-- dApp Persona EOA & Extension Bridge Card -->
                   <div
-                    v-if="isPrimaryStampChain && sendChainIdentifier"
+                    v-if="isMessagingChain && sendChainIdentifier"
                     class="q-px-md q-py-md"
                   >
                     <dapp-bridge-panel
@@ -798,6 +798,7 @@ import { useTranslate } from 'src/composables/useTranslate'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
 import { useChainBalance } from 'src/composables/useChainBalance'
 import { useBalance } from 'src/composables/useBalance'
+import { getActiveStampChainId } from 'src/composables/useStampChain'
 import { useMyDrawerOpen } from 'src/composables/useMyDrawerOpen'
 import { useQueryState } from 'src/composables/useQueryState'
 import { useWalletNames } from 'src/composables/useWalletNames'
@@ -984,11 +985,17 @@ export default defineComponent({
         selectedChainAdapter.value?.hasNativeCoin ??
         support.value.entry?.nativeDecimals !== null,
     )
+    const isMessagingChain = computed(
+      () =>
+        selectedWallet.value === MESSAGING_WALLET_ID ||
+        (currentWalletConfig.value?.isMessaging ?? false),
+    )
     const isPrimaryStampChain = computed(
       () =>
-        selectedChainAdapter.value?.isPrimaryStampChain ??
-        currentWalletConfig.value?.isMessaging ??
-        false,
+        selectedChainAdapter.value?.chainId === getActiveStampChainId() ||
+        (selectedChainAdapter.value?.isPrimaryStampChain ??
+          currentWalletConfig.value?.isMessaging ??
+          false),
     )
     const supportsHeldContactPayments = computed(
       () =>
@@ -1285,12 +1292,9 @@ export default defineComponent({
           capability.entry.id,
           capability.entry,
         )
-        // A Bitcoin-family network without a presentation adapter (Lotus) is still a UTXO
-        // wallet the session opens through `openUtxoWallet`, as Send and the balance do.
         const rotatesAddress =
           adapter?.rotatesReceiveAddress ??
           capability.entry.family === 'bitcoin'
-        const isPrimaryChain = adapter?.isPrimaryStampChain ?? isMessagingChain
         // A rotating-address wallet (e.g. UTXO) derives its next unused receive address, so a cached one may already have been paid.
         displayAddress.value = rotatesAddress
           ? ''
@@ -1300,7 +1304,76 @@ export default defineComponent({
           current = false
         })
         try {
-          if (isPrimaryChain) {
+          if (rotatesAddress) {
+            const { wallet, chain: utxoChain } = await openUtxoWallet(
+              capability.entry.id,
+            )
+            const sends = ecashSendsOf(wallet)
+            if (current && sends?.chainIdentifier === capability.entry.id) {
+              nativePresentation.value = adapter ?? utxoChain
+              // Read from the journal each time History is read, and refresh incoming
+              // Chronik receipts in the background without losing prior rows on error.
+              let ecashLoads = 0
+              const read = () => {
+                if (!current) return
+                const load = ++ecashLoads
+                const prevReceived =
+                  ecashSends.value?.chainIdentifier === sends.chainIdentifier
+                    ? ecashSends.value.received
+                    : []
+                ecashSends.value = {
+                  chainIdentifier: sends.chainIdentifier,
+                  capability: sends,
+                  sends: sends.sends(),
+                  received: prevReceived,
+                }
+                void sends
+                  .received?.()
+                  .then(received => {
+                    if (current && load === ecashLoads && ecashSends.value) {
+                      ecashSends.value = {
+                        ...ecashSends.value,
+                        sends: sends.sends(),
+                        received,
+                      }
+                    }
+                  })
+                  .catch(() => undefined)
+              }
+              reloadHistory = read
+              read()
+            } else if (current && wallet.getNativeTransfers) {
+              nativePresentation.value = adapter ?? utxoChain
+              const chainIdentifier = capability.entry.id
+              let loads = 0
+              // Sends from the wallet's own records, receipts from its indexer: read again each
+              // time History is, the last rows kept while a read is under way or failed.
+              const read = () => {
+                if (!current) return
+                const load = ++loads
+                const previous = nativeTransfers.value?.load.rows ?? []
+                nativeTransfers.value = {
+                  chainIdentifier,
+                  load: { status: 'loading', rows: previous },
+                }
+                void loadNativeTransfers(
+                  wallet,
+                  chainIdentifier,
+                  previous,
+                ).then(result => {
+                  if (current && load === loads)
+                    nativeTransfers.value = { chainIdentifier, load: result }
+                })
+              }
+              reloadHistory = read
+              read()
+            }
+            // The lead address is derived here. Show it before the indexer confirms it is unused.
+            const local = wallet.localReceiveAddress?.()
+            if (current && local) displayAddress.value = local.raw
+            const address = await wallet.getReceiveAddress()
+            if (current) displayAddress.value = address.raw
+          } else if (isMessagingChain) {
             const address = await accountSession.getChainAddress(
               capturedChain.chainIdentifier,
             )
@@ -1339,75 +1412,6 @@ export default defineComponent({
               if (current) reload()
             }
             reload()
-          } else if (rotatesAddress) {
-            const { wallet, chain: utxoChain } = await openUtxoWallet(
-              capability.entry.id,
-            )
-            const sends = ecashSendsOf(wallet)
-            if (current && sends?.chainIdentifier === capability.entry.id) {
-              nativePresentation.value = utxoChain
-              // Read from the journal each time History is read, and refresh incoming
-              // Chronik receipts in the background without losing prior rows on error.
-              let ecashLoads = 0
-              const read = () => {
-                if (!current) return
-                const load = ++ecashLoads
-                const prevReceived =
-                  ecashSends.value?.chainIdentifier === sends.chainIdentifier
-                    ? ecashSends.value.received
-                    : []
-                ecashSends.value = {
-                  chainIdentifier: sends.chainIdentifier,
-                  capability: sends,
-                  sends: sends.sends(),
-                  received: prevReceived,
-                }
-                void sends
-                  .received?.()
-                  .then(received => {
-                    if (current && load === ecashLoads && ecashSends.value) {
-                      ecashSends.value = {
-                        ...ecashSends.value,
-                        sends: sends.sends(),
-                        received,
-                      }
-                    }
-                  })
-                  .catch(() => undefined)
-              }
-              reloadHistory = read
-              read()
-            } else if (current && wallet.getNativeTransfers) {
-              nativePresentation.value = utxoChain
-              const chainIdentifier = capability.entry.id
-              let loads = 0
-              // Sends from the wallet's own records, receipts from its indexer: read again each
-              // time History is, the last rows kept while a read is under way or failed.
-              const read = () => {
-                if (!current) return
-                const load = ++loads
-                const previous = nativeTransfers.value?.load.rows ?? []
-                nativeTransfers.value = {
-                  chainIdentifier,
-                  load: { status: 'loading', rows: previous },
-                }
-                void loadNativeTransfers(
-                  wallet,
-                  chainIdentifier,
-                  previous,
-                ).then(result => {
-                  if (current && load === loads)
-                    nativeTransfers.value = { chainIdentifier, load: result }
-                })
-              }
-              reloadHistory = read
-              read()
-            }
-            // The lead address is derived here. Show it before the indexer confirms it is unused.
-            const local = wallet.localReceiveAddress?.()
-            if (current && local) displayAddress.value = local.raw
-            const address = await wallet.getReceiveAddress()
-            if (current) displayAddress.value = address.raw
           } else {
             const address = await accountSession.getChainAddress(chain)
             if (current) displayAddress.value = address
@@ -1463,6 +1467,7 @@ export default defineComponent({
       walletStatus,
       walletChainIdentifier: computed(() => support.value.entry?.id),
       selectedHasNativeCoin,
+      isMessagingChain,
       isPrimaryStampChain,
       supportsHeldContactPayments,
       sendLabel,

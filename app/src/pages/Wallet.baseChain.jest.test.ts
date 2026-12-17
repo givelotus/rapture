@@ -134,6 +134,10 @@ jest.mock('src/utils/notifications', () => ({
 import Wallet from './Wallet.vue'
 import NativeTransferHistory from '../components/wallet/NativeTransferHistory.vue'
 import { MAIN_WALLET_ID, MESSAGING_WALLET_ID } from '../utils/wallet-configs'
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../composables/useStampChain'
 
 async function flush() {
   for (let i = 0; i < 6; i++) await Promise.resolve()
@@ -210,6 +214,10 @@ describe('Wallet page with Lotus as the main balance', () => {
     mockUseActiveWallet.mockReset()
     mockRouterPush.mockReset()
     mockRequestedChains.length = 0
+  })
+
+  afterEach(() => {
+    resetStampChainStateForTest()
   })
 
   it('composes the main wallet as the configured network, with Monad kept for messaging', () => {
@@ -333,5 +341,22 @@ describe('Wallet page with Lotus as the main balance', () => {
       'walletHistory.purpose.stamp',
     )
     expect(row.text()).not.toContain('stamp:')
+  })
+
+  it('keeps UTXO openUtxoWallet routing when lotus-regtest is active as the primary stamp chain', async () => {
+    setStampChainStateForTest({ chainId: LOTUS })
+    const wrapper = mountWallet()
+    await flush()
+    const vm = wrapper.vm as unknown as {
+      isPrimaryStampChain: boolean
+      isMessagingChain: boolean
+    }
+    expect(vm.isPrimaryStampChain).toBe(true)
+    expect(vm.isMessagingChain).toBe(false)
+    expect(mockOpenUtxoWallet).toHaveBeenCalledWith(LOTUS)
+    expect(mockUseActiveWallet).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="wallet-address"]').text()).toContain(
+      ADDRESS,
+    )
   })
 })

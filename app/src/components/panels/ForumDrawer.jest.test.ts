@@ -1,7 +1,9 @@
 /** @jest-environment jsdom */
 
+import { ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import ForumDrawer from './ForumDrawer.vue'
 import { useForumStore } from 'src/stores/forum'
 import { useTopicStore } from 'src/stores/topics'
@@ -14,19 +16,26 @@ jest.mock('src/composables/useActiveWallet', () => ({
   useActiveWallet: jest.fn(() => Promise.resolve({})),
 }))
 
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MON',
-    defaultTopicVoteValue: 100_000_000n,
-    fromDisplayAmount: (val: string) => BigInt(val),
-    toDisplayAmount: (raw: bigint) => String(raw),
-  },
+const defaultMockStampChain = {
+  chainId: 'monad-testnet',
+  unit: 'MON',
+  defaultTopicVoteAtomic: 100_000_000n,
+  fromDisplayAmount: (val: string) => BigInt(val),
+  toDisplayAmount: (raw: bigint) => String(raw),
+}
+const mockStampChainRef = ref<any>(defaultMockStampChain)
+
+jest.mock('src/composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChainRef,
+  }),
 }))
 
 describe('ForumDrawer.vue thread navigation', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     jest.clearAllMocks()
+    mockStampChainRef.value = defaultMockStampChain
     mockRoute.path = '/forum'
   })
 
@@ -306,5 +315,36 @@ describe('ForumDrawer.vue thread navigation', () => {
     vm.onSelectVoteAmount('')
     await wrapper.vm.$nextTick()
     expect(forum.voteAmountDisplay).toBe('')
+  })
+
+  it('derives unit, placeholder, and threshold formatting from stampChain when on lotus-testnet', async () => {
+    mockStampChainRef.value = createChainAdapter('lotus-testnet')
+    const forum = useForumStore()
+    forum.setSelectedTopic('lotus')
+    forum.messages = [
+      {
+        topic: 'lotus',
+        voteWeightWei: '1000000', // 1 tXPI
+        payloadDigest: '0x1',
+        replies: [],
+      } as any,
+      {
+        topic: 'lotus',
+        voteWeightWei: '2500000', // 2.5 tXPI
+        payloadDigest: '0x2',
+        replies: [],
+      } as any,
+    ]
+
+    const wrapper = mountDrawer()
+    const vm = wrapper.vm as any
+
+    expect(vm.chainUnit).toBe('tXPI')
+    expect(vm.voteAmountLabel).toBe('Vote Amount (tXPI)')
+    expect(vm.defaultVoteAmountPlaceholder).toBe('0.01')
+
+    vm.onSelectPercentile(50)
+    await wrapper.vm.$nextTick()
+    expect(forum.voteThreshold).toBe('2.5')
   })
 })

@@ -48,7 +48,8 @@ import {
 } from './useBalance'
 import { useSafeOracleStore } from '../stores/oracle'
 import { walletSupport } from '../utils/wallet-support'
-import { MAIN_WALLET_ID, WALLET_CONFIGS } from '../utils/wallet-configs'
+import { WALLET_CONFIGS } from '../utils/wallet-configs'
+import { useStampChain } from './useStampChain'
 
 export interface TokenItem {
   id: string
@@ -863,11 +864,11 @@ export function useMultichainBalance(
 }
 
 /**
- * The account's main balance: the configured base wallet's (`MAIN_WALLET_ID`, see
- * accounts/base-wallet.ts), else the messaging chain's wallet, as before. The drawer shows it.
+ * The account's main balance: follows the active Stamp chain (`useStampChain()`). The drawer shows it.
  */
 export function useMainBalance() {
-  const main = useChainBalance(MAIN_WALLET_ID)
+  const { stampChain } = useStampChain()
+  const main = useChainBalance(computed(() => stampChain.value.chainId))
   return {
     formattedBalance: main.formattedBalance,
     loaded: main.loaded,
