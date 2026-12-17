@@ -53,6 +53,17 @@ impl QuotaBackend {
             }
         }
     }
+
+    pub(crate) fn redis_pairing_parts(
+        &self,
+    ) -> Option<(redis::Client, String, std::time::Duration, usize)> {
+        match &self.kind {
+            Backend::Redis(redis) => Some(redis.pairing_client_parts()),
+            Backend::Local => None,
+            #[cfg(test)]
+            Backend::Paused(_) => None,
+        }
+    }
 }
 #[derive(Debug, Clone, Copy)]
 #[repr(u8)]

@@ -875,7 +875,9 @@ impl RegistryServer {
             )
             .merge(crate::http::passkey_backup::router())
             .merge(crate::http::groups::router())
-            .merge(crate::http::pairing::router());
+            .merge(crate::http::pairing::router_with_quota_backend(
+                &self.quota_backend,
+            ));
         if canonical_enabled {
             use crate::http::evm_direct_messages::{
                 handle_challenge, handle_inbox, handle_mailbox, handle_mailbox_ws, handle_put,
