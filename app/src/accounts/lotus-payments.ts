@@ -493,6 +493,8 @@ export async function claimIncomingLotusDmStamps(params: {
   readonly getWallet?: (
     network: LotusPaymentNetwork,
   ) => Promise<LotusWallet | undefined>
+  /** When true, propagate wallet open errors so callers can retry instead of dropping stamps. */
+  readonly throwOnWalletUnavailable?: boolean
 }): Promise<readonly ClaimedLotusStamp[]> {
   if (params.message.outbound) return []
   const lotusPayments = params.message.stampPayments.filter(
@@ -524,12 +526,18 @@ export async function claimIncomingLotusDmStamps(params: {
         try {
           const opened = await openUtxoWallet(payment.network)
           if (opened.wallet instanceof LotusWallet) wallet = opened.wallet
-        } catch {
+        } catch (err) {
+          if (params.throwOnWalletUnavailable) throw err
           wallet = undefined
         }
       }
     }
-    if (!wallet) continue
+    if (!wallet) {
+      if (params.throwOnWalletUnavailable) {
+        throw new Error(`Lotus wallet unavailable for ${payment.network}`)
+      }
+      continue
+    }
     const expectedBranchRoot = payment.destinationAddress
       .replace(/^0x/i, '')
       .toLowerCase()
@@ -585,11 +593,13 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
     DirectMessageReceived,
     'outbound' | 'stampPayments' | 'stampSharedPoint'
   >
+  readonly throwOnWalletUnavailable?: boolean
 }): Promise<readonly ClaimedLotusStamp[]> {
   const deriver = lotusStampKeyDeriverOf(params.wallet)
   if (deriver) {
     return claimIncomingLotusDmStamps({
       message: params.message,
+      throwOnWalletUnavailable: params.throwOnWalletUnavailable,
       deriveChildSecret: ({
         network,
         sharedPoint,
@@ -625,6 +635,7 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
   const stampPub = getPoints().stamp
   return claimIncomingLotusDmStamps({
     message: params.message,
+    throwOnWalletUnavailable: params.throwOnWalletUnavailable,
     deriveChildSecret: ({
       network,
       sharedPoint,

@@ -210,4 +210,66 @@ describe('error notifications show app-authored messages', () => {
       }),
     )
   })
+
+  it('Chat send surfaces an actionable toast when sendDirectMessage returns failed insufficient-funds outcome', async () => {
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampAmount: '0.02762',
+      isDefaultStampMode: true,
+      availableBalanceWei: 28_942_000_000_000_000n,
+      messagingState: { status: 'ready' },
+      getAcceptancePrice: () => 0n,
+      attachments: [],
+      replyDigest: null,
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'Test',
+      bottom: true,
+      sendDirectMessage: jest
+        .fn()
+        .mockResolvedValue({ state: 'failed', reason: 'insufficient-funds' }),
+    }
+    await page.methods.sendMessage.call(self, 'Test')
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          'Not enough MONT to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.',
+      }),
+    )
+  })
+
+  it('Chat send surfaces an actionable toast when sendDirectMessage returns failed stamp-below-fee outcome', async () => {
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampAmount: '0',
+      isDefaultStampMode: true,
+      messagingState: { status: 'ready' },
+      getAcceptancePrice: () => 0n,
+      attachments: [],
+      replyDigest: null,
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'Test',
+      bottom: true,
+      sendDirectMessage: jest
+        .fn()
+        .mockResolvedValue({ state: 'failed', reason: 'stamp-below-fee' }),
+    }
+    await page.methods.sendMessage.call(self, 'Test')
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Stamp amount is below the minimum relay fee',
+      }),
+    )
+  })
 })

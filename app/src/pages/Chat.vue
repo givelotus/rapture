@@ -849,6 +849,37 @@ function notifySendFailure(
   errorNotify(error)
 }
 
+/** Surface an actionable plain-English toast when `sendDirectMessage` returns a failed outcome
+ * instead of throwing (e.g. insufficient funds for stamp + network fee). */
+function notifyOutgoingFailureOutcome(
+  reason: string | undefined,
+  chain: ChainAdapter,
+  translate?: (key: string, params?: Record<string, unknown>) => string,
+) {
+  let text: string
+  if (reason === 'insufficient-funds') {
+    text = `Not enough ${chain.unit} to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.`
+  } else if (reason === 'funds-in-pending-send') {
+    text =
+      translate?.('outgoing.reasonFundsInPendingSendNoAmount') ??
+      'Your funds are still waiting on an earlier send. Try again once it finishes.'
+  } else if (reason === 'blocked') {
+    text =
+      translate?.('outgoing.reasonBlocked') ??
+      'An earlier message is holding your funds. Retry or discard it first.'
+  } else if (reason === 'stamp-below-fee') {
+    text =
+      translate?.('chatInput.emailSendStampBelowFee') ??
+      'Stamp amount is below the minimum relay fee.'
+  } else if (reason === 'fee-exceeded') {
+    text =
+      'The network fee went up before this message was sent. Tap Retry to send with the updated fee.'
+  } else {
+    text = 'Message could not be sent. Tap Retry to try again.'
+  }
+  errorNotify(new Error(text), { safeMessage: text })
+}
+
 export default defineComponent({
   components: {
     NotificationPermissionOfferBanner,
@@ -1915,7 +1946,10 @@ export default defineComponent({
         } else {
           this.scrollBottom?.()
         }
-        await sendPromise
+        const outcome = await sendPromise
+        if (outcome && outcome.state === 'failed') {
+          notifyOutgoingFailureOutcome(outcome.reason, chain, this.$t)
+        }
       } catch (err) {
         // Send failures do not throw: the message stays in the conversation, marked failed with a
         // Retry and Discard (#269/#270). Only a precondition failure (e.g. an invalid recipient)
