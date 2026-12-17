@@ -1,20 +1,29 @@
 import {
   CANONICAL_CHAIN_IDS,
   ChainId,
+  LOTUS_DEFAULT_STAMP_ATOMIC,
+  LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC,
+  LotusChainAdapter,
   PATHUSD,
   asWalletId,
   createChainAdapter,
   createWalletArray,
   getFundedWallets,
+  getPrimaryStampChainId,
   getPrimaryWallet,
   getWallet,
   getWallets,
   isCanonicalChainId,
   recoverAllWallets,
+  resolveChainAdapter,
+  setPrimaryStampChainId,
+  type ChainAdapter,
   type ChainWallet,
   type RootWalletContext,
   type WalletIdentifier,
 } from './chain-adapter';
+import { deriveLotusLeadReceiveAddress } from '../lotus/wallet';
+import { getBytes, Mnemonic } from 'ethers';
 
 describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
   const TEST_MNEMONIC =
@@ -32,10 +41,14 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
   });
 
   describe('ChainId & Protocol Registry Conformity', () => {
-    it('defines exactly the 28 canonical chain identifiers', () => {
+    it('defines exactly the 32 canonical chain identifiers', () => {
       expect(CANONICAL_CHAIN_IDS).toEqual([
         'monad-mainnet',
         'monad-testnet',
+        'monad-regtest',
+        'lotus-mainnet',
+        'lotus-testnet',
+        'lotus-regtest',
         'tempo-mainnet',
         'tempo-testnet',
         'hyperliquid-mainnet',
@@ -67,6 +80,10 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
 
     it('recognizes canonical chain identifiers and rejects arbitrary strings', () => {
       expect(isCanonicalChainId('monad-testnet')).toBe(true);
+      expect(isCanonicalChainId('monad-regtest')).toBe(true);
+      expect(isCanonicalChainId('lotus-mainnet')).toBe(true);
+      expect(isCanonicalChainId('lotus-testnet')).toBe(true);
+      expect(isCanonicalChainId('lotus-regtest')).toBe(true);
       expect(isCanonicalChainId('solana-devnet')).toBe(true);
       expect(isCanonicalChainId('ecash-testnet')).toBe(true);
       expect(isCanonicalChainId('btc-mainnet')).toBe(true);
@@ -100,6 +117,7 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
         } else if (chainId.startsWith('solana')) {
           expect(adapter.family).toBe('solana');
         } else if (
+          chainId.startsWith('lotus') ||
           chainId.startsWith('ecash') ||
           chainId.startsWith('btc') ||
           chainId.startsWith('bch') ||
@@ -735,6 +753,257 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
 
       btcWallet.setReceiveAddressProvider(async () => 'tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl');
       expect(await btcWallet.getReceiveAddress()).toBe('tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl');
+
+      const btcAdapter = createChainAdapter('btc-testnet');
+      expect(await btcAdapter.getReceiveAddress(btcWallet)).toBe(
+        'tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl'
+      );
+    });
+  });
+
+  describe('LotusChainAdapter & Unified Stamp Chain Contract', () => {
+    it.each([
+      {
+        chainId: 'lotus-mainnet' as const,
+        unit: 'XPI',
+        networkName: 'Lotus',
+        isTestnet: false,
+        prefix: 'xpi1',
+      },
+      {
+        chainId: 'lotus-testnet' as const,
+        unit: 'tXPI',
+        networkName: 'Lotus Testnet',
+        isTestnet: true,
+        prefix: 'txpi1',
+      },
+      {
+        chainId: 'lotus-regtest' as const,
+        unit: 'rXPI',
+        networkName: 'Lotus Regtest',
+        isTestnet: true,
+        prefix: 'rxpi1',
+      },
+    ])(
+      'creates a LotusChainAdapter for $chainId satisfying the full ChainAdapter contract',
+      async ({ chainId, unit, networkName, isTestnet, prefix }) => {
+        const adapter = createChainAdapter(chainId);
+        expect(adapter).toBeInstanceOf(LotusChainAdapter);
+        expect(adapter.chainId).toBe(chainId);
+        expect(adapter.family).toBe('bitcoin');
+        expect(adapter.displayName).toBe('Lotus');
+        expect(adapter.networkName).toBe(networkName);
+        expect(adapter.unit).toBe(unit);
+        expect(adapter.decimals).toBe(6);
+        expect(adapter.isTestnet).toBe(isTestnet);
+        expect(adapter.oracleAsset).toBe('lotus');
+        expect(adapter.defaultStampAtomic).toBe(LOTUS_DEFAULT_STAMP_ATOMIC);
+        expect(adapter.defaultTopicVoteAtomic).toBe(LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC);
+        expect(adapter.hasNativeCoin).toBe(true);
+        expect(adapter.rotatesReceiveAddress).toBe(true);
+        expect(adapter.getSupportedAssets()).toEqual([
+          expect.objectContaining({
+            asset: { kind: 'native' },
+            unit,
+            decimals: 6,
+            nativeUnit: unit,
+            nativeDecimals: 6,
+          }),
+        ]);
+
+        // Amount formatting at 6 decimals (1 XPI = 1,000,000 atoms)
+        expect(adapter.toDisplayAmount(1_000_000n)).toBe('1');
+        expect(adapter.toDisplayAmount(1_500_000n)).toBe('1.5');
+        expect(adapter.toDisplayAmount(1_000n)).toBe('0.001');
+        expect(adapter.fromDisplayAmount('1.5')).toBe(1_500_000n);
+        expect(adapter.fromDisplayAmount('0.001')).toBe(1_000n);
+
+        // Deterministic wallet derivation & receive address
+        const wallet = await adapter.createWallet({ root: { mnemonic: TEST_MNEMONIC } });
+        expect(wallet.chainId).toBe(chainId);
+        expect(wallet.isPrimary).toBe(true);
+        expect(wallet.address.startsWith(prefix)).toBe(true);
+        expect(await adapter.getReceiveAddress(wallet)).toBe(wallet.address);
+
+        // Address validation, formatting, and 32-byte keyhash roundtrip
+        expect(adapter.isValidAddress(wallet.address)).toBe(true);
+        expect(adapter.isValidAddress(wallet.address.toUpperCase())).toBe(true);
+        expect(adapter.isValidAddress('0x9858EfFD232B4033E47d90003D41EC34EcaEda94')).toBe(false);
+        expect(adapter.isValidAddress('not-a-lotus-address')).toBe(false);
+        const keyhash = adapter.parseAddress(wallet.address);
+        expect(keyhash).toBeInstanceOf(Uint8Array);
+        expect(keyhash.length).toBe(32);
+        expect(adapter.formatAddress(keyhash)).toBe(wallet.address);
+        expect(adapter.formatAddress(wallet.address.toUpperCase())).toBe(wallet.address);
+
+        // Encapsulation guarantee
+        const leakedKeys = ['spendKeyHex', 'keyhashBytes', 'privateKey', 'spendKey'];
+        for (const key of leakedKeys) {
+          expect((wallet as unknown as Record<string, unknown>)[key]).toBeUndefined();
+        }
+
+        // High-level intents, fee estimation, simulation, and payment transfers
+        const recipientWallet = await adapter.createWallet({
+          root: { mnemonic: TEST_MNEMONIC },
+          accountIndex: 1,
+        });
+        expect(recipientWallet.address).not.toBe(wallet.address);
+
+        const fee = await adapter.estimateFee({
+          recipient: recipientWallet.address,
+          value: 10_000n,
+        });
+        expect(fee.estimatedFee).toBeGreaterThan(0n);
+
+        const simOk = await adapter.simulateTransaction({
+          recipient: recipientWallet.address,
+          value: 10_000n,
+        });
+        expect(simOk.success).toBe(true);
+
+        const simBad = await adapter.simulateTransaction({
+          recipient: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94',
+          value: 10_000n,
+        });
+        expect(simBad.success).toBe(false);
+
+        const legacyTx = await wallet.sendLegacyTransaction({
+          recipient: recipientWallet.address,
+          value: 25_000n,
+        });
+        expect(legacyTx.txHash).toMatch(/^[0-9a-f]{64}$/);
+
+        const stampTx = await wallet.sendStampTransaction({
+          recipient: recipientWallet.address,
+          value: adapter.defaultStampAtomic,
+          messagePayload: 'hello-lotus',
+        });
+        expect(stampTx.txHash).toMatch(/^[0-9a-f]{64}$/);
+
+        const transfer = adapter.createRecipientPaymentTransfer({
+          recipient: recipientWallet.address,
+          amount: 1_500_000n,
+          txId: legacyTx.txHash,
+          vout: 0,
+        });
+        const parsedTransfer = adapter.parseRecipientPaymentTransfer(transfer);
+        expect(parsedTransfer.chainId).toBe(chainId);
+        expect(parsedTransfer.recipient).toBe(recipientWallet.address);
+        expect(parsedTransfer.amount).toBe(1_500_000n);
+        expect(parsedTransfer.displayAmount).toBe('1.5');
+
+        const syncItem = adapter.createSyncPaymentTransfer({
+          recipient: recipientWallet.address,
+          amount: 1_500_000n,
+          txHash: legacyTx.txHash,
+          direction: 'out',
+        });
+        const parsedSync = adapter.parseSyncPaymentTransfer(syncItem);
+        expect(parsedSync.chainId).toBe(chainId);
+        expect(parsedSync.recipient).toBe(recipientWallet.address);
+        expect(parsedSync.amount).toBe(1_500_000n);
+        expect(parsedSync.displayAmount).toBe('1.5');
+      }
+    );
+
+    it('derives the exact same lead receive address as deriveLotusLeadReceiveAddress', async () => {
+      const seed = getBytes(Mnemonic.fromPhrase(TEST_MNEMONIC).computeSeed());
+      for (const chainId of ['lotus-testnet', 'lotus-regtest'] as const) {
+        const adapter = createChainAdapter(chainId);
+        const wallet = await adapter.createWallet({ root: seed });
+        expect(wallet.address).toBe(deriveLotusLeadReceiveAddress(chainId, seed));
+      }
+    });
+
+    it('rejects cross-network Lotus addresses', async () => {
+      const mainnet = createChainAdapter('lotus-mainnet');
+      const testnet = createChainAdapter('lotus-testnet');
+      const regtest = createChainAdapter('lotus-regtest');
+
+      const mainAddr = (await mainnet.createWallet({ root: { mnemonic: TEST_MNEMONIC } })).address;
+      const testAddr = (await testnet.createWallet({ root: { mnemonic: TEST_MNEMONIC } })).address;
+      const regAddr = (await regtest.createWallet({ root: { mnemonic: TEST_MNEMONIC } })).address;
+
+      expect(mainnet.isValidAddress(testAddr)).toBe(false);
+      expect(mainnet.isValidAddress(regAddr)).toBe(false);
+      expect(testnet.isValidAddress(mainAddr)).toBe(false);
+      expect(testnet.isValidAddress(regAddr)).toBe(false);
+      expect(regtest.isValidAddress(mainAddr)).toBe(false);
+      expect(regtest.isValidAddress(testAddr)).toBe(false);
+    });
+
+    it('exposes identical ChainAdapter metadata contract for lotus-testnet and monad-testnet', () => {
+      const lotus: ChainAdapter = createChainAdapter('lotus-testnet');
+      const monad: ChainAdapter = createChainAdapter('monad-testnet');
+      const monadRegtest: ChainAdapter = createChainAdapter('monad-regtest');
+
+      expect(lotus.displayName).toBe('Lotus');
+      expect(lotus.networkName).toBe('Lotus Testnet');
+      expect(lotus.decimals).toBe(6);
+      expect(lotus.isTestnet).toBe(true);
+      expect(lotus.oracleAsset).toBe('lotus');
+      expect(lotus.defaultStampAtomic).toBe(1_000n);
+      expect(lotus.defaultTopicVoteAtomic).toBe(10_000n);
+
+      expect(monad.displayName).toBe('Monad');
+      expect(monad.networkName).toBe('Monad Testnet');
+      expect(monad.decimals).toBe(18);
+      expect(monad.isTestnet).toBe(true);
+      expect(monad.oracleAsset).toBe('monad');
+      expect(monad.defaultStampAtomic).toBe(0n);
+      expect(monad.defaultTopicVoteAtomic).toBe(1_000_000_000_000n);
+
+      expect(monadRegtest.displayName).toBe('Monad');
+      expect(monadRegtest.networkName).toBe('Monad Regtest');
+      expect(monadRegtest.unit).toBe('MONR');
+      expect(monadRegtest.decimals).toBe(18);
+      expect(monadRegtest.isTestnet).toBe(true);
+      expect(monadRegtest.oracleAsset).toBe('monad');
+    });
+
+    it('makes isPrimaryStampChain config-driven instead of hardcoded to Monad', () => {
+      const previousEnv = process.env.FRANK_BASE_CHAIN;
+      try {
+        delete process.env.FRANK_BASE_CHAIN;
+        setPrimaryStampChainId(undefined);
+
+        // Default primary stamp chain is monad-testnet
+        expect(getPrimaryStampChainId()).toBe('monad-testnet');
+        expect(createChainAdapter('monad-testnet').isPrimaryStampChain).toBe(true);
+        expect(createChainAdapter('lotus-testnet').isPrimaryStampChain).toBe(false);
+
+        // Explicit runtime config flips primary stamp chain to lotus-testnet
+        setPrimaryStampChainId('lotus-testnet');
+        expect(getPrimaryStampChainId()).toBe('lotus-testnet');
+        expect(createChainAdapter('lotus-testnet').isPrimaryStampChain).toBe(true);
+        expect(createChainAdapter('monad-testnet').isPrimaryStampChain).toBe(false);
+        expect(resolveChainAdapter('lotus-testnet')?.isPrimaryStampChain).toBe(true);
+        expect(resolveChainAdapter('monad-testnet')?.isPrimaryStampChain).toBe(false);
+
+        // Environment variable drives primary stamp chain when no explicit runtime override is set
+        setPrimaryStampChainId(undefined);
+        process.env.FRANK_BASE_CHAIN = 'lotus-regtest';
+        expect(getPrimaryStampChainId()).toBe('lotus-regtest');
+        expect(createChainAdapter('lotus-regtest').isPrimaryStampChain).toBe(true);
+        expect(createChainAdapter('monad-testnet').isPrimaryStampChain).toBe(false);
+
+        // Per-call option overrides module config
+        expect(
+          createChainAdapter('lotus-mainnet', undefined, { isPrimaryStampChain: true })
+            .isPrimaryStampChain
+        ).toBe(true);
+        expect(
+          createChainAdapter('lotus-regtest', undefined, { isPrimaryStampChain: false })
+            .isPrimaryStampChain
+        ).toBe(false);
+      } finally {
+        setPrimaryStampChainId(undefined);
+        if (previousEnv === undefined) {
+          delete process.env.FRANK_BASE_CHAIN;
+        } else {
+          process.env.FRANK_BASE_CHAIN = previousEnv;
+        }
+      }
     });
   });
 });

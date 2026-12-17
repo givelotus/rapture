@@ -97,6 +97,14 @@ export interface ChainRegistryEntry extends ProtocolChainFacts {
   readonly keyType: 1 | 2; // 1 = secp256k1, 2 = ed25519
   readonly enabled?: boolean;
   readonly name: string;
+  /** Human-facing base chain name without network suffix (e.g. "Lotus", "Monad"). */
+  readonly displayName?: string;
+  /** Oracle feed asset key used for AVU / price lookups (e.g. "lotus", "monad", "bitcoin"). */
+  readonly oracleAsset?: string;
+  /** Fallback default DM stamp amount in atomic units (decimal string: the registry is plain data). */
+  readonly defaultStampAtomic?: string;
+  /** Default Forum topic post/vote offering in atomic units (decimal string: the registry is plain data). */
+  readonly defaultTopicVoteAtomic?: string;
   readonly unit: string;
   /** Native coin base-unit precision; null means this network has no native coin.
    * Token denominations (including Tempo's TIP-20 USD) have separate asset ownership. */
@@ -192,6 +200,10 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Monad Testnet",
+      displayName: "Monad",
+      oracleAsset: "monad",
+      defaultStampAtomic: "0",
+      defaultTopicVoteAtomic: "1000000000000",
       unit: "MONT",
       transactionExplorerUrl:
         "https://testnet.monadscan.com/tx/{transaction}",
@@ -214,6 +226,10 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Monad Regtest",
+      displayName: "Monad",
+      oracleAsset: "monad",
+      defaultStampAtomic: "0",
+      defaultTopicVoteAtomic: "1000000000000",
       unit: "MONR",
       nativeDecimals: 18,
       networkTag: "MONR",
@@ -229,6 +245,10 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Monad",
+      displayName: "Monad",
+      oracleAsset: "monad",
+      defaultStampAtomic: "0",
+      defaultTopicVoteAtomic: "1000000000000",
       unit: "MON",
       transactionExplorerUrl:
         "https://monadscan.com/tx/{transaction}",
@@ -249,6 +269,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "eCash Testnet",
+      displayName: "eCash",
+      oracleAsset: "ecash",
       unit: "tXEC",
       transactionExplorerUrl:
         "https://testnet.blockchair.com/ecash/transaction/{transaction}",
@@ -264,6 +286,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "eCash Regtest",
+      displayName: "eCash",
+      oracleAsset: "ecash",
       unit: "rXEC",
       nativeDecimals: 2,
       addressPrefix: "ecregtest",
@@ -274,6 +298,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "eCash",
+      displayName: "eCash",
+      oracleAsset: "ecash",
       unit: "XEC",
       transactionExplorerUrl:
         "https://blockchair.com/ecash/transaction/{transaction}",
@@ -289,6 +315,10 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Lotus Regtest",
+      displayName: "Lotus",
+      oracleAsset: "lotus",
+      defaultStampAtomic: "1000",
+      defaultTopicVoteAtomic: "10000",
       unit: "rXPI",
       nativeDecimals: 6,
       addressPrefix: "rxpi",
@@ -300,6 +330,10 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Lotus Testnet",
+      displayName: "Lotus",
+      oracleAsset: "lotus",
+      defaultStampAtomic: "1000",
+      defaultTopicVoteAtomic: "10000",
       unit: "tXPI",
       nativeDecimals: 6,
       transactionExplorerUrl: "https://explorer.lotus.net/#/transactions/by-id/{transaction}",
@@ -312,6 +346,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "ed25519",
       keyType: 2,
       name: "Solana Devnet",
+      displayName: "Solana",
+      oracleAsset: "solana",
       unit: "dSOL",
       transactionExplorerUrl:
         "https://explorer.solana.com/tx/{transaction}?cluster=devnet",
@@ -325,6 +361,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "ed25519",
       keyType: 2,
       name: "Solana Testnet",
+      displayName: "Solana",
+      oracleAsset: "solana",
       unit: "tSOL",
       transactionExplorerUrl:
         "https://explorer.solana.com/tx/{transaction}?cluster=testnet",
@@ -338,6 +376,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "ed25519",
       keyType: 2,
       name: "Solana",
+      displayName: "Solana",
+      oracleAsset: "solana",
       unit: "SOL",
       transactionExplorerUrl:
         "https://explorer.solana.com/tx/{transaction}",
@@ -352,6 +392,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Sepolia",
+      displayName: "Ethereum",
+      oracleAsset: "ethereum",
       unit: "ETH",
       transactionExplorerUrl:
         "https://sepolia.etherscan.io/tx/{transaction}",
@@ -369,6 +411,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Ethereum",
+      displayName: "Ethereum",
+      oracleAsset: "ethereum",
       unit: "ETH",
       transactionExplorerUrl:
         "https://etherscan.io/tx/{transaction}",
@@ -383,6 +427,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Hyperliquid",
+      displayName: "Hyperliquid",
+      oracleAsset: "hyperliquid",
       unit: "HYPE",
       nativeDecimals: 18,
       networkTag: "HYPE",
@@ -394,6 +440,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Hyperliquid Testnet",
+      displayName: "Hyperliquid",
+      oracleAsset: "hyperliquid",
       unit: "tHYPE",
       nativeDecimals: 18,
       networkTag: "HYPT",
@@ -406,6 +454,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Tempo",
+      displayName: "Tempo",
+      oracleAsset: "tempo",
       unit: "USD",
       // USD names a TIP-20 asset; Tempo has no native coin.
       nativeDecimals: null,
@@ -418,6 +468,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Tempo Moderato",
+      displayName: "Tempo",
+      oracleAsset: "tempo",
       unit: "tUSD",
       // USD names a TIP-20 asset; Tempo has no native coin.
       nativeDecimals: null,
@@ -430,6 +482,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Bitcoin",
+      displayName: "Bitcoin",
+      oracleAsset: "bitcoin",
       unit: "BTC",
       transactionExplorerUrl:
         "https://mempool.space/tx/{transaction}",
@@ -443,6 +497,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Bitcoin Testnet",
+      displayName: "Bitcoin",
+      oracleAsset: "bitcoin",
       unit: "tBTC",
       transactionExplorerUrl:
         "https://mempool.space/testnet/tx/{transaction}",
@@ -454,6 +510,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Bitcoin Testnet4",
+      displayName: "Bitcoin",
+      oracleAsset: "bitcoin",
       unit: "tBTC",
       transactionExplorerUrl:
         "https://mempool.space/testnet4/tx/{transaction}",
@@ -466,6 +524,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Bitcoin Cash",
+      displayName: "Bitcoin Cash",
+      oracleAsset: "bitcoincash",
       unit: "BCH",
       transactionExplorerUrl:
         "https://blockchair.com/bitcoin-cash/transaction/{transaction}",
@@ -480,6 +540,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Bitcoin Cash Chipnet",
+      displayName: "Bitcoin Cash",
+      oracleAsset: "bitcoincash",
       unit: "tBCH",
       transactionExplorerUrl:
         "https://chipnet.imaginary.cash/tx/{transaction}",
@@ -493,6 +555,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Dogecoin",
+      displayName: "Dogecoin",
+      oracleAsset: "dogecoin",
       unit: "DOGE",
       transactionExplorerUrl:
         "https://blockchair.com/dogecoin/transaction/{transaction}",
@@ -505,6 +569,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Dogecoin Testnet",
+      displayName: "Dogecoin",
+      oracleAsset: "dogecoin",
       unit: "tDOGE",
       nativeDecimals: 8,
       networkTag: "DOGT",
@@ -515,6 +581,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Litecoin",
+      displayName: "Litecoin",
+      oracleAsset: "litecoin",
       unit: "LTC",
       nativeDecimals: 8,
       networkTag: "LTC1",
@@ -525,6 +593,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Litecoin Testnet",
+      displayName: "Litecoin",
+      oracleAsset: "litecoin",
       unit: "tLTC",
       nativeDecimals: 8,
       networkTag: "LTCT",
@@ -535,6 +605,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "BNB Smart Chain",
+      displayName: "BNB Smart Chain",
+      oracleAsset: "bnb",
       unit: "BNB",
       nativeDecimals: 18,
       networkTag: "BSC1",
@@ -546,6 +618,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "BNB Smart Chain Testnet",
+      displayName: "BNB Smart Chain",
+      oracleAsset: "bnb",
       unit: "tBNB",
       nativeDecimals: 18,
       networkTag: "BSCT",
@@ -556,6 +630,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Polygon",
+      displayName: "Polygon",
+      oracleAsset: "polygon",
       unit: "POL",
       nativeDecimals: 18,
       networkTag: "POL1",
@@ -567,6 +643,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Polygon Amoy",
+      displayName: "Polygon",
+      oracleAsset: "polygon",
       unit: "POL",
       nativeDecimals: 18,
       networkTag: "AMOY",
@@ -577,6 +655,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Base",
+      displayName: "Base",
+      oracleAsset: "base",
       unit: "ETH",
       nativeDecimals: 18,
       networkTag: "BASE",
@@ -588,6 +668,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Base Sepolia",
+      displayName: "Base",
+      oracleAsset: "base",
       unit: "ETH",
       nativeDecimals: 18,
       networkTag: "BSES",
@@ -598,6 +680,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Arbitrum One",
+      displayName: "Arbitrum",
+      oracleAsset: "arbitrum",
       unit: "ETH",
       nativeDecimals: 18,
       networkTag: "ARB1",
@@ -609,6 +693,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
       curve: "secp256k1",
       keyType: 1,
       name: "Arbitrum Sepolia",
+      displayName: "Arbitrum",
+      oracleAsset: "arbitrum",
       unit: "ETH",
       nativeDecimals: 18,
       networkTag: "ARBS",
@@ -903,6 +989,15 @@ export function validateChainAddress(
     }
     case "dogecoin": {
       return /^[D9n][1-9A-HJ-NP-Za-km-z]{33}$/.test(trimmed);
+    }
+    case "lotus": {
+      const lower = trimmed.toLowerCase();
+      if (trimmed !== lower && trimmed !== trimmed.toUpperCase()) return false;
+      const prefix = entry?.addressPrefix;
+      if (prefix) {
+        return new RegExp(`^${prefix}1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{10,}$`).test(lower);
+      }
+      return /^(?:xpi|txpi|rxpi)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{10,}$/.test(lower);
     }
     default:
       return false;
