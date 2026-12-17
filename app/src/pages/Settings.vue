@@ -220,7 +220,7 @@
                     ·
                     {{
                       $t(
-                        isLotusStamp
+                        stampUsesSeparateChain
                           ? 'settings.messagingNetworkOnly'
                           : 'settings.messagingNetwork',
                         {
@@ -355,17 +355,17 @@
                   v-model="coldVaultMaxHotBalanceInput"
                   :label="
                     $t('settings.coldVaultMaxHotBalanceLabel', {
-                      unit: stampCurrency.unit,
+                      unit: stampChain.unit,
                     })
                   "
                   :aria-label="
                     $t('settings.coldVaultMaxHotBalanceLabel', {
-                      unit: stampCurrency.unit,
+                      unit: stampChain.unit,
                     })
                   "
                   :hint="
                     $t('settings.coldVaultMaxHotBalanceHint', {
-                      unit: stampCurrency.unit,
+                      unit: stampChain.unit,
                     })
                   "
                   type="number"
@@ -838,7 +838,7 @@ import {
   UiToolbar,
   type UiPageStyleFn,
 } from 'src/components/ui'
-import { activeChain, getChainRegistryEntry } from '@frank/wallet/chain'
+import { activeChain } from '@frank/wallet/chain'
 import { DEFAULT_CHAIN_STATIC_STAMP_COIN } from '@frank/wallet/oracle'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { WALLET_CONFIGS, getWalletNetworkLabel } from 'src/utils/wallet-configs'
@@ -854,7 +854,7 @@ import {
 } from 'src/accounts/relay-wallet-route'
 import { profileAvatar } from 'src/utils/avatar'
 import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
-import { useStampCurrency } from 'src/composables/useStampCurrency'
+import { useStampChain } from 'src/composables/useStampChain'
 import {
   SETTINGS_SECTIONS,
   SETTINGS_ROW_GROUPS,
@@ -1373,30 +1373,29 @@ export default defineComponent({
         : status
     }
 
-    // The stamp amount in the active stamp currency (Lotus tXPI/rXPI when active, else
-    // the messaging chain's configured static default stamp).
-    const { stampCurrency, isLotusStamp } = useStampCurrency()
-    const primaryNetworkName = computed(() =>
-      isLotusStamp.value ? 'Lotus' : 'Monad',
+    // The stamp amount in the active stamp chain's native unit.
+    const { stampChain, stampMinimumAtomic } = useStampChain()
+    const primaryNetworkName = computed(() => stampChain.value.displayName)
+    const stampUsesSeparateChain = computed(
+      () => stampChain.value.chainId !== activeChain.chainIdentifier,
     )
     const emailGatewayFee = computed(() => {
-      if (stampCurrency.value.kind === 'lotus') {
-        return {
-          amount: stampCurrency.value.toDisplayAmount(
-            stampCurrency.value.defaultStamp,
-          ),
-          unit: stampCurrency.value.unit,
-        }
-      }
+      const chain = stampChain.value
+      const atomic =
+        stampMinimumAtomic.value !== undefined &&
+        stampMinimumAtomic.value > chain.defaultStampAtomic
+          ? stampMinimumAtomic.value
+          : chain.defaultStampAtomic
       const amount =
-        DEFAULT_CHAIN_STATIC_STAMP_COIN[activeChain.chainIdentifier]
-      const unit = getChainRegistryEntry(activeChain.chainIdentifier)?.unit
-      return amount && unit ? { amount, unit } : undefined
+        atomic > 0n
+          ? chain.toDisplayAmount(atomic)
+          : DEFAULT_CHAIN_STATIC_STAMP_COIN[chain.chainId]
+      return amount && chain.unit ? { amount, unit: chain.unit } : undefined
     })
 
     return {
-      stampCurrency,
-      isLotusStamp,
+      stampChain,
+      stampUsesSeparateChain,
       primaryNetworkName,
       emailGatewayFee,
       appearanceStore,
@@ -1456,12 +1455,7 @@ export default defineComponent({
       flushPendingEdits,
       getWalletNetworkLabel,
       mainBalanceNetwork: computed(() =>
-        mainBalanceNetworkNames(
-          MAIN_WALLET_CHAIN,
-          isLotusStamp.value
-            ? stampCurrency.value.chainIdentifier
-            : activeChain.chainIdentifier,
-        ),
+        mainBalanceNetworkNames(MAIN_WALLET_CHAIN, stampChain.value.chainId),
       ),
       supportedChains: WALLET_CONFIGS.filter(c => c.enabled !== false),
       chainStatus,

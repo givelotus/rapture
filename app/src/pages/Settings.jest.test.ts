@@ -213,9 +213,10 @@ import SettingsPage from './Settings.vue'
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
 import {
-  resetStampCurrencyStateForTest,
-  setStampCurrencyStateForTest,
-} from 'src/composables/useStampCurrency'
+  getActiveStampChainId,
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from 'src/composables/useStampChain'
 
 type LocaleMessages = Record<string, unknown>
 
@@ -360,6 +361,24 @@ describe('Settings list and section navigation', () => {
       amount: '0.05',
       unit: getChainRegistryEntry(activeChain.chainIdentifier)!.unit,
     })
+    wrapper.unmount()
+
+    const prevChainId = getActiveStampChainId()
+    try {
+      setStampChainStateForTest({ chainId: 'lotus-testnet' })
+      const lotusWrapper = mountSettings(router, NARROW)
+      expect(
+        (lotusWrapper.vm as unknown as { emailGatewayFee: unknown })
+          .emailGatewayFee,
+      ).toEqual({
+        amount: '0.001',
+        unit: 'tXPI',
+      })
+      lotusWrapper.unmount()
+    } finally {
+      setStampChainStateForTest({ chainId: prevChainId })
+      resetStampChainStateForTest()
+    }
   })
 
   it('shows the grouped list with a profile row, every section, and the other pages', async () => {
@@ -769,12 +788,16 @@ describe('Network Environment & Chains Section', () => {
 
   it('parameterizes the testnet active banner for Lotus vs EVM-only Monad builds in en-us and fr-fr', async () => {
     const router = await openAt('/settings/networking')
+    const prevChainId = getActiveStampChainId()
     try {
-      setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet' })
+      setStampChainStateForTest({ chainId: 'lotus-testnet' })
       const enLotus = mountSettings(router, WIDE, true, makeTranslator(enUS))
       expect(enLotus.get('[data-test="testnet-active-banner"]').text()).toBe(
         'Testnet is active across Lotus and all secondary settlement networks.',
       )
+      expect(
+        enLotus.get('[data-test="settings-main-balance-network-name"]').text(),
+      ).toBe('Lotus Testnet')
       enLotus.unmount()
 
       const frLotus = mountSettings(router, WIDE, true, makeTranslator(frFR))
@@ -783,14 +806,15 @@ describe('Network Environment & Chains Section', () => {
       )
       frLotus.unmount()
 
-      setStampCurrencyStateForTest({ lotusNetwork: null })
+      setStampChainStateForTest({ chainId: 'monad-testnet' })
       const enMonad = mountSettings(router, WIDE, true, makeTranslator(enUS))
       expect(enMonad.get('[data-test="testnet-active-banner"]').text()).toBe(
         'Testnet is active across Monad and all secondary settlement networks.',
       )
       enMonad.unmount()
     } finally {
-      resetStampCurrencyStateForTest()
+      setStampChainStateForTest({ chainId: prevChainId })
+      resetStampChainStateForTest()
     }
   })
 
